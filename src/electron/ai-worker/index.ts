@@ -52,7 +52,7 @@ async function initializeTransformers(): Promise<void> {
 
   try {
     // Dynamic import to avoid loading in main process
-    const { pipeline, env } = await import('@xenova/transformers');
+    const { pipeline, env } = await import('@huggingface/transformers');
     env.allowLocalModels = true;
     env.useBrowserCache = false;
 
@@ -83,7 +83,7 @@ async function getEmbeddingPipeline(): Promise<any> {
       await transformersProvider!.pipeline(
         'feature-extraction',
         'Xenova/all-MiniLM-L6-v2',
-        { quantized: true }
+        { dtype: 'q8' }
       );
   }
 
@@ -102,7 +102,7 @@ async function getTextPipeline(): Promise<any> {
     transformersProvider!.textPipeline = await transformersProvider!.pipeline(
       'text2text-generation',
       'Xenova/flan-t5-base',
-      { quantized: true }
+      { dtype: 'q8' }
     );
   }
 

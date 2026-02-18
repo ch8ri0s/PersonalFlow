@@ -221,7 +221,9 @@ export class FrontendLogger {
   private startBatchTimer(): void {
     if (this.options.forwardToBackend && !this.batchTimer) {
       this.batchTimer = setInterval(() => {
-        this.flushLogsToBackend();
+        this.flushLogsToBackend().catch(() => {
+          // Silently ignore - flushLogsToBackend already handles errors internally
+        });
       }, this.options.batchInterval);
     }
   }

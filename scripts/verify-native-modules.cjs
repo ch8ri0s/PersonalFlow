@@ -14,8 +14,7 @@ const fs = require('fs');
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
   'better-sqlite3-multiple-ciphers',
-  'bcrypt',
-  'keytar'
+  'bcrypt'
 ];
 
 const ELECTRON_ABI_MAP = {

@@ -7,13 +7,12 @@
 
 module.exports = {
   // Modules that always need rebuilding for Electron
-  // Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+  // Note: sharp is excluded as it's a nested dependency of @huggingface/transformers
   // and not directly used by PersonalFlow (Transformers.js uses ONNX Runtime)
   modules: [
     'better-sqlite3-multiple-ciphers',
     'better-sqlite3',
     'bcrypt',
-    'keytar'
   ],
 
   // Force rebuild even if cached versions exist
@@ -78,10 +77,5 @@ module.exports = {
       prebuild: true,
       buildFromSource: false
     },
-    'keytar': {
-      // Keytar needs special handling on some platforms
-      prebuild: true,
-      buildFromSource: false
-    }
   }
 };

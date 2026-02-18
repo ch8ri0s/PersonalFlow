@@ -216,7 +216,7 @@ export class ValidationService {
   async validateEntity(
     type: EntityType | string,
     data: any
-  ): Promise<ServiceResult<any>> {
+  ): Promise<ServiceResult<Record<string, unknown>>> {
     try {
       // Sanitize the data first
       const sanitized = sanitizeProperties({ ...data });
@@ -471,7 +471,14 @@ export class ValidationService {
     toEntityId: string,
     relationType: string,
     properties?: any
-  ): Promise<ServiceResult<any>> {
+  ): Promise<
+    ServiceResult<{
+      from: string;
+      to: string;
+      type: string;
+      properties: Record<string, unknown>;
+    }>
+  > {
     try {
       const errors: string[] = [];
 
@@ -560,7 +567,20 @@ export class ValidationService {
   async validateBatchContacts(
     rows: any[],
     _options?: { check_duplicates?: boolean }
-  ): Promise<ServiceResult<any>> {
+  ): Promise<
+    ServiceResult<{
+      valid_count: number;
+      error_count: number;
+      duplicate_count: number;
+      errors: Array<{
+        row_number: number;
+        field_name: string;
+        error_type: string;
+        error_message: string;
+      }>;
+      validated_at: string;
+    }>
+  > {
     try {
       const errors: any[] = [];
       let validCount = 0;

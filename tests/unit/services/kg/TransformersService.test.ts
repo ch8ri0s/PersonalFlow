@@ -9,8 +9,8 @@ import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
-// Mock @xenova/transformers module
-vi.mock('@xenova/transformers', () => ({
+// Mock @huggingface/transformers module
+vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn(),
   env: {
     cacheDir: '',
@@ -52,7 +52,7 @@ describe('TransformersService', () => {
     });
 
     // Mock the transformers module
-    const { pipeline } = await import('@xenova/transformers');
+    const { pipeline } = await import('@huggingface/transformers');
     (pipeline as any).mockImplementation(mockPipeline);
 
     // Initialize service
@@ -76,7 +76,7 @@ describe('TransformersService', () => {
       expect(transformersService).toBeDefined();
 
       // Verify pipeline was imported
-      const { pipeline } = await import('@xenova/transformers');
+      const { pipeline } = await import('@huggingface/transformers');
       expect(pipeline).toBeDefined();
     });
 

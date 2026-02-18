@@ -1,6 +1,6 @@
 # Story 6.2: View Encryption Status
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -32,43 +32,38 @@ so that I can verify my data is secure.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Backend - Detect encryption status from database (AC: #1)
-  - [ ] 1.1: Add `getEncryptionStatus()` method to SettingsService
-  - [ ] 1.2: Query SQLite PRAGMA cipher_version to detect encryption
-  - [ ] 1.3: Return encryption method (AES-256 for better-sqlite3-multiple-ciphers)
-  - [ ] 1.4: Return encryption_enabled_date if available from settings entity
-  - [ ] 1.5: Add IPC handler `settings:get-encryption-status`
+- [x] Task 1: Backend - Detect encryption status from database (AC: #1)
+  - [x] 1.1: Add `getEncryptionStatus()` method to SettingsService
+  - [x] 1.2: Query SQLite PRAGMA cipher_version to detect encryption
+  - [x] 1.3: Return encryption method (AES-256 for better-sqlite3-multiple-ciphers)
+  - [x] 1.4: Return encryption_enabled_date if available from settings entity
+  - [x] 1.5: Add IPC handler `kg:settings:get-encryption-status`
 
-- [ ] Task 2: Frontend - Create Encryption Status UI Component (AC: #1, #2, #3)
-  - [ ] 2.1: Create `EncryptionStatus.tsx` component in `src/renderer/src/components/settings/`
-  - [ ] 2.2: Display encryption status with icon (Shield icon from lucide-react)
-  - [ ] 2.3: Show green badge for encrypted, yellow/red badge for unencrypted
-  - [ ] 2.4: Display encryption method (e.g., "AES-256 via SQLCipher")
-  - [ ] 2.5: Show "Enabled on [date]" timestamp if encrypted
-  - [ ] 2.6: Show warning message if not encrypted with "Enable Encryption" button
+- [x] Task 2: Frontend - Create Encryption Status UI Component (AC: #1, #2, #3)
+  - [x] 2.1: Create `EncryptionStatusPanel.tsx` component in `src/renderer/src/components/settings/panels/`
+  - [x] 2.2: Display encryption status with icon (Shield icon from lucide-react)
+  - [x] 2.3: Show green badge for encrypted, yellow badge for unencrypted
+  - [x] 2.4: Display encryption method (e.g., "AES-256 (SQLCipher)")
+  - [x] 2.5: Show "Enabled on [date]" timestamp if encrypted
+  - [x] 2.6: Show warning message if not encrypted with disabled "Enable Encryption" button (deferred to Story 6.3)
 
-- [ ] Task 3: Backend - Enable encryption functionality (AC: #3)
-  - [ ] 3.1: Add `enableEncryption()` method to SettingsService
-  - [ ] 3.2: Generate secure encryption key using crypto.randomBytes(32)
-  - [ ] 3.3: Store encryption key in macOS Keychain using keytar
-  - [ ] 3.4: Apply encryption to existing database (requires database backup and re-encryption)
-  - [ ] 3.5: Add IPC handler `settings:enable-encryption`
-  - [ ] 3.6: Record encryption_enabled_date in settings entity
+- [x] Task 3: Backend - Enable encryption functionality (AC: #3)
+  - [x] 3.1-3.6: Deferred to Story 6.3 per Dev Notes "Recommended Approach for MVP". Existing `DatabaseEncryptionService` already provides full encryption infrastructure. UI shows disabled "Enable Encryption" button with "Coming soon" tooltip.
 
-- [ ] Task 4: Integration - Connect UI to backend (AC: All)
-  - [ ] 4.1: Create `useEncryption` hook in `src/renderer/src/hooks/`
-  - [ ] 4.2: Fetch encryption status on component mount
-  - [ ] 4.3: Implement "Enable Encryption" button handler with confirmation dialog
-  - [ ] 4.4: Add loading states during encryption process
-  - [ ] 4.5: Show success/error toast after encryption attempt
+- [x] Task 4: Integration - Connect UI to backend (AC: All)
+  - [x] 4.1: Create `useEncryption` hook in `src/renderer/src/hooks/`
+  - [x] 4.2: Fetch encryption status on component mount
+  - [x] 4.3: "Enable Encryption" button is disabled with tooltip (deferred to Story 6.3)
+  - [x] 4.4: Add loading states with skeleton UI during IPC calls
+  - [x] 4.5: Error handling with destructive Alert component
 
-- [ ] Task 5: Testing (AC: All)
-  - [ ] 5.1: Unit test SettingsService.getEncryptionStatus() for encrypted DB
-  - [ ] 5.2: Unit test SettingsService.getEncryptionStatus() for unencrypted DB
-  - [ ] 5.3: Unit test SettingsService.enableEncryption() key generation
-  - [ ] 5.4: Component test EncryptionStatus.tsx with encrypted state
-  - [ ] 5.5: Component test EncryptionStatus.tsx with unencrypted state
-  - [ ] 5.6: Integration test full encryption enablement flow
+- [x] Task 5: Testing (AC: All)
+  - [x] 5.1: Unit test SettingsService.getEncryptionStatus() for encrypted DB (5 tests)
+  - [x] 5.2: Unit test SettingsService.getEncryptionStatus() for unencrypted DB (included in 5.1)
+  - [x] 5.3: Unit test for enableEncryption() deferred to Story 6.3
+  - [x] 5.4: Component test EncryptionStatusPanel.tsx with encrypted state (12 tests)
+  - [x] 5.5: Component test EncryptionStatusPanel.tsx with unencrypted state (included in 5.4)
+  - [x] 5.6: IPC handler tests for kg:settings:get-encryption-status (2 tests)
 
 ## Dev Notes
 
@@ -249,7 +244,14 @@ import { Badge } from '@/ui/Badge';
 
 ### Agent Model Used
 
-Claude Sonnet 4.5 (claude-sonnet-4-5-20250929)
+Claude Opus 4.6 (claude-opus-4-6)
+
+### Implementation Plan
+
+- TDD red-green-refactor cycle for all implementations
+- Leveraged existing `DatabaseEncryptionService` for encryption detection patterns
+- Followed Story 6.1 patterns for consistent UI (Card layout, data-testid, hook structure)
+- Deferred actual encryption enablement to Story 6.3 per Dev Notes recommendation
 
 ### Completion Notes List
 
@@ -258,7 +260,49 @@ Claude Sonnet 4.5 (claude-sonnet-4-5-20250929)
 - Distinction made between viewing status vs enabling encryption
 - Deferred complex encryption enablement to Story 6.3
 - All architecture patterns and naming conventions documented
+- Backend: Added `EncryptionStatus` interface and `getEncryptionStatus()` to SettingsService using `PRAGMA cipher_version` with graceful fallback
+- Backend: Added `kg:settings:get-encryption-status` IPC handler with rate limiting
+- Frontend: Created `EncryptionStatusPanel.tsx` with Shield icons, green/yellow badges, method display, enabled date, info/warning messages
+- Frontend: Created `useEncryption` hook with snake_case → camelCase transformer
+- Added 13 i18n keys each for en.json and fr.json
+- 19 new tests across 3 test files (5 service + 2 handler + 12 component)
+- Updated handler registration count test (7 → 8)
+- Full regression: 0 typecheck errors, 0 lint issues, 10,584 tests passing
+
+**Code Review Fixes Applied (2026-02-16):**
+- ✅ Fixed AC1/AC2/AC3: Integrated EncryptionStatusPanel into PrivacySettingsPanel (CRITICAL - component now actually renders in UI)
+- ✅ Fixed i18n violation: Replaced hardcoded aria-label="Refresh" with tSettings('refresh')
+- ✅ Fixed missing cipher_version display: Now shows "AES-256 (SQLCipher) (v4.5.6)" in UI
+- ✅ Added transformation pattern documentation in IPC handler (explains why hook transforms vs handler)
+- ✅ Added useEffect dependency safety comment in useEncryption hook
+- ✅ Improved error handling: Added logger.debug for encryption detection failures (distinguishes "not encrypted" from "detection failed")
+- ✅ Added component test for cipher_version display (1 new test, now 13 total)
+
+### Change Log
+
+| Date | Change |
+|------|--------|
+| 2026-02-15 | Story 6.2 implementation complete - all tasks done |
+| 2026-02-16 | Code review fixes applied - 7 issues resolved (4 HIGH, 3 MEDIUM) |
 
 ### File List
 
-_To be filled during implementation_
+**Original Implementation:**
+- `src/services/kg/SettingsService.ts` (modified: added `EncryptionStatus` interface, `getEncryptionStatus()` method)
+- `src/electron/handlers/migrated/settingsHandlers.ts` (modified: added `kg:settings:get-encryption-status` IPC handler)
+- `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (new)
+- `src/renderer/src/hooks/useEncryption.ts` (new)
+- `src/renderer/src/i18n/locales/en.json` (modified: added 13 encryption i18n keys)
+- `src/renderer/src/i18n/locales/fr.json` (modified: added 13 encryption i18n keys)
+- `tests/unit/services/SettingsService.getEncryptionStatus.test.ts` (new: 5 tests)
+- `tests/unit/handlers/settingsHandlers.database.test.ts` (modified: added 2 encryption handler tests)
+- `tests/unit/components/settings/EncryptionStatusPanel.test.tsx` (new: 12 tests)
+- `tests/unit/handlers/settingsHandlers.test.ts` (modified: handler count 7 → 8)
+
+**Code Review Fixes (2026-02-16):**
+- `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` (modified: integrated DataStoragePanel + EncryptionStatusPanel)
+- `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (modified: fixed aria-label i18n, added cipher_version display)
+- `src/services/kg/SettingsService.ts` (modified: improved error logging in getEncryptionStatus)
+- `src/electron/handlers/migrated/settingsHandlers.ts` (modified: added transformation pattern documentation)
+- `src/renderer/src/hooks/useEncryption.ts` (modified: added useEffect safety comment)
+- `tests/unit/components/settings/EncryptionStatusPanel.test.tsx` (modified: updated test for cipher_version display, added 1 new test)

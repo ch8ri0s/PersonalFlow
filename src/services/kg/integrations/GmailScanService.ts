@@ -19,6 +19,7 @@ import {
   getLastScanTimestamp,
   updateProgressMetrics,
 } from './GmailScanHelpers';
+import type { AuditLogService } from '../privacy/AuditLogService';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
@@ -36,6 +37,7 @@ export class GmailScanService {
   private suggestionRepository: AISuggestionRepository | null = null;
   private dbService: DatabaseService | null = null;
   private skipCache = new GmailScanSkipCache();
+  private auditLogService: AuditLogService | null = null;
 
   constructor(gmailService: GmailService, entityService: EntityService) {
     this.gmailService = gmailService;
@@ -43,9 +45,10 @@ export class GmailScanService {
     this.companyExtractionService = new CompanyExtractionService();
   }
 
-  setDuplicateDetectionDeps(opts: { suggestionRepository?: AISuggestionRepository; dbService?: DatabaseService }): void {
+  setDuplicateDetectionDeps(opts: { suggestionRepository?: AISuggestionRepository; dbService?: DatabaseService; auditLogService?: AuditLogService }): void {
     if (opts.suggestionRepository) this.suggestionRepository = opts.suggestionRepository;
     if (opts.dbService) this.dbService = opts.dbService;
+    if (opts.auditLogService) this.auditLogService = opts.auditLogService;
   }
 
   /** Start a Gmail contact discovery scan (metadata headers only). */
@@ -73,6 +76,10 @@ export class GmailScanService {
         !integrationResult.data ||
         integrationResult.data.entities.length === 0
       ) {
+        logger.warn('GmailScanService.startScan: no connected Integration found', {
+          success: integrationResult.success,
+          count: integrationResult.data?.entities?.length ?? 0,
+        });
         this.scanLock = false;
         return {
           success: false,
@@ -412,6 +419,37 @@ export class GmailScanService {
       duplicatesSkipped: this.scanProgress?.duplicates_skipped || 0,
       status: this.scanProgress?.status,
     });
+
+    const scanStatus = this.scanProgress?.status ?? 'completed';
+    const scannedEmails = this.scanProgress?.scanned_emails ?? 0;
+    const duplicatesSkipped = this.scanProgress?.duplicates_skipped ?? 0;
+    await this.logAuditEvent(
+      `Gmail scan ${scanStatus}: ${this.discoveredContacts.size} contacts discovered`,
+      {
+        total_emails: scannedEmails,
+        discovered_contacts: this.discoveredContacts.size,
+        duplicates_skipped: duplicatesSkipped,
+        status: scanStatus,
+      }
+    );
+  }
+
+  /**
+   * Log an audit event for Gmail scan operations
+   */
+  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+    if (!this.auditLogService) return;
+    try {
+      await this.auditLogService.logEvent('sync', description, {
+        integration: 'gmail',
+        processed_locally: true,
+        metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+      });
+    } catch (error) {
+      logger.warn('Failed to log Gmail scan audit event', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private handleScanError(error: unknown): void {

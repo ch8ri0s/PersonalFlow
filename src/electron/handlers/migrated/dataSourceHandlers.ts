@@ -12,7 +12,6 @@ import { logger } from '../../../utils/logger';
 import { z } from 'zod';
 import type {
   DataSourceScanOrchestrator,
-  ScanProgressCallback,
 } from '../../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
 import {
   ContactSuggestionPipeline,

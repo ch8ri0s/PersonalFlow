@@ -1,17 +1,16 @@
 /**
  * Platform Secure Storage Service for PersonalFlow CRM
- * Uses platform-native secure storage (Keychain on macOS, Credential Manager on Windows)
- * via the keytar library for storing OAuth tokens and sensitive credentials.
+ * Uses Electron's safeStorage API (via keychain utility) for storing
+ * OAuth tokens and sensitive credentials.
  *
  * SECURITY BENEFITS vs Database Storage:
- * - Credentials never stored in filesystem (no database file theft risk)
- * - Operating system manages access control and encryption
+ * - Credentials encrypted by OS (macOS Keychain, Windows DPAPI, Linux Secret Service)
  * - No risk of credentials in database backups
- * - Better integration with OS security features
+ * - Built into Electron — no native module compilation issues
  * - Per-user credential isolation at OS level
  */
 
-import * as keytar from 'keytar';
+import keychain from '../../utils/keychain.js';
 import { logger } from '../../utils/logger.js';
 import type { ServiceResult } from '../../types/services';
 
@@ -52,7 +51,7 @@ export class PlatformSecureStorage {
       const account = `oauth_${provider}`;
       const value = JSON.stringify(config);
 
-      await keytar.setPassword(this.serviceName, account, value);
+      await keychain.setPassword(this.serviceName, account, value);
 
       // Clear cache to force reload
       this.cache.delete(account);
@@ -92,7 +91,7 @@ export class PlatformSecureStorage {
         return { success: true, data: this.cache.get(account) };
       }
 
-      const value = await keytar.getPassword(this.serviceName, account);
+      const value = await keychain.getPassword(this.serviceName, account);
 
       if (!value) {
         return {
@@ -131,7 +130,7 @@ export class PlatformSecureStorage {
     try {
       const account = `oauth_${provider}`;
 
-      const deleted = await keytar.deletePassword(this.serviceName, account);
+      const deleted = await keychain.deletePassword(this.serviceName, account);
 
       if (!deleted) {
         logger.warn('OAuth config not found for deletion', { provider });
@@ -176,7 +175,7 @@ export class PlatformSecureStorage {
       const account = `integration_tokens_${integrationId}`;
       const value = JSON.stringify(tokens);
 
-      await keytar.setPassword(this.serviceName, account, value);
+      await keychain.setPassword(this.serviceName, account, value);
 
       // Clear cache to force reload
       this.cache.delete(account);
@@ -220,7 +219,7 @@ export class PlatformSecureStorage {
         return this.cache.get(account);
       }
 
-      const value = await keytar.getPassword(this.serviceName, account);
+      const value = await keychain.getPassword(this.serviceName, account);
 
       if (!value) {
         logger.debug('Integration tokens not found', { integrationId });
@@ -254,7 +253,7 @@ export class PlatformSecureStorage {
     try {
       const account = `integration_tokens_${integrationId}`;
 
-      const deleted = await keytar.deletePassword(this.serviceName, account);
+      const deleted = await keychain.deletePassword(this.serviceName, account);
 
       if (!deleted) {
         logger.warn('Integration tokens not found for deletion', {
@@ -291,22 +290,6 @@ export class PlatformSecureStorage {
   }
 
   /**
-   * Get all stored credentials (for migration purposes)
-   * Returns all account names for this service
-   */
-  async getAllCredentials(): Promise<string[]> {
-    try {
-      const credentials = await keytar.findCredentials(this.serviceName);
-      return credentials.map((cred) => cred.account);
-    } catch (error) {
-      logger.error('Failed to list credentials', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-      return [];
-    }
-  }
-
-  /**
    * Clear all cached configurations
    */
   clearCache(): void {
@@ -316,7 +299,6 @@ export class PlatformSecureStorage {
 
   /**
    * Check if platform keystore is available
-   * This is always true for keytar (it abstracts platform differences)
    */
   isAvailable(): boolean {
     return true;

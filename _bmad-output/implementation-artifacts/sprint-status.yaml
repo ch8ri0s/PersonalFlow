@@ -103,20 +103,21 @@ development_status:
   5-11-validate-with-csv-adapter: done
   epic-5-retrospective: done
 
-  # Epic 6: Privacy, Security & Data Sovereignty (11 stories)
-  epic-6: in-progress
-  6-1-view-data-storage-location: ready-for-dev
-  6-2-view-encryption-status: ready-for-dev
-  6-3-secure-local-storage: ready-for-dev
-  6-4-manage-consent-per-integration: ready-for-dev
-  6-5-view-integration-data-access-descriptions: ready-for-dev
-  6-6-view-audit-log: ready-for-dev
-  6-7-export-contact-graph: ready-for-dev
-  6-8-offline-operation: ready-for-dev
-  6-9-no-account-required: ready-for-dev
-  6-10-no-telemetry-by-default: ready-for-dev
-  6-11-no-third-party-data-transmission: ready-for-dev
-  epic-6-retrospective: optional
+  # Epic 6: Privacy, Security & Data Sovereignty (12 stories, gate story + 11 feature stories)
+  epic-6: done
+  6-0-technical-foundation-gate: done
+  6-1-view-data-storage-location: done
+  6-2-view-encryption-status: done
+  6-3-secure-local-storage: done
+  6-4-manage-consent-per-integration: done
+  6-5-view-integration-data-access-descriptions: done
+  6-6-view-audit-log: done
+  6-7-export-contact-graph: done
+  6-8-offline-operation: done
+  6-9-no-account-required: done
+  6-10-no-telemetry-by-default: done
+  6-11-no-third-party-data-transmission: done
+  epic-6-retrospective: done
 
   # Epic 7: Settings, Preferences & Updates (7 stories)
   epic-7: in-progress
@@ -178,3 +179,10 @@ development_status:
   14-2-android-contacts-sync: backlog
   14-3-team-graph-sharing: backlog
   epic-14-retrospective: optional
+
+  # Epic 15: Activity Center — Unified Workflow Visibility (3 stories)
+  epic-15: in-progress
+  15-1-activity-registry-and-first-integration: ready-for-dev
+  15-2-activity-center-ui: ready-for-dev
+  15-3-complete-workflow-coverage-and-notification-tiers: ready-for-dev
+  epic-15-retrospective: optional

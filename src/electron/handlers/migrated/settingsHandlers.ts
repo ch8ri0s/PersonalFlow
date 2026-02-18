@@ -2,10 +2,58 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
+import { shell, dialog } from 'electron';
+import * as fs from 'fs';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { paths } from '../../appSetup';
+
+async function exportEncryptedDatabase(services: Services): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
+  const dbPath = paths.dbPath;
+
+  // Note: @types/electron@1.4.38 types showSaveDialog as returning string;
+  // the real Electron 38+ API returns SaveDialogReturnValue. Cast to any to work around.
+  const dialogResult = (await (dialog.showSaveDialog as any)({
+    title: 'Export Encrypted Database',
+    defaultPath: `personalflow-backup-${new Date().toISOString().slice(0, 10)}.db`,
+    filters: [{ name: 'SQLite Database', extensions: ['db'] }],
+  })) as { canceled: boolean; filePath?: string };
+
+  if (dialogResult.canceled || !dialogResult.filePath) {
+    return { success: false, error: 'Export cancelled by user' };
+  }
+
+  const exportPath = dialogResult.filePath;
+
+  try {
+    // Checkpoint WAL to ensure consistent backup
+    try {
+      const rawDb = typeof (services.db as any)?.getDb === 'function'
+        ? (services.db as any).getDb()
+        : (services.db as any)?.db;
+      if (rawDb) {
+        rawDb.pragma('wal_checkpoint(TRUNCATE)');
+      }
+    } catch (walError) {
+      logger.warn('WAL checkpoint failed, proceeding with export', { walError });
+    }
+
+    // Copy database file — encryption is preserved since the file is encrypted at rest
+    fs.copyFileSync(dbPath, exportPath);
+
+    logger.info('Encrypted database exported', { destination: exportPath });
+
+    return { success: true, data: { path: exportPath } };
+  } catch (error) {
+    logger.error('Failed to export database', error as Error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Export failed',
+    };
+  }
+}
 
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
@@ -133,6 +181,62 @@ export function registerSettingsHandlers(
       }
       return result;
     },
+  });
+
+  // Get Database Info (path, size, last modified)
+  factory.register({
+    channel: 'kg:settings:get-database-info',
+    schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const result = await services.kgSettingsService?.getDatabaseInfo(
+        paths.dbPath
+      );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    },
+  });
+
+  // Show Database Folder in System File Manager
+  factory.register({
+    channel: 'kg:settings:show-database-folder',
+    schema: schemas.settings.getAll,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      const dbPath = paths.dbPath;
+      logger.info('Opening database folder', { dbPath });
+      shell.showItemInFolder(dbPath);
+      return { success: true, data: true };
+    },
+  });
+
+  // Get Encryption Status
+  // Note: Returns raw snake_case from service. Transformation to camelCase
+  // happens in useEncryption hook (frontend) per PersonalFlow pattern:
+  // - Simple data: transform in hook for flexibility
+  // - Complex nested data: transform in handler for consistency
+  // See: DataStoragePanel (handler transform) vs EncryptionStatusPanel (hook transform)
+  factory.register({
+    channel: 'kg:settings:get-encryption-status',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const result = await services.kgSettingsService?.getEncryptionStatus();
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    },
+  });
+
+  // Export Encrypted Database Backup (AC4)
+  factory.register({
+    channel: 'kg:settings:export-database',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => exportEncryptedDatabase(services),
   });
 
   logger.info('Settings handlers registered with factory');

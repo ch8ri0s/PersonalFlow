@@ -75,13 +75,41 @@ export const DataSourceConnectionStatus: React.FC<DataSourceConnectionStatusProp
     );
   }
 
+  return <ConnectedState
+    sourceId={sourceId}
+    userEmail={userEmail}
+    onRefresh={onRefresh}
+    isScanning={isScanning}
+    disconnecting={disconnecting}
+    onDisconnect={onDisconnect}
+    lastScanAt={lastScanAt}
+    rateLimited={rateLimited}
+    rateLimitRetryInSeconds={rateLimitRetryInSeconds}
+  />;
+};
+
+const ConnectedState: React.FC<Pick<DataSourceConnectionStatusProps,
+  'sourceId' | 'userEmail' | 'onRefresh' | 'isScanning' | 'disconnecting' | 'onDisconnect' | 'lastScanAt' | 'rateLimited' | 'rateLimitRetryInSeconds'
+>> = ({
+  sourceId,
+  userEmail,
+  onRefresh,
+  isScanning = false,
+  disconnecting = false,
+  onDisconnect,
+  lastScanAt,
+  rateLimited = false,
+  rateLimitRetryInSeconds,
+}) => {
+  const { t } = useTranslation();
+
   return (
     <div className="space-y-2 py-2" data-testid={`datasource-${sourceId}-connected`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
           <span className="text-sm text-muted-foreground">
-            {userEmail ? `${t('connected')}: ${userEmail}` : t('connected')}
+            {userEmail ? `${t('settings.connected')}: ${userEmail}` : t('settings.connected')}
           </span>
         </div>
         <div className="flex items-center gap-1">

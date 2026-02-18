@@ -1,27 +1,47 @@
 /**
  * Tests for PlatformSecureStorage
  * Platform-native secure storage for OAuth tokens and sensitive credentials
+ * Uses safeStorage-based keychain utility (not keytar)
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PlatformSecureStorage } from '../../../../src/services/kg/PlatformSecureStorage';
 import type { OAuthConfig, IntegrationTokens } from '../../../../src/services/kg/PlatformSecureStorage';
 
-// Mock keytar
-vi.mock('keytar', () => ({
-  setPassword: vi.fn(),
-  getPassword: vi.fn(),
-  deletePassword: vi.fn(),
-  findCredentials: vi.fn(),
-}));
+// Mock the keychain utility (safeStorage-based)
+vi.mock('../../../../src/utils/keychain.js', () => {
+  const store = new Map<string, string>();
+  return {
+    default: {
+      getPassword: vi.fn().mockImplementation((service: string, account: string) => {
+        const key = `${service}:${account}`;
+        return Promise.resolve(store.get(key) ?? null);
+      }),
+      setPassword: vi.fn().mockImplementation((service: string, account: string, password: string) => {
+        const key = `${service}:${account}`;
+        store.set(key, password);
+        return Promise.resolve();
+      }),
+      deletePassword: vi.fn().mockImplementation((service: string, account: string) => {
+        const key = `${service}:${account}`;
+        const existed = store.has(key);
+        store.delete(key);
+        return Promise.resolve(existed);
+      }),
+      __store: store,
+    },
+  };
+});
 
-const keytar = await import('keytar');
+const keychainModule = await import('../../../../src/utils/keychain.js');
+const keychain = keychainModule.default;
 
 describe('PlatformSecureStorage', () => {
   let storage: PlatformSecureStorage;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (keychain as any).__store.clear();
     storage = new PlatformSecureStorage();
   });
 
@@ -40,12 +60,10 @@ describe('PlatformSecureStorage', () => {
 
     describe('storeOAuthConfig', () => {
       it('should store OAuth config in platform keystore', async () => {
-        vi.mocked(keytar.setPassword).mockResolvedValue();
-
         const result = await storage.storeOAuthConfig('google', mockOAuthConfig);
 
         expect(result.success).toBe(true);
-        expect(keytar.setPassword).toHaveBeenCalledWith(
+        expect(keychain.setPassword).toHaveBeenCalledWith(
           'PersonalFlow-CRM',
           'oauth_google',
           JSON.stringify(mockOAuthConfig)
@@ -53,25 +71,20 @@ describe('PlatformSecureStorage', () => {
       });
 
       it('should clear cache after storing', async () => {
-        vi.mocked(keytar.setPassword).mockResolvedValue();
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
-
-        // First get (populates cache)
+        // First get (populates cache via store)
         await storage.getOAuthConfig('google');
-        expect(keytar.getPassword).toHaveBeenCalledTimes(1);
+        expect(keychain.getPassword).toHaveBeenCalledTimes(1);
 
         // Store (should clear cache)
         await storage.storeOAuthConfig('google', mockOAuthConfig);
 
-        // Second get (should hit keytar again, not cache)
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
+        // Second get (should hit keychain again, not cache)
         await storage.getOAuthConfig('google');
-        expect(keytar.getPassword).toHaveBeenCalledTimes(2);
+        expect(keychain.getPassword).toHaveBeenCalledTimes(2);
       });
 
       it('should handle storage errors gracefully', async () => {
-        const error = new Error('Keystore access denied');
-        vi.mocked(keytar.setPassword).mockRejectedValue(error);
+        vi.mocked(keychain.setPassword).mockRejectedValueOnce(new Error('Keystore access denied'));
 
         const result = await storage.storeOAuthConfig('google', mockOAuthConfig);
 
@@ -82,32 +95,33 @@ describe('PlatformSecureStorage', () => {
 
     describe('getOAuthConfig', () => {
       it('should retrieve OAuth config from platform keystore', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
+        // Pre-store the config
+        await storage.storeOAuthConfig('google', mockOAuthConfig);
+        storage.clearCache(); // Force re-read
 
         const result = await storage.getOAuthConfig('google');
 
         expect(result.success).toBe(true);
         expect(result.data).toEqual(mockOAuthConfig);
-        expect(keytar.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
+        expect(keychain.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
       });
 
       it('should cache OAuth config after first retrieval', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
+        await storage.storeOAuthConfig('google', mockOAuthConfig);
+        storage.clearCache();
 
         // First call
         const result1 = await storage.getOAuthConfig('google');
         expect(result1.success).toBe(true);
-        expect(keytar.getPassword).toHaveBeenCalledTimes(1);
+        const getCallCount = vi.mocked(keychain.getPassword).mock.calls.length;
 
         // Second call (should use cache)
         const result2 = await storage.getOAuthConfig('google');
         expect(result2.success).toBe(true);
-        expect(keytar.getPassword).toHaveBeenCalledTimes(1); // Still 1
+        expect(keychain.getPassword).toHaveBeenCalledTimes(getCallCount); // Still same count
       });
 
       it('should return error if config not found', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(null);
-
         const result = await storage.getOAuthConfig('google');
 
         expect(result.success).toBe(false);
@@ -115,7 +129,7 @@ describe('PlatformSecureStorage', () => {
       });
 
       it('should handle JSON parse errors', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue('invalid-json');
+        vi.mocked(keychain.getPassword).mockResolvedValueOnce('invalid-json');
 
         const result = await storage.getOAuthConfig('google');
 
@@ -123,9 +137,8 @@ describe('PlatformSecureStorage', () => {
         expect(result.error).toBeTruthy();
       });
 
-      it('should handle keytar errors', async () => {
-        const error = new Error('Keystore unavailable');
-        vi.mocked(keytar.getPassword).mockRejectedValue(error);
+      it('should handle keychain errors', async () => {
+        vi.mocked(keychain.getPassword).mockRejectedValueOnce(new Error('Keystore unavailable'));
 
         const result = await storage.getOAuthConfig('google');
 
@@ -136,17 +149,16 @@ describe('PlatformSecureStorage', () => {
 
     describe('deleteOAuthConfig', () => {
       it('should delete OAuth config from platform keystore', async () => {
-        vi.mocked(keytar.deletePassword).mockResolvedValue(true);
+        await storage.storeOAuthConfig('google', mockOAuthConfig);
 
         const result = await storage.deleteOAuthConfig('google');
 
         expect(result.success).toBe(true);
-        expect(keytar.deletePassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
+        expect(keychain.deletePassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
       });
 
       it('should clear cache after deletion', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
-        vi.mocked(keytar.deletePassword).mockResolvedValue(true);
+        await storage.storeOAuthConfig('google', mockOAuthConfig);
 
         // Populate cache
         await storage.getOAuthConfig('google');
@@ -154,15 +166,12 @@ describe('PlatformSecureStorage', () => {
         // Delete
         await storage.deleteOAuthConfig('google');
 
-        // Should hit keytar again (cache cleared)
-        vi.mocked(keytar.getPassword).mockResolvedValue(null);
+        // Should hit keychain again (cache cleared) and return not found
         const result = await storage.getOAuthConfig('google');
         expect(result.success).toBe(false);
       });
 
       it('should return error if config not found', async () => {
-        vi.mocked(keytar.deletePassword).mockResolvedValue(false);
-
         const result = await storage.deleteOAuthConfig('google');
 
         expect(result.success).toBe(false);
@@ -170,8 +179,7 @@ describe('PlatformSecureStorage', () => {
       });
 
       it('should handle deletion errors', async () => {
-        const error = new Error('Access denied');
-        vi.mocked(keytar.deletePassword).mockRejectedValue(error);
+        vi.mocked(keychain.deletePassword).mockRejectedValueOnce(new Error('Access denied'));
 
         const result = await storage.deleteOAuthConfig('google');
 
@@ -191,12 +199,10 @@ describe('PlatformSecureStorage', () => {
 
     describe('storeIntegrationTokens', () => {
       it('should store integration tokens in platform keystore', async () => {
-        vi.mocked(keytar.setPassword).mockResolvedValue();
-
         const result = await storage.storeIntegrationTokens('google-oauth', mockTokens);
 
         expect(result.success).toBe(true);
-        expect(keytar.setPassword).toHaveBeenCalledWith(
+        expect(keychain.setPassword).toHaveBeenCalledWith(
           'PersonalFlow-CRM',
           'integration_tokens_google-oauth',
           JSON.stringify(mockTokens)
@@ -204,24 +210,21 @@ describe('PlatformSecureStorage', () => {
       });
 
       it('should clear cache after storing', async () => {
-        vi.mocked(keytar.setPassword).mockResolvedValue();
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockTokens));
-
         // Populate cache
+        await storage.storeIntegrationTokens('google-oauth', mockTokens);
         await storage.getIntegrationTokens('google-oauth');
 
-        // Store (clears cache)
+        // Store again (clears cache)
         await storage.storeIntegrationTokens('google-oauth', mockTokens);
 
-        // Should hit keytar again
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockTokens));
+        // Should hit keychain again
         await storage.getIntegrationTokens('google-oauth');
-        expect(keytar.getPassword).toHaveBeenCalledTimes(2);
+        // getPassword called at least twice (once per getIntegrationTokens)
+        expect(vi.mocked(keychain.getPassword).mock.calls.length).toBeGreaterThanOrEqual(2);
       });
 
       it('should handle storage errors', async () => {
-        const error = new Error('Permission denied');
-        vi.mocked(keytar.setPassword).mockRejectedValue(error);
+        vi.mocked(keychain.setPassword).mockRejectedValueOnce(new Error('Permission denied'));
 
         const result = await storage.storeIntegrationTokens('google-oauth', mockTokens);
 
@@ -232,37 +235,37 @@ describe('PlatformSecureStorage', () => {
 
     describe('getIntegrationTokens', () => {
       it('should retrieve integration tokens from platform keystore', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockTokens));
+        await storage.storeIntegrationTokens('google-oauth', mockTokens);
+        storage.clearCache();
 
         const result = await storage.getIntegrationTokens('google-oauth');
 
         expect(result).toEqual(mockTokens);
-        expect(keytar.getPassword).toHaveBeenCalledWith(
+        expect(keychain.getPassword).toHaveBeenCalledWith(
           'PersonalFlow-CRM',
           'integration_tokens_google-oauth'
         );
       });
 
       it('should cache integration tokens', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockTokens));
+        await storage.storeIntegrationTokens('google-oauth', mockTokens);
+        storage.clearCache();
 
         await storage.getIntegrationTokens('google-oauth');
+        const callCount = vi.mocked(keychain.getPassword).mock.calls.length;
         await storage.getIntegrationTokens('google-oauth');
 
-        expect(keytar.getPassword).toHaveBeenCalledTimes(1);
+        expect(keychain.getPassword).toHaveBeenCalledTimes(callCount);
       });
 
       it('should return null if tokens not found', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(null);
-
         const result = await storage.getIntegrationTokens('google-oauth');
 
         expect(result).toBeNull();
       });
 
       it('should handle retrieval errors', async () => {
-        const error = new Error('Keystore error');
-        vi.mocked(keytar.getPassword).mockRejectedValue(error);
+        vi.mocked(keychain.getPassword).mockRejectedValueOnce(new Error('Keystore error'));
 
         const result = await storage.getIntegrationTokens('google-oauth');
 
@@ -272,20 +275,19 @@ describe('PlatformSecureStorage', () => {
 
     describe('deleteIntegrationTokens', () => {
       it('should delete integration tokens from platform keystore', async () => {
-        vi.mocked(keytar.deletePassword).mockResolvedValue(true);
+        await storage.storeIntegrationTokens('google-oauth', mockTokens);
 
         const result = await storage.deleteIntegrationTokens('google-oauth');
 
         expect(result.success).toBe(true);
-        expect(keytar.deletePassword).toHaveBeenCalledWith(
+        expect(keychain.deletePassword).toHaveBeenCalledWith(
           'PersonalFlow-CRM',
           'integration_tokens_google-oauth'
         );
       });
 
       it('should clear cache after deletion', async () => {
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockTokens));
-        vi.mocked(keytar.deletePassword).mockResolvedValue(true);
+        await storage.storeIntegrationTokens('google-oauth', mockTokens);
 
         // Populate cache
         await storage.getIntegrationTokens('google-oauth');
@@ -293,15 +295,12 @@ describe('PlatformSecureStorage', () => {
         // Delete
         await storage.deleteIntegrationTokens('google-oauth');
 
-        // Should hit keytar again
-        vi.mocked(keytar.getPassword).mockResolvedValue(null);
+        // Should return null now
         const result = await storage.getIntegrationTokens('google-oauth');
         expect(result).toBeNull();
       });
 
       it('should return error if tokens not found', async () => {
-        vi.mocked(keytar.deletePassword).mockResolvedValue(false);
-
         const result = await storage.deleteIntegrationTokens('google-oauth');
 
         expect(result.success).toBe(false);
@@ -311,30 +310,6 @@ describe('PlatformSecureStorage', () => {
   });
 
   describe('Utility Methods', () => {
-    describe('getAllCredentials', () => {
-      it('should list all stored credentials', async () => {
-        const mockCredentials = [
-          { account: 'oauth_google', password: 'encrypted-data' },
-          { account: 'oauth_linkedin', password: 'encrypted-data' },
-          { account: 'integration_tokens_google-oauth', password: 'encrypted-data' },
-        ];
-        vi.mocked(keytar.findCredentials).mockResolvedValue(mockCredentials);
-
-        const accounts = await storage.getAllCredentials();
-
-        expect(accounts).toEqual(['oauth_google', 'oauth_linkedin', 'integration_tokens_google-oauth']);
-        expect(keytar.findCredentials).toHaveBeenCalledWith('PersonalFlow-CRM');
-      });
-
-      it('should return empty array on error', async () => {
-        vi.mocked(keytar.findCredentials).mockRejectedValue(new Error('Access denied'));
-
-        const accounts = await storage.getAllCredentials();
-
-        expect(accounts).toEqual([]);
-      });
-    });
-
     describe('clearCache', () => {
       it('should clear all cached credentials', async () => {
         const mockOAuthConfig: OAuthConfig = {
@@ -344,23 +319,24 @@ describe('PlatformSecureStorage', () => {
           redirect_uri: 'http://localhost',
           scopes: [],
         };
-        vi.mocked(keytar.getPassword).mockResolvedValue(JSON.stringify(mockOAuthConfig));
+
+        await storage.storeOAuthConfig('google', mockOAuthConfig);
 
         // Populate cache
         await storage.getOAuthConfig('google');
-        expect(keytar.getPassword).toHaveBeenCalledTimes(1);
+        const callCount = vi.mocked(keychain.getPassword).mock.calls.length;
 
         // Clear cache
         storage.clearCache();
 
-        // Should hit keytar again
+        // Should hit keychain again
         await storage.getOAuthConfig('google');
-        expect(keytar.getPassword).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(keychain.getPassword).mock.calls.length).toBe(callCount + 1);
       });
     });
 
     describe('isAvailable', () => {
-      it('should always return true (keytar abstracts platform differences)', () => {
+      it('should always return true', () => {
         expect(storage.isAvailable()).toBe(true);
       });
     });
@@ -375,11 +351,10 @@ describe('PlatformSecureStorage', () => {
         redirect_uri: 'http://localhost',
         scopes: [],
       };
-      vi.mocked(keytar.setPassword).mockResolvedValue();
 
       await storage.storeOAuthConfig('google', mockOAuthConfig);
 
-      expect(keytar.setPassword).toHaveBeenCalledWith(
+      expect(keychain.setPassword).toHaveBeenCalledWith(
         'PersonalFlow-CRM', // Service isolation
         expect.any(String),
         expect.any(String)
@@ -387,13 +362,24 @@ describe('PlatformSecureStorage', () => {
     });
 
     it('should use unique account names for different providers', async () => {
-      vi.mocked(keytar.getPassword).mockResolvedValue('{}');
+      const mockConfig: OAuthConfig = {
+        provider: 'google',
+        client_id: 'test',
+        client_secret: 'test',
+        redirect_uri: 'http://localhost',
+        scopes: [],
+      };
+
+      await storage.storeOAuthConfig('google', mockConfig);
+      storage.clearCache();
+      await storage.storeOAuthConfig('linkedin', { ...mockConfig, provider: 'linkedin' });
+      storage.clearCache();
 
       await storage.getOAuthConfig('google');
       await storage.getOAuthConfig('linkedin');
 
-      expect(keytar.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
-      expect(keytar.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_linkedin');
+      expect(keychain.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_google');
+      expect(keychain.getPassword).toHaveBeenCalledWith('PersonalFlow-CRM', 'oauth_linkedin');
     });
   });
 });

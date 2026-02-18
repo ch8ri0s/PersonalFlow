@@ -1,7 +1,7 @@
 /**
  * Prompt templates for entity extraction using Flan-T5
  *
- * Designed for on-device inference with Xenova/flan-t5-base model.
+ * Designed for on-device inference with flan-t5-base model via @huggingface/transformers.
  * These prompts are optimized for the model's instruction-following capabilities.
  */
 

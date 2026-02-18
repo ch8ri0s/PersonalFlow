@@ -203,8 +203,8 @@ const GmailSyncPreview: FC<GmailSyncPreviewProps> = ({
                 />
                 <span className="text-sm text-muted-foreground">
                   {gmailStatus?.email
-                    ? `${t('connected')}: ${gmailStatus.email}`
-                    : t('connected')}
+                    ? `${t('settings.connected')}: ${gmailStatus.email}`
+                    : t('settings.connected')}
                 </span>
               </div>
               <Button

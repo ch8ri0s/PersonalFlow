@@ -191,12 +191,6 @@ export default defineConfig({
       },
       // Happy DOM environment for React component tests
       {
-        resolve: {
-          alias: {
-            // Mock sonner (not installed as dependency, pulled transitively via hooks barrel)
-            sonner: resolve(__dirname, './tests/__mocks__/sonner.js'),
-          },
-        },
         test: {
           name: 'happy-dom',
           environment: 'happy-dom',
@@ -247,8 +241,6 @@ export default defineConfig({
       '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
       // Mock electron-store
       'electron-store': resolve(__dirname, './src/__mocks__/electron-store.js'),
-      // Mock keytar
-      keytar: resolve(__dirname, './tests/__mocks__/keytar.js'),
     },
   },
 

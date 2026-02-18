@@ -14,7 +14,7 @@ console.log('==================================\n');
 
 // Heavy dependencies that can be moved to optionalDependencies
 const heavyDependencies = [
-  '@xenova/transformers',
+  '@huggingface/transformers',
   'onnxruntime-node',
   'framer-motion',
   '@tanstack/react-virtual',

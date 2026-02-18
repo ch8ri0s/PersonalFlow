@@ -55,7 +55,7 @@ export interface AIConfig {
     textModel: string;
     cacheModels: boolean;
     modelsPath: string;
-    quantized: boolean;
+    dtype: string;
   };
 
   // Prompt configuration
@@ -218,7 +218,7 @@ const DEFAULT_CONFIG: AIConfig = {
     textModel: 'Xenova/flan-t5-base',
     cacheModels: true,
     modelsPath: './models',
-    quantized: true,
+    dtype: 'q8',
   },
   prompts: {
     baseDir: './prompts',

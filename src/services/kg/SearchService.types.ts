@@ -160,7 +160,14 @@ export interface SearchService {
     entityId: string,
     depth?: number
   ): Promise<ServiceResult<EntityNetwork>>;
-  getNetworkStats(entityId: string): Promise<ServiceResult<any>>;
+  getNetworkStats(entityId: string): Promise<
+    ServiceResult<{
+      totalConnections: number;
+      connectionsByType: Record<string, number>;
+      depth1Count: number;
+      depth2Count: number;
+    }>
+  >;
   findPath(
     fromId: string,
     toId: string,

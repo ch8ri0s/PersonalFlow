@@ -4,95 +4,168 @@
  * Adds data-integrity CHECK constraints to Gmail-related tables
  * and missing performance indexes. SQLite requires table recreation
  * to add CHECK constraints.
+ *
+ * This migration is idempotent — it handles partial prior runs
+ * that may have left orphaned _new tables.
+ *
+ * IMPORTANT: Never use SELECT * in data migration queries.
+ * Always list columns explicitly to prevent column count mismatches.
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
+import {
+  safeTableRecreate,
+  getColumns,
+  type ColumnMapping,
+} from '../migrationHelpers';
 
 export const id = '20260214100000-add-check-constraints-and-indexes';
 
+// -- Schema definitions (column + constraint bodies, without CREATE TABLE prefix) --
+
+const AI_SUGGESTIONS_SCHEMA = `
+  id TEXT PRIMARY KEY,
+  suggestion_type TEXT NOT NULL CHECK(suggestion_type IN (
+    'contact', 'company', 'relationship', 'email', 'phone',
+    'new_contact', 'update_contact', 'new_relation', 'merge_duplicate',
+    'enrich_data', 'add_observation'
+  )),
+  payload TEXT NOT NULL,
+  confidence REAL NOT NULL CHECK(confidence >= 0.0 AND confidence <= 1.0),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN (
+    'pending', 'approved', 'dismissed', 'deferred', 'archived'
+  )),
+  source_context TEXT,
+  parent_operation_id TEXT,
+  reviewed_at TEXT,
+  reviewed_by TEXT,
+  archived_at TEXT,
+  archive_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+`;
+
+const DISMISSED_BLOCKLIST_SCHEMA = `
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL COLLATE NOCASE,
+  reason TEXT,
+  dismissed_by TEXT NOT NULL DEFAULT 'system',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(email)
+`;
+
+const GMAIL_SCAN_STATE_SCHEMA = `
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN (
+    'idle', 'scanning', 'completed', 'error', 'cancelled'
+  )),
+  total_emails INTEGER NOT NULL DEFAULT 0,
+  scanned_emails INTEGER NOT NULL DEFAULT 0,
+  discovered_contacts INTEGER NOT NULL DEFAULT 0,
+  duplicates_skipped INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT,
+  completed_at TEXT,
+  error_message TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+`;
+
+// -- Schemas without CHECK constraints (for down migration) --
+
+const AI_SUGGESTIONS_SCHEMA_NO_CHECKS = `
+  id TEXT PRIMARY KEY,
+  suggestion_type TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  source_context TEXT,
+  parent_operation_id TEXT,
+  reviewed_at TEXT,
+  reviewed_by TEXT,
+  archived_at TEXT,
+  archive_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+`;
+
+const DISMISSED_BLOCKLIST_SCHEMA_NO_COLLATE = `
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  reason TEXT,
+  dismissed_by TEXT NOT NULL DEFAULT 'system',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(email)
+`;
+
+const GMAIL_SCAN_STATE_SCHEMA_NO_CHECKS = `
+  id INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'idle',
+  total_emails INTEGER NOT NULL DEFAULT 0,
+  scanned_emails INTEGER NOT NULL DEFAULT 0,
+  discovered_contacts INTEGER NOT NULL DEFAULT 0,
+  duplicates_skipped INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT,
+  completed_at TEXT,
+  error_message TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+`;
+
 export function up(db: Database.Database): void {
   // --- ai_suggestions: add CHECK constraints ---
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS ai_suggestions_new (
-      id TEXT PRIMARY KEY,
-      entity_id TEXT,
-      suggestion_type TEXT NOT NULL CHECK(suggestion_type IN (
-        'new_contact', 'update_contact', 'new_relation', 'merge_duplicate',
-        'enrich_data', 'add_observation'
-      )),
-      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN (
-        'pending', 'approved', 'dismissed', 'expired'
-      )),
-      confidence REAL NOT NULL DEFAULT 0.5 CHECK(confidence >= 0.0 AND confidence <= 1.0),
-      source_context TEXT,
-      suggested_data TEXT,
-      reason TEXT,
-      created_by TEXT NOT NULL DEFAULT 'system',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      expires_at TEXT
-    );
-  `);
+  const aiCols = getColumns(db, 'ai_suggestions');
 
-  // Copy existing data (if table exists)
-  db.exec(`
-    INSERT OR IGNORE INTO ai_suggestions_new
-    SELECT * FROM ai_suggestions;
-  `);
+  let aiMapping: ColumnMapping = {};
+  if (aiCols.includes('suggested_data') && !aiCols.includes('payload')) {
+    // DB was already migrated with wrong schema (suggested_data instead of payload)
+    // Reverse the rename to restore original column names
+    aiMapping = {
+      payload: '"suggested_data"',
+      parent_operation_id: 'NULL',
+      reviewed_at: 'NULL',
+      reviewed_by: 'COALESCE("created_by", \'system\')',
+      archived_at: 'NULL',
+      archive_reason: 'NULL',
+    };
+  }
+  // If source already has payload, columns match — no mapping needed
 
-  db.exec(`
-    DROP TABLE IF EXISTS ai_suggestions;
-    ALTER TABLE ai_suggestions_new RENAME TO ai_suggestions;
-  `);
+  safeTableRecreate(db, 'ai_suggestions', AI_SUGGESTIONS_SCHEMA, aiMapping);
 
   // --- dismissed_email_blocklist: add COLLATE NOCASE ---
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS dismissed_email_blocklist_new (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL COLLATE NOCASE,
-      reason TEXT,
-      dismissed_by TEXT NOT NULL DEFAULT 'system',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      UNIQUE(email)
-    );
-  `);
+  const blocklCols = getColumns(db, 'dismissed_email_blocklist');
 
-  db.exec(`
-    INSERT OR IGNORE INTO dismissed_email_blocklist_new (id, email, reason, dismissed_by, created_at)
-    SELECT id, email, reason, dismissed_by, created_at FROM dismissed_email_blocklist;
-  `);
+  let blocklMapping: ColumnMapping = {};
+  if (blocklCols.includes('dismissed_at') && !blocklCols.includes('reason')) {
+    // Original schema: id TEXT, email, dismissed_at, dismissed_by, suggestion_id
+    blocklMapping = {
+      reason: 'NULL',
+      dismissed_by: 'COALESCE("dismissed_by", \'system\')',
+      created_at: '"dismissed_at"',
+    };
+  }
 
-  db.exec(`
-    DROP TABLE IF EXISTS dismissed_email_blocklist;
-    ALTER TABLE dismissed_email_blocklist_new RENAME TO dismissed_email_blocklist;
-  `);
+  safeTableRecreate(
+    db,
+    'dismissed_email_blocklist',
+    DISMISSED_BLOCKLIST_SCHEMA,
+    blocklMapping
+  );
 
   // --- gmail_scan_state: add CHECK constraints + singleton ---
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS gmail_scan_state_new (
-      id INTEGER PRIMARY KEY CHECK(id = 1),
-      status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN (
-        'idle', 'scanning', 'completed', 'error', 'cancelled'
-      )),
-      total_emails INTEGER NOT NULL DEFAULT 0,
-      scanned_emails INTEGER NOT NULL DEFAULT 0,
-      discovered_contacts INTEGER NOT NULL DEFAULT 0,
-      duplicates_skipped INTEGER NOT NULL DEFAULT 0,
-      started_at TEXT,
-      completed_at TEXT,
-      error_message TEXT,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-  `);
+  const gmailCols = getColumns(db, 'gmail_scan_state');
 
-  db.exec(`
-    INSERT OR IGNORE INTO gmail_scan_state_new
-    SELECT * FROM gmail_scan_state;
-  `);
+  let gmailMapping: ColumnMapping = {};
+  if (gmailCols.includes('emails_scanned') && !gmailCols.includes('total_emails')) {
+    // Original schema: id, status, started_at, last_page_token, emails_scanned, contacts_found, last_error, updated_at
+    gmailMapping = {
+      total_emails: '0',
+      scanned_emails: 'COALESCE("emails_scanned", 0)',
+      discovered_contacts: 'COALESCE("contacts_found", 0)',
+      duplicates_skipped: '0',
+      completed_at: 'NULL',
+      error_message: '"last_error"',
+    };
+  }
 
-  db.exec(`
-    DROP TABLE IF EXISTS gmail_scan_state;
-    ALTER TABLE gmail_scan_state_new RENAME TO gmail_scan_state;
-  `);
+  safeTableRecreate(db, 'gmail_scan_state', GMAIL_SCAN_STATE_SCHEMA, gmailMapping);
 
   // --- Performance indexes ---
   db.exec(`
@@ -113,69 +186,17 @@ export function up(db: Database.Database): void {
 
 export function down(db: Database.Database): void {
   // Revert ai_suggestions (remove CHECK constraints)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS ai_suggestions_old (
-      id TEXT PRIMARY KEY,
-      entity_id TEXT,
-      suggestion_type TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      confidence REAL NOT NULL DEFAULT 0.5,
-      source_context TEXT,
-      suggested_data TEXT,
-      reason TEXT,
-      created_by TEXT NOT NULL DEFAULT 'system',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      expires_at TEXT
-    );
-  `);
-
-  db.exec(`
-    INSERT OR IGNORE INTO ai_suggestions_old SELECT * FROM ai_suggestions;
-    DROP TABLE IF EXISTS ai_suggestions;
-    ALTER TABLE ai_suggestions_old RENAME TO ai_suggestions;
-  `);
+  safeTableRecreate(db, 'ai_suggestions', AI_SUGGESTIONS_SCHEMA_NO_CHECKS);
 
   // Revert dismissed_email_blocklist (remove COLLATE NOCASE)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS dismissed_email_blocklist_old (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL,
-      reason TEXT,
-      dismissed_by TEXT NOT NULL DEFAULT 'system',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      UNIQUE(email)
-    );
-  `);
-
-  db.exec(`
-    INSERT OR IGNORE INTO dismissed_email_blocklist_old (id, email, reason, dismissed_by, created_at)
-    SELECT id, email, reason, dismissed_by, created_at FROM dismissed_email_blocklist;
-    DROP TABLE IF EXISTS dismissed_email_blocklist;
-    ALTER TABLE dismissed_email_blocklist_old RENAME TO dismissed_email_blocklist;
-  `);
+  safeTableRecreate(
+    db,
+    'dismissed_email_blocklist',
+    DISMISSED_BLOCKLIST_SCHEMA_NO_COLLATE
+  );
 
   // Revert gmail_scan_state (remove CHECK constraints)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS gmail_scan_state_old (
-      id INTEGER PRIMARY KEY,
-      status TEXT NOT NULL DEFAULT 'idle',
-      total_emails INTEGER NOT NULL DEFAULT 0,
-      scanned_emails INTEGER NOT NULL DEFAULT 0,
-      discovered_contacts INTEGER NOT NULL DEFAULT 0,
-      duplicates_skipped INTEGER NOT NULL DEFAULT 0,
-      started_at TEXT,
-      completed_at TEXT,
-      error_message TEXT,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-  `);
-
-  db.exec(`
-    INSERT OR IGNORE INTO gmail_scan_state_old SELECT * FROM gmail_scan_state;
-    DROP TABLE IF EXISTS gmail_scan_state;
-    ALTER TABLE gmail_scan_state_old RENAME TO gmail_scan_state;
-  `);
+  safeTableRecreate(db, 'gmail_scan_state', GMAIL_SCAN_STATE_SCHEMA_NO_CHECKS);
 
   // Drop indexes
   db.exec(`

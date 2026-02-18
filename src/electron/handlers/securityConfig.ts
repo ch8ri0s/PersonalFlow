@@ -60,6 +60,9 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'navigation:*',
     'bookmark:*',
 
+    // Export operations (Story 6-7)
+    'export:*',
+
     // Settings and user management
     'settings:*',
     'user:*',
@@ -101,6 +104,15 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'linkedin:connect',
     'mac-contacts:sync',
     'analytics:track-event',
+    'kg:privacy:grantConsent',
+    'kg:privacy:revokeConsent',
+    'kg:privacy:setTelemetryEnabled',
+    'kg:privacy:exportAuditLog',
+    'kg:settings:export-database',
+    'export:toVCard',
+    'export:toCsv',
+    'bulk-import:execute',
+    'bulk-import:validate',
   ],
 };
 

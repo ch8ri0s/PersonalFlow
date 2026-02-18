@@ -33,6 +33,10 @@ export async function createSuggestionsFromScan(
   suggestionRepo: NonNullable<Services['suggestionRepository']>
 ): Promise<SuggestionCreationResult> {
   const contactsResult = gmailScanService.getDiscoveredContacts();
+  logger.info('createSuggestionsFromScan', {
+    success: contactsResult.success,
+    count: contactsResult.data?.length ?? 0,
+  });
   if (!contactsResult.success || !contactsResult.data) {
     return { success: false, error: 'No discovered contacts available' };
   }

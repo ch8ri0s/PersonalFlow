@@ -22,8 +22,27 @@ let mainWindow: BrowserWindow | null = null;
 /**
  * Content Security Policy configuration
  * Provides defense-in-depth against XSS and code injection attacks
+ *
+ * Story 6-11: CSP connect-src is the primary enforcement mechanism for
+ * preventing third-party data transmission. Only allowlisted domains
+ * can receive outbound connections.
+ *
+ * Allowlisted domains:
+ * - *.googleapis.com (Gmail sync, user-authorized)
+ * - accounts.google.com (Google OAuth)
+ * - *.github.com / github.com (app updates)
+ * - localhost / 127.0.0.1 (local AI models)
  */
 function setupCSP(): void {
+  // Production connect-src: only allowlisted domains (Story 6-11)
+  const allowedConnectSources = [
+    "'self'",
+    'https://*.googleapis.com',
+    'https://accounts.google.com',
+    'https://github.com',
+    'https://*.github.com',
+  ].join(' ');
+
   const cspPolicy = isDev
     ? [
         "default-src 'self'",
@@ -31,7 +50,7 @@ function setupCSP(): void {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
         "img-src 'self' data: blob:",
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
-        "connect-src 'self' ws://localhost:* http://localhost:*", // Vite WebSocket
+        "connect-src 'self' ws://localhost:* http://localhost:* " + allowedConnectSources, // Dev + allowlisted domains
         "worker-src 'self' blob:",
       ].join('; ')
     : [
@@ -40,7 +59,7 @@ function setupCSP(): void {
         "style-src 'self' 'unsafe-inline'", // Some CSS-in-JS requires this
         "img-src 'self' data: blob:",
         "font-src 'self' data:",
-        "connect-src 'self'",
+        `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",

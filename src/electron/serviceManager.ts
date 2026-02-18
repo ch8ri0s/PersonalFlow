@@ -167,6 +167,8 @@ async function initializeAllServices(): Promise<Services> {
     postHogService,
     appleSyncService,
     navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
   } = await initializeIntegrationServices(db, {
     kgEntityService,
     kgRelationshipService,
@@ -235,6 +237,8 @@ async function initializeAllServices(): Promise<Services> {
     validationService,
     aiProcessManager,
     navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
   });
 }
 

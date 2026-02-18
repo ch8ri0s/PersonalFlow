@@ -503,6 +503,16 @@ export class MainDatabaseService {
     }
   }
 
+  /** Alias for commit() — satisfies DatabaseService interface */
+  commitTransaction(): void {
+    this.commit();
+  }
+
+  /** Alias for rollback() — satisfies DatabaseService interface */
+  rollbackTransaction(): void {
+    this.rollback();
+  }
+
   /**
    * Execute a callback within a transaction boundary
    * Automatically commits on success or rolls back on error
@@ -651,7 +661,7 @@ export class MainDatabaseService {
       status.encrypted = await this.encryptionService.isDatabaseEncrypted(
         this.dbPath
       );
-      status.algorithm = 'AES-256-CBC (SQLCipher)';
+      status.algorithm = 'AES-256-CBC (SQLite3MultipleCiphers)';
       status.keyPresent = await this.encryptionService.validateKey(this.dbPath);
     }
 

@@ -169,7 +169,7 @@ class KeychainService implements Keychain {
       if (!credential) {
         logger.debug('Credential not found in store', {
           service,
-          account: account.substring(0, 3) + '***',
+          account: '[REDACTED]',
         });
         return null;
       }
@@ -223,7 +223,7 @@ class KeychainService implements Keychain {
 
         logger.info('Password saved to encrypted store', {
           service,
-          account: account.substring(0, 3) + '***',
+          account: '[REDACTED]',
           platform: process.platform,
           backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
         });
@@ -231,7 +231,7 @@ class KeychainService implements Keychain {
         logger.error('Error setting password in keychain:', {
           error: error instanceof Error ? error.message : String(error),
           service,
-          account: account.substring(0, 3) + '***',
+          account: '[REDACTED]',
         });
         throw new Error('Failed to save password to keychain');
       }
@@ -255,7 +255,7 @@ class KeychainService implements Keychain {
         if (!store[key]) {
           logger.debug('Password not found for deletion', {
             service,
-            account: account.substring(0, 3) + '***',
+            account: '[REDACTED]',
           });
           return false;
         }
@@ -265,7 +265,7 @@ class KeychainService implements Keychain {
 
         logger.info('Password deleted from encrypted store', {
           service,
-          account: account.substring(0, 3) + '***',
+          account: '[REDACTED]',
           platform: process.platform,
         });
 
@@ -274,7 +274,7 @@ class KeychainService implements Keychain {
         logger.error('Error deleting password from keychain:', {
           error: error instanceof Error ? error.message : String(error),
           service,
-          account: account.substring(0, 3) + '***',
+          account: '[REDACTED]',
         });
         return false;
       }

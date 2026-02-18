@@ -1,6 +1,13 @@
 /**
  * Main Handler Registration using Factory Pattern
  * Centralizes all IPC handler registration with validation and rate limiting
+ *
+ * ARCHITECTURAL POLICY: NO ACCOUNT REQUIRED
+ * PersonalFlow is a local-first desktop CRM. No IPC handler should ever require
+ * external authentication, account creation, or login. The UserSessionManager
+ * auto-provisions a local-only user on first launch. OAuth tokens for optional
+ * integrations (Gmail, LinkedIn) are separate from "user accounts" and do not
+ * gate core functionality. Any future cloud features must be strictly opt-in.
  */
 import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
@@ -44,6 +51,9 @@ import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
+import { registerPrivacyHandlers, getSharedAuditLogService } from './migrated/privacyHandlers';
+import { registerExportHandlers } from './migrated/exportHandlers';
+import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
@@ -206,6 +216,12 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog(
+    'Network handlers',
+    factory,
+    registerNetworkHandlers,
+    services
+  );
+  registerAndLog(
     'Company handlers',
     factory,
     registerCompanyHandlers,
@@ -268,6 +284,19 @@ function registerIntegrationHandlers(
     registerNavigationHandlers,
     services
   );
+  registerAndLog(
+    'Privacy handlers',
+    factory,
+    registerPrivacyHandlers,
+    services
+  );
+  // Export handlers receive the shared AuditLogService from privacy handlers
+  {
+    const beforeCount = factory.getMetrics().totalHandlers;
+    registerExportHandlers(factory, services, getSharedAuditLogService());
+    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+    logger.info(`  ✓ Export handlers: ${handlerCount} channels registered`);
+  }
 
   // Register merge field selection handlers with dependencies (Feature: 004)
   if (services.db) {
@@ -302,9 +331,12 @@ function registerFactoryHandlers(
   registerIntelligenceHandlersGroup(factory, services);
   registerIntegrationHandlers(factory, services);
 
-  // Register Bulk Import handlers (direct registration, not factory pattern)
-  logger.info('  🔧 Registering Bulk Import handlers...');
-  registerBulkImportHandlers(services);
+  registerAndLog(
+    'Bulk Import handlers',
+    factory,
+    registerBulkImportHandlers,
+    services
+  );
 
   return factory.getMetrics().totalHandlers;
 }

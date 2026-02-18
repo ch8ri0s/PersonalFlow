@@ -647,7 +647,7 @@ interface BookmarkOperations {
 
 // Generic Data Source operations (Story 5.10)
 // Uses dynamic IPC channel construction — no preload bridge changes needed for new sources
-interface DataSourceOperations {
+interface _DataSourceOperations {
   scan: {
     start: (params?: {
       incremental?: boolean;

@@ -11,8 +11,7 @@ class NativeModuleCache {
     this.modules = [
       'better-sqlite3',
       'better-sqlite3-multiple-ciphers',
-      'bcrypt',
-      'keytar'
+      'bcrypt'
     ];
     this.cacheIndexFile = path.join(this.cacheDir, 'cache-index.json');
     this.ensureCacheDir();

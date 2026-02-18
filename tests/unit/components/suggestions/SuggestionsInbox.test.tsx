@@ -2,7 +2,8 @@
  * Tests for SuggestionsInbox component
  *
  * Comprehensive tests with synthetic Gmail-based test data
- * covering every filter option (status, type, confidence, sort).
+ * covering every filter option (status, type, confidence, sort),
+ * bulk operations, individual actions, error handling, and filter persistence.
  */
 
 import React from 'react';
@@ -23,7 +24,7 @@ const mockRefresh = vi.fn();
 /**
  * Synthetic Gmail-based test data.
  * Modeled after suggestions created by the Gmail scan pipeline:
- * scan emails → parse headers → classify → score → create suggestions.
+ * scan emails -> parse headers -> classify -> score -> create suggestions.
  */
 const gmailSuggestions: Suggestion[] = [
   // Contact: High confidence business contact from frequent Gmail interaction
@@ -237,60 +238,50 @@ describe('SuggestionsInbox', () => {
     setupMockWith([]);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // UI Structure
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('layout', () => {
     it('should NOT render a Card wrapper or "Suggestions Inbox" title', () => {
       render(<SuggestionsInbox />);
-
-      // The old Card title should be gone
       expect(screen.queryByText('Suggestions Inbox')).not.toBeInTheDocument();
     });
 
     it('should render filter toolbar with all dropdowns', () => {
       render(<SuggestionsInbox />);
 
-      // Status dropdown shows default "Pending"
       expect(screen.getByText('Pending')).toBeInTheDocument();
-      // Type dropdown shows default "All Types"
       expect(screen.getByText('All Types')).toBeInTheDocument();
-      // Confidence dropdown shows default "All Confidence"
       expect(screen.getByText('All Confidence')).toBeInTheDocument();
-      // Sort dropdown shows default "Relevance"
       expect(screen.getByText('Relevance')).toBeInTheDocument();
     });
 
     it('should render filter toolbar with accessible nav element', () => {
       render(<SuggestionsInbox />);
-
       expect(screen.getByRole('navigation', { name: /filter suggestions/i })).toBeInTheDocument();
     });
 
     it('should render refresh button in toolbar', () => {
       render(<SuggestionsInbox />);
-
       expect(screen.getByRole('button', { name: /refresh/i })).toBeInTheDocument();
     });
 
     it('should show pending badge when pending count > 0', () => {
       setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
-
       expect(screen.getByText('7 pending')).toBeInTheDocument();
     });
 
     it('should not show pending badge when count is 0', () => {
       setupMockWith([], { pending: 0, approved: 0, dismissed: 0, deferred: 0, total: 0 });
       render(<SuggestionsInbox />);
-
       expect(screen.queryByText(/\d+ pending/)).not.toBeInTheDocument();
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Empty / Loading / Error States
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('states', () => {
     it('should show empty state when no suggestions', () => {
       render(<SuggestionsInbox />);
@@ -301,7 +292,7 @@ describe('SuggestionsInbox', () => {
       ).toBeInTheDocument();
     });
 
-    it('should show loading spinner when loading', () => {
+    it('should show loading spinner when loading with no data', () => {
       mockUseSuggestions.mockReturnValue({
         suggestions: [],
         counts: null,
@@ -317,8 +308,29 @@ describe('SuggestionsInbox', () => {
       });
 
       const { container } = render(<SuggestionsInbox />);
-
       expect(container.querySelector('.animate-spin')).toBeInTheDocument();
+      expect(screen.getByText('Loading suggestions...')).toBeInTheDocument();
+    });
+
+    it('should NOT show loading spinner when loading with existing data', () => {
+      mockUseSuggestions.mockReturnValue({
+        suggestions: [gmailSuggestions[0]],
+        counts: defaultCounts,
+        isLoading: true,
+        error: null,
+        fetchSuggestions: mockFetchSuggestions,
+        approveSuggestion: mockApproveSuggestion,
+        dismissSuggestion: mockDismissSuggestion,
+        deferSuggestion: mockDeferSuggestion,
+        bulkApprove: mockBulkApprove,
+        bulkDismiss: mockBulkDismiss,
+        refresh: mockRefresh,
+      });
+
+      const { container } = render(<SuggestionsInbox />);
+      // Should show the card instead of spinner
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
+      expect(screen.queryByText('Loading suggestions...')).not.toBeInTheDocument();
     });
 
     it('should show error banner with retry button', () => {
@@ -341,11 +353,32 @@ describe('SuggestionsInbox', () => {
       expect(screen.getByText('Failed to fetch suggestions')).toBeInTheDocument();
       expect(screen.getByText('Try again')).toBeInTheDocument();
     });
+
+    it('should call refresh when retry button is clicked', () => {
+      mockUseSuggestions.mockReturnValue({
+        suggestions: [],
+        counts: null,
+        isLoading: false,
+        error: 'Network error',
+        fetchSuggestions: mockFetchSuggestions,
+        approveSuggestion: mockApproveSuggestion,
+        dismissSuggestion: mockDismissSuggestion,
+        deferSuggestion: mockDeferSuggestion,
+        bulkApprove: mockBulkApprove,
+        bulkDismiss: mockBulkDismiss,
+        refresh: mockRefresh,
+      });
+
+      render(<SuggestionsInbox />);
+
+      fireEvent.click(screen.getByText('Try again'));
+      expect(mockRefresh).toHaveBeenCalled();
+    });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Gmail-based Suggestion Rendering
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('gmail suggestion rendering', () => {
     it('should render contact suggestions with name and email', () => {
       setupMockWith(gmailSuggestions);
@@ -380,17 +413,14 @@ describe('SuggestionsInbox', () => {
       setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      // Sarah Chen has classification "business_contact" → i18n key
-      expect(screen.getAllByText('suggestions.classificationBusiness').length).toBeGreaterThan(0);
-      // Marcus Rivera has classification "personal_contact" → i18n key
-      expect(screen.getByText('suggestions.classificationPersonal')).toBeInTheDocument();
+      expect(screen.getAllByText('Business').length).toBeGreaterThan(0);
+      expect(screen.getByText('Personal')).toBeInTheDocument();
     });
 
     it('should render all 7 pending suggestions', () => {
       setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      // All suggestions should be visible
       expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
       expect(screen.getByText('Marcus Rivera')).toBeInTheDocument();
       expect(screen.getByText('Aisha Patel')).toBeInTheDocument();
@@ -399,11 +429,22 @@ describe('SuggestionsInbox', () => {
       expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
       expect(screen.getByText('+1-555-0142')).toBeInTheDocument();
     });
+
+    it('should render suggestion cards with stable keys (no duplicates)', () => {
+      setupMockWith(gmailSuggestions);
+      const { container } = render(<SuggestionsInbox />);
+
+      // Each card should be rendered once
+      const cardHeaders = container.querySelectorAll('h3');
+      const textContents = Array.from(cardHeaders).map(h => h.textContent);
+      const uniqueTexts = new Set(textContents);
+      expect(uniqueTexts.size).toBe(textContents.length);
+    });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter: Status
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('filter: status', () => {
     it('should pass status=pending to fetchSuggestions by default', () => {
       render(<SuggestionsInbox />);
@@ -416,7 +457,6 @@ describe('SuggestionsInbox', () => {
     it('should pass the selected status filter to fetchSuggestions', async () => {
       render(<SuggestionsInbox />);
 
-      // Change status filter to "Approved"
       const statusTrigger = screen.getByText('Pending');
       fireEvent.click(statusTrigger);
 
@@ -487,28 +527,25 @@ describe('SuggestionsInbox', () => {
     it('should render approved suggestions when status=approved', () => {
       setupMockWith([approvedSuggestion]);
       render(<SuggestionsInbox />);
-
       expect(screen.getByText('David Kim')).toBeInTheDocument();
     });
 
     it('should render dismissed suggestions when status=dismissed', () => {
       setupMockWith([dismissedSuggestion]);
       render(<SuggestionsInbox />);
-
       expect(screen.getByText('NoReply Bot')).toBeInTheDocument();
     });
 
     it('should render deferred suggestions when status=deferred', () => {
       setupMockWith([deferredSuggestion]);
       render(<SuggestionsInbox />);
-
       expect(screen.getByText('Maybe Later Inc')).toBeInTheDocument();
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter: Type
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('filter: type', () => {
     it('should pass type filter to fetchSuggestions when changed to contact', async () => {
       render(<SuggestionsInbox />);
@@ -589,7 +626,6 @@ describe('SuggestionsInbox', () => {
     it('should NOT pass type when set to "all"', () => {
       render(<SuggestionsInbox />);
 
-      // Default is "all" - should not include type in query
       expect(mockFetchSuggestions).toHaveBeenCalledWith(
         expect.not.objectContaining({ type: expect.anything() })
       );
@@ -636,9 +672,9 @@ describe('SuggestionsInbox', () => {
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter: Confidence
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('filter: confidence', () => {
     it('should pass minConfidence=0.8 when high confidence selected', async () => {
       render(<SuggestionsInbox />);
@@ -694,11 +730,9 @@ describe('SuggestionsInbox', () => {
       setupMockWith(highConf);
       render(<SuggestionsInbox />);
 
-      // High: Sarah (0.95), TechCorp (0.92), email (0.88)
       expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
       expect(screen.getByText('TechCorp')).toBeInTheDocument();
       expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
-      // Low/medium should not be present
       expect(screen.queryByText('Aisha Patel')).not.toBeInTheDocument();
       expect(screen.queryByText('Acme Consulting')).not.toBeInTheDocument();
     });
@@ -708,22 +742,19 @@ describe('SuggestionsInbox', () => {
       setupMockWith(lowConf);
       render(<SuggestionsInbox />);
 
-      // Low: Aisha (0.35), Acme (0.45)
       expect(screen.getByText('Aisha Patel')).toBeInTheDocument();
       expect(screen.getByText('Acme Consulting')).toBeInTheDocument();
-      // High should not be present
       expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument();
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter: Sort
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('filter: sort', () => {
     it('should map "relevance" sort to "confidence" orderBy for backend', () => {
       render(<SuggestionsInbox />);
 
-      // Default sort is "relevance" which maps to orderBy: "confidence"
       expect(mockFetchSuggestions).toHaveBeenCalledWith(
         expect.objectContaining({ orderBy: 'confidence' })
       );
@@ -776,19 +807,17 @@ describe('SuggestionsInbox', () => {
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Combined Filters
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('combined filters', () => {
     it('should combine type + confidence filters', async () => {
       render(<SuggestionsInbox />);
 
-      // Select type=contact
       fireEvent.click(screen.getByText('All Types'));
       await waitFor(() => { expect(screen.getByText('Contact')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Contact'));
 
-      // Select confidence=high
       fireEvent.click(screen.getByText('All Confidence'));
       await waitFor(() => { expect(screen.getByText('High Confidence')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('High Confidence'));
@@ -802,11 +831,19 @@ describe('SuggestionsInbox', () => {
         );
       });
     });
+
+    it('should always pass limit=50', () => {
+      render(<SuggestionsInbox />);
+
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 50 })
+      );
+    });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Bulk Operations
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('bulk operations', () => {
     beforeEach(() => {
       setupMockWith(gmailSuggestions);
@@ -814,15 +851,12 @@ describe('SuggestionsInbox', () => {
 
     it('should show Select All button when pending suggestions exist', () => {
       render(<SuggestionsInbox />);
-
       expect(screen.getByText('Select All')).toBeInTheDocument();
     });
 
     it('should toggle to Deselect All when all selected', async () => {
       render(<SuggestionsInbox />);
-
       fireEvent.click(screen.getByText('Select All'));
-
       await waitFor(() => {
         expect(screen.getByText('Deselect All')).toBeInTheDocument();
       });
@@ -830,9 +864,7 @@ describe('SuggestionsInbox', () => {
 
     it('should show selection count when items selected', async () => {
       render(<SuggestionsInbox />);
-
       fireEvent.click(screen.getByText('Select All'));
-
       await waitFor(() => {
         expect(screen.getByText('7 selected')).toBeInTheDocument();
       });
@@ -840,13 +872,17 @@ describe('SuggestionsInbox', () => {
 
     it('should show bulk action buttons when items selected', async () => {
       render(<SuggestionsInbox />);
-
       fireEvent.click(screen.getByText('Select All'));
-
       await waitFor(() => {
         expect(screen.getByText('Approve Selected')).toBeInTheDocument();
         expect(screen.getByText('Dismiss Selected')).toBeInTheDocument();
       });
+    });
+
+    it('should not show bulk action buttons when no items selected', () => {
+      render(<SuggestionsInbox />);
+      expect(screen.queryByText('Approve Selected')).not.toBeInTheDocument();
+      expect(screen.queryByText('Dismiss Selected')).not.toBeInTheDocument();
     });
 
     it('should open confirmation dialog for bulk approve', async () => {
@@ -911,7 +947,6 @@ describe('SuggestionsInbox', () => {
       setupMockWith([approvedSuggestion]);
       render(<SuggestionsInbox />);
 
-      // Switch to approved status filter
       const statusTrigger = screen.getByText('Pending');
       fireEvent.click(statusTrigger);
       await waitFor(() => { expect(screen.getByText('Approved')).toBeInTheDocument(); });
@@ -921,11 +956,30 @@ describe('SuggestionsInbox', () => {
         expect(screen.queryByText('Select All')).not.toBeInTheDocument();
       });
     });
+
+    it('should show checkboxes on pending suggestion cards', () => {
+      render(<SuggestionsInbox />);
+      const checkboxes = screen.getAllByRole('checkbox');
+      expect(checkboxes.length).toBe(7);
+    });
+
+    it('should toggle individual card selection via checkbox', async () => {
+      render(<SuggestionsInbox />);
+      const checkboxes = screen.getAllByRole('checkbox');
+
+      // Select first card
+      fireEvent.click(checkboxes[0]);
+
+      // Should not show "7 selected" but should show action buttons
+      await waitFor(() => {
+        expect(screen.getByText('Approve Selected')).toBeInTheDocument();
+      });
+    });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Individual Actions
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('individual actions', () => {
     it('should call approveSuggestion when approve clicked', async () => {
       setupMockWith([gmailSuggestions[0]]);
@@ -950,17 +1004,39 @@ describe('SuggestionsInbox', () => {
         expect(mockDismissSuggestion).toHaveBeenCalledWith('gmail-contact-1');
       });
     });
+
+    it('should call deferSuggestion when snooze clicked', async () => {
+      setupMockWith([gmailSuggestions[0]]);
+      render(<SuggestionsInbox />);
+
+      const deferButton = screen.getByRole('button', { name: /snooze/i });
+      fireEvent.click(deferButton);
+
+      await waitFor(() => {
+        expect(mockDeferSuggestion).toHaveBeenCalledWith('gmail-contact-1');
+      });
+    });
+
+    it('should render 3 action buttons per suggestion card', () => {
+      setupMockWith([gmailSuggestions[0]]);
+      render(<SuggestionsInbox />);
+
+      // Approve, Dismiss, Snooze + Refresh = 4 buttons total
+      const buttons = screen.getAllByRole('button');
+      // At least 3 action buttons on the card (approve, dismiss, snooze)
+      expect(screen.getByRole('button', { name: /approve/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /snooze/i })).toBeInTheDocument();
+    });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Refresh
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('refresh', () => {
     it('should call refresh when refresh button clicked', () => {
       render(<SuggestionsInbox />);
-
       fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
-
       expect(mockRefresh).toHaveBeenCalled();
     });
 
@@ -980,19 +1056,38 @@ describe('SuggestionsInbox', () => {
       });
 
       render(<SuggestionsInbox />);
-
       expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled();
+    });
+
+    it('should show spinning animation on refresh icon while loading', () => {
+      mockUseSuggestions.mockReturnValue({
+        suggestions: [],
+        counts: null,
+        isLoading: true,
+        error: null,
+        fetchSuggestions: mockFetchSuggestions,
+        approveSuggestion: mockApproveSuggestion,
+        dismissSuggestion: mockDismissSuggestion,
+        deferSuggestion: mockDeferSuggestion,
+        bulkApprove: mockBulkApprove,
+        bulkDismiss: mockBulkDismiss,
+        refresh: mockRefresh,
+      });
+
+      const { container } = render(<SuggestionsInbox />);
+      const refreshButton = screen.getByRole('button', { name: /refresh/i });
+      const spinner = refreshButton.querySelector('.animate-spin');
+      expect(spinner).toBeInTheDocument();
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter Persistence
-  // ───────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
   describe('filter persistence', () => {
     it('should save filter state to localStorage when filters change', async () => {
       render(<SuggestionsInbox />);
 
-      // Change type filter
       fireEvent.click(screen.getByText('All Types'));
       await waitFor(() => { expect(screen.getByText('Contact')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Contact'));
@@ -1001,6 +1096,35 @@ describe('SuggestionsInbox', () => {
         const stored = JSON.parse(localStorage.getItem('personalflow:suggestions:filters') || '{}');
         expect(stored.typeFilter).toBe('contact');
       });
+    });
+
+    it('should save status filter to localStorage', async () => {
+      render(<SuggestionsInbox />);
+
+      // Default is pending - should already be saved
+      await waitFor(() => {
+        const stored = JSON.parse(localStorage.getItem('personalflow:suggestions:filters') || '{}');
+        expect(stored.statusFilter).toBe('pending');
+      });
+    });
+
+    it('should save sort order to localStorage', async () => {
+      render(<SuggestionsInbox />);
+
+      await waitFor(() => {
+        const stored = JSON.parse(localStorage.getItem('personalflow:suggestions:filters') || '{}');
+        expect(stored.sortOrder).toBe('relevance');
+      });
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Custom className
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('className support', () => {
+    it('should pass className to root element', () => {
+      const { container } = render(<SuggestionsInbox className="my-inbox" />);
+      expect(container.querySelector('.my-inbox')).toBeInTheDocument();
     });
   });
 });

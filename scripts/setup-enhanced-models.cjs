@@ -28,7 +28,7 @@ async function testLaMiniModel() {
   
   try {
     // Dynamic import of transformers
-    const { pipeline, env } = await import('@xenova/transformers');
+    const { pipeline, env } = await import('@huggingface/transformers');
     
     // Set cache directory
     env.cacheDir = cacheDir;

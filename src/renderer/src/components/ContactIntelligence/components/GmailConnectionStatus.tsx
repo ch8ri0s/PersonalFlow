@@ -92,7 +92,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         <div className="flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
           <span className="text-sm text-muted-foreground">
-            {userEmail ? `${t('connected')}: ${userEmail}` : t('connected')}
+            {userEmail ? `${t('settings.connected')}: ${userEmail}` : t('settings.connected')}
           </span>
         </div>
         <div className="flex items-center gap-1">

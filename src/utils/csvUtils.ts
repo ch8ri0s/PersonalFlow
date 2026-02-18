@@ -186,6 +186,21 @@ export function estimateRowCount(filePath: string): number {
 }
 
 /**
+ * Escape a value for CSV output with formula injection protection (OWASP)
+ */
+export function escapeCsvValue(value: string): string {
+  // Protect against CSV formula injection (OWASP)
+  if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
+    value = `'${value}`;
+  }
+
+  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+/**
  * Validate CSV file constraints
  */
 export interface CSVValidationResult {

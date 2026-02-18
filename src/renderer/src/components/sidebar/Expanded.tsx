@@ -22,6 +22,7 @@ import {
   ExpandedNavItem,
   ExpandedUserTrigger,
 } from './components';
+import { OfflineIndicator } from '../OfflineIndicator';
 
 const FALLBACK_PREFIX = 'sidebar-expanded';
 
@@ -161,8 +162,9 @@ export const ExpandedSidebar: React.FC<
 
       <div
         data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}
-        className="border-t border-border p-4"
+        className="border-t border-border p-4 space-y-2"
       >
+        <OfflineIndicator />
         <UserDropdownMenu
           testIdPrefix={testIdPrefix}
           fallbackPrefix={FALLBACK_PREFIX}

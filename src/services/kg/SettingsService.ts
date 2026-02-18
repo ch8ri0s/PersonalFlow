@@ -5,6 +5,24 @@ import type { DatabaseService } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
+import { extractEntitiesFromResult } from '../../utils/extractEntities';
+import fs from 'fs';
+import * as path from 'path';
+import { DatabaseEncryptionService } from '../database/security/DatabaseEncryptionService';
+import { paths } from '../../electron/appSetup';
+
+export interface DatabaseInfo {
+  database_path: string;
+  file_size_bytes: number;
+  last_modified: string;
+}
+
+export interface EncryptionStatus {
+  is_encrypted: boolean;
+  encryption_method: string | null;
+  cipher_version: string | null;
+  enabled_date: string | null;
+}
 
 export interface SettingOptions {
   key: string;
@@ -96,25 +114,16 @@ export class SettingsService extends BaseService {
    * Handles both EntityQueryResult format and direct array format
    */
   private extractEntities(result: any): any[] {
-    if (!result || !result.data) return [];
-
-    // Handle EntityQueryResult structure: {entities, total, limit, offset}
-    if (result.data.entities && Array.isArray(result.data.entities)) {
-      return result.data.entities;
-    }
-
-    // Handle direct array format
-    if (Array.isArray(result.data)) {
-      return result.data;
-    }
-
-    return [];
+    return extractEntitiesFromResult(result);
   }
 
   /**
    * Get a setting value by key
    */
-  async getSetting(key: string, userId?: string): Promise<ServiceResult<any>> {
+  async getSetting(
+    key: string,
+    userId?: string
+  ): Promise<ServiceResult<unknown>> {
     return safeExecute(
       async () => {
         // Build properties filter - only include user_id if provided
@@ -1098,6 +1107,67 @@ export class SettingsService extends BaseService {
         });
       }
     }
+  }
+
+  /**
+   * Get database file path and size information
+   */
+  async getDatabaseInfo(dbPath: string): Promise<ServiceResult<DatabaseInfo>> {
+    return safeExecute(
+      async () => {
+        // Validate path to prevent path traversal
+        const resolvedPath = path.resolve(dbPath);
+        if (!resolvedPath.endsWith('.db') && !resolvedPath.endsWith('.sqlite')) {
+          throw new Error('Invalid database path: must be a .db or .sqlite file');
+        }
+        const stats = await fs.promises.stat(resolvedPath);
+        return {
+          database_path: resolvedPath,
+          file_size_bytes: stats.size,
+          last_modified: stats.mtime.toISOString(),
+        };
+      },
+      { service: this.serviceName, operation: 'getDatabaseInfo' }
+    );
+  }
+
+  /**
+   * Get encryption status of the database
+   * Uses DatabaseEncryptionService header-based detection (cipher-agnostic)
+   */
+  async getEncryptionStatus(): Promise<ServiceResult<EncryptionStatus>> {
+    return safeExecute(
+      async () => {
+        try {
+          const encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
+
+          if (!encryptionEnabled) {
+            return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+          }
+
+          // Check actual file header to determine encryption status
+          const encryptionService = DatabaseEncryptionService.getInstance();
+          const isEncrypted = await encryptionService.isDatabaseEncrypted(paths.dbPath);
+
+          if (isEncrypted) {
+            const dateResult = await this.getSetting('encryption_enabled_date');
+            const enabledDate = dateResult.success && dateResult.data ? String(dateResult.data) : null;
+            return {
+              is_encrypted: true,
+              encryption_method: 'AES-256-CBC (SQLite3MultipleCiphers)',
+              cipher_version: null,
+              enabled_date: enabledDate,
+            };
+          }
+
+          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+        } catch (error) {
+          logger.debug('Encryption status check failed', { error });
+          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+        }
+      },
+      { service: this.serviceName, operation: 'getEncryptionStatus' }
+    );
   }
 
   protected async execute<T>(

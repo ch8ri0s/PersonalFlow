@@ -125,7 +125,12 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
       scanInProgressRef.current = true;
       try {
         const result = await window.kg.invoke('gmail:refresh', { force: true });
-        if (!result.success) { scanInProgressRef.current = false; return; }
+        if (!result.success) {
+          // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
+          console.warn('[SuggestionsInbox] Gmail scan failed:', result.error);
+          scanInProgressRef.current = false;
+          return;
+        }
 
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = setInterval(async () => {
@@ -225,20 +230,35 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
 
   // Enhanced refresh: re-query DB, and if no pending suggestions, also trigger a Gmail scan
   const refresh = useCallback(() => {
-    refreshSuggestions();
+    try {
+      refreshSuggestions();
+    } catch {
+      // refreshSuggestions handles errors internally
+    }
     if ((counts?.pending ?? 0) === 0) triggerGmailScan();
   }, [refreshSuggestions, counts?.pending, triggerGmailScan]);
 
-  // Auto-trigger a Gmail scan on first load when there are no pending suggestions
+  // Auto-trigger a Gmail scan on first load when inbox is truly empty
   useEffect(() => {
     if (scanTriggeredRef.current || isLoading) return;
-    if (suggestions.length === 0) {
+    // Use pending count (not suggestions.length) to avoid triggering on empty filter views
+    if ((counts?.pending ?? 0) === 0 && suggestions.length === 0) {
       scanTriggeredRef.current = true;
       triggerGmailScan();
     }
-  }, [isLoading, suggestions.length, triggerGmailScan]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- scanTriggeredRef is a stable ref, not a reactive dependency
+  }, [isLoading, suggestions.length, counts?.pending, triggerGmailScan]);
 
   const sel = useSelectionState(suggestions);
+
+  // Clear selection when filters change to prevent stale IDs
+  const prevQueryOptionsRef = useRef(queryOptions);
+  useEffect(() => {
+    if (prevQueryOptionsRef.current !== queryOptions) {
+      prevQueryOptionsRef.current = queryOptions;
+      sel.clearSelection();
+    }
+  }, [queryOptions, sel.clearSelection]);
 
   // H9 fix: Use refs for sel callbacks to avoid recreating on every render
   const setIsProcessingRef = useRef(sel.setIsProcessing);

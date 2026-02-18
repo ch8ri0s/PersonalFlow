@@ -428,7 +428,7 @@ export class StructuredOutputValidator extends BaseService {
   async sanitizeEntity(
     data: any,
     entityType: string
-  ): Promise<ServiceResult<any>> {
+  ): Promise<ServiceResult<Record<string, unknown>>> {
     return safeExecute(
       async () => {
         const { removeNullValues, cleanProperties, applyTypeSanitization } =

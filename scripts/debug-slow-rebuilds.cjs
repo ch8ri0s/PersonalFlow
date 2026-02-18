@@ -54,7 +54,7 @@ function analyzeHeavyModules() {
       description: 'ONNX runtime for ML models (HEAVY - 2-5 minutes)'
     },
     {
-      name: '@xenova/transformers',
+      name: '@huggingface/transformers',
       files: [],
       description: 'Transformers library (models download separately)'
     },
@@ -62,11 +62,6 @@ function analyzeHeavyModules() {
       name: 'better-sqlite3',
       files: ['better_sqlite3.node'],
       description: 'SQLite native bindings (fast - 30 seconds)'
-    },
-    {
-      name: 'keytar',
-      files: ['keytar.node'],
-      description: 'OS keychain access (fast - 30 seconds)'
     }
   ];
   
@@ -96,7 +91,7 @@ function identifySlowCulprits() {
       solution: 'Check if prebuilt binaries are available for your platform'
     },
     {
-      name: '@xenova/transformers',
+      name: '@huggingface/transformers',
       reason: 'Downloads large model files on first use',
       solution: 'Models cached in ai-models-cache/ after first download'
     }

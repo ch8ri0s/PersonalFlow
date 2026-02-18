@@ -311,33 +311,37 @@ export class AIProviderManager {
     if (this.retryIntervalId) return;
 
     this.retryIntervalId = setInterval(async () => {
-      // Re-check all providers
-      for (const providerName of this.providers.keys()) {
-        const wasAvailable = this.providerCache.get(providerName)?.available;
-        const isNowAvailable = await this.checkProviderHealth(providerName);
+      try {
+        // Re-check all providers
+        for (const providerName of this.providers.keys()) {
+          const wasAvailable = this.providerCache.get(providerName)?.available;
+          const isNowAvailable = await this.checkProviderHealth(providerName);
 
-        if (!wasAvailable && isNowAvailable) {
-          // Provider recovered - this is intentionally debug-level
-          // eslint-disable-next-line no-console
-          console.debug(
-            `[AIProviderManager] Provider '${providerName}' recovered`
-          );
+          if (!wasAvailable && isNowAvailable) {
+            // Provider recovered - this is intentionally debug-level
+            // eslint-disable-next-line no-console
+            console.debug(
+              `[AIProviderManager] Provider '${providerName}' recovered`
+            );
+          }
+
+          this.providerCache.set(providerName, {
+            available: isNowAvailable,
+            checkedAt: Date.now(),
+          });
         }
 
-        this.providerCache.set(providerName, {
-          available: isNowAvailable,
-          checkedAt: Date.now(),
-        });
-      }
+        this.lastCheckedAt = new Date();
 
-      this.lastCheckedAt = new Date();
-
-      // Re-select active provider if current is unavailable
-      const currentAvailable = await this.isProviderAvailable(
-        this.activeProviderName
-      );
-      if (!currentAvailable && this.config.preferredProvider === 'auto') {
-        await this.selectActiveProvider();
+        // Re-select active provider if current is unavailable
+        const currentAvailable = await this.isProviderAvailable(
+          this.activeProviderName
+        );
+        if (!currentAvailable && this.config.preferredProvider === 'auto') {
+          await this.selectActiveProvider();
+        }
+      } catch {
+        // Periodic retry should never crash the interval
       }
     }, this.RETRY_INTERVAL);
   }

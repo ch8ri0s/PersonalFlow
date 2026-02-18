@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 /**
  * Transformers.js Service for Local AI Models
- * Provides local embeddings and text generation using Xenova/transformers
+ * Provides local embeddings and text generation using @huggingface/transformers
  */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
@@ -69,7 +69,7 @@ export class TransformersService extends BaseService {
   protected async initializeService(): Promise<void> {
     if (this.initialized) return;
     try {
-      const { pipeline, env } = await import('@xenova/transformers');
+      const { pipeline, env } = await import('@huggingface/transformers');
       this.pipeline = pipeline;
       if (this.config.cacheModels && this.config.modelsPath) {
         env.cacheDir = this.config.modelsPath;
@@ -95,7 +95,7 @@ export class TransformersService extends BaseService {
           this.embeddingPipeline = await this.pipeline(
             'feature-extraction',
             this.config.embeddingModel,
-            { quantized: true }
+            { dtype: 'q8' }
           );
         }
         const output = await this.embeddingPipeline(text, {
@@ -163,7 +163,7 @@ export class TransformersService extends BaseService {
             'text2text-generation',
             this.config.textModel,
             {
-              quantized: true,
+              dtype: 'q8',
               revision: 'main',
               cache_dir: this.config.modelsPath,
             }

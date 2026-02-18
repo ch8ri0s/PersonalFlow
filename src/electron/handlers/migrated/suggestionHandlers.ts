@@ -53,7 +53,13 @@ export function registerSuggestionHandlers(
         orderDirection: params.orderDirection || 'DESC',
       };
 
-      return await service.querySuggestions(options);
+      const result = await service.querySuggestions(options);
+      logger.debug('suggestion:list result', {
+        status: params.status,
+        count: result.success ? result.data?.length ?? 0 : 0,
+        error: result.error,
+      });
+      return result;
     },
   });
 

@@ -1,6 +1,6 @@
  
 import React, { FC, useState, useEffect } from 'react';
-import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
+import { Shield, Info, Trash2, Activity, AlertTriangle, UserX } from 'lucide-react';
 import {
   Button,
   Switch,
@@ -20,6 +20,12 @@ import {
   DialogTitle,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
+import DataStoragePanel from './DataStoragePanel';
+import EncryptionStatusPanel from './EncryptionStatusPanel';
+import ConsentToggle from '../privacy/ConsentToggle';
+import AuditLogView from '../privacy/AuditLogView';
+import TelemetrySettings from '../privacy/TelemetrySettings';
+import PrivacyCommitments from '../privacy/PrivacyCommitments';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -33,6 +39,12 @@ export interface AnalyticsPrivacyStatus {
   dataRetentionDays: number;
   localEventsCount: number;
   canDeleteData: boolean;
+}
+
+interface DeleteResult {
+  success: boolean;
+  message?: string;
+  error?: string;
 }
 
 export interface PrivacySettingsPanelProps {
@@ -53,7 +65,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
     useState<AnalyticsPrivacyStatus | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteResult, setDeleteResult] = useState<any>(null);
+  const [deleteResult, setDeleteResult] = useState<DeleteResult | null>(null);
 
   useEffect(() => {
     loadAnalyticsStatus();
@@ -140,7 +152,47 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   };
 
   return (
-    <>
+    <div className="space-y-6">
+      {/* Data Storage Location Panel (Story 6.1) */}
+      <DataStoragePanel />
+
+      {/* Encryption Status Panel (Story 6.2) */}
+      <EncryptionStatusPanel />
+
+      {/* Integration Consent Management (Story 6.4) */}
+      <ConsentToggle />
+
+      {/* Telemetry Settings (Story 6.10) */}
+      <TelemetrySettings />
+
+      {/* Audit Log (Story 6.6) */}
+      <AuditLogView />
+
+      {/* Privacy Commitments & Network Allowlist (Story 6.11) */}
+      <PrivacyCommitments />
+
+      {/* No Account Required Assurance (Story 6.9) */}
+      <Card data-testid="privacy-no-account-assurance">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <UserX className="h-5 w-5" />
+            {tSettings('noAccountRequired')}
+          </CardTitle>
+          <CardDescription>
+            {tSettings('noAccountRequiredDesc')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Alert>
+            <Shield className="h-4 w-4" />
+            <AlertDescription>
+              {tSettings('privacyAssuranceDesc')}
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
+
+      {/* Privacy Settings Card */}
       <Card data-testid={dataTestId || 'privacy-settings-panel'}>
         <CardHeader
           data-testid={
@@ -445,7 +497,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 };
 

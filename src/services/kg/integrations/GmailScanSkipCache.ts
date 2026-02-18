@@ -67,10 +67,10 @@ export class GmailScanSkipCache {
         FROM entities e
         JOIN relations r ON e.id = r.to_entity_id
         JOIN entities c ON r.from_entity_id = c.id
-        WHERE e.entity_type = 'Email'
+        WHERE e.type = 'Email'
           AND r.relation_type = 'has_email'
           AND r.is_current = 1
-          AND c.entity_type = 'Contact'
+          AND c.type = 'Contact'
           AND c.is_current = 1
           AND e.is_current = 1
       `).all() as Array<{ address: string | null }>;
@@ -79,6 +79,7 @@ export class GmailScanSkipCache {
           this.cache.set(row.address.toLowerCase(), 'kg_contact');
         }
       }
+      logger.info('GmailScanSkipCache: loaded KG emails via SQL', { count: rows.length });
       return true;
     } catch (error) {
       logger.debug('Direct SQL KG email load failed, falling back to entity query:', {
@@ -129,6 +130,7 @@ export class GmailScanSkipCache {
           this.cache.set(email.toLowerCase(), 'pending_suggestion');
         }
       }
+    logger.info('GmailScanSkipCache: loaded pending suggestions', { count: pending.length });
     } catch (error) {
       logger.debug('Could not load pending suggestions for duplicate check:', {
         error: error instanceof Error ? error.message : String(error),
@@ -146,6 +148,7 @@ export class GmailScanSkipCache {
       for (const row of rows) {
         this.cache.set(row.email.toLowerCase(), 'blocklist');
       }
+    logger.info('GmailScanSkipCache: loaded blocklist', { count: rows.length });
     } catch (error) {
       logger.debug('Could not load blocklist for duplicate check:', {
         error: error instanceof Error ? error.message : String(error),

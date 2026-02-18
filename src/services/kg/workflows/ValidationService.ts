@@ -23,6 +23,7 @@ import {
   findDuplicates,
 } from '../../../utils/validationUtils';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { escapeCsvValue } from '../../../utils/csvUtils';
 
 export class ValidationService extends BaseService {
   constructor(db: DatabaseService, repositoryManager: RepositoryManager) {
@@ -489,21 +490,9 @@ export class ValidationService extends BaseService {
           error.error_message,
         ]);
 
-        // Escape CSV values
-        const escapeCSVValue = (value: string): string => {
-          if (
-            value.includes(',') ||
-            value.includes('"') ||
-            value.includes('\n')
-          ) {
-            return `"${value.replace(/"/g, '""')}"`;
-          }
-          return value;
-        };
-
         const csvContent = [
-          headers.map(escapeCSVValue).join(','),
-          ...rows.map((row) => row.map(escapeCSVValue).join(',')),
+          headers.map(escapeCsvValue).join(','),
+          ...rows.map((row) => row.map(escapeCsvValue).join(',')),
         ].join('\n');
 
         // Write to file

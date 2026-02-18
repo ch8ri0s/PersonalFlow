@@ -27,7 +27,7 @@ const criticalFiles = [
 
 // Heavy dependencies that might slow down HMR
 const heavyDependencies = [
-  '@xenova/transformers',
+  '@huggingface/transformers',
   'onnxruntime-node',
   'better-sqlite3',
   'googleapis',

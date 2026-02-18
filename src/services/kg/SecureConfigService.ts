@@ -30,7 +30,7 @@ export class SecureConfigService extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
-    // SECURITY: Platform keystore is always available via keytar
+    // SECURITY: Platform keystore is always available via safeStorage
     if (!this.platformStorage.isAvailable()) {
       const error =
         'Platform secure storage is not available. PersonalFlow requires secure storage for sensitive data.';

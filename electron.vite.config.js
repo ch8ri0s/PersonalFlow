@@ -59,7 +59,7 @@ export default defineConfig({
           'better-sqlite3',
           'better-sqlite3-multiple-ciphers',
           'onnxruntime-node',
-          '@xenova/transformers',
+          '@huggingface/transformers',
           'googleapis',
           'google-auth-library',
           'gcp-metadata',
@@ -67,7 +67,6 @@ export default defineConfig({
           'cheerio',
           'bcrypt',
           'ollama',
-          'keytar',
         ],
         output: {
           format: 'es',
@@ -104,11 +103,10 @@ export default defineConfig({
           'better-sqlite3',
           'better-sqlite3-multiple-ciphers',
           'onnxruntime-node',
-          '@xenova/transformers',
+          '@huggingface/transformers',
           'googleapis',
           'google-auth-library',
           'gcp-metadata',
-          'keytar',
           'electron-store',
         ],
       },
@@ -125,10 +123,9 @@ export default defineConfig({
         'electron',
         'better-sqlite3',
         'better-sqlite3-multiple-ciphers',
-        '@xenova/transformers',
+        '@huggingface/transformers',
         'onnxruntime-node',
         'googleapis',
-        'keytar',
       ],
     },
     esbuild: {
@@ -287,7 +284,7 @@ export default defineConfig({
       ],
       exclude: [
         // Heavy native dependencies that should not be pre-bundled
-        '@xenova/transformers',
+        '@huggingface/transformers',
         'onnxruntime-node',
         'better-sqlite3',
         'better-sqlite3-multiple-ciphers',
@@ -309,7 +306,6 @@ export default defineConfig({
         '@testing-library/jest-dom',
 
         // Electron-specific modules
-        'keytar',
         'electron-store',
         'electron-updater',
       ],

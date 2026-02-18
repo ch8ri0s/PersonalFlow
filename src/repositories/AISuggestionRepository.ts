@@ -394,7 +394,7 @@ export class AISuggestionRepository extends BaseRepository<
   async approve(id: string, userId: string): Promise<AISuggestion | null> {
     const now = new Date().toISOString();
 
-    // Get original suggestion for audit
+    // Get original suggestion for audit trail
     const original = await this.findById(id);
     if (!original) return null;
 
@@ -412,13 +412,7 @@ export class AISuggestionRepository extends BaseRepository<
     }
 
     // Create audit entry
-    await this.createAuditEntry(
-      id,
-      'approved',
-      userId,
-      undefined,
-      original.payload
-    );
+    this.createAuditEntrySync(id, 'approved', userId, undefined, original.payload);
 
     return this.findByIdAsEntity(id);
   }
@@ -429,7 +423,7 @@ export class AISuggestionRepository extends BaseRepository<
   async dismiss(id: string, userId: string): Promise<AISuggestion | null> {
     const now = new Date().toISOString();
 
-    // Get original suggestion for audit
+    // Get original suggestion for audit trail
     const original = await this.findById(id);
     if (!original) return null;
 
@@ -447,13 +441,7 @@ export class AISuggestionRepository extends BaseRepository<
     }
 
     // Create audit entry
-    await this.createAuditEntry(
-      id,
-      'dismissed',
-      userId,
-      undefined,
-      original.payload
-    );
+    this.createAuditEntrySync(id, 'dismissed', userId, undefined, original.payload);
 
     return this.findByIdAsEntity(id);
   }
@@ -478,7 +466,7 @@ export class AISuggestionRepository extends BaseRepository<
     }
 
     // Create audit entry
-    await this.createAuditEntry(id, 'deferred', userId);
+    this.createAuditEntrySync(id, 'deferred', userId);
 
     return this.findByIdAsEntity(id);
   }
@@ -682,15 +670,15 @@ export class AISuggestionRepository extends BaseRepository<
   }
 
   /**
-   * Create an audit log entry
+   * Create an audit log entry (synchronous, safe to call within transactions)
    */
-  async createAuditEntry(
+  createAuditEntrySync(
     suggestionId: string,
     action: AuditAction,
     userId?: string,
     entityId?: string,
     originalPayload?: string
-  ): Promise<void> {
+  ): void {
     const id = uuidv4();
     const now = new Date().toISOString();
 
@@ -709,6 +697,19 @@ export class AISuggestionRepository extends BaseRepository<
       originalPayload || null,
       now,
     ]);
+  }
+
+  /**
+   * Create an audit log entry (async wrapper for backward compatibility)
+   */
+  async createAuditEntry(
+    suggestionId: string,
+    action: AuditAction,
+    userId?: string,
+    entityId?: string,
+    originalPayload?: string
+  ): Promise<void> {
+    this.createAuditEntrySync(suggestionId, action, userId, entityId, originalPayload);
   }
 
   /**

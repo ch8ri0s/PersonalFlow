@@ -24,22 +24,24 @@ export const id = '20260214100000-add-check-constraints-and-indexes';
 
 const AI_SUGGESTIONS_SCHEMA = `
   id TEXT PRIMARY KEY,
-  entity_id TEXT,
   suggestion_type TEXT NOT NULL CHECK(suggestion_type IN (
+    'contact', 'company', 'relationship', 'email', 'phone',
     'new_contact', 'update_contact', 'new_relation', 'merge_duplicate',
     'enrich_data', 'add_observation'
   )),
+  payload TEXT NOT NULL,
+  confidence REAL NOT NULL CHECK(confidence >= 0.0 AND confidence <= 1.0),
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN (
-    'pending', 'approved', 'dismissed', 'expired'
+    'pending', 'approved', 'dismissed', 'deferred', 'archived'
   )),
-  confidence REAL NOT NULL DEFAULT 0.5 CHECK(confidence >= 0.0 AND confidence <= 1.0),
   source_context TEXT,
-  suggested_data TEXT,
-  reason TEXT,
-  created_by TEXT NOT NULL DEFAULT 'system',
+  parent_operation_id TEXT,
+  reviewed_at TEXT,
+  reviewed_by TEXT,
+  archived_at TEXT,
+  archive_reason TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  expires_at TEXT
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 `;
 
 const DISMISSED_BLOCKLIST_SCHEMA = `
@@ -70,17 +72,18 @@ const GMAIL_SCAN_STATE_SCHEMA = `
 
 const AI_SUGGESTIONS_SCHEMA_NO_CHECKS = `
   id TEXT PRIMARY KEY,
-  entity_id TEXT,
   suggestion_type TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  confidence REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
-  confidence REAL NOT NULL DEFAULT 0.5,
   source_context TEXT,
-  suggested_data TEXT,
-  reason TEXT,
-  created_by TEXT NOT NULL DEFAULT 'system',
+  parent_operation_id TEXT,
+  reviewed_at TEXT,
+  reviewed_by TEXT,
+  archived_at TEXT,
+  archive_reason TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  expires_at TEXT
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 `;
 
 const DISMISSED_BLOCKLIST_SCHEMA_NO_COLLATE = `
@@ -110,18 +113,19 @@ export function up(db: Database.Database): void {
   const aiCols = getColumns(db, 'ai_suggestions');
 
   let aiMapping: ColumnMapping = {};
-  if (aiCols.includes('payload')) {
-    // Original 13-column schema (from migration 20260210000000):
-    // payload → suggested_data, reviewed_by → created_by, new columns default
+  if (aiCols.includes('suggested_data') && !aiCols.includes('payload')) {
+    // DB was already migrated with wrong schema (suggested_data instead of payload)
+    // Reverse the rename to restore original column names
     aiMapping = {
-      entity_id: 'NULL',
-      suggested_data: '"payload"',
-      reason: 'NULL',
-      created_by: 'COALESCE("reviewed_by", \'system\')',
-      expires_at: 'NULL',
+      payload: '"suggested_data"',
+      parent_operation_id: 'NULL',
+      reviewed_at: 'NULL',
+      reviewed_by: 'COALESCE("created_by", \'system\')',
+      archived_at: 'NULL',
+      archive_reason: 'NULL',
     };
   }
-  // If source already has suggested_data, no mapping needed (columns match)
+  // If source already has payload, columns match — no mapping needed
 
   safeTableRecreate(db, 'ai_suggestions', AI_SUGGESTIONS_SCHEMA, aiMapping);
 

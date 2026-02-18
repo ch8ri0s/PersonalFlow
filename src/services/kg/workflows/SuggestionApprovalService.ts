@@ -636,8 +636,8 @@ export class SuggestionApprovalService extends BaseService {
         )
         .get(normalizedEmail);
       return !!row;
-    } catch {
-      // Table may not exist yet
+    } catch (err) {
+      logger.warn('Failed to check email blocklist', { email: normalizedEmail, error: err });
       return false;
     }
   }
@@ -660,7 +660,8 @@ export class SuggestionApprovalService extends BaseService {
         )
         .all(limit, offset) as Array<{ email: string }>;
       return rows.map((r) => r.email);
-    } catch {
+    } catch (err) {
+      logger.warn('Failed to get blocked emails', { error: err });
       return [];
     }
   }
@@ -678,7 +679,8 @@ export class SuggestionApprovalService extends BaseService {
         .prepare('DELETE FROM dismissed_email_blocklist WHERE email = ?')
         .run(normalizedEmail);
       return result.changes > 0;
-    } catch {
+    } catch (err) {
+      logger.warn('Failed to remove email from blocklist', { email: normalizedEmail, error: err });
       return false;
     }
   }

@@ -1893,15 +1893,15 @@ describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
 
       // Valid suggestion_type should work
       db.prepare(
-        `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-         VALUES ('s1', 'new_contact', 'pending', 0.8, datetime('now'), datetime('now'))`
+        `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+         VALUES ('s1', 'new_contact', '{}', 'pending', 0.8, datetime('now'), datetime('now'))`
       ).run();
 
       // Invalid suggestion_type should fail
       expect(() => {
         db.prepare(
-          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-           VALUES ('s2', 'invalid_type', 'pending', 0.8, datetime('now'), datetime('now'))`
+          `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+           VALUES ('s2', 'invalid_type', '{}', 'pending', 0.8, datetime('now'), datetime('now'))`
         ).run();
       }).toThrow();
     } finally {
@@ -1921,8 +1921,8 @@ describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
       // Invalid status should fail
       expect(() => {
         db.prepare(
-          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-           VALUES ('s1', 'new_contact', 'bad_status', 0.8, datetime('now'), datetime('now'))`
+          `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+           VALUES ('s1', 'new_contact', '{}', 'bad_status', 0.8, datetime('now'), datetime('now'))`
         ).run();
       }).toThrow();
     } finally {
@@ -1942,16 +1942,16 @@ describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
       // confidence > 1.0 should fail
       expect(() => {
         db.prepare(
-          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-           VALUES ('s1', 'new_contact', 'pending', 1.5, datetime('now'), datetime('now'))`
+          `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+           VALUES ('s1', 'new_contact', '{}', 'pending', 1.5, datetime('now'), datetime('now'))`
         ).run();
       }).toThrow();
 
       // confidence < 0.0 should fail
       expect(() => {
         db.prepare(
-          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-           VALUES ('s2', 'new_contact', 'pending', -0.1, datetime('now'), datetime('now'))`
+          `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+           VALUES ('s2', 'new_contact', '{}', 'pending', -0.1, datetime('now'), datetime('now'))`
         ).run();
       }).toThrow();
     } finally {
@@ -2049,12 +2049,12 @@ describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
         .prepare(`SELECT * FROM ai_suggestions WHERE id = 's1'`)
         .get() as {
         id: string;
-        suggested_data: string;
+        payload: string;
         confidence: number;
         status: string;
       };
       expect(row).toBeDefined();
-      expect(row.suggested_data).toBe('{"name": "John"}');
+      expect(row.payload).toBe('{"name": "John"}');
       expect(row.confidence).toBe(0.9);
       expect(row.status).toBe('pending');
     } finally {
@@ -2083,8 +2083,8 @@ describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
 
       // After down, invalid values should be accepted (no CHECK)
       db.prepare(
-        `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
-         VALUES ('s-any', 'any_type', 'any_status', 99.0, datetime('now'), datetime('now'))`
+        `INSERT INTO ai_suggestions (id, suggestion_type, payload, status, confidence, created_at, updated_at)
+         VALUES ('s-any', 'any_type', '{}', 'any_status', 99.0, datetime('now'), datetime('now'))`
       ).run();
       const row = db
         .prepare(`SELECT * FROM ai_suggestions WHERE id = 's-any'`)

@@ -49,6 +49,11 @@ export class ContactSuggestionPipeline {
     suggestionRepo: AISuggestionRepository,
     sourceContext: string,
   ): Promise<SuggestionCreationResult> {
+    logger.info('ContactSuggestionPipeline: starting', {
+      contactCount: contacts.length,
+      sourceContext,
+    });
+
     if (!contacts.length) {
       return { success: false, error: 'No discovered contacts available' };
     }

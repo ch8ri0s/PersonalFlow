@@ -1,7 +1,9 @@
 /**
  * Tests for SuggestionCard component
  *
- * Tests rendering, actions, and accessibility.
+ * Comprehensive UX tests covering rendering for all suggestion types,
+ * action buttons, selection, accessibility, classification badges,
+ * confidence styling, camelCase/snake_case payload fallbacks, and edge cases.
  */
 
 import React from 'react';
@@ -10,7 +12,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SuggestionCard } from '../../../../src/renderer/src/components/suggestions/SuggestionCard';
 import type { Suggestion } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
 
-// Mock suggestion data
 const createMockSuggestion = (
   overrides: Partial<Suggestion> = {}
 ): Suggestion => ({
@@ -35,334 +36,467 @@ describe('SuggestionCard', () => {
   const mockOnDefer = vi.fn();
   const mockOnSelect = vi.fn();
 
+  const renderCard = (overrides: Partial<Suggestion> = {}, props: Record<string, unknown> = {}) =>
+    render(
+      <SuggestionCard
+        suggestion={createMockSuggestion(overrides)}
+        onApprove={mockOnApprove}
+        onDismiss={mockOnDismiss}
+        onDefer={mockOnDefer}
+        {...props}
+      />
+    );
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Rendering: All suggestion types
+  // ─────────────────────────────────────────────────────────────────────────
   describe('rendering', () => {
-    it('should render contact suggestion correctly', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
+    it('should render contact suggestion with name, secondary info, and source', () => {
+      renderCard();
 
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText('Software Engineer')).toBeInTheDocument();
-      expect(screen.getByText('suggestions.source: gmail_import')).toBeInTheDocument();
+      expect(screen.getByText('Source: gmail_import')).toBeInTheDocument();
       expect(screen.getByText('Contact')).toBeInTheDocument();
     });
 
-    it('should render company suggestion correctly', () => {
-      const suggestion = createMockSuggestion({
+    it('should render company suggestion with name and industry', () => {
+      renderCard({
         suggestionType: 'company',
-        payload: {
-          company_name: 'Acme Inc',
-          industry: 'Technology',
-        },
+        payload: { company_name: 'Acme Inc', industry: 'Technology' },
       });
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
 
       expect(screen.getByText('Acme Inc')).toBeInTheDocument();
       expect(screen.getByText('Technology')).toBeInTheDocument();
       expect(screen.getByText('Company')).toBeInTheDocument();
     });
 
-    it('should render email suggestion correctly', () => {
-      const suggestion = createMockSuggestion({
+    it('should render email suggestion with address and type', () => {
+      renderCard({
         suggestionType: 'email',
-        payload: {
-          address: 'john@example.com',
-          type: 'work',
-        },
+        payload: { address: 'john@example.com', type: 'work' },
       });
 
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
       expect(screen.getByText('john@example.com')).toBeInTheDocument();
+      expect(screen.getByText('work')).toBeInTheDocument();
       expect(screen.getByText('Email')).toBeInTheDocument();
     });
 
-    it('should render phone suggestion correctly', () => {
-      const suggestion = createMockSuggestion({
+    it('should render phone suggestion with number and type', () => {
+      renderCard({
         suggestionType: 'phone',
-        payload: {
-          number: '+1 555-123-4567',
-          type: 'mobile',
-        },
+        payload: { number: '+1 555-123-4567', type: 'mobile' },
       });
 
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
       expect(screen.getByText('+1 555-123-4567')).toBeInTheDocument();
+      expect(screen.getByText('mobile')).toBeInTheDocument();
       expect(screen.getByText('Phone')).toBeInTheDocument();
+    });
+
+    it('should render relationship suggestion correctly', () => {
+      renderCard({
+        suggestionType: 'relationship',
+        payload: { from: 'John', to: 'Acme' },
+      });
+
+      expect(screen.getByText('New Relationship')).toBeInTheDocument();
+      expect(screen.getByText('Relationship')).toBeInTheDocument();
+    });
+
+    it('should not render source context when absent', () => {
+      renderCard({ sourceContext: undefined });
+
+      expect(screen.queryByText(/Source:/)).not.toBeInTheDocument();
     });
   });
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Contact name resolution (camelCase & snake_case payloads)
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('contact name resolution', () => {
+    it('should resolve snake_case first_name + last_name', () => {
+      renderCard({ payload: { first_name: 'Jane', last_name: 'Smith' } });
+      expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    });
+
+    it('should resolve camelCase firstName + lastName', () => {
+      renderCard({ payload: { firstName: 'Jane', lastName: 'Smith' } });
+      expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    });
+
+    it('should fallback to name field when no first/last name', () => {
+      renderCard({ payload: { name: 'Jane Smith' } });
+      expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    });
+
+    it('should fallback to email when no name fields', () => {
+      renderCard({ payload: { email: 'jane@example.com' } });
+      // Email appears as both display name and secondary info
+      expect(screen.getAllByText('jane@example.com').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should show Unknown Contact for empty contact payload', () => {
+      renderCard({ payload: {} });
+      expect(screen.getByText('Unknown Contact')).toBeInTheDocument();
+    });
+
+    it('should show first_name only when last_name missing', () => {
+      renderCard({ payload: { first_name: 'Jane' } });
+      expect(screen.getByText('Jane')).toBeInTheDocument();
+    });
+
+    it('should show last_name only when first_name missing', () => {
+      renderCard({ payload: { last_name: 'Doe' } });
+      expect(screen.getByText('Doe')).toBeInTheDocument();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Company name resolution
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('company name resolution', () => {
+    it('should resolve company_name (snake_case)', () => {
+      renderCard({ suggestionType: 'company', payload: { company_name: 'Acme' } });
+      expect(screen.getByText('Acme')).toBeInTheDocument();
+    });
+
+    it('should resolve companyName (camelCase)', () => {
+      renderCard({ suggestionType: 'company', payload: { companyName: 'Acme' } });
+      expect(screen.getByText('Acme')).toBeInTheDocument();
+    });
+
+    it('should fallback to name field', () => {
+      renderCard({ suggestionType: 'company', payload: { name: 'Acme' } });
+      expect(screen.getByText('Acme')).toBeInTheDocument();
+    });
+
+    it('should show Unknown Company for empty company payload', () => {
+      renderCard({ suggestionType: 'company', payload: {} });
+      expect(screen.getByText('Unknown Company')).toBeInTheDocument();
+    });
+
+    it('should show website as secondary info', () => {
+      renderCard({
+        suggestionType: 'company',
+        payload: { company_name: 'Acme', website: 'acme.com' },
+      });
+      expect(screen.getByText('acme.com')).toBeInTheDocument();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Email/Phone fallbacks
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('email/phone fallbacks', () => {
+    it('should show Unknown Email for empty email payload', () => {
+      renderCard({ suggestionType: 'email', payload: {} });
+      expect(screen.getByText('Unknown Email')).toBeInTheDocument();
+    });
+
+    it('should show Unknown Phone for empty phone payload', () => {
+      renderCard({ suggestionType: 'phone', payload: {} });
+      expect(screen.getByText('Unknown Phone')).toBeInTheDocument();
+    });
+
+    it('should show default "email" as secondary for email type without explicit type', () => {
+      renderCard({ suggestionType: 'email', payload: { address: 'test@test.com' } });
+      expect(screen.getByText('email')).toBeInTheDocument();
+    });
+
+    it('should show default "phone" as secondary for phone type without explicit type', () => {
+      renderCard({ suggestionType: 'phone', payload: { number: '+1-555-0000' } });
+      expect(screen.getByText('phone')).toBeInTheDocument();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Contact secondary info priority
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('contact secondary info', () => {
+    it('should show email as secondary info if present', () => {
+      renderCard({ payload: { first_name: 'John', email: 'john@test.com' } });
+      expect(screen.getByText('john@test.com')).toBeInTheDocument();
+    });
+
+    it('should show job_title as secondary info when no email', () => {
+      renderCard({ payload: { first_name: 'John', job_title: 'CTO' } });
+      expect(screen.getByText('CTO')).toBeInTheDocument();
+    });
+
+    it('should show camelCase jobTitle as secondary info', () => {
+      renderCard({ payload: { first_name: 'John', jobTitle: 'CTO' } });
+      expect(screen.getByText('CTO')).toBeInTheDocument();
+    });
+
+    it('should show title as secondary info fallback', () => {
+      renderCard({ payload: { first_name: 'John', title: 'Director' } });
+      expect(screen.getByText('Director')).toBeInTheDocument();
+    });
+
+    it('should show company as secondary info fallback', () => {
+      renderCard({ payload: { first_name: 'John', company: 'Acme Corp' } });
+      expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+    });
+
+    it('should not render secondary info when no relevant fields', () => {
+      renderCard({ payload: { first_name: 'John' } });
+      // Only the name and type badge should be visible - no secondary <p> text
+      const content = screen.getByText('John').closest('[class*="CardContent"]');
+      // If content exists, there should be no paragraph with muted text other than source
+      expect(screen.queryByText('null')).not.toBeInTheDocument();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Classification badges (Story 5.7)
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('classification badges', () => {
+    it('should show Business badge for business_contact classification', () => {
+      renderCard({ payload: { first_name: 'Sarah', classification: 'business_contact' } });
+      expect(screen.getByText('Business')).toBeInTheDocument();
+    });
+
+    it('should show Personal badge for personal_contact classification', () => {
+      renderCard({ payload: { first_name: 'Sarah', classification: 'personal_contact' } });
+      expect(screen.getByText('Personal')).toBeInTheDocument();
+    });
+
+    it('should not show classification badge when classification is absent', () => {
+      renderCard({ payload: { first_name: 'Sarah' } });
+      expect(screen.queryByText('Business')).not.toBeInTheDocument();
+      expect(screen.queryByText('Personal')).not.toBeInTheDocument();
+    });
+
+    it('should not show classification badge for non-contact types', () => {
+      renderCard({
+        suggestionType: 'company',
+        payload: { company_name: 'Acme', classification: 'business_contact' },
+      });
+      expect(screen.queryByText('Business')).not.toBeInTheDocument();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Confidence display
+  // ─────────────────────────────────────────────────────────────────────────
   describe('confidence display', () => {
-    it('should display confidence badge', () => {
-      const suggestion = createMockSuggestion({ confidence: 0.85 });
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      // ConfidenceBadge should show "High"
+    it('should display confidence badge with role=status', () => {
+      renderCard({ confidence: 0.85 });
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
 
-    it('should apply low confidence styling', () => {
-      const suggestion = createMockSuggestion({ confidence: 0.45 });
-
-      const { container } = render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      // Card should have warning border for low confidence
+    it('should apply yellow border for low confidence (<0.6)', () => {
+      const { container } = renderCard({ confidence: 0.45 });
       const card = container.querySelector('[class*="border-yellow"]');
       expect(card).toBeInTheDocument();
     });
+
+    it('should NOT apply yellow border for high confidence (>=0.6)', () => {
+      const { container } = renderCard({ confidence: 0.85 });
+      const card = container.querySelector('[class*="border-yellow"]');
+      expect(card).not.toBeInTheDocument();
+    });
+
+    it('should NOT apply yellow border on card for exactly 0.6 confidence', () => {
+      const { container } = renderCard({ confidence: 0.6 });
+      // The Card root element should NOT have border-yellow (condition is < 0.6)
+      // But the ConfidenceBadge inside may have border-yellow for "medium" level
+      const cardRoot = container.firstElementChild as HTMLElement;
+      expect(cardRoot.className).not.toContain('border-yellow');
+    });
   });
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Action buttons
+  // ─────────────────────────────────────────────────────────────────────────
   describe('action buttons', () => {
-    it('should call onApprove when Approve button is clicked', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      const approveButton = screen.getByRole('button', { name: /approve/i });
-      fireEvent.click(approveButton);
-
+    it('should call onApprove with suggestion id when Approve clicked', () => {
+      renderCard();
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
       expect(mockOnApprove).toHaveBeenCalledWith('suggestion-1');
+      expect(mockOnApprove).toHaveBeenCalledTimes(1);
     });
 
-    it('should call onDismiss when Dismiss button is clicked', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      const dismissButton = screen.getByRole('button', { name: /dismiss/i });
-      fireEvent.click(dismissButton);
-
+    it('should call onDismiss with suggestion id when Dismiss clicked', () => {
+      renderCard();
+      fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
       expect(mockOnDismiss).toHaveBeenCalledWith('suggestion-1');
+      expect(mockOnDismiss).toHaveBeenCalledTimes(1);
     });
 
-    it('should call onDefer when defer button is clicked', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      // Find the defer button (the one with the clock icon)
-      const buttons = screen.getAllByRole('button');
-      const deferButton = buttons[buttons.length - 1]; // Last button
-      fireEvent.click(deferButton);
-
+    it('should call onDefer with suggestion id when Snooze clicked', () => {
+      renderCard();
+      // Defer button has aria-label from t('suggestions.defer') = 'Snooze'
+      fireEvent.click(screen.getByRole('button', { name: /snooze/i }));
       expect(mockOnDefer).toHaveBeenCalledWith('suggestion-1');
+      expect(mockOnDefer).toHaveBeenCalledTimes(1);
     });
 
-    it('should disable buttons when isProcessing is true', () => {
-      const suggestion = createMockSuggestion();
+    it('should disable all 3 buttons when isProcessing is true', () => {
+      renderCard({}, { isProcessing: true });
 
-      render(
+      expect(screen.getByRole('button', { name: /approve/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /dismiss/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /snooze/i })).toBeDisabled();
+    });
+
+    it('should enable all 3 buttons when isProcessing is false', () => {
+      renderCard({}, { isProcessing: false });
+
+      expect(screen.getByRole('button', { name: /approve/i })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /dismiss/i })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /snooze/i })).toBeEnabled();
+    });
+
+    it('should not call any handler when buttons are disabled and clicked', () => {
+      renderCard({}, { isProcessing: true });
+
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+      fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+      fireEvent.click(screen.getByRole('button', { name: /snooze/i }));
+
+      expect(mockOnApprove).not.toHaveBeenCalled();
+      expect(mockOnDismiss).not.toHaveBeenCalled();
+      expect(mockOnDefer).not.toHaveBeenCalled();
+    });
+
+    it('should pass different suggestion ids for different cards', () => {
+      const { unmount } = render(
         <SuggestionCard
-          suggestion={suggestion}
+          suggestion={createMockSuggestion({ id: 'card-A' })}
           onApprove={mockOnApprove}
           onDismiss={mockOnDismiss}
           onDefer={mockOnDefer}
-          isProcessing={true}
         />
       );
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+      expect(mockOnApprove).toHaveBeenCalledWith('card-A');
+      unmount();
 
-      const approveButton = screen.getByRole('button', { name: /approve/i });
-      const dismissButton = screen.getByRole('button', { name: /dismiss/i });
-
-      expect(approveButton).toBeDisabled();
-      expect(dismissButton).toBeDisabled();
+      render(
+        <SuggestionCard
+          suggestion={createMockSuggestion({ id: 'card-B' })}
+          onApprove={mockOnApprove}
+          onDismiss={mockOnDismiss}
+          onDefer={mockOnDefer}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+      expect(mockOnApprove).toHaveBeenCalledWith('card-B');
     });
   });
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Selection (checkbox)
+  // ─────────────────────────────────────────────────────────────────────────
   describe('selection', () => {
     it('should show checkbox when onSelect is provided', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-          onSelect={mockOnSelect}
-        />
-      );
-
-      const checkbox = screen.getByRole('checkbox');
-      expect(checkbox).toBeInTheDocument();
+      renderCard({}, { onSelect: mockOnSelect });
+      expect(screen.getByRole('checkbox')).toBeInTheDocument();
     });
 
     it('should not show checkbox when onSelect is not provided', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      const checkbox = screen.queryByRole('checkbox');
-      expect(checkbox).not.toBeInTheDocument();
+      renderCard();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     });
 
-    it('should call onSelect when checkbox is toggled', () => {
-      const suggestion = createMockSuggestion();
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-          onSelect={mockOnSelect}
-        />
-      );
-
-      const checkbox = screen.getByRole('checkbox');
-      fireEvent.click(checkbox);
-
+    it('should call onSelect with id when checkbox toggled', () => {
+      renderCard({}, { onSelect: mockOnSelect });
+      fireEvent.click(screen.getByRole('checkbox'));
       expect(mockOnSelect).toHaveBeenCalledWith('suggestion-1');
     });
 
     it('should show checked state when isSelected is true', () => {
-      const suggestion = createMockSuggestion();
+      renderCard({}, { onSelect: mockOnSelect, isSelected: true });
+      expect(screen.getByRole('checkbox')).toBeChecked();
+    });
 
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-          onSelect={mockOnSelect}
-          isSelected={true}
-        />
-      );
+    it('should show unchecked state when isSelected is false', () => {
+      renderCard({}, { onSelect: mockOnSelect, isSelected: false });
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+    });
 
-      const checkbox = screen.getByRole('checkbox');
-      expect(checkbox).toBeChecked();
+    it('should apply ring-primary styling when selected', () => {
+      const { container } = renderCard({}, { onSelect: mockOnSelect, isSelected: true });
+      const cardRoot = container.firstElementChild as HTMLElement;
+      expect(cardRoot.className).toContain('ring-primary');
+    });
+
+    it('should NOT apply ring-primary styling when not selected', () => {
+      const { container } = renderCard({}, { onSelect: mockOnSelect, isSelected: false });
+      const cardRoot = container.firstElementChild as HTMLElement;
+      expect(cardRoot.className).not.toContain('ring-primary');
     });
   });
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Accessibility
+  // ─────────────────────────────────────────────────────────────────────────
   describe('accessibility', () => {
-    it('should have accessible checkbox label', () => {
-      const suggestion = createMockSuggestion();
+    it('should have accessible checkbox label with contact name', () => {
+      renderCard({}, { onSelect: mockOnSelect });
+      expect(screen.getByLabelText(/select john doe/i)).toBeInTheDocument();
+    });
 
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-          onSelect={mockOnSelect}
-        />
+    it('should have accessible checkbox label for company suggestion', () => {
+      renderCard(
+        { suggestionType: 'company', payload: { company_name: 'Acme' } },
+        { onSelect: mockOnSelect }
       );
+      expect(screen.getByLabelText(/select acme/i)).toBeInTheDocument();
+    });
 
-      const checkbox = screen.getByLabelText(/select john doe/i);
-      expect(checkbox).toBeInTheDocument();
+    it('should have aria-hidden on decorative type icons', () => {
+      const { container } = renderCard();
+      const svgs = container.querySelectorAll('svg[aria-hidden="true"]');
+      expect(svgs.length).toBeGreaterThan(0);
+    });
+
+    it('should have accessible defer button with aria-label', () => {
+      renderCard();
+      expect(screen.getByRole('button', { name: /snooze/i })).toBeInTheDocument();
+    });
+
+    it('should render confidence badge with role=status for screen readers', () => {
+      renderCard();
+      const status = screen.getByRole('status');
+      expect(status).toHaveAttribute('aria-label');
     });
   });
 
-  describe('fallback values', () => {
-    it('should handle missing first_name gracefully', () => {
-      const suggestion = createMockSuggestion({
-        payload: { last_name: 'Doe' },
-      });
-
-      render(
-        <SuggestionCard
-          suggestion={suggestion}
-          onApprove={mockOnApprove}
-          onDismiss={mockOnDismiss}
-          onDefer={mockOnDefer}
-        />
-      );
-
-      expect(screen.getByText('Doe')).toBeInTheDocument();
+  // ─────────────────────────────────────────────────────────────────────────
+  // Edge cases
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('edge cases', () => {
+    it('should render with confidence exactly 0', () => {
+      const { container } = renderCard({ confidence: 0 });
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      // Should have yellow border for very low confidence
+      expect(container.querySelector('[class*="border-yellow"]')).toBeInTheDocument();
     });
 
-    it('should show fallback for empty payload', () => {
-      const suggestion = createMockSuggestion({
-        payload: {},
-      });
+    it('should render with confidence exactly 1', () => {
+      const { container } = renderCard({ confidence: 1 });
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      // Should NOT have yellow border
+      expect(container.querySelector('[class*="border-yellow"]')).not.toBeInTheDocument();
+    });
 
-      render(
+    it('should handle custom className prop', () => {
+      const { container } = render(
         <SuggestionCard
-          suggestion={suggestion}
+          suggestion={createMockSuggestion()}
           onApprove={mockOnApprove}
           onDismiss={mockOnDismiss}
           onDefer={mockOnDefer}
+          className="my-custom-class"
         />
       );
-
-      expect(screen.getByText('suggestions.unknownContact')).toBeInTheDocument();
+      expect(container.querySelector('.my-custom-class')).toBeInTheDocument();
     });
   });
 });

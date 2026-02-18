@@ -76,6 +76,10 @@ export class GmailScanService {
         !integrationResult.data ||
         integrationResult.data.entities.length === 0
       ) {
+        logger.warn('GmailScanService.startScan: no connected Integration found', {
+          success: integrationResult.success,
+          count: integrationResult.data?.entities?.length ?? 0,
+        });
         this.scanLock = false;
         return {
           success: false,

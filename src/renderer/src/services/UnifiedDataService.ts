@@ -511,6 +511,15 @@ class UnifiedDataService {
   }
 
   /**
+   * Notify subscribers of an external change (e.g., suggestion approval).
+   * Clears cache and triggers refetch for subscribed hooks.
+   */
+  notifyExternalChange(change: Change): void {
+    this.clearCache(change.entityType);
+    this.notifySubscribers(change);
+  }
+
+  /**
    * Clear cache for entity type
    */
   clearCache(entityType?: EntityType): void {

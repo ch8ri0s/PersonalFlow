@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useToast } from '../app/useToast';
+import { dataService } from '../../services/UnifiedDataService';
 
 /**
  * Suggestion types that can be extracted by AI
@@ -197,6 +198,19 @@ export function useSuggestions(
           // Update counts
           fetchCounts();
 
+          // Notify data service so contact/company lists refresh immediately
+          const entityId = result.data.entity?.id || id;
+          dataService.notifyExternalChange({
+            entityType: 'contact',
+            operation: 'created',
+            entityId,
+          });
+          dataService.notifyExternalChange({
+            entityType: 'company',
+            operation: 'created',
+            entityId,
+          });
+
           toastService.success('Suggestion approved', {
             description: 'Entity has been created in your Knowledge Graph.',
           });
@@ -316,6 +330,18 @@ export function useSuggestions(
 
           // Update counts
           fetchCounts();
+
+          // Notify data service so contact/company lists refresh immediately
+          dataService.notifyExternalChange({
+            entityType: 'contact',
+            operation: 'created',
+            entityId: 'bulk-approve',
+          });
+          dataService.notifyExternalChange({
+            entityType: 'company',
+            operation: 'created',
+            entityId: 'bulk-approve',
+          });
 
           const { succeeded, failed } = result.data;
           if (failed > 0) {

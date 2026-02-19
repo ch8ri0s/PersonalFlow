@@ -5,7 +5,7 @@
  * Implements human-in-the-loop pattern for AI actions.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useToast } from '../app/useToast';
 import { useTranslation } from '../app/useTranslation';
 import { dataService } from '../../services/UnifiedDataService';
@@ -138,6 +138,14 @@ export function useSuggestions(
   const toastService = useToast();
   const { tSuggestions } = useTranslation();
 
+  // Refs to break dependency cycles — callbacks read latest values without re-creating
+  const queryOptionsRef = useRef(queryOptions);
+  queryOptionsRef.current = queryOptions;
+  const tSuggestionsRef = useRef(tSuggestions);
+  tSuggestionsRef.current = tSuggestions;
+  const toastRef = useRef(toastService);
+  toastRef.current = toastService;
+
   /**
    * Fetch suggestions with given options
    */
@@ -146,7 +154,7 @@ export function useSuggestions(
       setIsLoading(true);
       setError(null);
 
-      const opts = newOptions || queryOptions;
+      const opts = newOptions || queryOptionsRef.current;
       if (newOptions) {
         setQueryOptions(newOptions);
       }
@@ -157,17 +165,17 @@ export function useSuggestions(
         if (result.success && result.data) {
           setSuggestions(result.data);
         } else {
-          setError(result.error || tSuggestions('fetchFailed'));
+          setError(result.error || tSuggestionsRef.current('fetchFailed'));
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('fetchFailed');
+          err instanceof Error ? err.message : tSuggestionsRef.current('fetchFailed');
         setError(message);
       } finally {
         setIsLoading(false);
       }
     },
-    [queryOptions, tSuggestions]
+    []
   );
 
   /**
@@ -190,6 +198,8 @@ export function useSuggestions(
    */
   const approveSuggestion = useCallback(
     async (id: string): Promise<ApprovalResult | null> => {
+      const ts = tSuggestionsRef.current;
+      const toast = toastRef.current;
       try {
         const result = await window.kg.invoke('suggestion:approve', { id });
 
@@ -213,27 +223,27 @@ export function useSuggestions(
             entityId,
           });
 
-          toastService.success(tSuggestions('approveSuccess'), {
-            description: tSuggestions('approveDescription'),
+          toast.success(ts('approveSuccess'), {
+            description: ts('approveDescription'),
           });
 
           return result.data;
         } else {
-          toastService.error(tSuggestions('approvalFailed'), {
-            description: result.error || tSuggestions('approvalFailedDefault'),
+          toast.error(ts('approvalFailed'), {
+            description: result.error || ts('approvalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('approvalFailedDefault');
-        toastService.error(tSuggestions('approvalFailed'), {
+          err instanceof Error ? err.message : ts('approvalFailedDefault');
+        toast.error(ts('approvalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService, tSuggestions]
+    [fetchCounts]
   );
 
   /**
@@ -241,6 +251,8 @@ export function useSuggestions(
    */
   const dismissSuggestion = useCallback(
     async (id: string): Promise<Suggestion | null> => {
+      const ts = tSuggestionsRef.current;
+      const toast = toastRef.current;
       try {
         const result = await window.kg.invoke('suggestion:dismiss', { id });
 
@@ -251,25 +263,25 @@ export function useSuggestions(
           // Update counts
           fetchCounts();
 
-          toastService.success(tSuggestions('dismissSuccess'));
+          toast.success(ts('dismissSuccess'));
 
           return result.data;
         } else {
-          toastService.error(tSuggestions('dismissalFailed'), {
-            description: result.error || tSuggestions('dismissalFailedDefault'),
+          toast.error(ts('dismissalFailed'), {
+            description: result.error || ts('dismissalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('dismissalFailedDefault');
-        toastService.error(tSuggestions('dismissalFailed'), {
+          err instanceof Error ? err.message : ts('dismissalFailedDefault');
+        toast.error(ts('dismissalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService, tSuggestions]
+    [fetchCounts]
   );
 
   /**
@@ -277,6 +289,8 @@ export function useSuggestions(
    */
   const deferSuggestion = useCallback(
     async (id: string): Promise<Suggestion | null> => {
+      const ts = tSuggestionsRef.current;
+      const toast = toastRef.current;
       try {
         const result = await window.kg.invoke('suggestion:defer', { id });
 
@@ -291,27 +305,27 @@ export function useSuggestions(
           // Update counts
           fetchCounts();
 
-          toastService.info(tSuggestions('deferSuccess'), {
-            description: tSuggestions('deferDescription'),
+          toast.info(ts('deferSuccess'), {
+            description: ts('deferDescription'),
           });
 
           return result.data;
         } else {
-          toastService.error(tSuggestions('deferralFailed'), {
-            description: result.error || tSuggestions('deferralFailedDefault'),
+          toast.error(ts('deferralFailed'), {
+            description: result.error || ts('deferralFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('deferralFailedDefault');
-        toastService.error(tSuggestions('deferralFailed'), {
+          err instanceof Error ? err.message : ts('deferralFailedDefault');
+        toast.error(ts('deferralFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService, tSuggestions]
+    [fetchCounts]
   );
 
   /**
@@ -320,6 +334,8 @@ export function useSuggestions(
   const bulkApprove = useCallback(
     async (ids: string[]): Promise<BulkOperationResult | null> => {
       if (ids.length === 0) return null;
+      const ts = tSuggestionsRef.current;
+      const toast = toastRef.current;
 
       try {
         const result = await window.kg.invoke('suggestion:bulkApprove', {
@@ -347,28 +363,28 @@ export function useSuggestions(
 
           const { succeeded, failed } = result.data;
           if (failed > 0) {
-            toastService.warning(tSuggestions('bulkPartialApprove', { succeeded, failed }));
+            toast.warning(ts('bulkPartialApprove', { succeeded, failed }));
           } else {
-            toastService.success(tSuggestions('bulkApproveSuccess', { count: succeeded }));
+            toast.success(ts('bulkApproveSuccess', { count: succeeded }));
           }
 
           return result.data;
         } else {
-          toastService.error(tSuggestions('bulkApprovalFailed'), {
-            description: result.error || tSuggestions('bulkApprovalFailedDefault'),
+          toast.error(ts('bulkApprovalFailed'), {
+            description: result.error || ts('bulkApprovalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('bulkApprovalFailedDefault');
-        toastService.error(tSuggestions('bulkApprovalFailed'), {
+          err instanceof Error ? err.message : ts('bulkApprovalFailedDefault');
+        toast.error(ts('bulkApprovalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService, tSuggestions]
+    [fetchCounts]
   );
 
   /**
@@ -377,6 +393,8 @@ export function useSuggestions(
   const bulkDismiss = useCallback(
     async (ids: string[]): Promise<BulkOperationResult | null> => {
       if (ids.length === 0) return null;
+      const ts = tSuggestionsRef.current;
+      const toast = toastRef.current;
 
       try {
         const result = await window.kg.invoke('suggestion:bulkDismiss', {
@@ -392,28 +410,28 @@ export function useSuggestions(
 
           const { succeeded, failed } = result.data;
           if (failed > 0) {
-            toastService.warning(tSuggestions('bulkPartialDismiss', { succeeded, failed }));
+            toast.warning(ts('bulkPartialDismiss', { succeeded, failed }));
           } else {
-            toastService.success(tSuggestions('bulkDismissSuccess', { count: succeeded }));
+            toast.success(ts('bulkDismissSuccess', { count: succeeded }));
           }
 
           return result.data;
         } else {
-          toastService.error(tSuggestions('bulkDismissalFailed'), {
-            description: result.error || tSuggestions('bulkDismissalFailedDefault'),
+          toast.error(ts('bulkDismissalFailed'), {
+            description: result.error || ts('bulkDismissalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestions('bulkDismissalFailedDefault');
-        toastService.error(tSuggestions('bulkDismissalFailed'), {
+          err instanceof Error ? err.message : ts('bulkDismissalFailedDefault');
+        toast.error(ts('bulkDismissalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService, tSuggestions]
+    [fetchCounts]
   );
 
   /**
@@ -423,10 +441,12 @@ export function useSuggestions(
     await Promise.all([fetchSuggestions(), fetchCounts()]);
   }, [fetchSuggestions, fetchCounts]);
 
-  // Initial fetch
+  // Initial fetch — run once on mount
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    fetchSuggestions();
+    fetchCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-refresh
   useEffect(() => {

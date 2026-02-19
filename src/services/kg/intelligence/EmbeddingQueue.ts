@@ -301,53 +301,31 @@ export class EmbeddingQueue {
 
     try {
       const batch = this.queue.splice(0, this.BATCH_SIZE);
-      const batchProcessed = await this.processBatch(batch);
+      let batchProcessed = 0;
 
-      this.emitProgress({
-        type: 'batch-complete',
-        batchProcessed,
-        batchTotal: batch.length,
-      });
+      for (const request of batch) {
+        this.emitProgress({ type: 'started', requestId: request.requestId, entityId: request.entityId });
 
+        try {
+          const result = await this.processor(request.text);
+          if (result.success && result.data) {
+            this.resolveSuccess(request, result.data);
+          } else {
+            this.handleFailure(request, result.error || 'Unknown error');
+          }
+        } catch (err) {
+          this.handleFailure(request, err instanceof Error ? err.message : 'Unknown error');
+        }
+
+        batchProcessed++;
+      }
+
+      this.emitProgress({ type: 'batch-complete', batchProcessed, batchTotal: batch.length });
       this.updateActivityProgress();
     } finally {
       this.isProcessing = false;
       this.finalizeIfDrained();
       this.scheduleNextBatch();
-    }
-  }
-
-  /** Process a single batch of requests, returning the count processed. */
-  private async processBatch(batch: EmbeddingRequest[]): Promise<number> {
-    let batchProcessed = 0;
-
-    for (const request of batch) {
-      this.emitProgress({
-        type: 'started',
-        requestId: request.requestId,
-        entityId: request.entityId,
-      });
-
-      await this.processOneRequest(request);
-      batchProcessed++;
-    }
-
-    return batchProcessed;
-  }
-
-  /** Process a single embedding request. */
-  private async processOneRequest(request: EmbeddingRequest): Promise<void> {
-    try {
-      const result = await this.processor!(request.text);
-
-      if (result.success && result.data) {
-        this.resolveSuccess(request, result.data);
-      } else {
-        this.handleFailure(request, result.error || 'Unknown error');
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      this.handleFailure(request, message);
     }
   }
 

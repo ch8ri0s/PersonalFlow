@@ -38,7 +38,6 @@ export class ContactSuggestionPipeline {
   private nameParser = new NameParser();
   private classifier = new ContactClassifier();
   private activityRegistryService: ActivityRegistryService | null = null;
-  private activityId: string | null = null;
 
   /** Inject ActivityRegistryService (Story 15.3) */
   setActivityRegistry(registry: ActivityRegistryService): void {
@@ -66,19 +65,8 @@ export class ContactSuggestionPipeline {
       return { success: false, error: 'No discovered contacts available' };
     }
 
-    // Story 15.3: Register activity with ActivityRegistry
-    if (this.activityRegistryService) {
-      const activity = this.activityRegistryService.registerActivity({
-        workflow_type: 'suggestion_pipeline',
-        title: 'Suggestion Pipeline',
-        status: 'running',
-        total_stages: 3,
-        items_total: contacts.length,
-        notification_tier: 'silent',
-      });
-      this.activityId = activity.id;
-      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Classify' });
-    }
+    // Local activityId scoped to this invocation (avoids race condition on concurrent calls)
+    const activityId = this.registerPipelineActivity(contacts.length);
 
     try {
       const existingPending = await this.loadExistingPending(suggestionRepo, sourceContext);
@@ -99,18 +87,7 @@ export class ContactSuggestionPipeline {
         await this.processBatch(batch, suggestionRepo, sourceContext, counters);
         itemsProcessed += Math.min(BATCH_SIZE, contacts.length - i);
 
-        // Story 15.3: Forward batch progress to ActivityRegistry
-        if (this.activityRegistryService && this.activityId) {
-          const percent = Math.round((itemsProcessed / contacts.length) * 100);
-          const stage = itemsProcessed < contacts.length / 2 ? 'Score' : 'Create';
-          const completedStages = stage === 'Score' ? 1 : 2;
-          this.activityRegistryService.updateActivity(this.activityId, {
-            current_stage: stage,
-            completed_stages: completedStages,
-            items_processed: itemsProcessed,
-            progress_percent: percent,
-          });
-        }
+        this.updatePipelineProgress(activityId, itemsProcessed, contacts.length);
       }
 
       logger.info(
@@ -118,16 +95,7 @@ export class ContactSuggestionPipeline {
         { skipped_duplicates: counters.skipped_duplicates, noise_filtered: counters.noise_filtered }
       );
 
-      // Story 15.3: Complete activity in registry
-      if (this.activityRegistryService && this.activityId) {
-        this.activityRegistryService.updateActivity(this.activityId, {
-          current_stage: 'Create',
-          completed_stages: 3,
-          context: { suggestions_created: counters.created },
-        });
-        this.activityRegistryService.completeActivity(this.activityId);
-        this.activityId = null;
-      }
+      this.completePipelineActivity(activityId, counters.created);
 
       return {
         success: true,
@@ -139,16 +107,54 @@ export class ContactSuggestionPipeline {
         },
       };
     } catch (error) {
-      // Story 15.3: Fail activity in registry
-      if (this.activityRegistryService && this.activityId) {
+      if (this.activityRegistryService && activityId) {
         this.activityRegistryService.failActivity(
-          this.activityId,
+          activityId,
           error instanceof Error ? error.message : 'Pipeline failed',
         );
-        this.activityId = null;
       }
       throw error;
     }
+  }
+
+  /** Register a pipeline activity and return its id (or null). */
+  private registerPipelineActivity(itemCount: number): string | null {
+    if (!this.activityRegistryService) return null;
+    const activity = this.activityRegistryService.registerActivity({
+      workflow_type: 'suggestion_pipeline',
+      title: 'Suggestion Pipeline',
+      status: 'running',
+      total_stages: 3,
+      items_total: itemCount,
+      notification_tier: 'silent',
+    });
+    this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Classify' });
+    return activity.id;
+  }
+
+  /** Forward batch progress to ActivityRegistry. */
+  private updatePipelineProgress(activityId: string | null, itemsProcessed: number, total: number): void {
+    if (!this.activityRegistryService || !activityId) return;
+    const percent = Math.round((itemsProcessed / total) * 100);
+    const stage = itemsProcessed < total / 2 ? 'Score' : 'Create';
+    const completedStages = stage === 'Score' ? 1 : 2;
+    this.activityRegistryService.updateActivity(activityId, {
+      current_stage: stage,
+      completed_stages: completedStages,
+      items_processed: itemsProcessed,
+      progress_percent: percent,
+    });
+  }
+
+  /** Complete the pipeline activity in registry. */
+  private completePipelineActivity(activityId: string | null, suggestionsCreated: number): void {
+    if (!this.activityRegistryService || !activityId) return;
+    this.activityRegistryService.updateActivity(activityId, {
+      current_stage: 'Create',
+      completed_stages: 3,
+      context: { suggestions_created: suggestionsCreated },
+    });
+    this.activityRegistryService.completeActivity(activityId);
   }
 
   /** Build dedup set from existing pending suggestions for this source. */

@@ -300,51 +300,8 @@ export class EmbeddingQueue {
     this.isProcessing = true;
 
     try {
-      // Process batch of requests
       const batch = this.queue.splice(0, this.BATCH_SIZE);
-      let batchProcessed = 0;
-
-      for (const request of batch) {
-        this.emitProgress({
-          type: 'started',
-          requestId: request.requestId,
-          entityId: request.entityId,
-        });
-
-        try {
-          const result = await this.processor(request.text);
-
-          if (result.success && result.data) {
-            const embeddingResult: EmbeddingResult = {
-              entityId: request.entityId,
-              embedding: result.data,
-              status: 'complete',
-            };
-
-            const deferred = this.deferredResults.get(request.requestId);
-            if (deferred) {
-              deferred.resolve({
-                success: true,
-                data: embeddingResult,
-              });
-            }
-
-            this.completedCount++;
-            this.emitProgress({
-              type: 'completed',
-              requestId: request.requestId,
-              entityId: request.entityId,
-            });
-          } else {
-            this.handleFailure(request, result.error || 'Unknown error');
-          }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : 'Unknown error';
-          this.handleFailure(request, message);
-        }
-
-        batchProcessed++;
-      }
+      const batchProcessed = await this.processBatch(batch);
 
       this.emitProgress({
         type: 'batch-complete',
@@ -352,46 +309,107 @@ export class EmbeddingQueue {
         batchTotal: batch.length,
       });
 
-      // Story 15.3: Update activity progress after batch
-      if (this.activityRegistryService && this.activityId) {
-        const totalItems = this.completedCount + this.failedCount + this.queue.length;
-        const processed = this.completedCount + this.failedCount;
-        const percent = totalItems > 0 ? Math.round((processed / totalItems) * 100) : 0;
-        this.activityRegistryService.updateActivity(this.activityId, {
-          current_stage: 'Process',
-          completed_stages: 1,
-          items_total: totalItems,
-          items_processed: processed,
-          progress_percent: percent,
-        });
-      }
+      this.updateActivityProgress();
     } finally {
       this.isProcessing = false;
-
-      // Story 15.3: Complete activity when queue drains
-      if (this.queue.length === 0 && this.activityRegistryService && this.activityId) {
-        this.activityRegistryService.updateActivity(this.activityId, {
-          completed_stages: 2,
-          progress_percent: 100,
-          context: { completed: this.completedCount, failed: this.failedCount },
-        });
-        this.activityRegistryService.completeActivity(this.activityId);
-        this.activityId = null;
-      }
-
-      // Continue processing if more items
-      if (this.queue.length > 0) {
-        // Small delay between batches to prevent UI blocking
-        setTimeout(() => {
-          this.processNext().catch((error) => {
-            logger.error('EmbeddingQueue: processNext failed', {
-              error: error instanceof Error ? error.message : String(error),
-              queueLength: this.queue.length,
-            });
-          });
-        }, this.BATCH_DELAY_MS);
-      }
+      this.finalizeIfDrained();
+      this.scheduleNextBatch();
     }
+  }
+
+  /** Process a single batch of requests, returning the count processed. */
+  private async processBatch(batch: EmbeddingRequest[]): Promise<number> {
+    let batchProcessed = 0;
+
+    for (const request of batch) {
+      this.emitProgress({
+        type: 'started',
+        requestId: request.requestId,
+        entityId: request.entityId,
+      });
+
+      await this.processOneRequest(request);
+      batchProcessed++;
+    }
+
+    return batchProcessed;
+  }
+
+  /** Process a single embedding request. */
+  private async processOneRequest(request: EmbeddingRequest): Promise<void> {
+    try {
+      const result = await this.processor!(request.text);
+
+      if (result.success && result.data) {
+        this.resolveSuccess(request, result.data);
+      } else {
+        this.handleFailure(request, result.error || 'Unknown error');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      this.handleFailure(request, message);
+    }
+  }
+
+  /** Resolve a successful embedding result. */
+  private resolveSuccess(request: EmbeddingRequest, embedding: Float32Array): void {
+    const embeddingResult: EmbeddingResult = {
+      entityId: request.entityId,
+      embedding,
+      status: 'complete',
+    };
+
+    const deferred = this.deferredResults.get(request.requestId);
+    if (deferred) {
+      deferred.resolve({ success: true, data: embeddingResult });
+    }
+
+    this.completedCount++;
+    this.emitProgress({
+      type: 'completed',
+      requestId: request.requestId,
+      entityId: request.entityId,
+    });
+  }
+
+  /** Update activity progress after a batch completes. */
+  private updateActivityProgress(): void {
+    if (!this.activityRegistryService || !this.activityId) return;
+    const totalItems = this.completedCount + this.failedCount + this.queue.length;
+    const processed = this.completedCount + this.failedCount;
+    const percent = totalItems > 0 ? Math.round((processed / totalItems) * 100) : 0;
+    this.activityRegistryService.updateActivity(this.activityId, {
+      current_stage: 'Process',
+      completed_stages: 1,
+      items_total: totalItems,
+      items_processed: processed,
+      progress_percent: percent,
+    });
+  }
+
+  /** Complete activity when queue drains. */
+  private finalizeIfDrained(): void {
+    if (this.queue.length > 0 || !this.activityRegistryService || !this.activityId) return;
+    this.activityRegistryService.updateActivity(this.activityId, {
+      completed_stages: 2,
+      progress_percent: 100,
+      context: { completed: this.completedCount, failed: this.failedCount },
+    });
+    this.activityRegistryService.completeActivity(this.activityId);
+    this.activityId = null;
+  }
+
+  /** Schedule next batch processing with delay. */
+  private scheduleNextBatch(): void {
+    if (this.queue.length === 0) return;
+    setTimeout(() => {
+      this.processNext().catch((error) => {
+        logger.error('EmbeddingQueue: processNext failed', {
+          error: error instanceof Error ? error.message : String(error),
+          queueLength: this.queue.length,
+        });
+      });
+    }, this.BATCH_DELAY_MS);
   }
 
   /**

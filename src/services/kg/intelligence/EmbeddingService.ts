@@ -414,7 +414,7 @@ export class EmbeddingService extends BaseService {
             if (hasEmbeddableContent(entity)) {
               const text = buildEmbeddingText(entity);
               try {
-                this.queue.enqueue({
+                const requestId = this.queue.enqueue({
                   entityId: entity.id,
                   entityType: entity.type,
                   text,
@@ -424,7 +424,7 @@ export class EmbeddingService extends BaseService {
 
                 // Set up result handler
                 this.queue
-                  .getResult(entity.id)
+                  .getResult(requestId)
                   .then(async (result) => {
                     if (result.success && result.data?.embedding) {
                       await this.storeEmbedding(

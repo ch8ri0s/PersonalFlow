@@ -109,6 +109,10 @@ export function registerDataSourceHandlers(
   sourceId: string,
   orchestrator: DataSourceScanOrchestrator,
 ): void {
+  // Story 15.3: Wire activity registry into suggestion pipeline
+  if (services.activityRegistryService) {
+    pipeline.setActivityRegistry(services.activityRegistryService);
+  }
   // datasource:${sourceId}:scan:start
   factory.register({
     channel: `datasource:${sourceId}:scan:start`,

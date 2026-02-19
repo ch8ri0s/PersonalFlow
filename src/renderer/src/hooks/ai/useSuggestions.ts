@@ -167,7 +167,7 @@ export function useSuggestions(
         setIsLoading(false);
       }
     },
-    [queryOptions]
+    [queryOptions, tSuggestions]
   );
 
   /**

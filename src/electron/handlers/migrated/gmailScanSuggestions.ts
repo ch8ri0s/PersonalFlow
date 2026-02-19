@@ -96,6 +96,10 @@ export function registerGmailScanHandlers(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
+  // Story 15.3: Wire activity registry into suggestion pipeline
+  if (services.activityRegistryService) {
+    pipeline.setActivityRegistry(services.activityRegistryService);
+  }
   factory.register({
     channel: 'gmail:scan:start',
     schema: schemas.gmail.scanStart,

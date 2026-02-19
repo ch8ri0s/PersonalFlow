@@ -10,8 +10,6 @@ import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
-import type { IntelligenceService } from '../../services/kg/IntelligenceService.types';
-
 import { TransformersService } from '../../services/kg/TransformersService';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
@@ -38,7 +36,7 @@ export async function initializeIntelligenceServices(
   aiProviderManager: AIProviderManager;
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
-  kgIntelligenceService: IntelligenceService;
+  kgIntelligenceService: IntelligenceServiceFacade;
   repositoryManager: RepositoryManager;
 }> {
   const {
@@ -130,7 +128,7 @@ export async function initializeIntelligenceServices(
     aiProviderManager,
     htmlParserService,
     structuredOutputValidator
-  ) as unknown as IntelligenceService;
+  );
   await kgIntelligenceService.initialize();
   logger.info('✓ IntelligenceServiceFacade initialized with AIProviderManager');
   logger.info(

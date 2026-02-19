@@ -17,6 +17,7 @@ import type {
   ScanOptions,
   DiscoveredContact,
 } from '../GmailScanService.types';
+import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 
 /** Minimal skip-cache interface the orchestrator depends on.
  *  Dependencies are injected via the cache's constructor — build() takes no args. */
@@ -59,6 +60,8 @@ export class DataSourceScanOrchestrator {
   private initialBackoffMs: number;
   private backoffMultiplier: number;
   private maxBackoffMs: number;
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
 
   constructor(adapter: DataSourceScanAdapter, options?: OrchestratorOptions) {
     this.adapter = adapter;
@@ -67,6 +70,11 @@ export class DataSourceScanOrchestrator {
     this.initialBackoffMs = options?.initial_backoff_ms ?? DEFAULT_BACKOFF_MS;
     this.backoffMultiplier = options?.backoff_multiplier ?? DEFAULT_MULTIPLIER;
     this.maxBackoffMs = options?.max_backoff_ms ?? DEFAULT_MAX_BACKOFF_MS;
+  }
+
+  /** Inject ActivityRegistryService (Story 15.3) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
   }
 
   // ── Public API ──────────────────────────────────────────────────────
@@ -95,6 +103,20 @@ export class DataSourceScanOrchestrator {
     };
     this.emitProgress();
 
+    // Story 15.3: Register activity with ActivityRegistry
+    if (this.activityRegistryService) {
+      const activity = this.activityRegistryService.registerActivity({
+        workflow_type: 'data_source_scan',
+        title: `${this.adapter.source_id} Scan`,
+        status: 'running',
+        total_stages: 3,
+        notification_tier: 'toast',
+        context: { source_id: this.adapter.source_id, incremental: options?.incremental ?? false },
+      });
+      this.activityId = activity.id;
+      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Initialize' });
+    }
+
     // Run in background — returns immediately
     this.executeScan(options).catch((error) => {
       logger.error(`Scan failed for ${this.adapter.source_id}:`, error);
@@ -114,6 +136,13 @@ export class DataSourceScanOrchestrator {
     this.cancelled = true;
     this.scanProgress.status = 'cancelled';
     this.emitProgress();
+
+    // Story 15.3: Cancel activity in registry
+    if (this.activityRegistryService && this.activityId) {
+      this.activityRegistryService.cancelActivity(this.activityId);
+      this.activityId = null;
+    }
+
     logger.info(`Scan cancelled for ${this.adapter.source_id}`);
 
     return { success: true };
@@ -308,6 +337,17 @@ export class DataSourceScanOrchestrator {
       this.emitProgress();
     }
 
+    // Story 15.3: Finalize activity in registry
+    if (this.activityRegistryService && this.activityId) {
+      if (this.cancelled) {
+        this.activityRegistryService.cancelActivity(this.activityId);
+      } else {
+        this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Process', completed_stages: 2 });
+        this.activityRegistryService.completeActivity(this.activityId);
+      }
+      this.activityId = null;
+    }
+
     if (!this.cancelled) {
       await this.adapter.storeLastScanTimestamp();
     }
@@ -324,6 +364,15 @@ export class DataSourceScanOrchestrator {
       this.scanProgress.error_message =
         error instanceof Error ? error.message : 'Scan failed';
       this.emitProgress();
+    }
+
+    // Story 15.3: Fail activity in registry
+    if (this.activityRegistryService && this.activityId) {
+      this.activityRegistryService.failActivity(
+        this.activityId,
+        error instanceof Error ? error.message : 'Scan failed',
+      );
+      this.activityId = null;
     }
   }
 
@@ -344,6 +393,19 @@ export class DataSourceScanOrchestrator {
           (remaining / this.scanProgress.scan_rate_per_minute) * 60,
         );
       }
+    }
+
+    // Story 15.3: Forward progress to ActivityRegistry
+    if (this.activityRegistryService && this.activityId && this.scanProgress) {
+      const totalEmails = this.scanProgress.total_emails || 0;
+      const percent = totalEmails > 0
+        ? Math.round((totalProcessed / totalEmails) * 100)
+        : 0;
+      this.activityRegistryService.updateActivity(this.activityId, {
+        items_total: totalEmails,
+        items_processed: totalProcessed,
+        progress_percent: percent,
+      });
     }
 
     this.emitProgress();

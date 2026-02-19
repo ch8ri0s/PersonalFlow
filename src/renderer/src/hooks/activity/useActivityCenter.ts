@@ -7,17 +7,21 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { toast } from 'react-hot-toast';
 import type { StageTimestamp } from '../../components/activity/ActivityStepList';
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
 
 export type { StageTimestamp };
 
+export type NotificationTier = 'silent' | 'toast' | 'persistent';
+
 export interface ActivityItem {
   id: string;
   workflowType: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   title: string;
+  notificationTier: NotificationTier;
   currentStage: string | null;
   totalStages: number;
   completedStages: number;
@@ -37,6 +41,8 @@ export interface UseActivityCenterReturn {
   activeCount: number;
   recentActivities: ActivityItem[];
   cancelActivity: (id: string) => Promise<void>;
+  retryActivity: (id: string) => Promise<void>;
+  dismissActivity: (id: string) => void;
   getStageTimestamps: (activityId: string) => StageTimestamp[];
   isLoading: boolean;
 }
@@ -49,6 +55,7 @@ interface BackendActivitySummary {
   workflowType: string;
   status: ActivityItem['status'];
   title: string;
+  notificationTier?: NotificationTier;
   currentStage: string | null;
   totalStages: number;
   completedStages: number;
@@ -69,6 +76,7 @@ interface BackendProgressEvent {
   workflowType: string;
   status: ActivityItem['status'];
   title: string;
+  notificationTier?: NotificationTier;
   currentStage: string | null;
   totalStages: number;
   completedStages: number;
@@ -86,6 +94,7 @@ function transformSummary(raw: BackendActivitySummary): ActivityItem {
     workflowType: raw.workflowType,
     status: raw.status,
     title: raw.title,
+    notificationTier: raw.notificationTier ?? 'toast',
     currentStage: raw.currentStage,
     totalStages: raw.totalStages,
     completedStages: raw.completedStages,
@@ -108,6 +117,7 @@ function transformProgressEvent(event: BackendProgressEvent): ActivityItem {
     workflowType: event.workflowType,
     status: event.status,
     title: event.title,
+    notificationTier: event.notificationTier ?? 'toast',
     currentStage: event.currentStage,
     totalStages: event.totalStages,
     completedStages: event.completedStages,
@@ -157,6 +167,7 @@ const DEBOUNCE_MS = 1000;
 export function useActivityCenter(): UseActivityCenterReturn {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
 
   // Debounce: track last update time per activity
   const lastUpdateRef = useRef<Map<string, number>>(new Map());
@@ -244,6 +255,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
       setActivities(sorted);
     }).catch((err) => {
       if (!mounted) return;
+      // eslint-disable-next-line no-console -- fallback logging in cleanup-safe catch
       console.error('Failed to load activities:', err);
     }).finally(() => {
       if (mounted) setIsLoading(false);
@@ -263,6 +275,15 @@ export function useActivityCenter(): UseActivityCenterReturn {
 
       // Terminal states always flush immediately
       const isTerminal = ['completed', 'failed', 'cancelled'].includes(normalizedItem.status);
+
+      // Emit toast for toast-tier activities on terminal state
+      if (isTerminal && normalizedItem.notificationTier === 'toast') {
+        if (normalizedItem.status === 'completed') {
+          toast.success(normalizedItem.title);
+        } else if (normalizedItem.status === 'failed') {
+          toast.error(normalizedItem.errorMessage || normalizedItem.title);
+        }
+      }
 
       if (isTerminal || now - lastUpdate >= DEBOUNCE_MS) {
         // Record client-observed stage timestamp if completedStages incremented
@@ -326,12 +347,39 @@ export function useActivityCenter(): UseActivityCenterReturn {
     await window.kg.activity.cancel({ activityId: id });
   }, []);
 
+  const retryActivity = useCallback(async (id: string) => {
+    try {
+      const result = await window.kg.activity.retry({ activityId: id });
+      if (result.success && result.data) {
+        const newItem = transformSummary(result.data as unknown as BackendActivitySummary);
+        setActivities((prev) => {
+          const updated = [...prev, newItem];
+          const sorted = sortActivities(updated);
+          activitiesRef.current = sorted;
+          return sorted;
+        });
+      } else {
+        toast.error(result.error || 'Retry failed');
+      }
+    } catch {
+      toast.error('Retry failed');
+    }
+  }, []);
+
+  const dismissActivity = useCallback((id: string) => {
+    setDismissedIds((prev) => new Set(prev).add(id));
+  }, []);
+
   const getStageTimestamps = useCallback((activityId: string): StageTimestamp[] => {
     return stageTimestampsRef.current.get(activityId) || [];
   }, []);
 
-  const activeCount = useMemo(() => activities.filter(isActive).length, [activities]);
-  const recentActivities = useMemo(() => activities.filter((a) => !isActive(a)), [activities]);
+  const visibleActivities = useMemo(
+    () => activities.filter((a) => !dismissedIds.has(a.id)),
+    [activities, dismissedIds],
+  );
+  const activeCount = useMemo(() => visibleActivities.filter(isActive).length, [visibleActivities]);
+  const recentActivities = useMemo(() => visibleActivities.filter((a) => !isActive(a)), [visibleActivities]);
 
-  return { activities, activeCount, recentActivities, cancelActivity, getStageTimestamps, isLoading };
+  return { activities: visibleActivities, activeCount, recentActivities, cancelActivity, retryActivity, dismissActivity, getStageTimestamps, isLoading };
 }

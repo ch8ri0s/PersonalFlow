@@ -201,6 +201,11 @@ export class DeduplicationService extends BaseService {
     });
   }
 
+  /** Inject ActivityRegistryService (Story 15.3) — forwards to orchestrator */
+  setActivityRegistry(registry: import('../../orchestration/ActivityRegistryService').ActivityRegistryService): void {
+    this.orchestrator.setActivityRegistry(registry);
+  }
+
   /**
    * Initialize service (required by BaseService)
    * DeduplicationService is stateless and doesn't require initialization

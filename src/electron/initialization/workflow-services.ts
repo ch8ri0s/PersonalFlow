@@ -46,6 +46,7 @@ export async function initializeWorkflowServices(
   kgContactRelationService: ContactRelationService;
   kgDuplicateReviewService: DuplicateReviewService;
   contactHydrationService: ContactHydrationService;
+  deduplicationService: DeduplicationService;
 }> {
   const {
     kgEntityService,
@@ -132,5 +133,6 @@ export async function initializeWorkflowServices(
     kgContactRelationService,
     kgDuplicateReviewService,
     contactHydrationService,
+    deduplicationService,
   };
 }

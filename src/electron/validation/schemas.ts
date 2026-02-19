@@ -1808,6 +1808,10 @@ export const activityCancelSchema = z.object({
   activity_id: z.string().min(1),
 });
 
+export const activityRetrySchema = z.object({
+  activity_id: z.string().min(1),
+});
+
 // Export all schemas for use in handlers
 export const schemas = {
   entity: {
@@ -2105,5 +2109,6 @@ export const schemas = {
     getActive: activityGetActiveSchema,
     getRecent: activityGetRecentSchema,
     cancel: activityCancelSchema,
+    retry: activityRetrySchema,
   },
 };

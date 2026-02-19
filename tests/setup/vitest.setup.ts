@@ -170,11 +170,12 @@ if (typeof window !== 'undefined') {
           .mockResolvedValue({ success: true, data: undefined }),
       },
 
-      // Activity operations (Story 15.1)
+      // Activity operations (Story 15.1, 15.3)
       activity: {
         getActive: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getRecent: vi.fn().mockResolvedValue({ success: true, data: [] }),
         cancel: vi.fn().mockResolvedValue({ success: true, data: { cancelled: true } }),
+        retry: vi.fn().mockResolvedValue({ success: true, data: null }),
         onProgress: vi.fn().mockReturnValue(() => {}),
       },
 

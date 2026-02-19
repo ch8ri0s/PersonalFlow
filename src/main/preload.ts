@@ -618,6 +618,8 @@ const activityAPI = {
     ipcRenderer.invoke('activity:getRecent', params || {}),
   cancel: (params: { activityId: string }) =>
     ipcRenderer.invoke('activity:cancel', { activity_id: params.activityId }),
+  retry: (params: { activityId: string }) =>
+    ipcRenderer.invoke('activity:retry', { activity_id: params.activityId }),
   onProgress: (callback: (event: any) => void) => {
     const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
 

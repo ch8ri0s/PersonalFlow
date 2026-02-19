@@ -1,5 +1,5 @@
 /**
- * Activity Registry Types — Story 15.1
+ * Activity Registry Types — Stories 15.1, 15.3
  *
  * Type definitions for the workflow activity tracking system.
  * All types use snake_case (backend convention).
@@ -19,6 +19,24 @@ export type WorkflowType =
   | 'linkedin_enhancement'
   | 'contact_workflow';
 
+/** Notification tier controlling how the user is notified */
+export type NotificationTier = 'silent' | 'toast' | 'persistent';
+
+/** Default notification tier per workflow type */
+export const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, NotificationTier> = {
+  gmail_scan: 'toast',
+  data_source_scan: 'toast',
+  bulk_import: 'toast',
+  csv_import: 'toast',
+  deduplication: 'toast',
+  embedding_generation: 'silent',
+  suggestion_pipeline: 'silent',
+  entity_merge: 'toast',
+  mac_contact_sync: 'toast',
+  linkedin_enhancement: 'toast',
+  contact_workflow: 'silent',
+};
+
 /** Activity lifecycle states */
 export type ActivityStatus =
   | 'pending'
@@ -33,6 +51,7 @@ export interface WorkflowActivity {
   workflow_type: WorkflowType;
   status: ActivityStatus;
   title: string;
+  notification_tier: NotificationTier;
   current_stage: string | null;
   total_stages: number;
   completed_stages: number;
@@ -55,6 +74,7 @@ export interface ActivityProgressEvent {
   workflow_type: WorkflowType;
   status: ActivityStatus;
   title: string;
+  notification_tier: NotificationTier;
   current_stage: string | null;
   total_stages: number;
   completed_stages: number;

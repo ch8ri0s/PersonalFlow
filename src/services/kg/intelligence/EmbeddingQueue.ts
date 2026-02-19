@@ -12,6 +12,7 @@ import { randomUUID } from 'crypto';
 import type { ServiceResult } from '../../../types/services';
 import { getAIConfigDefaults } from '../../../config/ai.config';
 import { logger } from '../../../utils/logger';
+import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
 /**
  * Embedding request in the queue
@@ -106,9 +107,16 @@ export class EmbeddingQueue {
 
   private deferredResults = new Map<string, DeferredResult>();
   private listeners: EmbeddingProgressListener[] = [];
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
 
   // Processor function injected from EmbeddingService
   private processor?: (text: string) => Promise<ServiceResult<Float32Array>>;
+
+  /** Inject ActivityRegistryService (Story 15.3) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
+  }
 
   /**
    * Set the embedding processor function
@@ -140,6 +148,19 @@ export class EmbeddingQueue {
       requestId,
       createdAt: new Date(),
     };
+
+    // Story 15.3: Register activity on first enqueue when queue was idle
+    if (this.activityRegistryService && !this.activityId && this.queue.length === 0) {
+      const activity = this.activityRegistryService.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embedding Generation',
+        status: 'running',
+        total_stages: 2,
+        notification_tier: 'silent',
+      });
+      this.activityId = activity.id;
+      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Queue' });
+    }
 
     // Insert based on priority (higher priority = earlier in queue)
     const insertIndex = this.queue.findIndex(
@@ -330,8 +351,33 @@ export class EmbeddingQueue {
         batchProcessed,
         batchTotal: batch.length,
       });
+
+      // Story 15.3: Update activity progress after batch
+      if (this.activityRegistryService && this.activityId) {
+        const totalItems = this.completedCount + this.failedCount + this.queue.length;
+        const processed = this.completedCount + this.failedCount;
+        const percent = totalItems > 0 ? Math.round((processed / totalItems) * 100) : 0;
+        this.activityRegistryService.updateActivity(this.activityId, {
+          current_stage: 'Process',
+          completed_stages: 1,
+          items_total: totalItems,
+          items_processed: processed,
+          progress_percent: percent,
+        });
+      }
     } finally {
       this.isProcessing = false;
+
+      // Story 15.3: Complete activity when queue drains
+      if (this.queue.length === 0 && this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.updateActivity(this.activityId, {
+          completed_stages: 2,
+          progress_percent: 100,
+          context: { completed: this.completedCount, failed: this.failedCount },
+        });
+        this.activityRegistryService.completeActivity(this.activityId);
+        this.activityId = null;
+      }
 
       // Continue processing if more items
       if (this.queue.length > 0) {

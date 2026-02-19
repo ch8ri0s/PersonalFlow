@@ -107,6 +107,11 @@ export class IntelligenceServiceFacade extends BaseService {
     );
   }
 
+  /** Inject ActivityRegistryService (Story 15.3) — forwards to embedding queue */
+  setActivityRegistry(registry: import('./orchestration/ActivityRegistryService').ActivityRegistryService): void {
+    this.embeddingService.setActivityRegistry(registry);
+  }
+
   protected async initializeService(): Promise<void> {
     // Initialize all specialized services
     await Promise.all([

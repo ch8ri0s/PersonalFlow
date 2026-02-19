@@ -43,8 +43,12 @@ vi.stubGlobal('crypto', {
 import {
   ActivityRegistryService,
 } from '../../../../../src/services/kg/orchestration/ActivityRegistryService';
+import {
+  WORKFLOW_NOTIFICATION_TIERS,
+} from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
 import type {
   ActivityProgressEvent,
+  WorkflowType,
 } from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
 
 type DatabaseInstance = BetterSqlite3.Database;
@@ -59,6 +63,7 @@ function createTestDb(): DatabaseInstance {
       workflow_type TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending',
       title TEXT NOT NULL,
+      notification_tier TEXT NOT NULL DEFAULT 'toast',
       current_stage TEXT,
       total_stages INTEGER NOT NULL DEFAULT 0,
       completed_stages INTEGER NOT NULL DEFAULT 0,
@@ -679,6 +684,116 @@ describe('ActivityRegistryService', () => {
       // Recent should have 2
       const recent = service.getRecentActivities(10);
       expect(recent).toHaveLength(2);
+    });
+  });
+
+  // ── Notification Tier ────────────────────────────────────────────
+
+  describe('notification tier', () => {
+    it('should default notification_tier from WORKFLOW_NOTIFICATION_TIERS', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Gmail Scan',
+      });
+      expect(activity.notification_tier).toBe('toast');
+
+      uuidIndex = 1;
+      const silent = service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embeddings',
+      });
+      expect(silent.notification_tier).toBe('silent');
+    });
+
+    it('should allow explicit notification_tier override', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Gmail Scan',
+        notification_tier: 'silent',
+      });
+      expect(activity.notification_tier).toBe('silent');
+    });
+
+    it('should persist notification_tier to SQLite', () => {
+      service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embeddings',
+      });
+
+      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(mockUUIDs[0]) as any;
+      expect(row.notification_tier).toBe('silent');
+    });
+
+    it('should override to persistent on failure', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embeddings',
+      });
+      expect(activity.notification_tier).toBe('silent');
+
+      service.failActivity(activity.id, 'GPU error');
+
+      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      expect(row.notification_tier).toBe('persistent');
+    });
+
+    it('should emit notification_tier in progress events', () => {
+      const events: ActivityProgressEvent[] = [];
+      service.addListener((event) => events.push(event));
+
+      service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embeddings',
+      });
+
+      expect(events).toHaveLength(1);
+      expect(events[0].notification_tier).toBe('silent');
+    });
+
+    it('should emit persistent tier on fail events', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+      });
+
+      const events: ActivityProgressEvent[] = [];
+      service.addListener((event) => events.push(event));
+      service.failActivity(activity.id, 'Auth error');
+
+      expect(events).toHaveLength(1);
+      expect(events[0].notification_tier).toBe('persistent');
+    });
+
+    it('should have correct tier mappings for all workflow types', () => {
+      // Verify toast tier
+      const toastTypes: WorkflowType[] = [
+        'gmail_scan', 'data_source_scan', 'bulk_import', 'csv_import',
+        'deduplication', 'entity_merge', 'mac_contact_sync', 'linkedin_enhancement',
+      ];
+      for (const wt of toastTypes) {
+        expect(WORKFLOW_NOTIFICATION_TIERS[wt]).toBe('toast');
+      }
+
+      // Verify silent tier
+      const silentTypes: WorkflowType[] = [
+        'embedding_generation', 'suggestion_pipeline', 'contact_workflow',
+      ];
+      for (const wt of silentTypes) {
+        expect(WORKFLOW_NOTIFICATION_TIERS[wt]).toBe('silent');
+      }
+    });
+
+    it('should read notification_tier from SQLite in getRecentActivities', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embeddings',
+        notification_tier: 'silent',
+      });
+      service.completeActivity(activity.id);
+
+      const recent = service.getRecentActivities(5);
+      expect(recent).toHaveLength(1);
+      expect(recent[0].notification_tier).toBe('silent');
     });
   });
 });

@@ -17,6 +17,7 @@ export interface ActivitySectionProps {
   activeCount: number;
   onCancel: (id: string) => void;
   onRetry?: (id: string) => void;
+  onDismiss?: (id: string) => void;
   onNavigate?: (path: string) => void;
   getStageTimestamps?: (activityId: string) => StageTimestamp[];
 }
@@ -28,6 +29,7 @@ export const ActivitySection: React.FC<ActivitySectionProps> = ({
   activeCount,
   onCancel,
   onRetry,
+  onDismiss,
   onNavigate,
   getStageTimestamps,
 }) => {
@@ -63,6 +65,7 @@ export const ActivitySection: React.FC<ActivitySectionProps> = ({
               activity={activity}
               onCancel={onCancel}
               onRetry={onRetry}
+              onDismiss={onDismiss}
               onNavigate={onNavigate}
               stageTimestamps={getStageTimestamps?.(activity.id) ?? []}
             />

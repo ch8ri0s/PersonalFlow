@@ -22,6 +22,7 @@ function transformProgressEvent(event: ActivityProgressEvent): Record<string, un
     workflowType: event.workflow_type,
     status: event.status,
     title: event.title,
+    notificationTier: event.notification_tier,
     currentStage: event.current_stage,
     totalStages: event.total_stages,
     completedStages: event.completed_stages,
@@ -40,6 +41,7 @@ function transformActivity(activity: WorkflowActivity): Record<string, unknown> 
     workflowType: activity.workflow_type,
     status: activity.status,
     title: activity.title,
+    notificationTier: activity.notification_tier,
     currentStage: activity.current_stage,
     totalStages: activity.total_stages,
     completedStages: activity.completed_stages,
@@ -67,6 +69,33 @@ function setupActivityProgressListener(services: Services): void {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.webContents.send('activity:progress', transformProgressEvent(event));
   });
+}
+
+/** Re-invoke a workflow by type after retry creates a new pending activity */
+async function reinvokeWorkflow(workflowType: string, services: Services): Promise<void> {
+  switch (workflowType) {
+    case 'gmail_scan':
+      if (!services.gmailScanService) throw new Error('GmailScanService not available');
+      await services.gmailScanService.startScan();
+      break;
+    case 'bulk_import':
+      // Bulk import requires user-provided data — cannot be re-invoked automatically
+      logger.warn('Bulk import retry requires user to re-submit import data');
+      break;
+    case 'deduplication':
+      // Deduplication requires entity set — cannot be re-invoked without original parameters
+      logger.warn('Deduplication retry requires user to re-trigger scan');
+      break;
+    case 'embedding_generation':
+    case 'suggestion_pipeline':
+    case 'contact_workflow':
+      // Background/silent workflows — triggered by other events, not user-retryable
+      logger.info(`Workflow type '${workflowType}' does not support direct re-invocation`);
+      break;
+    default:
+      logger.warn(`No re-invocation handler for workflow type: ${workflowType}`);
+      break;
+  }
 }
 
 export function registerActivityHandlers(
@@ -118,6 +147,35 @@ export function registerActivityHandlers(
       }
       const cancelled = registry.cancelActivity(params.activity_id);
       return { success: true, data: { cancelled } };
+    },
+  });
+
+  // Retry Activity (Story 15.3)
+  factory.register({
+    channel: 'activity:retry',
+    schema: schemas.activity.retry,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      const registry = services.activityRegistryService;
+      if (!registry) {
+        throw new Error('Activity registry service not available');
+      }
+      const newActivity = registry.retryActivity(params.activity_id);
+      if (!newActivity) {
+        return { success: false, error: 'Activity not found or not in failed state' };
+      }
+
+      // Re-invoke the workflow in the background (fire-and-forget)
+      reinvokeWorkflow(newActivity.workflow_type, services).catch((err) => {
+        logger.error('Failed to re-invoke workflow on retry', {
+          workflowType: newActivity.workflow_type,
+          activityId: newActivity.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        registry.failActivity(newActivity.id, err instanceof Error ? err.message : 'Retry re-invocation failed');
+      });
+
+      return { success: true, data: transformActivity(newActivity) };
     },
   });
 

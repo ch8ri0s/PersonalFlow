@@ -17,6 +17,7 @@ import { BulkImportCSV } from './helpers/BulkImportCSV';
 import type { CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
+import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
 // Re-export types for convenience
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
@@ -49,6 +50,8 @@ export class BulkImportService extends BaseService {
   private progressCallbacks: Array<(progress: BulkImportProgress) => void> = [];
   private duplicationHelper: BulkImportDuplication;
   private csvHelper: BulkImportCSV;
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -74,6 +77,11 @@ export class BulkImportService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     logger.info('BulkImportService initialized');
+  }
+
+  /** Inject ActivityRegistryService (Story 15.3) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
   }
 
   /**
@@ -116,7 +124,28 @@ export class BulkImportService extends BaseService {
 
         // Support both 'data' and 'items' parameter names
         const importData = options.items || options.data;
+
+        // Story 15.3: Register activity with ActivityRegistry
+        if (this.activityRegistryService) {
+          const itemCount = importData?.length ?? 0;
+          const activity = this.activityRegistryService.registerActivity({
+            workflow_type: 'bulk_import',
+            title: 'Bulk Import',
+            status: 'running',
+            total_stages: 3,
+            items_total: itemCount,
+            notification_tier: 'toast',
+          });
+          this.activityId = activity.id;
+          this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Validate' });
+        }
+
         if (!importData || importData.length === 0) {
+          // Story 15.3: Fail activity if no data
+          if (this.activityRegistryService && this.activityId) {
+            this.activityRegistryService.failActivity(this.activityId, 'No data provided');
+            this.activityId = null;
+          }
           throw new ValidationError(
             'No data or items provided for bulk import',
             {
@@ -286,8 +315,27 @@ export class BulkImportService extends BaseService {
               current_batch: currentBatch,
               total_batches: totalBatches,
             });
+
+            // Story 15.3: Forward batch progress to ActivityRegistry
+            if (this.activityRegistryService && this.activityId) {
+              const percent = Math.round((result.total_processed / importData.length) * 100);
+              this.activityRegistryService.updateActivity(this.activityId, {
+                current_stage: 'Import',
+                completed_stages: 1,
+                items_processed: result.total_processed,
+                progress_percent: percent,
+              });
+            }
           } catch (error) {
             if (fail_on_error) {
+              // Story 15.3: Fail activity before re-throwing
+              if (this.activityRegistryService && this.activityId) {
+                this.activityRegistryService.failActivity(
+                  this.activityId,
+                  error instanceof Error ? error.message : 'Batch failed',
+                );
+                this.activityId = null;
+              }
               throw error;
             }
 
@@ -315,6 +363,21 @@ export class BulkImportService extends BaseService {
           errors: result.errors.length,
           time_ms: result.processing_time_ms,
         });
+
+        // Story 15.3: Complete activity in registry
+        if (this.activityRegistryService && this.activityId) {
+          this.activityRegistryService.updateActivity(this.activityId, {
+            current_stage: 'Link',
+            completed_stages: 2,
+            context: {
+              created: result.created.length,
+              merged: result.merged.length,
+              errors: result.errors.length,
+            },
+          });
+          this.activityRegistryService.completeActivity(this.activityId);
+          this.activityId = null;
+        }
 
         await this.logAuditEvent(
           `Bulk import completed: ${result.created.length} created, ${result.merged.length} merged, ${result.errors.length} errors`,

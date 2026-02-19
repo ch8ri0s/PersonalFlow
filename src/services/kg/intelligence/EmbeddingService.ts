@@ -44,6 +44,11 @@ export class EmbeddingService extends BaseService {
     this.queue = new EmbeddingQueue();
   }
 
+  /** Inject ActivityRegistryService (Story 15.3) — forwards to queue */
+  setActivityRegistry(registry: import('../orchestration/ActivityRegistryService').ActivityRegistryService): void {
+    this.queue.setActivityRegistry(registry);
+  }
+
   protected async initializeService(): Promise<void> {
     // Set up the queue processor
     this.queue.setProcessor((text) => this.generateEmbedding({ text }));

@@ -708,12 +708,13 @@ interface GmailScanOperations {
   ) => UnsubscribeFunction;
 }
 
-// Activity progress event (Story 15.1)
+// Activity progress event (Stories 15.1, 15.3)
 interface ActivityProgressEvent {
   activityId: string;
   workflowType: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   title: string;
+  notificationTier: 'silent' | 'toast' | 'persistent';
   currentStage: string | null;
   totalStages: number;
   completedStages: number;
@@ -724,12 +725,13 @@ interface ActivityProgressEvent {
   errorMessage: string | null;
 }
 
-// Activity operations (Story 15.1)
+// Activity operations (Stories 15.1, 15.3)
 interface ActivitySummary {
   id: string;
   workflowType: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   title: string;
+  notificationTier: 'silent' | 'toast' | 'persistent';
   currentStage: string | null;
   totalStages: number;
   completedStages: number;
@@ -752,6 +754,9 @@ interface ActivityOperations {
   cancel: (params: {
     activityId: string;
   }) => Promise<ServiceResult<{ cancelled: boolean }>>;
+  retry: (params: {
+    activityId: string;
+  }) => Promise<ServiceResult<ActivitySummary>>;
   onProgress: (
     callback: (event: ActivityProgressEvent) => void
   ) => UnsubscribeFunction;
@@ -837,7 +842,35 @@ interface KGApi {
   gmail?: {
     getSuggestions: (contactId: string) => Promise<any>;
   };
+  'gmail:submitFeedback': (...args: any[]) => Promise<any>;
 
+  // Legacy direct-access methods (TODO: migrate to invoke pattern)
+  analyticsTrack?: (...args: any[]) => Promise<any>;
+  analyticsPage?: (...args: any[]) => Promise<any>;
+  analyticsIdentify?: (...args: any[]) => Promise<any>;
+  analyticsFlush?: (...args: any[]) => Promise<any>;
+  analyticsGetStatus?: (...args: any[]) => Promise<any>;
+  posthogTrackEvent?: (...args: any[]) => Promise<any>;
+  posthogTrackPageView?: (...args: any[]) => Promise<any>;
+  posthogTrackBatch?: (...args: any[]) => Promise<any>;
+  posthogFlush?: (...args: any[]) => Promise<any>;
+  posthogIdentifyUser?: (...args: any[]) => Promise<any>;
+  posthogSetOrganizationContext?: (...args: any[]) => Promise<any>;
+  posthogIsFeatureEnabled?: (...args: any[]) => Promise<any>;
+  posthogGetStatus?: (...args: any[]) => Promise<any>;
+  searchEntities?: (...args: any[]) => Promise<any>;
+  getEntityStats?: (...args: any[]) => Promise<any>;
+  saveSettings: (...args: any[]) => Promise<any>;
+  version: {
+    getInfo: () => Promise<any>;
+    check: () => Promise<any>;
+    download: () => Promise<any>;
+    install: () => Promise<any>;
+    openReleases: () => Promise<any>;
+  };
+  duplicate: Record<string, (...args: any[]) => Promise<any>>;
+  merge: Record<string, (...args: any[]) => Promise<any>>;
+  'enrichment:get-history'?: (...args: any[]) => Promise<any>;
 }
 
 // Electron API for connector operations

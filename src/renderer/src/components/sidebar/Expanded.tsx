@@ -132,7 +132,7 @@ export const ExpandedSidebar: React.FC<
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
-  const { activities, activeCount, cancelActivity, getStageTimestamps } = useActivityCenter();
+  const { activities, activeCount, cancelActivity, retryActivity, dismissActivity, getStageTimestamps } = useActivityCenter();
   const navigate = useNavigate();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
@@ -169,6 +169,8 @@ export const ExpandedSidebar: React.FC<
         activities={activities}
         activeCount={activeCount}
         onCancel={cancelActivity}
+        onRetry={retryActivity}
+        onDismiss={dismissActivity}
         onNavigate={navigate}
         getStageTimestamps={getStageTimestamps}
       />

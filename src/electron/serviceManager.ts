@@ -186,6 +186,7 @@ async function initializeAllServices(): Promise<Services> {
     kgContactRelationService,
     kgDuplicateReviewService,
     contactHydrationService,
+    deduplicationService,
   } = await initializeWorkflowServices(db, {
     kgEntityService,
     kgRelationshipService,
@@ -214,8 +215,11 @@ async function initializeAllServices(): Promise<Services> {
   // Phase 7.7: Activity Registry (Story 15.1)
   const activityRegistryService = new ActivityRegistryService({ db: db.db });
 
-  // Wire activity registry into GmailScanService
+  // Story 15.3: Wire activity registry into all workflow services
   gmailScanService.setActivityRegistry(activityRegistryService);
+  bulkImportService.setActivityRegistry(activityRegistryService);
+  deduplicationService.setActivityRegistry(activityRegistryService);
+  kgIntelligenceService.setActivityRegistry(activityRegistryService);
 
   // Phase 8: Create services object
   const servicesObj = createServicesObject(db, {

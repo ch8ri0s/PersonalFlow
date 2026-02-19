@@ -2059,6 +2059,7 @@
     "createdSuggestions": "{{count}} suggestions créées",
     "createdContacts": "{{count}} contacts créés",
     "importedContacts": "{{count}} contacts importés",
+    "dismiss": "Ignorer",
     "expand": "Afficher les détails",
     "collapse": "Masquer les détails",
     "stages": {

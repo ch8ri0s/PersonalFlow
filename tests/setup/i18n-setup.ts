@@ -359,6 +359,8 @@ i18n.use(initReactI18next).init({
           createdSuggestions: 'Created {{count}} suggestions',
           createdContacts: 'Created {{count}} contacts',
           importedContacts: 'Imported {{count}} contacts',
+          dismiss: 'Dismiss',
+          retrying: 'Retrying…',
           expand: 'Show details',
           collapse: 'Hide details',
           detail: {

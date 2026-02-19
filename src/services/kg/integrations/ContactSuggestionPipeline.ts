@@ -12,6 +12,7 @@ import { NameParser } from './NameParser';
 import { ContactClassifier } from './ContactClassifier';
 import type { DiscoveredContact } from './GmailScanService.types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
 export interface SuggestionCreationResult {
   success: boolean;
@@ -36,6 +37,13 @@ export class ContactSuggestionPipeline {
   private scorer = new SuggestionScoringService();
   private nameParser = new NameParser();
   private classifier = new ContactClassifier();
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
+
+  /** Inject ActivityRegistryService (Story 15.3) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
+  }
 
   /**
    * Process discovered contacts into AI suggestions.
@@ -58,34 +66,89 @@ export class ContactSuggestionPipeline {
       return { success: false, error: 'No discovered contacts available' };
     }
 
-    const existingPending = await this.loadExistingPending(suggestionRepo, sourceContext);
-    const counters: Counters = { created: 0, skipped_duplicates: 0, noise_filtered: 0 };
-
-    for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
-      const batch = this.deduplicateBatch(
-        contacts.slice(i, i + BATCH_SIZE),
-        existingPending,
-        counters,
-      );
-      if (batch.length === 0) continue;
-
-      await this.processBatch(batch, suggestionRepo, sourceContext, counters);
+    // Story 15.3: Register activity with ActivityRegistry
+    if (this.activityRegistryService) {
+      const activity = this.activityRegistryService.registerActivity({
+        workflow_type: 'suggestion_pipeline',
+        title: 'Suggestion Pipeline',
+        status: 'running',
+        total_stages: 3,
+        items_total: contacts.length,
+        notification_tier: 'silent',
+      });
+      this.activityId = activity.id;
+      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Classify' });
     }
 
-    logger.info(
-      `Created ${counters.created} contact suggestions from ${sourceContext}`,
-      { skipped_duplicates: counters.skipped_duplicates, noise_filtered: counters.noise_filtered }
-    );
+    try {
+      const existingPending = await this.loadExistingPending(suggestionRepo, sourceContext);
+      const counters: Counters = { created: 0, skipped_duplicates: 0, noise_filtered: 0 };
+      let itemsProcessed = 0;
 
-    return {
-      success: true,
-      data: {
-        total_discovered: contacts.length,
-        suggestions_created: counters.created,
-        duplicates_skipped: counters.skipped_duplicates,
-        noise_filtered: counters.noise_filtered,
-      },
-    };
+      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+        const batch = this.deduplicateBatch(
+          contacts.slice(i, i + BATCH_SIZE),
+          existingPending,
+          counters,
+        );
+        if (batch.length === 0) {
+          itemsProcessed += Math.min(BATCH_SIZE, contacts.length - i);
+          continue;
+        }
+
+        await this.processBatch(batch, suggestionRepo, sourceContext, counters);
+        itemsProcessed += Math.min(BATCH_SIZE, contacts.length - i);
+
+        // Story 15.3: Forward batch progress to ActivityRegistry
+        if (this.activityRegistryService && this.activityId) {
+          const percent = Math.round((itemsProcessed / contacts.length) * 100);
+          const stage = itemsProcessed < contacts.length / 2 ? 'Score' : 'Create';
+          const completedStages = stage === 'Score' ? 1 : 2;
+          this.activityRegistryService.updateActivity(this.activityId, {
+            current_stage: stage,
+            completed_stages: completedStages,
+            items_processed: itemsProcessed,
+            progress_percent: percent,
+          });
+        }
+      }
+
+      logger.info(
+        `Created ${counters.created} contact suggestions from ${sourceContext}`,
+        { skipped_duplicates: counters.skipped_duplicates, noise_filtered: counters.noise_filtered }
+      );
+
+      // Story 15.3: Complete activity in registry
+      if (this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.updateActivity(this.activityId, {
+          current_stage: 'Create',
+          completed_stages: 3,
+          context: { suggestions_created: counters.created },
+        });
+        this.activityRegistryService.completeActivity(this.activityId);
+        this.activityId = null;
+      }
+
+      return {
+        success: true,
+        data: {
+          total_discovered: contacts.length,
+          suggestions_created: counters.created,
+          duplicates_skipped: counters.skipped_duplicates,
+          noise_filtered: counters.noise_filtered,
+        },
+      };
+    } catch (error) {
+      // Story 15.3: Fail activity in registry
+      if (this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.failActivity(
+          this.activityId,
+          error instanceof Error ? error.message : 'Pipeline failed',
+        );
+        this.activityId = null;
+      }
+      throw error;
+    }
   }
 
   /** Build dedup set from existing pending suggestions for this source. */

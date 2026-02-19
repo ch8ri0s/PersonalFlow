@@ -57,6 +57,7 @@ import { MatchingService } from './MatchingService';
 import { ClusteringService, type EntityCluster } from './ClusteringService';
 import type { FieldWeights, NormalizedEntityWithDedupeKeys } from '../interfaces';
 import { logger } from '../../../../../utils/logger';
+import type { ActivityRegistryService } from '../../../orchestration/ActivityRegistryService';
 
 /**
  * Configuration for deduplication orchestration
@@ -192,6 +193,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
   private readonly comparisonService: ComparisonService;
   private readonly matchingService: MatchingService;
   private readonly clusteringService: ClusteringService;
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
 
   constructor(dependencies: OrchestratorDependencies) {
     super();
@@ -200,6 +203,11 @@ export class DeduplicationOrchestrator extends EventEmitter {
     this.comparisonService = dependencies.comparisonService;
     this.matchingService = dependencies.matchingService;
     this.clusteringService = dependencies.clusteringService;
+  }
+
+  /** Inject ActivityRegistryService (Story 15.3) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
   }
 
   /**
@@ -236,11 +244,46 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const eventLog: PipelineStageEvent[] = [];
     const startTime = Date.now();
 
+    // Story 15.3: Register activity with ActivityRegistry
+    if (this.activityRegistryService) {
+      const activity = this.activityRegistryService.registerActivity({
+        workflow_type: 'deduplication',
+        title: 'Deduplication',
+        status: 'running',
+        total_stages: 3,
+        items_total: entities.length,
+        notification_tier: 'toast',
+      });
+      this.activityId = activity.id;
+      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Scan' });
+    }
+
+    // Map internal 6 stages → 3 display stages for activity tracking
+    const stageToDisplay: Record<PipelineStage, { name: string; completed: number }> = {
+      preprocessing: { name: 'Scan', completed: 0 },
+      hash_matching: { name: 'Scan', completed: 0 },
+      blocking: { name: 'Scan', completed: 0 },
+      comparison: { name: 'Compare', completed: 1 },
+      matching: { name: 'Compare', completed: 1 },
+      clustering: { name: 'Group', completed: 2 },
+    };
+
     // Helper to emit and log events
     const emitStageEvent = (event: PipelineStageEvent) => {
       eventLog.push(event);
       if (mergedConfig.emitEvents) {
         this.emit('stage', event);
+      }
+
+      // Story 15.3: Forward stage transitions to ActivityRegistry
+      if (this.activityRegistryService && this.activityId && event.status === 'started') {
+        const display = stageToDisplay[event.stage];
+        if (display) {
+          this.activityRegistryService.updateActivity(this.activityId, {
+            current_stage: display.name,
+            completed_stages: display.completed,
+          });
+        }
       }
     };
 
@@ -687,6 +730,21 @@ export class DeduplicationOrchestrator extends EventEmitter {
       // Emit completion event
       this.emit('completed', result);
 
+      // Story 15.3: Complete activity in registry
+      if (this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.updateActivity(this.activityId, {
+          current_stage: 'Group',
+          completed_stages: 3,
+          context: {
+            clusters: allClusters.length,
+            duplicates_found: totalDuplicatesFound,
+            total_entities: entities.length,
+          },
+        });
+        this.activityRegistryService.completeActivity(this.activityId);
+        this.activityId = null;
+      }
+
       return {
         success: true,
         data: result,
@@ -702,6 +760,15 @@ export class DeduplicationOrchestrator extends EventEmitter {
       };
       emitStageEvent(errorEvent);
       this.emit('error', error);
+
+      // Story 15.3: Fail activity in registry
+      if (this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.failActivity(
+          this.activityId,
+          error instanceof Error ? error.message : 'Pipeline execution failed',
+        );
+        this.activityId = null;
+      }
 
       return {
         success: false,

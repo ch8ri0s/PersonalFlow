@@ -8,9 +8,13 @@
 
 import { logger } from '../../../utils/logger';
 import type Database from 'better-sqlite3';
+import {
+  WORKFLOW_NOTIFICATION_TIERS,
+} from './ActivityRegistry.types';
 import type {
   WorkflowType,
   ActivityStatus,
+  NotificationTier,
   WorkflowActivity,
   ActivityProgressEvent,
   ActivityProgressListener,
@@ -21,6 +25,7 @@ export interface RegisterActivityOptions {
   workflow_type: WorkflowType;
   title: string;
   status?: ActivityStatus;
+  notification_tier?: NotificationTier;
   total_stages?: number;
   items_total?: number;
   items_processed?: number;
@@ -48,6 +53,7 @@ interface WorkflowActivityRow {
   workflow_type: string;
   status: string;
   title: string;
+  notification_tier: string;
   current_stage: string | null;
   total_stages: number;
   completed_stages: number;
@@ -88,12 +94,14 @@ export class ActivityRegistryService {
     const id = globalThis.crypto.randomUUID();
     const now = new Date().toISOString();
     const status = options.status ?? 'running';
+    const notification_tier = options.notification_tier ?? WORKFLOW_NOTIFICATION_TIERS[options.workflow_type] ?? 'toast';
 
     const activity: WorkflowActivity = {
       id,
       workflow_type: options.workflow_type,
       status,
       title: options.title,
+      notification_tier,
       current_stage: null,
       total_stages: options.total_stages ?? 0,
       completed_stages: 0,
@@ -161,12 +169,13 @@ export class ActivityRegistryService {
     logger.info('ActivityRegistryService: activity completed', { id: activityId });
   }
 
-  /** Mark activity as failed */
+  /** Mark activity as failed. Overrides notification_tier to 'persistent'. */
   failActivity(activityId: string, errorMessage?: string): void {
     const activity = this.activities.get(activityId);
     if (!activity) return;
 
     activity.status = 'failed';
+    activity.notification_tier = 'persistent';
     activity.error_message = errorMessage ?? 'Unknown error';
     activity.completed_at = new Date().toISOString();
     activity.updated_at = activity.completed_at;
@@ -195,6 +204,67 @@ export class ActivityRegistryService {
 
     logger.info('ActivityRegistryService: activity cancelled', { id: activityId });
     return true;
+  }
+
+  /** Retry a failed activity by creating a new pending activity with the same parameters. */
+  retryActivity(activityId: string): WorkflowActivity | null {
+    // Look up the failed activity in SQLite (it's already been removed from the in-memory Map)
+    if (!this.db) return null;
+
+    let activity: WorkflowActivity | null = null;
+    try {
+      const row = this.db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activityId) as WorkflowActivityRow | undefined;
+
+      if (!row) return null;
+      activity = this.rowToActivity(row);
+    } catch (error) {
+      logger.error('ActivityRegistryService: failed to look up activity for retry', {
+        id: activityId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+
+    if (activity.status !== 'failed') return null;
+
+    const newActivity = this.registerActivity({
+      workflow_type: activity.workflow_type,
+      title: activity.title,
+      status: 'pending',
+      notification_tier: WORKFLOW_NOTIFICATION_TIERS[activity.workflow_type] ?? 'toast',
+      total_stages: activity.total_stages,
+      context: activity.context ?? undefined,
+    });
+
+    // Increment retry count on the new activity
+    newActivity.retry_count = (activity.retry_count ?? 0) + 1;
+    this.persistUpdate(newActivity);
+
+    logger.info('ActivityRegistryService: retrying activity', {
+      original_id: activityId,
+      new_id: newActivity.id,
+      retry_count: newActivity.retry_count,
+    });
+
+    return newActivity;
+  }
+
+  /** Get a single activity by ID (from memory or SQLite) */
+  getActivity(activityId: string): WorkflowActivity | null {
+    const inMemory = this.activities.get(activityId);
+    if (inMemory) return inMemory;
+
+    if (!this.db) return null;
+    try {
+      const row = this.db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activityId) as WorkflowActivityRow | undefined;
+      return row ? this.rowToActivity(row) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Get all active (running/pending) activities from in-memory Map */
@@ -264,6 +334,7 @@ export class ActivityRegistryService {
       workflow_type: activity.workflow_type,
       status: activity.status,
       title: activity.title,
+      notification_tier: activity.notification_tier,
       current_stage: activity.current_stage,
       total_stages: activity.total_stages,
       completed_stages: activity.completed_stages,
@@ -303,16 +374,17 @@ export class ActivityRegistryService {
       this.db
         .prepare(
           `INSERT INTO workflow_activities
-           (id, workflow_type, status, title, current_stage, total_stages, completed_stages,
+           (id, workflow_type, status, title, notification_tier, current_stage, total_stages, completed_stages,
             progress_percent, items_total, items_processed, started_at, completed_at,
             estimated_remaining_seconds, error_message, retry_count, context, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           activity.id,
           activity.workflow_type,
           activity.status,
           activity.title,
+          activity.notification_tier,
           activity.current_stage,
           activity.total_stages,
           activity.completed_stages,
@@ -344,7 +416,7 @@ export class ActivityRegistryService {
       this.db
         .prepare(
           `UPDATE workflow_activities SET
-            status = ?, current_stage = ?, total_stages = ?, completed_stages = ?,
+            status = ?, notification_tier = ?, current_stage = ?, total_stages = ?, completed_stages = ?,
             progress_percent = ?, items_total = ?, items_processed = ?, started_at = ?,
             completed_at = ?, estimated_remaining_seconds = ?, error_message = ?,
             retry_count = ?, context = ?, updated_at = ?
@@ -352,6 +424,7 @@ export class ActivityRegistryService {
         )
         .run(
           activity.status,
+          activity.notification_tier,
           activity.current_stage,
           activity.total_stages,
           activity.completed_stages,
@@ -392,6 +465,7 @@ export class ActivityRegistryService {
       workflow_type: row.workflow_type as WorkflowType,
       status: row.status as ActivityStatus,
       title: row.title,
+      notification_tier: (row.notification_tier as NotificationTier) || 'toast',
       current_stage: row.current_stage,
       total_stages: row.total_stages,
       completed_stages: row.completed_stages,

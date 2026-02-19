@@ -134,44 +134,71 @@ const CompletedDetails: React.FC<{
   );
 };
 
-// ── Failed state details ────────────────────────────────────────────────────
-
-const FailedDetails: React.FC<{
-  activity: ActivityItem;
-  onRetry: (id: string) => void;
-  t: (key: string, params?: Record<string, unknown>) => string;
-}> = ({ activity, onRetry, t }) => (
-  <div className="flex items-center justify-between w-full">
-    <span className="text-xs text-red-500 truncate flex-1">
-      {activity.errorMessage || t('activity.failed')}
-    </span>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onRetry(activity.id);
-      }}
-      className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1 ml-2 shrink-0"
-      aria-label={`${t('activity.retry')} ${activity.title}`}
-    >
-      {t('activity.retry')}
-    </button>
-  </div>
-);
-
 // ── Status details row ──────────────────────────────────────────────────────
 
 const StatusDetails: React.FC<{
   activity: ActivityItem;
   onCancel: (id: string) => void;
   onRetry?: (id: string) => void;
+  onDismiss?: (id: string) => void;
   onNavigate?: (path: string) => void;
   t: (key: string, params?: Record<string, unknown>) => string;
-}> = ({ activity, onCancel, onRetry, onNavigate, t }) => {
+}> = ({ activity, onCancel, onRetry, onDismiss, onNavigate, t }) => {
   const isRunning = activity.status === 'running' || activity.status === 'pending';
   if (isRunning) return <RunningDetails activity={activity} onCancel={onCancel} t={t} />;
   if (activity.status === 'completed') return <CompletedDetails activity={activity} onNavigate={onNavigate} t={t} />;
-  if (activity.status === 'failed') return <FailedDetails activity={activity} onRetry={onRetry ?? onCancel} t={t} />;
-  if (activity.status === 'cancelled') return <span className="text-xs text-muted-foreground">{t('activity.cancelled')}</span>;
+  if (activity.status === 'failed') {
+    return (
+      <div className="flex items-center justify-between w-full">
+        <span className="text-xs text-red-500 truncate flex-1">
+          {activity.errorMessage || t('activity.failed')}
+        </span>
+        <div className="flex items-center gap-1 ml-2 shrink-0">
+          {onDismiss && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismiss(activity.id);
+              }}
+              className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1"
+              aria-label={`${t('activity.dismiss')} ${activity.title}`}
+            >
+              {t('activity.dismiss')}
+            </button>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              (onRetry ?? onCancel)(activity.id);
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1"
+            aria-label={`${t('activity.retry')} ${activity.title}`}
+          >
+            {t('activity.retry')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (activity.status === 'cancelled') {
+    return (
+      <div className="flex items-center justify-between w-full">
+        <span className="text-xs text-muted-foreground">{t('activity.cancelled')}</span>
+        {onDismiss && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss(activity.id);
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1 ml-2 shrink-0"
+            aria-label={`${t('activity.dismiss')} ${activity.title}`}
+          >
+            {t('activity.dismiss')}
+          </button>
+        )}
+      </div>
+    );
+  }
   return null;
 };
 
@@ -181,6 +208,7 @@ export interface ActivityCardProps {
   activity: ActivityItem;
   onCancel: (id: string) => void;
   onRetry?: (id: string) => void;
+  onDismiss?: (id: string) => void;
   onNavigate?: (path: string) => void;
   stageTimestamps?: StageTimestamp[];
 }
@@ -189,6 +217,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   activity,
   onCancel,
   onRetry,
+  onDismiss,
   onNavigate,
   stageTimestamps = [],
 }) => {
@@ -199,7 +228,12 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   const showTime = (activity.status === 'completed' || activity.status === 'failed') && activity.completedAt;
 
   return (
-    <li className="rounded-md border border-border bg-card px-3 py-2 text-sm">
+    <li className={cn(
+      'rounded-md border bg-card px-3 py-2 text-sm',
+      activity.notificationTier === 'persistent' || activity.status === 'failed'
+        ? 'border-red-500/50'
+        : 'border-border',
+    )}>
       <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
         {/* Row 1: Icon + Title + Chevron + Time */}
         <CollapsibleTrigger asChild>
@@ -239,7 +273,14 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
 
         {/* Row 3: Status-specific details (always visible) */}
         <div className="flex items-center justify-between mt-1">
-          <StatusDetails activity={activity} onCancel={onCancel} onRetry={onRetry} onNavigate={onNavigate} t={t} />
+          <StatusDetails
+            activity={activity}
+            onCancel={onCancel}
+            onRetry={onRetry}
+            onDismiss={onDismiss}
+            onNavigate={onNavigate}
+            t={t}
+          />
         </div>
 
         {/* Expanded detail section */}

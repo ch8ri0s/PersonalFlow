@@ -187,6 +187,10 @@ function registerIntegrationHandlers(
         dbService: services.db,
       });
       const gmailOrchestrator = new DataSourceScanOrchestrator(gmailAdapter, { skipCache });
+      // Story 15.3: Wire activity registry into orchestrator
+      if (services.activityRegistryService) {
+        gmailOrchestrator.setActivityRegistry(services.activityRegistryService);
+      }
       const beforeCount = factory.getMetrics().totalHandlers;
       registerDataSourceHandlers(factory, services, 'gmail', gmailOrchestrator);
       const handlerCount = factory.getMetrics().totalHandlers - beforeCount;

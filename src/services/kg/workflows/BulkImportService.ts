@@ -5,8 +5,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { ServiceResult, DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
@@ -84,16 +83,12 @@ export class BulkImportService extends BaseService {
     this.activityRegistryService = registry;
   }
 
-  /**
-   * Register a progress callback
-   */
+  /** Register a progress callback */
   onProgress(callback: (progress: BulkImportProgress) => void): void {
     this.progressCallbacks.push(callback);
   }
 
-  /**
-   * Remove a progress callback
-   */
+  /** Remove a progress callback */
   removeProgressCallback(
     callback: (progress: BulkImportProgress) => void
   ): void {
@@ -103,9 +98,7 @@ export class BulkImportService extends BaseService {
     }
   }
 
-  /**
-   * Execute bulk import with batching and progress tracking
-   */
+  /** Execute bulk import with batching and progress tracking */
   async bulkImport(
     options: BulkImportOptions
   ): Promise<ServiceResult<BulkImportResult>> {
@@ -403,43 +396,20 @@ export class BulkImportService extends BaseService {
   /**
    * Create relations for an entity (simplified)
    */
-  private async createEntityRelations(
-    entity: Entity,
-    _userId?: string
-  ): Promise<ServiceResult<number>> {
+  private async createEntityRelations(entity: Entity, _userId?: string): Promise<ServiceResult<number>> {
     try {
       let relationsCreated = 0;
-
-      // This is a simplified version - in practice, you'd have more complex logic
-      // based on the entity type and its properties
-
       if (entity.type === 'Contact') {
-        // Create email relations
-        if (entity.properties?.email) {
-          // This would create or link to email entities
-          relationsCreated++;
-        }
-
-        // Create company relations
-        if (entity.properties?.company) {
-          // This would create or link to company entities
-          relationsCreated++;
-        }
+        if (entity.properties?.email) relationsCreated++;
+        if (entity.properties?.company) relationsCreated++;
       }
-
       return { success: true, data: relationsCreated };
     } catch (error) {
-      return {
-        success: false,
-        error: (error as Error).message,
-        data: 0,
-      };
+      return { success: false, error: (error as Error).message, data: 0 };
     }
   }
 
-  /**
-   * Notify progress callbacks
-   */
+  /** Notify progress callbacks */
   private notifyProgress(progress: BulkImportProgress): void {
     for (const callback of this.progressCallbacks) {
       try {
@@ -450,9 +420,7 @@ export class BulkImportService extends BaseService {
     }
   }
 
-  /**
-   * Log an audit event for bulk import operations
-   */
+  /** Log an audit event for bulk import operations */
   private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
     if (!this.auditLogService) return;
     try {
@@ -468,9 +436,7 @@ export class BulkImportService extends BaseService {
     }
   }
 
-  /**
-   * Validate import data before processing
-   */
+  /** Validate import data before processing */
   async validateImportData(
     data: BulkImportItem[]
   ): Promise<
@@ -533,9 +499,7 @@ export class BulkImportService extends BaseService {
     );
   }
 
-  /**
-   * Get import statistics
-   */
+  /** Get import statistics */
   getImportStatistics(result: BulkImportResult): {
     success_rate: number;
     average_processing_time_per_item: number;
@@ -554,14 +518,7 @@ export class BulkImportService extends BaseService {
     };
   }
 
-  // ============================================================================
-  // CSV Import Orchestration Methods (Feature: 001-csv-bulk-import)
-  // Delegated to BulkImportCSV helper
-  // ============================================================================
-
-  /**
-   * Create ImportSession entity (T025)
-   */
+  /** Create ImportSession entity (T025) */
   async createImportSession(options: {
     filename: string;
     file_size: number;
@@ -572,9 +529,7 @@ export class BulkImportService extends BaseService {
     return this.csvHelper.createImportSession(options);
   }
 
-  /**
-   * Update ImportSession progress (T095)
-   */
+  /** Update ImportSession progress (T095) */
   async updateSessionProgress(
     sessionId: string,
     updates: {
@@ -588,9 +543,7 @@ export class BulkImportService extends BaseService {
     return this.csvHelper.updateSessionProgress(sessionId, updates);
   }
 
-  /**
-   * Get import history for user (T139)
-   */
+  /** Get import history for user (T139) */
   async getImportHistory(options: {
     user_id?: string;
     limit?: number;
@@ -605,9 +558,7 @@ export class BulkImportService extends BaseService {
     return this.csvHelper.getImportHistory(options);
   }
 
-  /**
-   * Save ValidationResult entity (T069)
-   */
+  /** Save ValidationResult entity (T069) */
   async saveValidationResult(
     sessionId: string,
     validationResult: any
@@ -615,9 +566,7 @@ export class BulkImportService extends BaseService {
     return this.csvHelper.saveValidationResult(sessionId, validationResult);
   }
 
-  /**
-   * Save ColumnMapping entities (T046)
-   */
+  /** Save ColumnMapping entities (T046) */
   async saveColumnMappings(
     sessionId: string,
     mappings: any[]
@@ -625,9 +574,7 @@ export class BulkImportService extends BaseService {
     return this.csvHelper.saveColumnMappings(sessionId, mappings);
   }
 
-  /**
-   * Main CSV import orchestration method (T093)
-   */
+  /** Main CSV import orchestration method (T093) */
   async importFromCSV(options: {
     sessionId: string;
     filePath: string;

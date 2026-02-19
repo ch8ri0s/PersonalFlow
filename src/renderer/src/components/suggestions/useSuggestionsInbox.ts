@@ -228,15 +228,15 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     fetchSuggestions(queryOptions);
   }, [queryOptions, fetchSuggestions]);
 
-  // Enhanced refresh: re-query DB, and if no pending suggestions, also trigger a Gmail scan
+  // Enhanced refresh: re-query DB and trigger a Gmail scan for fresh suggestions
   const refresh = useCallback(() => {
     try {
       refreshSuggestions();
     } catch {
       // refreshSuggestions handles errors internally
     }
-    if ((counts?.pending ?? 0) === 0) triggerGmailScan();
-  }, [refreshSuggestions, counts?.pending, triggerGmailScan]);
+    triggerGmailScan();
+  }, [refreshSuggestions, triggerGmailScan]);
 
   // Auto-trigger a Gmail scan on first load when inbox is truly empty
   useEffect(() => {

@@ -352,6 +352,8 @@ export default [
       '.scratch/**/*',
       'specs/',
       'specs/**/*',
+      '.claude/',
+      '.claude/**/*',
     ],
   },
 ];

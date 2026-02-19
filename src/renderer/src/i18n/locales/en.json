@@ -690,6 +690,39 @@
     "locationPlaceholder": "e.g. New York, NY",
     "duplicateWarning": "A company with a similar name already exists"
   },
+  "companyDuplicates": {
+    "panelTitle": "Duplicate Companies",
+    "scanForDuplicates": "Scan for Duplicates",
+    "scanning": "Scanning...",
+    "loadingDuplicates": "Loading duplicate companies...",
+    "scanningDescription": "Analyzing companies for potential duplicates...",
+    "noDuplicatesFound": "No duplicate companies found",
+    "foundGroups": "{{count}} duplicate group found",
+    "foundGroups_one": "{{count}} duplicate group found",
+    "foundGroups_other": "{{count}} duplicate groups found",
+    "confidence": "{{percentage}}% match",
+    "members": "{{count}} companies",
+    "members_one": "{{count}} company",
+    "members_other": "{{count}} companies",
+    "domain": "Domain: {{domain}}",
+    "noDomain": "No domain",
+    "matchReasons": "Match reasons",
+    "actions": {
+      "merge": "Merge",
+      "skip": "Skip",
+      "dismiss": "Dismiss",
+      "review": "Review"
+    },
+    "aria": {
+      "duplicatePanel": "Company duplicate detection panel",
+      "scanButton": "Scan for duplicate companies",
+      "groupCard": "Duplicate company group with {{count}} members, {{confidence}}% confidence",
+      "mergeButton": "Merge duplicate companies in this group",
+      "skipButton": "Skip this duplicate group for now",
+      "dismissButton": "Dismiss this group as not duplicates"
+    },
+    "error": "Failed to load duplicate companies"
+  },
   "settings": {
     "title": "Settings",
     "description": "Manage your preferences and integrations",
@@ -1994,5 +2027,40 @@
     "operationQueued": "Your request has been queued and will process when you are back online",
     "syncResuming": "Connection restored — syncing queued operations",
     "queuedOperations": "{{count}} operation(s) queued"
+  },
+  "activity": {
+    "title": "Activity",
+    "viewAll": "View all activity",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "view": "View",
+    "timeRemaining": "~{{minutes}}m left",
+    "itemsProgress": "{{processed}}/{{total}}",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "running": "Running",
+    "stage": "Stage",
+    "stageOf": "of",
+    "activeWorkflows": "{{count}} active workflow(s)",
+    "createdSuggestions": "Created {{count}} suggestions",
+    "createdContacts": "Created {{count}} contacts",
+    "importedContacts": "Imported {{count}} contacts",
+    "expand": "Show details",
+    "collapse": "Hide details",
+    "detail": {
+      "panelLabel": "Progress details for {{title}}",
+      "completedIn": "Completed in {{duration}}",
+      "itemsProcessed": "{{count}} items processed",
+      "seconds": "{{count}}s",
+      "minutes": "{{count}}m",
+      "minutesSeconds": "{{minutes}}m {{seconds}}s",
+      "stageCompleted": "Completed",
+      "stageFailed": "Failed",
+      "stageCancelled": "Cancelled",
+      "stagePending": "Pending",
+      "stageRunning": "Running",
+      "stageSkipped": "Skipped"
+    }
   }
 }

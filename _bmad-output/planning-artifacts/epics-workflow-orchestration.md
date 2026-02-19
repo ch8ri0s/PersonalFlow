@@ -93,6 +93,7 @@ NFR-WO4: Sidebar activity section must be responsive — hidden when empty, max 
 - Story 15.1: Activity Registry & First Integration (vertical slice)
 - Story 15.2: Activity Center UI
 - Story 15.3: Complete Workflow Coverage & Notification Tiers
+- Story 15.4: Expandable Activity Cards with Step Details
 
 ## Epic 15: Activity Center — Unified Workflow Visibility
 

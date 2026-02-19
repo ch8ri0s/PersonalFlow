@@ -179,10 +179,10 @@ export class ActivityRegistryService {
     logger.info('ActivityRegistryService: activity failed', { id: activityId, error: errorMessage });
   }
 
-  /** Mark activity as cancelled */
-  cancelActivity(activityId: string): void {
+  /** Mark activity as cancelled. Returns true if the activity was found and cancelled. */
+  cancelActivity(activityId: string): boolean {
     const activity = this.activities.get(activityId);
-    if (!activity) return;
+    if (!activity) return false;
 
     activity.status = 'cancelled';
     activity.completed_at = new Date().toISOString();
@@ -194,6 +194,7 @@ export class ActivityRegistryService {
     this.lastEmitTime.delete(activityId);
 
     logger.info('ActivityRegistryService: activity cancelled', { id: activityId });
+    return true;
   }
 
   /** Get all active (running/pending) activities from in-memory Map */
@@ -378,8 +379,8 @@ export class ActivityRegistryService {
   private rowToActivity(row: WorkflowActivityRow): WorkflowActivity {
     return {
       id: row.id,
-      workflow_type: row.workflow_type,
-      status: row.status,
+      workflow_type: row.workflow_type as WorkflowType,
+      status: row.status as ActivityStatus,
       title: row.title,
       current_stage: row.current_stage,
       total_stages: row.total_stages,
@@ -398,7 +399,7 @@ export class ActivityRegistryService {
     };
   }
 
-  /** Crash recovery: mark stale running activities as failed */
+  /** Crash recovery: mark stale running/pending activities as failed */
   private recoverStaleActivities(): void {
     if (!this.db) return;
 
@@ -411,9 +412,10 @@ export class ActivityRegistryService {
                error_message = 'Interrupted by application restart',
                completed_at = datetime('now'),
                updated_at = datetime('now')
-           WHERE status = 'running' AND started_at < ?`
+           WHERE status IN ('running', 'pending')
+             AND (started_at < ? OR (started_at IS NULL AND created_at < ?))`
         )
-        .run(fiveMinAgo);
+        .run(fiveMinAgo, fiveMinAgo);
 
       if (result.changes > 0) {
         logger.info('ActivityRegistryService: recovered stale activities', {

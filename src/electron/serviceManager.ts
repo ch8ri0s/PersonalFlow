@@ -16,6 +16,7 @@ import { paths } from './appSetup';
 import type { EntityService } from '../services/kg/EntityService.types';
 import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { initializeAIConfig } from '../config/ai.config';
+import { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 
 // Import phase initialization functions from extracted module
 import {
@@ -211,7 +212,6 @@ async function initializeAllServices(): Promise<Services> {
   });
 
   // Phase 7.7: Activity Registry (Story 15.1)
-  const { ActivityRegistryService } = await import('../services/kg/orchestration/ActivityRegistryService');
   const activityRegistryService = new ActivityRegistryService({ db: db.db });
 
   // Wire activity registry into GmailScanService
@@ -246,10 +246,8 @@ async function initializeAllServices(): Promise<Services> {
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
+    activityRegistryService,
   });
-
-  // Phase 8.1: Wire activity registry (Story 15.1)
-  servicesObj.activityRegistryService = activityRegistryService;
 
   return servicesObj;
 }

@@ -1,4 +1,3 @@
- 
 import React, { useState, useMemo } from 'react';
 import { useCompanyIntelligence } from '../../../hooks';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';
@@ -9,6 +8,7 @@ import CompanyList from '../../Company/CompanyList';
 import BulkEnrichmentDialog from '../../Company/BulkEnrichmentDialog';
 import SmartMergeDialog from '../../Company/SmartMergeDialog';
 import CompanyExtractionDialog from '../../Company/CompanyExtractionDialog';
+import CompanyDuplicatePanel from '../../Company/CompanyDuplicatePanel';
 import { logger } from '../../../utils/logger';
 
 interface CompanyIntelligencePanelProps {
@@ -16,6 +16,54 @@ interface CompanyIntelligencePanelProps {
   onClose?: () => void;
   onWidthChange?: (width: number) => void;
 }
+
+interface DialogsProps {
+  showBulkEnrichment: boolean;
+  showSmartMerge: boolean;
+  showExtractionDialog: boolean;
+  selectedCompanyIds: string[];
+  selectedDuplicate: any;
+  onCloseBulkEnrichment: () => void;
+  onCloseSmartMerge: () => void;
+  onCloseExtraction: () => void;
+  onEnrichmentComplete: () => Promise<void>;
+  onMergeComplete: () => Promise<void>;
+  onExtractionComplete: () => Promise<void>;
+}
+
+const CompanyDialogs: React.FC<DialogsProps> = ({
+  showBulkEnrichment,
+  showSmartMerge,
+  showExtractionDialog,
+  selectedCompanyIds,
+  selectedDuplicate,
+  onCloseBulkEnrichment,
+  onCloseSmartMerge,
+  onCloseExtraction,
+  onEnrichmentComplete,
+  onMergeComplete,
+  onExtractionComplete,
+}) => (
+  <>
+    <BulkEnrichmentDialog
+      isOpen={showBulkEnrichment}
+      onClose={onCloseBulkEnrichment}
+      selectedCompanyIds={selectedCompanyIds}
+      onEnrichmentComplete={onEnrichmentComplete}
+    />
+    <SmartMergeDialog
+      isOpen={showSmartMerge}
+      onClose={onCloseSmartMerge}
+      duplicateData={selectedDuplicate}
+      onMergeComplete={onMergeComplete}
+    />
+    <CompanyExtractionDialog
+      isOpen={showExtractionDialog}
+      onClose={onCloseExtraction}
+      onExtractionComplete={onExtractionComplete}
+    />
+  </>
+);
 
 const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   isOpen = true,
@@ -29,15 +77,19 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     isLoading,
     isAnalyzing,
     analysisProgress,
+    isDuplicateLoading,
+    duplicateError,
     updateCompanies,
     analyzeSpecificCompany,
     triggerDeduplicationScan,
     extractCompaniesFromContacts,
     loadCompanies,
     loadDuplicates,
+    scanForCompanyDuplicates,
+    markDuplicateReviewed,
+    dismissDuplicate,
   } = useCompanyIntelligence();
 
-  // Local UI state
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIndustry, setSelectedIndustry] = useState<string>('all');
   const [showBulkEnrichment, setShowBulkEnrichment] = useState(false);
@@ -47,7 +99,6 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   const [panelWidth] = useState(384);
   const [showExtractionDialog, setShowExtractionDialog] = useState(false);
 
-  // Computed values
   const filteredCompanies = useMemo(() => {
     if (!Array.isArray(companies)) {
       logger.warn('Companies is not an array:', companies);
@@ -55,16 +106,12 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     }
 
     return companies.filter((company) => {
-      if (!company || typeof company !== 'object') {
-        return false;
-      }
+      if (!company || typeof company !== 'object') return false;
 
       const matchesSearch =
         !searchTerm ||
-        (company.name &&
-          company.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (company.domain &&
-          company.domain.toLowerCase().includes(searchTerm.toLowerCase()));
+        (company.name && company.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (company.domain && company.domain.toLowerCase().includes(searchTerm.toLowerCase()));
 
       const matchesIndustry =
         selectedIndustry === 'all' || company.industry === selectedIndustry;
@@ -75,19 +122,12 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
 
   const industries = useMemo(() => {
     if (!Array.isArray(companies)) return [];
-    return [
-      ...new Set(companies.map((c) => c?.industry).filter(Boolean) as string[]),
-    ];
+    return [...new Set(companies.map((c) => c?.industry).filter(Boolean) as string[])];
   }, [companies]);
 
-  // Event handlers
   const handleMergeDuplicates = (duplicate: any) => {
     setSelectedDuplicate(duplicate);
     setShowSmartMerge(true);
-  };
-
-  const handleBulkEnrichment = () => {
-    setShowBulkEnrichment(true);
   };
 
   const handleEnrichmentComplete = async () => {
@@ -101,17 +141,12 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     setSelectedDuplicate(null);
   };
 
-  const handleAutoExtract = () => {
-    setShowExtractionDialog(true);
-  };
-
   const handleExtractionComplete = async () => {
     setShowExtractionDialog(false);
     await loadCompanies();
     await loadDuplicates();
   };
 
-  // Don't render if not open
   if (!isOpen) return null;
 
   return (
@@ -119,27 +154,24 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       className="fixed top-0 right-0 h-full bg-background border-l border-border shadow-xl z-50 flex flex-col"
       style={{ width: `${panelWidth}px` }}
     >
-      {/* Header */}
       <CompanyIntelligencePanelHeader
         onClose={onClose}
         isAnalyzing={isAnalyzing}
         analysisProgress={analysisProgress}
       />
 
-      {/* Actions */}
       <div className="flex-shrink-0 p-4 border-b border-border">
         <CompanyActionButtons
           isAnalyzing={isAnalyzing}
           duplicatesCount={duplicates.length}
           companiesCount={companies.length}
           onUpdateCompanies={updateCompanies}
-          onBulkEnrichment={handleBulkEnrichment}
+          onBulkEnrichment={() => setShowBulkEnrichment(true)}
           onMergeDuplicates={() => handleMergeDuplicates(duplicates[0])}
           onScanDuplicates={triggerDeduplicationScan}
           onExtractFromContacts={extractCompaniesFromContacts}
-          onAutoExtract={handleAutoExtract}
+          onAutoExtract={() => setShowExtractionDialog(true)}
         />
-
         <CompanyFilters
           searchTerm={searchTerm}
           selectedIndustry={selectedIndustry}
@@ -149,7 +181,6 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         />
       </div>
 
-      {/* Stats */}
       <CompanyStatsCard
         totalCompanies={companies.length}
         analyzedCount={analyses.length}
@@ -157,7 +188,18 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         industriesCount={industries.length}
       />
 
-      {/* Company List */}
+      <div className="flex-shrink-0 p-4 border-b border-border">
+        <CompanyDuplicatePanel
+          duplicates={duplicates}
+          isLoading={isDuplicateLoading}
+          isScanning={isAnalyzing}
+          error={duplicateError}
+          onScan={scanForCompanyDuplicates}
+          onMarkReviewed={markDuplicateReviewed}
+          onDismiss={dismissDuplicate}
+        />
+      </div>
+
       <div className="flex-1 overflow-auto p-4">
         <CompanyList
           companies={filteredCompanies}
@@ -167,24 +209,17 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         />
       </div>
 
-      {/* Dialogs */}
-      <BulkEnrichmentDialog
-        isOpen={showBulkEnrichment}
-        onClose={() => setShowBulkEnrichment(false)}
+      <CompanyDialogs
+        showBulkEnrichment={showBulkEnrichment}
+        showSmartMerge={showSmartMerge}
+        showExtractionDialog={showExtractionDialog}
         selectedCompanyIds={selectedCompanyIds}
+        selectedDuplicate={selectedDuplicate}
+        onCloseBulkEnrichment={() => setShowBulkEnrichment(false)}
+        onCloseSmartMerge={() => setShowSmartMerge(false)}
+        onCloseExtraction={() => setShowExtractionDialog(false)}
         onEnrichmentComplete={handleEnrichmentComplete}
-      />
-
-      <SmartMergeDialog
-        isOpen={showSmartMerge}
-        onClose={() => setShowSmartMerge(false)}
-        duplicateData={selectedDuplicate}
         onMergeComplete={handleMergeComplete}
-      />
-
-      <CompanyExtractionDialog
-        isOpen={showExtractionDialog}
-        onClose={() => setShowExtractionDialog(false)}
         onExtractionComplete={handleExtractionComplete}
       />
     </div>

@@ -116,8 +116,8 @@ export function registerActivityHandlers(
       if (!registry) {
         throw new Error('Activity registry service not available');
       }
-      registry.cancelActivity(params.activity_id);
-      return { success: true, data: { cancelled: true } };
+      const cancelled = registry.cancelActivity(params.activity_id);
+      return { success: true, data: { cancelled } };
     },
   });
 

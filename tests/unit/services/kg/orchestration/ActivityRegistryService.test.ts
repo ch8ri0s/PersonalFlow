@@ -338,19 +338,25 @@ describe('ActivityRegistryService', () => {
   // ── Cancellation ───────────────────────────────────────────────────
 
   describe('cancelActivity', () => {
-    it('should mark activity as cancelled', () => {
+    it('should mark activity as cancelled and return true', () => {
       const activity = service.registerActivity({
         workflow_type: 'gmail_scan',
         title: 'Scan',
       });
 
-      service.cancelActivity(activity.id);
+      const result = service.cancelActivity(activity.id);
 
+      expect(result).toBe(true);
       expect(service.getActiveActivities()).toHaveLength(0);
 
       const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
       expect(row.status).toBe('cancelled');
       expect(row.completed_at).toBeTruthy();
+    });
+
+    it('should return false for non-existent activity', () => {
+      const result = service.cancelActivity('non-existent-id');
+      expect(result).toBe(false);
     });
   });
 
@@ -595,6 +601,23 @@ describe('ActivityRegistryService', () => {
 
       // Should not appear in active list
       expect(newService.getActiveActivities()).toHaveLength(0);
+    });
+
+    it('should recover stale pending activities with null started_at', () => {
+      // Insert a stale pending activity (created 10 minutes ago, started_at is NULL)
+      const staleTime = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      db.prepare(`
+        INSERT INTO workflow_activities (id, workflow_type, status, title, started_at, created_at, updated_at)
+        VALUES (?, ?, 'pending', ?, NULL, ?, ?)
+      `).run('stale-pending-1', 'bulk_import', 'Old Import', staleTime, staleTime);
+
+      // Create a new service instance (triggers recovery)
+      new ActivityRegistryService({ db });
+
+      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get('stale-pending-1') as any;
+      expect(row.status).toBe('failed');
+      expect(row.error_message).toBe('Interrupted by application restart');
+      expect(row.completed_at).toBeTruthy();
     });
 
     it('should NOT recover recent running activities', () => {

@@ -1050,6 +1050,39 @@
     "locationPlaceholder": "ex. Paris, France",
     "duplicateWarning": "Une entreprise avec un nom similaire existe déjà"
   },
+  "companyDuplicates": {
+    "panelTitle": "Entreprises en double",
+    "scanForDuplicates": "Rechercher les doublons",
+    "scanning": "Analyse en cours...",
+    "loadingDuplicates": "Chargement des entreprises en double...",
+    "scanningDescription": "Analyse des entreprises pour détecter les doublons potentiels...",
+    "noDuplicatesFound": "Aucune entreprise en double trouvée",
+    "foundGroups": "{{count}} groupe de doublons trouvé",
+    "foundGroups_one": "{{count}} groupe de doublons trouvé",
+    "foundGroups_other": "{{count}} groupes de doublons trouvés",
+    "confidence": "{{percentage}}% de correspondance",
+    "members": "{{count}} entreprises",
+    "members_one": "{{count}} entreprise",
+    "members_other": "{{count}} entreprises",
+    "domain": "Domaine : {{domain}}",
+    "noDomain": "Pas de domaine",
+    "matchReasons": "Raisons de correspondance",
+    "actions": {
+      "merge": "Fusionner",
+      "skip": "Ignorer",
+      "dismiss": "Rejeter",
+      "review": "Examiner"
+    },
+    "aria": {
+      "duplicatePanel": "Panneau de détection des entreprises en double",
+      "scanButton": "Rechercher les entreprises en double",
+      "groupCard": "Groupe d'entreprises en double avec {{count}} membres, {{confidence}}% de confiance",
+      "mergeButton": "Fusionner les entreprises en double de ce groupe",
+      "skipButton": "Ignorer ce groupe de doublons pour le moment",
+      "dismissButton": "Rejeter ce groupe comme non-doublons"
+    },
+    "error": "Échec du chargement des entreprises en double"
+  },
   "network": {
     "title": "Graphique de Réseau",
     "description": "Explorez les relations entre contacts et entreprises",
@@ -1992,5 +2025,40 @@
     "operationQueued": "Votre demande a été mise en file d'attente et sera traitée lorsque vous serez de nouveau en ligne",
     "syncResuming": "Connexion rétablie — synchronisation des opérations en attente",
     "queuedOperations": "{{count}} opération(s) en attente"
+  },
+  "activity": {
+    "title": "Activité",
+    "viewAll": "Voir toute l'activité",
+    "cancel": "Annuler",
+    "retry": "Réessayer",
+    "view": "Voir",
+    "timeRemaining": "~{{minutes}} min restantes",
+    "itemsProgress": "{{processed}}/{{total}}",
+    "completed": "Terminé",
+    "failed": "Échoué",
+    "cancelled": "Annulé",
+    "running": "En cours",
+    "stage": "Étape",
+    "stageOf": "de",
+    "activeWorkflows": "{{count}} flux de travail actif(s)",
+    "createdSuggestions": "{{count}} suggestions créées",
+    "createdContacts": "{{count}} contacts créés",
+    "importedContacts": "{{count}} contacts importés",
+    "expand": "Afficher les détails",
+    "collapse": "Masquer les détails",
+    "detail": {
+      "panelLabel": "Détails de progression pour {{title}}",
+      "completedIn": "Terminé en {{duration}}",
+      "itemsProcessed": "{{count}} éléments traités",
+      "seconds": "{{count}}s",
+      "minutes": "{{count}}m",
+      "minutesSeconds": "{{minutes}}m {{seconds}}s",
+      "stageCompleted": "Terminé",
+      "stageFailed": "Échoué",
+      "stageCancelled": "Annulé",
+      "stagePending": "En attente",
+      "stageRunning": "En cours",
+      "stageSkipped": "Ignoré"
+    }
   }
 }

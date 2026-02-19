@@ -10,9 +10,11 @@ import {
   Lightbulb,
   Bookmark,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
+import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
 import { AboutModal } from '../AboutModal';
 import {
   tid,
@@ -23,6 +25,7 @@ import {
   ExpandedUserTrigger,
 } from './components';
 import { OfflineIndicator } from '../OfflineIndicator';
+import { ActivitySection } from '../activity/ActivitySection';
 
 const FALLBACK_PREFIX = 'sidebar-expanded';
 
@@ -129,6 +132,8 @@ export const ExpandedSidebar: React.FC<
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
+  const { activities, activeCount, cancelActivity, getStageTimestamps } = useActivityCenter();
+  const navigate = useNavigate();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
@@ -159,6 +164,14 @@ export const ExpandedSidebar: React.FC<
           />
         ))}
       </nav>
+
+      <ActivitySection
+        activities={activities}
+        activeCount={activeCount}
+        onCancel={cancelActivity}
+        onNavigate={navigate}
+        getStageTimestamps={getStageTimestamps}
+      />
 
       <div
         data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}

@@ -110,16 +110,14 @@ export class GmailScanService {
       };
       this.emitProgress();
 
-      // Story 15.1: Register activity with ActivityRegistry
+      // Story 15.1: Register activity with ActivityRegistry (initial stage: Scanning)
       if (this.activityRegistryService) {
         const activity = this.activityRegistryService.registerActivity({
-          workflow_type: 'gmail_scan',
-          title: 'Gmail Contact Discovery',
-          status: 'running',
-          items_total: 0,
-          items_processed: 0,
+          workflow_type: 'gmail_scan', title: 'Gmail Contact Discovery',
+          status: 'running', total_stages: 3,
         });
         this.activityId = activity.id;
+        this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Scanning' });
       }
 
       // Start scanning in the background
@@ -250,6 +248,11 @@ export class GmailScanService {
       await this.skipCache.build(this.entityService, this.suggestionRepository, this.dbService);
 
       await this.initializeScanProgress(integrationId, afterTimestamp);
+
+      // Story 15.1: Advance to Extract stage
+      if (this.activityRegistryService && this.activityId) {
+        this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Extract', completed_stages: 1 });
+      }
       await this.processAllMessages(integrationId, options, afterTimestamp);
       await this.finalizeScan();
     } catch (error) {
@@ -502,6 +505,7 @@ export class GmailScanService {
     if (this.cancelled) {
       this.activityRegistryService.cancelActivity(this.activityId);
     } else {
+      this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Suggest', completed_stages: 2 });
       this.activityRegistryService.completeActivity(this.activityId);
     }
     this.activityId = null;

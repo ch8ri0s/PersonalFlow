@@ -8,10 +8,12 @@ import {
   Copy,
   Lightbulb,
   Bookmark,
+  Activity,
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
+import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
 import { AboutModal } from '../AboutModal';
 import {
   tid,
@@ -75,8 +77,9 @@ export const CollapsedSidebar: React.FC<
   SidebarProps & { 'data-testid'?: string }
 > = ({ currentPath, 'data-testid': testIdPrefix }) => {
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
-  const { tNavigation, tSidebar } = useTranslation();
+  const { tNavigation, tSidebar, t } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
+  const { activeCount } = useActivityCenter();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
@@ -111,6 +114,18 @@ export const CollapsedSidebar: React.FC<
           />
         ))}
       </nav>
+
+      {activeCount > 0 && (
+        <div className="flex justify-center py-2" title={t('activity.activeWorkflows', { count: activeCount })}>
+          <div className="relative p-2">
+            <Activity size={18} className="text-muted-foreground" aria-hidden="true" />
+            <span
+              className="absolute top-1 right-1 h-2 w-2 rounded-full bg-blue-500"
+              aria-label={t('activity.activeWorkflows', { count: activeCount })}
+            />
+          </div>
+        </div>
+      )}
 
       <div
         data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}

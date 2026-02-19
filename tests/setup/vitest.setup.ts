@@ -170,6 +170,23 @@ if (typeof window !== 'undefined') {
           .mockResolvedValue({ success: true, data: undefined }),
       },
 
+      // Activity operations (Story 15.1)
+      activity: {
+        getActive: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        getRecent: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        cancel: vi.fn().mockResolvedValue({ success: true, data: { cancelled: true } }),
+        onProgress: vi.fn().mockReturnValue(() => {}),
+      },
+
+      // Duplicate detection operations (Story 16.1)
+      duplicate: {
+        findAll: vi.fn().mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
+        findForEntity: vi.fn().mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
+        getGroups: vi.fn().mockResolvedValue({ success: true, data: { groups: [], total_count: 0, has_more: false } }),
+        markReviewed: vi.fn().mockResolvedValue({ success: true, data: { updated: true } }),
+        dismiss: vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } }),
+      },
+
       // Events - KG event system only
       on: vi.fn(),
       off: vi.fn(),

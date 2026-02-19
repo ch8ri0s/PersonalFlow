@@ -49,6 +49,7 @@ import { NavigationTrackingService } from '../services/kg/NavigationTrackingServ
 import type { AIProcessManager } from '../services/ai/AIProcessManager';
 import { NetworkStatusService } from '../services/NetworkStatusService';
 import { OfflineQueueService } from '../services/OfflineQueueService';
+import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -224,6 +225,7 @@ export function createServicesObject(
     navigationTrackingService: NavigationTrackingService;
     networkStatusService: NetworkStatusService;
     offlineQueueService: OfflineQueueService;
+    activityRegistryService: ActivityRegistryService;
   }
 ): Services {
   const {
@@ -254,6 +256,7 @@ export function createServicesObject(
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
+    activityRegistryService,
   } = services;
   return {
     // Core Infrastructure
@@ -305,6 +308,6 @@ export function createServicesObject(
     offlineQueueService,
 
     // ACTIVITY REGISTRY SERVICE (Story 15.1)
-    activityRegistryService: null, // Initialized after services object is created
+    activityRegistryService,
   } as Services;
 }

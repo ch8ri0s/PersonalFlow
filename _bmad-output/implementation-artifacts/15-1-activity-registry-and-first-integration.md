@@ -1,6 +1,6 @@
 # Story 15.1: Activity Registry & First Integration
 
-Status: complete
+Status: done
 
 ## Story
 
@@ -208,7 +208,7 @@ this.activityRegistryService?.failActivity(this.activityId!, error.message);
 - New files go in `src/services/kg/orchestration/` — new directory for workflow coordination
 - IPC handlers go in `src/electron/handlers/migrated/activityHandlers.ts` — matches existing pattern
 - Migration goes in `src/database/migrations/20260220000000-add-workflow-activity-tables.ts`
-- Test goes in `tests/unit/services/orchestration/ActivityRegistryService.test.ts`
+- Test goes in `tests/unit/services/kg/orchestration/ActivityRegistryService.test.ts`
 
 ### Testing Standards
 

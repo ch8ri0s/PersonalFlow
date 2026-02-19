@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../utils/logger';
+import type { DuplicateGroup } from '../../../contracts/dedup/duplicate-detection.contract';
 
 interface Company {
   id: string;
@@ -34,7 +35,7 @@ interface CompanyAnalysis {
 export const useCompanyIntelligence = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [analyses] = useState<CompanyAnalysis[]>([]);
-  const [duplicates, setDuplicates] = useState<any[]>([]);
+  const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
@@ -89,23 +90,42 @@ export const useCompanyIntelligence = () => {
     }
   }, []);
 
+  const [isDuplicateLoading, setIsDuplicateLoading] = useState(false);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
+
   const loadDuplicates = useCallback(async () => {
     try {
-      // Check if API is available
       if (!window.kg) {
         throw new Error(
           'Window API not available - app may not be running in Electron context'
         );
       }
 
-      // TODO: Implement company duplicate detection via unified KG interface
-      logger.info(
-        'Company duplicate detection not yet available via unified KG interface'
+      setIsDuplicateLoading(true);
+      setDuplicateError(null);
+
+      const response = await window.kg.duplicate.getGroups({
+        filters: {
+          entity_type: 'Company',
+          status: 'pending',
+        },
+        pagination: { limit: 50, offset: 0 },
+        include_members: true,
+      });
+
+      if (response.success && response.data) {
+        setDuplicates(response.data.groups || []);
+      } else {
+        setDuplicates([]);
+      }
+    } catch (error) {
+      logger.error('Error loading company duplicates:', { error });
+      setDuplicateError(
+        error instanceof Error ? error.message : 'Failed to load duplicates'
       );
       setDuplicates([]);
-    } catch (error) {
-      logger.error('Error loading duplicates:', { error });
-      setDuplicates([]);
+    } finally {
+      setIsDuplicateLoading(false);
     }
   }, []);
 
@@ -370,9 +390,95 @@ export const useCompanyIntelligence = () => {
     }
   }, [monitorJobProgress]);
 
+  const scanForCompanyDuplicates = useCallback(async () => {
+    try {
+      if (!window.kg) {
+        throw new Error('Window API not available');
+      }
+
+      setIsDuplicateLoading(true);
+      setDuplicateError(null);
+
+      const response = await window.kg.duplicate.findAll({
+        entityType: 'Company',
+      });
+
+      if (response.success && response.data) {
+        const groupsResponse = await window.kg.duplicate.getGroups({
+          filters: {
+            entity_type: 'Company',
+            status: 'pending',
+          },
+          pagination: { limit: 50, offset: 0 },
+          include_members: true,
+        });
+
+        if (groupsResponse.success && groupsResponse.data) {
+          setDuplicates(groupsResponse.data.groups || []);
+        } else {
+          setDuplicates(response.data.duplicate_groups || []);
+        }
+      } else {
+        setDuplicateError(response.error || 'Failed to scan for duplicates');
+      }
+    } catch (error) {
+      logger.error('Error scanning for company duplicates:', { error });
+      setDuplicateError(
+        error instanceof Error ? error.message : 'Failed to scan for duplicates'
+      );
+    } finally {
+      setIsDuplicateLoading(false);
+    }
+  }, []);
+
+  const markDuplicateReviewed = useCallback(
+    async (groupId: string, decision: 'merge' | 'skip' | 'not_duplicate') => {
+      try {
+        if (!window.kg) {
+          throw new Error('Window API not available');
+        }
+
+        const action = decision === 'merge' ? 'merge' : 'keep-separate';
+        const response = await window.kg.duplicate.markReviewed(groupId, action);
+
+        if (response.success) {
+          setDuplicates((prev) => prev.filter((g) => g.id !== groupId));
+        } else {
+          setDuplicateError(response.error || 'Failed to mark group as reviewed');
+        }
+      } catch (error) {
+        logger.error('Error marking duplicate as reviewed:', { error });
+        setDuplicateError(
+          error instanceof Error ? error.message : 'Failed to update group'
+        );
+      }
+    },
+    []
+  );
+
+  const dismissDuplicate = useCallback(async (groupId: string) => {
+    try {
+      if (!window.kg) {
+        throw new Error('Window API not available');
+      }
+
+      const response = await window.kg.duplicate.dismiss(groupId);
+
+      if (response.success) {
+        setDuplicates((prev) => prev.filter((g) => g.id !== groupId));
+      } else {
+        setDuplicateError(response.error || 'Failed to dismiss group');
+      }
+    } catch (error) {
+      logger.error('Error dismissing duplicate group:', { error });
+      setDuplicateError(
+        error instanceof Error ? error.message : 'Failed to dismiss group'
+      );
+    }
+  }, []);
+
   // Initialize data on mount
   useEffect(() => {
-    // Debug: log available API methods
     if (window.kg) {
       logger.info('Knowledge Graph API available');
     } else {
@@ -383,7 +489,6 @@ export const useCompanyIntelligence = () => {
 
     loadCompanies();
     loadDuplicates().catch(() => {
-      // Silently fail - duplicates feature may not be available
       logger.info('Duplicates feature not available');
     });
   }, [loadCompanies, loadDuplicates]);
@@ -396,6 +501,8 @@ export const useCompanyIntelligence = () => {
     isLoading,
     isAnalyzing,
     analysisProgress,
+    isDuplicateLoading,
+    duplicateError,
 
     // Actions
     loadCompanies,
@@ -404,5 +511,8 @@ export const useCompanyIntelligence = () => {
     analyzeSpecificCompany,
     triggerDeduplicationScan,
     extractCompaniesFromContacts,
+    scanForCompanyDuplicates,
+    markDuplicateReviewed,
+    dismissDuplicate,
   };
 };

@@ -940,8 +940,20 @@ export class GmailService {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Token refresh failed: ${error}`);
+      const errorText = await response.text();
+      // Parse Google's error response to detect revoked/expired grants
+      try {
+        const errorJson = JSON.parse(errorText);
+        if (errorJson.error === 'invalid_grant') {
+          throw new Error('OAUTH_REAUTH_REQUIRED');
+        }
+      } catch (parseError) {
+        if (parseError instanceof Error && parseError.message === 'OAUTH_REAUTH_REQUIRED') {
+          throw parseError;
+        }
+        // Not JSON, fall through to generic error
+      }
+      throw new Error(`Token refresh failed: ${errorText}`);
     }
 
     const tokens = await response.json();

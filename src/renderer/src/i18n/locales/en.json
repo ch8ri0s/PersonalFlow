@@ -661,6 +661,8 @@
     "failedToRefresh": "Failed to refresh {{service}} connection",
     "gmailSessionExpired": "Gmail session expired",
     "gmailSessionExpiredDescription": "Could not refresh your token. Please reconnect.",
+    "gmailReauthRequired": "Gmail authorization expired",
+    "gmailReauthDescription": "Opening Gmail sign-in to reconnect your account...",
     "integrationConnected": "{{service}} connected",
     "integrationSetupSuccess": "Your integration has been set up successfully",
     "integrationConnectionFailed": "Connection failed",

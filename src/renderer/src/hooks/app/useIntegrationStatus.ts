@@ -223,6 +223,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           toast.success(t('companies.integrationRefreshed', { service: serviceId }), {
             description: t('companies.integrationStatusUpdated'),
           });
+        } else if (
+          serviceId === 'gmail' &&
+          result.error?.includes('OAUTH_REAUTH_REQUIRED')
+        ) {
+          // Token revoked or expired — auto-trigger re-authentication
+          logger.info('Gmail token revoked, starting re-authentication');
+          toast.info(t('companies.gmailReauthRequired'), {
+            description: t('companies.gmailReauthDescription'),
+          });
+          const oauthResult = await window.kg.invoke('gmail:startOAuth', {});
+          if (oauthResult.success) {
+            await loadGmailStatus();
+            toast.success(t('companies.integrationConnected', { service: 'Gmail' }), {
+              description: t('companies.integrationSetupSuccess'),
+            });
+          } else {
+            throw new Error(oauthResult.error || t('companies.integrationConnectionFailed'));
+          }
         } else {
           throw new Error(result.error || t('companies.integrationRefreshFailed'));
         }

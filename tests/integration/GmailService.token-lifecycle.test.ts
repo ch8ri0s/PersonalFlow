@@ -415,7 +415,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       expect(result.error).toContain('No refresh token available');
     });
 
-    it('should fail when Google token endpoint returns error', async () => {
+    it('should return OAUTH_REAUTH_REQUIRED when Google returns invalid_grant', async () => {
       const expiredTokens = makeExpiredTokens();
       (keychain.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
@@ -424,6 +424,23 @@ describe('GmailService - Token Lifecycle Integration', () => {
       (global.fetch as any).mockResolvedValueOnce({
         ok: false,
         text: async () => '{"error":"invalid_grant","error_description":"Token has been revoked"}',
+      });
+
+      const result = await gmailService.refreshTokens(INTEGRATION_ID);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('OAUTH_REAUTH_REQUIRED');
+    });
+
+    it('should fail with generic error when Google returns non-invalid_grant error', async () => {
+      const expiredTokens = makeExpiredTokens();
+      (keychain.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify(expiredTokens)
+      );
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: false,
+        text: async () => '{"error":"server_error","error_description":"Internal error"}',
       });
 
       const result = await gmailService.refreshTokens(INTEGRATION_ID);

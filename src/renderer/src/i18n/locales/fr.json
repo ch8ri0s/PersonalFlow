@@ -994,6 +994,8 @@
     "failedToRefresh": "Échec de l'actualisation de la connexion {{service}}",
     "gmailSessionExpired": "Session Gmail expirée",
     "gmailSessionExpiredDescription": "Impossible de renouveler votre jeton. Veuillez vous reconnecter.",
+    "gmailReauthRequired": "Autorisation Gmail expirée",
+    "gmailReauthDescription": "Ouverture de la connexion Gmail pour reconnecter votre compte...",
     "integrationConnected": "{{service}} connecté",
     "integrationSetupSuccess": "Votre intégration a été configurée avec succès",
     "integrationConnectionFailed": "Échec de la connexion",

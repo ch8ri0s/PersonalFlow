@@ -6,7 +6,7 @@
  * Debounces progress updates to max 1 render/sec per activity.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { StageTimestamp } from '../../components/activity/ActivityStepList';
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
@@ -242,7 +242,11 @@ export function useActivityCenter(): UseActivityCenterReturn {
       const sorted = sortActivities(items);
       activitiesRef.current = sorted;
       setActivities(sorted);
-      setIsLoading(false);
+    }).catch((err) => {
+      if (!mounted) return;
+      console.error('Failed to load activities:', err);
+    }).finally(() => {
+      if (mounted) setIsLoading(false);
     });
 
     // Subscribe to progress events
@@ -326,8 +330,8 @@ export function useActivityCenter(): UseActivityCenterReturn {
     return stageTimestampsRef.current.get(activityId) || [];
   }, []);
 
-  const activeCount = activities.filter(isActive).length;
-  const recentActivities = activities.filter((a) => !isActive(a));
+  const activeCount = useMemo(() => activities.filter(isActive).length, [activities]);
+  const recentActivities = useMemo(() => activities.filter((a) => !isActive(a)), [activities]);
 
   return { activities, activeCount, recentActivities, cancelActivity, getStageTimestamps, isLoading };
 }

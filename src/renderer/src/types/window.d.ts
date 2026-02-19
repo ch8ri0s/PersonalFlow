@@ -838,8 +838,6 @@ interface KGApi {
     getSuggestions: (contactId: string) => Promise<any>;
   };
 
-  // Dynamic property access for other legacy methods
-  [key: string]: any;
 }
 
 // Electron API for connector operations

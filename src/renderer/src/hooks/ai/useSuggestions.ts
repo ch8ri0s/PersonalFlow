@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useToast } from '../app/useToast';
+import { useTranslation } from '../app/useTranslation';
 import { dataService } from '../../services/UnifiedDataService';
 
 /**
@@ -135,6 +136,7 @@ export function useSuggestions(
     useState<SuggestionQueryOptions>(initialQueryOptions);
 
   const toastService = useToast();
+  const { tSuggestions } = useTranslation();
 
   /**
    * Fetch suggestions with given options
@@ -155,11 +157,11 @@ export function useSuggestions(
         if (result.success && result.data) {
           setSuggestions(result.data);
         } else {
-          setError(result.error || 'Failed to fetch suggestions');
+          setError(result.error || tSuggestions('fetchFailed'));
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to fetch suggestions';
+          err instanceof Error ? err.message : tSuggestions('fetchFailed');
         setError(message);
       } finally {
         setIsLoading(false);
@@ -211,27 +213,27 @@ export function useSuggestions(
             entityId,
           });
 
-          toastService.success('Suggestion approved', {
-            description: 'Entity has been created in your Knowledge Graph.',
+          toastService.success(tSuggestions('approveSuccess'), {
+            description: tSuggestions('approveDescription'),
           });
 
           return result.data;
         } else {
-          toastService.error('Approval failed', {
-            description: result.error || 'Failed to approve suggestion',
+          toastService.error(tSuggestions('approvalFailed'), {
+            description: result.error || tSuggestions('approvalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to approve suggestion';
-        toastService.error('Approval failed', {
+          err instanceof Error ? err.message : tSuggestions('approvalFailedDefault');
+        toastService.error(tSuggestions('approvalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService]
+    [fetchCounts, toastService, tSuggestions]
   );
 
   /**
@@ -249,25 +251,25 @@ export function useSuggestions(
           // Update counts
           fetchCounts();
 
-          toastService.success('Suggestion dismissed');
+          toastService.success(tSuggestions('dismissSuccess'));
 
           return result.data;
         } else {
-          toastService.error('Dismissal failed', {
-            description: result.error || 'Failed to dismiss suggestion',
+          toastService.error(tSuggestions('dismissalFailed'), {
+            description: result.error || tSuggestions('dismissalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to dismiss suggestion';
-        toastService.error('Dismissal failed', {
+          err instanceof Error ? err.message : tSuggestions('dismissalFailedDefault');
+        toastService.error(tSuggestions('dismissalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService]
+    [fetchCounts, toastService, tSuggestions]
   );
 
   /**
@@ -289,27 +291,27 @@ export function useSuggestions(
           // Update counts
           fetchCounts();
 
-          toastService.info('Suggestion deferred', {
-            description: 'The suggestion has been saved for later review.',
+          toastService.info(tSuggestions('deferSuccess'), {
+            description: tSuggestions('deferDescription'),
           });
 
           return result.data;
         } else {
-          toastService.error('Deferral failed', {
-            description: result.error || 'Failed to defer suggestion',
+          toastService.error(tSuggestions('deferralFailed'), {
+            description: result.error || tSuggestions('deferralFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to defer suggestion';
-        toastService.error('Deferral failed', {
+          err instanceof Error ? err.message : tSuggestions('deferralFailedDefault');
+        toastService.error(tSuggestions('deferralFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService]
+    [fetchCounts, toastService, tSuggestions]
   );
 
   /**
@@ -345,28 +347,28 @@ export function useSuggestions(
 
           const { succeeded, failed } = result.data;
           if (failed > 0) {
-            toastService.warning(`${succeeded} approved, ${failed} failed`);
+            toastService.warning(tSuggestions('bulkPartialApprove', { succeeded, failed }));
           } else {
-            toastService.success(`${succeeded} suggestions approved`);
+            toastService.success(tSuggestions('bulkApproveSuccess', { count: succeeded }));
           }
 
           return result.data;
         } else {
-          toastService.error('Bulk approval failed', {
-            description: result.error || 'Failed to approve suggestions',
+          toastService.error(tSuggestions('bulkApprovalFailed'), {
+            description: result.error || tSuggestions('bulkApprovalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to approve suggestions';
-        toastService.error('Bulk approval failed', {
+          err instanceof Error ? err.message : tSuggestions('bulkApprovalFailedDefault');
+        toastService.error(tSuggestions('bulkApprovalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService]
+    [fetchCounts, toastService, tSuggestions]
   );
 
   /**
@@ -390,28 +392,28 @@ export function useSuggestions(
 
           const { succeeded, failed } = result.data;
           if (failed > 0) {
-            toastService.warning(`${succeeded} dismissed, ${failed} failed`);
+            toastService.warning(tSuggestions('bulkPartialDismiss', { succeeded, failed }));
           } else {
-            toastService.success(`${succeeded} suggestions dismissed`);
+            toastService.success(tSuggestions('bulkDismissSuccess', { count: succeeded }));
           }
 
           return result.data;
         } else {
-          toastService.error('Bulk dismissal failed', {
-            description: result.error || 'Failed to dismiss suggestions',
+          toastService.error(tSuggestions('bulkDismissalFailed'), {
+            description: result.error || tSuggestions('bulkDismissalFailedDefault'),
           });
           return null;
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'Failed to dismiss suggestions';
-        toastService.error('Bulk dismissal failed', {
+          err instanceof Error ? err.message : tSuggestions('bulkDismissalFailedDefault');
+        toastService.error(tSuggestions('bulkDismissalFailed'), {
           description: message,
         });
         return null;
       }
     },
-    [fetchCounts, toastService]
+    [fetchCounts, toastService, tSuggestions]
   );
 
   /**

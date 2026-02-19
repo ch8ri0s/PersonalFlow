@@ -286,7 +286,7 @@ export class ActivityRegistryService {
       this.lastEmitTime.set(event.activity_id, Date.now());
     }
 
-    for (const listener of this.listeners) {
+    for (const listener of [...this.listeners]) {
       try {
         listener(event);
       } catch {
@@ -375,6 +375,16 @@ export class ActivityRegistryService {
     }
   }
 
+  /** Safely parse JSON, returning null on malformed data */
+  private safeParseJson(json: string): Record<string, unknown> | null {
+    try {
+      return JSON.parse(json);
+    } catch {
+      logger.warn('ActivityRegistryService: malformed JSON in context column', { json });
+      return null;
+    }
+  }
+
   /** Convert a SQLite row to a WorkflowActivity */
   private rowToActivity(row: WorkflowActivityRow): WorkflowActivity {
     return {
@@ -393,7 +403,7 @@ export class ActivityRegistryService {
       estimated_remaining_seconds: row.estimated_remaining_seconds,
       error_message: row.error_message,
       retry_count: row.retry_count,
-      context: row.context ? JSON.parse(row.context) : null,
+      context: row.context ? this.safeParseJson(row.context) : null,
       created_at: row.created_at,
       updated_at: row.updated_at,
     };

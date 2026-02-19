@@ -2,15 +2,14 @@
  * Shared workflow stage name mappings.
  * Extracted from StageIndicators.tsx for reuse across ActivityStepList and StageIndicators.
  *
- * NOTE: Stage names are hardcoded English (pre-existing tech debt from Story 15.2).
- * A future story should convert these to i18n keys.
+ * Values are i18n keys under the "activity.stages" namespace.
  */
 
 export const WORKFLOW_STAGES: Record<string, string[]> = {
-  gmail_scan: ['Scanning', 'Extract', 'Suggest'],
-  data_source_scan: ['Initialize', 'Scan', 'Process'],
-  bulk_import: ['Validate', 'Import', 'Link'],
-  deduplication: ['Scan', 'Compare', 'Group'],
-  embedding_generation: ['Queue', 'Process'],
-  suggestion_pipeline: ['Classify', 'Score', 'Create'],
+  gmail_scan: ['activity.stages.scanning', 'activity.stages.extract', 'activity.stages.suggest'],
+  data_source_scan: ['activity.stages.initialize', 'activity.stages.scan', 'activity.stages.process'],
+  bulk_import: ['activity.stages.validate', 'activity.stages.import', 'activity.stages.link'],
+  deduplication: ['activity.stages.scan', 'activity.stages.compare', 'activity.stages.group'],
+  embedding_generation: ['activity.stages.queue', 'activity.stages.process'],
+  suggestion_pipeline: ['activity.stages.classify', 'activity.stages.score', 'activity.stages.create'],
 };

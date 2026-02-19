@@ -28,7 +28,7 @@ export const StageIndicators: React.FC<StageIndicatorsProps> = ({
   const stageCount = totalStages || stageNames.length || 1;
 
   const stages = Array.from({ length: stageCount }, (_, i) => {
-    const name = stageNames[i] || `${t('activity.stage')} ${i + 1}`;
+    const name = stageNames[i] ? t(stageNames[i]) : `${t('activity.stage')} ${i + 1}`;
     const isCompleted = i < completedStages;
     const isCurrent = i === completedStages && !isCompleted;
     const isPending = i > completedStages;

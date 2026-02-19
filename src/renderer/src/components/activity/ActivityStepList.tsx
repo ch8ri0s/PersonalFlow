@@ -62,7 +62,7 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
   const isCancelled = activity.status === 'cancelled';
 
   const steps = Array.from({ length: stageCount }, (_, i) => {
-    const name = stageNames[i] || `${t('activity.stage')} ${i + 1}`;
+    const name = stageNames[i] ? t(stageNames[i]) : `${t('activity.stage')} ${i + 1}`;
 
     // When activity is completed, ALL stages are completed regardless of completedStages count
     const isStageCompleted = isActivityCompleted || i < activity.completedStages;

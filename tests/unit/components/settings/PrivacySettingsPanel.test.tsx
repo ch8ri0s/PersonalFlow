@@ -1,116 +1,139 @@
-import { vi } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import PrivacySettingsPanel from '../../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel';
 
-// Minimal mocks for UI primitives used in the panel
-vi.mock('../../../../src/renderer/src/ui/Card', () => ({
-  Card: ({ children }: any) => <div>{children}</div>,
-  CardHeader: ({ children }: any) => <div>{children}</div>,
-  CardTitle: ({ children }: any) => <div>{children}</div>,
-  CardDescription: ({ children }: any) => <div>{children}</div>,
-  CardContent: ({ children }: any) => <div>{children}</div>,
-}));
+// Mock sub-components to isolate orchestrator tests
+vi.mock(
+  '../../../../src/renderer/src/components/settings/panels/DataStoragePanel',
+  () => ({
+    default: () => (
+      <div data-testid="data-storage-panel">DataStoragePanel</div>
+    ),
+  })
+);
 
-vi.mock('../../../../src/renderer/src/ui/Alert', () => ({
-  Alert: ({ children }: any) => <div>{children}</div>,
-  AlertDescription: ({ children }: any) => <div>{children}</div>,
-}));
+vi.mock(
+  '../../../../src/renderer/src/components/settings/privacy/ConsentToggle',
+  () => ({
+    default: () => <div data-testid="consent-toggle">ConsentToggle</div>,
+  })
+);
 
-vi.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
-  Button: ({ children, onClick }: any) => (
-    <button onClick={onClick}>{children}</button>
-  ),
-}));
+vi.mock(
+  '../../../../src/renderer/src/components/settings/privacy/TelemetrySettings',
+  () => ({
+    default: () => (
+      <div data-testid="telemetry-settings">TelemetrySettings</div>
+    ),
+  })
+);
 
-vi.mock('../../../../src/renderer/src/ui/Badge', () => ({
-  Badge: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-}));
-
-vi.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
-  Switch: ({ checked, onCheckedChange, 'data-testid': dataTestId, ...props }: any) => (
-    <input
-      data-testid={dataTestId}
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => onCheckedChange?.(e.target.checked)}
-      {...props}
-    />
-  ),
-}));
-
-vi.mock('../../../../src/renderer/src/ui/shadcn/label', () => ({
-  Label: ({ children, ...props }: any) => <label {...props}>{children}</label>,
-}));
-
-vi.mock('../../../../src/renderer/src/ui/shadcn/dialog', () => ({
-  Dialog: ({ children, open }: any) => (open ? <div>{children}</div> : null),
-  DialogContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-  DialogHeader: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-  DialogTitle: ({ children }: any) => <div>{children}</div>,
-  DialogDescription: ({ children }: any) => <div>{children}</div>,
-  DialogFooter: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-}));
-
-// Pure KG-first: Use window.kg from vitest.setup.ts
+vi.mock(
+  '../../../../src/renderer/src/components/settings/privacy/AuditLogView',
+  () => ({
+    default: () => <div data-testid="audit-log-view">AuditLogView</div>,
+  })
+);
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const baseStatus = {
-  config: {
-    allowAnalyticsTracking: false,
-    allowOpikTracing: false,
-    allowLocalMetrics: true,
-    dataRetentionDays: 7,
-  },
-  dataStored: {
-    localMetrics: 0,
-    localAlerts: 0,
-    dailyCostEntries: 0,
-    oldestMetricDate: null,
-    newestMetricDate: null,
-  },
-  externalServices: {
-    opikEnabled: false,
-    analyticsEnabled: false,
-  },
-};
-
 describe('PrivacySettingsPanel', () => {
-  it('renders privacy settings panel with analytics status', async () => {
-    // Mock the analytics status call
-    window.kg.invoke.mockResolvedValueOnce({
-      success: true,
-      data: {
-        consentGiven: false,
-        analyticsEnabled: false,
-        consentDate: null,
-        dataRetentionDays: 7,
-        localEventsCount: 0,
-        canDeleteData: true,
-      },
+  describe('collapsible sections', () => {
+    it('renders 4 collapsible section triggers', () => {
+      render(<PrivacySettingsPanel />);
+
+      expect(screen.getByTestId('privacy-section-data-storage')).toBeInTheDocument();
+      expect(screen.getByTestId('privacy-section-consent')).toBeInTheDocument();
+      expect(screen.getByTestId('privacy-section-analytics')).toBeInTheDocument();
+      expect(screen.getByTestId('privacy-section-audit')).toBeInTheDocument();
     });
 
-    render(
-      <PrivacySettingsPanel
-        settings={{ debugTraces: true }} // Enable debug traces to show PostHog/Opik text
-        onSettingsChange={() => {}}
-        onDeleteAllData={async () => {}}
-      />
-    );
+    it('all sections are collapsed by default', () => {
+      render(<PrivacySettingsPanel />);
 
-    // Wait for component to render
-    await waitFor(() => {
-      expect(screen.getByText('Data Privacy')).toBeInTheDocument();
+      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('consent-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('telemetry-settings')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('audit-log-view')).not.toBeInTheDocument();
     });
 
-    // Check that the debug traces switch is rendered
-    expect(screen.getByTestId('privacy-settings-panel-debug-traces-switch')).toBeInTheDocument();
-    expect(screen.getByTestId('privacy-settings-panel-debug-traces-switch')).toBeChecked();
+    it('expands data-storage section on click and shows DataStoragePanel', () => {
+      render(<PrivacySettingsPanel />);
 
-    // Check that the Opik switch is rendered
-    expect(screen.getByTestId('privacy-settings-panel-opik-switch')).toBeInTheDocument();
+      const trigger = screen.getByTestId('privacy-section-data-storage');
+      fireEvent.click(trigger.querySelector('button')!);
+
+      expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
+    });
+
+    it('expands consent section on click and shows ConsentToggle', () => {
+      render(<PrivacySettingsPanel />);
+
+      const trigger = screen.getByTestId('privacy-section-consent');
+      fireEvent.click(trigger.querySelector('button')!);
+
+      expect(screen.getByTestId('consent-toggle')).toBeInTheDocument();
+    });
+
+    it('expands analytics section on click and shows TelemetrySettings', () => {
+      render(<PrivacySettingsPanel />);
+
+      const trigger = screen.getByTestId('privacy-section-analytics');
+      fireEvent.click(trigger.querySelector('button')!);
+
+      expect(screen.getByTestId('telemetry-settings')).toBeInTheDocument();
+    });
+
+    it('expands audit section on click and shows AuditLogView', () => {
+      render(<PrivacySettingsPanel />);
+
+      const trigger = screen.getByTestId('privacy-section-audit');
+      fireEvent.click(trigger.querySelector('button')!);
+
+      expect(screen.getByTestId('audit-log-view')).toBeInTheDocument();
+    });
+
+    it('collapses previously open section when another is clicked', () => {
+      render(<PrivacySettingsPanel />);
+
+      // Open data-storage
+      const dsSection = screen.getByTestId('privacy-section-data-storage');
+      fireEvent.click(dsSection.querySelector('button')!);
+      expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
+
+      // Open consent → data-storage should collapse
+      const consentSection = screen.getByTestId('privacy-section-consent');
+      fireEvent.click(consentSection.querySelector('button')!);
+      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('consent-toggle')).toBeInTheDocument();
+    });
+
+    it('collapses section when clicking the same trigger again', () => {
+      render(<PrivacySettingsPanel />);
+
+      const trigger = screen.getByTestId('privacy-section-data-storage');
+      fireEvent.click(trigger.querySelector('button')!);
+      expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
+
+      fireEvent.click(trigger.querySelector('button')!);
+      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('data-testid', () => {
+    it('uses default data-testid', () => {
+      render(<PrivacySettingsPanel />);
+
+      expect(screen.getByTestId('privacy-settings-panel')).toBeInTheDocument();
+    });
+
+    it('applies custom data-testid when provided', () => {
+      render(<PrivacySettingsPanel data-testid="custom-privacy" />);
+
+      expect(screen.getByTestId('custom-privacy')).toBeInTheDocument();
+    });
   });
 });

@@ -12,9 +12,6 @@ import { Mail, BookUser, Linkedin, AlertTriangle } from 'lucide-react';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Switch,
   Label,
   Skeleton,
@@ -168,15 +165,7 @@ const ConsentToggle: FC<ConsentToggleProps> = ({
   return (
     <>
       <Card data-testid={testId}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            {tSettings('consentManagement')}
-          </CardTitle>
-          <CardDescription>
-            {tSettings('consentManagementDescription')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4" data-testid={`${testId}-content`}>
+        <CardContent className="space-y-4 pt-6" data-testid={`${testId}-content`}>
           {isLoading && (
             <div className="space-y-3" data-testid={`${testId}-loading`}>
               <Skeleton className="h-12 w-full" />

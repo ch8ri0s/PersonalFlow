@@ -7,13 +7,10 @@
  * Shows confirmation dialog when enabling telemetry
  */
 import React, { FC, useState } from 'react';
-import { BarChart3, ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info } from 'lucide-react';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Switch,
   Label,
   Button,
@@ -89,13 +86,7 @@ const TelemetrySettings: FC = () => {
   if (loading) {
     return (
       <Card data-testid="telemetry-settings">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" aria-hidden="true" />
-            {tSettings('telemetry.title')}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           <p className="text-sm text-muted-foreground">{tSettings('telemetry.loading')}</p>
         </CardContent>
       </Card>
@@ -105,14 +96,7 @@ const TelemetrySettings: FC = () => {
   return (
     <>
       <Card data-testid="telemetry-settings">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" aria-hidden="true" />
-            {tSettings('telemetry.title')}
-          </CardTitle>
-          <CardDescription>{tSettings('telemetry.description')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 pt-6">
           <div className="flex items-center justify-between" data-testid="telemetry-toggle-row">
             <div className="space-y-1">
               <Label className="text-sm font-medium">{tSettings('telemetry.toggleLabel')}</Label>

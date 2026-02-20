@@ -32,13 +32,13 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
       >
         <div>
           <h1
-            className="text-3xl font-bold tracking-tight"
+            className="text-[15px] font-medium text-foreground"
             data-testid="page-settings-title-text"
           >
             {tSettings('title')}
           </h1>
           <p
-            className="text-muted-foreground"
+            className="mt-0.5 text-xs text-muted-foreground"
             data-testid="page-settings-subtitle-text"
           >
             {tSettings('subtitle')}

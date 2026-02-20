@@ -36,14 +36,14 @@ const IntegrationCard: FC<{
     return (
       <Card className="opacity-60">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2 text-sm font-medium text-foreground">
             <Icon className="h-5 w-5" />
             {name}
             <Badge variant="outline" className="ml-auto">
               {tCommon('comingSoon')}
             </Badge>
           </CardTitle>
-          <CardDescription>{description}</CardDescription>
+          <CardDescription className="text-xs">{description}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
@@ -253,10 +253,10 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   return (
     <Card data-testid="integrations-panel">
       <CardHeader>
-        <CardTitle className="text-foreground">
+        <CardTitle className="text-sm font-medium text-foreground">
           {tCompanies('connectedServices')}
         </CardTitle>
-        <CardDescription>{tCompanies('manageIntegrations')}</CardDescription>
+        <CardDescription className="text-xs">{tCompanies('manageIntegrations')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {services.map((service) => (

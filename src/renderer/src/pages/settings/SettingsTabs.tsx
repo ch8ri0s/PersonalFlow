@@ -44,9 +44,9 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   activeTab,
   onTabChange,
   settings,
-  themeMode: _themeMode,
+  themeMode,
   updateSetting,
-  setThemeMode: _setThemeMode,
+  setThemeMode,
   showMessage,
   setShowPromptModal,
   integrationServices,
@@ -93,7 +93,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       <div className="mt-6" data-testid="page-settings-tabs-content">
         <TabsContent value="general" data-testid="page-settings-general-panel">
           <GeneralSettingsPanel
-            settings={settings}
+            settings={{ ...settings, theme: themeMode }}
             onSettingsChange={(changes) => {
               Object.entries(changes).forEach(([key, value]) => {
                 updateSetting(key, value);
@@ -103,38 +103,14 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
               // Change the i18n language immediately for UI update
               await changeLanguage(language);
             }}
+            onThemeChange={(theme) => {
+              setThemeMode(theme);
+            }}
           />
         </TabsContent>
 
         <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
-          <PrivacySettingsPanel
-            settings={settings}
-            onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(key, value);
-              });
-            }}
-            onDeleteAllData={async () => {
-              // Confirmation handled by PrivacySettingsPanel component
-              try {
-                const result = await window.kg.invoke('data:deleteAll');
-
-                if (result.success) {
-                  showMessage(
-                    'success',
-                    'All data deleted successfully. Please restart the application.'
-                  );
-                } else {
-                  showMessage('error', result.error || 'Failed to delete data');
-                }
-              } catch {
-                showMessage(
-                  'error',
-                  'An unexpected error occurred while deleting data'
-                );
-              }
-            }}
-          />
+          <PrivacySettingsPanel />
         </TabsContent>
 
         <TabsContent

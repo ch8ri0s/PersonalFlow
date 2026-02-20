@@ -6,13 +6,11 @@
  * with filtering, pagination, and export capabilities.
  */
 import React, { useState } from 'react';
-import { ClipboardList } from 'lucide-react';
+
+
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Button,
   Alert,
   AlertDescription,
@@ -81,16 +79,7 @@ export const AuditLogView: React.FC = () => {
 
   return (
     <Card data-testid="audit-log-panel">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="h-5 w-5" aria-hidden="true" />
-          {tSettings('auditLog.title')}
-        </CardTitle>
-        <CardDescription>
-          {tSettings('auditLog.description')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 pt-6">
         <AuditLogFilterBar
           filters={filters}
           onFiltersChange={setFilters}

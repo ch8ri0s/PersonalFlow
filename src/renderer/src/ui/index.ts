@@ -82,6 +82,11 @@ export { Separator } from './shadcn/separator';
 export { Progress } from './shadcn/progress';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 export { Alert, AlertDescription, AlertTitle } from './Alert';
+export {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from './shadcn/collapsible';
 export { Textarea } from './shadcn/textarea';
 export { ScrollArea, ScrollBar } from './shadcn/scroll-area';
 export { DateRangePicker } from './DateRangePicker';

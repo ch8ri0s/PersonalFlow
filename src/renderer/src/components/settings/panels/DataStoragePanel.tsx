@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
-import { HardDrive, FolderOpen, Copy, Check, RefreshCw } from 'lucide-react';
+import { FolderOpen, Copy, Check, RefreshCw } from 'lucide-react';
 import {
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Label,
   Skeleton,
   Alert,
@@ -56,16 +53,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
 
   return (
     <Card data-testid={testId}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <HardDrive className="h-5 w-5" aria-hidden="true" />
-          {tSettings('dataStorage')}
-        </CardTitle>
-        <CardDescription>
-          {tSettings('dataStorageDescription')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4" data-testid={`${testId}-content`}>
+      <CardContent className="space-y-4 pt-6" data-testid={`${testId}-content`}>
         {isLoading && (
           <div className="space-y-3" data-testid={`${testId}-loading`}>
             <Skeleton className="h-4 w-full" />

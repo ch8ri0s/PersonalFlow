@@ -153,11 +153,11 @@ const GmailSyncPreview: FC<GmailSyncPreviewProps> = ({
       }
     >
       <CardHeader>
-        <CardTitle className="text-foreground flex items-center gap-2">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
           <Mail className="h-5 w-5" />
           {t('aiSettings.gmailSyncPreview')}
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-xs">
           {t('aiSettings.gmailSyncPreviewDescription')}
         </CardDescription>
       </CardHeader>
@@ -414,10 +414,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               : 'ai-settings-panel-model-header'
           }
         >
-          <CardTitle className="text-foreground">
+          <CardTitle className="text-sm font-medium text-foreground">
             {t('settings.modelSelection', 'AI Model Configuration')}
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs">
             {t('settings.apiConfiguration', 'Choose which AI model to use for all AI-powered features')}
           </CardDescription>
         </CardHeader>
@@ -606,11 +606,11 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               : 'ai-settings-panel-prompt-header'
           }
         >
-          <CardTitle className="text-foreground flex items-center gap-2">
+          <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
             <FileText className="h-5 w-5" aria-hidden="true" />
             {t('settings.promptManagement', 'Prompt Management')}
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs">
             {t('settings.customizeAiProcessing', 'Customize AI prompts for different features like contact analysis, email classification, and more')}
           </CardDescription>
         </CardHeader>

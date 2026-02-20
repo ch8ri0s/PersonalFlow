@@ -25,11 +25,11 @@ const SyncSettingsPanel: FC<SyncSettingsPanelProps> = ({
           dataTestId ? `${dataTestId}-header` : 'sync-settings-panel-header'
         }
       >
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-medium text-foreground">
           <Cloud className="h-5 w-5" />
           {tSettings('cloudSync')}
         </CardTitle>
-        <CardDescription>{tSettings('syncDescription')}</CardDescription>
+        <CardDescription className="text-xs">{tSettings('syncDescription')}</CardDescription>
       </CardHeader>
       <CardContent
         data-testid={

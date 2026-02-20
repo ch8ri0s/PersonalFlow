@@ -1,4 +1,4 @@
-import React, { FC } from 'react';
+import React, { FC, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { logger } from '../../../utils/logger';
 import {
@@ -9,35 +9,104 @@ import {
   CardHeader,
   CardTitle,
   Badge,
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
 } from '../../../ui';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
+import IntegrationDetailDialog from './IntegrationDetailDialog';
 
- 
+
+/** Action buttons shown for a connected integration */
+const ConnectedActions: FC<{
+  id: string;
+  name: string;
+  isLoading?: boolean;
+  onDisconnect: (id: string) => void;
+  onRefresh: (id: string) => void;
+  onViewContacts?: () => void;
+}> = ({ id, name, isLoading, onDisconnect, onRefresh, onViewContacts }) => {
+  const { tCompanies, tSettings, tCommon } = useTranslation();
+
+  return (
+    <>
+      {process.env.NODE_ENV === 'development' &&
+        id === 'macContacts' &&
+        onViewContacts && (
+          <Button
+            onClick={onViewContacts}
+            variant="ghost"
+            size="sm"
+            disabled={isLoading}
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={`View ${name} contacts (Debug)`}
+            data-testid={`${id}-view-contacts-button`}
+          >
+            {tCompanies('viewContacts')}
+          </Button>
+        )}
+      <Button
+        onClick={() => onRefresh(id)}
+        variant="ghost"
+        size="sm"
+        disabled={isLoading}
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={tCompanies('refreshConnection', { name })}
+        data-testid={`${id}-refresh-button`}
+      >
+        {isLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          tCommon('refresh')
+        )}
+      </Button>
+      <Button
+        onClick={() => onDisconnect(id)}
+        variant="outline"
+        size="sm"
+        disabled={isLoading}
+        className="text-destructive border-destructive hover:bg-destructive/10"
+        aria-label={tCompanies('removeConnection', { name })}
+        data-testid={`${id}-remove-button`}
+      >
+        {isLoading ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            {tCompanies('removing')}
+          </>
+        ) : (
+          tCompanies('remove')
+        )}
+      </Button>
+      <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
+        {tSettings('connected')}
+      </Badge>
+    </>
+  );
+};
+
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
   onDisconnect: (serviceId: string) => void;
   onRefresh: (serviceId: string) => void;
-  onViewContacts?: (serviceId: string) => void;
-}> = ({ service, onConnect, onDisconnect, onRefresh, onViewContacts }) => {
+  onViewContacts?: () => void;
+  onViewDetails: (service: IntegrationService) => void;
+}> = ({ service, onConnect, onDisconnect, onRefresh, onViewContacts, onViewDetails }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
-  const {
-    id,
-    name,
-    description,
-    icon: Icon,
-    status,
-    isLoading,
-    comingSoon,
-  } = service;
+  const { id, name, description, icon: Icon, status, isLoading, comingSoon } = service;
 
   if (comingSoon) {
     return (
       <Card className="opacity-60">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <Icon className="h-5 w-5" />
+            <Icon className="h-5 w-5" aria-hidden="true" />
             {name}
             <Badge variant="outline" className="ml-auto">
               {tCommon('comingSoon')}
@@ -47,7 +116,7 @@ const IntegrationCard: FC<{
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <Icon className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+            <Icon className="h-16 w-16 mx-auto text-muted-foreground mb-4" aria-hidden="true" />
             <p className="text-lg font-medium text-muted-foreground mb-2">
               {tCommon('comingSoon')}
             </p>
@@ -61,8 +130,8 @@ const IntegrationCard: FC<{
   }
 
   const statusLine = status.connected
-    ? (status as any).email
-      ? tCompanies('connectedAs', { email: (status as any).email })
+    ? status.email
+      ? tCompanies('connectedAs', { email: status.email })
       : tSettings('connected')
     : status.error
       ? `Error: ${status.error}`
@@ -78,80 +147,53 @@ const IntegrationCard: FC<{
       ? tCompanies('accessGranted', { date: status.lastSync.toLocaleString() })
       : null;
 
+  const infoContent = (
+    <>
+      <Icon className="h-8 w-8 text-foreground shrink-0" aria-hidden="true" />
+      <div className="text-left">
+        <h4 className="text-foreground font-medium">{name}</h4>
+        <p className="text-sm text-muted-foreground">{description}</p>
+        <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
+        {lastSyncLine && id !== 'macContacts' && (
+          <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
+        )}
+        {consentLine && (
+          <p className="text-xs text-muted-foreground">{consentLine}</p>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div
       className="flex items-center justify-between p-3 border rounded-lg"
       data-testid={`${id}-integration-card`}
     >
-      <div className="flex items-center gap-3">
-        <Icon className="h-8 w-8 text-foreground" />
-        <div>
-          <h4 className="text-foreground font-medium">{name}</h4>
-          <p className="text-sm text-muted-foreground">{description}</p>
-          <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
-          {lastSyncLine && id !== 'macContacts' && (
-            <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
-          )}
-          {consentLine && (
-            <p className="text-xs text-muted-foreground">{consentLine}</p>
-          )}
+      {status.connected ? (
+        <button
+          type="button"
+          className="flex items-center gap-3 cursor-pointer bg-transparent border-none p-0 m-0"
+          onClick={() => onViewDetails(service)}
+          aria-label={tCompanies('viewDetails') + ': ' + name}
+          data-testid={`${id}-view-details-trigger`}
+        >
+          {infoContent}
+        </button>
+      ) : (
+        <div className="flex items-center gap-3">
+          {infoContent}
         </div>
-      </div>
+      )}
       <div className="flex items-center gap-2">
         {status.connected ? (
-          <>
-            {process.env.NODE_ENV === 'development' &&
-              id === 'macContacts' &&
-              onViewContacts && (
-                <Button
-                  onClick={() => onViewContacts(id)}
-                  variant="ghost"
-                  size="sm"
-                  disabled={isLoading}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label={`View ${name} contacts (Debug)`}
-                  data-testid={`${id}-view-contacts-button`}
-                >
-                  {tCompanies('viewContacts')}
-                </Button>
-              )}
-            <Button
-              onClick={() => onRefresh(id)}
-              variant="ghost"
-              size="sm"
-              disabled={isLoading}
-              className="text-muted-foreground hover:text-foreground"
-              aria-label={tCompanies('refreshConnection', { name })}
-              data-testid={`${id}-refresh-button`}
-            >
-              {isLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                tCommon('refresh')
-              )}
-            </Button>
-            <Button
-              onClick={() => onDisconnect(id)}
-              variant="outline"
-              size="sm"
-              disabled={isLoading}
-              className="text-destructive border-destructive hover:bg-destructive/10"
-              aria-label={tCompanies('removeConnection', { name })}
-              data-testid={`${id}-remove-button`}
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {tCompanies('removing')}
-                </>
-              ) : (
-                tCompanies('remove')
-              )}
-            </Button>
-            <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
-              {tSettings('connected')}
-            </Badge>
-          </>
+          <ConnectedActions
+            id={id}
+            name={name}
+            isLoading={isLoading}
+            onDisconnect={onDisconnect}
+            onRefresh={onRefresh}
+            onViewContacts={onViewContacts}
+          />
         ) : (
           <Button
             onClick={() => onConnect(id)}
@@ -182,7 +224,18 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   actions,
   onShowMessage,
 }) => {
-  const { tCompanies } = useTranslation();
+  const { tCompanies, tCommon } = useTranslation();
+
+  // Detail dialog state
+  const [detailService, setDetailService] =
+    useState<IntegrationService | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  // Disconnect confirmation state
+  const [disconnectService, setDisconnectService] =
+    useState<IntegrationService | null>(null);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const handleConnect = async (serviceId: string) => {
     try {
@@ -196,17 +249,30 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
-  const handleDisconnect = async (serviceId: string) => {
+  const handleDisconnectRequest = (serviceId: string) => {
+    const service = services.find((s) => s.id === serviceId);
+    if (service) {
+      setDisconnectService(service);
+      setDisconnectOpen(true);
+    }
+  };
+
+  const handleDisconnectConfirm = async () => {
+    if (!disconnectService) return;
+    setDisconnecting(true);
     try {
-      await actions.onDisconnect(serviceId);
+      await actions.onDisconnect(disconnectService.id);
     } catch {
-      const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
         tCompanies('failedToDisconnect', {
-          service: service?.name || 'service',
+          service: disconnectService.name || 'service',
         })
       );
+    } finally {
+      setDisconnecting(false);
+      setDisconnectOpen(false);
+      setDisconnectService(null);
     }
   };
 
@@ -229,7 +295,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
-  const handleViewContacts = async (serviceId: string) => {
+  const handleViewContacts = async () => {
     try {
       const result = await window.kg.invoke('macContacts:viewContacts', {});
       if (result.success) {
@@ -242,35 +308,92 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         throw new Error(result.error || 'Failed to view contacts');
       }
     } catch {
-      const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        tCompanies('failedToView', { service: service?.name || 'service' })
+        tCompanies('failedToView', { service: 'Apple Contacts' })
       );
     }
   };
 
+  const handleViewDetails = (service: IntegrationService) => {
+    setDetailService(service);
+    setDetailOpen(true);
+  };
+
   return (
-    <Card data-testid="integrations-panel">
-      <CardHeader>
-        <CardTitle className="text-sm font-medium text-foreground">
-          {tCompanies('connectedServices')}
-        </CardTitle>
-        <CardDescription className="text-xs">{tCompanies('manageIntegrations')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {services.map((service) => (
-          <IntegrationCard
-            key={service.id}
-            service={service}
-            onConnect={handleConnect}
-            onDisconnect={handleDisconnect}
-            onRefresh={handleRefresh}
-            onViewContacts={handleViewContacts}
-          />
-        ))}
-      </CardContent>
-    </Card>
+    <>
+      <Card data-testid="integrations-panel">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium text-foreground">
+            {tCompanies('connectedServices')}
+          </CardTitle>
+          <CardDescription className="text-xs">{tCompanies('manageIntegrations')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {services.map((service) => (
+            <IntegrationCard
+              key={service.id}
+              service={service}
+              onConnect={handleConnect}
+              onDisconnect={handleDisconnectRequest}
+              onRefresh={handleRefresh}
+              onViewContacts={handleViewContacts}
+              onViewDetails={handleViewDetails}
+            />
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Integration Detail Dialog (AC4) */}
+      <IntegrationDetailDialog
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        service={detailService}
+        onRefresh={handleRefresh}
+        onDisconnect={handleDisconnectRequest}
+      />
+
+      {/* Disconnect Confirmation Dialog (Task 4.4) */}
+      <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+        <AlertDialogContent data-testid="disconnect-confirmation-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {tCompanies('disconnectTitle', {
+                name: disconnectService?.name || '',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {tCompanies('disconnectDescription', {
+                name: disconnectService?.name || '',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={disconnecting}
+              data-testid="disconnect-cancel-button"
+            >
+              {tCommon('cancel')}
+            </AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={handleDisconnectConfirm}
+              disabled={disconnecting}
+              data-testid="disconnect-confirm-button"
+            >
+              {disconnecting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  {tCompanies('disconnecting')}
+                </>
+              ) : (
+                tCompanies('disconnect')
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
 

@@ -7,8 +7,10 @@ export interface Settings {
   // General Settings
   language: 'en' | 'fr';
   theme: 'light' | 'dark' | 'system';
+  displayDensity: 'comfortable' | 'compact';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  autoUpdate: boolean;
 
   // Table Settings
   showColumnStats: boolean;
@@ -28,9 +30,11 @@ export interface Settings {
 const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   language: 'app.language',
   theme: 'app.theme',
+  displayDensity: 'app.displayDensity',
   contactsPerPage: 'app.contactsPerPage',
   companiesPerPage: 'app.companiesPerPage',
   showColumnStats: 'app.showColumnStats',
+  autoUpdate: 'app.autoUpdate',
   aiModel: 'ai.model',
   openaiApiKey: 'ai.openaiApiKey',
   customPrompts: 'ai.customPrompts',
@@ -63,9 +67,11 @@ export const useSettings = (
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: initialTheme,
+    displayDensity: 'comfortable',
     contactsPerPage: 20,
     companiesPerPage: 20,
     showColumnStats: true,
+    autoUpdate: true,
     aiModel: 'embedded',
     debugTraces: false,
     opikEnabled: false,
@@ -253,8 +259,16 @@ export const useSettings = (
   const updateSetting = useCallback(
     <K extends keyof Settings>(key: K, value: Settings[K]) => {
       const newSettings = { [key]: value } as Partial<Settings>;
-      setSettings((prev) => ({ ...prev, [key]: value }));
-      saveSettings(newSettings);
+      setSettings((prev) => {
+        // Capture previous value for rollback
+        const previousValue = prev[key];
+        // Optimistically update, then save
+        saveSettings(newSettings).catch(() => {
+          // Rollback on failure
+          setSettings((current) => ({ ...current, [key]: previousValue }));
+        });
+        return { ...prev, [key]: value };
+      });
     },
     [saveSettings]
   );
@@ -263,6 +277,17 @@ export const useSettings = (
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  // Apply display density to DOM whenever it changes
+  useEffect(() => {
+    const density = settings.displayDensity;
+    if (density === 'compact') {
+      document.documentElement.setAttribute('data-density', 'compact');
+    } else {
+      document.documentElement.removeAttribute('data-density');
+    }
+    localStorage.setItem('displayDensity', density);
+  }, [settings.displayDensity]);
 
   return {
     settings,

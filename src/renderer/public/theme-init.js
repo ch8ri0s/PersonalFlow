@@ -26,6 +26,17 @@
     document.documentElement.setAttribute('data-theme', 'light');
   }
   
+  // Initialize display density
+  try {
+    var savedDensity = localStorage.getItem('displayDensity');
+    if (savedDensity === 'compact') {
+      document.documentElement.setAttribute('data-density', 'compact');
+    }
+  } catch (densityError) {
+    // Fallback to comfortable (default) - no attribute needed
+    console.warn('Density initialization failed:', densityError);
+  }
+
   // Font loading optimization - CSP compliant via JavaScript
   function loadFonts() {
     // Load Google Fonts - Inter

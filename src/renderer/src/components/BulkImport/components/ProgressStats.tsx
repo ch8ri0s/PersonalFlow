@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { TrendingUp, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { useTranslation } from '../../../hooks';
 
 interface ImportProgress {
   processed_rows: number;
@@ -23,6 +24,8 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
   estimatedTimeRemaining,
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div
       data-testid={dataTestId || 'import-execution-progress-stats'}
@@ -34,7 +37,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Processed</p>
+            <p className="text-xs text-muted-foreground">{t('importProgress.processed')}</p>
             <p className="text-xl font-bold text-foreground">
               {progress.processed_rows}
             </p>
@@ -49,7 +52,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Successful</p>
+            <p className="text-xs text-muted-foreground">{t('importProgress.successful')}</p>
             <p className="text-xl font-bold text-green-600 dark:text-green-400">
               {progress.successful_rows}
             </p>
@@ -64,7 +67,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Failed</p>
+            <p className="text-xs text-muted-foreground">{t('importProgress.failed')}</p>
             <p className="text-xl font-bold text-red-600 dark:text-red-400">
               {progress.failed_rows}
             </p>
@@ -79,7 +82,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Time Left</p>
+            <p className="text-xs text-muted-foreground">{t('importProgress.timeLeft')}</p>
             <p className="text-xl font-bold text-foreground">
               {estimatedTimeRemaining}
             </p>

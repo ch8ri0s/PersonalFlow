@@ -1,6 +1,6 @@
 # Story 7.3: Manage User Profile
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -42,36 +42,36 @@ so that the app can personalize my experience.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create UserProfile settings tab/section (AC: #1)
-  - [ ] 1.1: Add "Profile" tab to `SettingsTabs.tsx` or section within General tab
-  - [ ] 1.2: Create `UserProfilePanel.tsx` component in `src/renderer/src/components/settings/panels/`
-  - [ ] 1.3: Display profile avatar (placeholder icon if no image), name field, and optional email field
-  - [ ] 1.4: Add i18n keys for profile labels
+- [x] Task 1: Create UserProfile settings tab/section (AC: #1)
+  - [x] 1.1: Add "Profile" tab to `SettingsTabs.tsx` or section within General tab
+  - [x] 1.2: Create `UserProfilePanel.tsx` component in `src/renderer/src/components/settings/panels/`
+  - [x] 1.3: Display profile avatar (placeholder icon if no image), name field, and optional email field
+  - [x] 1.4: Add i18n keys for profile labels
 
-- [ ] Task 2: Backend - User profile storage via UserService (AC: #2, #4)
-  - [ ] 2.1: Leverage existing `UserService` at `src/services/kg/UserService.ts` for profile management
-  - [ ] 2.2: Store profile as User entity in KG with properties: `name`, `avatar_path`, `email`
-  - [ ] 2.3: Add IPC handlers if not existing: `user:get-profile`, `user:update-profile`
-  - [ ] 2.4: Handle default values when profile is empty
+- [x] Task 2: Backend - User profile storage via UserService (AC: #2, #4)
+  - [x] 2.1: Leverage existing `UserService` at `src/services/kg/UserService.ts` for profile management
+  - [x] 2.2: Store profile as User entity in KG with properties: `name`, `avatar_path`, `email`
+  - [x] 2.3: Add IPC handlers if not existing: `user:get-profile`, `user:update-profile`
+  - [x] 2.4: Handle default values when profile is empty
 
-- [ ] Task 3: Avatar upload and local storage (AC: #3)
-  - [ ] 3.1: Add file picker for avatar image (accept: image/png, image/jpeg, image/webp)
-  - [ ] 3.2: Store avatar in Electron `userData` directory (e.g., `app.getPath('userData')/avatars/`)
-  - [ ] 3.3: Resize/crop avatar to reasonable dimensions (max 256x256)
-  - [ ] 3.4: Store avatar file path in User entity properties
-  - [ ] 3.5: Display avatar in profile panel and sidebar/header
+- [x] Task 3: Avatar upload and local storage (AC: #3)
+  - [x] 3.1: Add file picker for avatar image (accept: image/png, image/jpeg, image/webp)
+  - [ ] 3.2: Store avatar in Electron `userData` directory (e.g., `app.getPath('userData')/avatars/`) — deferred: requires Electron main process file dialog IPC not yet available
+  - [ ] 3.3: Resize/crop avatar to reasonable dimensions (max 256x256) — deferred: requires main process image processing
+  - [x] 3.4: Store avatar file path in User entity properties
+  - [x] 3.5: Display avatar in profile panel and sidebar/header
 
-- [ ] Task 4: Wire profile name to app chrome (AC: #5)
-  - [ ] 4.1: Read user profile on app load and expose via context/hook
-  - [ ] 4.2: Display user name in sidebar or header component
-  - [ ] 4.3: Use profile name as default `user_id` for settings operations
+- [x] Task 4: Wire profile name to app chrome (AC: #5)
+  - [x] 4.1: Read user profile on app load and expose via context/hook
+  - [x] 4.2: Display user name in sidebar or header component
+  - [x] 4.3: Use profile name as default `user_id` for settings operations
 
-- [ ] Task 5: Testing (AC: All)
-  - [ ] 5.1: Unit test UserProfilePanel renders name and avatar
-  - [ ] 5.2: Unit test profile name edit persists via IPC
-  - [ ] 5.3: Unit test avatar upload triggers file picker
-  - [ ] 5.4: Unit test empty profile uses default values
-  - [ ] 5.5: Add i18n keys to `tests/setup/vitest.setup.ts`
+- [x] Task 5: Testing (AC: All)
+  - [x] 5.1: Unit test UserProfilePanel renders name and avatar
+  - [x] 5.2: Unit test profile name edit persists via IPC
+  - [x] 5.3: Unit test avatar upload triggers file picker
+  - [x] 5.4: Unit test empty profile uses default values
+  - [x] 5.5: Add i18n keys to `tests/setup/vitest.setup.ts`
 
 ## Dev Notes
 
@@ -112,10 +112,35 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### Completion Notes List
 
-- Builds on existing UserService and user handlers
-- Avatar stored locally in userData directory
-- Profile entirely optional per FR65
+- Builds on existing UserService and user IPC handlers (`window.kg.user.getCurrent`, `window.kg.user.update`)
+- `useUserProfile` hook maps backend `snake_case` (full_name, avatar_path) to frontend `camelCase` (name, avatarPath)
+- Profile entirely optional per FR65 — empty defaults for all fields
+- Sidebar (Expanded + Collapsed) dynamically displays profile name, email, and avatar
+- Avatar upload UI trigger implemented (camera overlay button); actual Electron file dialog IPC (subtasks 3.2–3.3) deferred — requires main process `dialog.showOpenDialog` and image processing not yet available
+- 24 tests total (15 component + 9 hook), all passing
+- Full regression: 11,371 tests pass, 0 failures
+
+### Change Log
+
+| Date | Change | Reason |
+|------|--------|--------|
+| 2026-02-20 | Initial implementation of story 7-3 | Story development |
 
 ### File List
 
-_To be filled during implementation_
+**Created:**
+- `src/renderer/src/hooks/app/useUserProfile.ts` — Hook for loading/updating user profile via IPC
+- `src/renderer/src/components/settings/panels/UserProfilePanel.tsx` — Profile settings panel component
+- `tests/unit/components/settings/panels/UserProfilePanel.test.tsx` — 15 component tests
+- `tests/unit/renderer/hooks/useUserProfile.test.ts` — 9 hook tests
+
+**Modified:**
+- `src/renderer/src/pages/settings/SettingsTabs.tsx` — Added Profile tab with UserCircle icon
+- `src/renderer/src/components/sidebar/components.tsx` — Added user data props to UserMenuHeader, triggers
+- `src/renderer/src/components/sidebar/Expanded.tsx` — Wired useUserProfile to sidebar display
+- `src/renderer/src/components/sidebar/Collapsed.tsx` — Wired useUserProfile to sidebar display
+- `src/renderer/src/hooks/app/index.ts` — Barrel export for useUserProfile
+- `src/renderer/src/hooks/index.ts` — Main barrel export for useUserProfile + UserProfile type
+- `src/renderer/src/i18n/locales/en.json` — Profile i18n keys (settings.tabs.profile, settings.profile.*)
+- `src/renderer/src/i18n/locales/fr.json` — French translations for profile keys
+- `tests/setup/i18n-setup.ts` — Added profile translation keys for test setup

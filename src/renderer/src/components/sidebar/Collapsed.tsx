@@ -11,7 +11,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
-import { useTranslation } from '../../hooks';
+import { useTranslation, useUserProfile } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
 import { AboutModal } from '../AboutModal';
@@ -80,6 +80,7 @@ export const CollapsedSidebar: React.FC<
   const { tNavigation, tSidebar, t } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
+  const { profile } = useUserProfile();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
@@ -136,10 +137,15 @@ export const CollapsedSidebar: React.FC<
           fallbackPrefix={FALLBACK_PREFIX}
           onAboutClick={() => setIsAboutModalOpen(true)}
           tSidebar={tSidebar}
+          userName={profile.name}
+          userEmail={profile.email}
+          avatarPath={profile.avatarPath}
           trigger={
             <CollapsedUserTrigger
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
+              userName={profile.name}
+              avatarPath={profile.avatarPath}
             />
           }
         />

@@ -1,13 +1,14 @@
 import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-// Jest globals are automatically available
 import GeneralSettingsPanel from '../../../../../src/renderer/src/components/settings/panels/GeneralSettingsPanel';
 
 const mockSettings = {
   language: 'en' as const,
-  contactsPerPage: 25 as const,
-  companiesPerPage: 25 as const,
+  theme: 'system' as const,
+  displayDensity: 'comfortable' as const,
+  contactsPerPage: 20 as const,
+  companiesPerPage: 20 as const,
 };
 
 describe('GeneralSettingsPanel', () => {
@@ -23,6 +24,82 @@ describe('GeneralSettingsPanel', () => {
     expect(screen.getByText('Customize your application preferences')).toBeInTheDocument();
   });
 
+  // Theme Section Tests
+  it('renders theme selector with current value', () => {
+    render(
+      <GeneralSettingsPanel
+        settings={{ ...mockSettings, theme: 'dark' }}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Theme')).toBeInTheDocument();
+    expect(screen.getByText('Dark')).toBeInTheDocument();
+  });
+
+  it('renders all theme options', async () => {
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    fireEvent.click(themeSelect);
+
+    const lightOptions = await screen.findAllByText('Light');
+    expect(lightOptions.length).toBeGreaterThan(0);
+
+    const darkOptions = await screen.findAllByText('Dark');
+    expect(darkOptions.length).toBeGreaterThan(0);
+
+    const systemOptions = await screen.findAllByText('System');
+    expect(systemOptions.length).toBeGreaterThan(0);
+  });
+
+  it('calls onSettingsChange when theme is changed', async () => {
+    const mockOnSettingsChange = vi.fn();
+
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={mockOnSettingsChange}
+      />
+    );
+
+    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    fireEvent.click(themeSelect);
+
+    const darkOption = await screen.findByRole('option', { name: 'Dark' });
+    fireEvent.click(darkOption);
+
+    expect(mockOnSettingsChange).toHaveBeenCalledWith({ theme: 'dark' });
+  });
+
+  it('calls onThemeChange when provided', async () => {
+    const mockOnThemeChange = vi.fn();
+    const mockOnSettingsChange = vi.fn();
+
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={mockOnSettingsChange}
+        onThemeChange={mockOnThemeChange}
+      />
+    );
+
+    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    fireEvent.click(themeSelect);
+
+    const darkOption = await screen.findByRole('option', { name: 'Dark' });
+    fireEvent.click(darkOption);
+
+    expect(mockOnThemeChange).toHaveBeenCalledWith('dark');
+    expect(mockOnSettingsChange).toHaveBeenCalledWith({ theme: 'dark' });
+  });
+
+  // Language Section Tests
   it('displays current language setting', () => {
     render(
       <GeneralSettingsPanel
@@ -32,17 +109,6 @@ describe('GeneralSettingsPanel', () => {
     );
 
     expect(screen.getByText('Français')).toBeInTheDocument();
-  });
-
-  it('displays current pagination setting', () => {
-    render(
-      <GeneralSettingsPanel
-        settings={{ ...mockSettings, contactsPerPage: 50 }}
-        onSettingsChange={() => {}}
-      />
-    );
-
-    expect(screen.getByText('50')).toBeInTheDocument();
   });
 
   it('calls onSettingsChange when language is changed', async () => {
@@ -55,39 +121,13 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    // Click language selector
     const languageSelect = screen.getByTestId('general-settings-panel-language-select');
     fireEvent.click(languageSelect);
 
-    // Select French
     const frenchOption = await screen.findByText('Français');
     fireEvent.click(frenchOption);
 
     expect(mockOnSettingsChange).toHaveBeenCalledWith({ language: 'fr' });
-  });
-
-  it('calls onSettingsChange with both pagination values when pagination is changed', async () => {
-    const mockOnSettingsChange = vi.fn();
-
-    render(
-      <GeneralSettingsPanel
-        settings={mockSettings}
-        onSettingsChange={mockOnSettingsChange}
-      />
-    );
-
-    // Click pagination selector
-    const paginationSelect = screen.getByTestId('general-settings-panel-pagination-select');
-    fireEvent.click(paginationSelect);
-
-    // Select 100
-    const hundredOption = await screen.findByText('100');
-    fireEvent.click(hundredOption);
-
-    expect(mockOnSettingsChange).toHaveBeenCalledWith({
-      contactsPerPage: 100,
-      companiesPerPage: 100,
-    });
   });
 
   it('calls onLanguageChange when provided', async () => {
@@ -102,15 +142,12 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    // Click language selector
     const languageSelect = screen.getByTestId('general-settings-panel-language-select');
     fireEvent.click(languageSelect);
 
-    // Select French (since German is not available)
     const frenchOption = await screen.findByText('Français');
     fireEvent.click(frenchOption);
 
-    // Wait for async operations to complete
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(mockOnLanguageChange).toHaveBeenCalledWith('fr');
@@ -125,17 +162,98 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    // Open language dropdown
     const languageSelect = screen.getByTestId('general-settings-panel-language-select');
     fireEvent.click(languageSelect);
 
-    // Check available language options (only English and French are supported)
-    // Use getAllByText to handle multiple elements and just check that we have them
     const englishOptions = await screen.findAllByText('English');
     expect(englishOptions.length).toBeGreaterThan(0);
 
     const frenchOptions = await screen.findAllByText('Français');
     expect(frenchOptions.length).toBeGreaterThan(0);
+  });
+
+  // Display Density Section Tests
+  it('renders density selector with current value', () => {
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Display Density')).toBeInTheDocument();
+    expect(screen.getByText('Comfortable')).toBeInTheDocument();
+  });
+
+  it('calls onSettingsChange when density is changed', async () => {
+    const mockOnSettingsChange = vi.fn();
+
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={mockOnSettingsChange}
+      />
+    );
+
+    const densitySelect = screen.getByTestId('general-settings-panel-density-select');
+    fireEvent.click(densitySelect);
+
+    const compactOption = await screen.findByRole('option', { name: 'Compact' });
+    fireEvent.click(compactOption);
+
+    expect(mockOnSettingsChange).toHaveBeenCalledWith({ displayDensity: 'compact' });
+  });
+
+  it('renders all density options', async () => {
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    const densitySelect = screen.getByTestId('general-settings-panel-density-select');
+    fireEvent.click(densitySelect);
+
+    const comfortableOptions = await screen.findAllByText('Comfortable');
+    expect(comfortableOptions.length).toBeGreaterThan(0);
+
+    const compactOptions = await screen.findAllByText('Compact');
+    expect(compactOptions.length).toBeGreaterThan(0);
+  });
+
+  // Pagination Section Tests
+  it('displays current pagination setting', () => {
+    render(
+      <GeneralSettingsPanel
+        settings={{ ...mockSettings, contactsPerPage: 50 }}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    expect(screen.getByText('50')).toBeInTheDocument();
+  });
+
+  it('calls onSettingsChange with both pagination values when pagination is changed', async () => {
+    const mockOnSettingsChange = vi.fn();
+
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={mockOnSettingsChange}
+      />
+    );
+
+    const paginationSelect = screen.getByTestId('general-settings-panel-pagination-select');
+    fireEvent.click(paginationSelect);
+
+    const hundredOption = await screen.findByText('100');
+    fireEvent.click(hundredOption);
+
+    expect(mockOnSettingsChange).toHaveBeenCalledWith({
+      contactsPerPage: 100,
+      companiesPerPage: 100,
+    });
   });
 
   it('renders all pagination options', async () => {
@@ -146,21 +264,38 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    // Open pagination dropdown
     const paginationSelect = screen.getByTestId('general-settings-panel-pagination-select');
     fireEvent.click(paginationSelect);
 
-    // Check all pagination options - use getAllByText since numbers might appear multiple times
+    const fiveOptions = await screen.findAllByText('5');
+    expect(fiveOptions.length).toBeGreaterThan(0);
+
     const tenOptions = await screen.findAllByText('10');
     expect(tenOptions.length).toBeGreaterThan(0);
 
-    const twentyFiveOptions = await screen.findAllByText('25');
-    expect(twentyFiveOptions.length).toBeGreaterThan(0);
+    const twentyOptions = await screen.findAllByText('20');
+    expect(twentyOptions.length).toBeGreaterThan(0);
 
     const fiftyOptions = await screen.findAllByText('50');
     expect(fiftyOptions.length).toBeGreaterThan(0);
 
     const hundredOptions = await screen.findAllByText('100');
     expect(hundredOptions.length).toBeGreaterThan(0);
+  });
+
+  // Renders all four sections
+  it('renders all four setting sections', () => {
+    render(
+      <GeneralSettingsPanel
+        settings={mockSettings}
+        onSettingsChange={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Theme')).toBeInTheDocument();
+    // Language appears twice: as label and as description
+    expect(screen.getAllByText('Language').length).toBeGreaterThan(0);
+    expect(screen.getByText('Display Density')).toBeInTheDocument();
+    expect(screen.getByText('Table Pagination')).toBeInTheDocument();
   });
 });

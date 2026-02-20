@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
-import { useTranslation } from '../../hooks';
+import { useTranslation, useUserProfile } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
 import { AboutModal } from '../AboutModal';
@@ -133,6 +133,7 @@ export const ExpandedSidebar: React.FC<
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activities, activeCount, cancelActivity, retryActivity, dismissActivity, getStageTimestamps } = useActivityCenter();
+  const { profile } = useUserProfile();
   const navigate = useNavigate();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
@@ -185,10 +186,16 @@ export const ExpandedSidebar: React.FC<
           fallbackPrefix={FALLBACK_PREFIX}
           onAboutClick={() => setIsAboutModalOpen(true)}
           tSidebar={tSidebar}
+          userName={profile.name}
+          userEmail={profile.email}
+          avatarPath={profile.avatarPath}
           trigger={
             <ExpandedUserTrigger
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
+              userName={profile.name}
+              userEmail={profile.email}
+              avatarPath={profile.avatarPath}
             />
           }
         />

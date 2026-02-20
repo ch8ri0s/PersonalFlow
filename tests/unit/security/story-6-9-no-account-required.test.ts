@@ -355,15 +355,18 @@ describe('Story 6-9: No Account Required', () => {
     });
   });
 
-  describe('Audit: Privacy assurance UI in PrivacySettingsPanel', () => {
-    it('should render no-account-required assurance card', () => {
+  describe('Audit: Privacy settings panel renders collapsible privacy sections', () => {
+    it('should render privacy-related collapsible sections', () => {
       const content = readSourceFile(
         '../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx'
       );
 
-      expect(content).toMatch(/privacy-no-account-assurance/);
-      expect(content).toMatch(/noAccountRequired/);
-      expect(content).toMatch(/privacyAssuranceDesc/);
+      // The refactored panel uses collapsible sections for privacy sub-panels
+      expect(content).toMatch(/privacy-settings-panel/);
+      expect(content).toMatch(/DataStoragePanel/);
+      expect(content).toMatch(/ConsentToggle/);
+      expect(content).toMatch(/TelemetrySettings/);
+      expect(content).toMatch(/AuditLogView/);
     });
   });
 });

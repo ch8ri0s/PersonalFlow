@@ -214,6 +214,37 @@
   --selected-bg-dark: var(--accent);
 }
 
+/* Display Density - Comfortable (default) */
+:root {
+  --density-spacing: 1rem;
+  --density-padding: 1rem;
+  --density-gap: 0.75rem;
+  --density-row-height: 2.5rem;
+}
+
+/* Display Density - Compact */
+[data-density="compact"] {
+  --density-spacing: 0.5rem;
+  --density-padding: 0.5rem;
+  --density-gap: 0.375rem;
+  --density-row-height: 2rem;
+}
+
+/* Apply density variables to common layout elements */
+[data-density="compact"] table tbody tr {
+  height: var(--density-row-height);
+}
+
+[data-density="compact"] table tbody td {
+  padding-top: var(--density-padding);
+  padding-bottom: var(--density-padding);
+}
+
+[data-density="compact"] [data-slot="card-content"] {
+  padding: var(--density-padding);
+  gap: var(--density-gap);
+}
+
 /* Tailwind color mapping */
 @theme inline {
   --color-background: var(--background);

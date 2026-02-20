@@ -18,6 +18,7 @@ export {
   useTheme,
   useSettings,
   useSidebar,
+  useUserProfile,
   useServiceReadiness,
   useStartupOptimization,
   useConnectors,
@@ -30,6 +31,7 @@ export {
 } from './app';
 
 export type { ToastConfig, PromiseToastMessages } from './app';
+export type { UserProfile } from './app';
 
 // ============================================================================
 // Domain Hooks

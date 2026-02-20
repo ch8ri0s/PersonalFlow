@@ -73,7 +73,7 @@ export const CardContent = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('mt-2', className)} {...props} />
+  <div data-slot="card-content" className={cn('mt-2', className)} {...props} />
 );
 
 export const CardFooter = ({

@@ -1018,6 +1018,13 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
       {
+        key: 'app.displayDensity',
+        value: 'comfortable',
+        category: 'ui',
+        description: 'Display density (comfortable/compact)',
+        is_user_configurable: true,
+      },
+      {
         key: 'app.showColumnStats',
         value: true,
         category: 'ui',
@@ -1089,6 +1096,13 @@ export class SettingsService extends BaseService {
         value: true,
         category: 'sync',
         description: 'Enable automatic data backup',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.autoUpdate',
+        value: true,
+        category: 'ui',
+        description: 'Enable automatic update downloads',
         is_user_configurable: true,
       },
     ];

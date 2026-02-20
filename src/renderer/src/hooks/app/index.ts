@@ -4,6 +4,8 @@
 export { useTheme } from './useTheme';
 export { useSettings } from './useSettings';
 export { useSidebar } from './useSidebar';
+export { useUserProfile } from './useUserProfile';
+export type { UserProfile } from './useUserProfile';
 
 // App Lifecycle & Performance
 export { useServiceReadiness } from './useServiceReadiness';

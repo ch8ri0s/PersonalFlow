@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { useTranslation } from '../../../hooks';
 import { ProgressCircle } from './ProgressCircle';
 import { ProgressStats } from './ProgressStats';
 import { ImportSettingsInfo } from './ImportSettingsInfo';
@@ -35,6 +36,8 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
   importOptions,
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div
       data-testid={
@@ -49,12 +52,15 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
       >
         <ProgressCircle percentage={percentage} />
         <h3 className="text-lg font-semibold text-foreground mt-4">
-          Importing Contacts...
+          {t('importProgress.importing')}
         </h3>
         <p className="text-sm text-muted-foreground mt-1">
           {progress
-            ? `${progress.processed_rows} of ${progress.total_rows} rows processed`
-            : 'Starting import...'}
+            ? t('importProgress.rowsProcessed', {
+                processed: progress.processed_rows,
+                total: progress.total_rows,
+              })
+            : t('importProgress.startingImport')}
         </p>
       </div>
 

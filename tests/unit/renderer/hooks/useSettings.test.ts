@@ -105,6 +105,7 @@ describe('useSettings', () => {
               data: {
                 'app.language': 'fr',
                 'app.contactsPerPage': 50,
+                'app.displayDensity': 'compact',
               },
             });
           }
@@ -124,6 +125,7 @@ describe('useSettings', () => {
       // Verify UI keys are populated from backend dotted notation
       expect(result.current.settings.language).toBe('fr');
       expect(result.current.settings.contactsPerPage).toBe(50);
+      expect(result.current.settings.displayDensity).toBe('compact');
     });
 
     it('should handle empty backend response', async () => {

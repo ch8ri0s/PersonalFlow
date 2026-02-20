@@ -8,11 +8,10 @@ import {
   Shield,
   Link,
   Bot,
-  Cloud,
-  BarChart3,
+  UserCircle,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
-import { useTranslation } from '../../hooks';
+import { useTranslation, useUserProfile } from '../../hooks';
 import { changeLanguage } from '../../i18n';
 
 // Import panels
@@ -20,8 +19,7 @@ import IntegrationsPanel from '../../components/settings/panels/IntegrationsPane
 import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
 import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
 import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
-import SyncSettingsPanel from '../../components/settings/panels/SyncSettingsPanel';
-import { ConnectorAnalyticsDashboard } from '../../components/ConnectorAnalyticsDashboard';
+import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
 
 interface SettingsTabsProps {
   activeTab: string;
@@ -57,13 +55,14 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
 }) => {
   const { tSettings } = useTranslation();
 
+  const { profile, saving, updateProfile } = useUserProfile();
+
   const tabs = [
     { id: 'general', label: tSettings('tabs.general'), icon: SettingsIcon },
+    { id: 'profile', label: tSettings('tabs.profile'), icon: UserCircle },
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
-    { id: 'analytics', label: tSettings('tabs.analytics'), icon: BarChart3 },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
-    { id: 'sync', label: tSettings('tabs.sync'), icon: Cloud },
   ];
 
   return (
@@ -74,7 +73,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       data-testid="page-settings-tabs-container"
     >
       <TabsList
-        className="grid w-full grid-cols-6"
+        className="grid w-full grid-cols-5"
         data-testid="page-settings-tabs-list"
       >
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -109,6 +108,14 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           />
         </TabsContent>
 
+        <TabsContent value="profile" data-testid="page-settings-profile-panel">
+          <UserProfilePanel
+            profile={profile}
+            saving={saving}
+            onProfileChange={(updates) => updateProfile(updates)}
+          />
+        </TabsContent>
+
         <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
           <PrivacySettingsPanel />
         </TabsContent>
@@ -122,13 +129,6 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             actions={integrationActions}
             onShowMessage={showMessage}
           />
-        </TabsContent>
-
-        <TabsContent
-          value="analytics"
-          data-testid="page-settings-analytics-panel"
-        >
-          <ConnectorAnalyticsDashboard />
         </TabsContent>
 
         <TabsContent value="ai" data-testid="page-settings-ai-panel">
@@ -153,10 +153,6 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
                 : undefined
             }
           />
-        </TabsContent>
-
-        <TabsContent value="sync" data-testid="page-settings-sync-panel">
-          <SyncSettingsPanel />
         </TabsContent>
       </div>
     </Tabs>

@@ -5,6 +5,7 @@ import { Info, User, LogOut } from 'lucide-react';
 import {
   Avatar,
   AvatarFallback,
+  AvatarImage,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -15,6 +16,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../../ui';
+
+/** Get user initials from display name */
+function getInitials(name: string): string {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return name[0].toUpperCase();
+}
 
 /** Helper to generate test IDs with prefix */
 export const tid = (prefix: string | undefined, suffix: string, fallbackPrefix: string): string =>
@@ -53,19 +64,27 @@ export const SidebarLogo: React.FC<SidebarLogoProps> = ({ isDev, testIdPrefix, f
 interface UserMenuHeaderProps {
   testIdPrefix?: string;
   fallbackPrefix: string;
+  userName?: string;
+  userEmail?: string;
+  avatarPath?: string;
 }
 
-const UserMenuHeader: React.FC<UserMenuHeaderProps> = ({ testIdPrefix, fallbackPrefix }) => (
-  <div data-testid={tid(testIdPrefix, 'user-menu-header', fallbackPrefix)} className="flex items-center justify-start p-2">
-    <Avatar className="h-8 w-8 mr-3">
-      <AvatarFallback className="bg-blue-accent text-blue-primary">US</AvatarFallback>
-    </Avatar>
-    <div className="flex flex-col space-y-1">
-      <p className="text-sm font-medium text-foreground">User</p>
-      <p className="text-xs text-muted-foreground">olivier@example.com</p>
+const UserMenuHeader: React.FC<UserMenuHeaderProps> = ({ testIdPrefix, fallbackPrefix, userName, userEmail, avatarPath }) => {
+  const displayName = userName || 'User';
+  const initials = getInitials(displayName);
+  return (
+    <div data-testid={tid(testIdPrefix, 'user-menu-header', fallbackPrefix)} className="flex items-center justify-start p-2">
+      <Avatar className="h-8 w-8 mr-3">
+        {avatarPath ? <AvatarImage src={avatarPath} alt={displayName} /> : null}
+        <AvatarFallback className="bg-blue-accent text-blue-primary">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="flex flex-col space-y-1">
+        <p className="text-sm font-medium text-foreground">{displayName}</p>
+        {userEmail && <p className="text-xs text-muted-foreground">{userEmail}</p>}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 interface UserMenuItemsProps {
   testIdPrefix?: string;
@@ -103,6 +122,9 @@ interface UserDropdownMenuProps {
   onAboutClick: () => void;
   tSidebar: (key: string) => string;
   trigger: React.ReactNode;
+  userName?: string;
+  userEmail?: string;
+  avatarPath?: string;
 }
 
 export const UserDropdownMenu: React.FC<UserDropdownMenuProps> = ({
@@ -111,11 +133,20 @@ export const UserDropdownMenu: React.FC<UserDropdownMenuProps> = ({
   onAboutClick,
   tSidebar,
   trigger,
+  userName,
+  userEmail,
+  avatarPath,
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     <DropdownMenuContent data-testid={tid(testIdPrefix, 'user-menu', fallbackPrefix)} align="end" className="w-56">
-      <UserMenuHeader testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} />
+      <UserMenuHeader
+        testIdPrefix={testIdPrefix}
+        fallbackPrefix={fallbackPrefix}
+        userName={userName}
+        userEmail={userEmail}
+        avatarPath={avatarPath}
+      />
       <DropdownMenuSeparator />
       <UserMenuItems testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} onAboutClick={onAboutClick}
 tSidebar={tSidebar} />
@@ -214,32 +245,46 @@ export const ExpandedNavItem: React.FC<ExpandedNavItemProps> = ({ item, currentP
 interface CollapsedUserTriggerProps {
   testIdPrefix?: string;
   fallbackPrefix: string;
+  userName?: string;
+  avatarPath?: string;
 }
 
-export const CollapsedUserTrigger: React.FC<CollapsedUserTriggerProps> = ({ testIdPrefix, fallbackPrefix }) => (
-  <button data-testid={tid(testIdPrefix, 'user-menu-trigger', fallbackPrefix)} className="cursor-pointer">
-    <Avatar className="h-8 w-8">
-      <AvatarFallback className="bg-blue-accent text-blue-primary">US</AvatarFallback>
-    </Avatar>
-  </button>
-);
+export const CollapsedUserTrigger: React.FC<CollapsedUserTriggerProps> = ({ testIdPrefix, fallbackPrefix, userName, avatarPath }) => {
+  const initials = getInitials(userName || '');
+  return (
+    <button data-testid={tid(testIdPrefix, 'user-menu-trigger', fallbackPrefix)} className="cursor-pointer">
+      <Avatar className="h-8 w-8">
+        {avatarPath ? <AvatarImage src={avatarPath} alt={userName || 'User'} /> : null}
+        <AvatarFallback className="bg-blue-accent text-blue-primary">{initials}</AvatarFallback>
+      </Avatar>
+    </button>
+  );
+};
 
 interface ExpandedUserTriggerProps {
   testIdPrefix?: string;
   fallbackPrefix: string;
+  userName?: string;
+  userEmail?: string;
+  avatarPath?: string;
 }
 
-export const ExpandedUserTrigger: React.FC<ExpandedUserTriggerProps> = ({ testIdPrefix, fallbackPrefix }) => (
-  <div
-    data-testid={tid(testIdPrefix, 'user-menu-trigger', fallbackPrefix)}
-    className="flex items-center gap-2 cursor-pointer hover:bg-sidebar-accent p-1 rounded-md transition-colors"
-  >
-    <Avatar className="h-8 w-8">
-      <AvatarFallback className="bg-blue-accent text-blue-primary">US</AvatarFallback>
-    </Avatar>
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-medium text-sidebar-foreground truncate">User</p>
-      <p className="text-xs text-muted-foreground truncate">olivier@example.com</p>
+export const ExpandedUserTrigger: React.FC<ExpandedUserTriggerProps> = ({ testIdPrefix, fallbackPrefix, userName, userEmail, avatarPath }) => {
+  const displayName = userName || 'User';
+  const initials = getInitials(displayName);
+  return (
+    <div
+      data-testid={tid(testIdPrefix, 'user-menu-trigger', fallbackPrefix)}
+      className="flex items-center gap-2 cursor-pointer hover:bg-sidebar-accent p-1 rounded-md transition-colors"
+    >
+      <Avatar className="h-8 w-8">
+        {avatarPath ? <AvatarImage src={avatarPath} alt={displayName} /> : null}
+        <AvatarFallback className="bg-blue-accent text-blue-primary">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-sidebar-foreground truncate">{displayName}</p>
+        {userEmail && <p className="text-xs text-muted-foreground truncate">{userEmail}</p>}
+      </div>
     </div>
-  </div>
-);
+  );
+};

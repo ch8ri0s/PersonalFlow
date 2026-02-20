@@ -1,7 +1,19 @@
  
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Info, User, LogOut } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Users,
+  Building2,
+  BarChart4,
+  Settings,
+  Copy,
+  Lightbulb,
+  Bookmark,
+  Info,
+  User,
+  LogOut,
+} from 'lucide-react';
 import {
   Avatar,
   AvatarFallback,
@@ -16,16 +28,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../../ui';
-
-/** Get user initials from display name */
-function getInitials(name: string): string {
-  if (!name) return 'U';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return name[0].toUpperCase();
-}
+import { getInitials } from '../../utils/getInitials';
 
 /** Helper to generate test IDs with prefix */
 export const tid = (prefix: string | undefined, suffix: string, fallbackPrefix: string): string =>
@@ -36,6 +39,56 @@ export interface NavItem {
   label: string;
   icon: React.ReactNode;
   badge?: number;
+}
+
+/** Build navigation items with translated labels */
+export function buildNavItems(
+  tNavigation: (key: string) => string,
+  badges?: { duplicates?: number },
+): NavItem[] {
+  return [
+    {
+      path: '/dashboard',
+      label: tNavigation('dashboard'),
+      icon: <LayoutDashboard size={18} />,
+    },
+    {
+      path: '/contacts',
+      label: tNavigation('contacts'),
+      icon: <Users size={18} />,
+    },
+    {
+      path: '/companies',
+      label: tNavigation('companies'),
+      icon: <Building2 size={18} />,
+    },
+    {
+      path: '/duplicates',
+      label: tNavigation('duplicates'),
+      icon: <Copy size={18} />,
+      badge: badges?.duplicates,
+    },
+    {
+      path: '/suggestions',
+      label: tNavigation('suggestions'),
+      icon: <Lightbulb size={18} />,
+    },
+    {
+      path: '/network',
+      label: tNavigation('network'),
+      icon: <BarChart4 size={18} />,
+    },
+    {
+      path: '/bookmarks',
+      label: tNavigation('bookmarks'),
+      icon: <Bookmark size={18} />,
+    },
+    {
+      path: '/settings',
+      label: tNavigation('settings'),
+      icon: <Settings size={18} />,
+    },
+  ];
 }
 
 interface SidebarLogoProps {
@@ -120,6 +173,7 @@ interface UserDropdownMenuProps {
   testIdPrefix?: string;
   fallbackPrefix: string;
   onAboutClick: () => void;
+  onNavigate: (path: string) => void;
   tSidebar: (key: string) => string;
   trigger: React.ReactNode;
   userName?: string;
@@ -131,6 +185,7 @@ export const UserDropdownMenu: React.FC<UserDropdownMenuProps> = ({
   testIdPrefix,
   fallbackPrefix,
   onAboutClick,
+  onNavigate,
   tSidebar,
   trigger,
   userName,
@@ -149,7 +204,7 @@ export const UserDropdownMenu: React.FC<UserDropdownMenuProps> = ({
       />
       <DropdownMenuSeparator />
       <UserMenuItems testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} onAboutClick={onAboutClick}
-tSidebar={tSidebar} />
+        onNavigate={onNavigate} tSidebar={tSidebar} />
     </DropdownMenuContent>
   </DropdownMenu>
 );

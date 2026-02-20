@@ -15,6 +15,30 @@ const DEFAULT_PROFILE: UserProfile = {
 /** Custom event name used to sync profile across all hook instances */
 const PROFILE_UPDATED_EVENT = 'personalflow:profile-updated';
 
+/** Module-level dedup: share a single in-flight IPC request across all hook instances */
+let pendingLoad: Promise<UserProfile> | null = null;
+
+function fetchProfile(): Promise<UserProfile> {
+  if (pendingLoad) return pendingLoad;
+  pendingLoad = window.kg.user
+    .getCurrent()
+    .then((result: { success: boolean; data?: Record<string, string> }) => {
+      if (result.success && result.data) {
+        const data = result.data;
+        return {
+          name: data.full_name || data.name || data.username || '',
+          email: data.email || '',
+          avatarPath: data.avatar_path || data.avatar_url || '',
+        };
+      }
+      return DEFAULT_PROFILE;
+    })
+    .finally(() => {
+      pendingLoad = null;
+    });
+  return pendingLoad;
+}
+
 export function useUserProfile() {
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [loading, setLoading] = useState(true);
@@ -25,15 +49,8 @@ export function useUserProfile() {
     try {
       setLoading(true);
       setError(null);
-      const result = await window.kg.user.getCurrent();
-      if (result.success && result.data) {
-        const data = result.data;
-        setProfile({
-          name: data.full_name || data.name || data.username || '',
-          email: data.email || '',
-          avatarPath: data.avatar_path || data.avatar_url || '',
-        });
-      }
+      const loaded = await fetchProfile();
+      setProfile(loaded);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load profile');
     } finally {

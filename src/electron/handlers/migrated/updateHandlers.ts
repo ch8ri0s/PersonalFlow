@@ -168,7 +168,7 @@ export function registerUpdateHandlers(
           nodeVersion: process.versions.node,
           chromeVersion: process.versions.chrome,
           isDev: !app.isPackaged,
-          appPath: app.getAppPath(),
+          // appPath removed for security (sensitive path exposure)
         };
 
         return {

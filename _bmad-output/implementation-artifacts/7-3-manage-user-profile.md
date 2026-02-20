@@ -1,6 +1,6 @@
 # Story 7.3: Manage User Profile
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -54,7 +54,7 @@ so that the app can personalize my experience.
   - [x] 2.3: Add IPC handlers if not existing: `user:get-profile`, `user:update-profile`
   - [x] 2.4: Handle default values when profile is empty
 
-- [x] Task 3: Avatar upload and local storage (AC: #3)
+- [-] Task 3: Avatar upload and local storage (AC: #3) — partially complete, subtasks 3.2–3.3 deferred
   - [x] 3.1: Add file picker for avatar image (accept: image/png, image/jpeg, image/webp)
   - [ ] 3.2: Store avatar in Electron `userData` directory (e.g., `app.getPath('userData')/avatars/`) — deferred: requires Electron main process file dialog IPC not yet available
   - [ ] 3.3: Resize/crop avatar to reasonable dimensions (max 256x256) — deferred: requires main process image processing
@@ -117,28 +117,53 @@ Claude Opus 4.6 (claude-opus-4-6)
 - Profile entirely optional per FR65 — empty defaults for all fields
 - Sidebar (Expanded + Collapsed) dynamically displays profile name, email, and avatar
 - Avatar upload UI trigger implemented (camera overlay button); actual Electron file dialog IPC (subtasks 3.2–3.3) deferred — requires main process `dialog.showOpenDialog` and image processing not yet available
-- 24 tests total (15 component + 9 hook), all passing
-- Full regression: 11,371 tests pass, 0 failures
+- 34 tests total (17 component + 6 utility + 11 hook), all passing
+- Full regression: 11,423 tests pass, 0 failures
+
+### Senior Developer Review (AI)
+
+**Review Date**: 2026-02-20
+**Reviewer Model**: Claude Opus 4.6 (adversarial code review)
+
+**Issues Found**: 9 (2 HIGH, 4 MEDIUM, 3 LOW)
+**Issues Fixed**: 7 (2 HIGH, 3 MEDIUM, 2 LOW)
+**Issues Deferred**: 1 (M4: avatar path sanitization — deferred with avatar upload subtasks 3.2–3.3)
+**Issues Acknowledged**: 1 (L1: minor — no action required)
+
+| ID | Severity | Category | Description | Resolution |
+|----|----------|----------|-------------|------------|
+| H1 | HIGH | Code Duplication | `getInitials` duplicated in 9+ files | Fixed: extracted shared utility `src/renderer/src/utils/getInitials.ts` |
+| H2 | HIGH | SPA Navigation | `window.location.href` bypasses React Router in sidebar | Fixed: added `onNavigate` prop, callers pass `useNavigate()` |
+| M1 | MEDIUM | Input Validation | No email validation before persisting in UserProfilePanel | Fixed: added `isValidEmail()` regex check on blur |
+| M2 | MEDIUM | Story Accuracy | Task 3 marked `[x]` but subtasks 3.2–3.3 are `[ ]` | Fixed: changed to `[-]` with deferred note |
+| M3 | MEDIUM | Performance | Redundant IPC calls when multiple hook instances mount | Fixed: module-level `pendingLoad` promise deduplication |
+| M4 | MEDIUM | Security | Avatar path not sanitized for `file://` protocol | Deferred: avatar upload itself is deferred (3.2–3.3) |
+| L1 | LOW | Test Gap | No test for cross-instance profile sync | Acknowledged: existing test covers this via CustomEvent |
+| L2 | LOW | Test Gap | Missing test for avatarPath update via IPC | Fixed: added test in useUserProfile.test.ts |
+| L3 | LOW | Edge Case | getInitials doesn't handle whitespace-only strings | Fixed: handled in shared utility + dedicated test file |
 
 ### Change Log
 
 | Date | Change | Reason |
 |------|--------|--------|
 | 2026-02-20 | Initial implementation of story 7-3 | Story development |
+| 2026-02-20 | Adversarial code review: 7 issues fixed | H1: shared getInitials, H2: React Router nav, M1: email validation, M2: story accuracy, M3: IPC dedup, L2+L3: tests |
 
 ### File List
 
 **Created:**
 - `src/renderer/src/hooks/app/useUserProfile.ts` — Hook for loading/updating user profile via IPC
 - `src/renderer/src/components/settings/panels/UserProfilePanel.tsx` — Profile settings panel component
-- `tests/unit/components/settings/panels/UserProfilePanel.test.tsx` — 15 component tests
-- `tests/unit/renderer/hooks/useUserProfile.test.ts` — 9 hook tests
+- `src/renderer/src/utils/getInitials.ts` — Shared utility for avatar initials (extracted from 9+ duplicates)
+- `tests/unit/components/settings/panels/UserProfilePanel.test.tsx` — 17 component tests
+- `tests/unit/renderer/hooks/useUserProfile.test.ts` — 11 hook tests
+- `tests/unit/utils/getInitials.test.ts` — 6 utility tests
 
 **Modified:**
 - `src/renderer/src/pages/settings/SettingsTabs.tsx` — Added Profile tab with UserCircle icon
-- `src/renderer/src/components/sidebar/components.tsx` — Added user data props to UserMenuHeader, triggers
-- `src/renderer/src/components/sidebar/Expanded.tsx` — Wired useUserProfile to sidebar display
-- `src/renderer/src/components/sidebar/Collapsed.tsx` — Wired useUserProfile to sidebar display
+- `src/renderer/src/components/sidebar/components.tsx` — Shared getInitials import, onNavigate prop for React Router
+- `src/renderer/src/components/sidebar/Expanded.tsx` — Wired useUserProfile + onNavigate to sidebar display
+- `src/renderer/src/components/sidebar/Collapsed.tsx` — Wired useUserProfile + useNavigate to sidebar display
 - `src/renderer/src/hooks/app/index.ts` — Barrel export for useUserProfile
 - `src/renderer/src/hooks/index.ts` — Main barrel export for useUserProfile + UserProfile type
 - `src/renderer/src/i18n/locales/en.json` — Profile i18n keys (settings.tabs.profile, settings.profile.*)

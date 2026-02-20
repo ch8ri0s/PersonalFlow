@@ -243,15 +243,8 @@ export const useSettings = (
     [performSave]
   );
 
-  /**
-   * Save settings immediately (same as saveSettings now)
-   */
-  const saveSettingsImmediate = useCallback(
-    async (newSettings: Partial<Settings>) => {
-      await performSave(newSettings, true);
-    },
-    [performSave]
-  );
+  // Alias for backward compatibility
+  const saveSettingsImmediate = saveSettings;
 
   /**
    * Update a single setting

@@ -218,20 +218,17 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
       <Card data-testid={testId('updates-card')}>
         <CardHeader>
           <CardTitle className="text-sm font-medium text-foreground">
-            {t('settings.updates.title', 'Updates')}
+            {t('settings.updates.title')}
           </CardTitle>
           <CardDescription className="text-xs">
-            {t('settings.updates.description', 'Manage application updates')}
+            {t('settings.updates.description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Auto-update Toggle */}
           <SettingsRow
-            label={t('settings.updates.autoUpdate', 'Automatic Updates')}
-            description={t(
-              'settings.updates.autoUpdateDescription',
-              'Automatically download updates when available'
-            )}
+            label={t('settings.updates.autoUpdate')}
+            description={t('settings.updates.autoUpdateDescription')}
             data-testid={testId('auto-update-row')}
           >
             <Switch
@@ -250,7 +247,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
           >
             <div className="space-y-0.5">
               <p className="text-sm font-medium text-foreground">
-                {t('settings.updates.currentVersion', 'Current Version')}
+                {t('settings.updates.currentVersion')}
               </p>
               <p
                 className="text-sm text-muted-foreground"
@@ -258,26 +255,26 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
               >
                 {appVersion
                   ? `v${appVersion}`
-                  : t('common.loading', 'Loading...')}
+                  : t('common.loading')}
               </p>
             </div>
             <div className="flex items-center gap-2">
               {updateCheckResult === 'latest' && (
                 <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-                  <CheckCircle className="h-3 w-3" />
-                  {t('settings.updates.upToDate', 'Up to date')}
+                  <CheckCircle className="h-3 w-3" aria-hidden="true" />
+                  {t('settings.updates.upToDate')}
                 </span>
               )}
               {updateCheckResult === 'available' && (
                 <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
-                  <AlertCircle className="h-3 w-3" />
-                  {t('settings.updates.updateAvailable', 'Update available')}
+                  <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                  {t('settings.updates.updateAvailable')}
                 </span>
               )}
               {updateCheckResult === 'error' && (
                 <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
-                  <AlertCircle className="h-3 w-3" />
-                  {t('settings.updates.checkFailed', 'Check failed')}
+                  <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                  {t('settings.updates.checkFailed')}
                 </span>
               )}
               <Button
@@ -290,7 +287,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 <RefreshCw
                   className={`h-4 w-4 mr-2 ${isCheckingUpdate ? 'animate-spin' : ''}`}
                 />
-                {t('settings.updates.checkForUpdates', 'Check for Updates')}
+                {t('settings.updates.checkForUpdates')}
               </Button>
             </div>
           </div>

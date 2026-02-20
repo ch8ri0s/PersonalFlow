@@ -195,6 +195,23 @@ describe('useUserProfile', () => {
     expect(result.current.profile.avatarPath).toBe('/url/to/avatar.jpg');
   });
 
+  it('updates avatarPath via IPC', async () => {
+    const { result } = renderHook(() => useUserProfile());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.updateProfile({ avatarPath: '/new/avatar.png' });
+    });
+
+    expect(window.kg.user.update).toHaveBeenCalledWith({
+      data: { avatar_path: '/new/avatar.png' },
+    });
+    expect(result.current.profile.avatarPath).toBe('/new/avatar.png');
+  });
+
   it('syncs profile updates across hook instances via custom event', async () => {
     // Render two independent hook instances (simulating settings + sidebar)
     const { result: settingsHook } = renderHook(() => useUserProfile());

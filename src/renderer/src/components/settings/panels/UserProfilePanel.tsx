@@ -14,6 +14,7 @@ import {
   Label,
   Separator,
 } from '../../../ui';
+import { getInitials } from '../../../utils/getInitials';
 
 export interface UserProfilePanelProps {
   profile: {
@@ -48,23 +49,19 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
       ? `${dataTestId}-${suffix}`
       : `user-profile-panel-${suffix}`;
 
-  const getInitials = (displayName: string): string => {
-    if (!displayName) return 'U';
-    const parts = displayName.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return displayName[0].toUpperCase();
-  };
-
   const handleNameBlur = () => {
     if (name !== profile.name) {
       onProfileChange({ name });
     }
   };
 
+  const isValidEmail = (value: string): boolean => {
+    if (!value) return true; // empty is valid (optional field)
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  };
+
   const handleEmailBlur = () => {
-    if (email !== profile.email) {
+    if (email !== profile.email && isValidEmail(email)) {
       onProfileChange({ email });
     }
   };

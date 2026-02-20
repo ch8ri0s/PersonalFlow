@@ -158,6 +158,20 @@ if (typeof window !== 'undefined') {
         update: vi.fn().mockResolvedValue({ success: true, data: undefined }),
       },
 
+      // Version/update management
+      version: {
+        getInfo: vi.fn().mockResolvedValue({
+          success: true,
+          data: { version: '1.0.0', current: '1.0.0', isDev: true, platform: 'darwin' },
+        }),
+        check: vi.fn().mockResolvedValue({
+          success: true,
+          data: { updateAvailable: false },
+        }),
+        download: vi.fn().mockResolvedValue({ success: true }),
+        install: vi.fn().mockResolvedValue({ success: true }),
+      },
+
       // User management through KG
       user: {
         getCurrent: vi

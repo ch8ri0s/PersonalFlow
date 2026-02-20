@@ -199,6 +199,37 @@ describe('UserProfilePanel', () => {
     expect(mockOnProfileChange).toHaveBeenCalledWith({ email: 'new@email.com' });
   });
 
+  // Email validation
+  it('does not persist invalid email on blur', () => {
+    render(
+      <UserProfilePanel
+        profile={mockProfile}
+        onProfileChange={mockOnProfileChange}
+      />
+    );
+
+    const emailInput = screen.getByTestId('user-profile-panel-email-input');
+    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
+    fireEvent.blur(emailInput);
+
+    expect(mockOnProfileChange).not.toHaveBeenCalled();
+  });
+
+  it('allows clearing email to empty', () => {
+    render(
+      <UserProfilePanel
+        profile={mockProfile}
+        onProfileChange={mockOnProfileChange}
+      />
+    );
+
+    const emailInput = screen.getByTestId('user-profile-panel-email-input');
+    fireEvent.change(emailInput, { target: { value: '' } });
+    fireEvent.blur(emailInput);
+
+    expect(mockOnProfileChange).toHaveBeenCalledWith({ email: '' });
+  });
+
   // Saving state
   it('disables inputs when saving', () => {
     render(

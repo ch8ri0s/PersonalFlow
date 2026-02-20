@@ -33,7 +33,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
     >
       <div
         data-testid="import-execution-progress-processed"
-        className="bg-card border border rounded-lg p-4"
+        className="bg-card border rounded-lg p-4"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -48,7 +48,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
 
       <div
         data-testid="import-execution-progress-successful"
-        className="bg-card border border rounded-lg p-4"
+        className="bg-card border rounded-lg p-4"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -63,7 +63,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
 
       <div
         data-testid="import-execution-progress-failed"
-        className="bg-card border border rounded-lg p-4"
+        className="bg-card border rounded-lg p-4"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -78,7 +78,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
 
       <div
         data-testid="import-execution-progress-time-left"
-        className="bg-card border border rounded-lg p-4"
+        className="bg-card border rounded-lg p-4"
       >
         <div className="flex items-center justify-between">
           <div>

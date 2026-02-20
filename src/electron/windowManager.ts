@@ -2,7 +2,7 @@
  * Window management module
  * Handles window creation, management, and UI-related functionality
  */
-import { BrowserWindow, dialog, session } from 'electron';
+import { BrowserWindow, dialog, session, shell } from 'electron';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { logger } from '../utils/logger';
@@ -64,6 +64,7 @@ function setupCSP(): void {
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
+        "frame-ancestors 'none'",
       ].join('; ');
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -185,6 +186,28 @@ export function createWindow(): BrowserWindow {
         throw new Error('Could not find production HTML file');
       }
     }
+
+    // SECURITY: Prevent navigation to external URLs
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+      const allowedOrigins = isDev ? ['localhost', '127.0.0.1'] : [];
+      try {
+        const parsedUrl = new URL(url);
+        if (!allowedOrigins.some((o) => parsedUrl.hostname === o)) {
+          event.preventDefault();
+          logger.warn('Blocked navigation to external URL:', { url });
+        }
+      } catch {
+        event.preventDefault();
+      }
+    });
+
+    // SECURITY: Handle window.open() - open in system browser
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://') || url.startsWith('http://')) {
+        shell.openExternal(url);
+      }
+      return { action: 'deny' };
+    });
 
     mainWindow.on('closed', () => {
       mainWindow = null;

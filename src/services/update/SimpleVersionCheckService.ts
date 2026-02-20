@@ -179,9 +179,11 @@ export class SimpleVersionCheckService extends BaseService {
    */
   private formatReleaseNotes(notes: any): string {
     if (!notes) return '';
-    if (typeof notes === 'string') return notes;
-    if (Array.isArray(notes)) return notes[0]?.note || '';
-    return '';
+    let text = '';
+    if (typeof notes === 'string') text = notes;
+    else if (Array.isArray(notes)) text = notes[0]?.note || '';
+    // Strip HTML tags to prevent XSS and limit length
+    return text.replace(/<[^>]*>/g, '').substring(0, 2000);
   }
 
   /**

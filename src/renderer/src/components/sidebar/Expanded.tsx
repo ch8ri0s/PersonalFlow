@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  ChevronLeft,
-  LayoutDashboard,
-  Users,
-  Building2,
-  BarChart4,
-  Settings,
-  Copy,
-  Lightbulb,
-  Bookmark,
-} from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
 import { useTranslation, useUserProfile } from '../../hooks';
@@ -18,7 +8,7 @@ import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
 import { AboutModal } from '../AboutModal';
 import {
   tid,
-  NavItem,
+  buildNavItems,
   SidebarLogo,
   UserDropdownMenu,
   ExpandedNavItem,
@@ -28,53 +18,6 @@ import { OfflineIndicator } from '../OfflineIndicator';
 import { ActivitySection } from '../activity/ActivitySection';
 
 const FALLBACK_PREFIX = 'sidebar-expanded';
-
-/** Build navigation items with translated labels */
-function buildNavItems(tNavigation: (key: string) => string, badges?: { duplicates?: number }): NavItem[] {
-  return [
-    {
-      path: '/dashboard',
-      label: tNavigation('dashboard'),
-      icon: <LayoutDashboard size={18} />,
-    },
-    {
-      path: '/contacts',
-      label: tNavigation('contacts'),
-      icon: <Users size={18} />,
-    },
-    {
-      path: '/companies',
-      label: tNavigation('companies'),
-      icon: <Building2 size={18} />,
-    },
-    {
-      path: '/duplicates',
-      label: tNavigation('duplicates'),
-      icon: <Copy size={18} />,
-      badge: badges?.duplicates,
-    },
-    {
-      path: '/suggestions',
-      label: tNavigation('suggestions'),
-      icon: <Lightbulb size={18} />,
-    },
-    {
-      path: '/network',
-      label: tNavigation('network'),
-      icon: <BarChart4 size={18} />,
-    },
-    {
-      path: '/bookmarks',
-      label: tNavigation('bookmarks'),
-      icon: <Bookmark size={18} />,
-    },
-    {
-      path: '/settings',
-      label: tNavigation('settings'),
-      icon: <Settings size={18} />,
-    },
-  ];
-}
 
 interface HeaderProps {
   isDev: boolean;
@@ -185,6 +128,7 @@ export const ExpandedSidebar: React.FC<
           testIdPrefix={testIdPrefix}
           fallbackPrefix={FALLBACK_PREFIX}
           onAboutClick={() => setIsAboutModalOpen(true)}
+          onNavigate={navigate}
           tSidebar={tSidebar}
           userName={profile.name}
           userEmail={profile.email}

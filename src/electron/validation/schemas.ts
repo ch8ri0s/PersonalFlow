@@ -754,7 +754,17 @@ export const workflowCheckDuplicatesWithDecisionSchema = z.object({
 
 // ===== SYSTEM OPERATION SCHEMAS =====
 export const systemOpenExternalSchema = z.object({
-  url: z.string().url('Invalid URL provided'),
+  url: z.string().url('Invalid URL provided').refine(
+    (url) => {
+      try {
+        const parsed = new URL(url);
+        return ['https:', 'http:', 'mailto:'].includes(parsed.protocol);
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Only https, http, and mailto URLs are allowed' }
+  ),
 });
 
 // ===== SETTINGS OPERATION SCHEMAS =====
@@ -816,7 +826,19 @@ export const userGetCurrentSchema = z
   .optional();
 
 export const userUpdateSchema = z.object({
-  data: z.record(z.string(), z.any()),
+  data: z.object({
+    name: z.string().min(1).max(255).optional(),
+    email: z.string().email().optional(),
+    avatar_url: z.string().url().or(z.literal('')).optional(),
+    bio: z.string().max(5000).optional(),
+    phone: z.string().max(50).optional(),
+    company: z.string().max(255).optional(),
+    job_title: z.string().max(255).optional(),
+    location: z.string().max(500).optional(),
+    linkedin_url: z.string().url().or(z.literal('')).optional(),
+    website: z.string().url().or(z.literal('')).optional(),
+    timezone: z.string().max(100).optional(),
+  }).strict(),
 });
 
 export const userGetPreferencesSchema = z
@@ -826,8 +848,8 @@ export const userGetPreferencesSchema = z
   .optional();
 
 export const userSetPreferenceSchema = z.object({
-  key: z.string().min(1),
-  value: z.any(),
+  key: z.string().min(1).max(255),
+  value: z.union([z.string().max(10000), z.number(), z.boolean(), z.null()]),
 });
 
 export const userUpdatePreferencesSchema = z.object({

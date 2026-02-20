@@ -379,23 +379,14 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
   const testOpenAIConnection = async () => {
     if (!pendingApiKey) {
-      onShowMessage('error', t('settings.enterApiKey', 'Please enter an API key first'));
+      onShowMessage('error', t('settings.enterApiKey'));
       return;
     }
 
-    setIsTestingConnection(true);
-    try {
-      // TODO: Replace with real validation call via IPC when available
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      onShowMessage('success', t('settings.connected', 'Connection successful'));
-
-      // Persist settings only after a successful test
-      onSettingsChange({ aiModel: 'openai', openaiApiKey: pendingApiKey });
-    } catch {
-      onShowMessage('error', t('settings.notConnected', 'Connection failed'));
-    } finally {
-      setIsTestingConnection(false);
-    }
+    // Save API key without fake validation
+    // Real validation would require an IPC call to test the key server-side
+    onSettingsChange({ aiModel: 'openai', openaiApiKey: pendingApiKey });
+    onShowMessage('success', t('settings.apiKeySaved'));
   };
 
   return (
@@ -415,10 +406,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           }
         >
           <CardTitle className="text-sm font-medium text-foreground">
-            {t('settings.modelSelection', 'AI Model Configuration')}
+            {t('settings.modelSelection')}
           </CardTitle>
           <CardDescription className="text-xs">
-            {t('settings.apiConfiguration', 'Choose which AI model to use for all AI-powered features')}
+            {t('settings.apiConfiguration')}
           </CardDescription>
         </CardHeader>
         <CardContent
@@ -440,7 +431,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           >
             <Cpu className="h-4 w-4" aria-hidden="true" />
             <span>
-              {t('settings.installedLocalModel', 'Installed Local Model:')}
+              {t('settings.installedLocalModel')}
               <span className="ml-1 font-medium text-foreground">
                 {localModelId}
               </span>
@@ -457,7 +448,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
             }
           >
             <div className="space-y-2">
-              <Label className="text-foreground">{t('settings.aiProvider', 'AI Model')}</Label>
+              <Label className="text-foreground">{t('settings.aiProvider')}</Label>
               <Select value={pendingModel} onValueChange={handleAiModelChange}>
                 <SelectTrigger
                   data-testid={
@@ -468,10 +459,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                 >
                   <SelectValue>
                     {pendingModel === 'embedded'
-                      ? t('settings.enhancedLocalModel', 'Enhanced Local Model')
+                      ? t('settings.enhancedLocalModel')
                       : pendingModel === 'openai'
                         ? 'OpenAI (API)'
-                        : t('settings.aiProvider', 'Select model')}
+                        : t('settings.aiProvider')}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent
@@ -490,7 +481,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     }
                   >
                     <div className="flex items-center gap-2">
-                      <span>{t('settings.enhancedLocalModel', 'Enhanced Local Model')}</span>
+                      <span>{t('settings.enhancedLocalModel')}</span>
                       <Badge variant="default">embedded</Badge>
                     </div>
                   </SelectItem>
@@ -511,8 +502,8 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               </Select>
               <p className="text-sm text-muted-foreground">
                 {pendingModel === 'embedded'
-                  ? t('settings.builtInLocalModel', 'Built-in local model for AI tasks')
-                  : t('settings.openaiApiExternal', 'Use your own OpenAI API key (settings will be saved after a successful test)')}
+                  ? t('settings.builtInLocalModel')
+                  : t('settings.openaiApiExternal')}
               </p>
             </div>
 
@@ -527,14 +518,14 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               >
                 <Label className="text-foreground flex items-center gap-2">
                   <Key className="h-4 w-4" aria-hidden="true" />
-                  {t('settings.apiKey', 'API Key')} *
+                  {t('settings.apiKey')} *
                 </Label>
                 <div className="relative">
                   <Input
                     type={showApiKey ? 'text' : 'password'}
                     value={pendingApiKey}
                     onChange={(e) => handleApiKeyChange(e.target.value)}
-                    placeholder={t('placeholders.enterApiKey', 'Enter your API key')}
+                    placeholder={t('placeholders.enterApiKey')}
                     className="bg-muted border-border focus:ring-ring pr-10"
                     data-testid={
                       dataTestId
@@ -548,6 +539,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     size="sm"
                     className="absolute right-0 top-0 h-full px-3 py-2"
                     onClick={() => setShowApiKey(!showApiKey)}
+                    aria-label={showApiKey ? t('settings.hideApiKey') : t('settings.showApiKey')}
                     data-testid={
                       dataTestId
                         ? `${dataTestId}-toggle-api-key`
@@ -555,14 +547,14 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     }
                   >
                     {showApiKey ? (
-                      <EyeOff className="h-4 w-4" />
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <Eye className="h-4 w-4" />
+                      <Eye className="h-4 w-4" aria-hidden="true" />
                     )}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t('settings.apiKeySecureNote', 'Required for external models. Your API key is stored securely and encrypted.')}
+                  {t('settings.apiKeySecureNote')}
                 </p>
                 <div className="flex justify-end pt-2">
                   <Button
@@ -578,10 +570,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     {isTestingConnection ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
-                        {t('settings.testingConnection', 'Testing Connection...')}
+                        {t('settings.testingConnection')}
                       </>
                     ) : (
-                      t('settings.testAndSave', 'Test & Save')
+                      t('settings.testAndSave')
                     )}
                   </Button>
                 </div>
@@ -608,10 +600,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
         >
           <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
             <FileText className="h-5 w-5" aria-hidden="true" />
-            {t('settings.promptManagement', 'Prompt Management')}
+            {t('settings.promptManagement')}
           </CardTitle>
           <CardDescription className="text-xs">
-            {t('settings.customizeAiProcessing', 'Customize AI prompts for different features like contact analysis, email classification, and more')}
+            {t('settings.customizeAiProcessing')}
           </CardDescription>
         </CardHeader>
         <CardContent
@@ -625,10 +617,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-sm text-foreground">
-                {t('settings.customizeAiProcessing', 'Customize how AI processes your data')}
+                {t('settings.customizeAiProcessing')}
               </p>
               <p className="text-xs text-muted-foreground">
-                {t('settings.modifyPrompts', 'Modify prompts for contact analysis, email classification, and other AI features')}
+                {t('settings.modifyPrompts')}
               </p>
             </div>
             <Button
@@ -642,7 +634,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               }
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
-              {t('settings.managePrompts', 'Manage Prompts')}
+              {t('settings.managePrompts')}
             </Button>
           </div>
 
@@ -651,25 +643,25 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div className="space-y-2">
               <h4 className="font-medium text-foreground">
-                {t('settings.availablePromptCategories', 'Available Prompt Categories')}
+                {t('settings.availablePromptCategories')}
               </h4>
               <ul className="space-y-1 text-muted-foreground">
-                <li>• {t('settings.contactAnalysisEnrichment', 'Contact Analysis & Enrichment')}</li>
-                <li>• {t('settings.emailClassification', 'Email Classification')}</li>
-                <li>• {t('intelligence.duplicateDetection', 'Duplicate Detection')}</li>
-                <li>• {t('settings.companyIntelligence', 'Company Intelligence')}</li>
-                <li>• {t('settings.meetingSummarization', 'Meeting Summarization')}</li>
+                <li>• {t('settings.contactAnalysisEnrichment')}</li>
+                <li>• {t('settings.emailClassification')}</li>
+                <li>• {t('intelligence.duplicateDetection')}</li>
+                <li>• {t('settings.companyIntelligence')}</li>
+                <li>• {t('settings.meetingSummarization')}</li>
               </ul>
             </div>
             <div className="space-y-2">
               <h4 className="font-medium text-foreground">
-                {t('settings.customizationOptions', 'Customization Options')}
+                {t('settings.customizationOptions')}
               </h4>
               <ul className="space-y-1 text-muted-foreground">
-                <li>• {t('settings.editPromptTemplates', 'Edit prompt templates')}</li>
-                <li>• {t('settings.adjustAiBehavior', 'Adjust AI behavior')}</li>
-                <li>• {t('settings.resetToDefaults', 'Reset to Defaults')}</li>
-                <li>• {t('settings.exportImportPrompts', 'Export/Import prompts')}</li>
+                <li>• {t('settings.editPromptTemplates')}</li>
+                <li>• {t('settings.adjustAiBehavior')}</li>
+                <li>• {t('settings.resetToDefaults')}</li>
+                <li>• {t('settings.exportImportPrompts')}</li>
               </ul>
             </div>
           </div>

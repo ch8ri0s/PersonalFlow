@@ -268,7 +268,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                     const endDate = new Date(event.endTime);
                     return (
                       <li
-                        key={`${event.endTime}-${idx}`}
+                        key={`${event.endTime}-${event.syncType}-${event.success}`}
                         className="flex items-center justify-between text-xs"
                       >
                         <div className="flex items-center gap-2">

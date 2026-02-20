@@ -21,18 +21,23 @@ import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettin
 import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
 import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
 
+// Import types for props
+import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
+import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
+import type { IntegrationService, IntegrationActions, IntegrationStatus } from '../../components/settings/types';
+
 interface SettingsTabsProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  settings: any;
+  settings: GeneralSettings & AISettings;
   themeMode: 'light' | 'dark' | 'system';
-  updateSetting: (key: string, value: any) => void;
+  updateSetting: (key: string, value: unknown) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
   setShowPromptModal: (show: boolean) => void;
-  integrationServices: any[];
-  integrationActions: any;
-  gmailStatus?: any;
+  integrationServices: IntegrationService[];
+  integrationActions: IntegrationActions;
+  gmailStatus?: IntegrationStatus;
   connectIntegration?: (serviceId: string) => Promise<void>;
   refreshIntegration?: (serviceId: string) => Promise<void>;
 }

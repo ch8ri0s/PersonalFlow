@@ -123,7 +123,7 @@ development_status:
   epic-7: in-progress
   7-1-configure-application-preferences: done
   7-2-manage-integrations-panel: done
-  7-3-manage-user-profile: review
+  7-3-manage-user-profile: done
   7-4-view-graph-statistics: ready-for-dev
   7-5-display-connectivity-status: ready-for-dev
   7-6-monitor-import-progress: done

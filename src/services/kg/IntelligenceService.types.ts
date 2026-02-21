@@ -94,29 +94,25 @@ export interface IntelligenceService {
 
   // Embedding operations
   generateEmbedding(
-    text: string,
-    options?: EmbeddingOptions
+    options: EmbeddingOptions
   ): Promise<ServiceResult<Float32Array>>;
   storeEmbedding(
     entityId: string,
     embedding: Float32Array
-  ): Promise<ServiceResult<boolean>>;
+  ): Promise<ServiceResult<void>>;
 
   // Entity extraction
   extractEntities(
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>>;
   extractEntitiesFromHTML(
-    html: string,
-    url?: string
-  ): Promise<ServiceResult<ExtractedEntity[]>>;
+    html: string
+  ): Promise<ServiceResult<any[]>>;
   processLinkedInProfile(
-    html: string,
-    url: string
+    html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;
   processCompanyWebsite(
-    html: string,
-    url: string
+    html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;
 
   // Relationship inference
@@ -129,14 +125,13 @@ export interface IntelligenceService {
     options: DeduplicationOptions
   ): Promise<ServiceResult<DuplicationGroup[]>>;
   findDuplicatesWithTransformers(
-    entityId: string,
-    threshold?: number
-  ): Promise<ServiceResult<any[]>>;
+    entities: Entity[],
+    threshold: number
+  ): Promise<DuplicationGroup[]>;
 
   // Insights generation
   generateInsights(
-    entityId: string,
-    options?: any
+    entityId: string
   ): Promise<ServiceResult<InsightGeneration[]>>;
-  storeInsight(insight: InsightGeneration): Promise<ServiceResult<boolean>>;
+  storeInsight(insight: InsightGeneration, userId?: string): Promise<ServiceResult<void>>;
 }

@@ -75,9 +75,9 @@ export function registerAiHandlers(
         throw new Error('Intelligence service not available');
       }
 
-      return await services.kgIntelligenceService.generateEmbedding(
-        params.text
-      );
+      return await services.kgIntelligenceService.generateEmbedding({
+        text: params.text,
+      });
     },
   });
 

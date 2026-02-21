@@ -191,10 +191,16 @@ export function useContactTextSearch(
         if (response.success) {
           const resultsWithHighlights: ContactSearchResult[] = (
             response.data || []
-          ).map((result: SearchResultEntity) => ({
-            ...result,
-            highlightRanges: computeAllHighlightRanges(result, query),
-          }));
+          ).map((item: any) => {
+            // Backend returns Entity[] directly, not { entity: Entity }[]
+            const result: SearchResultEntity = item.entity
+              ? item
+              : { entity: item };
+            return {
+              ...result,
+              highlightRanges: computeAllHighlightRanges(result, query),
+            };
+          });
 
           setResults(resultsWithHighlights);
           setHasSearched(true);

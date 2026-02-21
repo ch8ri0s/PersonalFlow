@@ -1,0 +1,156 @@
+/**
+ * GraphLayout - Full-screen graph mode shell
+ *
+ * Renders the shared Toolbar (with viewMode="graph") and GraphModeCanvas.
+ * No sidebar, no page routing — the graph fills the entire viewport below the toolbar.
+ */
+
+import React, { Suspense, lazy } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Toolbar } from '../components/Toolbar/Toolbar';
+import { GraphModeCanvas } from './GraphModeCanvas';
+import { GraphSidebar } from '../components/sidebar/GraphSidebar';
+import { useTheme } from '../hooks/app/useTheme';
+import { useSidebar } from '../hooks/app/useSidebar';
+import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useUIStore, selectViewMode } from '../stores/uiStore';
+import { Toaster } from 'react-hot-toast';
+import { getToastConfig } from '../config/toastConfig';
+import { logger } from '../utils/logger';
+
+const ContactModal = lazy(() =>
+  import('../components/ContactModal').then((m) => ({
+    default: m.ContactModal,
+  }))
+);
+
+const CompanyModal = lazy(() =>
+  import('../components/CompanyModal').then((m) => ({
+    default: m.CompanyModal,
+  }))
+);
+
+const CommandPalette = lazy(() =>
+  import('../components/CommandPalette').then((m) => ({
+    default: m.CommandPalette,
+  }))
+);
+
+export const GraphLayout: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { isDarkMode, themeMode, setThemeMode } = useTheme();
+  const { sidebarCollapsed, toggleSidebar } = useSidebar();
+  const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
+    useCommandPalette();
+  const viewMode = useUIStore(selectViewMode);
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
+  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
+  const globalAddModalInitialData = useUIStore(
+    (state) => state.globalAddModalInitialData
+  );
+  const setShowGlobalAddModal = useUIStore(
+    (state) => state.setShowGlobalAddModal
+  );
+  const showGlobalAddCompanyModal = useUIStore(
+    (state) => state.showGlobalAddCompanyModal
+  );
+  const globalAddCompanyModalInitialData = useUIStore(
+    (state) => state.globalAddCompanyModalInitialData
+  );
+  const setShowGlobalAddCompanyModal = useUIStore(
+    (state) => state.setShowGlobalAddCompanyModal
+  );
+  const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
+  const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+
+  const toastConfig = getToastConfig(isDarkMode);
+
+  const handleViewModeChange = (mode: 'classic' | 'graph') => {
+    if (mode === 'graph') {
+      switchToGraph(location.pathname);
+    } else {
+      const route = switchToClassic();
+      navigate(route);
+    }
+  };
+
+  const handleContactCreated = async (data: any) => {
+    logger.info('Creating contact from graph mode toolbar', { data });
+    try {
+      const { dataService } = await import('../services/UnifiedDataService');
+      const result = await dataService.query({
+        entityType: 'contact',
+        operation: 'create',
+        data,
+      });
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to create contact');
+      }
+      setShowGlobalAddModal(false);
+    } catch (error) {
+      logger.error('Error creating contact from graph mode', { error });
+      throw error;
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-screen bg-background">
+      <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
+
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <Toolbar
+          darkMode={isDarkMode}
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleSidebar={toggleSidebar}
+          title="Knowledge Graph"
+          showSidebarOpenIcon={sidebarCollapsed}
+          onSidebarOpen={toggleSidebar}
+          onNewContact={() => setShowGlobalAddModal(true)}
+          onToggleAiAssistant={toggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        />
+
+        <GraphModeCanvas />
+      </div>
+
+      {/* Global Add Contact Modal */}
+      <Suspense fallback={<div />}>
+        <ContactModal
+          mode="create"
+          open={showGlobalAddModal}
+          onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
+          onSubmit={handleContactCreated}
+          initialData={globalAddModalInitialData}
+          initialStep={1}
+        />
+      </Suspense>
+
+      {/* Global Add Company Modal */}
+      <Suspense fallback={<div />}>
+        <CompanyModal
+          open={showGlobalAddCompanyModal}
+          onOpenChange={(open) => !open && setShowGlobalAddCompanyModal(false)}
+          initialData={globalAddCompanyModalInitialData}
+        />
+      </Suspense>
+
+      {/* Command Palette */}
+      <Suspense fallback={<div />}>
+        <CommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+        />
+      </Suspense>
+
+      <Toaster {...toastConfig} />
+    </div>
+  );
+};
+
+export default GraphLayout;

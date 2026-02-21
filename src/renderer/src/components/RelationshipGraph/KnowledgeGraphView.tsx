@@ -9,31 +9,18 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
+import { useUIStore } from '../../stores/uiStore';
 import { logger } from '../../utils/logger';
 import {
   transformRelationType,
   formatRelationLabel,
 } from '../../utils/relationshipTransformers';
-
-// Graph types for compatibility with existing code
-interface GraphNode {
-  id: string;
-  label: string;
-  type: string;
-  subType?: string;
-  size?: number;
-  data?: any;
-}
-
-interface GraphEdge {
-  id: string;
-  source: string;
-  target: string;
-  label?: string;
-  type: string;
-  strength?: number;
-  data?: any;
-}
+import {
+  applyGraphFilters,
+  applyGraphFiltersWithCenter,
+  removeOrphanedNodes,
+} from './graphFilters';
+import type { GraphNode, GraphEdge } from './types';
 
 interface GraphLegendProps {
   nodeTypes: { type: string; label: string; color: string }[];
@@ -90,6 +77,8 @@ interface KnowledgeGraphViewProps {
   filterByCompany?: string; // Filter to show only contacts at specific company
   filterByTag?: string[]; // Filter to show only entities with specific tags
   showOnlyCurrentEmployment?: boolean; // Show only current employment relationships
+  onNodeClick?: (nodeId: string) => void;
+  onNodeDoubleClick?: (nodeId: string) => void;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -107,6 +96,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   filterByCompany,
   filterByTag,
   showOnlyCurrentEmployment = false,
+  onNodeClick: onNodeClickProp,
+  onNodeDoubleClick: onNodeDoubleClickProp,
 }) => {
   const [graphData, setGraphData] = useState<GraphData>({
     nodes: [],
@@ -121,6 +112,26 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const setGraphStats = useUIStore((state) => state.setGraphStats);
+
+  // Push graph stats to store for sidebar consumption
+  useEffect(() => {
+    const entityTypeCounts: Record<string, number> = {};
+    const availableTags: Array<{ id: string; name: string; color?: string }> = [];
+    graphData.nodes.forEach((node) => {
+      const type = node.type || 'unknown';
+      entityTypeCounts[type] = (entityTypeCounts[type] || 0) + 1;
+      if (type === 'Tag') {
+        availableTags.push({ id: node.id, name: node.label, color: node.data?.color });
+      }
+    });
+    setGraphStats({
+      nodeCount: graphData.nodes.length,
+      edgeCount: graphData.edges.length,
+      entityTypeCounts,
+      availableTags,
+    });
+  }, [graphData.nodes, graphData.edges, setGraphStats]);
 
   // Fetch graph data from knowledge graph service
   useEffect(() => {
@@ -144,15 +155,31 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         if (showAll) {
           logger.info('Fetching all entities for network view');
 
-          // Fetch all contacts and companies
-          const [contactsResult, companiesResult] = await Promise.all([
+          // Fetch all contacts, companies, and tags
+          const [contactsResult, companiesResult, tagsResult] = await Promise.all([
             window.kg.entity.getByType({ type: 'Contact' }),
             window.kg.entity.getByType({ type: 'Company' }),
+            window.kg.entity.getByType({ type: 'Tag' }),
           ]);
 
+          const contactEntities = contactsResult.data?.entities || contactsResult.data || [];
+          const companyEntities = companiesResult.data?.entities || companiesResult.data || [];
+          const tagEntities = tagsResult.data?.entities || tagsResult.data || [];
+
+          // Tag entities from getByType with type annotation
+          const annotatedContacts = (Array.isArray(contactEntities) ? contactEntities : []).map(
+            (e: any) => ({ ...e, _graphType: 'Contact' })
+          );
+          const annotatedCompanies = (Array.isArray(companyEntities) ? companyEntities : []).map(
+            (e: any) => ({ ...e, _graphType: 'Company' })
+          );
+          const annotatedTags = (Array.isArray(tagEntities) ? tagEntities : []).map(
+            (e: any) => ({ ...e, _graphType: 'Tag' })
+          );
           const allEntities = [
-            ...(contactsResult.data || []),
-            ...(companiesResult.data || []),
+            ...annotatedContacts,
+            ...annotatedCompanies,
+            ...annotatedTags,
           ];
 
           // Fetch all relationships
@@ -160,9 +187,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             'kg:relation:query',
             {}
           );
-          const allRelations = relationsResult.success
-            ? relationsResult.data || []
+          const relationsData = relationsResult.success
+            ? (relationsResult.data?.relations || relationsResult.data || [])
             : [];
+          const allRelations = Array.isArray(relationsData) ? relationsData : [];
 
           // Transform to network format
           const network = {
@@ -179,27 +207,43 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             })),
           };
 
-          let nodes: GraphNode[] = network.nodes.map((node: any) => ({
-            id: node.entity.id,
-            label:
-              node.entity.name ||
-              `${node.entity.type} ${node.entity.id.slice(0, 8)}`,
-            type: node.entity.type,
-            data: {
-              entity: {
-                id: node.entity.id,
-                type: node.entity.type,
-                name: node.entity.name,
-                properties: node.entity.properties || {},
+          let nodes: GraphNode[] = network.nodes.map((node: any) => {
+            const entity = node.entity;
+            // getByType returns transformed entities:
+            // - Contacts: { id, firstName, lastName, displayName, ... } (camelCase, no .type/.name)
+            // - Companies: { id, name, ... } (camelCase, no .type)
+            // - Tags: raw entity { id, type, name, properties, ... }
+            // _graphType was annotated above to preserve the entity type
+            const entityType = entity._graphType || entity.type || entity.entity_type || 'Unknown';
+            let entityName: string;
+            if (entityType === 'Contact') {
+              const first = entity.firstName || entity.properties?.first_name || '';
+              const last = entity.lastName || entity.properties?.last_name || '';
+              entityName = entity.displayName || `${first} ${last}`.trim() || entity.name || `Contact ${entity.id.slice(0, 8)}`;
+            } else {
+              entityName = entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
+            }
+
+            return {
+              id: entity.id,
+              label: entityName,
+              type: entityType,
+              data: {
+                entity: {
+                  id: entity.id,
+                  type: entityType,
+                  name: entityName,
+                  properties: entity.properties || {},
+                },
+                metadata: {
+                  isCenter: false,
+                  depth: 0,
+                  confidence: entity.confidence || 1.0,
+                },
               },
-              metadata: {
-                isCenter: false,
-                depth: 0,
-                confidence: node.entity.confidence || 1.0,
-              },
-            },
-            size: 12,
-          }));
+              size: 12,
+            };
+          });
 
           let edges: GraphEdge[] = network.edges.map(
             (edge: any, index: number) => {
@@ -221,7 +265,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                       startDate: edge.properties?.start_date,
                       endDate: edge.properties?.end_date,
                     }
-                  : null;
+                  : undefined;
 
               return {
                 id: `edge-${edge.from}-${edge.to}-${index}`,
@@ -244,94 +288,19 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             }
           );
 
-          // Apply relation type filter if specified
-          if (filterByRelationType && filterByRelationType.length > 0) {
-            edges = edges.filter((edge) =>
-              filterByRelationType.includes(edge.type)
-            );
-          }
-
-          // Apply employment status filter (show only current employment)
-          if (showOnlyCurrentEmployment) {
-            edges = edges.filter((edge) => {
-              if (edge.type === 'works_at' || edge.type === 'employee_of') {
-                return edge.data?.isCurrent === true;
-              }
-              return true; // Keep non-employment edges
-            });
-          }
-
-          // Apply job title filter
-          if (filterByJobTitle) {
-            edges = edges.filter((edge) => {
-              if (edge.type === 'works_at' || edge.type === 'employee_of') {
-                const jobTitle =
-                  edge.data?.employmentDetails?.jobTitle?.toLowerCase();
-                return jobTitle?.includes(filterByJobTitle.toLowerCase());
-              }
-              return true; // Keep non-employment edges
-            });
-          }
-
-          // Apply company filter (show only contacts working at specific company)
-          if (filterByCompany) {
-            const companyNodes = nodes.filter(
-              (n) =>
-                n.type === 'Company' &&
-                n.label.toLowerCase().includes(filterByCompany.toLowerCase())
-            );
-            const companyIds = new Set(companyNodes.map((n) => n.id));
-
-            edges = edges.filter((edge) => {
-              if (edge.type === 'works_at' || edge.type === 'employee_of') {
-                return companyIds.has(edge.target); // target is the company
-              }
-              return true; // Keep non-employment edges
-            });
-          }
-
-          // Apply tag filter (show only entities with specific tags)
-          if (filterByTag && filterByTag.length > 0) {
-            // Find all tag entities matching the filter
-            const tagNodes = nodes.filter(
-              (n) =>
-                n.type === 'Tag' &&
-                filterByTag.some((tagName) =>
-                  n.label.toLowerCase().includes(tagName.toLowerCase())
-                )
-            );
-            const tagIds = new Set(tagNodes.map((n) => n.id));
-
-            // Find all entities that have these tags
-            const taggedEntityIds = new Set<string>();
-            edges.forEach((edge) => {
-              if (edge.type === 'tagged_with') {
-                if (tagIds.has(edge.target)) {
-                  taggedEntityIds.add(edge.source); // source entity is tagged
-                }
-              }
-            });
-
-            // Filter to only show tagged entities and their tag relationships
-            const filteredNodeIds = new Set([...taggedEntityIds, ...tagIds]);
-            nodes = nodes.filter((n) => filteredNodeIds.has(n.id));
-
-            // Keep edges that connect filtered nodes
-            edges = edges.filter(
-              (edge) =>
-                filteredNodeIds.has(edge.source) &&
-                filteredNodeIds.has(edge.target)
-            );
-          }
-
-          // CRITICAL FIX: Remove orphaned nodes in showAll mode
-          // After all filtering, ensure all nodes have at least one connection
-          const connectedNodeIds = new Set<string>();
-          edges.forEach((edge) => {
-            connectedNodeIds.add(edge.source);
-            connectedNodeIds.add(edge.target);
+          // Apply all filters (relation type, employment, job title, company, tag)
+          const filtered = applyGraphFilters(nodes, edges, {
+            filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
           });
-          nodes = nodes.filter((node) => connectedNodeIds.has(node.id));
+          nodes = filtered.nodes;
+          edges = filtered.edges;
+
+          // Remove orphaned nodes after filtering
+          nodes = removeOrphanedNodes(nodes, edges);
 
           setGraphData({ nodes, edges });
           setGraphOptions({ showLabels: true });
@@ -414,7 +383,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                     startDate: edge.properties?.start_date,
                     endDate: edge.properties?.end_date,
                   }
-                : null;
+                : undefined;
 
             return {
               id: `edge-${edge.from}-${edge.to}-${index}`,
@@ -437,95 +406,23 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           }
         );
 
-        // Apply relation type filter if specified
-        if (filterByRelationType && filterByRelationType.length > 0) {
-          edges = edges.filter((edge) =>
-            filterByRelationType.includes(edge.type)
-          );
-        }
+        // Apply all filters (relation type, employment, job title, company, tag)
+        // Uses applyGraphFiltersWithCenter to preserve the center node in tag filter
+        const filtered = applyGraphFiltersWithCenter(nodes, edges, {
+          filterByRelationType,
+          showOnlyCurrentEmployment,
+          filterByJobTitle,
+          filterByCompany,
+          filterByTag,
+        }, targetEntityId);
+        nodes = filtered.nodes;
+        edges = filtered.edges;
 
-        // Apply employment status filter (show only current employment)
-        if (showOnlyCurrentEmployment) {
-          edges = edges.filter((edge) => {
-            if (edge.type === 'works_at' || edge.type === 'employee_of') {
-              return edge.data?.isCurrent === true;
-            }
-            return true; // Keep non-employment edges
-          });
-        }
-
-        // Apply job title filter
-        if (filterByJobTitle) {
-          edges = edges.filter((edge) => {
-            if (edge.type === 'works_at' || edge.type === 'employee_of') {
-              const jobTitle =
-                edge.data?.employmentDetails?.jobTitle?.toLowerCase();
-              return jobTitle?.includes(filterByJobTitle.toLowerCase());
-            }
-            return true; // Keep non-employment edges
-          });
-        }
-
-        // Apply company filter
-        if (filterByCompany) {
-          const companyNodes = nodes.filter(
-            (n) =>
-              n.type === 'Company' &&
-              n.label.toLowerCase().includes(filterByCompany.toLowerCase())
-          );
-          const companyIds = new Set(companyNodes.map((n) => n.id));
-
-          edges = edges.filter((edge) => {
-            if (edge.type === 'works_at' || edge.type === 'employee_of') {
-              return companyIds.has(edge.target);
-            }
-            return true;
-          });
-        }
-
-        // Apply tag filter
-        if (filterByTag && filterByTag.length > 0) {
-          const tagNodes = nodes.filter(
-            (n) =>
-              n.type === 'Tag' &&
-              filterByTag.some((tagName) =>
-                n.label.toLowerCase().includes(tagName.toLowerCase())
-              )
-          );
-          const tagIds = new Set(tagNodes.map((n) => n.id));
-
-          const taggedEntityIds = new Set<string>();
-          edges.forEach((edge) => {
-            if (edge.type === 'tagged_with' && tagIds.has(edge.target)) {
-              taggedEntityIds.add(edge.source);
-            }
-          });
-
-          const filteredNodeIds = new Set([
-            ...taggedEntityIds,
-            ...tagIds,
-            targetEntityId,
-          ]);
-          nodes = nodes.filter((n) => filteredNodeIds.has(n.id));
-          edges = edges.filter(
-            (edge) =>
-              filteredNodeIds.has(edge.source) &&
-              filteredNodeIds.has(edge.target)
-          );
-        }
-
-        // Filter nodes to only include those connected by filtered edges
-        const connectedNodeIds = new Set<string>();
-        edges.forEach((edge) => {
-          connectedNodeIds.add(edge.source);
-          connectedNodeIds.add(edge.target);
-        });
-
-        // Always include the center node
-        connectedNodeIds.add(targetEntityId);
-
-        const filteredNodes = nodes.filter((node) =>
-          connectedNodeIds.has(node.id)
+        // Remove orphaned nodes, always preserving the center node
+        const filteredNodes = removeOrphanedNodes(
+          nodes,
+          edges,
+          new Set([targetEntityId])
         );
 
         setGraphData({ nodes: filteredNodes, edges });
@@ -594,57 +491,31 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     : [];
 
   // Control handlers
-  const handleZoomIn = () => {
-    setGraphOptions((prev) => ({
-      ...prev,
-      zoom: (prev.zoom || 1) + 0.2,
-    }));
-  };
-
-  const handleZoomOut = () => {
-    setGraphOptions((prev) => ({
-      ...prev,
-      zoom: Math.max(0.1, (prev.zoom || 1) - 0.2),
-    }));
-  };
-
+  const handleZoomIn = () =>
+    setGraphOptions((prev) => ({ ...prev, zoom: (prev.zoom || 1) + 0.2 }));
+  const handleZoomOut = () =>
+    setGraphOptions((prev) => ({ ...prev, zoom: Math.max(0.1, (prev.zoom || 1) - 0.2) }));
   const handleReset = () => {
-    setGraphOptions({
-      centerNodeId: centerEntityId || undefined,
-      showLabels: graphOptions.showLabels,
-    });
+    setGraphOptions({ centerNodeId: centerEntityId || undefined, showLabels: graphOptions.showLabels });
     setSelectedNodeId(null);
   };
-
-  const handleCenterNode = () => {
-    setGraphOptions((prev) => ({
-      ...prev,
-      centerNodeId: centerEntityId || undefined,
-    }));
-  };
-
-  const handleToggleLabels = () => {
-    setGraphOptions((prev) => ({
-      ...prev,
-      showLabels: !prev.showLabels,
-    }));
-  };
-
-  const handleNodeClick = (nodeId: string) => {
-    setSelectedNodeId(nodeId);
-  };
+  const handleCenterNode = () =>
+    setGraphOptions((prev) => ({ ...prev, centerNodeId: centerEntityId || undefined }));
+  const handleToggleLabels = () =>
+    setGraphOptions((prev) => ({ ...prev, showLabels: !prev.showLabels }));
+  const handleNodeClick = (nodeId: string) => setSelectedNodeId(nodeId);
 
   // Generate legend data
   const getLegendData = () => {
     const nodeTypes = Array.from(
-      new Set(graphData.nodes.map((node) => node.type))
+      new Set(graphData.nodes.map((node) => node.type).filter(Boolean))
     ).map((type) => {
       const config = getNodeTypeConfig(type);
       return { type, label: config.label, color: config.color };
     });
 
     const edgeTypes = Array.from(
-      new Set(graphData.edges.map((edge) => edge.type))
+      new Set(graphData.edges.map((edge) => edge.type).filter(Boolean))
     ).map((type) => {
       const config = getEdgeTypeConfig(type);
       return { type, label: config.label, color: config.color };
@@ -690,7 +561,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       <ReactFlowGraph
         data={graphData}
         options={graphOptions}
-        onNodeClick={handleNodeClick}
+        onNodeClick={onNodeClickProp || handleNodeClick}
+        onNodeDoubleClick={onNodeDoubleClickProp}
       />
 
       {/* Controls */}
@@ -716,21 +588,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       {/* Legend */}
       <GraphLegend nodeTypes={nodeTypes} edgeTypes={edgeTypes} />
 
-      {/* Graph stats */}
-      <div className="graph-stats">
-        <div className="stat">
-          <span className="stat-value">{graphData.nodes.length}</span>
-          <span className="stat-label">Entities</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{graphData.edges.length}</span>
-          <span className="stat-label">Relations</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{degrees}</span>
-          <span className="stat-label">Degrees</span>
-        </div>
-      </div>
     </div>
   );
 };
@@ -738,51 +595,43 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 // Helper functions
 // Note: formatRelationLabel is imported from relationshipTransformers
 
-function getNodeTypeConfig(type: string): { label: string; color: string } {
-  const configs: Record<string, { label: string; color: string }> = {
-    person: { label: 'Person', color: '#4f46e5' },
-    company: { label: 'Company', color: '#9333ea' },
-    skill: { label: 'Skill', color: '#059669' },
-    topic: { label: 'Topic', color: '#dc2626' },
-    event: { label: 'Event', color: '#ea580c' },
-    project: { label: 'Project', color: '#7c3aed' },
-    location: { label: 'Location', color: '#0891b2' },
-  };
+const NODE_TYPE_CONFIGS: Record<string, { label: string; color: string }> = {
+  person: { label: 'Person', color: '#4f46e5' },
+  company: { label: 'Company', color: '#9333ea' },
+  skill: { label: 'Skill', color: '#059669' },
+  topic: { label: 'Topic', color: '#dc2626' },
+  event: { label: 'Event', color: '#ea580c' },
+  project: { label: 'Project', color: '#7c3aed' },
+  location: { label: 'Location', color: '#0891b2' },
+};
 
-  return (
-    configs[type] || {
-      label: type.charAt(0).toUpperCase() + type.slice(1),
-      color: '#64748b',
-    }
-  );
+function getNodeTypeConfig(type: string): { label: string; color: string } {
+  if (!type) return { label: 'Unknown', color: '#64748b' };
+  return NODE_TYPE_CONFIGS[type] || {
+    label: type.charAt(0).toUpperCase() + type.slice(1),
+    color: '#64748b',
+  };
 }
 
-function getEdgeTypeConfig(type: string): { label: string; color: string } {
-  const configs: Record<string, { label: string; color: string }> = {
-    employee_of: { label: 'Employment', color: 'rgba(79, 70, 229, 0.6)' },
-    former_employee_of: {
-      label: 'Former employment',
-      color: 'rgba(79, 70, 229, 0.3)',
-    },
-    colleagues: { label: 'Colleagues', color: 'rgba(37, 99, 235, 0.6)' },
-    former_colleagues: {
-      label: 'Former colleagues',
-      color: 'rgba(37, 99, 235, 0.3)',
-    },
-    manager_of: { label: 'Management', color: 'rgba(220, 38, 38, 0.6)' },
-    reports_to: { label: 'Reports to', color: 'rgba(220, 38, 38, 0.3)' },
-    expert_in: { label: 'Expertise', color: 'rgba(5, 150, 105, 0.6)' },
-    interested_in: { label: 'Interest', color: 'rgba(5, 150, 105, 0.4)' },
-    works_with: { label: 'Collaboration', color: 'rgba(147, 51, 234, 0.6)' },
-    partner_with: { label: 'Partnership', color: 'rgba(234, 88, 12, 0.6)' },
-  };
+const EDGE_TYPE_CONFIGS: Record<string, { label: string; color: string }> = {
+  employee_of: { label: 'Employment', color: 'rgba(79, 70, 229, 0.6)' },
+  former_employee_of: { label: 'Former employment', color: 'rgba(79, 70, 229, 0.3)' },
+  colleagues: { label: 'Colleagues', color: 'rgba(37, 99, 235, 0.6)' },
+  former_colleagues: { label: 'Former colleagues', color: 'rgba(37, 99, 235, 0.3)' },
+  manager_of: { label: 'Management', color: 'rgba(220, 38, 38, 0.6)' },
+  reports_to: { label: 'Reports to', color: 'rgba(220, 38, 38, 0.3)' },
+  expert_in: { label: 'Expertise', color: 'rgba(5, 150, 105, 0.6)' },
+  interested_in: { label: 'Interest', color: 'rgba(5, 150, 105, 0.4)' },
+  works_with: { label: 'Collaboration', color: 'rgba(147, 51, 234, 0.6)' },
+  partner_with: { label: 'Partnership', color: 'rgba(234, 88, 12, 0.6)' },
+};
 
-  return (
-    configs[type] || {
-      label: formatRelationLabel(type),
-      color: 'rgba(100, 116, 139, 0.5)',
-    }
-  );
+function getEdgeTypeConfig(type: string): { label: string; color: string } {
+  if (!type) return { label: 'Unknown', color: 'rgba(100, 116, 139, 0.5)' };
+  return EDGE_TYPE_CONFIGS[type] || {
+    label: formatRelationLabel(type),
+    color: 'rgba(100, 116, 139, 0.5)',
+  };
 }
 
 // Mock data fallback for development

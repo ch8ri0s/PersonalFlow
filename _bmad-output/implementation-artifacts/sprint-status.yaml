@@ -187,3 +187,11 @@ development_status:
   15-3-complete-workflow-coverage-and-notification-tiers: done
   15-4-expandable-activity-cards-with-step-details: done
   epic-15-retrospective: optional
+
+  # Epic 16: UX Graph Experience & Enhanced Command Palette (4 stories)
+  epic-16: in-progress
+  16-1-graph-data-model-tags-and-employment-visualization: in-progress
+  16-2-toolbar-parity-between-classic-and-graph-modes: done
+  16-3-graph-mode-sidebar-with-stats-and-controls: done
+  16-4-enhanced-command-palette-semantic-search-and-quick-create: done
+  epic-16-retrospective: optional

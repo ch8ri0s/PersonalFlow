@@ -9,11 +9,13 @@ import { AboutModal } from '../AboutModal';
 import {
   tid,
   buildNavItems,
+  getNavSection,
   SidebarLogo,
   UserDropdownMenu,
   CollapsedNavItem,
   CollapsedUserTrigger,
 } from './components';
+import { useUIStore } from '../../stores/uiStore';
 
 const FALLBACK_PREFIX = 'sidebar-collapsed';
 
@@ -26,8 +28,11 @@ export const CollapsedSidebar: React.FC<
   const { activeCount } = useActivityCenter();
   const { profile } = useUserProfile();
   const navigate = useNavigate();
+  const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
-  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
+  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount }, {
+    onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
+  });
 
   return (
     <div
@@ -36,7 +41,7 @@ export const CollapsedSidebar: React.FC<
     >
       <div
         data-testid={tid(testIdPrefix, 'header', FALLBACK_PREFIX)}
-        className="h-16 flex items-center justify-center"
+        className="h-[52px] flex items-center justify-center"
       >
         <SidebarLogo
           isDev={isDev}
@@ -47,9 +52,23 @@ export const CollapsedSidebar: React.FC<
 
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
-        className="flex-1 py-4"
+        className="flex-1 py-2"
       >
-        {navItems.map((item) => (
+        {/* Views */}
+        {getNavSection(navItems, 'views').map((item) => (
+          <CollapsedNavItem
+            key={item.path}
+            item={item}
+            currentPath={currentPath}
+            testIdPrefix={testIdPrefix}
+            fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
+          />
+        ))}
+        {/* Divider */}
+        <div className="my-2 mx-3 border-t border-border" />
+        {/* Smart Lists */}
+        {getNavSection(navItems, 'smartLists').map((item) => (
           <CollapsedNavItem
             key={item.path}
             item={item}
@@ -60,6 +79,20 @@ export const CollapsedSidebar: React.FC<
           />
         ))}
       </nav>
+
+      {/* Settings pinned at bottom */}
+      <div className="py-1 border-t border-border">
+        {getNavSection(navItems, 'bottom').map((item) => (
+          <CollapsedNavItem
+            key={item.path}
+            item={item}
+            currentPath={currentPath}
+            testIdPrefix={testIdPrefix}
+            fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
+          />
+        ))}
+      </div>
 
       {activeCount > 0 && (
         <div className="flex justify-center py-2" title={t('activity.activeWorkflows', { count: activeCount })}>

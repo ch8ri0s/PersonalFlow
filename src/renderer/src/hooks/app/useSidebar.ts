@@ -1,19 +1,41 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export type SidebarDensity = 'compact' | 'spacious';
 
+const SIDEBAR_STORAGE_KEY = 'personalflow:sidebarCollapsed';
+
+function getPersistedCollapsed(): boolean {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (stored !== null) return stored === 'true';
+  } catch {
+    // localStorage unavailable
+  }
+  return false;
+}
+
 export const useSidebar = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsedRaw] = useState(getPersistedCollapsed);
   const [sidebarDensity, setSidebarDensity] = useState<SidebarDensity>(
     typeof window !== 'undefined' && window.innerWidth < 1024
       ? 'compact'
       : 'spacious'
   );
 
+  // Persist sidebar state to localStorage
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    setSidebarCollapsedRaw(collapsed);
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+    } catch {
+      // localStorage unavailable
+    }
+  }, []);
+
   // Toggle sidebar collapse state
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     setSidebarCollapsed(!sidebarCollapsed);
-  };
+  }, [sidebarCollapsed, setSidebarCollapsed]);
 
   // Handle responsive sidebar behavior
   useEffect(() => {
@@ -30,7 +52,7 @@ export const useSidebar = () => {
     return () => {
       window.removeEventListener('resize', handleResize);
     };
-  }, []);
+  }, [setSidebarCollapsed]);
 
   return {
     sidebarCollapsed,

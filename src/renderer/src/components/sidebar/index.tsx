@@ -62,4 +62,6 @@ export const Sidebar: React.FC<
   ) as any;
 };
 
+export { GraphSidebar } from './GraphSidebar';
+
 export default Sidebar;

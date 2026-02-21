@@ -82,6 +82,10 @@
     "createAsNewContact": "Créer comme nouveau contact",
     "toggleTheme": "Basculer le thème",
     "toggleAiAssistant": "Basculer l'assistant IA",
+    "toggleViewMode": "Basculer le mode d'affichage",
+    "openCommandPalette": "Ouvrir la palette de commandes",
+    "searchOrCreate": "Rechercher ou créer...",
+    "addContact": "Ajouter un contact",
     "aiAssistant": "Assistant IA",
     "previousEntity": "Entité précédente",
     "nextEntity": "Entité suivante",
@@ -149,7 +153,9 @@
     "suggestions": "Suggestions IA",
     "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
-    "logout": "Se déconnecter"
+    "logout": "Se déconnecter",
+    "sectionViews": "Vues",
+    "sectionSmartLists": "Listes Intelligentes"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -1863,15 +1869,25 @@
   },
   "commandPalette": {
     "title": "Palette de commandes",
-    "description": "Recherchez des contacts ou tapez > pour les commandes. Utilisez les flèches pour naviguer et Entrée pour sélectionner.",
-    "searchPlaceholder": "Rechercher des contacts ou tapez > pour les commandes...",
+    "description": "Recherchez des contacts, entreprises ou tapez / pour les commandes. Utilisez les flèches pour naviguer et Entrée pour sélectionner.",
+    "searchPlaceholder": "Rechercher contacts, entreprises ou tapez / pour les commandes...",
     "commandPlaceholder": "Tapez une commande...",
     "noCommandsFound": "Aucune commande trouvée.",
     "noContactsFound": "Aucun contact trouvé.",
+    "noResultsFor": "Aucun résultat pour \"{{query}}\"",
+    "semanticMatches": "Résultats similaires",
+    "createNewContact": "Créer un nouveau contact",
+    "createContactNamed": "Créer \"{{name}}\"",
     "startTyping": "Commencez à taper pour rechercher des contacts...",
+    "jobAtCompany": "{{jobTitle}} chez {{company}}",
     "commandsHeading": "Commandes",
+    "createCompanyNamed": "Créer l'entreprise \"{{name}}\"",
+    "recentUpdates": "Mises à jour récentes",
     "commands": {
-      "newContact": "Nouveau contact",
+      "createContact": "/create contact",
+      "createCompany": "/create company",
+      "recent": "/recent",
+      "activity": "/activity",
       "settings": "Paramètres",
       "goToDashboard": "Aller au tableau de bord",
       "goToContacts": "Aller aux contacts",
@@ -1880,7 +1896,8 @@
     "keyboard": {
       "toNavigate": "pour naviguer",
       "toSelect": "pour sélectionner",
-      "toClose": "pour fermer"
+      "toClose": "pour fermer",
+      "toToggle": "basculer"
     },
     "lastInteraction": {
       "today": "Aujourd'hui",
@@ -2177,5 +2194,80 @@
     "successful": "Réussis",
     "failed": "Échoués",
     "timeLeft": "Temps restant"
+  },
+  "viewMode": {
+    "classic": "Classique",
+    "graph": "Graphe",
+    "toggleLabel": "Mode d'affichage",
+    "switchToGraph": "Passer en vue Graphe",
+    "switchToClassic": "Passer en vue Classique"
+  },
+  "graphMode": {
+    "search": {
+      "title": "Rechercher dans le graphe",
+      "placeholder": "Rechercher des entités...",
+      "noResults": "Aucune entité trouvée"
+    },
+    "nodeDetail": {
+      "title": "Détails de l'entité",
+      "openInClassic": "Ouvrir en Classique",
+      "properties": "Propriétés",
+      "relationships": "Relations",
+      "type": "Type",
+      "close": "Fermer les détails"
+    },
+    "filter": {
+      "title": "Filtres",
+      "degrees": "Degrés de séparation",
+      "relationTypes": "Types de relations",
+      "allRelations": "Toutes les relations",
+      "close": "Fermer les filtres"
+    },
+    "keyboard": {
+      "escape": "Fermer les panneaux",
+      "filter": "Basculer les filtres",
+      "backspace": "Effacer l'entité centrale"
+    },
+    "canvas": {
+      "label": "Canevas du Graphe de Connaissances"
+    },
+    "sidebar": {
+      "title": "Vue Réseau",
+      "subtitle": "Explorateur de relations CRM",
+      "stats": "Statistiques du graphe",
+      "nodes": "Nœuds",
+      "links": "Liens",
+      "entityTypes": "Types d'entités",
+      "controls": "Contrôles",
+      "degreeLabel": "Profondeur du réseau",
+      "degree1Desc": "Connexions directes uniquement",
+      "degree2Desc": "Connexions et leurs connexions",
+      "degree3Desc": "Réseau étendu",
+      "viewMode": "Mode de vue",
+      "workRelationships": "Relations professionnelles",
+      "workRelationshipsDesc": "Explorer les connexions d'entreprise",
+      "tagLinked": "Lié par tag",
+      "tagLinkedDesc": "Voir par tags de contacts",
+      "networkStats": "Statistiques du réseau",
+      "relationTypes": "Types de relations",
+      "allRelations": "Toutes les relations",
+      "tags": "Tags",
+      "allTags": "Tous les tags",
+      "tagFilterActive": "Vue par tag active",
+      "collapse": "Réduire le panneau latéral",
+      "expand": "Développer le panneau latéral"
+    },
+    "legend": {
+      "title": "Types d'entités",
+      "contact": "Contact",
+      "company": "Entreprise",
+      "tag": "Tag"
+    },
+    "help": {
+      "title": "Aide du graphe",
+      "drag": "Cliquez et faites glisser les nœuds pour les repositionner",
+      "zoom": "Défilez pour zoomer",
+      "click": "Cliquez sur un nœud pour voir les détails"
+    }
   }
 }

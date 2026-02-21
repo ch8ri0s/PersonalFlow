@@ -12,8 +12,14 @@ export {
   selectGlobalLoading,
   selectDrawer,
   selectGlobalAddModal,
+  selectViewMode,
+  selectGraphMode,
+  selectLastClassicRoute,
   type UIStore,
   type ConfirmationOptions,
+  type ViewMode,
+  type GraphViewMode,
+  type GraphModeState,
 } from './uiStore';
 
 // Contact Form Store

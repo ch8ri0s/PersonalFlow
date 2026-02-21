@@ -2,11 +2,12 @@
  * CommandPalette Component Tests
  *
  * Story 3.3: Cmd+K Command Palette
+ * Story 16.4: Unified search, slash commands & recent activity
  * - AC #1: Cmd+K opens palette with focused search input
- * - AC #2: Search results show avatar, name, company, role, last interaction
+ * - AC #2: Search results show contacts and companies
  * - AC #3: Arrow key navigation and Enter to select
  * - AC #4: Escape closes palette
- * - AC #5: ">" prefix shows commands
+ * - AC #5: "/" prefix shows slash commands
  */
 
 import React from 'react';
@@ -21,6 +22,7 @@ const mockSetSearchQuery = vi.fn();
 const mockClearSearch = vi.fn();
 let mockResults: any[] = [];
 let mockIsSearching = false;
+let mockHasSearched = false;
 
 vi.mock(
   '../../../../src/renderer/src/hooks/domain/useContactTextSearch',
@@ -30,6 +32,7 @@ vi.mock(
       isSearching: mockIsSearching,
       setSearchQuery: mockSetSearchQuery,
       clearSearch: mockClearSearch,
+      hasSearched: mockHasSearched,
     }),
   })
 );
@@ -63,6 +66,21 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+// Mock useUIStore (used by commands and create-from-search)
+const mockSetShowGlobalAddModal = vi.fn();
+const mockSetShowGlobalAddCompanyModal = vi.fn();
+vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
+  useUIStore: Object.assign(
+    () => ({}),
+    {
+      getState: () => ({
+        setShowGlobalAddModal: mockSetShowGlobalAddModal,
+        setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+      }),
+    }
+  ),
+}));
+
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -70,21 +88,31 @@ vi.mock('react-i18next', () => ({
       const translations: Record<string, string> = {
         'commandPalette.title': 'Command Palette',
         'commandPalette.description':
-          'Search for contacts or type > for commands. Use arrow keys to navigate and Enter to select.',
+          'Search contacts, companies or type / for commands. Use arrow keys to navigate and Enter to select.',
         'commandPalette.searchPlaceholder':
-          'Search contacts or type > for commands...',
+          'Search contacts, companies or type / for commands...',
         'commandPalette.commandPlaceholder': 'Type a command...',
         'commandPalette.noCommandsFound': 'No commands found.',
         'commandPalette.noContactsFound': 'No contacts found.',
+        'commandPalette.noResultsFor': `No results for "${options?.query || ''}"`,
+        'commandPalette.semanticMatches': 'Similar matches',
+        'commandPalette.createNewContact': 'Create new contact',
+        'commandPalette.createContactNamed': `Create "${options?.name || ''}"`,
+        'commandPalette.createCompanyNamed': `Create company "${options?.name || ''}"`,
+        'commandPalette.recentUpdates': 'Recent Updates',
         'commandPalette.startTyping': 'Start typing to search contacts...',
-        'commandPalette.commands.newContact': 'New Contact',
+        'commandPalette.jobAtCompany': `${options?.jobTitle || ''} at ${options?.company || ''}`,
+        'commandPalette.commandsHeading': 'Commands',
+        'commandPalette.commands.createContact': '/create contact',
+        'commandPalette.commands.createCompany': '/create company',
+        'commandPalette.commands.recent': '/recent',
+        'commandPalette.commands.activity': '/activity',
         'commandPalette.commands.settings': 'Settings',
         'commandPalette.commands.goToDashboard': 'Go to Dashboard',
         'commandPalette.commands.goToContacts': 'Go to Contacts',
         'commandPalette.commands.goToCompanies': 'Go to Companies',
-        'commandPalette.keyboard.toNavigate': 'to navigate',
-        'commandPalette.keyboard.toSelect': 'to select',
         'commandPalette.keyboard.toClose': 'to close',
+        'commandPalette.keyboard.toToggle': 'toggle',
         'commandPalette.lastInteraction.today': 'Today',
         'commandPalette.lastInteraction.yesterday': 'Yesterday',
         'commandPalette.lastInteraction.daysAgo': `${options?.count || 0} days ago`,
@@ -92,6 +120,7 @@ vi.mock('react-i18next', () => ({
         'commandPalette.lastInteraction.monthsAgo': `${options?.count || 0} months ago`,
         'navigation.commands': 'Commands',
         'navigation.contacts': 'Contacts',
+        'navigation.companies': 'Companies',
         'navigation.recent': 'Recent',
       };
       return translations[key] || key;
@@ -112,8 +141,16 @@ describe('CommandPalette', () => {
     vi.clearAllMocks();
     mockResults = [];
     mockIsSearching = false;
+    mockHasSearched = false;
     mockRecentEntries = [];
     mockIsLoadingRecent = false;
+
+    // Mock window.kg.search.semantic for semantic search fallback
+    (window as any).kg = {
+      search: {
+        semantic: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
+    };
   });
 
   afterEach(() => {
@@ -140,17 +177,17 @@ describe('CommandPalette', () => {
 
       expect(screen.getByText('Command Palette')).toBeInTheDocument();
       expect(
-        screen.getByText(/Search for contacts or type > for commands/i)
+        screen.getByText(/Search contacts, companies or type \/ for commands/i)
       ).toBeInTheDocument();
     });
   });
 
   describe('search functionality (AC #2)', () => {
-    it('should show placeholder text when empty', () => {
+    it('should show placeholder text with slash command hint', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       expect(
-        screen.getByPlaceholderText('Search contacts or type > for commands...')
+        screen.getByPlaceholderText('Search contacts, companies or type / for commands...')
       ).toBeInTheDocument();
     });
 
@@ -182,11 +219,15 @@ describe('CommandPalette', () => {
 
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
+      // Need to type something to exit default view
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'J');
+
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText(/Engineer at Acme Corp/)).toBeInTheDocument();
     });
 
-    it('should display avatar with initials fallback', () => {
+    it('should display avatar with initials fallback', async () => {
       mockResults = [
         {
           entity: {
@@ -200,10 +241,73 @@ describe('CommandPalette', () => {
 
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'J');
+
       expect(screen.getByText('JD')).toBeInTheDocument();
     });
 
-    it('should show "No contacts found" when no results', async () => {
+    it('should display company search results under Companies heading', async () => {
+      mockResults = [
+        {
+          entity: {
+            id: 'company-1',
+            type: 'Company',
+            name: 'TechStart Inc',
+            properties: { industry: 'Technology' },
+          },
+        },
+        {
+          entity: {
+            id: 'contact-1',
+            type: 'Contact',
+            name: 'John Doe',
+            properties: { company: 'Acme Corp' },
+          },
+        },
+      ];
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'T');
+
+      // Both contact and company results should appear
+      expect(screen.getByText('TechStart Inc')).toBeInTheDocument();
+      expect(screen.getByText('John Doe')).toBeInTheDocument();
+      // Company results under "Companies" heading, Contact results under "Contacts" heading
+      expect(screen.getByText('Contacts')).toBeInTheDocument();
+      expect(screen.getByText('Companies')).toBeInTheDocument();
+    });
+
+    it('should navigate to company detail when company result is selected', async () => {
+      const onOpenChange = vi.fn();
+      mockResults = [
+        {
+          entity: {
+            id: 'company-123',
+            type: 'Company',
+            name: 'Acme Corp',
+            properties: {},
+          },
+        },
+      ];
+
+      renderWithRouter(
+        <CommandPalette open={true} onOpenChange={onOpenChange} />
+      );
+
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'A');
+
+      const companyItem = screen.getByTestId('contact-item-company-123');
+      fireEvent.click(companyItem);
+
+      expect(mockNavigate).toHaveBeenCalledWith('/companies/company-123');
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('should show "No results" with create options when no results', async () => {
       const user = userEvent.setup();
       mockResults = [];
 
@@ -212,7 +316,10 @@ describe('CommandPalette', () => {
       const input = screen.getByTestId('command-palette-input');
       await user.type(input, 'xyz');
 
-      expect(screen.getByText('No contacts found.')).toBeInTheDocument();
+      // Shows "No results for ..." + create contact + create company options (Story 16.4)
+      expect(screen.getByTestId('command-palette-no-results')).toBeInTheDocument();
+      expect(screen.getByTestId('command-palette-create-contact')).toBeInTheDocument();
+      expect(screen.getByTestId('command-palette-create-company')).toBeInTheDocument();
     });
   });
 
@@ -234,6 +341,9 @@ describe('CommandPalette', () => {
         <CommandPalette open={true} onOpenChange={onOpenChange} />
       );
 
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'J');
+
       const contactItem = screen.getByTestId('contact-item-contact-123');
       fireEvent.click(contactItem);
 
@@ -242,17 +352,17 @@ describe('CommandPalette', () => {
     });
   });
 
-  describe('command mode (AC #5)', () => {
-    it('should switch to command mode when typing ">"', async () => {
+  describe('slash command mode (AC #5)', () => {
+    it('should switch to command mode when typing "/"', async () => {
       const user = userEvent.setup();
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>');
+      await user.type(input, '/');
 
-      expect(
-        screen.getByPlaceholderText('Type a command...')
-      ).toBeInTheDocument();
+      // Should show slash commands
+      expect(screen.getByText('/create contact')).toBeInTheDocument();
+      expect(screen.getByText('/create company')).toBeInTheDocument();
     });
 
     it('should display available commands in command mode', async () => {
@@ -260,11 +370,13 @@ describe('CommandPalette', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>');
+      await user.type(input, '/');
 
-      expect(screen.getByText('New Contact')).toBeInTheDocument();
+      expect(screen.getByText('/create contact')).toBeInTheDocument();
+      expect(screen.getByText('/create company')).toBeInTheDocument();
+      expect(screen.getByText('/recent')).toBeInTheDocument();
+      expect(screen.getByText('/activity')).toBeInTheDocument();
       expect(screen.getByText('Settings')).toBeInTheDocument();
-      expect(screen.getByText('Go to Dashboard')).toBeInTheDocument();
     });
 
     it('should filter commands based on query', async () => {
@@ -272,10 +384,10 @@ describe('CommandPalette', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>set');
+      await user.type(input, '/set');
 
       expect(screen.getByText('Settings')).toBeInTheDocument();
-      expect(screen.queryByText('New Contact')).not.toBeInTheDocument();
+      expect(screen.queryByText('/create contact')).not.toBeInTheDocument();
     });
 
     it('should navigate to settings when Settings command is selected', async () => {
@@ -287,7 +399,7 @@ describe('CommandPalette', () => {
       );
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>');
+      await user.type(input, '/');
 
       const settingsItem = screen.getByTestId('command-item-settings');
       fireEvent.click(settingsItem);
@@ -296,7 +408,7 @@ describe('CommandPalette', () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it('should navigate to contacts when Go to Contacts command is selected', async () => {
+    it('should open contact modal when /create contact is selected', async () => {
       const onOpenChange = vi.fn();
       const user = userEvent.setup();
 
@@ -305,16 +417,17 @@ describe('CommandPalette', () => {
       );
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>');
+      await user.type(input, '/');
 
-      const contactsItem = screen.getByTestId('command-item-contacts');
-      fireEvent.click(contactsItem);
+      const createContactItem = screen.getByTestId('command-item-create-contact');
+      fireEvent.click(createContactItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+      expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
+      expect(mockNavigate).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it('should navigate to contacts when New Contact command is selected (Task 4.4)', async () => {
+    it('should open company modal when /create company is selected', async () => {
       const onOpenChange = vi.fn();
       const user = userEvent.setup();
 
@@ -323,13 +436,82 @@ describe('CommandPalette', () => {
       );
 
       const input = screen.getByTestId('command-palette-input');
-      await user.type(input, '>');
+      await user.type(input, '/');
 
-      const newContactItem = screen.getByTestId('command-item-new-contact');
-      fireEvent.click(newContactItem);
+      const createCompanyItem = screen.getByTestId('command-item-create-company');
+      fireEvent.click(createCompanyItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+      expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
+      expect(mockNavigate).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe('default view (empty input)', () => {
+    it('should show command examples when input is empty', () => {
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+
+      // Default view shows command examples
+      expect(screen.getByText('/create contact')).toBeInTheDocument();
+      expect(screen.getByText('/create company')).toBeInTheDocument();
+      expect(screen.getByText('/recent')).toBeInTheDocument();
+      expect(screen.getByText('/activity')).toBeInTheDocument();
+    });
+
+    it('should show recent updates in default view', () => {
+      mockRecentEntries = [
+        {
+          entityId: 'contact-recent-1',
+          entityType: 'Contact',
+          entityName: 'Recent John',
+          lastVisited: '2026-02-08T12:00:00Z',
+          visitCount: 5,
+        },
+        {
+          entityId: 'contact-recent-2',
+          entityType: 'Contact',
+          entityName: 'Recent Jane',
+          lastVisited: '2026-02-07T12:00:00Z',
+          visitCount: 3,
+        },
+      ];
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+
+      expect(screen.getByText('Recent John')).toBeInTheDocument();
+      expect(screen.getByText('Recent Jane')).toBeInTheDocument();
+    });
+
+    it('should limit recent entries to 2 in default view', () => {
+      mockRecentEntries = [
+        {
+          entityId: 'contact-1',
+          entityType: 'Contact',
+          entityName: 'Contact A',
+          lastVisited: '2026-02-08T12:00:00Z',
+          visitCount: 5,
+        },
+        {
+          entityId: 'contact-2',
+          entityType: 'Contact',
+          entityName: 'Contact B',
+          lastVisited: '2026-02-07T12:00:00Z',
+          visitCount: 3,
+        },
+        {
+          entityId: 'contact-3',
+          entityType: 'Contact',
+          entityName: 'Contact C',
+          lastVisited: '2026-02-06T12:00:00Z',
+          visitCount: 1,
+        },
+      ];
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+
+      expect(screen.getByText('Contact A')).toBeInTheDocument();
+      expect(screen.getByText('Contact B')).toBeInTheDocument();
+      expect(screen.queryByText('Contact C')).not.toBeInTheDocument();
     });
   });
 
@@ -363,12 +545,11 @@ describe('CommandPalette', () => {
   });
 
   describe('keyboard hints', () => {
-    it('should display keyboard navigation hints', () => {
+    it('should display simplified keyboard hints (Esc and Ctrl+K)', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
-      expect(screen.getByText('to navigate')).toBeInTheDocument();
-      expect(screen.getByText('to select')).toBeInTheDocument();
       expect(screen.getByText('to close')).toBeInTheDocument();
+      expect(screen.getByText('toggle')).toBeInTheDocument();
     });
   });
 
@@ -385,7 +566,7 @@ describe('CommandPalette', () => {
   });
 
   describe('last interaction formatting', () => {
-    it('should display "Today" for recent interactions', () => {
+    it('should display "Today" for recent interactions', async () => {
       const today = new Date().toISOString();
       mockResults = [
         {
@@ -402,10 +583,13 @@ describe('CommandPalette', () => {
 
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'R');
+
       expect(screen.getByText('Today')).toBeInTheDocument();
     });
 
-    it('should display "Yesterday" for day-old interactions', () => {
+    it('should display "Yesterday" for day-old interactions', async () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       mockResults = [
@@ -423,12 +607,15 @@ describe('CommandPalette', () => {
 
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
+      const input = screen.getByTestId('command-palette-input');
+      await userEvent.setup().type(input, 'Y');
+
       expect(screen.getByText('Yesterday')).toBeInTheDocument();
     });
   });
 
   describe('recent navigation (Story 3.8, AC #4)', () => {
-    it('should show recent contacts when input is empty', () => {
+    it('should show recent contacts in default view', () => {
       mockRecentEntries = [
         {
           entityId: 'contact-recent-1',
@@ -437,35 +624,11 @@ describe('CommandPalette', () => {
           lastVisited: '2026-02-08T12:00:00Z',
           visitCount: 5,
         },
-        {
-          entityId: 'contact-recent-2',
-          entityType: 'Contact',
-          entityName: 'Recent Jane',
-          lastVisited: '2026-02-07T12:00:00Z',
-          visitCount: 3,
-        },
       ];
 
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       expect(screen.getByText('Recent John')).toBeInTheDocument();
-      expect(screen.getByText('Recent Jane')).toBeInTheDocument();
-    });
-
-    it('should show "Recent" group heading when showing recent entries', () => {
-      mockRecentEntries = [
-        {
-          entityId: 'contact-1',
-          entityType: 'Contact',
-          entityName: 'Recent Contact',
-          lastVisited: '2026-02-08T12:00:00Z',
-          visitCount: 1,
-        },
-      ];
-
-      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
-
-      expect(screen.getByText('Recent')).toBeInTheDocument();
     });
 
     it('should hide recent contacts when user types a search query', async () => {
@@ -490,7 +653,7 @@ describe('CommandPalette', () => {
       await user.type(input, 'xyz');
 
       // Should no longer show recent section (search results shown instead)
-      expect(screen.queryByText('Recent')).not.toBeInTheDocument();
+      expect(screen.queryByText('Recent John')).not.toBeInTheDocument();
     });
 
     it('should navigate to contact when clicking on recent entry', async () => {
@@ -539,15 +702,6 @@ describe('CommandPalette', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('/companies/company-recent-1');
       expect(onOpenChange).toHaveBeenCalledWith(false);
-    });
-
-    it('should show empty state message when no recent entries', () => {
-      mockRecentEntries = [];
-
-      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
-
-      // When input is empty and no recent entries, show start typing prompt
-      expect(screen.getByText('Start typing to search contacts...')).toBeInTheDocument();
     });
   });
 });

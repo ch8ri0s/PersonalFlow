@@ -26,6 +26,12 @@ const ContactModal = lazy(() =>
   }))
 );
 
+const CompanyModal = lazy(() =>
+  import('../components/CompanyModal').then((m) => ({
+    default: m.CompanyModal,
+  }))
+);
+
 const AIAssistantPanel = lazy(() =>
   import('../components/AIAssistant').then((m) => ({
     default: m.AIAssistantPanel,
@@ -50,7 +56,7 @@ import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 
 // Stores
-import { useUIStore } from '../stores';
+import { useUIStore, selectViewMode } from '../stores/uiStore';
 
 // Utils
 import { logger } from '../utils/logger';
@@ -81,6 +87,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
+  // View mode
+  const viewMode = useUIStore(selectViewMode);
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
+
   // UI Store state and actions
   const drawerOpen = useUIStore((state) => state.drawerOpen);
   const selectedEntityId = useUIStore((state) => state.selectedEntityId);
@@ -90,6 +100,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const aiAssistantWidth = useUIStore((state) => state.aiAssistantWidth);
   const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
+  const globalAddModalInitialData = useUIStore(
+    (state) => state.globalAddModalInitialData
+  );
+  const showGlobalAddCompanyModal = useUIStore(
+    (state) => state.showGlobalAddCompanyModal
+  );
+  const globalAddCompanyModalInitialData = useUIStore(
+    (state) => state.globalAddCompanyModalInitialData
+  );
 
   const closeDrawer = useUIStore((state) => state.closeDrawer);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
@@ -97,6 +116,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const setAiAssistantWidth = useUIStore((state) => state.setAiAssistantWidth);
   const setShowGlobalAddModal = useUIStore(
     (state) => state.setShowGlobalAddModal
+  );
+  const setShowGlobalAddCompanyModal = useUIStore(
+    (state) => state.setShowGlobalAddCompanyModal
   );
 
   // Route-based flags
@@ -237,6 +259,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           onNewContact={() => setShowGlobalAddModal(true)}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
+          viewMode={viewMode}
+          onViewModeChange={(mode) => {
+            if (mode === 'graph') {
+              switchToGraph(location.pathname);
+            }
+            // switchToClassic is handled by AppRoutes re-rendering
+          }}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
         <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
@@ -295,8 +325,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           open={showGlobalAddModal}
           onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
           onSubmit={handleContactCreated}
-          initialData={{}}
+          initialData={globalAddModalInitialData}
           initialStep={1}
+        />
+      </Suspense>
+
+      {/* Global Add Company Modal */}
+      <Suspense fallback={<div />}>
+        <CompanyModal
+          open={showGlobalAddCompanyModal}
+          onOpenChange={(open) => !open && setShowGlobalAddCompanyModal(false)}
+          initialData={globalAddCompanyModalInitialData}
         />
       </Suspense>
 

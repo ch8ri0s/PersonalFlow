@@ -6,6 +6,7 @@
  */
 
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Command } from 'cmdk';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/Avatar';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
@@ -96,7 +97,7 @@ export const CommandListItem: React.FC<{
     key={command.id}
     value={command.id}
     onSelect={() => onSelect(command)}
-    className="flex items-center gap-2 px-4 py-2 cursor-pointer aria-selected:bg-accent"
+    className="flex items-center gap-2 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
     data-testid={`command-item-${command.id}`}
   >
     {command.icon || <CommandIcon className="h-4 w-4" />}
@@ -104,7 +105,7 @@ export const CommandListItem: React.FC<{
     {command.shortcut && (
       <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
         <span className="text-xs">
-          {navigator.platform.includes('Mac') ? '' : 'Ctrl+'}
+          {navigator.platform?.includes('Mac') ? '' : 'Ctrl+'}
         </span>
         {command.shortcut}
       </kbd>
@@ -122,7 +123,7 @@ export const RecentEntryItem: React.FC<{
     <Command.Item
       value={entry.entityId}
       onSelect={() => onSelect(entry.entityId, entry.entityType)}
-      className="flex items-center gap-3 px-4 py-2 cursor-pointer aria-selected:bg-accent"
+      className="flex items-center gap-3 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
       data-testid={`recent-item-${entry.entityId}`}
     >
       <Avatar className="h-8 w-8">
@@ -147,6 +148,7 @@ export const ContactResultItem: React.FC<{
   onSelect: (id: string) => void;
   formatLastInteraction: (date?: string) => string;
 }> = ({ result, onSelect, formatLastInteraction }) => {
+  const { t } = useTranslation();
   const { entity } = result;
   const props = entity.properties || {};
   const displayName = entity.name || 'Unknown';
@@ -154,11 +156,15 @@ export const ContactResultItem: React.FC<{
   const jobTitle = props.job_title || '';
   const lastInteraction = props.last_interaction;
 
+  const subtitle = jobTitle && company
+    ? t('commandPalette.jobAtCompany', { jobTitle, company })
+    : jobTitle || company || props.email || '';
+
   return (
     <Command.Item
       value={entity.id}
       onSelect={() => onSelect(entity.id)}
-      className="flex items-center gap-3 px-4 py-2 cursor-pointer aria-selected:bg-accent"
+      className="flex items-center gap-3 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
       data-testid={`contact-item-${entity.id}`}
     >
       <Avatar className="h-8 w-8">
@@ -168,9 +174,7 @@ export const ContactResultItem: React.FC<{
       <div className="flex flex-col flex-1 min-w-0">
         <span className="font-medium truncate">{displayName}</span>
         <span className="text-sm text-muted-foreground truncate">
-          {[jobTitle, company].filter(Boolean).join(' at ') ||
-            props.email ||
-            ''}
+          {subtitle}
         </span>
       </div>
       {lastInteraction && (

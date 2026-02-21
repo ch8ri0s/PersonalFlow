@@ -4,6 +4,10 @@
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
+import { useUIStore, selectViewMode } from '../stores/uiStore';
+
+// Lazy load graph mode
+const GraphLayout = lazy(() => import('../graph-mode/GraphLayout'));
 
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
@@ -41,6 +45,16 @@ const PageLoading = () => (
 
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
+  const viewMode = useUIStore(selectViewMode);
+
+  // Graph mode completely bypasses React Router page routing
+  if (viewMode === 'graph') {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <GraphLayout />
+      </Suspense>
+    );
+  }
 
   return (
     <Routes>

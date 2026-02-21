@@ -133,12 +133,23 @@
   --surface-subtle: var(--muted);
   --surface-contrast: var(--card);
   --surface-tint: color-mix(in oklab, var(--color-brand-50) 45%, transparent);
-  
+
+  /* Entity type tints - subtle color backgrounds for pages/cards */
+  --tint-contact: color-mix(in oklab, #3b82f6 4%, var(--background));
+  --tint-company: color-mix(in oklab, #10b981 4%, var(--background));
+  --tint-email: color-mix(in oklab, #6366f1 4%, var(--background));
+  --tint-meeting: color-mix(in oklab, #f59e0b 4%, var(--background));
+  --tint-note: color-mix(in oklab, #64748b 4%, var(--background));
+
+  /* Gradient accents */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-200), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-100) 8%, var(--background)), var(--background));
+
   /* Hover and interaction states */
   --hover-bg: rgba(139, 115, 85, 0.1);
   --selected-bg: var(--accent);
   --focus-ring-color: var(--ring);
-  
+
   /* Border tokens */
   --border-default: var(--border);
   --border-subtle: rgba(139, 115, 85, 0.1);
@@ -206,7 +217,18 @@
   --surface-subtle: var(--muted);
   --surface-contrast: var(--card);
   --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
-  
+
+  /* Entity type tints - Dark (same percentages, auto-adapt via --background) */
+  --tint-contact: color-mix(in oklab, #3b82f6 4%, var(--background));
+  --tint-company: color-mix(in oklab, #10b981 4%, var(--background));
+  --tint-email: color-mix(in oklab, #6366f1 4%, var(--background));
+  --tint-meeting: color-mix(in oklab, #f59e0b 4%, var(--background));
+  --tint-note: color-mix(in oklab, #64748b 4%, var(--background));
+
+  /* Gradient accents - Dark */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-800), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-900) 8%, var(--background)), var(--background));
+
   /* Hover and interaction states - Dark */
   --hover-bg: rgba(163, 139, 111, 0.1);
   --hover-bg-dark: var(--hover-bg);

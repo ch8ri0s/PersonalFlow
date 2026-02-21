@@ -58,7 +58,7 @@ export const GraphSearchOverlay: React.FC = () => {
 
   return (
     <div
-      className="absolute inset-0 z-50 flex justify-center pt-20"
+      className="absolute inset-0 z-50 flex justify-center items-center"
       onClick={closeGraphSearch}
       role="presentation"
     >

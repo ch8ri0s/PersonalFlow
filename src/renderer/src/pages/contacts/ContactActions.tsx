@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
+import { Download, Upload, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../ui';
 import {
@@ -16,14 +16,12 @@ import {
 import { useTranslation } from '../../hooks';
 
 interface ContactActionsProps {
-  onAddContact: () => void;
   onExport: () => void;
-  onImport?: (file: File) => void; // Made optional since we're using navigate
+  onImport?: (file: File) => void;
   disabled?: boolean;
 }
 
 export const ContactActions: React.FC<ContactActionsProps> = ({
-  onAddContact,
   onExport,
   disabled = false,
 }) => {
@@ -39,18 +37,6 @@ export const ContactActions: React.FC<ContactActionsProps> = ({
       className="flex items-center gap-2"
       data-testid="contact-actions-container"
     >
-      <Button
-        onClick={onAddContact}
-        disabled={disabled}
-        variant="default"
-        size="sm"
-        className="flex items-center gap-2"
-        data-testid="contact-actions-add-button"
-      >
-        <Plus className="h-4 w-4" />
-        {tContacts('addContact')}
-      </Button>
-
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

@@ -28,18 +28,29 @@ import {
   useGraphNavigation,
   type EntityNodeData,
 } from '../../hooks';
-import { GraphStatsPanel } from './GraphStatsPanel';
 import { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EntityDetailsModal } from './EntityDetailsModal';
+
+function getNodeInitials(label: string, entityType: string): string {
+  if (entityType === 'Tag') return '#';
+  if (entityType === 'Company') return (label[0] || '?').toUpperCase();
+  // Contact: first letter of first two words
+  const words = label.trim().split(/\s+/);
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  return (words[0]?.[0] || '?').toUpperCase();
+}
 
 // Custom Entity Node Component - Obsidian style (simple dots with enhanced tooltip)
 const EntityNode = memo(
   ({ data, selected }: NodeProps & { data: EntityNodeData }) => {
     const color =
       ENTITY_COLORS[data.entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-    const size = data.isCenter ? 16 : 12; // Center node is larger
-    const selectedRingSize = data.isCenter ? 24 : 18;
+    const size = data.isCenter ? 40 : 32; // Center node is larger
+    const selectedRingSize = data.isCenter ? 50 : 44;
+    const initials = getNodeInitials(data.label, data.entityType);
     const [showTooltip, setShowTooltip] = useState(false);
     const [fadeIn, setFadeIn] = useState(false);
 
@@ -140,7 +151,7 @@ const EntityNode = memo(
                 top: '100%',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                borderTopColor: 'hsl(var(--popover))',
+                borderTopColor: 'var(--popover)',
               }}
             />
           </div>
@@ -159,16 +170,23 @@ const EntityNode = memo(
           />
         )}
 
-        {/* Main dot */}
+        {/* Main dot with initials */}
         <div
-          className="rounded-full transition-all"
+          className="rounded-full transition-all flex items-center justify-center"
           style={{
             width: size,
             height: size,
             backgroundColor: color,
             boxShadow: selected ? `0 0 12px ${color}` : `0 0 4px ${color}88`,
           }}
-        />
+        >
+          <span
+            className="text-white font-semibold select-none leading-none"
+            style={{ fontSize: size * 0.38 }}
+          >
+            {initials}
+          </span>
+        </div>
 
         {/* Invisible handles for connections */}
         <Handle
@@ -227,12 +245,14 @@ interface ReactFlowGraphProps {
   data: GraphData;
   options?: GraphOptions;
   onNodeClick?: (nodeId: string) => void;
+  onNodeDoubleClick?: (nodeId: string) => void;
 }
 
 export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   data,
   options = {},
   onNodeClick,
+  onNodeDoubleClick: onNodeDoubleClickProp,
 }) => {
   const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(
     null
@@ -243,7 +263,6 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   const {
     nodes: initialNodes,
     edges: initialEdges,
-    relationCounts,
   } = useGraphData(data, options);
   const {
     nodes,
@@ -256,7 +275,21 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     onNodesChange,
     onEdgesChange,
   } = useGraphInteractions(initialNodes, initialEdges, onNodeClick);
-  const { handleNodeDoubleClick, navigateToEntity } = useGraphNavigation();
+  const { handleNodeDoubleClick: defaultDoubleClick, navigateToEntity } =
+    useGraphNavigation();
+
+  const handleNodeDoubleClick = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      if (onNodeDoubleClickProp) {
+        const entityId =
+          (node.data as EntityNodeData).entityId || node.id;
+        onNodeDoubleClickProp(entityId);
+      } else {
+        defaultDoubleClick(_event, node);
+      }
+    },
+    [onNodeDoubleClickProp, defaultDoubleClick]
+  );
 
   // Type guard for EntityNodeData
   const isEntityNodeData = (data: any): data is EntityNodeData => {
@@ -335,23 +368,8 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
           className="bg-background border"
         />
 
-        {/* Stats Panel */}
-        <GraphStatsPanel
-          nodeCount={nodes.length}
-          edgeCount={edges.length}
-          relationCounts={relationCounts}
-        />
-
         {/* Legend Panel */}
-        <GraphLegend
-          entityTypes={Array.from(
-            new Set(
-              nodes
-                .map((n) => (n.data as EntityNodeData).entityType)
-                .filter(Boolean)
-            )
-          )}
-        />
+        <GraphLegend />
       </ReactFlow>
 
       {/* Custom Context Menu */}

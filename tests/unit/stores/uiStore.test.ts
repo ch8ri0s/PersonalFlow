@@ -20,6 +20,7 @@ import {
   selectGlobalLoading,
   selectDrawer,
   selectGlobalAddModal,
+  selectGlobalAddCompanyModal,
   type ConfirmationOptions,
 } from '../../../src/renderer/src/stores/uiStore';
 
@@ -37,7 +38,10 @@ describe('uiStore', () => {
       aiAssistantOpen: false,
       aiAssistantWidth: 384,
       showGlobalAddModal: false,
+      globalAddModalInitialData: {},
       submittingContact: false,
+      showGlobalAddCompanyModal: false,
+      globalAddCompanyModalInitialData: {},
       confirmationModalOpen: false,
       confirmationModalLoading: false,
       confirmationOptions: null,
@@ -788,6 +792,7 @@ describe('uiStore', () => {
         expect(modal).toEqual({
           isOpen: true,
           isSubmitting: true,
+          initialData: {},
         });
       });
 
@@ -796,6 +801,47 @@ describe('uiStore', () => {
         expect(modal).toEqual({
           isOpen: false,
           isSubmitting: false,
+          initialData: {},
+        });
+      });
+    });
+
+    describe('selectGlobalAddCompanyModal', () => {
+      it('should return open modal state with initial data', () => {
+        act(() => {
+          useUIStore.getState().setShowGlobalAddCompanyModal(true, { name: 'Acme' });
+        });
+
+        const modal = selectGlobalAddCompanyModal(useUIStore.getState());
+        expect(modal).toEqual({
+          isOpen: true,
+          initialData: { name: 'Acme' },
+        });
+      });
+
+      it('should return closed modal state', () => {
+        const modal = selectGlobalAddCompanyModal(useUIStore.getState());
+        expect(modal).toEqual({
+          isOpen: false,
+          initialData: {},
+        });
+      });
+
+      it('should close company modal and clear initial data', () => {
+        act(() => {
+          useUIStore.getState().setShowGlobalAddCompanyModal(true, { name: 'Test' });
+        });
+
+        expect(useUIStore.getState().showGlobalAddCompanyModal).toBe(true);
+
+        act(() => {
+          useUIStore.getState().setShowGlobalAddCompanyModal(false);
+        });
+
+        const modal = selectGlobalAddCompanyModal(useUIStore.getState());
+        expect(modal).toEqual({
+          isOpen: false,
+          initialData: {},
         });
       });
     });

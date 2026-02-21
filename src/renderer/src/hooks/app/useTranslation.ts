@@ -107,6 +107,10 @@ export const useTranslation = () => {
     t(`offline.${key}`, params);
   const tCompanyDuplicates: NamespacedTranslationFn = (key, params) =>
     t(`companyDuplicates.${key}`, params);
+  const tViewMode: NamespacedTranslationFn = (key, params) =>
+    t(`viewMode.${key}`, params);
+  const tGraphMode: NamespacedTranslationFn = (key, params) =>
+    t(`graphMode.${key}`, params);
 
   return {
     t,
@@ -135,6 +139,8 @@ export const useTranslation = () => {
     tSuggestions,
     tOffline,
     tCompanyDuplicates,
+    tViewMode,
+    tGraphMode,
     setLanguage,
     currentLanguage,
     supportedLanguages,

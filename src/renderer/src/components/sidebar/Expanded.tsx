@@ -9,11 +9,13 @@ import { AboutModal } from '../AboutModal';
 import {
   tid,
   buildNavItems,
+  getNavSection,
   SidebarLogo,
   UserDropdownMenu,
   ExpandedNavItem,
   ExpandedUserTrigger,
 } from './components';
+import { useUIStore } from '../../stores/uiStore';
 import { OfflineIndicator } from '../OfflineIndicator';
 import { ActivitySection } from '../activity/ActivitySection';
 
@@ -37,7 +39,7 @@ const SidebarHeader: React.FC<HeaderPropsWithTranslation> = ({
 }) => (
   <div
     data-testid={tid(testIdPrefix, 'header', FALLBACK_PREFIX)}
-    className="h-16 px-4 flex items-center justify-between"
+    className="h-[52px] px-4 flex items-center justify-between"
   >
     <div
       data-testid={tid(testIdPrefix, 'branding', FALLBACK_PREFIX)}
@@ -78,8 +80,11 @@ export const ExpandedSidebar: React.FC<
   const { activities, activeCount, cancelActivity, retryActivity, dismissActivity, getStageTimestamps } = useActivityCenter();
   const { profile } = useUserProfile();
   const navigate = useNavigate();
+  const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
-  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
+  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount }, {
+    onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
+  });
 
   return (
     <div
@@ -95,9 +100,32 @@ export const ExpandedSidebar: React.FC<
 
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
-        className="flex-1 py-4 px-2"
+        className="flex-1 py-2 px-2 overflow-y-auto"
       >
-        {navItems.map((item) => (
+        {/* Views section */}
+        <div className="px-1 pt-2 pb-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2">
+            {tSidebar('sectionViews')}
+          </span>
+        </div>
+        {getNavSection(navItems, 'views').map((item) => (
+          <ExpandedNavItem
+            key={item.path}
+            item={item}
+            currentPath={currentPath}
+            testIdPrefix={testIdPrefix}
+            fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
+          />
+        ))}
+
+        {/* Smart Lists section */}
+        <div className="px-1 pt-4 pb-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2">
+            {tSidebar('sectionSmartLists')}
+          </span>
+        </div>
+        {getNavSection(navItems, 'smartLists').map((item) => (
           <ExpandedNavItem
             key={item.path}
             item={item}
@@ -108,6 +136,20 @@ export const ExpandedSidebar: React.FC<
           />
         ))}
       </nav>
+
+      {/* Settings pinned at bottom, above footer */}
+      <div className="px-2 py-1 border-t border-border">
+        {getNavSection(navItems, 'bottom').map((item) => (
+          <ExpandedNavItem
+            key={item.path}
+            item={item}
+            currentPath={currentPath}
+            testIdPrefix={testIdPrefix}
+            fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
+          />
+        ))}
+      </div>
 
       <ActivitySection
         activities={activities}

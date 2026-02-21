@@ -51,6 +51,8 @@ export interface HighlightRanges {
  */
 export interface ContactSearchResult extends SearchResultEntity {
   highlightRanges?: HighlightRanges;
+  /** Indicates how this result was matched (e.g. 'semantic' for similarity-based results) */
+  matchType?: 'semantic';
 }
 
 /**
@@ -179,7 +181,7 @@ export function useContactTextSearch(
       try {
         const response = await window.kg.invoke('kg:search:fullText', {
           query,
-          entityTypes: ['Contact'],
+          entityTypes: ['Contact', 'Company'],
           limit,
         });
 

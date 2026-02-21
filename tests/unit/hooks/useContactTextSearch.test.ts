@@ -71,7 +71,7 @@ describe('useContactTextSearch', () => {
       expect(mockInvoke).toHaveBeenCalledTimes(1);
       expect(mockInvoke).toHaveBeenCalledWith('kg:search:fullText', {
         query: 'Joh',
-        entityTypes: ['Contact'],
+        entityTypes: ['Contact', 'Company'],
         limit: 50,
       });
     });
@@ -429,7 +429,7 @@ describe('useContactTextSearch', () => {
 
       expect(mockInvoke).toHaveBeenCalledWith('kg:search:fullText', {
         query: 'test',
-        entityTypes: ['Contact'],
+        entityTypes: ['Contact', 'Company'],
         limit: 100,
       });
     });

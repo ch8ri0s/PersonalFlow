@@ -2,21 +2,16 @@ import React from 'react';
 import {
   Sun,
   Moon,
-  ChevronDown,
-  Plus,
   Settings,
-  HelpCircle,
   Menu,
-  Search,
-  UserPlus,
-  FileText,
+  Plus,
   Brain,
+  Search,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -27,7 +22,8 @@ import {
   TooltipTrigger,
 } from '../../ui';
 import { cn } from '../../utils/cn';
-// Removed unused Link import
+import { ViewModeToggle } from './ViewModeToggle';
+import type { ViewMode } from '../../stores/uiStore';
 
 export interface ToolbarProps {
   darkMode: boolean;
@@ -46,6 +42,9 @@ export interface ToolbarProps {
   onNewContact?: () => void;
   onToggleAiAssistant?: () => void;
   aiAssistantOpen?: boolean;
+  viewMode?: ViewMode;
+  onViewModeChange?: (mode: ViewMode) => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -57,7 +56,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   avatar: _avatar,
   title: _title,
   infoTooltip: _infoTooltip,
-  onHelpClick,
+  onHelpClick: _onHelpClick,
   onProfileClick: _onProfileClick,
   onLogoutClick: _onLogoutClick,
   showSidebarOpenIcon = false,
@@ -65,8 +64,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onNewContact,
   onToggleAiAssistant,
   aiAssistantOpen = false,
+  viewMode = 'classic',
+  onViewModeChange,
+  onOpenCommandPalette,
 }) => {
-  const { tCommon, tContacts, tSettings, tAccessibility } = useTranslation();
+  const { tSettings, tAccessibility } = useTranslation();
 
   // Get theme icon based on current mode
   const getThemeIcon = () => {
@@ -83,16 +85,24 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   return (
     <TooltipProvider>
       <div
-        className="h-16 px-4 bg-background border-b border-border flex items-center justify-between"
+        className="relative h-[52px] px-4 bg-background flex items-center shrink-0"
         data-testid="toolbar-container"
       >
-        <div className="flex items-center gap-2">
+        {/* Gradient bottom border */}
+        <div
+          className="absolute bottom-0 left-0 right-0 h-px"
+          style={{ background: 'var(--gradient-toolbar-border, var(--border))' }}
+          aria-hidden="true"
+        />
+
+        {/* Left zone */}
+        <div className="w-[200px] flex items-center gap-2">
           {showSidebarOpenIcon && (
             <Button
               variant="ghost"
               size="icon"
               onClick={onSidebarOpen}
-              className="h-11 w-11 hover:bg-muted text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
               aria-label={tAccessibility('openSidebar')}
               data-testid="toolbar-sidebar-open-button"
             >
@@ -101,57 +111,59 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="mr-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-              <input
-                type="text"
-                placeholder={tCommon('search')}
-                className="h-9 pl-9 pr-4 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring bg-background text-foreground transition-colors"
-                data-testid="toolbar-search-input"
-              />
-            </div>
+        {/* Center zone — fixed to screen center regardless of sidebar width */}
+        <div className="flex-1" />
+        {onViewModeChange && (
+          <div className="fixed left-1/2 -translate-x-1/2 z-10 pointer-events-auto flex items-center gap-2" style={{ top: '10px' }}>
+            <ViewModeToggle
+              viewMode={viewMode}
+              onViewModeChange={onViewModeChange}
+            />
+            {onOpenCommandPalette && (
+              <button
+                onClick={onOpenCommandPalette}
+                className="flex items-center gap-2 h-[32px] px-3 rounded-lg bg-muted text-muted-foreground text-xs hover:text-foreground hover:bg-muted/80 transition-colors"
+                data-testid="toolbar-command-palette-trigger"
+                aria-label={tAccessibility('openCommandPalette')}
+              >
+                <Search size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">{tAccessibility('searchOrCreate')}</span>
+                <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border ml-1">
+                  <span className="text-[11px]">&#8984;</span>K
+                </kbd>
+              </button>
+            )}
           </div>
+        )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+        {/* Right zone */}
+        <div className="w-[200px] flex items-center justify-end gap-1">
+          {/* Create (+ icon) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
-                variant="outline"
-                size="sm"
-                className="h-10 px-4 border-border text-muted-foreground hover:text-foreground hover:bg-muted gap-2"
-                data-testid="toolbar-create-button"
-              >
-                <Plus size={16} />
-                {tCommon('create')}
-                <ChevronDown size={16} />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem
+                variant="ghost"
+                size="icon"
                 onClick={onNewContact}
-                className="hover:bg-muted"
-                data-testid="toolbar-create-contact-item"
+                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
+                data-testid="toolbar-create-button"
+                aria-label={tAccessibility('addContact')}
               >
-                <UserPlus size={16} className="mr-2" />
-                <span>{tContacts('newContact')}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="hover:bg-muted"
-                data-testid="toolbar-create-note-item"
-              >
-                <FileText size={16} className="mr-2" />
-                <span>{tCommon('note')}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <Plus size={16} aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{tAccessibility('addContact')}</p>
+            </TooltipContent>
+          </Tooltip>
 
+          {/* Theme toggle */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
+                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
                 aria-label={tAccessibility('toggleTheme')}
                 data-testid="toolbar-theme-toggle-button"
               >
@@ -193,41 +205,29 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {/* AI Assistant toggle */}
           {onToggleAiAssistant && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={onToggleAiAssistant}
-                    className={cn(
-                      'h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground',
-                      aiAssistantOpen && 'bg-blue-accent text-blue-primary'
-                    )}
-                    aria-label={tAccessibility('toggleAiAssistant')}
-                    data-testid="toolbar-ai-toggle-button"
-                  >
-                    <Brain size={16} aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>{tSettings('ai')}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onToggleAiAssistant}
+                  className={cn(
+                    'h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground',
+                    aiAssistantOpen && 'bg-blue-accent text-blue-primary'
+                  )}
+                  aria-label={tAccessibility('toggleAiAssistant')}
+                  data-testid="toolbar-ai-toggle-button"
+                >
+                  <Brain size={16} aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{tSettings('ai')}</p>
+              </TooltipContent>
+            </Tooltip>
           )}
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onHelpClick}
-            className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
-            aria-label={tCommon('help')}
-            data-testid="toolbar-help-button"
-          >
-            <HelpCircle size={16} aria-hidden="true" />
-          </Button>
         </div>
       </div>
     </TooltipProvider>

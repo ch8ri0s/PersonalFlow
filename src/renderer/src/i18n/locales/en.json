@@ -82,6 +82,10 @@
     "createAsNewContact": "Create as new contact",
     "toggleTheme": "Toggle theme",
     "toggleAiAssistant": "Toggle AI assistant",
+    "toggleViewMode": "Toggle view mode",
+    "openCommandPalette": "Open command palette",
+    "searchOrCreate": "Search or create...",
+    "addContact": "Add contact",
     "aiAssistant": "AI Assistant",
     "previousEntity": "Previous entity",
     "nextEntity": "Next entity",
@@ -149,7 +153,9 @@
     "suggestions": "AI Suggestions",
     "aboutPersonalCRM": "About PersonalCRM",
     "profileSettings": "Profile Settings",
-    "logout": "Log out"
+    "logout": "Log out",
+    "sectionViews": "Views",
+    "sectionSmartLists": "Smart Lists"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1865,15 +1871,25 @@
   },
   "commandPalette": {
     "title": "Command Palette",
-    "description": "Search for contacts or type > for commands. Use arrow keys to navigate and Enter to select.",
-    "searchPlaceholder": "Search contacts or type > for commands...",
+    "description": "Search contacts, companies or type / for commands. Use arrow keys to navigate and Enter to select.",
+    "searchPlaceholder": "Search contacts, companies or type / for commands...",
     "commandPlaceholder": "Type a command...",
     "noCommandsFound": "No commands found.",
     "noContactsFound": "No contacts found.",
+    "noResultsFor": "No results for \"{{query}}\"",
+    "semanticMatches": "Similar matches",
+    "createNewContact": "Create new contact",
+    "createContactNamed": "Create \"{{name}}\"",
     "startTyping": "Start typing to search contacts...",
+    "jobAtCompany": "{{jobTitle}} at {{company}}",
     "commandsHeading": "Commands",
+    "createCompanyNamed": "Create company \"{{name}}\"",
+    "recentUpdates": "Recent Updates",
     "commands": {
-      "newContact": "New Contact",
+      "createContact": "/create contact",
+      "createCompany": "/create company",
+      "recent": "/recent",
+      "activity": "/activity",
       "settings": "Settings",
       "goToDashboard": "Go to Dashboard",
       "goToContacts": "Go to Contacts",
@@ -1882,7 +1898,8 @@
     "keyboard": {
       "toNavigate": "to navigate",
       "toSelect": "to select",
-      "toClose": "to close"
+      "toClose": "to close",
+      "toToggle": "toggle"
     },
     "lastInteraction": {
       "today": "Today",
@@ -2179,5 +2196,80 @@
     "successful": "Successful",
     "failed": "Failed",
     "timeLeft": "Time Left"
+  },
+  "viewMode": {
+    "classic": "Classic",
+    "graph": "Graph",
+    "toggleLabel": "View mode",
+    "switchToGraph": "Switch to Graph view",
+    "switchToClassic": "Switch to Classic view"
+  },
+  "graphMode": {
+    "search": {
+      "title": "Search Graph",
+      "placeholder": "Search entities...",
+      "noResults": "No entities found"
+    },
+    "nodeDetail": {
+      "title": "Entity Details",
+      "openInClassic": "Open in Classic",
+      "properties": "Properties",
+      "relationships": "Relationships",
+      "type": "Type",
+      "close": "Close details"
+    },
+    "filter": {
+      "title": "Filters",
+      "degrees": "Degrees of Separation",
+      "relationTypes": "Relation Types",
+      "allRelations": "All Relations",
+      "close": "Close filters"
+    },
+    "keyboard": {
+      "escape": "Close overlays",
+      "filter": "Toggle filters",
+      "backspace": "Clear center entity"
+    },
+    "canvas": {
+      "label": "Knowledge Graph Canvas"
+    },
+    "sidebar": {
+      "title": "Network View",
+      "subtitle": "CRM Relationship Explorer",
+      "stats": "Graph Stats",
+      "nodes": "Nodes",
+      "links": "Links",
+      "entityTypes": "Entity Types",
+      "controls": "Controls",
+      "degreeLabel": "Network Depth",
+      "degree1Desc": "Direct connections only",
+      "degree2Desc": "Connections and their connections",
+      "degree3Desc": "Extended network",
+      "viewMode": "View Mode",
+      "workRelationships": "Work Relationships",
+      "workRelationshipsDesc": "Explore company connections",
+      "tagLinked": "Tag Linked",
+      "tagLinkedDesc": "View by contact tags",
+      "networkStats": "Network Statistics",
+      "relationTypes": "Relation Types",
+      "allRelations": "All relations",
+      "tags": "Tags",
+      "allTags": "All tags",
+      "tagFilterActive": "Tag view active",
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar"
+    },
+    "legend": {
+      "title": "Entity Types",
+      "contact": "Contact",
+      "company": "Company",
+      "tag": "Tag"
+    },
+    "help": {
+      "title": "Graph Help",
+      "drag": "Click and drag nodes to reposition",
+      "zoom": "Scroll to zoom in/out",
+      "click": "Click a node to view details"
+    }
   }
 }

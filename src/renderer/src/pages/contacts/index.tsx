@@ -4,7 +4,6 @@
  */
 
 import React, { useMemo } from 'react';
-import { Search, X } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
@@ -12,8 +11,6 @@ import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
 import { SearchEmptyState } from '../../components/contacts';
-import { Input } from '../../ui/shadcn/input';
-import { Button } from '../../ui/shadcn/button';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import { useContactsLogic } from './useContactsLogic';
@@ -38,18 +35,15 @@ export const ContactsPage: React.FC = () => {
     companyFilter,
     companyFilterName,
     handleCompanyFilterChange,
-    handleAddContact,
     handleEditContact,
     handleDeleteContact,
     handleExport,
     handleCreateFromSearch,
-    // Text search (Story 3.1)
+    // Text search (used by Command Palette and empty state)
     searchQuery,
-    setSearchQuery,
     searchResults,
     isSearching,
     hasSearched,
-    searchError,
     clearSearch,
   } = contactsLogic;
 
@@ -157,49 +151,6 @@ export const ContactsPage: React.FC = () => {
         description={getDescription()}
         actions={
           <div className="flex items-center gap-4">
-            {/* Text Search Input (Story 3.1) */}
-            <div className="relative" data-testid="contacts-search">
-              <Search
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="text"
-                placeholder={
-                  t('accessibility.searchPlaceholder') || 'Search contacts...'
-                }
-                value={searchQuery}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                  setSearchQuery(e.target.value)
-                }
-                className="w-64 pl-9 pr-8"
-                data-testid="contacts-search-input"
-                aria-label={
-                  t('accessibility.searchContacts') || 'Search contacts'
-                }
-              />
-              {searchQuery && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 p-0"
-                  onClick={clearSearch}
-                  aria-label={t('accessibility.clearSearch') || 'Clear search'}
-                  data-testid="contacts-search-clear"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
-              {searchError && (
-                <p
-                  className="absolute -bottom-5 left-0 text-xs text-destructive"
-                  role="alert"
-                  data-testid="contacts-search-error"
-                >
-                  {searchError}
-                </p>
-              )}
-            </div>
             <CompanyFilterDropdown
               value={companyFilter}
               onChange={handleCompanyFilterChange}
@@ -209,7 +160,6 @@ export const ContactsPage: React.FC = () => {
               data-testid="contacts-company-filter"
             />
             <ContactActions
-              onAddContact={handleAddContact}
               onExport={handleExport}
               disabled={submitting}
             />

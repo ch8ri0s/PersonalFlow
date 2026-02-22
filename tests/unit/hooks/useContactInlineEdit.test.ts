@@ -171,7 +171,7 @@ describe('useContactInlineEdit', () => {
         fieldName: 'bio',
         oldValue: 'Old bio',
         newValue: 'New bio',
-        contactId: 'contact-123',
+        entityId: 'contact-123',
       });
     });
 

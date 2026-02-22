@@ -31,6 +31,8 @@ export interface Company extends TrackedEntity {
   employees?: number;
   type?: string;
   logoUrl?: string;
+  ceo?: string;
+  branches?: string;
 }
 
 /**
@@ -85,6 +87,8 @@ export interface UpdateCompanyInput {
   description?: string;
   linkedinUrl?: string;
   tags?: string[];
+  ceo?: string;
+  branches?: string;
 }
 
 // =============================================================================

@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import { logger } from '../../utils/logger';
-import { Company, Note } from '../../types/entities';
+import type { Company } from '../../types/domain/company';
+import type { Note } from '../../types/entities';
 
 /**
  * Contact with employment data (camelCase for frontend)
@@ -25,6 +26,7 @@ export interface ContactWithEmployment {
 
 interface UseCompanyDetailResult {
   company: Company | null;
+  setCompany: React.Dispatch<React.SetStateAction<Company | null>>;
   contacts: ContactWithEmployment[];
   currentContacts: ContactWithEmployment[];
   formerContacts: ContactWithEmployment[];
@@ -185,6 +187,7 @@ export function useCompanyDetail(
 
   return {
     company,
+    setCompany,
     contacts,
     currentContacts,
     formerContacts,

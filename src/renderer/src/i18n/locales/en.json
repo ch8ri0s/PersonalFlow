@@ -54,7 +54,10 @@
     "undo": "Undo",
     "clearFilter": "Clear filter",
     "cancelScan": "Cancel scan",
-    "continueScan": "Continue scanning"
+    "continueScan": "Continue scanning",
+    "unknown": "Unknown",
+    "notSet": "Not set",
+    "source": "Source"
   },
   "notes": {
     "editNote": "Edit note",
@@ -317,6 +320,8 @@
     "linkToCompanyDescription": "Search for an existing company or create a new one to link to this contact.",
     "companyLinkedSuccess": "Contact linked to company successfully",
     "companyLinkFailed": "Failed to link contact to company",
+    "contactCount": "{{count}} contact",
+    "contactCount_plural": "{{count}} contacts",
     "deleteConfirmation": "This will permanently delete {{name}}. This action cannot be undone.",
     "deleteModalTitle": "Delete Contact",
     "deleteModalMessage": "Are you sure you want to delete {{name}}?",

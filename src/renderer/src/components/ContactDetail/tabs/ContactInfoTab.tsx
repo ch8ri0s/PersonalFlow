@@ -3,10 +3,10 @@
  *
  * Displays contact information including:
  * - Contact methods (emails, phones, meeting IDs)
+ * - Job title (inline editable)
  * - Location (inline editable)
  * - Bio (inline editable)
  * - Tags
- * - Interaction timeline
  * - Metadata (created/updated dates)
  *
  * Note: Employment history has been moved to the Company tab (007-employment-notes-refactor)
@@ -14,12 +14,12 @@
 
 import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, FileText } from 'lucide-react';
-import { Card, CardContent, CardHeader } from '../../../ui';
+import { MapPin, FileText, Briefcase } from 'lucide-react';
 import { ContactMethodsList } from '../../ContactMethods';
-import { InteractionTimeline } from '../../Interaction';
 import { TagsDisplay } from '../components/TagsDisplay';
-import { InlineEditField } from '../../shared/InlineEditField';
+import { EntityInfoField } from '../../shared/EntityInfoField';
+import { EntityInfoSection } from '../../shared/EntityInfoSection';
+import { EntityMetadataCard } from '../../shared/EntityMetadataCard';
 import { useContactInlineEdit } from '../../../hooks/contacts/useContactInlineEdit';
 import type { Contact } from '../../../types/domain/contact';
 
@@ -70,118 +70,73 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   return (
     <div className="space-y-6" data-testid="contact-information-tab">
       {/* Contact Information Card */}
-      <Card data-testid="contact-information-card">
-        <CardHeader>
-          <h2 className="text-lg font-semibold">
-            {t('forms.contactInformation')}
-          </h2>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Contact Methods (Emails, Phones & Video Platforms) */}
-          <ContactMethodsList
-            emails={contact.emails}
-            phones={contact.phones}
-            meetingIds={contact.meetingIds}
-            legacyEmail={contact.email}
-            legacyPhone={contact.phone}
+      <EntityInfoSection
+        title={t('forms.contactInformation')}
+        data-testid="contact-information-card"
+      >
+        {/* Contact Methods (Emails, Phones & Video Platforms) */}
+        <ContactMethodsList
+          emails={contact.emails}
+          phones={contact.phones}
+          meetingIds={contact.meetingIds}
+          legacyEmail={contact.email}
+          legacyPhone={contact.phone}
+          t={t}
+          data-testid="contact-methods-list"
+        />
+
+        {/* Job Title - Inline Editable */}
+        <EntityInfoField
+          icon={Briefcase}
+          label={t('contacts.jobTitle')}
+          value={contact.jobTitle || contact.position || ''}
+          onSave={handleFieldSave('jobTitle')}
+          placeholder={t('contacts.addJobTitle', 'Add job title...')}
+          allowEmpty={true}
+          data-testid="contact-job-title"
+        />
+
+        {/* Location - Inline Editable */}
+        <EntityInfoField
+          icon={MapPin}
+          label={t('companies.location')}
+          value={contact.location || ''}
+          onSave={handleFieldSave('location')}
+          placeholder={t('contacts.addLocation', 'Add location...')}
+          allowEmpty={true}
+          data-testid="contact-location"
+        />
+
+        {/* Bio - Inline Editable */}
+        <EntityInfoField
+          icon={FileText}
+          label={t('contacts.bio')}
+          value={contact.bio || ''}
+          onSave={handleFieldSave('bio')}
+          placeholder={t('contacts.addBio', 'Add a bio...')}
+          type="textarea"
+          allowEmpty={true}
+          data-testid="contact-bio"
+        />
+
+        {/* Tags with add/remove capability */}
+        <div data-testid="contact-tags-section">
+          <TagsDisplay
+            contactId={contactId}
+            tags={tags}
+            editable={true}
+            onTagsChange={handleTagsChange}
             t={t}
-            data-testid="contact-methods-list"
           />
-
-          {/* Location - Inline Editable */}
-          <div
-            className="flex items-start space-x-3"
-            data-testid="contact-location"
-          >
-            <MapPin
-              className="h-5 w-5 text-muted-foreground mt-0.5"
-              aria-hidden="true"
-            />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                {t('companies.location')}
-              </p>
-              <InlineEditField
-                value={contact.location || ''}
-                onSave={handleFieldSave('location')}
-                placeholder={t('contacts.addLocation', 'Add location...')}
-                allowEmpty={true}
-                aria-label={t('companies.location')}
-                data-testid="contact-location-field"
-              />
-            </div>
-          </div>
-
-          {/* Bio - Inline Editable */}
-          <div className="flex items-start space-x-3" data-testid="contact-bio">
-            <FileText
-              className="h-5 w-5 text-muted-foreground mt-0.5"
-              aria-hidden="true"
-            />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                {t('contacts.bio')}
-              </p>
-              <InlineEditField
-                value={contact.bio || ''}
-                onSave={handleFieldSave('bio')}
-                placeholder={t('contacts.addBio', 'Add a bio...')}
-                type="textarea"
-                allowEmpty={true}
-                aria-label={t('contacts.bio')}
-                data-testid="contact-bio-field"
-              />
-            </div>
-          </div>
-
-          {/* Tags with add/remove capability */}
-          <div data-testid="contact-tags-section">
-            <TagsDisplay
-              contactId={contactId}
-              tags={tags}
-              editable={true}
-              onTagsChange={handleTagsChange}
-              t={t}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Interaction Timeline */}
-      <InteractionTimeline
-        contactId={contactId}
-        t={t}
-        data-testid="contact-interaction-timeline"
-      />
+        </div>
+      </EntityInfoSection>
 
       {/* Metadata */}
-      <Card data-testid="contact-metadata-card">
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('contacts.metadata')}</h2>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div data-testid="contact-created-at">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t('contacts.created')}
-            </p>
-            <p className="text-sm">
-              {contact.createdAt
-                ? new Date(contact.createdAt).toLocaleDateString()
-                : 'Unknown'}
-            </p>
-          </div>
-          <div data-testid="contact-updated-at">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t('contacts.lastUpdated')}
-            </p>
-            <p className="text-sm">
-              {contact.updatedAt
-                ? new Date(contact.updatedAt).toLocaleDateString()
-                : 'Unknown'}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <EntityMetadataCard
+        createdAt={contact.createdAt}
+        updatedAt={contact.updatedAt}
+        data-testid="contact-metadata-card"
+      />
     </div>
   );
 };

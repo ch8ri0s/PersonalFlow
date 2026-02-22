@@ -25,6 +25,17 @@ export {
   type LastInteractionDateProps,
 } from './LastInteractionDate';
 
+// Entity Info Components
+export { EntityInfoField, type EntityInfoFieldProps } from './EntityInfoField';
+export {
+  EntityInfoSection,
+  type EntityInfoSectionProps,
+} from './EntityInfoSection';
+export {
+  EntityMetadataCard,
+  type EntityMetadataCardProps,
+} from './EntityMetadataCard';
+
 // Story 3-5: Connection Path Visualization
 export {
   ConnectionPath,

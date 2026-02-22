@@ -15,6 +15,7 @@ const CompanyDetail: React.FC = () => {
   // Use custom hook for all data fetching and state management
   const {
     company,
+    setCompany,
     contacts,
     currentContacts,
     formerContacts,
@@ -59,6 +60,7 @@ const CompanyDetail: React.FC = () => {
       <div data-testid="page-company-detail">
         <CompanyDetailView
           company={company}
+          setCompany={setCompany}
           contacts={contacts}
           currentContacts={currentContacts}
           formerContacts={formerContacts}

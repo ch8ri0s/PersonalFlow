@@ -54,7 +54,10 @@
     "undo": "Annuler",
     "clearFilter": "Effacer le filtre",
     "cancelScan": "Annuler l'analyse",
-    "continueScan": "Continuer l'analyse"
+    "continueScan": "Continuer l'analyse",
+    "unknown": "Inconnu",
+    "notSet": "Non défini",
+    "source": "Source"
   },
   "notes": {
     "editNote": "Modifier la note",
@@ -279,6 +282,8 @@
     "linkToCompanyDescription": "Recherchez une entreprise existante ou créez-en une nouvelle à associer à ce contact.",
     "companyLinkedSuccess": "Contact lié à l'entreprise avec succès",
     "companyLinkFailed": "Échec de la liaison du contact à l'entreprise",
+    "contactCount": "{{count}} contact",
+    "contactCount_plural": "{{count}} contacts",
     "deleteConfirmation": "Cela supprimera définitivement {{name}}. Cette action ne peut pas être annulée.",
     "deleteModalTitle": "Supprimer le Contact",
     "deleteModalMessage": "Êtes-vous sûr de vouloir supprimer {{name}} ?",

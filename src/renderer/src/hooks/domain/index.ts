@@ -38,6 +38,12 @@ export type { UseCompanyOperationsReturn } from './useCompanyOperations';
 
 export { useCompanyDetail } from './useCompanyDetail';
 
+export { useCompanyInlineEdit } from './useCompanyInlineEdit';
+export type {
+  UseCompanyInlineEditOptions,
+  UseCompanyInlineEditReturn,
+} from './useCompanyInlineEdit';
+
 export { useCompanyIntelligence } from './useCompanyIntelligence';
 
 // Tag Domain

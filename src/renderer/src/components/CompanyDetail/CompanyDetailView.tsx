@@ -3,7 +3,7 @@
  * Tab-based detail view with Information, Contacts, and Notes tabs
  */
 
-/* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/no-identical-functions */
+/* eslint-disable max-lines, max-lines-per-function, sonarjs/no-identical-functions */
 /* Complex detail view component with necessary depth for comprehensive company information display */
 
 import React, { useState } from 'react';
@@ -16,13 +16,10 @@ import {
   Edit,
   Trash2,
   FileText,
-  Globe,
-  MapPin,
-  Users,
   Building2,
   Mail,
   Phone,
-  ExternalLink,
+  Users,
   Tag as TagIcon,
   Briefcase,
 } from 'lucide-react';
@@ -52,7 +49,9 @@ import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
-import { Company, Note } from '../../types/entities';
+import { CompanyInfoTab } from './tabs/CompanyInfoTab';
+import type { Company } from '../../types/domain/company';
+import type { Note } from '../../types/entities';
 import {
   getContactDisplayName,
   getContactInitials,
@@ -62,6 +61,7 @@ import { cn } from '../../utils/cn';
 
 interface CompanyDetailViewProps {
   company: Company | null;
+  setCompany: React.Dispatch<React.SetStateAction<Company | null>>;
   contacts: ContactWithEmployment[];
   currentContacts: ContactWithEmployment[];
   formerContacts: ContactWithEmployment[];
@@ -79,6 +79,7 @@ interface CompanyDetailViewProps {
 
 export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   company,
+  setCompany,
   contacts,
   currentContacts,
   formerContacts,
@@ -313,170 +314,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             className="space-y-6"
             data-testid="company-information-tab"
           >
-            <Card data-testid="company-information-card">
-              <CardHeader>
-                <h2 className="text-lg font-semibold" id="company-info-heading">
-                  {t('companies.companyInformation')}
-                </h2>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Description */}
-                {company.description && (
-                  <div data-testid="company-description">
-                    <p className="text-sm font-medium text-muted-foreground mb-2">
-                      {t('companies.description')}
-                    </p>
-                    <p className="text-sm">{company.description}</p>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Website */}
-                  {company.website && (
-                    <div data-testid="company-website">
-                      <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
-                        <Globe className="h-4 w-4 mr-2" aria-hidden="true" />
-                        {t('companies.website')}
-                      </p>
-                      <a
-                        href={company.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm text-primary hover:underline flex items-center gap-1"
-                        aria-label={`Visit ${company.name} website`}
-                        data-testid="company-website-link"
-                      >
-                        {company.website}
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </div>
-                  )}
-
-                  {/* Location */}
-                  {company.location && (
-                    <div data-testid="company-location">
-                      <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
-                        <MapPin className="h-4 w-4 mr-2" aria-hidden="true" />
-                        {t('companies.location')}
-                      </p>
-                      <p className="text-sm">{company.location}</p>
-                    </div>
-                  )}
-
-                  {/* Size */}
-                  {company.size && (
-                    <div data-testid="company-size">
-                      <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
-                        <Users className="h-4 w-4 mr-2" aria-hidden="true" />
-                        {t('companies.size')}
-                      </p>
-                      <p className="text-sm">{company.size}</p>
-                    </div>
-                  )}
-
-                  {/* Founded */}
-                  {company.founded && (
-                    <div data-testid="company-founded">
-                      <p className="text-sm font-medium text-muted-foreground mb-2">
-                        {t('companies.founded')}
-                      </p>
-                      <p className="text-sm">{company.founded}</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Specialties */}
-                {company.specialties && company.specialties.length > 0 && (
-                  <div data-testid="company-specialties">
-                    <p className="text-sm font-medium text-muted-foreground mb-2">
-                      {t('companies.specialties')}
-                    </p>
-                    <div
-                      className="flex flex-wrap gap-2"
-                      data-testid="company-specialties-list"
-                    >
-                      {company.specialties.map(
-                        (specialty: string, index: number) => (
-                          <Badge
-                            key={index}
-                            variant="secondary"
-                            data-testid={`company-specialty-${index}`}
-                          >
-                            {specialty}
-                          </Badge>
-                        )
-                      )}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Metadata */}
-            <Card data-testid="company-metadata-card">
-              <CardHeader>
-                <h2 className="text-lg font-semibold" id="metadata-heading">
-                  {t('contacts.metadata')}
-                </h2>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div data-testid="company-created-at">
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {t('contacts.created')}
-                  </p>
-                  <p className="text-sm">
-                    {company.createdAt
-                      ? new Date(company.createdAt).toLocaleDateString()
-                      : 'Unknown'}
-                  </p>
-                </div>
-                <div data-testid="company-updated-at">
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {t('contacts.lastUpdated')}
-                  </p>
-                  <p className="text-sm">
-                    {company.updatedAt
-                      ? new Date(company.updatedAt).toLocaleDateString()
-                      : 'Unknown'}
-                  </p>
-                </div>
-                {company.source && (
-                  <div data-testid="company-source">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      Source
-                    </p>
-                    <p className="text-sm">{company.source}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Tags */}
-            {company.tags && company.tags.length > 0 && (
-              <Card data-testid="company-tags-card">
-                <CardHeader>
-                  <h2 className="text-lg font-semibold" id="tags-heading">
-                    {t('contacts.tags')}
-                  </h2>
-                </CardHeader>
-                <CardContent>
-                  <div
-                    className="flex flex-wrap gap-2"
-                    data-testid="company-tags-list"
-                  >
-                    {company.tags.map((tag: string, index: number) => (
-                      <Badge
-                        key={index}
-                        variant="outline"
-                        data-testid={`company-tag-${index}`}
-                      >
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+            <CompanyInfoTab company={company} setCompany={setCompany} />
           </TabsContent>
 
           {/* Contacts Tab */}
@@ -515,7 +353,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                           ({totalCurrent})
                         </h3>
                         <div className="space-y-2">
-                          {currentContacts.map((contact, index) => {
+                          {currentContacts.map((contact) => {
                             const contactName = getContactDisplayName(contact);
                             const contactTitle =
                               contact.position ||
@@ -541,7 +379,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                                     handleContactClick(contact.id);
                                   }
                                 }}
-                                data-testid={`company-contact-current-${index}`}
+                                data-testid={`company-contact-current-${contact.id}`}
                               >
                                 <div className="flex items-center space-x-3">
                                   <div
@@ -602,7 +440,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                           {totalFormer})
                         </h3>
                         <div className="space-y-2">
-                          {formerContacts.map((contact, index) => {
+                          {formerContacts.map((contact) => {
                             const contactName = getContactDisplayName(contact);
                             const contactTitle =
                               contact.position ||
@@ -631,7 +469,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                                     handleContactClick(contact.id);
                                   }
                                 }}
-                                data-testid={`company-contact-former-${index}`}
+                                data-testid={`company-contact-former-${contact.id}`}
                               >
                                 <div className="flex items-center space-x-3">
                                   <div

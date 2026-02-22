@@ -31,14 +31,15 @@ export async function searchCompanies(
     logger.debug('Searching companies', { query, limit });
 
     const result = await window.kg.invoke('company:search', { query, limit });
+    const data = result?.data ?? result;
 
     logger.debug('Company search completed', {
       query,
-      resultCount: result.companies.length,
-      hasMore: result.hasMore,
+      resultCount: data.companies?.length ?? 0,
+      hasMore: data.hasMore,
     });
 
-    return result;
+    return data;
   } catch (error) {
     logger.error('Failed to search companies', {
       error: error instanceof Error ? error.message : 'Unknown error',

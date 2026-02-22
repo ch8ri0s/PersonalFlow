@@ -117,7 +117,7 @@ const EntityNode = memo(
     return (
       <div
         className={cn(
-          'relative flex items-center justify-center cursor-pointer transition-all hover:scale-125 group',
+          'relative flex flex-col items-center cursor-pointer transition-all hover:scale-110 group',
           fadeIn ? 'opacity-100' : 'opacity-0',
           isDimmed && 'opacity-30'
         )}
@@ -166,13 +166,16 @@ const EntityNode = memo(
               height: selectedRingSize,
               border: `2px solid ${color}`,
               opacity: 0.5,
+              top: (size - selectedRingSize) / 2,
+              left: '50%',
+              transform: 'translateX(-50%)',
             }}
           />
         )}
 
         {/* Main dot with initials */}
         <div
-          className="rounded-full transition-all flex items-center justify-center"
+          className="rounded-full transition-all flex items-center justify-center shrink-0"
           style={{
             width: size,
             height: size,
@@ -187,6 +190,14 @@ const EntityNode = memo(
             {initials}
           </span>
         </div>
+
+        {/* Name label below node */}
+        <span
+          className="mt-1 text-center select-none leading-tight text-foreground/80 max-w-[80px] truncate"
+          style={{ fontSize: 10 }}
+        >
+          {data.label}
+        </span>
 
         {/* Invisible handles for connections */}
         <Handle

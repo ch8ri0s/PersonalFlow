@@ -155,7 +155,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           </div>
         ) : (
           <div className="text-center py-8 text-sm text-muted-foreground">
-            Entity not found
+            {tGraphMode('nodeDetail.notFound')}
           </div>
         )}
       </div>

@@ -32,8 +32,8 @@ const GraphLegend: React.FC<GraphLegendProps> = ({ nodeTypes, edgeTypes }) => {
     <div className="legend">
       <div className="legend-title">Legend</div>
       <div className="legend-items">
-        {nodeTypes.map((type, index) => (
-          <div key={`node-${index}`} className="legend-item">
+        {nodeTypes.map((type) => (
+          <div key={`node-${type.type}`} className="legend-item">
             <div
               className="legend-color"
               style={{ backgroundColor: type.color }}
@@ -42,8 +42,8 @@ const GraphLegend: React.FC<GraphLegendProps> = ({ nodeTypes, edgeTypes }) => {
           </div>
         ))}
 
-        {edgeTypes.map((type, index) => (
-          <div key={`edge-${index}`} className="legend-item">
+        {edgeTypes.map((type) => (
+          <div key={`edge-${type.type}`} className="legend-item">
             <div
               className="legend-color"
               style={{
@@ -166,7 +166,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           const companyEntities = companiesResult.data?.entities || companiesResult.data || [];
           const tagEntities = tagsResult.data?.entities || tagsResult.data || [];
 
-          // Tag entities from getByType with type annotation
+          // Annotate entities with type from the API call context
           const annotatedContacts = (Array.isArray(contactEntities) ? contactEntities : []).map(
             (e: any) => ({ ...e, _graphType: 'Contact' })
           );
@@ -176,11 +176,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           const annotatedTags = (Array.isArray(tagEntities) ? tagEntities : []).map(
             (e: any) => ({ ...e, _graphType: 'Tag' })
           );
-          const allEntities = [
-            ...annotatedContacts,
-            ...annotatedCompanies,
-            ...annotatedTags,
-          ];
 
           // Fetch all relationships
           const relationsResult = await window.kg.invoke(
@@ -192,6 +187,73 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             : [];
           const allRelations = Array.isArray(relationsData) ? relationsData : [];
 
+          // Synthesize tag nodes and tagged_with edges from contact properties.tags
+          // The contactTagHandlers stores tags as string arrays in properties.tags
+          // rather than creating separate Tag entities and tagged_with relations.
+          const syntheticTagMap = new Map<string, string>(); // tagName → syntheticId
+          const syntheticTagEntities: any[] = [];
+          const syntheticTagRelations: any[] = [];
+
+          // Map existing tag names to their entity IDs for dedup
+          const existingTagIdMap = new Map<string, string>();
+          annotatedTags.forEach((t: any) => {
+            const name = (t.name || t.properties?.name || '').toLowerCase();
+            if (name) existingTagIdMap.set(name, t.id);
+          });
+
+          annotatedContacts.forEach((contact: any) => {
+            const tags: string[] =
+              contact.properties?.tags ||
+              contact.tags ||
+              [];
+            tags.forEach((tagName: string) => {
+              if (!tagName) return;
+              const tagKey = tagName.toLowerCase();
+
+              // Use existing Tag entity ID if available, otherwise create synthetic
+              let tagId = existingTagIdMap.get(tagKey);
+              if (!tagId) {
+                tagId = syntheticTagMap.get(tagKey);
+                if (!tagId) {
+                  tagId = `tag-${tagKey.replace(/\s+/g, '-')}`;
+                  syntheticTagMap.set(tagKey, tagId);
+                  syntheticTagEntities.push({
+                    id: tagId,
+                    name: tagName,
+                    type: 'Tag',
+                    _graphType: 'Tag',
+                    properties: { name: tagName },
+                  });
+                }
+              }
+
+              // Check if a tagged_with relation already exists in allRelations
+              const relExists = allRelations.some(
+                (r: any) =>
+                  r.relation_type === 'tagged_with' &&
+                  r.from_entity_id === contact.id &&
+                  r.to_entity_id === tagId
+              );
+
+              if (!relExists) {
+                syntheticTagRelations.push({
+                  from_entity_id: contact.id,
+                  to_entity_id: tagId,
+                  relation_type: 'tagged_with',
+                  properties: {},
+                });
+              }
+            });
+          });
+
+          const allEntities = [
+            ...annotatedContacts,
+            ...annotatedCompanies,
+            ...annotatedTags,
+            ...syntheticTagEntities,
+          ];
+          const combinedRelations = [...allRelations, ...syntheticTagRelations];
+
           // Transform to network format
           const network = {
             nodes: allEntities.map((entity: any) => ({
@@ -199,7 +261,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
               depth: 0,
               path: [entity.id],
             })),
-            edges: allRelations.map((rel: any) => ({
+            edges: combinedRelations.map((rel: any) => ({
               from: rel.from_entity_id,
               to: rel.to_entity_id,
               relationType: rel.relation_type,
@@ -246,7 +308,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           });
 
           let edges: GraphEdge[] = network.edges.map(
-            (edge: any, index: number) => {
+            (edge: any) => {
               // Transform relation type to camelCase
               const frontendRelationType = transformRelationType(
                 edge.relationType
@@ -268,7 +330,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   : undefined;
 
               return {
-                id: `edge-${edge.from}-${edge.to}-${index}`,
+                id: edge.id || `edge-${edge.from}-${edge.to}-${edge.relationType}`,
                 source: edge.from,
                 target: edge.to,
                 label: formatRelationLabel(frontendRelationType),

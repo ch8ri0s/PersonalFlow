@@ -3,16 +3,14 @@
  *
  * Tests the collapsible graph sidebar component including:
  * - Collapsed state rendering with compact stats
- * - Expanded state rendering with full stats, degree selector, relation toggles, tag chips
+ * - Expanded state rendering with full stats, view mode selector, degree selector, network stats
+ * - View mode selector dispatches setGraphViewMode
  * - Degree selector dispatches setGraphDegrees
- * - Relation chip toggles dispatch setGraphRelations
- * - Tag chip toggles dispatch setGraphTags
  * - Collapse/expand button interactions
- * - Tag filter active indicator visibility
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { GraphSidebar } from '../GraphSidebar';
 
 // ---------------------------------------------------------------------------
@@ -20,8 +18,7 @@ import { GraphSidebar } from '../GraphSidebar';
 // ---------------------------------------------------------------------------
 
 const mockSetGraphDegrees = vi.fn();
-const mockSetGraphRelations = vi.fn();
-const mockSetGraphTags = vi.fn();
+const mockSetGraphViewMode = vi.fn();
 
 const DEFAULT_GRAPH_STATS = {
   nodeCount: 42,
@@ -35,6 +32,7 @@ const DEFAULT_GRAPH_STATS = {
 
 let mockGraphModeState = {
   degrees: 2,
+  graphViewMode: 'workRelationships' as string,
   selectedRelations: [] as string[],
   selectedTags: [] as string[],
   graphStats: { ...DEFAULT_GRAPH_STATS },
@@ -45,8 +43,7 @@ vi.mock('../../../stores/uiStore', () => ({
     const state = {
       graphMode: mockGraphModeState,
       setGraphDegrees: mockSetGraphDegrees,
-      setGraphRelations: mockSetGraphRelations,
-      setGraphTags: mockSetGraphTags,
+      setGraphViewMode: mockSetGraphViewMode,
     };
     return typeof selector === 'function' ? selector(state) : state;
   }),
@@ -92,7 +89,7 @@ vi.mock('../components', () => ({
   ),
 }));
 
-// Mock lucide-react icons
+// Mock lucide-react icons (including Network and Tag used by ViewModeSelector)
 vi.mock('lucide-react', () => ({
   ChevronsLeft: (props: any) => (
     <svg data-testid="chevrons-left" {...props} />
@@ -100,6 +97,8 @@ vi.mock('lucide-react', () => ({
   ChevronsRight: (props: any) => (
     <svg data-testid="chevrons-right" {...props} />
   ),
+  Network: (props: any) => <svg data-testid="icon-network" {...props} />,
+  Tag: (props: any) => <svg data-testid="icon-tag" {...props} />,
 }));
 
 // ---------------------------------------------------------------------------
@@ -125,6 +124,7 @@ describe('GraphSidebar', () => {
     vi.clearAllMocks();
     mockGraphModeState = {
       degrees: 2,
+      graphViewMode: 'workRelationships',
       selectedRelations: [],
       selectedTags: [],
       graphStats: {
@@ -220,35 +220,14 @@ describe('GraphSidebar', () => {
 
     it('displays edge count in stats section', () => {
       renderGraphSidebar();
-      const statEdges = screen.getByTestId('graph-sidebar-stat-edges');
-      expect(statEdges).toHaveTextContent('78');
-      expect(statEdges).toHaveTextContent('graphMode.sidebar.links');
+      const statLinks = screen.getByTestId('graph-sidebar-stat-links');
+      expect(statLinks).toHaveTextContent('78');
+      expect(statLinks).toHaveTextContent('graphMode.sidebar.links');
     });
 
-    it('displays the stats section label', () => {
+    it('displays the network stats section label', () => {
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.stats')).toBeInTheDocument();
-    });
-
-    it('displays entity type breakdown for Contact', () => {
-      renderGraphSidebar();
-      const contactType = screen.getByTestId('graph-sidebar-type-Contact');
-      expect(contactType).toHaveTextContent('Contact');
-      expect(contactType).toHaveTextContent('25');
-    });
-
-    it('displays entity type breakdown for Company', () => {
-      renderGraphSidebar();
-      const companyType = screen.getByTestId('graph-sidebar-type-Company');
-      expect(companyType).toHaveTextContent('Company');
-      expect(companyType).toHaveTextContent('12');
-    });
-
-    it('displays entity type breakdown for Tag', () => {
-      renderGraphSidebar();
-      const tagType = screen.getByTestId('graph-sidebar-type-Tag');
-      expect(tagType).toHaveTextContent('Tag');
-      expect(tagType).toHaveTextContent('5');
+      expect(screen.getByText('graphMode.sidebar.networkStats')).toBeInTheDocument();
     });
 
     it('renders the degree selector with all 3 options', () => {
@@ -274,51 +253,6 @@ describe('GraphSidebar', () => {
       expect(deg3).toHaveAttribute('data-variant', 'outline');
     });
 
-    it('renders all 7 relation type chips', () => {
-      renderGraphSidebar();
-      const expectedRelations = [
-        'has_email',
-        'has_phone',
-        'works_at',
-        'has_meeting',
-        'has_note',
-        'tagged_with',
-        'knows',
-      ];
-      for (const rel of expectedRelations) {
-        expect(screen.getByTestId(`graph-sidebar-relation-${rel}`)).toBeInTheDocument();
-      }
-    });
-
-    it('displays relation types with underscores replaced by spaces', () => {
-      renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-relation-has_email')).toHaveTextContent('has email');
-      expect(screen.getByTestId('graph-sidebar-relation-works_at')).toHaveTextContent('works at');
-      expect(screen.getByTestId('graph-sidebar-relation-tagged_with')).toHaveTextContent('tagged with');
-    });
-
-    it('renders the relation types section label', () => {
-      renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.relationTypes')).toBeInTheDocument();
-    });
-
-    it('renders tag chips when availableTags is not empty', () => {
-      renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-tag-VIP')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-tag-Partner')).toBeInTheDocument();
-    });
-
-    it('renders the tags section label', () => {
-      renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.tags')).toBeInTheDocument();
-    });
-
-    it('does not render tag section when availableTags is empty', () => {
-      mockGraphModeState.graphStats.availableTags = [];
-      renderGraphSidebar();
-      expect(screen.queryByText('graphMode.sidebar.tags')).not.toBeInTheDocument();
-    });
-
     it('renders the collapse button with proper aria-label', () => {
       renderGraphSidebar();
       const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
@@ -335,10 +269,91 @@ describe('GraphSidebar', () => {
       renderGraphSidebar();
       expect(screen.getByText('PersonalFlow')).toBeInTheDocument();
     });
+
+    it('renders the title and subtitle', () => {
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
+      expect(screen.getByText('graphMode.sidebar.subtitle')).toBeInTheDocument();
+    });
+
+    it('renders the degree description text for the selected degree', () => {
+      mockGraphModeState.degrees = 1;
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.degree1Desc')).toBeInTheDocument();
+    });
   });
 
   // -------------------------------------------------------------------------
-  // 3. Degree button dispatches setGraphDegrees
+  // 3. View mode selector
+  // -------------------------------------------------------------------------
+
+  describe('view mode selector', () => {
+    it('renders the view mode section label', () => {
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.viewMode')).toBeInTheDocument();
+    });
+
+    it('renders the work relationships view mode card', () => {
+      renderGraphSidebar();
+      expect(
+        screen.getByTestId('graph-sidebar-viewmode-workRelationships')
+      ).toBeInTheDocument();
+    });
+
+    it('renders the tag linked view mode card', () => {
+      renderGraphSidebar();
+      expect(screen.getByTestId('graph-sidebar-viewmode-tagLinked')).toBeInTheDocument();
+    });
+
+    it('displays work relationships label and description', () => {
+      renderGraphSidebar();
+      const card = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      expect(card).toHaveTextContent('graphMode.sidebar.workRelationships');
+      expect(card).toHaveTextContent('graphMode.sidebar.workRelationshipsDesc');
+    });
+
+    it('displays tag linked label and description', () => {
+      renderGraphSidebar();
+      const card = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
+      expect(card).toHaveTextContent('graphMode.sidebar.tagLinked');
+      expect(card).toHaveTextContent('graphMode.sidebar.tagLinkedDesc');
+    });
+
+    it('calls setGraphViewMode with workRelationships when that card is clicked', () => {
+      renderGraphSidebar();
+      fireEvent.click(screen.getByTestId('graph-sidebar-viewmode-workRelationships'));
+      expect(mockSetGraphViewMode).toHaveBeenCalledTimes(1);
+      expect(mockSetGraphViewMode).toHaveBeenCalledWith('workRelationships');
+    });
+
+    it('calls setGraphViewMode with tagLinked when that card is clicked', () => {
+      renderGraphSidebar();
+      fireEvent.click(screen.getByTestId('graph-sidebar-viewmode-tagLinked'));
+      expect(mockSetGraphViewMode).toHaveBeenCalledTimes(1);
+      expect(mockSetGraphViewMode).toHaveBeenCalledWith('tagLinked');
+    });
+
+    it('highlights the active view mode card with selected styling', () => {
+      mockGraphModeState.graphViewMode = 'workRelationships';
+      renderGraphSidebar();
+      const workCard = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      expect(workCard.className).toContain('border-blue-primary');
+      const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
+      expect(tagCard.className).not.toContain('border-blue-primary');
+    });
+
+    it('highlights tagLinked card when it is the active view mode', () => {
+      mockGraphModeState.graphViewMode = 'tagLinked';
+      renderGraphSidebar();
+      const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
+      expect(tagCard.className).toContain('border-blue-primary');
+      const workCard = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      expect(workCard.className).not.toContain('border-blue-primary');
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 4. Degree button dispatches setGraphDegrees
   // -------------------------------------------------------------------------
 
   describe('degree selector interactions', () => {
@@ -369,106 +384,16 @@ describe('GraphSidebar', () => {
       fireEvent.click(screen.getByTestId('graph-sidebar-degree-2'));
       expect(mockSetGraphDegrees).toHaveBeenCalledWith(2);
     });
-  });
 
-  // -------------------------------------------------------------------------
-  // 4. Relation chip toggles dispatch setGraphRelations
-  // -------------------------------------------------------------------------
-
-  describe('relation toggle interactions', () => {
-    it('adds a relation when an unselected chip is clicked', () => {
-      mockGraphModeState.selectedRelations = [];
+    it('updates the degree description when a different degree is active', () => {
+      mockGraphModeState.degrees = 3;
       renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-relation-has_email'));
-      expect(mockSetGraphRelations).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphRelations).toHaveBeenCalledWith(['has_email']);
-    });
-
-    it('removes a relation when an already-selected chip is clicked', () => {
-      mockGraphModeState.selectedRelations = ['has_email', 'works_at'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-relation-has_email'));
-      expect(mockSetGraphRelations).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphRelations).toHaveBeenCalledWith(['works_at']);
-    });
-
-    it('appends to existing selections when adding a new relation', () => {
-      mockGraphModeState.selectedRelations = ['knows'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-relation-has_phone'));
-      expect(mockSetGraphRelations).toHaveBeenCalledWith(['knows', 'has_phone']);
-    });
-
-    it('shows the clear all button when relations are selected', () => {
-      mockGraphModeState.selectedRelations = ['has_email'];
-      renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.allRelations')).toBeInTheDocument();
-    });
-
-    it('does not show the clear all button when no relations are selected', () => {
-      mockGraphModeState.selectedRelations = [];
-      renderGraphSidebar();
-      expect(screen.queryByText('graphMode.sidebar.allRelations')).not.toBeInTheDocument();
-    });
-
-    it('clears all relations when clear button is clicked', () => {
-      mockGraphModeState.selectedRelations = ['has_email', 'works_at'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByText('graphMode.sidebar.allRelations'));
-      expect(mockSetGraphRelations).toHaveBeenCalledWith([]);
+      expect(screen.getByText('graphMode.sidebar.degree3Desc')).toBeInTheDocument();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 5. Tag chip toggles dispatch setGraphTags
-  // -------------------------------------------------------------------------
-
-  describe('tag toggle interactions', () => {
-    it('adds a tag when an unselected chip is clicked', () => {
-      mockGraphModeState.selectedTags = [];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-tag-VIP'));
-      expect(mockSetGraphTags).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphTags).toHaveBeenCalledWith(['VIP']);
-    });
-
-    it('removes a tag when an already-selected chip is clicked', () => {
-      mockGraphModeState.selectedTags = ['VIP', 'Partner'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-tag-VIP'));
-      expect(mockSetGraphTags).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphTags).toHaveBeenCalledWith(['Partner']);
-    });
-
-    it('appends to existing tag selections when adding a new tag', () => {
-      mockGraphModeState.selectedTags = ['VIP'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-tag-Partner'));
-      expect(mockSetGraphTags).toHaveBeenCalledWith(['VIP', 'Partner']);
-    });
-
-    it('shows the clear all tags button when tags are selected', () => {
-      mockGraphModeState.selectedTags = ['VIP'];
-      renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.allTags')).toBeInTheDocument();
-    });
-
-    it('does not show the clear all tags button when no tags are selected', () => {
-      mockGraphModeState.selectedTags = [];
-      renderGraphSidebar();
-      expect(screen.queryByText('graphMode.sidebar.allTags')).not.toBeInTheDocument();
-    });
-
-    it('clears all tags when clear button is clicked', () => {
-      mockGraphModeState.selectedTags = ['VIP', 'Partner'];
-      renderGraphSidebar();
-      fireEvent.click(screen.getByText('graphMode.sidebar.allTags'));
-      expect(mockSetGraphTags).toHaveBeenCalledWith([]);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 6. Collapse/expand buttons call onCollapse
+  // 5. Collapse/expand buttons call onCollapse
   // -------------------------------------------------------------------------
 
   describe('collapse and expand interactions', () => {
@@ -490,55 +415,38 @@ describe('GraphSidebar', () => {
       renderGraphSidebar({ collapsed: false });
       fireEvent.click(screen.getByTestId('graph-sidebar-collapse-button'));
       expect(mockSetGraphDegrees).not.toHaveBeenCalled();
-      expect(mockSetGraphRelations).not.toHaveBeenCalled();
-      expect(mockSetGraphTags).not.toHaveBeenCalled();
+      expect(mockSetGraphViewMode).not.toHaveBeenCalled();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 7. Tag filter active indicator
+  // 6. Network stats card
   // -------------------------------------------------------------------------
 
-  describe('tag filter active indicator', () => {
-    it('shows the tag active indicator dot in collapsed mode when tags are selected', () => {
-      mockGraphModeState.selectedTags = ['VIP'];
-      renderGraphSidebar({ collapsed: true });
-      const collapsedSidebar = screen.getByTestId('graph-sidebar-collapsed');
-      const indicator = within(collapsedSidebar).getByTitle('graphMode.sidebar.tagFilterActive');
-      expect(indicator).toBeInTheDocument();
+  describe('network stats card', () => {
+    it('renders the network stats section label', () => {
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.networkStats')).toBeInTheDocument();
     });
 
-    it('does not show the tag active indicator dot in collapsed mode when no tags are selected', () => {
-      mockGraphModeState.selectedTags = [];
-      renderGraphSidebar({ collapsed: true });
-      const collapsedSidebar = screen.getByTestId('graph-sidebar-collapsed');
-      expect(
-        within(collapsedSidebar).queryByTitle('graphMode.sidebar.tagFilterActive')
-      ).not.toBeInTheDocument();
+    it('displays node count', () => {
+      renderGraphSidebar();
+      const statNodes = screen.getByTestId('graph-sidebar-stat-nodes');
+      expect(statNodes).toHaveTextContent('42');
     });
 
-    it('shows the tag filter active label in expanded mode when tags are selected', () => {
-      mockGraphModeState.selectedTags = ['VIP'];
-      renderGraphSidebar({ collapsed: false });
-      expect(screen.getByTestId('graph-sidebar-tag-active-label')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-tag-active-label')).toHaveTextContent(
-        'graphMode.sidebar.tagFilterActive'
-      );
+    it('displays link count', () => {
+      renderGraphSidebar();
+      const statLinks = screen.getByTestId('graph-sidebar-stat-links');
+      expect(statLinks).toHaveTextContent('78');
     });
 
-    it('does not show the tag filter active label in expanded mode when no tags are selected', () => {
-      mockGraphModeState.selectedTags = [];
-      renderGraphSidebar({ collapsed: false });
-      expect(screen.queryByTestId('graph-sidebar-tag-active-label')).not.toBeInTheDocument();
-    });
-
-    it('shows the indicator when multiple tags are selected', () => {
-      mockGraphModeState.selectedTags = ['VIP', 'Partner'];
-      renderGraphSidebar({ collapsed: true });
-      const collapsedSidebar = screen.getByTestId('graph-sidebar-collapsed');
-      expect(
-        within(collapsedSidebar).getByTitle('graphMode.sidebar.tagFilterActive')
-      ).toBeInTheDocument();
+    it('updates stats when graphStats change', () => {
+      mockGraphModeState.graphStats.nodeCount = 100;
+      mockGraphModeState.graphStats.edgeCount = 200;
+      renderGraphSidebar();
+      expect(screen.getByTestId('graph-sidebar-stat-nodes')).toHaveTextContent('100');
+      expect(screen.getByTestId('graph-sidebar-stat-links')).toHaveTextContent('200');
     });
   });
 });

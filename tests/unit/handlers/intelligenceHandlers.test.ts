@@ -782,7 +782,7 @@ describe('Intelligence IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith('Software engineer with 5 years of experience');
+      ).toHaveBeenCalledWith({ text: 'Software engineer with 5 years of experience' });
     });
 
     it('should generate embedding for short text', async () => {
@@ -806,7 +806,7 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith('Hi');
+      ).toHaveBeenCalledWith({ text: 'Hi' });
     });
 
     it('should generate embedding for long text', async () => {
@@ -831,7 +831,7 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith(longText);
+      ).toHaveBeenCalledWith({ text: longText });
     });
 
     it('should handle embedding generation errors', async () => {
@@ -921,7 +921,7 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith(multiLineText);
+      ).toHaveBeenCalledWith({ text: multiLineText });
     });
 
     it('should handle special characters in text', async () => {
@@ -947,7 +947,7 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith(specialText);
+      ).toHaveBeenCalledWith({ text: specialText });
     });
   });
 

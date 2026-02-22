@@ -233,9 +233,9 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeInstanceOf(Float32Array);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        'Test text for embedding'
-      );
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+        text: 'Test text for embedding',
+      });
     });
 
     it('should handle empty text', async () => {
@@ -262,7 +262,9 @@ describe('AI IPC Handlers', () => {
       const result = await handler.handler({ text: longText });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(longText);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+        text: longText,
+      });
     });
 
     it('should throw error when service not available', async () => {
@@ -287,9 +289,9 @@ describe('AI IPC Handlers', () => {
       const result = await handler.handler({ text: specialText });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        specialText
-      );
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+        text: specialText,
+      });
     });
 
     it('should respect rate limits (100 per minute)', () => {

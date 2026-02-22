@@ -188,10 +188,16 @@ development_status:
   15-4-expandable-activity-cards-with-step-details: done
   epic-15-retrospective: optional
 
-  # Epic 16: UX Graph Experience & Enhanced Command Palette (4 stories)
+  # Epic 16: UX Graph Experience & Enhanced Command Palette (5 stories)
   epic-16: in-progress
   16-1-graph-data-model-tags-and-employment-visualization: in-progress
   16-2-toolbar-parity-between-classic-and-graph-modes: done
   16-3-graph-mode-sidebar-with-stats-and-controls: done
   16-4-enhanced-command-palette-semantic-search-and-quick-create: done
+  16-5-tag-entity-normalization: review
   epic-16-retrospective: optional
+
+  # Epic 17: Rich Notes & Backlinks (1 story)
+  epic-17: in-progress
+  17-1-rich-notes-with-markdown-and-backlinks: ready-for-dev
+  epic-17-retrospective: optional

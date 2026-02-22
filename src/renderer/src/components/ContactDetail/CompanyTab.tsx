@@ -5,7 +5,7 @@
  * Displays company information, employment history, and connection network
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Building2,
@@ -22,10 +22,10 @@ import {
 import { EmptyState } from '../ui/EmptyState';
 import { EmploymentHistoryCard } from '../Employment';
 import { ContactConnectionsSection } from '../Connections';
+import { LinkCompanyDialog } from './LinkCompanyDialog';
 import type { EmploymentData } from '../Employment';
 import type { Company } from '../../types/entities';
 import type { Contact } from '../../types/contacts';
-import { logger } from '../../utils/logger';
 
 interface CompanyTabProps {
   contactId: string;
@@ -47,6 +47,11 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   t,
 }) => {
   const navigate = useNavigate();
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+
+  const handleOpenLinkDialog = useCallback(() => {
+    setIsLinkDialogOpen(true);
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -139,10 +144,7 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
           description={t('contacts.noCompanyDescription')}
           action={{
             label: t('contacts.linkToCompany'),
-            onClick: () => {
-              // TODO: Implement link to company dialog
-              logger.info('Link to company:', { contactId });
-            },
+            onClick: handleOpenLinkDialog,
             icon: UserPlus,
           }}
           size="md"
@@ -161,6 +163,15 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
       {/* Connection Network - Story 3.6: Explore 2nd and 3rd Degree Connections */}
       <ContactConnectionsSection
         contactId={contactId}
+        t={t}
+      />
+
+      {/* Link to Company Dialog */}
+      <LinkCompanyDialog
+        open={isLinkDialogOpen}
+        onOpenChange={setIsLinkDialogOpen}
+        contactId={contactId}
+        onLinked={onRefresh}
         t={t}
       />
     </div>

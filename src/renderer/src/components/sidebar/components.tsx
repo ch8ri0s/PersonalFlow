@@ -149,9 +149,21 @@ export const UserDropdownMenu: React.FC<UserDropdownMenuProps> = ({
   <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     <DropdownMenuContent data-testid={tid(testIdPrefix, 'user-menu', fallbackPrefix)} align="end" className="w-56">
-      <UserMenuHeader testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} userName={userName} userEmail={userEmail} avatarPath={avatarPath} />
+      <UserMenuHeader
+        testIdPrefix={testIdPrefix}
+        fallbackPrefix={fallbackPrefix}
+        userName={userName}
+        userEmail={userEmail}
+        avatarPath={avatarPath}
+      />
       <DropdownMenuSeparator />
-      <UserMenuItems testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} onAboutClick={onAboutClick} onNavigate={onNavigate} tSidebar={tSidebar} />
+      <UserMenuItems
+        testIdPrefix={testIdPrefix}
+        fallbackPrefix={fallbackPrefix}
+        onAboutClick={onAboutClick}
+        onNavigate={onNavigate}
+        tSidebar={tSidebar}
+      />
     </DropdownMenuContent>
   </DropdownMenu>
 );
@@ -195,18 +207,34 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({ item, currentPath
     <>
       <span style={{ opacity: isActive ? 1 : 0.7 }}>{item.icon}</span>
       {item.badge != null && item.badge > 0 && (
-        <NavBadge badge={item.badge} itemPath={item.path} testIdPrefix={testIdPrefix} fallbackPrefix={fallbackPrefix} tNavigation={tNavigation} />
+        <NavBadge
+          badge={item.badge}
+          itemPath={item.path}
+          testIdPrefix={testIdPrefix}
+          fallbackPrefix={fallbackPrefix}
+          tNavigation={tNavigation}
+        />
       )}
     </>
   );
   return (
     <div key={item.path} data-testid={tid(testIdPrefix, `nav-item-${item.path.slice(1)}`, fallbackPrefix)} className="mb-1 px-2">
       {item.onClick ? (
-        <button data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)} onClick={item.onClick} className={sharedClassName} style={sharedStyle}>
+        <button
+          data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)}
+          onClick={item.onClick}
+          className={sharedClassName}
+          style={sharedStyle}
+        >
           {content}
         </button>
       ) : (
-        <Link to={item.path} data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)} className={sharedClassName} style={sharedStyle}>
+        <Link
+          to={item.path}
+          data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)}
+          className={sharedClassName}
+          style={sharedStyle}
+        >
           {content}
         </Link>
       )}
@@ -250,13 +278,25 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({ item, currentPath,
   );
   if (item.onClick) {
     return (
-      <button key={item.path} data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)} onClick={item.onClick} className={sharedClassName} style={sharedStyle}>
+      <button
+        key={item.path}
+        data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)}
+        onClick={item.onClick}
+        className={sharedClassName}
+        style={sharedStyle}
+      >
         {content}
       </button>
     );
   }
   return (
-    <Link key={item.path} to={item.path} data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)} className={sharedClassName} style={sharedStyle}>
+    <Link
+      key={item.path}
+      to={item.path}
+      data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)}
+      className={sharedClassName}
+      style={sharedStyle}
+    >
       {content}
     </Link>
   );

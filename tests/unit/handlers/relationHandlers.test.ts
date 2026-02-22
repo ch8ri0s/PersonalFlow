@@ -176,11 +176,14 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      // Handler calls service with positional arguments
+      // Handler calls service with options object
       expect(
         mockServices.kgRelationshipService!.createRelation
-      ).toHaveBeenCalledWith('entity-1', 'entity-2', 'has_email', {
-        is_primary: true,
+      ).toHaveBeenCalledWith({
+        from: 'entity-1',
+        to: 'entity-2',
+        type: 'has_email',
+        properties: { is_primary: true },
       });
     });
 

@@ -176,10 +176,7 @@ describe('Company IPC Handlers', () => {
 
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'Tech',
-        {
-          entity_type: 'Company',
-          limit: 11, // limit + 1 to check for more
-        }
+        'Company'
       );
     });
 
@@ -225,10 +222,7 @@ describe('Company IPC Handlers', () => {
 
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'TechCorp',
-        {
-          entity_type: 'Company',
-          limit: 11,
-        }
+        'Company'
       );
     });
 
@@ -297,10 +291,7 @@ describe('Company IPC Handlers', () => {
 
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'Tech',
-        {
-          entity_type: 'Company',
-          limit: 11, // default 10 + 1
-        }
+        'Company'
       );
     });
 

@@ -87,7 +87,7 @@ export class FullTextSearchService extends BaseService {
         let sql = `
         SELECT e.*, f.rank
         FROM entities_fts f
-        JOIN entities e ON e.id = f.rowid
+        JOIN entities e ON e.id = f.id
         WHERE entities_fts MATCH ?
           AND e.is_current = 1
       `;
@@ -141,7 +141,9 @@ export class FullTextSearchService extends BaseService {
 
       // Create triggers to keep FTS in sync
       this.db.db.exec(`
-        CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities BEGIN
+        CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities
+        WHEN new.is_current = 1
+        BEGIN
           INSERT INTO entities_fts(rowid, id, name, properties)
           VALUES (new.rowid, new.id, new.name, new.properties);
         END
@@ -154,12 +156,14 @@ export class FullTextSearchService extends BaseService {
         END
       `);
 
+      // Update trigger: remove old entry, re-insert only if still current
       this.db.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_update AFTER UPDATE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
           INSERT INTO entities_fts(rowid, id, name, properties)
-          VALUES (new.rowid, new.id, new.name, new.properties);
+          SELECT new.rowid, new.id, new.name, new.properties
+          WHERE new.is_current = 1;
         END
       `);
 

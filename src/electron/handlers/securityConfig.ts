@@ -32,8 +32,9 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'relation:*',
     'search:*',
 
-    // Contact operations
+    // Contact and company operations
     'contact:*',
+    'company:*',
 
     // Workflow operations
     'workflow:*',

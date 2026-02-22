@@ -14,6 +14,7 @@
 // IMPORTANT: Unmock better-sqlite3 BEFORE any imports to use real database
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import {
   createTestDatabaseService,
@@ -350,7 +351,41 @@ describe('Deduplication and Merge Integration Tests', () => {
   });
 
   afterEach(async () => {
+    // Custom cleanup that handles FTS5 content-sync triggers.
+    // The SearchServiceFacade creates FTS5 triggers (entities_fts_update) that remove
+    // entries from the FTS index when entities are soft-deleted (is_current=0).
+    // When cleanTestDatabase then hard-deletes those entities, the FTS delete trigger
+    // tries to remove already-removed entries, causing SQLITE_CORRUPT_VTAB.
+    // Fix: drop FTS triggers before cleanup, then clear the FTS index.
+    const db = context.dbService.db;
+    try {
+      db.exec('DROP TRIGGER IF EXISTS entities_fts_delete');
+      db.exec('DROP TRIGGER IF EXISTS entities_fts_update');
+      db.exec('DROP TRIGGER IF EXISTS entities_fts_insert');
+    } catch {
+      // FTS triggers may not exist if SearchService wasn't fully initialized
+    }
+
+    try {
+      // Clean deduplication tables first (they have FKs to entities)
+      db.prepare('DELETE FROM contact_snapshots').run();
+      db.prepare('DELETE FROM merge_history').run();
+      db.prepare('DELETE FROM duplicate_group_members').run();
+      db.prepare('DELETE FROM duplicate_groups').run();
+    } catch {
+      // Tables may not exist
+    }
+
+    // Clean core tables (now safe without FTS triggers)
     cleanTestDatabase(context.dbService);
+
+    // Clear FTS index
+    try {
+      db.exec("INSERT INTO entities_fts(entities_fts) VALUES('delete-all')");
+    } catch {
+      // FTS table may not exist
+    }
+
     await context.dbService.shutdown();
   });
 

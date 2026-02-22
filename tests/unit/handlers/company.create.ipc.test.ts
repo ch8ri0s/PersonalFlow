@@ -273,12 +273,12 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     const res = await invoke('kg:relation:create', relationPayload);
 
-    expect(relationshipService.createRelation).toHaveBeenCalledWith(
-      '550e8400-e29b-41d4-a716-446655440001',
-      '550e8400-e29b-41d4-a716-446655440003',
-      'works_at',
-      { job_title: 'CEO', start_date: '2024-01-01' }
-    );
+    expect(relationshipService.createRelation).toHaveBeenCalledWith({
+      from: '550e8400-e29b-41d4-a716-446655440001',
+      to: '550e8400-e29b-41d4-a716-446655440003',
+      type: 'works_at',
+      properties: { job_title: 'CEO', start_date: '2024-01-01' },
+    });
     expect(res?.success).toBe(true);
     expect(res?.data?.relation_type).toBe('works_at');
     expect(res?.data?.properties?.job_title).toBe('CEO');

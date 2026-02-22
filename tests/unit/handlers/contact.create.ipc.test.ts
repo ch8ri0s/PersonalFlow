@@ -340,12 +340,12 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const res = await invoke('kg:relation:create', relationPayload);
-    expect(relationshipService.createRelation).toHaveBeenCalledWith(
-      '550e8400-e29b-41d4-a716-446655440003',
-      '550e8400-e29b-41d4-a716-446655440013',
-      'has_email',
-      { is_primary: true, type: 'work' }
-    );
+    expect(relationshipService.createRelation).toHaveBeenCalledWith({
+      from: '550e8400-e29b-41d4-a716-446655440003',
+      to: '550e8400-e29b-41d4-a716-446655440013',
+      type: 'has_email',
+      properties: { is_primary: true, type: 'work' },
+    });
     expect(res?.success).toBe(true);
     expect(res?.data?.relation_type).toBe('has_email');
     expect(res?.data?.properties?.is_primary).toBe(true);

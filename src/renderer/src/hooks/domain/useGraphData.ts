@@ -169,6 +169,130 @@ export function calculateInitialPosition(
 }
 
 /**
+ * Calculate clustered layout: hub nodes (e.g. Companies) at center of their
+ * connected nodes (e.g. Contacts). Clusters are arranged in a grid pattern.
+ *
+ * @param data - GraphData with nodes and edges
+ * @param hubType - The node type to place at hub centers (e.g. 'Company')
+ * @param edgeTypes - Edge types that define the hub-spoke relationship
+ * @param centerNodeId - Optional node ID to place at absolute center
+ */
+export function calculateClusteredPositions(
+  data: GraphData,
+  hubType: string,
+  edgeTypes: string[],
+  centerNodeId?: string
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+  const edgeTypeSet = new Set(edgeTypes);
+
+  // Build hub → spokes map from relevant edges
+  // works_at edges: source = Contact, target = Company
+  const hubSpokes = new Map<string, string[]>();
+
+  data.nodes.forEach((node) => {
+    if (node.type === hubType) {
+      hubSpokes.set(node.id, []);
+    }
+  });
+
+  data.edges.forEach((edge) => {
+    if (!edgeTypeSet.has(edge.type)) return;
+    // Determine which end is the hub
+    if (hubSpokes.has(edge.target)) {
+      hubSpokes.get(edge.target)!.push(edge.source);
+    } else if (hubSpokes.has(edge.source)) {
+      hubSpokes.get(edge.source)!.push(edge.target);
+    }
+  });
+
+  // Collect orphans (nodes not in any hub-spoke relationship)
+  const assignedNodes = new Set<string>();
+  hubSpokes.forEach((spokes, hubId) => {
+    assignedNodes.add(hubId);
+    spokes.forEach((s) => assignedNodes.add(s));
+  });
+  const orphans = data.nodes
+    .filter((n) => !assignedNodes.has(n.id))
+    .map((n) => n.id);
+
+  // Remove empty hubs that have no spokes — treat them as orphans
+  const nonEmptyHubs: string[] = [];
+  hubSpokes.forEach((spokes, hubId) => {
+    if (spokes.length === 0) {
+      orphans.push(hubId);
+      assignedNodes.delete(hubId);
+    } else {
+      nonEmptyHubs.push(hubId);
+    }
+  });
+
+  // Arrange clusters in a grid
+  const clusterCount = nonEmptyHubs.length;
+  const cols = Math.max(1, Math.ceil(Math.sqrt(clusterCount)));
+  const clusterSpacing = 400;
+
+  nonEmptyHubs.forEach((hubId, clusterIndex) => {
+    const col = clusterIndex % cols;
+    const row = Math.floor(clusterIndex / cols);
+    const cx = col * clusterSpacing;
+    const cy = row * clusterSpacing;
+
+    // Place hub at cluster center
+    positions.set(hubId, { x: cx, y: cy });
+
+    // Place spokes in a circle around hub
+    const spokes = hubSpokes.get(hubId) || [];
+    const spokeRadius = Math.max(120, spokes.length * 20);
+    spokes.forEach((spokeId, i) => {
+      const angle = (i / spokes.length) * 2 * Math.PI - Math.PI / 2;
+      positions.set(spokeId, {
+        x: cx + spokeRadius * Math.cos(angle),
+        y: cy + spokeRadius * Math.sin(angle),
+      });
+    });
+  });
+
+  // Place orphans in a line below the clusters
+  if (orphans.length > 0) {
+    const rows = Math.ceil(clusterCount / cols) || 1;
+    const orphanStartY = rows * clusterSpacing + 100;
+    const orphanCols = Math.max(1, Math.ceil(Math.sqrt(orphans.length)));
+    orphans.forEach((id, i) => {
+      positions.set(id, {
+        x: (i % orphanCols) * 100,
+        y: orphanStartY + Math.floor(i / orphanCols) * 100,
+      });
+    });
+  }
+
+  // If a centerNodeId is specified, shift everything so it's at origin
+  if (centerNodeId && positions.has(centerNodeId)) {
+    const center = positions.get(centerNodeId)!;
+    const dx = 400 - center.x;
+    const dy = 300 - center.y;
+    positions.forEach((pos, id) => {
+      positions.set(id, { x: pos.x + dx, y: pos.y + dy });
+    });
+  }
+
+  return positions;
+}
+
+/**
+ * Check if a node type is the hub type for the current edge set.
+ * works_at-only → Company is hub; tagged_with-only → Tag is hub.
+ */
+function isHubNode(nodeType: string, edges: GraphData['edges']): boolean {
+  if (edges.length === 0) return false;
+  const allWorksAt = edges.every((e) => e.type === 'works_at');
+  if (allWorksAt) return nodeType === 'Company';
+  const allTagged = edges.every((e) => e.type === 'tagged_with');
+  if (allTagged) return nodeType === 'Tag';
+  return false;
+}
+
+/**
  * useGraphData Hook
  *
  * @param data - PersonalFlow GraphData
@@ -182,6 +306,25 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data.edges, data.nodes] // Re-build only when edges or nodes change
   );
+
+  // Detect layout mode from edge types
+  const clusteredPositions = useMemo(() => {
+    if (options.useForceLayout) return null;
+    // Check if all edges are works_at — use company-centered cluster layout
+    const hasWorksAt = data.edges.some((e) => e.type === 'works_at');
+    const hasOnlyWorksAt = hasWorksAt && data.edges.every((e) => e.type === 'works_at');
+    if (hasOnlyWorksAt && data.edges.length > 0) {
+      return calculateClusteredPositions(data, 'Company', ['works_at'], options.centerNodeId);
+    }
+    // Check if all edges are tagged_with — use tag-centered cluster layout
+    const hasTagged = data.edges.some((e) => e.type === 'tagged_with');
+    const hasOnlyTagged = hasTagged && data.edges.every((e) => e.type === 'tagged_with');
+    if (hasOnlyTagged && data.edges.length > 0) {
+      return calculateClusteredPositions(data, 'Tag', ['tagged_with'], options.centerNodeId);
+    }
+    return null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.nodes, data.edges, options.useForceLayout, options.centerNodeId]);
 
   // Transform nodes with enriched data
   const nodes: Node<EntityNodeData>[] = useMemo(() => {
@@ -200,7 +343,8 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
       type: 'entity',
       position: options.useForceLayout
         ? { x: Math.random() * 800, y: Math.random() * 600 }
-        : calculateInitialPosition(
+        : clusteredPositions?.get(node.id) ||
+          calculateInitialPosition(
             index,
             data.nodes.length,
             options.centerNodeId === node.id
@@ -209,8 +353,9 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
         entityType: node.type,
         properties: node.data?.entity?.properties || {},
-        relationCount: relationCountMap.get(node.id) || 0, // PERFORMANCE FIX: O(1) instead of O(m)
-        isCenter: options.centerNodeId === node.id,
+        relationCount: relationCountMap.get(node.id) || 0,
+        isCenter: options.centerNodeId === node.id ||
+          (clusteredPositions !== null && isHubNode(node.type, data.edges)),
         worksAt: worksAtMap.get(node.id),
         jobTitle: jobTitleMap.get(node.id),
         employmentStatus: employmentStatusMap.get(node.id),
@@ -221,15 +366,19 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         entityId: node.id,
       } as EntityNodeData,
       style: {
-        zIndex: options.centerNodeId === node.id ? 10 : 1,
+        zIndex: (options.centerNodeId === node.id ||
+          (clusteredPositions !== null && isHubNode(node.type, data.edges)))
+          ? 10 : 1,
       },
     }));
   }, [
     data.nodes,
+    data.edges,
     relationshipMaps,
+    clusteredPositions,
     options.centerNodeId,
     options.useForceLayout,
-  ]); // FIXED: Removed data.edges dependency
+  ]);
 
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {
@@ -257,19 +406,19 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         type: 'straight',
         animated: false,
         style: {
-          stroke: 'hsl(var(--muted-foreground))',
+          stroke: 'var(--muted-foreground)',
           strokeWidth,
           opacity: edgeOpacity,
           strokeDasharray,
         },
         labelStyle: {
           fontSize: 9,
-          fill: 'hsl(var(--muted-foreground))',
+          fill: 'var(--muted-foreground)',
           fontWeight: 500,
           opacity: isEmployment && !isCurrent ? 0.6 : 1,
         },
         labelBgStyle: {
-          fill: 'hsl(var(--background))',
+          fill: 'var(--background)',
           fillOpacity: 0.9,
         },
       };

@@ -173,21 +173,7 @@ describe('useGraphModeKeyboard', () => {
   // ---------------------------------------------------------------------------
 
   describe('F key', () => {
-    it('should toggle filter panel open', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(true);
-
-      unmount();
-    });
-
-    it('should toggle filter panel closed when already open', () => {
-      useUIStore.getState().toggleGraphFilter();
-
+    it('should not toggle filter panel for lowercase f (F key shortcut removed)', () => {
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
       act(() => {
@@ -199,14 +185,28 @@ describe('useGraphModeKeyboard', () => {
       unmount();
     });
 
-    it('should handle uppercase F the same way', () => {
+    it('should not change filter panel state when already open (F key shortcut removed)', () => {
+      useUIStore.getState().toggleGraphFilter();
+
+      const { unmount } = renderHook(() => useGraphModeKeyboard());
+
+      act(() => {
+        fireKey('f');
+      });
+
+      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(true);
+
+      unmount();
+    });
+
+    it('should not toggle filter for uppercase F (F key shortcut removed)', () => {
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
       act(() => {
         fireKey('F');
       });
 
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(true);
+      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
 
       unmount();
     });

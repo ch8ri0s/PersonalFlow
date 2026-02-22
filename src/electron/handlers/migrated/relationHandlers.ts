@@ -18,12 +18,12 @@ export function registerRelationHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Creating relation', params);
-      const result = await services.kgRelationshipService?.createRelation(
-        params.from_entity_id,
-        params.to_entity_id,
-        params.relation_type as any,
-        params.properties
-      );
+      const result = await services.kgRelationshipService?.createRelation({
+        from: params.from_entity_id,
+        to: params.to_entity_id,
+        type: params.relation_type as any,
+        properties: params.properties,
+      });
       if (!result) {
         throw new Error('Relationship service not available');
       }

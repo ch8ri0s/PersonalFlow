@@ -19,7 +19,7 @@ const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
-  productName: 'PersonalFLOW CRM',
+  productName: 'PersonalFLOW',
   
   // Publishing configuration
   publish: {
@@ -158,7 +158,7 @@ const config = {
     allowToChangeInstallationDirectory: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'PersonalFLOW CRM'
+    shortcutName: 'PersonalFLOW'
   },
 
   // Linux specific configuration
@@ -186,7 +186,7 @@ const config = {
 
   // DMG configuration for macOS
   dmg: {
-    title: 'PersonalFLOW CRM ${version}',
+    title: 'PersonalFLOW ${version}',
     icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     background: 'assets/dmg-background.png',
     window: {
@@ -219,7 +219,7 @@ if (isDevelopment) {
   config.mac.gatekeeperAssess = false;
   
   // Add development suffix to app name
-  config.productName = 'PersonalFLOW CRM (Dev)';
+  config.productName = 'PersonalFLOW (Dev)';
   config.appId = 'com.personalflow.crm.dev';
 }
 

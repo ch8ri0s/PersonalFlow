@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow implements a multi-layer security verification system for application updates, ensuring that users only install authentic, untampered software updates.
+PersonalFLOW implements a multi-layer security verification system for application updates, ensuring that users only install authentic, untampered software updates.
 
 ## Verification Layers
 

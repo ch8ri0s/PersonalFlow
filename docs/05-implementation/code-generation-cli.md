@@ -1,18 +1,18 @@
-# PersonalFlow Code Generation CLI
+# PersonalFLOW Code Generation CLI
 
 ## Overview
 
-The PersonalFlow Code Generation CLI provides automated code generation tools to accelerate development and ensure consistency across the codebase. Generate services, entities, migrations, IPC handlers, and tests with a single command.
+The PersonalFLOW Code Generation CLI provides automated code generation tools to accelerate development and ensure consistency across the codebase. Generate services, entities, migrations, IPC handlers, and tests with a single command.
 
 ## Installation
 
-The CLI tools are included in the PersonalFlow repository and don't require separate installation. All generators are available via npm scripts.
+The CLI tools are included in the PersonalFLOW repository and don't require separate installation. All generators are available via npm scripts.
 
 ## Available Generators
 
 ### 1. Service Generator
 
-Generate a new Knowledge Graph service following PersonalFlow patterns.
+Generate a new Knowledge Graph service following PersonalFLOW patterns.
 
 **Command:**
 ```bash

@@ -1,6 +1,6 @@
 # Component Composition Patterns
 
-This guide establishes reusable component patterns for PersonalFlow to ensure consistent, maintainable, and scalable component architecture.
+This guide establishes reusable component patterns for PersonalFLOW to ensure consistent, maintainable, and scalable component architecture.
 
 ## Design Principles
 
@@ -777,4 +777,4 @@ export function ContactDetail({ contactId }: { contactId: string }) {
 }
 ```
 
-This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
+This pattern library ensures consistent, maintainable component development across PersonalFLOW while promoting code reusability and testability.

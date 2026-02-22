@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-The graph network display has **significant quality and maintainability issues** that will create problems for future development. While the React Flow implementation (ReactFlowGraph.tsx) is technically sound, the codebase contains **duplicate implementations, abandoned code, unclear responsibilities, and critical architectural misalignment** with PersonalFlow's Knowledge Graph patterns.
+The graph network display has **significant quality and maintainability issues** that will create problems for future development. While the React Flow implementation (ReactFlowGraph.tsx) is technically sound, the codebase contains **duplicate implementations, abandoned code, unclear responsibilities, and critical architectural misalignment** with PersonalFLOW's Knowledge Graph patterns.
 
 **Overall Grade**: C+ (Functional but needs major refactoring)
 
@@ -1166,7 +1166,7 @@ const btn = 'h-10 w-10 inline-flex ...'
 
 **File**: `EnhancedGraphView.tsx:314-329`
 
-**Problem**: Violates PersonalFlow's architectural rule about naming conventions.
+**Problem**: Violates PersonalFLOW's architectural rule about naming conventions.
 
 **From CLAUDE.md**:
 > **CRITICAL ARCHITECTURAL RULE: Backend uses snake_case, Frontend uses camelCase**

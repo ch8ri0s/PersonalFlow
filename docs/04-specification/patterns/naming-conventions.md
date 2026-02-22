@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow enforces strict naming convention separation between backend and frontend layers to align with their respective ecosystems.
+PersonalFLOW enforces strict naming convention separation between backend and frontend layers to align with their respective ecosystems.
 
 ## Architecture
 

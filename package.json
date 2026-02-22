@@ -376,7 +376,7 @@
   },
   "build": {
     "appId": "com.personalflow.crm",
-    "productName": "PersonalFLOW CRM",
+    "productName": "PersonalFLOW",
     "icon": "assets/icon.icns",
     "publish": {
       "provider": "github",
@@ -422,7 +422,7 @@
       ],
       "extendInfo": {
         "CFBundleName": "PersonalFLOW",
-        "CFBundleDisplayName": "PersonalFLOW CRM",
+        "CFBundleDisplayName": "PersonalFLOW",
         "LSMinimumSystemVersion": "12.0",
         "NSContactsUsageDescription": "PersonalFLOW needs access to your Contacts to sync and manage your personal relationships. Your data remains local and private on your device.",
         "NSCameraUsageDescription": "This app does not use the camera.",
@@ -453,7 +453,7 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PersonalFLOW CRM"
+      "shortcutName": "PersonalFLOW"
     },
     "files": [
       "dist-electron/main/**/*",

@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow successfully migrated four monolithic services to the facade pattern, decomposing 6,882 lines of code into 18 specialized services while maintaining 100% backward compatibility.
+PersonalFLOW successfully migrated four monolithic services to the facade pattern, decomposing 6,882 lines of code into 18 specialized services while maintaining 100% backward compatibility.
 
 ## Migration Summary
 

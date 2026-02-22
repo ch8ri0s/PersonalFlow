@@ -1,4 +1,4 @@
-# PersonalFlow Test Suite - Quick Fix Guide
+# PersonalFLOW Test Suite - Quick Fix Guide
 
 **Current Pass Rate**: 55.5% (4,040/7,282 tests passing)
 **Target**: 95%+ pass rate

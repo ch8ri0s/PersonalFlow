@@ -1,6 +1,6 @@
 # OpikService API Reference
 
-Complete API reference for PersonalFlow's OpikService.
+Complete API reference for PersonalFLOW's OpikService.
 
 ## Table of Contents
 

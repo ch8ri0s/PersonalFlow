@@ -1,4 +1,4 @@
-# PersonalFlow CRM -- Architecture Documentation
+# PersonalFLOW -- Architecture Documentation
 
 **Version**: 1.0
 **Last Updated**: January 2025
@@ -24,11 +24,11 @@
 
 ## 1. Architecture Overview
 
-PersonalFlow is a **privacy-focused desktop CRM** built on a **Knowledge Graph-first architecture**. All data -- contacts, companies, emails, phone numbers, meeting IDs, notes, tags, and settings -- is stored as entities and relationships in a graph structure backed by SQLite.
+PersonalFLOW is a **privacy-focused desktop application** built on a **Knowledge Graph-first architecture**. All data -- contacts, companies, emails, phone numbers, meeting IDs, notes, tags, and settings -- is stored as entities and relationships in a graph structure backed by SQLite.
 
 ### Architectural Pattern
 
-PersonalFlow follows a **Knowledge Graph-first monolith desktop application** pattern. The application is a single Electron process pair (main + renderer) with a strict layered architecture. There is no remote server; all computation and storage happen locally on the user's machine.
+PersonalFLOW follows a **Knowledge Graph-first monolith desktop application** pattern. The application is a single Electron process pair (main + renderer) with a strict layered architecture. There is no remote server; all computation and storage happen locally on the user's machine.
 
 ```
 +---------------------------------------------------------------------+
@@ -236,7 +236,7 @@ The database is a single SQLite file stored locally on the user's machine, manag
 
 ## 3. Knowledge Graph Schema
 
-PersonalFlow's entire data model is built on **3 core tables**:
+PersonalFLOW's entire data model is built on **3 core tables**:
 
 ```
 entities          All data objects (contacts, companies, emails, etc.)
@@ -353,7 +353,7 @@ The Knowledge Graph schema makes evolution trivial:
 
 ### 4.1 The Facade Pattern
 
-PersonalFlow migrated from 4 monolithic services (6,882 lines total) to a facade pattern (1,252 lines in facades) delegating to 20 specialized services. This decomposition follows the Single Responsibility Principle while maintaining backward compatibility.
+PersonalFLOW migrated from 4 monolithic services (6,882 lines total) to a facade pattern (1,252 lines in facades) delegating to 20 specialized services. This decomposition follows the Single Responsibility Principle while maintaining backward compatibility.
 
 ```
                      EntityServiceFacade (303 lines)
@@ -582,7 +582,7 @@ In **production**, errors are mapped to user-friendly messages:
 
 ### 6.1 Provider Architecture
 
-PersonalFlow uses a **local-first AI** architecture through `AIProviderManager`, which orchestrates multiple AI providers with automatic fallback:
+PersonalFLOW uses a **local-first AI** architecture through `AIProviderManager`, which orchestrates multiple AI providers with automatic fallback:
 
 ```
 AIProviderManager
@@ -602,7 +602,7 @@ The provider chain prioritizes local inference to maintain privacy. Cloud provid
 
 ### 6.2 Embedding Pipeline
 
-Embeddings are central to PersonalFlow's intelligence features:
+Embeddings are central to PersonalFLOW's intelligence features:
 
 1. **Generation**: Text from entity name and properties is fed to `all-MiniLM-L6-v2`, producing a 384-dimensional float vector.
 2. **Storage**: Vectors are serialized as BLOBs directly in the `entities.embedding` column. No external vector database is required.
@@ -626,7 +626,7 @@ Embeddings are central to PersonalFlow's intelligence features:
 
 ### 7.1 Electron Security Configuration
 
-PersonalFlow follows Electron security best practices:
+PersonalFLOW follows Electron security best practices:
 
 | Setting | Value | Purpose |
 |---|---|---|
@@ -681,7 +681,7 @@ SecurityValidator.validateSortDirection(dir);   // Only allows: "ASC" | "DESC"
 
 ### 8.1 Database Indexes
 
-PersonalFlow has 23 total indexes (12 base + 11 performance-optimized):
+PersonalFLOW has 23 total indexes (12 base + 11 performance-optimized):
 
 **Critical Performance Indexes**:
 
@@ -1011,7 +1011,7 @@ During critical phase initialization, the database undergoes:
 
 ### 11.1 Naming Conventions
 
-PersonalFlow enforces strict naming convention separation between backend and frontend:
+PersonalFLOW enforces strict naming convention separation between backend and frontend:
 
 | Context | Convention | Examples |
 |---|---|---|
@@ -1031,7 +1031,7 @@ A **transformer layer** converts between the two conventions at the IPC boundary
 
 ### 11.2 Error Handling
 
-PersonalFlow uses a consistent `ServiceResult<T>` pattern across all service methods:
+PersonalFLOW uses a consistent `ServiceResult<T>` pattern across all service methods:
 
 ```typescript
 interface ServiceResult<T> {
@@ -1055,7 +1055,7 @@ Error handling follows these principles:
 
 ### 11.3 Logging
 
-PersonalFlow has two logging systems:
+PersonalFLOW has two logging systems:
 
 **Legacy Logger** (`utils/logger.ts`):
 - Winston-based with file and console transports
@@ -1121,7 +1121,7 @@ tests/unit/services/kg/
 
 ### 11.6 Modal Data Flow Pattern
 
-Multi-step modals in PersonalFlow follow a specific data collection pattern to prevent data loss:
+Multi-step modals in PersonalFLOW follow a specific data collection pattern to prevent data loss:
 
 1. Each step maintains data in local React state.
 2. Step's `handleNext()` packages local state into a `stepData` object.

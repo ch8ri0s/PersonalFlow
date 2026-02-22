@@ -2,16 +2,16 @@
 
 ## Overview
 
-Apple Contacts integration enables PersonalFlow users to seamlessly import, synchronize, and manage their macOS/iOS contacts while maintaining PersonalFlow's core principles of privacy-first design and local data sovereignty.
+Apple Contacts integration enables PersonalFLOW users to seamlessly import, synchronize, and manage their macOS/iOS contacts while maintaining PersonalFLOW's core principles of privacy-first design and local data sovereignty.
 
 ## Epic ID
 `EPIC-08`
 
 ## Business Value
 
-- **Seamless Contact Import**: Users can import their existing Apple Contacts into PersonalFlow without manual data entry
-- **Intelligent Deduplication**: Prevents duplicate contacts using PersonalFlow's advanced 0.85 similarity threshold
-- **Two-Way Sync**: Keep contacts synchronized between Apple Contacts and PersonalFlow
+- **Seamless Contact Import**: Users can import their existing Apple Contacts into PersonalFLOW without manual data entry
+- **Intelligent Deduplication**: Prevents duplicate contacts using PersonalFLOW's advanced 0.85 similarity threshold
+- **Two-Way Sync**: Keep contacts synchronized between Apple Contacts and PersonalFLOW
 - **Privacy-First**: All processing happens locally with granular user control
 - **Time Savings**: Eliminate manual contact management across systems
 

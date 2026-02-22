@@ -1,8 +1,8 @@
-# PersonalFlow CRM - Knowledge Graph Data Architecture
+# PersonalFLOW - Knowledge Graph Data Architecture
 
 ## Overview
 
-PersonalFlow CRM uses a **Knowledge Graph-first architecture** where all data is stored as entities and relationships in a flexible, graph-based structure. This eliminates data duplication, provides ultimate flexibility, and enables powerful relationship intelligence.
+PersonalFLOW uses a **Knowledge Graph-first architecture** where all data is stored as entities and relationships in a flexible, graph-based structure. This eliminates data duplication, provides ultimate flexibility, and enables powerful relationship intelligence.
 
 **Core Philosophy**: Everything is an entity. Emails, phones, companies, contacts, notes, and tags are all first-class entities connected through typed relationships.
 
@@ -44,7 +44,7 @@ PersonalFlow CRM uses a **Knowledge Graph-first architecture** where all data is
 
 ### 3 Core Tables Architecture
 
-PersonalFlow's entire data model is built on just 3 tables:
+PersonalFLOW's entire data model is built on just 3 tables:
 
 ```
 entities      ← All data objects (contacts, companies, emails, etc.)
@@ -169,7 +169,7 @@ CREATE TABLE observations (
 
 ## Entity Types
 
-PersonalFlow supports multiple entity types, each with specialized properties but unified storage.
+PersonalFLOW supports multiple entity types, each with specialized properties but unified storage.
 
 ### Core Entities
 
@@ -343,7 +343,7 @@ PersonalFlow supports multiple entity types, each with specialized properties bu
 
 ## Relation Types
 
-PersonalFlow supports typed relationships that define semantic connections between entities.
+PersonalFLOW supports typed relationships that define semantic connections between entities.
 
 ### Contact → Company Relations
 
@@ -489,7 +489,7 @@ WHERE r.relation_type = 'works_at'
 
 ### Index Strategy
 
-PersonalFlow uses **partial indexes** for optimal query performance while minimizing index overhead.
+PersonalFLOW uses **partial indexes** for optimal query performance while minimizing index overhead.
 
 #### Entity Type Indexes
 ```sql
@@ -943,4 +943,4 @@ await observationService.recordObservation(entityId, {
 
 ---
 
-**This Knowledge Graph architecture provides PersonalFlow with unmatched flexibility, performance, and privacy while maintaining simplicity through a 3-table design. Everything is an entity, everything is connected, and everything is local.**
+**This Knowledge Graph architecture provides PersonalFLOW with unmatched flexibility, performance, and privacy while maintaining simplicity through a 3-table design. Everything is an entity, everything is connected, and everything is local.**

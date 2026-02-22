@@ -10,7 +10,7 @@
 
 ## Business Value
 
-CSV Import/Export ensures data portability and migration capabilities for PersonalFlow CRM users. This epic enables seamless data transfer from other CRM systems, spreadsheet applications, and provides export functionality for data backup and external analysis while maintaining data integrity and privacy standards.
+CSV Import/Export ensures data portability and migration capabilities for PersonalFLOW users. This epic enables seamless data transfer from other CRM systems, spreadsheet applications, and provides export functionality for data backup and external analysis while maintaining data integrity and privacy standards.
 
 ## User Personas
 

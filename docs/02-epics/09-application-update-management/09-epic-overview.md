@@ -12,7 +12,7 @@
 
 ## Executive Summary
 
-The Application Update Management epic provides a secure, privacy-respecting update mechanism for PersonalFlow CRM. Users can check for updates via GitHub releases, verify update integrity through multiple security layers (SHA512 checksums and code signing), and control when updates are applied while maintaining complete data sovereignty.
+The Application Update Management epic provides a secure, privacy-respecting update mechanism for PersonalFLOW. Users can check for updates via GitHub releases, verify update integrity through multiple security layers (SHA512 checksums and code signing), and control when updates are applied while maintaining complete data sovereignty.
 
 ## Business Value
 

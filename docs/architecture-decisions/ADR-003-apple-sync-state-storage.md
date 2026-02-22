@@ -9,7 +9,7 @@
 
 ## Context
 
-PersonalFlow uses a Knowledge Graph-first architecture where business entities (Contacts, Companies, Emails, Phones, Meetings) are stored in a unified graph structure using three core tables: `entities`, `relations`, and `observations`.
+PersonalFLOW uses a Knowledge Graph-first architecture where business entities (Contacts, Companies, Emails, Phones, Meetings) are stored in a unified graph structure using three core tables: `entities`, `relations`, and `observations`.
 
 During architecture review, a question arose: **Should Apple Contacts sync state be stored in the Knowledge Graph as entities, or maintained in a dedicated table?**
 
@@ -126,7 +126,7 @@ Mixing these concerns violates separation and increases coupling between domain 
 ### 6. Architectural Purity vs Pragmatism
 
 From CLAUDE.md:
-> PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All **data** is stored as entities and relationships.
+> PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All **data** is stored as entities and relationships.
 
 **Key word: "data"** - Sync state is **metadata about data**, not data itself.
 
@@ -267,7 +267,7 @@ export class AppleContactsSyncService extends BaseService {
   - HubSpot Integration Patterns: https://developers.hubspot.com/docs/api/crm/sync
   - Microsoft Dynamics Sync: https://docs.microsoft.com/en-us/dynamics365/customerengagement/on-premises/developer/synchronize-data
 
-- **PersonalFlow Documentation:**
+- **PersonalFLOW Documentation:**
   - CLAUDE.md: Knowledge Graph Architecture
   - `/docs/04-specification/01-service-architecture.md`
   - `/docs/04-specification/02-data-architecture.md`

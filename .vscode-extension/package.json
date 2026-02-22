@@ -1,7 +1,7 @@
 {
   "name": "personalflow-dev-tools",
   "displayName": "PersonalFLOW Developer Tools",
-  "description": "Development tools and snippets for PersonalFLOW CRM",
+  "description": "Development tools and snippets for PersonalFLOW",
   "version": "0.1.0",
   "publisher": "personalflow",
   "engines": {

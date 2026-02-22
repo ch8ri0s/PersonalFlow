@@ -10,7 +10,7 @@
 
 ## Business Value
 
-Company Intelligence represents PersonalFlow CRM's unique competitive advantage, providing privacy-first company data extraction, classification, and relationship analysis. This epic transforms contact management from simple storage to intelligent relationship intelligence, enabling users to understand company context, track employment relationships, and discover professional networks while maintaining complete data privacy.
+Company Intelligence represents PersonalFLOW's unique competitive advantage, providing privacy-first company data extraction, classification, and relationship analysis. This epic transforms contact management from simple storage to intelligent relationship intelligence, enabling users to understand company context, track employment relationships, and discover professional networks while maintaining complete data privacy.
 
 **Key Business Benefits**:
 

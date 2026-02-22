@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-This document defines the architecture for PersonalFlow's contact creation modal workflow, designed as a **state machine-driven, backend-orchestrated decision flow** that maintains separation of concerns while providing excellent debuggability and user experience.
+This document defines the architecture for PersonalFLOW's contact creation modal workflow, designed as a **state machine-driven, backend-orchestrated decision flow** that maintains separation of concerns while providing excellent debuggability and user experience.
 
 **Key Architectural Decisions:**
 - **Single IPC workflow handler** (`workflow:contact:create`) with step-based execution
@@ -1329,7 +1329,7 @@ async cancelWorkflow(workflowId: string): Promise<void> {
   // Check if any entities were created
   if (workflow.results?.created_entities) {
     // Optionally: Clean up partially created entities
-    // For PersonalFlow: Keep entities but mark as incomplete
+    // For PersonalFLOW: Keep entities but mark as incomplete
     for (const entityId of workflow.results.created_entities) {
       await this.entityService.updateEntity({
         id: entityId,
@@ -1892,7 +1892,7 @@ Target performance metrics:
 
 ## Conclusion
 
-This architecture provides a **robust, maintainable, and debuggable** solution for contact creation in PersonalFlow CRM. Key strengths:
+This architecture provides a **robust, maintainable, and debuggable** solution for contact creation in PersonalFLOW. Key strengths:
 
 ✅ **Separation of Concerns**: UI orchestrates, backend decides
 ✅ **Single Source of Truth**: One workflow handler, one service method
@@ -1902,7 +1902,7 @@ This architecture provides a **robust, maintainable, and debuggable** solution f
 ✅ **Testable**: Clear boundaries for unit and integration tests
 ✅ **Extensible**: Easy to add new steps or decision logic
 
-This design follows Electron best practices, aligns with PersonalFlow's Knowledge Graph architecture, and provides excellent developer experience for debugging and maintenance.
+This design follows Electron best practices, aligns with PersonalFLOW's Knowledge Graph architecture, and provides excellent developer experience for debugging and maintenance.
 
 ---
 
@@ -1912,5 +1912,5 @@ This design follows Electron best practices, aligns with PersonalFlow's Knowledg
 **References:**
 - [Electron IPC Best Practices](https://www.electronjs.org/docs/latest/tutorial/ipc)
 - [XState Documentation](https://xstate.js.org/docs/)
-- [PersonalFlow KG Architecture](/docs/02-epics/00-overview.md)
+- [PersonalFLOW KG Architecture](/docs/02-epics/00-overview.md)
 - [Service Architecture](/docs/04-specification/01-service-architecture.md)

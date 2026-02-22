@@ -7,7 +7,7 @@
 
 ## Summary
 
-Apple Contacts has been successfully added as the **3rd data connector** to PersonalFlow CRM's Data Connector Architecture. The connector wraps the existing `AppleContactsSyncService` to provide a unified interface alongside Gmail and LinkedIn.
+Apple Contacts has been successfully added as the **3rd data connector** to PersonalFLOW's Data Connector Architecture. The connector wraps the existing `AppleContactsSyncService` to provide a unified interface alongside Gmail and LinkedIn.
 
 ---
 

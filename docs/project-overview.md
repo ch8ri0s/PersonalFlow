@@ -1,4 +1,4 @@
-# PersonalFlow CRM -- Project Overview
+# PersonalFLOW -- Project Overview
 
 **Version**: 1.0.5
 **License**: MIT
@@ -9,17 +9,17 @@
 
 ## 1. Executive Summary
 
-PersonalFlow CRM is a privacy-focused desktop application that reimagines customer relationship management through a Knowledge Graph-first architecture. Instead of rigid relational tables, all data -- contacts, companies, emails, meetings, notes, and tags -- is stored as entities and relationships in a flexible graph structure backed by encrypted SQLite. This design eliminates data duplication, enables organic relationship discovery, and allows new entity types to be added without code changes.
+PersonalFLOW is a privacy-focused desktop application that reimagines relationship management through a Knowledge Graph-first architecture. Instead of rigid relational tables, all data -- contacts, companies, emails, meetings, notes, and tags -- is stored as entities and relationships in a flexible graph structure backed by encrypted SQLite. This design eliminates data duplication, enables organic relationship discovery, and allows new entity types to be added without code changes.
 
 The application runs entirely on the user's machine with no cloud dependency. AI capabilities, including entity extraction, semantic search, and duplicate detection, are powered by local models via Transformers.js, ensuring that sensitive business data never leaves the device. For users who require it, optional integration with Ollama, OpenAI, or Anthropic providers is available through a unified AIProviderManager.
 
-PersonalFlow targets privacy-conscious professionals, sales teams, founders, and individuals in regulated industries who need a powerful CRM without surrendering their data to third-party services. The application integrates with Gmail (OAuth2), LinkedIn (profile enrichment), and Apple Contacts (delta sync), providing a connected experience while maintaining local-first principles.
+PersonalFLOW targets privacy-conscious professionals, sales teams, founders, and individuals in regulated industries who need a powerful CRM without surrendering their data to third-party services. The application integrates with Gmail (OAuth2), LinkedIn (profile enrichment), and Apple Contacts (delta sync), providing a connected experience while maintaining local-first principles.
 
 ---
 
 ## 2. Product Vision
 
-PersonalFlow exists to solve a fundamental tension in modern CRM software: the trade-off between powerful features and data privacy. Traditional CRM platforms require users to upload their entire professional network to remote servers, creating privacy, compliance, and data-sovereignty risks.
+PersonalFLOW exists to solve a fundamental tension in modern CRM software: the trade-off between powerful features and data privacy. Traditional CRM platforms require users to upload their entire professional network to remote servers, creating privacy, compliance, and data-sovereignty risks.
 
 **Core principles:**
 
@@ -38,11 +38,11 @@ For the complete product vision and user personas, see:
 
 ## 3. Architecture Overview
 
-PersonalFlow follows a **Knowledge Graph-first** architecture with a clear separation between the Electron main process (backend), the renderer process (frontend), and an IPC bridge that mediates all communication.
+PersonalFLOW follows a **Knowledge Graph-first** architecture with a clear separation between the Electron main process (backend), the renderer process (frontend), and an IPC bridge that mediates all communication.
 
 ```
 +------------------------------------------------------------------+
-|                        PersonalFlow CRM                          |
+|                          PersonalFLOW                            |
 +------------------------------------------------------------------+
 |                                                                  |
 |  RENDERER PROCESS (React 19)                                     |
@@ -396,4 +396,4 @@ PersonalFlow/
 
 ---
 
-*This document was generated on 2026-01-28 for PersonalFlow CRM v1.0.5.*
+*This document was generated on 2026-01-28 for PersonalFLOW v0.2.0.*

@@ -10,7 +10,7 @@
 
 ## Business Value
 
-Gmail Integration enables seamless contact discovery and import from Gmail accounts while maintaining PersonalFlow's privacy-first principles. This epic provides intelligent contact suggestions, OAuth2 authentication, and metadata-only access to preserve user privacy while maximizing relationship discovery from existing email communications.
+Gmail Integration enables seamless contact discovery and import from Gmail accounts while maintaining PersonalFLOW's privacy-first principles. This epic provides intelligent contact suggestions, OAuth2 authentication, and metadata-only access to preserve user privacy while maximizing relationship discovery from existing email communications.
 
 **Key Business Benefits**:
 

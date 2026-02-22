@@ -1,4 +1,4 @@
-# PersonalFlow CRM: Electron-Optimized Vector Search & Knowledge Graph Implementation
+# PersonalFLOW: Electron-Optimized Vector Search & Knowledge Graph Implementation
 
 ## Executive Summary
 

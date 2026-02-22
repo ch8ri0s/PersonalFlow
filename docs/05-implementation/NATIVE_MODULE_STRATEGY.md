@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-PersonalFlow uses native Node.js modules (SQLite, bcrypt, keytar) that must be compiled for the specific runtime:
+PersonalFLOW uses native Node.js modules (SQLite, bcrypt, keytar) that must be compiled for the specific runtime:
 
 - **Tests run in Node.js** → MODULE_VERSION 127 (Node.js v22)
 - **App runs in Electron** → MODULE_VERSION 139 (Electron v38)
@@ -314,4 +314,4 @@ if (isTestEnvironment()) {
 ---
 
 **Last Updated**: 2025-10-25
-**Maintainer**: PersonalFlow Development Team
+**Maintainer**: PersonalFLOW Development Team

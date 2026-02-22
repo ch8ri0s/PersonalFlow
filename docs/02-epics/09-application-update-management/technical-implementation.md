@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide provides the complete technical implementation for PersonalFlow's secure application update management system with multi-layer verification.
+This guide provides the complete technical implementation for PersonalFLOW's secure application update management system with multi-layer verification.
 
 ## Architecture Components
 
@@ -504,7 +504,7 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ needs.pre-release-check.outputs.version }}
-          name: PersonalFlow ${{ needs.pre-release-check.outputs.version }}
+          name: PersonalFLOW ${{ needs.pre-release-check.outputs.version }}
           draft: ${{ github.event.inputs.draft || false }}
           prerelease: false
           files: |
@@ -516,7 +516,7 @@ jobs:
             release/**/latest*.yml
             checksums/*
           body: |
-            ## PersonalFlow ${{ needs.pre-release-check.outputs.version }}
+            ## PersonalFLOW ${{ needs.pre-release-check.outputs.version }}
 
             ### 🔒 Security Verification
             All release artifacts are:

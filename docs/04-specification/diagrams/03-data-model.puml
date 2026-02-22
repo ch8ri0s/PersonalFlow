@@ -4,7 +4,7 @@
 !define FK <<FK,#87CEEB>>
 !define ENCRYPTED <<ENCRYPTED,#FFB6C1>>
 
-title PersonalFlow CRM - Core Data Model
+title PersonalFLOW - Core Data Model
 
 entity "users" {
   * id : UUID PK

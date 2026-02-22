@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the migration from Vitest 3.2.4 to Vitest 4.0.8 for PersonalFlow CRM.
+This document outlines the migration from Vitest 3.2.4 to Vitest 4.0.8 for PersonalFLOW.
 
 **Current Version**: 3.2.4
 **Target Version**: 4.0.8
@@ -62,7 +62,7 @@ test: {
 }
 ```
 
-**Note**: PersonalFlow already uses `projects` instead of deprecated `workspace`, so no changes needed.
+**Note**: PersonalFLOW already uses `projects` instead of deprecated `workspace`, so no changes needed.
 
 ### 3. V8 Coverage Provider Changes
 
@@ -72,7 +72,7 @@ test: {
 - ❌ `coverage.all` - removed (must explicitly define `coverage.include`)
 - ❌ `coverage.extensions` - removed
 
-**Current PersonalFlow Config:**
+**Current PersonalFLOW Config:**
 ```typescript
 coverage: {
   provider: 'v8',
@@ -102,7 +102,7 @@ coverage: {
 
 ### 5. Browser Mode Changes
 
-**Not applicable** - PersonalFlow doesn't currently use Vitest browser mode.
+**Not applicable** - PersonalFLOW doesn't currently use Vitest browser mode.
 
 ### 6. Environment Variables
 
@@ -241,7 +241,7 @@ git checkout HEAD -- vitest.config.ts
 - [Vitest 4 Migration Guide](https://vitest.dev/guide/migration.html)
 - [Vitest 4 Announcement](https://vitest.dev/blog/vitest-4)
 - [Vitest 4.0.8 Release Notes](https://github.com/vitest-dev/vitest/releases/tag/v4.0.8)
-- [PersonalFlow Vitest Config](../../vitest.config.ts)
+- [PersonalFLOW Vitest Config](../../vitest.config.ts)
 
 ## Known Issues
 

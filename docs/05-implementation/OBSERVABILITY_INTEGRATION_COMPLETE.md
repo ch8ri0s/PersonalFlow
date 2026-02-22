@@ -6,7 +6,7 @@
 
 ## Overview
 
-Successfully integrated **metrics collection** and **structured logging** into core PersonalFlow services and IPC handlers. This completes the service integration phase, adding comprehensive observability to the backend with minimal code changes.
+Successfully integrated **metrics collection** and **structured logging** into core PersonalFLOW services and IPC handlers. This completes the service integration phase, adding comprehensive observability to the backend with minimal code changes.
 
 ## What Was Integrated
 
@@ -474,7 +474,7 @@ If you want to add observability to more services, follow this checklist:
 - Future: Set up production monitoring (Prometheus + Grafana)
 - Future: Advanced features (OpenTelemetry, custom dashboards)
 
-**Key Achievement**: With just ~230 lines of code, we've added comprehensive observability to the entire PersonalFlow backend, enabling production monitoring, debugging, and performance analysis.
+**Key Achievement**: With just ~230 lines of code, we've added comprehensive observability to the entire PersonalFLOW backend, enabling production monitoring, debugging, and performance analysis.
 
 ## Metrics Export Example
 

@@ -1,6 +1,6 @@
-# Database Encryption for PersonalFlow CRM
+# Database Encryption for PersonalFLOW
 
-PersonalFlow supports SQLCipher database encryption using AES-256-CBC to protect your sensitive CRM data at rest.
+PersonalFLOW supports SQLCipher database encryption using AES-256-CBC to protect your sensitive CRM data at rest.
 
 ## Features
 
@@ -20,7 +20,7 @@ Add to your environment file (`.env.development.local` or `.env.production.local
 DATABASE_ENCRYPTION=true
 ```
 
-That's it! The next time you start PersonalFlow, it will create an encrypted database.
+That's it! The next time you start PersonalFLOW, it will create an encrypted database.
 
 ### Enable Encryption for Existing Databases
 
@@ -59,7 +59,7 @@ DATABASE_ENCRYPTION_KEY=your-64-character-hex-key
 
 ### Encryption Algorithm
 
-PersonalFlow uses SQLCipher 4 with the following configuration:
+PersonalFLOW uses SQLCipher 4 with the following configuration:
 - **Cipher**: AES-256-CBC
 - **Key Derivation**: PBKDF2-HMAC-SHA512 with 256,000 iterations
 - **Page Size**: 4096 bytes
@@ -241,7 +241,7 @@ migrateToEncrypted(
 
 ## Compliance
 
-PersonalFlow's database encryption helps meet various compliance requirements:
+PersonalFLOW's database encryption helps meet various compliance requirements:
 
 - **GDPR**: Article 32 - Security of processing
 - **HIPAA**: § 164.312(a)(2)(iv) - Encryption and decryption

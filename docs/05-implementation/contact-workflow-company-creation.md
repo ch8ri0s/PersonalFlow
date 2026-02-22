@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the implementation of the company creation workflow within PersonalFlow's ContactWorkflowService. The implementation follows a priority-based approach for company relationship creation with confidence-based deduplication.
+This document describes the implementation of the company creation workflow within PersonalFLOW's ContactWorkflowService. The implementation follows a priority-based approach for company relationship creation with confidence-based deduplication.
 
 **Last Updated**: 2025-10-15
 **Implementation**: `/src/services/kg/workflows/ContactWorkflowService.ts` (lines 822-982)
@@ -48,7 +48,7 @@ async createContactRelations(contact: Entity, userId?: string): Promise<Relation
 
 ### Knowledge Graph Pattern
 
-The implementation follows PersonalFlow's Knowledge Graph architecture:
+The implementation follows PersonalFLOW's Knowledge Graph architecture:
 
 - **Entities**: Contact and Company entities in the `entities` table
 - **Relationships**: `works_at` relationship in the `relations` table with job metadata
@@ -824,5 +824,5 @@ interface CompanySearchResult {
 
 **Document Version**: 1.0
 **Last Reviewed**: 2025-10-15
-**Author**: PersonalFlow Development Team
+**Author**: PersonalFLOW Development Team
 **Status**: Production Documentation

@@ -1,8 +1,8 @@
-# PersonalFlow CRM SQL to Graph Ingestion Layer
+# PersonalFLOW SQL to Graph Ingestion Layer
 
 ## Overview
 
-This document defines the mapping strategy for transforming relational SQL data into graph instances conforming to the PersonalFlow CRM ontology.
+This document defines the mapping strategy for transforming relational SQL data into graph instances conforming to the PersonalFLOW ontology.
 
 ## Architecture
 

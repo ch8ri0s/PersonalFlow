@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow implements comprehensive database performance optimizations including **11 critical indexes** and **5 PRAGMA optimizations**, plus **N+1 query fixes** across RelationshipService operations.
+PersonalFLOW implements comprehensive database performance optimizations including **11 critical indexes** and **5 PRAGMA optimizations**, plus **N+1 query fixes** across RelationshipService operations.
 
 ## Database Indexes
 

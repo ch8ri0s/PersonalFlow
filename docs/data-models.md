@@ -1,6 +1,6 @@
-# Data Models -- PersonalFlow Knowledge Graph
+# Data Models -- PersonalFLOW Knowledge Graph
 
-This document provides comprehensive documentation of PersonalFlow's Knowledge Graph data model, covering all database tables, entity types, relationship types, indexes, TypeScript type definitions, and performance characteristics.
+This document provides comprehensive documentation of PersonalFLOW's Knowledge Graph data model, covering all database tables, entity types, relationship types, indexes, TypeScript type definitions, and performance characteristics.
 
 ---
 
@@ -23,7 +23,7 @@ This document provides comprehensive documentation of PersonalFlow's Knowledge G
 
 ## 1. Knowledge Graph Overview
 
-PersonalFlow stores all data in a **Knowledge Graph** built on three core tables: `entities`, `relations`, and `observations`. This architecture treats everything -- contacts, companies, emails, phones, notes, tags, meetings, settings, and users -- as entities in a single unified table. Relationships between entities are captured in a dedicated relations table.
+PersonalFLOW stores all data in a **Knowledge Graph** built on three core tables: `entities`, `relations`, and `observations`. This architecture treats everything -- contacts, companies, emails, phones, notes, tags, meetings, settings, and users -- as entities in a single unified table. Relationships between entities are captured in a dedicated relations table.
 
 ### Design Principles
 
@@ -420,7 +420,7 @@ Custom relation types beyond this union are also permitted (the `relation_type` 
 
 ## 5. Database Indexes
 
-PersonalFlow uses an extensive set of indexes across multiple migration phases to achieve 10-100x performance improvements over baseline queries.
+PersonalFLOW uses an extensive set of indexes across multiple migration phases to achieve 10-100x performance improvements over baseline queries.
 
 ### 5.1 Core Table Indexes (Migration 1)
 
@@ -534,7 +534,7 @@ Critical indexes added for 10-100x query improvements.
 
 ## 6. Additional Tables
 
-Beyond the three core Knowledge Graph tables, PersonalFlow includes several operational and performance tables.
+Beyond the three core Knowledge Graph tables, PersonalFLOW includes several operational and performance tables.
 
 ### 6.1 apple_sync_state
 
@@ -739,7 +739,7 @@ CREATE TABLE embeddings_errors (
 
 ## 7. Migration History
 
-PersonalFlow uses a sequential migration system. Each migration is a TypeScript file with `up()` and `down()` functions.
+PersonalFLOW uses a sequential migration system. Each migration is a TypeScript file with `up()` and `down()` functions.
 
 | # | Migration ID | Name | Description |
 |---|---|---|---|
@@ -765,7 +765,7 @@ PersonalFlow uses a sequential migration system. Each migration is a TypeScript 
 
 ## 8. PRAGMA Optimizations
 
-PersonalFlow configures SQLite with performance-oriented PRAGMA settings applied at database initialization.
+PersonalFLOW configures SQLite with performance-oriented PRAGMA settings applied at database initialization.
 
 ```sql
 PRAGMA journal_mode = WAL;        -- Write-Ahead Logging for concurrent reads
@@ -789,7 +789,7 @@ PRAGMA temp_store = MEMORY;       -- In-memory temporary tables and indexes
 
 ## 9. Vector Embeddings
 
-PersonalFlow uses vector embeddings for semantic search, duplicate detection, and entity clustering.
+PersonalFLOW uses vector embeddings for semantic search, duplicate detection, and entity clustering.
 
 ### Embedding Model
 
@@ -845,7 +845,7 @@ For datasets exceeding 50,000 entities, the architecture supports upgrading to H
 
 ### AI Provider Fallback
 
-PersonalFlow uses an `AIProviderManager` with automatic fallback:
+PersonalFLOW uses an `AIProviderManager` with automatic fallback:
 
 1. **Primary**: Ollama (local LLM server, if available)
 2. **Fallback**: Transformers.js (in-process, always available)

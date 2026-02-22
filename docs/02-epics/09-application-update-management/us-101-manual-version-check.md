@@ -1,7 +1,7 @@
 # US-101: Manual Version Check with Verification
 
 ## User Story
-**As a** PersonalFlow user
+**As a** PersonalFLOW user
 **I want to** manually check for new versions from the About dialog
 **So that** I can discover updates when convenient and verify their authenticity
 
@@ -86,7 +86,7 @@ ipcMain.handle('check-for-updates', async () => {
   {verificationStatus.signatureValid && (
     <Badge variant="success">
       <Check className="w-3 h-3" />
-      Signed by PersonalFlow
+      Signed by PersonalFLOW
     </Badge>
   )}
 </div>

@@ -1,6 +1,6 @@
-# PersonalFlow Architecture Diagrams
+# PersonalFLOW Architecture Diagrams
 
-Interactive architecture diagrams for the PersonalFlow Knowledge Graph CRM system.
+Interactive architecture diagrams for the PersonalFLOW Knowledge Graph system.
 
 ## Table of Contents
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow uses a Knowledge Graph-first architecture where all data is stored as entities and relationships. This document provides common development patterns for working with the KG architecture.
+PersonalFLOW uses a Knowledge Graph-first architecture where all data is stored as entities and relationships. This document provides common development patterns for working with the KG architecture.
 
 ## Entity Creation Pattern
 
@@ -29,7 +29,7 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 
 ## IPC Handler Pattern (Unified)
 
-PersonalFlow uses only **7 handler files** for the entire application:
+PersonalFLOW uses only **7 handler files** for the entire application:
 
 ```typescript
 // entityHandlers.ts

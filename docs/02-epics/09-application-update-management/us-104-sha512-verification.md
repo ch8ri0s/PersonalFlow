@@ -1,7 +1,7 @@
 # US-104: SHA512 Verification Implementation
 
 ## User Story
-**As a** security-conscious PersonalFlow user
+**As a** security-conscious PersonalFLOW user
 **I want** all updates to be verified using SHA512 checksums
 **So that** I can be confident the update files haven't been tampered with
 

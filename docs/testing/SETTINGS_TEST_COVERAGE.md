@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document provides comprehensive test coverage for settings persistence in PersonalFlow CRM, with specific focus on **language** and **privacy** settings. All tests verify that settings changes are **persistently stored in the database** and correctly retrieved.
+This document provides comprehensive test coverage for settings persistence in PersonalFLOW, with specific focus on **language** and **privacy** settings. All tests verify that settings changes are **persistently stored in the database** and correctly retrieved.
 
 **Test Summary:**
 - ✅ **Unit Tests**: 23/23 passing (100%)

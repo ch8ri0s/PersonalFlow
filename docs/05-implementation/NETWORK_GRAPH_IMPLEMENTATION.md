@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-PersonalFlow's network graph visualization is **60% complete** with excellent backend infrastructure but requires React Flow integration to become fully functional.
+PersonalFLOW's network graph visualization is **60% complete** with excellent backend infrastructure but requires React Flow integration to become fully functional.
 
 **Status**: ✅ React Flow installed | ⏳ Integration in progress
 
@@ -167,7 +167,7 @@ export const NetworkGraph = () => {
 ### 3.3 Data Transformation (KG → React Flow)
 
 ```typescript
-// Transform PersonalFlow KG data to React Flow format
+// Transform PersonalFLOW KG data to React Flow format
 export const transformNetworkData = (kgData: NetworkData) => {
   const { entities, relations } = kgData;
 
@@ -588,7 +588,7 @@ describe('Network Performance', () => {
 
 **Day 5**:
 - [ ] Add route to App.tsx
-- [ ] Test with real PersonalFlow KG data
+- [ ] Test with real PersonalFLOW KG data
 - [ ] Fix bugs and polish UI
 
 ### Phase 2: Performance & Quality (Week 2)
@@ -689,7 +689,7 @@ describe('Network Performance', () => {
 
 - **React Flow Official Docs**: https://reactflow.dev/
 - **Context7 Library**: `/xyflow/xyflow` (576 code snippets)
-- **PersonalFlow KG Architecture**: `/docs/04-specification/01-service-architecture.md`
+- **PersonalFLOW KG Architecture**: `/docs/04-specification/01-service-architecture.md`
 - **RelationshipService API**: `/src/services/kg/RelationshipService.ts`
 
 ### Code Examples
@@ -743,11 +743,11 @@ The network graph visualization feature is **60% complete** with excellent backe
 2. Create enhanced NetworkPage with React Flow (in progress)
 3. Implement custom entity node components
 4. Add filtering and search capabilities
-5. Test with real PersonalFlow data
+5. Test with real PersonalFLOW data
 
 **Estimated Effort**: 2-3 weeks for 1 senior engineer
 
-**Priority**: **HIGH** - Core differentiator for PersonalFlow's relationship management
+**Priority**: **HIGH** - Core differentiator for PersonalFLOW's relationship management
 
 ---
 

@@ -1,12 +1,12 @@
-# PersonalFlow Documentation Index
+# PersonalFLOW Documentation Index
 
-> Privacy-focused desktop CRM with Knowledge Graph-first architecture
+> Privacy-focused desktop application with Knowledge Graph-first architecture
 
 ---
 
 ## Project Documentation (Generated)
 
-These documents provide a comprehensive, AI-retrievable reference for the entire PersonalFlow codebase. Generated via exhaustive scan on 2026-01-28.
+These documents provide a comprehensive, AI-retrievable reference for the entire PersonalFLOW codebase. Generated via exhaustive scan on 2026-01-28.
 
 | Document | Description | Size |
 |----------|-------------|------|

@@ -165,7 +165,7 @@ const metrics = opikService.getMetrics();
 **Configuration**:
 - API Key: Stored via `SecureConfigService` (keytar)
 - Endpoint: Default `http://localhost:5173` (configurable)
-- Project: `PersonalFlow_CRM` (hardcoded)
+- Project: `PersonalFLOW_CRM` (hardcoded)
 
 ### Next Steps
 

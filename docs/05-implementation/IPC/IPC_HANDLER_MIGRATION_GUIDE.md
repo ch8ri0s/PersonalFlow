@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow is transitioning from legacy IPC handlers to a modern **Factory Pattern** architecture with:
+PersonalFLOW is transitioning from legacy IPC handlers to a modern **Factory Pattern** architecture with:
 - **Zod schema validation** for all parameters
 - **Rate limiting** to prevent abuse
 - **Unified error handling** with ServiceResult pattern

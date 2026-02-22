@@ -7,7 +7,7 @@
 
 ## Context
 
-PersonalFlow currently has Gmail and LinkedIn integrations implemented as standalone services. As we plan to add more data sources (Salesforce, Outlook, HubSpot, etc.), we need a scalable, pluggable architecture that:
+PersonalFLOW currently has Gmail and LinkedIn integrations implemented as standalone services. As we plan to add more data sources (Salesforce, Outlook, HubSpot, etc.), we need a scalable, pluggable architecture that:
 
 1. **Makes adding new sources trivial** - New connectors should require minimal code
 2. **Provides consistent interfaces** - All connectors follow the same patterns

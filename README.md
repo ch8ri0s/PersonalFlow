@@ -1,10 +1,10 @@
-# PersonalFLOW CRM
+# PersonalFLOW
 
 A privacy-focused contact management system for freelancers, consultants, and small teams.
 
 ## Overview
 
-PersonalFLOW CRM is a versatile tool designed for managing personal and professional relationships with a strong emphasis on data privacy. It stores your contacts, meeting notes, and attachments in an encrypted local database while offering optional cloud synchronization for multi-device access.
+PersonalFLOW is a versatile tool designed for managing personal and professional relationships with a strong emphasis on data privacy. It stores your contacts, meeting notes, and attachments in an encrypted local database while offering optional cloud synchronization for multi-device access.
 
 ## Key Features
 
@@ -96,7 +96,7 @@ PersonalFLOW CRM is a versatile tool designed for managing personal and professi
 
 ## Node.js Version Management
 
-PersonalFLOW CRM automatically handles Node.js version conflicts between Electron (Node.js 18) and your system Node.js version.
+PersonalFLOW automatically handles Node.js version conflicts between Electron (Node.js 18) and your system Node.js version.
 
 ### Automatic Rebuilding
 
@@ -203,7 +203,7 @@ PersonalFlow/
 
 ## Database Migrations
 
-PersonalFLOW CRM uses [Umzug](https://github.com/sequelize/umzug) for database migrations, providing a structured way to version and evolve the database schema over time.
+PersonalFLOW uses [Umzug](https://github.com/sequelize/umzug) for database migrations, providing a structured way to version and evolve the database schema over time.
 
 ### Using Migrations
 
@@ -277,7 +277,7 @@ A migration management UI is available at `/settings/migrations` in the applicat
 
 ## Privacy & Security
 
-PersonalFLOW CRM prioritizes your data privacy:
+PersonalFLOW prioritizes your data privacy:
 
 - All data is stored locally by default
 - Strong encryption (AES-256) protects your information

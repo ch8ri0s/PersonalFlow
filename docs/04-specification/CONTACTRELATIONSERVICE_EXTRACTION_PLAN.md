@@ -284,7 +284,7 @@ These are NOT part of this extraction but could be future improvements:
 
 - SOLID Principles: https://en.wikipedia.org/wiki/SOLID
 - Service Pattern: https://martinfowler.com/eaaCatalog/serviceLayer.html
-- PersonalFlow Architecture: `/docs/02-epics/00-overview.md`
+- PersonalFLOW Architecture: `/docs/02-epics/00-overview.md`
 
 ---
 

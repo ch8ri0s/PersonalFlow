@@ -37,11 +37,11 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **Then** the system should:
   - Auto-detect delimiter (comma, semicolon, tab)
   - Auto-detect header row presence
-  - Identify potential column mappings to PersonalFlow fields
+  - Identify potential column mappings to PersonalFLOW fields
   - Display first 5 rows as preview
 - **And** I should see a mapping interface showing:
   - Detected CSV columns on the left
-  - PersonalFlow field mappings on the right
+  - PersonalFLOW field mappings on the right
   - Confidence indicators for auto-detected mappings
   - Option to manually adjust mappings
 
@@ -50,7 +50,7 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **Given** I am viewing the column mapping interface
 - **When** I need to configure field mappings
 - **Then** I should be able to:
-  - Map CSV columns to PersonalFlow fields (firstName, lastName, email, phone, company, etc.)
+  - Map CSV columns to PersonalFLOW fields (firstName, lastName, email, phone, company, etc.)
   - Set multiple columns to the same field type (e.g., multiple emails)
   - Mark columns as "Do not import"
   - Preview how data will be imported

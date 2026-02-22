@@ -1,8 +1,8 @@
-# Vector Embedding Architecture for PersonalFlow CRM
+# Vector Embedding Architecture for PersonalFLOW
 
 ## Executive Summary
 
-This document defines the vector embedding implementation for PersonalFlow CRM's Knowledge Graph architecture. PersonalFlow uses **SQLite as its single database** with vector embeddings stored as BLOBs directly in the entities table. This provides semantic search, entity similarity detection, and intelligent deduplication while maintaining simplicity, privacy, and a local-first approach.
+This document defines the vector embedding implementation for PersonalFLOW's Knowledge Graph architecture. PersonalFLOW uses **SQLite as its single database** with vector embeddings stored as BLOBs directly in the entities table. This provides semantic search, entity similarity detection, and intelligent deduplication while maintaining simplicity, privacy, and a local-first approach.
 
 ## Architecture Overview
 
@@ -614,4 +614,4 @@ class VectorMigrationService {
 
 ---
 
-This architecture provides a robust, privacy-focused vector search capability using only SQLite, perfectly aligned with PersonalFlow's local-first philosophy.
+This architecture provides a robust, privacy-focused vector search capability using only SQLite, perfectly aligned with PersonalFLOW's local-first philosophy.

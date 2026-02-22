@@ -1,8 +1,8 @@
-# PersonalFlow CRM - TRUE Knowledge Graph Data Architecture
+# PersonalFLOW - TRUE Knowledge Graph Data Architecture
 
 ## Overview
 
-PersonalFlow CRM implements a **pure Knowledge Graph architecture** with ONLY three core tables:
+PersonalFLOW implements a **pure Knowledge Graph architecture** with ONLY three core tables:
 - **entities** - All data objects (contacts, companies, tags, emails, etc.)
 - **relations** - All relationships between entities
 - **observations** - Temporal facts and events
@@ -340,7 +340,7 @@ The system is now 100% Knowledge Graph with NO relational tables.
 
 ## Conclusion
 
-PersonalFlow CRM implements a TRUE Knowledge Graph architecture where:
+PersonalFLOW implements a TRUE Knowledge Graph architecture where:
 1. **Everything is an entity** - contacts, companies, emails, settings
 2. **All connections are explicit relationships** - no hidden foreign keys
 3. **Temporal data is first-class** - observations track changes over time

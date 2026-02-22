@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-Get up and running with PersonalFlow in 5 minutes!
+Get up and running with PersonalFLOW in 5 minutes!
 
 ## Step 1: Create Your First Contact
 
@@ -13,19 +13,19 @@ Get up and running with PersonalFlow in 5 minutes!
    - Title/Role
 3. Click **Save**
 
-💡 **Tip**: PersonalFlow automatically checks for duplicates as you type!
+💡 **Tip**: PersonalFLOW automatically checks for duplicates as you type!
 
 ## Step 2: Import Your Existing Contacts
 
 ### From CSV File
 1. Go to **File → Import → CSV**
 2. Select your CSV file
-3. Map your columns to PersonalFlow fields
+3. Map your columns to PersonalFLOW fields
 4. Review and confirm import
 
 ### From Gmail (Coming Soon)
 1. Go to **Integrations → Gmail**
-2. Authorize PersonalFlow to access your contacts
+2. Authorize PersonalFLOW to access your contacts
 3. Select contacts to import
 4. Review and confirm
 
@@ -39,7 +39,7 @@ Get up and running with PersonalFlow in 5 minutes!
 5. Click **Apply Changes**
 
 ### Automatic Enrichment
-PersonalFlow automatically:
+PersonalFLOW automatically:
 - Extracts company information
 - Identifies email patterns
 - Suggests missing information
@@ -92,4 +92,4 @@ PersonalFlow automatically:
 
 ---
 
-**Ready to build meaningful professional relationships?** Start adding your contacts and let PersonalFlow help you stay connected!
+**Ready to build meaningful professional relationships?** Start adding your contacts and let PersonalFLOW help you stay connected!

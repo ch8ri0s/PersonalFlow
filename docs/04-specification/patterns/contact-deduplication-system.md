@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow employs a 6-stage deduplication pipeline for detecting and managing duplicate contacts with high accuracy and performance. The system uses configurable similarity algorithms, intelligent clustering, and user-driven merge resolution.
+PersonalFLOW employs a 6-stage deduplication pipeline for detecting and managing duplicate contacts with high accuracy and performance. The system uses configurable similarity algorithms, intelligent clustering, and user-driven merge resolution.
 
 ## Architecture
 

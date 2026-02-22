@@ -1,10 +1,10 @@
 # RFC 8252 OAuth 2.0 for Native Apps - Compliance
 
-This document details PersonalFlow's compliance with **RFC 8252: OAuth 2.0 for Native Apps**.
+This document details PersonalFLOW's compliance with **RFC 8252: OAuth 2.0 for Native Apps**.
 
 ## 📋 Overview
 
-PersonalFlow implements OAuth 2.0 authentication for Gmail and LinkedIn integrations in full compliance with RFC 8252, which defines best practices for OAuth 2.0 in native applications (desktop and mobile apps).
+PersonalFLOW implements OAuth 2.0 authentication for Gmail and LinkedIn integrations in full compliance with RFC 8252, which defines best practices for OAuth 2.0 in native applications (desktop and mobile apps).
 
 **RFC 8252 Reference**: https://datatracker.ietf.org/doc/html/rfc8252
 
@@ -339,7 +339,7 @@ redirectHandler.registerCallback(state, async (callbackData) => {
 ```bash
 # Test URI scheme registration
 open "com.personalflow.app://oauth/callback?code=test&state=test"
-# Should launch PersonalFlow and log callback
+# Should launch PersonalFLOW and log callback
 ```
 
 **2. Test Loopback Server**:
@@ -434,4 +434,4 @@ open "com.personalflow.app://oauth/callback?code=test&state=test"
 ---
 
 **Last Updated**: 2024-01-15
-**Maintained By**: PersonalFlow Security Team
+**Maintained By**: PersonalFLOW Security Team

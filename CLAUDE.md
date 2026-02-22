@@ -1,10 +1,10 @@
 # CLAUDE.md - Knowledge Graph Architecture
 
-This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFLOW CRM Knowledge Graph architecture.
+This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFLOW Knowledge Graph architecture.
 
 ## 🎯 Product Vision
 
-PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
+PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
 
 **Core Architecture**: Knowledge Graph with everything as entities + 7 core services + 7 unified IPC handlers
 

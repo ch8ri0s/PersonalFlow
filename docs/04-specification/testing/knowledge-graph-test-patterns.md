@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document provides comprehensive testing patterns for PersonalFlow's Knowledge Graph architecture. These patterns ensure data integrity, relationship consistency, and proper graph operations.
+This document provides comprehensive testing patterns for PersonalFLOW's Knowledge Graph architecture. These patterns ensure data integrity, relationship consistency, and proper graph operations.
 
 ## 1. Entity Testing Patterns
 
@@ -874,4 +874,4 @@ describe('Service Integration', () => {
 
 ---
 
-This comprehensive testing guide ensures robust Knowledge Graph operations and maintains data integrity throughout PersonalFlow's architecture.
+This comprehensive testing guide ensures robust Knowledge Graph operations and maintains data integrity throughout PersonalFLOW's architecture.

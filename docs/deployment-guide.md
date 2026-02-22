@@ -1,6 +1,6 @@
-# PersonalFlow CRM -- Deployment Guide
+# PersonalFLOW -- Deployment Guide
 
-This document covers the complete build, packaging, release, and deployment process for PersonalFlow CRM, a privacy-focused desktop application built with Electron, React, and SQLite.
+This document covers the complete build, packaging, release, and deployment process for PersonalFLOW, a privacy-focused desktop application built with Electron, React, and SQLite.
 
 ---
 
@@ -22,7 +22,7 @@ This document covers the complete build, packaging, release, and deployment proc
 
 ## 1. Build System Overview
 
-PersonalFlow uses **electron-vite** (built on Vite 7) as its build tool and **electron-builder** as its packaging and distribution tool. The application compiles into three distinct build targets that correspond to the Electron process model.
+PersonalFLOW uses **electron-vite** (built on Vite 7) as its build tool and **electron-builder** as its packaging and distribution tool. The application compiles into three distinct build targets that correspond to the Electron process model.
 
 ### Architecture
 
@@ -83,7 +83,7 @@ npm run build:draft            # Build and publish as draft release
 
 ## 2. Build Targets
 
-PersonalFlow compiles into three separate bundles, each with distinct requirements.
+PersonalFLOW compiles into three separate bundles, each with distinct requirements.
 
 ### 2.1 Main Process
 
@@ -157,7 +157,7 @@ Packaging is handled by electron-builder with configuration split between `elect
 | Setting           | Value                                               |
 |-------------------|-----------------------------------------------------|
 | **App ID**        | `com.personalflow.crm`                              |
-| **Product name**  | PersonalFlow CRM                                    |
+| **Product name**  | PersonalFLOW                                        |
 | **Publish target**| GitHub Releases (`ch8ri0s/PersonalFlow`)            |
 | **Compression**   | Maximum                                             |
 | **Artifact naming**| `${productName}-${version}-${os}-${arch}.${ext}`   |
@@ -272,7 +272,7 @@ A native Swift binary (`ContactsHelper`) for Apple Contacts integration is bundl
 
 | Setting       | Value                           |
 |---------------|---------------------------------|
-| **Title**     | `PersonalFlow CRM ${version}`   |
+| **Title**     | `PersonalFLOW ${version}`       |
 | **Background**| `assets/dmg-background.png`     |
 | **Window size**| 540 x 380                      |
 | **Layout**    | App icon left, Applications link right |
@@ -297,7 +297,7 @@ npm run build:win
 | **Custom install directory**    | Yes                    |
 | **Desktop shortcut**            | Yes                    |
 | **Start menu shortcut**         | Yes                    |
-| **Shortcut name**               | PersonalFlow CRM       |
+| **Shortcut name**               | PersonalFLOW           |
 | **Delete app data on uninstall**| No (preserves user data)|
 | **Per-machine install**         | No (per-user)          |
 
@@ -327,7 +327,7 @@ When `NODE_ENV=development`, the following overrides apply:
 - Notarization is disabled
 - Hardened runtime is disabled
 - Gatekeeper assessment is disabled
-- Product name becomes `PersonalFlow CRM (Dev)`
+- Product name becomes `PersonalFLOW (Dev)`
 - App ID becomes `com.personalflow.crm.dev`
 - Development-specific icons are used (`icon-dev.*`)
 
@@ -335,7 +335,7 @@ When `NODE_ENV=development`, the following overrides apply:
 
 ## 5. CI/CD Pipelines
 
-PersonalFlow uses GitHub Actions with multiple workflow files for different purposes.
+PersonalFLOW uses GitHub Actions with multiple workflow files for different purposes.
 
 ### 5.1 Quality Gate (`quality-gate.yml`)
 
@@ -491,7 +491,7 @@ The application version is managed in `package.json` and must match the Git tag 
 
 ## 7. Auto-Update Mechanism
 
-PersonalFlow implements a **privacy-first auto-update** system using `electron-updater` with the `SimpleVersionCheckService`.
+PersonalFLOW implements a **privacy-first auto-update** system using `electron-updater` with the `SimpleVersionCheckService`.
 
 ### Design Principles
 
@@ -559,7 +559,7 @@ The SQLite database is stored in the Electron `userData` directory, which varies
 
 ### Schema
 
-PersonalFlow uses a Knowledge Graph architecture with three core tables:
+PersonalFLOW uses a Knowledge Graph architecture with three core tables:
 
 - `entities` -- All data objects (contacts, companies, emails, phones, meetings, settings)
 - `relations` -- Typed relationships between entities
@@ -609,7 +609,7 @@ npm run encryption:status    # Check current encryption status
 
 ### Electron Security Settings
 
-PersonalFlow follows Electron security best practices for production builds:
+PersonalFLOW follows Electron security best practices for production builds:
 
 | Setting              | Value    | Purpose                                          |
 |----------------------|----------|--------------------------------------------------|

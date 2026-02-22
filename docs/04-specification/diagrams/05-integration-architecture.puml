@@ -5,9 +5,9 @@
 !define STYLE_EXTERNAL <<external,lightgray>>
 !define STYLE_PRIVACY <<privacy,lightgreen>>
 
-title PersonalFlow CRM - Integration Architecture
+title PersonalFLOW - Integration Architecture
 
-package "PersonalFlow Core" STYLE_CORE {
+package "PersonalFLOW Core" STYLE_CORE {
   [ContactService] as Contact
   [CompanyService] as Company
   [SecurityService] as Security

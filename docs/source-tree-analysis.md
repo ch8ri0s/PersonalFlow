@@ -1,6 +1,6 @@
-# PersonalFlow CRM -- Annotated Source Tree Analysis
+# PersonalFLOW -- Annotated Source Tree Analysis
 
-This document provides a comprehensive, annotated guide to the PersonalFlow source tree. PersonalFlow is a monolith Electron desktop application built on a Knowledge Graph-first architecture, using React for the renderer process, SQLite for local storage, and local-first AI for privacy-preserving intelligence features.
+This document provides a comprehensive, annotated guide to the PersonalFLOW source tree. PersonalFLOW is a monolith Electron desktop application built on a Knowledge Graph-first architecture, using React for the renderer process, SQLite for local storage, and local-first AI for privacy-preserving intelligence features.
 
 **Version**: 1.0.5
 **Runtime**: Electron (Node.js 22+ main process, browser runtime renderer)
@@ -198,7 +198,7 @@ src/
 
 ## 3. Critical Entry Points
 
-Entry points are the files where execution begins for each Electron process target. PersonalFlow uses electron-vite's 3-target build system, producing separate bundles for the main process, preload script, and renderer.
+Entry points are the files where execution begins for each Electron process target. PersonalFLOW uses electron-vite's 3-target build system, producing separate bundles for the main process, preload script, and renderer.
 
 ### Main Process Entry
 

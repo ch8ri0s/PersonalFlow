@@ -6,7 +6,7 @@
 
 ## Overview
 
-The Connector Analytics Dashboard provides real-time monitoring, performance tracking, and health status for all data connectors in PersonalFlow. This system tracks every sync operation, calculates performance metrics, and displays actionable insights through a beautiful dashboard UI.
+The Connector Analytics Dashboard provides real-time monitoring, performance tracking, and health status for all data connectors in PersonalFLOW. This system tracks every sync operation, calculates performance metrics, and displays actionable insights through a beautiful dashboard UI.
 
 ## Architecture
 

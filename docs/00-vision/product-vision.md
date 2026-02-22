@@ -1,4 +1,4 @@
-# PersonalFlow CRM - Product Vision
+# PersonalFLOW - Product Vision
 
 ## Vision Statement
 Enable professionals to build meaningful relationships through intelligent, 

@@ -1,10 +1,10 @@
 # OpikService Implementation Guide
 
-Complete implementation guide for PersonalFlow's Opik LLM Observability Service.
+Complete implementation guide for PersonalFLOW's Opik LLM Observability Service.
 
 ## Overview
 
-OpikService provides LLM observability and tracing for PersonalFlow CRM's AI/ML operations. It tracks AI workflows, generates performance metrics, and sends trace data to an Opik server for monitoring and debugging.
+OpikService provides LLM observability and tracing for PersonalFLOW's AI/ML operations. It tracks AI workflows, generates performance metrics, and sends trace data to an Opik server for monitoring and debugging.
 
 **Location**: `src/services/kg/integrations/OpikService.ts`
 

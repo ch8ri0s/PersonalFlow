@@ -2,7 +2,7 @@
 
 ## User Story
 **As a** Sales Professional
-**I want to** connect my Apple Contacts to PersonalFlow
+**I want to** connect my Apple Contacts to PersonalFLOW
 **So that** I can import my existing contacts while maintaining full control over my data
 
 ## Acceptance Criteria
@@ -11,7 +11,7 @@
 - **Given** I am setting up Apple Contacts integration for the first time
 - **When** I navigate to Settings > Integrations > Apple Contacts
 - **Then** I should see a clear overview explaining:
-  - What data PersonalFlow will access (names, emails, phones, organizations)
+  - What data PersonalFLOW will access (names, emails, phones, organizations)
   - How the data will be used (contact import and deduplication)
   - Privacy protections (local processing, no cloud transmission)
 - **And** I should see a "Connect Apple Contacts" button
@@ -20,13 +20,13 @@
 - **Given** I click "Connect Apple Contacts"
 - **When** the system permission request is triggered
 - **Then** macOS should display the standard Contacts access permission dialog
-- **And** the dialog should show "PersonalFlow" as the requesting application
+- **And** the dialog should show "PersonalFLOW" as the requesting application
 - **And** I should be able to grant or deny permission
 
 ### AC3: Permission Granted Success Flow
 - **Given** I grant Contacts permission in the macOS dialog
 - **When** permission is successfully granted
-- **Then** PersonalFlow should detect the permission change within 2 seconds
+- **Then** PersonalFLOW should detect the permission change within 2 seconds
 - **And** I should see a success message: "Apple Contacts connected successfully"
 - **And** the integration status should update to "Connected"
 - **And** I should see the total number of contacts available for import
@@ -41,7 +41,7 @@
 ### AC5: Permission Status Monitoring
 - **Given** Apple Contacts integration is configured
 - **When** the user changes permissions in macOS System Preferences
-- **Then** PersonalFlow should detect permission changes within 5 seconds
+- **Then** PersonalFLOW should detect permission changes within 5 seconds
 - **And** the integration status should update accordingly
 - **And** appropriate notifications should be shown
 

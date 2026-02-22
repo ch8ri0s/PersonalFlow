@@ -12,9 +12,9 @@
 @base <http://personalflow.com/ontology> .
 
 <http://personalflow.com/ontology> rdf:type owl:Ontology ;
-    dc:title "PersonalFlow CRM Ontology"@en ;
+    dc:title "PersonalFLOW Ontology"@en ;
     dc:description "A comprehensive ontology for managing professional relationships, employment history, and business interactions in a CRM context"@en ;
-    dc:creator "PersonalFlow Team" ;
+    dc:creator "PersonalFLOW Team" ;
     dc:date "2025-01-27" ;
     owl:versionInfo "1.0.0" .
 

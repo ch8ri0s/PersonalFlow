@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document establishes comprehensive testing conventions for PersonalFlow CRM to ensure consistent, maintainable, and reliable Playwright end-to-end tests.
+This document establishes comprehensive testing conventions for PersonalFLOW to ensure consistent, maintainable, and reliable Playwright end-to-end tests.
 
 ## data-testid Naming Convention
 
@@ -780,5 +780,5 @@ export class AsyncTestHelpers {
 - [Playwright Best Practices](https://playwright.dev/docs/best-practices)
 - [Playwright Locators](https://playwright.dev/docs/locators)
 - [Playwright Accessibility Testing](https://playwright.dev/docs/accessibility-testing)
-- [PersonalFlow CLAUDE.md](/CLAUDE.md)
+- [PersonalFLOW CLAUDE.md](/CLAUDE.md)
 - [Frontend CLAUDE.md](/frontend/CLAUDE.md)

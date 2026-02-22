@@ -2,7 +2,7 @@
 
 ## 🎯 Executive Summary
 
-PersonalFlow's OAuth 2.0 implementation has been upgraded to **full compliance with RFC 8252** (OAuth 2.0 for Native Apps). This security-focused update eliminates client secrets, implements PKCE (Proof Key for Code Exchange), and uses platform-native secure storage for OAuth tokens.
+PersonalFLOW's OAuth 2.0 implementation has been upgraded to **full compliance with RFC 8252** (OAuth 2.0 for Native Apps). This security-focused update eliminates client secrets, implements PKCE (Proof Key for Code Exchange), and uses platform-native secure storage for OAuth tokens.
 
 **Date**: 2024-01-15
 **Version**: v2.0.0 (OAuth Connectors)
@@ -225,7 +225,7 @@ version: '2.0.0', // v2.0.0 - RFC 8252 compliant
    ```bash
    open "com.personalflow.app://oauth/callback?code=test&state=test"
    ```
-   Should launch PersonalFlow and log callback
+   Should launch PersonalFLOW and log callback
 
 2. **Test PKCE**:
    - Trigger OAuth flow

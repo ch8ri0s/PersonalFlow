@@ -1,4 +1,4 @@
-// PersonalFlow CRM Database Schema (DBML)
+// PersonalFLOW Database Schema (DBML)
 // Optimized for CRM use cases with employment history, tags, notes, and positions
 
 Project PersonalFlow_CRM {
@@ -555,7 +555,7 @@ Table relations {
 
 Note schema_principles {
   '''
-  # PersonalFlow CRM Schema Design Principles
+  # PersonalFLOW Schema Design Principles
 
   ## 1. Employment History
   - Full employment history tracking with start/end dates

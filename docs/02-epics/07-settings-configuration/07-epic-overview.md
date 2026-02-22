@@ -10,7 +10,7 @@
 
 ## Business Value
 
-Settings & Configuration provides comprehensive user control over PersonalFlow CRM behavior, privacy preferences, AI processing options, and application customization. This epic ensures users can tailor the application to their specific privacy requirements, workflow preferences, and integration needs while maintaining security and data integrity.
+Settings & Configuration provides comprehensive user control over PersonalFLOW behavior, privacy preferences, AI processing options, and application customization. This epic ensures users can tailor the application to their specific privacy requirements, workflow preferences, and integration needs while maintaining security and data integrity.
 
 ## User Personas
 

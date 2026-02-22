@@ -1,4 +1,4 @@
-# PersonalFlow CRM - Codebase Analysis Catalog
+# PersonalFLOW - Codebase Analysis Catalog
 
 > Generated: 2026-02-17 | Branch: epic-6
 > Comprehensive catalog of database queries, IPC routes, and error handling patterns.

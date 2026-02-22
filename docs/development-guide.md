@@ -1,6 +1,6 @@
-# PersonalFlow CRM -- Development Guide
+# PersonalFLOW -- Development Guide
 
-This guide covers everything you need to set up, develop, test, and contribute to PersonalFlow CRM, a privacy-focused desktop CRM built on a Knowledge Graph architecture with Electron, React, and SQLite.
+This guide covers everything you need to set up, develop, test, and contribute to PersonalFLOW, a privacy-focused desktop application built on a Knowledge Graph architecture with Electron, React, and SQLite.
 
 ---
 
@@ -301,7 +301,7 @@ PersonalFlow/
 
 ### Naming Conventions (Critical Architectural Rule)
 
-PersonalFlow enforces strict naming convention separation between backend and frontend.
+PersonalFLOW enforces strict naming convention separation between backend and frontend.
 
 | Layer               | Convention   | Examples                                  |
 | ------------------- | ------------ | ----------------------------------------- |
@@ -561,7 +561,7 @@ E2E tests are configured for sequential execution (1 worker) because Electron re
 
 ### Pipeline Overview
 
-PersonalFlow uses GitHub Actions with multiple workflows:
+PersonalFLOW uses GitHub Actions with multiple workflows:
 
 #### Quality Gate (`quality-gate.yml`)
 

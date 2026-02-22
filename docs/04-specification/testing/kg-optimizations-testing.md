@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide covers testing PersonalFlow's Knowledge Graph performance optimizations including LRU caching, prepared statement caching, and batch operations. The test suite has been significantly enhanced with 136 comprehensive tests covering performance optimization validation.
+This guide covers testing PersonalFLOW's Knowledge Graph performance optimizations including LRU caching, prepared statement caching, and batch operations. The test suite has been significantly enhanced with 136 comprehensive tests covering performance optimization validation.
 
 ## Test Suite Statistics
 

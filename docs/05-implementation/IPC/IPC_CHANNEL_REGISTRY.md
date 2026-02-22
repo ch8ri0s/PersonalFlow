@@ -5,11 +5,11 @@
 
 ## Overview
 
-This document provides a comprehensive registry of all IPC (Inter-Process Communication) channels in PersonalFlow CRM. It serves as the single source of truth for frontend-backend communication patterns.
+This document provides a comprehensive registry of all IPC (Inter-Process Communication) channels in PersonalFLOW. It serves as the single source of truth for frontend-backend communication patterns.
 
 ## Architecture
 
-PersonalFlow uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern for type-safe, promise-based IPC communication. All handlers follow the **ServiceResult pattern** for consistent error handling.
+PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern for type-safe, promise-based IPC communication. All handlers follow the **ServiceResult pattern** for consistent error handling.
 
 ### Handler Organization
 

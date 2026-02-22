@@ -1,6 +1,6 @@
 # Observability Integration Guide
 
-Complete guide for integrating metrics and structured logging into PersonalFlow services and handlers.
+Complete guide for integrating metrics and structured logging into PersonalFLOW services and handlers.
 
 ## Overview
 
@@ -576,7 +576,7 @@ console.log(summary.data);
 **Solution**:
 1. Check log level: `structuredLogger.updateConfig({ minLevel: 'debug' })`
 2. Verify context is passed to methods
-3. Check log file location: `.logs/main.log` (dev) or `~/Library/Logs/PersonalFlow CRM/` (prod)
+3. Check log file location: `.logs/main.log` (dev) or `~/Library/Logs/PersonalFLOW/` (prod)
 4. Disable validation if causing issues: `enableValidation: false`
 
 ### Performance Issues

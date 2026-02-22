@@ -1,8 +1,8 @@
-# Database Architecture - PersonalFlow CRM
+# Database Architecture - PersonalFLOW
 
 ## Overview
 
-PersonalFlow uses SQLite as its embedded database with environment-specific database files for development, production, and testing.
+PersonalFLOW uses SQLite as its embedded database with environment-specific database files for development, production, and testing.
 
 ## Database Paths
 

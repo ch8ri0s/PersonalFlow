@@ -1,8 +1,8 @@
-# PersonalFlow CRM - User Personas
+# PersonalFLOW - User Personas
 
 ## Overview
 
-PersonalFlow CRM is designed for privacy-conscious professionals who value relationship management over sales automation. Our personas reflect individuals who want to maintain meaningful connections while keeping full control over their personal data.
+PersonalFLOW is designed for privacy-conscious professionals who value relationship management over sales automation. Our personas reflect individuals who want to maintain meaningful connections while keeping full control over their personal data.
 
 ---
 
@@ -48,7 +48,7 @@ PersonalFlow CRM is designed for privacy-conscious professionals who value relat
 - Comfortable with desktop and mobile applications
 
 **Success Criteria**:
-- Regular engagement with PersonalFlow (3-4 times per week)
+- Regular engagement with PersonalFLOW (3-4 times per week)
 - 80% reduction in time spent managing contacts
 - No missed follow-ups with key relationships
 - Clear visibility into company-based professional networks
@@ -186,7 +186,7 @@ PersonalFlow CRM is designed for privacy-conscious professionals who value relat
 ## User Journey Themes
 
 ### Discovery & Trust Building
-- Users discover PersonalFlow through privacy-focused communities
+- Users discover PersonalFLOW through privacy-focused communities
 - Initial skepticism about "another CRM" overcome by privacy-first approach
 - Trial period focused on importing existing contacts safely
 

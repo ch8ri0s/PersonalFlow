@@ -94,7 +94,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
                   : 'feedback-widget-description'
               }
             >
-              Help us improve PersonalFLOW CRM by sharing your thoughts and
+              Help us improve PersonalFLOW by sharing your thoughts and
               suggestions.
             </p>
             <button

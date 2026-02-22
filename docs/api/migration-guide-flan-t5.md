@@ -1,7 +1,7 @@
 # Migration Guide: LaMini-Flan-T5 to Flan-T5-base
 
 ## Overview
-This guide covers the migration from LaMini-Flan-T5-248M to Flan-T5-base (580M parameters) in PersonalFlow CRM's Knowledge Graph Intelligence system.
+This guide covers the migration from LaMini-Flan-T5-248M to Flan-T5-base (580M parameters) in PersonalFLOW's Knowledge Graph Intelligence system.
 
 ## Why Upgrade?
 

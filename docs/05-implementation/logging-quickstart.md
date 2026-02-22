@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow uses a comprehensive structured logging system with correlation IDs, performance tracking, and type-safe schemas.
+PersonalFLOW uses a comprehensive structured logging system with correlation IDs, performance tracking, and type-safe schemas.
 
 ## Basic Usage
 
@@ -411,7 +411,7 @@ structuredLogger.error('Failed to create entity', context, {
 ## Log Output Location
 
 - **Development**: `.logs/main.log` in project root
-- **Production**: `~/Library/Logs/PersonalFlow CRM/main.log`
+- **Production**: `~/Library/Logs/PersonalFLOW/main.log`
 - **Rotation**: Automatic at 10MB
 - **Format**: `[YYYY-MM-DD HH:MM:SS.MS] [LEVEL] {message} {json}`
 

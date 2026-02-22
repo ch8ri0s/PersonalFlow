@@ -1,8 +1,8 @@
-# PersonalFlow CRM - Knowledge Graph Service Architecture
+# PersonalFLOW - Knowledge Graph Service Architecture
 
 ## Overview
 
-PersonalFlow CRM adopts a **Knowledge Graph-first architecture** with a streamlined service architecture. The core business logic is organized into primary services with supporting utilities for specialized functionality like AI/ML processing, HTML parsing, and validation.
+PersonalFLOW adopts a **Knowledge Graph-first architecture** with a streamlined service architecture. The core business logic is organized into primary services with supporting utilities for specialized functionality like AI/ML processing, HTML parsing, and validation.
 
 ---
 
@@ -333,7 +333,7 @@ Services must be initialized in dependency order:
 
 ## IPC Handler Architecture
 
-PersonalFlow uses a **unified IPC handler pattern** with namespaced channels:
+PersonalFLOW uses a **unified IPC handler pattern** with namespaced channels:
 
 ### Handler Files
 - `unifiedHandlers.ts` - Main IPC handler consolidating all operations
@@ -433,4 +433,4 @@ All IPC channels follow the `kg:service:method` pattern:
 
 ---
 
-_This architecture represents the future of PersonalFlow CRM: simple, powerful, and infinitely extensible through the Knowledge Graph._
+_This architecture represents the future of PersonalFLOW: simple, powerful, and infinitely extensible through the Knowledge Graph._

@@ -1,4 +1,4 @@
-# PersonalFlow CRM - Knowledge Graph Architecture Overview
+# PersonalFLOW - Knowledge Graph Architecture Overview
 
 ## Document Status
 
@@ -10,7 +10,7 @@
 
 ## Executive Summary
 
-PersonalFlow CRM is undergoing a fundamental architectural transformation to a **Knowledge Graph-first** approach. This eliminates data duplication, reduces code complexity by 90%, and provides unlimited flexibility for future features. **Everything is now an entity** in the Knowledge Graph - contacts, companies, emails, phone numbers, meetings, settings, and more.
+PersonalFLOW is undergoing a fundamental architectural transformation to a **Knowledge Graph-first** approach. This eliminates data duplication, reduces code complexity by 90%, and provides unlimited flexibility for future features. **Everything is now an entity** in the Knowledge Graph - contacts, companies, emails, phone numbers, meetings, settings, and more.
 
 ## Knowledge Graph Architecture Principles
 
@@ -293,7 +293,7 @@ SELECT contact_entity_id, email_entity_id, 'has_email' FROM ...;
 
 ## Conclusion
 
-The Knowledge Graph-first architecture represents a fundamental simplification of PersonalFlow CRM. By treating everything as entities with relationships, we achieve:
+The Knowledge Graph-first architecture represents a fundamental simplification of PersonalFLOW. By treating everything as entities with relationships, we achieve:
 
 1. **Massive code reduction** (90%+)
 2. **Ultimate flexibility** for new features
@@ -301,8 +301,8 @@ The Knowledge Graph-first architecture represents a fundamental simplification o
 4. **Simplified mental model** for developers
 5. **Future-proof architecture** that grows naturally
 
-This transformation positions PersonalFlow as a truly modern, graph-native CRM that can evolve with user needs while maintaining simplicity and performance.
+This transformation positions PersonalFLOW as a truly modern, graph-native application that can evolve with user needs while maintaining simplicity and performance.
 
 ---
 
-_This document supersedes previous architecture decisions and represents the approved path forward for PersonalFlow CRM development._
+_This document supersedes previous architecture decisions and represents the approved path forward for PersonalFLOW development._

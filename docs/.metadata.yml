@@ -1,5 +1,5 @@
 project:
-  name: PersonalFlow CRM
+  name: PersonalFLOW
   type: web-application
   version: 0.1.0
   description: Privacy-first personal CRM with AI-powered insights
@@ -56,7 +56,7 @@ tools_config:
     includes:
     - docs/04-specifications
 ai_instructions:
-  role: You are helping build PersonalFlow CRM, a privacy-first personal relationship
+  role: You are helping build PersonalFLOW, a privacy-first personal relationship
     management system with advanced AI capabilities
   context: See docs/00-vision/product-vision.md for product vision
   principles:

@@ -5,7 +5,7 @@
 !define STYLE_AUDIT <<audit,lightyellow>>
 !define STYLE_ENCRYPTION <<encryption,lightblue>>
 
-title PersonalFlow CRM - Security & Privacy Architecture
+title PersonalFLOW - Security & Privacy Architecture
 
 package "Application Security Layer" STYLE_SECURITY {
   [Biometric Authentication] as BiometricAuth

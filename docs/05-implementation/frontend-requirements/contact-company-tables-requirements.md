@@ -1,4 +1,4 @@
-# PersonalFlow CRM - Contact & Company Table Requirements
+# PersonalFLOW - Contact & Company Table Requirements
 
 **Document Version**: 1.0
 **Date**: November 2, 2025
@@ -10,7 +10,7 @@
 
 ## Executive Summary
 
-This document defines comprehensive product requirements for the Contact and Company virtualized tables in PersonalFlow CRM. These tables serve as the primary interface for users to view, manage, and interact with their professional network data. The requirements prioritize performance, usability, and privacy while supporting datasets ranging from hundreds to tens of thousands of records.
+This document defines comprehensive product requirements for the Contact and Company virtualized tables in PersonalFLOW. These tables serve as the primary interface for users to view, manage, and interact with their professional network data. The requirements prioritize performance, usability, and privacy while supporting datasets ranging from hundreds to tens of thousands of records.
 
 ---
 
@@ -461,7 +461,7 @@ This document defines comprehensive product requirements for the Contact and Com
 - Strengths: Fast performance, good mobile experience
 - Weaknesses: Limited customization, basic search
 
-**PersonalFlow Differentiators**
+**PersonalFLOW Differentiators**
 - Privacy-first with local data storage
 - Superior performance with large datasets
 - AI-powered enhancements

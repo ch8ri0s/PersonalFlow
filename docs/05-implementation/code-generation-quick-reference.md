@@ -114,7 +114,7 @@ src/
 
 - Always test generated code before committing
 - Run `npm run typecheck` after generation
-- Follow PersonalFlow architecture patterns
+- Follow PersonalFLOW architecture patterns
 - Add comprehensive documentation
 - Include error handling
 

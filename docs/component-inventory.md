@@ -1,6 +1,6 @@
-# PersonalFlow UI Component Inventory
+# PersonalFLOW UI Component Inventory
 
-> Comprehensive inventory of all React UI components, hooks, pages, and state management in the PersonalFlow CRM application.
+> Comprehensive inventory of all React UI components, hooks, pages, and state management in the PersonalFLOW application.
 
 **Tech Stack**: React 19 + TypeScript 5.x + Tailwind CSS v4 + Radix UI + shadcn/ui
 
@@ -1229,7 +1229,7 @@ These hooks are co-located with their feature components. See the individual fea
 
 ### 7.1 Zustand Stores
 
-PersonalFlow uses Zustand for global state management with the `devtools` middleware for debugging.
+PersonalFLOW uses Zustand for global state management with the `devtools` middleware for debugging.
 
 #### UIStore (`src/renderer/src/stores/uiStore.ts`)
 
@@ -1324,7 +1324,7 @@ Component-Local State
 
 ### 8.1 File Organization
 
-PersonalFlow follows a **feature-first** directory structure with co-located hooks, types, and utilities:
+PersonalFLOW follows a **feature-first** directory structure with co-located hooks, types, and utilities:
 
 ```
 FeatureName/

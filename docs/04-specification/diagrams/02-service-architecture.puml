@@ -6,7 +6,7 @@
 !define STYLE_INTEGRATION <<integration,lightyellow>>
 !define STYLE_UTILITY <<utility,lightgray>>
 
-title PersonalFlow CRM - Service Architecture
+title PersonalFLOW - Service Architecture
 
 package "Core Services" STYLE_CORE {
   [DatabaseService] as DB

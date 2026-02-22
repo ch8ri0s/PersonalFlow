@@ -1,6 +1,6 @@
-# PersonalFlow CRM User Guide
+# PersonalFLOW User Guide
 
-Welcome to PersonalFlow CRM - your privacy-first desktop CRM application for managing professional relationships.
+Welcome to PersonalFLOW - your privacy-first desktop CRM application for managing professional relationships.
 
 ## 📚 Table of Contents
 
@@ -28,7 +28,7 @@ Welcome to PersonalFlow CRM - your privacy-first desktop CRM application for man
 
 ## 🚀 Quick Links
 
-- **Download PersonalFlow**: [Latest Release](#)
+- **Download PersonalFLOW**: [Latest Release](#)
 - **Report an Issue**: [GitHub Issues](https://github.com/personalflow/issues)
 - **Community**: [Discord](#)
 
@@ -46,7 +46,7 @@ Advanced relationship mapping helps you understand connections between contacts,
 ### ⚡ Fast & Responsive
 Native desktop application built with Electron for optimal performance.
 
-## 🎯 Who is PersonalFlow For?
+## 🎯 Who is PersonalFLOW For?
 
 - **Privacy-conscious professionals** who want control over their data
 - **Sales professionals** managing customer relationships
@@ -62,4 +62,4 @@ Native desktop application built with Electron for optimal performance.
 
 ---
 
-*PersonalFlow CRM - Building Meaningful Professional Relationships*
+*PersonalFLOW - Building Meaningful Professional Relationships*

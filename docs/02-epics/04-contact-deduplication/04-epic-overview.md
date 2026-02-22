@@ -10,7 +10,7 @@
 
 ## Business Value
 
-Contact Deduplication is a critical quality assurance feature that maintains data integrity and prevents contact pollution in PersonalFlow CRM. Using advanced AI algorithms including vector similarity matching, fuzzy string matching, and LLM-powered analysis, this epic ensures users maintain clean, accurate contact databases while providing intelligent merge workflows that preserve all important data.
+Contact Deduplication is a critical quality assurance feature that maintains data integrity and prevents contact pollution in PersonalFLOW. Using advanced AI algorithms including vector similarity matching, fuzzy string matching, and LLM-powered analysis, this epic ensures users maintain clean, accurate contact databases while providing intelligent merge workflows that preserve all important data.
 
 **Key Business Benefits**:
 

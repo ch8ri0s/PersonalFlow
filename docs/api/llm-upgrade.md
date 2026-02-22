@@ -1,7 +1,7 @@
 # LLM Upgrade API Documentation
 
 ## Overview
-PersonalFlow CRM has been upgraded from LaMini-Flan-T5-248M to Flan-T5-base (580M parameters) for improved entity extraction, deduplication, and web content processing capabilities.
+PersonalFLOW has been upgraded from LaMini-Flan-T5-248M to Flan-T5-base (580M parameters) for improved entity extraction, deduplication, and web content processing capabilities.
 
 ## New Services
 

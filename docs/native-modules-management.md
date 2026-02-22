@@ -1,8 +1,8 @@
-# Native Module Management for PersonalFlow CRM
+# Native Module Management for PersonalFLOW
 
 ## Overview
 
-PersonalFlow CRM uses several native Node.js modules that require compilation for different runtime targets (Node.js for tests, Electron for development/production). This document explains the caching system implemented to eliminate unnecessary recompilation when switching between environments.
+PersonalFLOW uses several native Node.js modules that require compilation for different runtime targets (Node.js for tests, Electron for development/production). This document explains the caching system implemented to eliminate unnecessary recompilation when switching between environments.
 
 ## Problem Statement
 

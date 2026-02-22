@@ -2,18 +2,18 @@
 
 ## General Questions
 
-### What is PersonalFlow CRM?
-PersonalFlow is a privacy-first desktop CRM application designed for professionals who want to manage their relationships without compromising their data privacy. All data stays on your device, with optional encrypted backups.
+### What is PersonalFLOW?
+PersonalFLOW is a privacy-first desktop CRM application designed for professionals who want to manage their relationships without compromising their data privacy. All data stays on your device, with optional encrypted backups.
 
-### How is PersonalFlow different from other CRMs?
+### How is PersonalFLOW different from other CRMs?
 - **100% Local**: Your data never leaves your device
 - **No Cloud Required**: Works completely offline
 - **AI-Powered**: Local AI for deduplication and enrichment
 - **Knowledge Graph**: Advanced relationship mapping
 - **Privacy-First**: No tracking, no data mining
 
-### What platforms does PersonalFlow support?
-PersonalFlow is available for:
+### What platforms does PersonalFLOW support?
+PersonalFLOW is available for:
 - macOS (10.14+)
 - Windows (10/11)
 - Linux (Ubuntu 20.04+, Fedora 34+)
@@ -22,23 +22,23 @@ PersonalFlow is available for:
 
 ### Where is my data stored?
 All data is stored locally on your device in an encrypted SQLite database. The default location is:
-- **macOS**: `~/Library/Application Support/PersonalFlow/`
-- **Windows**: `%APPDATA%\PersonalFlow\`
-- **Linux**: `~/.config/PersonalFlow/`
+- **macOS**: `~/Library/Application Support/PersonalFLOW/`
+- **Windows**: `%APPDATA%\PersonalFLOW\`
+- **Linux**: `~/.config/PersonalFLOW/`
 
 ### Is my data encrypted?
-Yes! PersonalFlow uses AES-256 encryption for all sensitive data. Your master password is never stored and is required to decrypt your data.
+Yes! PersonalFLOW uses AES-256 encryption for all sensitive data. Your master password is never stored and is required to decrypt your data.
 
-### Can PersonalFlow access my data?
-No. PersonalFlow has no servers and cannot access your data. Everything runs locally on your device.
+### Can PersonalFLOW access my data?
+No. PersonalFLOW has no servers and cannot access your data. Everything runs locally on your device.
 
 ### What about AI features - is my data sent to AI services?
-No! PersonalFlow uses local AI models (Transformers.js) that run entirely on your device. No data is sent to OpenAI, Google, or any other AI service.
+No! PersonalFLOW uses local AI models (Transformers.js) that run entirely on your device. No data is sent to OpenAI, Google, or any other AI service.
 
 ## Features
 
 ### How does deduplication work?
-PersonalFlow uses advanced AI to detect duplicates based on:
+PersonalFLOW uses advanced AI to detect duplicates based on:
 - Name similarity (fuzzy matching)
 - Email address patterns
 - Phone number matching
@@ -46,7 +46,7 @@ PersonalFlow uses advanced AI to detect duplicates based on:
 - Semantic similarity using embeddings
 
 ### Can I import contacts from Gmail?
-Yes! PersonalFlow can import contacts from:
+Yes! PersonalFLOW can import contacts from:
 - Gmail (via OAuth integration)
 - CSV files
 - Apple Contacts (macOS only)
@@ -54,13 +54,13 @@ Yes! PersonalFlow can import contacts from:
 
 ### How do I enrich contacts from LinkedIn?
 1. Copy the LinkedIn profile URL
-2. Open the contact in PersonalFlow
+2. Open the contact in PersonalFLOW
 3. Click "Enrich from LinkedIn"
 4. Paste the URL
 5. Review and apply the extracted information
 
-### Can multiple people use PersonalFlow?
-PersonalFlow is designed for individual use. Each installation is independent. For teams, we recommend:
+### Can multiple people use PersonalFLOW?
+PersonalFLOW is designed for individual use. Each installation is independent. For teams, we recommend:
 - Each person has their own installation
 - Export/import shared contacts via CSV
 - Use the upcoming sync features (in development)
@@ -87,8 +87,8 @@ Device sync is planned for a future release. Currently, you can:
 - Use backup/restore
 - Manually copy the database file
 
-### How much data can PersonalFlow handle?
-PersonalFlow can efficiently handle:
+### How much data can PersonalFLOW handle?
+PersonalFLOW can efficiently handle:
 - 100,000+ contacts
 - 1,000,000+ relationships
 - Unlimited notes and interactions
@@ -97,7 +97,7 @@ Performance depends on your hardware specifications.
 
 ## Troubleshooting
 
-### PersonalFlow won't start
+### PersonalFLOW won't start
 1. Check system requirements
 2. Reinstall the application
 3. Delete preferences file and restart
@@ -124,14 +124,14 @@ Make sure:
 
 ## Licensing & Pricing
 
-### Is PersonalFlow free?
-PersonalFlow offers:
+### Is PersonalFLOW free?
+PersonalFLOW offers:
 - **Community Edition**: Free, open-source, full features
 - **Professional Edition**: Premium features, priority support
 - **Enterprise Edition**: Custom features, SLA, training
 
-### Can I use PersonalFlow for commercial purposes?
-Yes! PersonalFlow is licensed under MIT license for the Community Edition. Commercial use is allowed and encouraged.
+### Can I use PersonalFLOW for commercial purposes?
+Yes! PersonalFLOW is licensed under MIT license for the Community Edition. Commercial use is allowed and encouraged.
 
 ### Do I need a license for each device?
 Professional and Enterprise licenses are per-user, allowing installation on multiple devices for the same user.
@@ -140,7 +140,7 @@ Professional and Enterprise licenses are per-user, allowing installation on mult
 
 ### How do I report a bug?
 Report bugs on our [GitHub Issues](https://github.com/personalflow/issues) page with:
-- PersonalFlow version
+- PersonalFLOW version
 - Operating system
 - Steps to reproduce
 - Error messages/screenshots
@@ -152,7 +152,7 @@ Submit feature requests on [GitHub Discussions](https://github.com/personalflow/
 Yes! Join us on:
 - [Discord](https://discord.gg/personalflow)
 - [GitHub Discussions](https://github.com/personalflow/discussions)
-- [Reddit r/PersonalFlow](https://reddit.com/r/personalflow)
+- [Reddit r/PersonalFLOW](https://reddit.com/r/personalflow)
 
 ### How do I get premium support?
 Professional and Enterprise customers get:

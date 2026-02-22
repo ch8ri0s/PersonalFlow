@@ -5,10 +5,10 @@
 !define STYLE_CLOUD <<cloud,lightgray>>
 !define STYLE_LOCAL <<local,lightyellow>>
 
-title PersonalFlow CRM - Deployment Architecture
+title PersonalFLOW - Deployment Architecture
 
 node "User's Desktop Computer" STYLE_DESKTOP {
-  package "PersonalFlow Electron App" {
+  package "PersonalFLOW Electron App" {
     [React Frontend] as ReactUI
     [Node.js Main Process] as NodeMain
     [Service Layer] as Services
@@ -31,7 +31,7 @@ node "User's Desktop Computer" STYLE_DESKTOP {
 }
 
 node "User's Mobile Device" STYLE_MOBILE {
-  package "PersonalFlow Mobile App\n(Future - Phase 3)" {
+  package "PersonalFLOW Mobile App\n(Future - Phase 3)" {
     [React Native UI] as MobileUI
     [Mobile Services] as MobileServices
     [Local Mobile DB] as MobileDB
@@ -45,7 +45,7 @@ cloud "External Services" STYLE_CLOUD {
   [AI Services] as AIServices
   
   package "Optional Cloud Services\n(Future - Phase 3)" {
-    [PersonalFlow Cloud Sync] as CloudSync
+    [PersonalFLOW Cloud Sync] as CloudSync
     [Backup Service] as BackupService
     [Team Collaboration] as TeamCollab
   }

@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow uses Prometheus-style metrics collection to track application performance, Knowledge Graph operations, and system health.
+PersonalFLOW uses Prometheus-style metrics collection to track application performance, Knowledge Graph operations, and system health.
 
 ## Metric Types
 
@@ -238,7 +238,7 @@ const result = await withDatabaseMetrics(
 
 ## Built-in Metrics
 
-PersonalFlow automatically tracks these metrics:
+PersonalFLOW automatically tracks these metrics:
 
 ### Knowledge Graph Metrics
 - `kg_entity_created_total{type}` - Total entities created

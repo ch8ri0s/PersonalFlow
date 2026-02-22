@@ -19,7 +19,7 @@ Source specification: [gmail-contact-suggestions-bdd-spec.md](../../04-specifica
 - **Given** I am setting up Gmail integration for the first time
 - **When** I access Gmail settings or click "Connect Gmail"
 - **Then** I should see a clear explanation of:
-  - What data PersonalFlow will access (contacts metadata only, no email content)
+  - What data PersonalFLOW will access (contacts metadata only, no email content)
   - How the data will be used (contact suggestions and enrichment)
   - Privacy protections (local storage, no data sharing)
   - The authorization process steps
@@ -34,15 +34,15 @@ Source specification: [gmail-contact-suggestions-bdd-spec.md](../../04-specifica
 - **And** the consent screen should request only necessary permissions:
   - Gmail contacts read access (for contact metadata)
   - Basic profile information (name, email for account linking)
-- **And** the application name "PersonalFlow" should be clearly displayed
-- **And** I should see PersonalFlow's privacy policy and terms links
+- **And** the application name "PersonalFLOW" should be clearly displayed
+- **And** I should see PersonalFLOW's privacy policy and terms links
 - **And** I should be able to cancel the authorization at any point
 
 ### AC3: Successful Authorization Handling
 
 - **Given** I grant permissions on Google's consent screen
 - **When** authorization is successful
-- **Then** I should be redirected back to PersonalFlow within 5 seconds
+- **Then** I should be redirected back to PersonalFLOW within 5 seconds
 - **And** I should see a success message: "Gmail successfully connected"
 - **And** the authorization status should update to "Connected" with my Gmail account email
 - **And** initial sync preparation should begin (but not block the UI)
@@ -51,19 +51,19 @@ Source specification: [gmail-contact-suggestions-bdd-spec.md](../../04-specifica
 ### AC4: Authorization Failure Handling
 
 - **Given** I deny permissions or the authorization fails
-- **When** I'm redirected back to PersonalFlow
+- **When** I'm redirected back to PersonalFLOW
 - **Then** I should see an appropriate error message:
   - User denial: "Gmail connection cancelled. You can try again anytime."
   - Network error: "Unable to connect to Gmail. Please check your internet connection."
   - Server error: "Authorization temporarily unavailable. Please try again later."
 - **And** I should have a "Try Again" button to retry authorization
-- **And** I should be able to continue using PersonalFlow without Gmail integration
+- **And** I should be able to continue using PersonalFLOW without Gmail integration
 - **And** the error should not prevent access to other application features
 
 ### AC5: Scope and Permission Validation
 
 - **Given** the OAuth authorization is being processed
-- **When** PersonalFlow receives the authorization response
+- **When** PersonalFLOW receives the authorization response
 - **Then** the system should verify:
   - Only requested permissions were granted
   - The authorization token is valid and not expired
@@ -77,7 +77,7 @@ Source specification: [gmail-contact-suggestions-bdd-spec.md](../../04-specifica
 - **Given** Gmail authorization is successful
 - **When** the account linking process begins
 - **Then** the system should:
-  - Link my Gmail account to my PersonalFlow profile
+  - Link my Gmail account to my PersonalFLOW profile
   - Store authorization tokens securely (encrypted in system keychain)
   - Fetch basic profile information (name, profile picture, primary email)
   - Set up sync preferences with default values

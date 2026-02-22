@@ -42,11 +42,11 @@ const getInputClassName = (
   inputClassName: string
 ): string => {
   const baseClassName =
-    'w-full text-sm bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-[var(--border-default)]';
-  const focusRing = error
-    ? 'focus:ring-[var(--color-error-200)] border-[var(--color-error-300)]'
-    : 'focus:ring-[var(--focus-ring-color)]';
-  return cn(baseClassName, focusRing, inputClassName);
+    'w-full text-sm bg-transparent text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-transparent';
+  const focusStyles = error
+    ? 'focus:bg-[var(--color-error-50)] border-[var(--color-error-300)]'
+    : 'focus:bg-[var(--surface-subtle)]';
+  return cn(baseClassName, focusStyles, inputClassName);
 };
 
 // Generate display className with hover state

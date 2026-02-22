@@ -2,9 +2,9 @@
  * Migration: cleanup-duplicate-settings
  * Created at: 2025-10-09T08:02:10.258Z
  */
-import { Database } from 'better-sqlite3-multiple-ciphers';
+import type Database from 'better-sqlite3-multiple-ciphers';
 
-export async function up(db: Database): Promise<void> {
+export async function up(db: Database.Database): Promise<void> {
   // Step 1: Find and delete duplicate settings, keeping only the most recent one for each key
   db.exec(`
     -- Create temporary table to identify which settings to keep
@@ -47,7 +47,7 @@ export async function up(db: Database): Promise<void> {
   );
 }
 
-export async function down(db: Database): Promise<void> {
+export async function down(db: Database.Database): Promise<void> {
   // Remove the unique index
   db.exec(`
     DROP INDEX IF EXISTS idx_settings_unique_key_user;

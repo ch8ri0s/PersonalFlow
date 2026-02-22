@@ -40,6 +40,7 @@ export const EntityCardsSection: React.FC<EntityCardsSectionProps> = ({
         totalFields={totalFields}
         onSelectAll={onSelectAllLeft}
         testIdPrefix="duplicates-comparison-entity-a"
+        accent="blue"
       />
       <EntityCard
         entity={rightEntity}
@@ -49,6 +50,7 @@ export const EntityCardsSection: React.FC<EntityCardsSectionProps> = ({
         totalFields={totalFields}
         onSelectAll={onSelectAllRight}
         testIdPrefix="duplicates-comparison-entity-b"
+        accent="amber"
       />
     </section>
   );

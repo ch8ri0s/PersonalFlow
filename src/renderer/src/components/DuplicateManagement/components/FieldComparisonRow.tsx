@@ -125,10 +125,15 @@ interface FieldComparisonRowProps {
 
 const getValueCellClass = (
   isSelected: boolean,
-  isDifferent: boolean
+  isDifferent: boolean,
+  side: 'left' | 'right'
 ): string => {
-  if (isSelected) return 'bg-primary/10 ring-2 ring-inset ring-primary';
-  if (isDifferent) return 'bg-yellow-50 hover:bg-yellow-100';
+  if (isSelected) {
+    return side === 'left'
+      ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-inset ring-blue-500 dark:ring-blue-400'
+      : 'bg-amber-50 dark:bg-amber-900/20 ring-2 ring-inset ring-amber-500 dark:ring-amber-400';
+  }
+  if (isDifferent) return 'hover:bg-muted';
   return 'hover:bg-muted';
 };
 
@@ -177,7 +182,7 @@ const ValueCell: React.FC<ValueCellProps> = ({
           onSelect(fieldName, entityId);
         }
       }}
-      className={`flex items-center border-l p-4 cursor-pointer transition-colors ${getValueCellClass(isSelected, isDifferent)}`}
+      className={`flex items-center border-l p-4 cursor-pointer transition-colors ${getValueCellClass(isSelected, isDifferent, side)}`}
       data-testid={`duplicates-field-select-${fieldName}-${side}`}
       role="radio"
       aria-checked={isSelected}
@@ -194,7 +199,7 @@ const ValueCell: React.FC<ValueCellProps> = ({
           name={`field-${fieldName}`}
           checked={isSelected}
           onChange={() => onSelect(fieldName, entityId)}
-          className="h-4 w-4 text-primary focus:ring-primary focus:ring-offset-2"
+          className={`h-4 w-4 focus:ring-offset-2 ${side === 'left' ? 'text-blue-600 focus:ring-blue-500 accent-blue-600' : 'text-amber-600 focus:ring-amber-500 accent-amber-600'}`}
           data-testid={`duplicates-field-radio-${fieldName}-${side}`}
           aria-label={ariaLabel}
         />
@@ -233,7 +238,7 @@ export const FieldComparisonRow: React.FC<FieldComparisonRowProps> = ({
   return (
     <div
       data-testid={`duplicates-comparison-field-${comparison.fieldName}`}
-      className={`grid grid-cols-[200px_1fr_1fr] gap-0 ${comparison.isDifferent ? 'bg-yellow-50/50' : ''}`}
+      className="grid grid-cols-[200px_1fr_1fr] gap-0"
       role="radiogroup"
       aria-labelledby={`field-label-${comparison.fieldName}`}
       aria-describedby={comparison.isDifferent ? `field-diff-${comparison.fieldName}` : undefined}
@@ -249,7 +254,7 @@ export const FieldComparisonRow: React.FC<FieldComparisonRowProps> = ({
           {comparison.isDifferent && (
             <SimpleTooltip content={differenceReason} delay={300}>
               <span
-                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-100 text-yellow-800 cursor-help"
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200 cursor-help"
                 data-testid={`duplicates-diff-indicator-${comparison.fieldName}`}
                 role="img"
                 aria-label={`Values differ: ${differenceReason}`}

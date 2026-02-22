@@ -30,7 +30,7 @@ export const LinkedInSearchInput: React.FC<LinkedInSearchInputProps> = ({
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           placeholder="Enter first and last name"
-          className="flex-1 px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-primary focus:border-blue-primary"
+          className="flex-1 px-3 py-2 border border-transparent rounded-md focus:outline-none focus:bg-[var(--surface-subtle)] bg-transparent text-foreground"
           disabled={searchInProgress}
         />
         <Button

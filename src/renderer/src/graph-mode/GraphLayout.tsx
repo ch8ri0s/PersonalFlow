@@ -127,7 +127,6 @@ export const GraphLayout: React.FC = () => {
           onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
           onSubmit={handleContactCreated}
           initialData={globalAddModalInitialData}
-          initialStep={1}
         />
       </Suspense>
 

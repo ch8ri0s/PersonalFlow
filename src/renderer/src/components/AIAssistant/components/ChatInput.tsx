@@ -24,7 +24,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         onChange={(e) => onChange(e.target.value)}
         onKeyPress={onKeyPress}
         placeholder="Ask me anything about your CRM data..."
-        className="flex-1 px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-primary focus:border-blue-primary bg-background text-foreground"
+        className="flex-1 px-3 py-2 border border-transparent rounded-md focus:outline-none focus:bg-[var(--surface-subtle)] bg-transparent text-foreground"
         disabled={isLoading}
       />
       <button

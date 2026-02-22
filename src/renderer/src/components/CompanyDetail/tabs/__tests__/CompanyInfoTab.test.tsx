@@ -18,12 +18,13 @@ vi.mock('../../../../hooks/app/useToast', () => ({
   useToast: () => mockToast,
 }));
 
-// Mock logger
+// Mock logger (must include debug — analytics.ts uses it)
 vi.mock('../../../../utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
@@ -44,6 +45,26 @@ vi.mock('../../../shared/InlineEditField', () => ({
   ),
 }));
 
+// Mock useContactTags hook (used by TagsDisplay)
+vi.mock('../../../../hooks/domain/useContactTags', () => ({
+  useContactTags: () => ({
+    availableTags: [],
+    totalTags: 0,
+    isLoadingTags: false,
+    error: null,
+    refetchTags: vi.fn(),
+    searchTags: vi.fn().mockResolvedValue([]),
+    addTags: vi.fn(),
+    removeTags: vi.fn(),
+    setTags: vi.fn(),
+    isUpdating: false,
+  }),
+  contactTagsKeys: {
+    all: ['contact-tags'],
+    available: () => ['contact-tags', 'available'],
+  },
+}));
+
 // Mock window.kg.entity.update
 const mockEntityUpdate = vi.fn();
 const originalWindow = global.window;
@@ -56,6 +77,10 @@ beforeEach(() => {
       kg: {
         entity: {
           update: mockEntityUpdate,
+        },
+        contact: {
+          getAvailableTags: vi.fn().mockResolvedValue({ success: true, data: { tags: [], total: 0 } }),
+          updateTags: vi.fn().mockResolvedValue({ success: true, data: { tags: [] } }),
         },
       },
     },
@@ -156,17 +181,19 @@ describe('CompanyInfoTab', () => {
       <CompanyInfoTab company={company} setCompany={vi.fn()} />
     );
 
-    expect(screen.getByTestId('company-tag-enterprise')).toBeInTheDocument();
-    expect(screen.getByTestId('company-tag-saas')).toBeInTheDocument();
+    expect(screen.getByTestId('contact-tag-enterprise')).toBeInTheDocument();
+    expect(screen.getByTestId('contact-tag-saas')).toBeInTheDocument();
   });
 
-  it('should not render tags section when no tags', () => {
+  it('should render tags section with add button when no tags', () => {
     const company = createMockCompany({ tags: [] });
     render(
       <CompanyInfoTab company={company} setCompany={vi.fn()} />
     );
 
-    expect(screen.queryByTestId('company-tags-card')).not.toBeInTheDocument();
+    // Tags section is always visible (editable) with add tag button
+    expect(screen.getByTestId('company-tags-card')).toBeInTheDocument();
+    expect(screen.getByTestId('add-tag-trigger')).toBeInTheDocument();
   });
 
   it('should not render specialties when empty', () => {

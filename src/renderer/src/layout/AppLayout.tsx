@@ -326,7 +326,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
           onSubmit={handleContactCreated}
           initialData={globalAddModalInitialData}
-          initialStep={1}
         />
       </Suspense>
 

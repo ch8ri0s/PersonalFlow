@@ -35,7 +35,7 @@ export const CompanyInput: React.FC<CompanyInputProps> = ({
         onChange={onChange}
         onFocus={onFocus}
         onBlur={onBlur}
-        className="w-full rounded-lg bg-background/50 border border-border focus:border-blue-primary px-3 py-2 text-sm outline-none transition text-foreground placeholder-muted-foreground pr-10"
+        className="w-full rounded-lg bg-input-background border border-transparent focus:bg-[var(--surface-subtle)] px-3 py-2 text-sm outline-none transition text-foreground placeholder-muted-foreground pr-10"
         placeholder={placeholder}
         data-testid={inputTestId}
       />

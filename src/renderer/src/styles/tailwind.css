@@ -88,6 +88,7 @@
   --color-destructive-foreground: #ffffff;
   --color-border: #2d251f;
   --color-input: #2d251f;
+  --color-input-background: #2d251f;
   --color-ring: #6b5b47;
   --color-blue-primary: #60a5fa;
   --color-blue-primary-foreground: #ffffff;
@@ -310,18 +311,19 @@
   
   /* Input components */
   .input {
-    background-color: var(--color-input-background);
-    border: 1px solid var(--color-border);
+    background-color: transparent;
+    border: 1px solid transparent;
     border-radius: var(--radius);
     padding: 0.75rem;
     font-size: 1rem;
-    transition: border-color 0.2s;
+    transition: background-color 0.2s;
   }
-  
+
   .input:focus {
-    border-color: var(--color-ring);
+    background-color: var(--surface-subtle, var(--muted));
     outline: none;
-    box-shadow: 0 0 0 2px var(--color-ring);
+    box-shadow: none;
+    border-color: transparent;
   }
   
   /* Table components */

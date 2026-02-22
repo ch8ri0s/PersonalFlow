@@ -107,9 +107,9 @@ const hasNameVariations = (
  * Gets the confidence text color class based on score
  */
 const getConfidenceTextColor = (confidence: number): string => {
-  if (confidence >= 0.9) return 'text-red-600';
-  if (confidence >= 0.8) return 'text-orange-600';
-  if (confidence >= 0.7) return 'text-yellow-600';
+  if (confidence >= 0.9) return 'text-red-600 dark:text-red-400';
+  if (confidence >= 0.8) return 'text-orange-600 dark:text-orange-400';
+  if (confidence >= 0.7) return 'text-yellow-700 dark:text-yellow-400';
   return 'text-muted-foreground';
 };
 
@@ -121,7 +121,7 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
     case 'pending':
       return (
         <span
-          className={`${badgeClasses} bg-yellow-100 text-yellow-800`}
+          className={`${badgeClasses} bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200`}
           data-testid="status-badge-pending"
         >
           <FaExclamationTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -131,7 +131,7 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
     case 'reviewed':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800`}
+          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
           data-testid="status-badge-reviewed"
         >
           <FaEye className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -141,7 +141,7 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
     case 'merged':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800`}
+          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
           data-testid="status-badge-merged"
         >
           <FaCheck className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -151,7 +151,7 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
     case 'dismissed':
       return (
         <span
-          className={`${badgeClasses} bg-gray-100 text-gray-800`}
+          className={`${badgeClasses} bg-muted text-muted-foreground`}
           data-testid="status-badge-dismissed"
         >
           <FaTimes className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -160,7 +160,7 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
       );
     default:
       return (
-        <span className={`${badgeClasses} bg-gray-100 text-gray-800`}>
+        <span className={`${badgeClasses} bg-muted text-muted-foreground`}>
           {status}
         </span>
       );
@@ -184,7 +184,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'exact':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800`}
+          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
           data-testid="match-type-badge-exact"
           title={t('matchType.exact')}
         >
@@ -195,7 +195,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'email_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800`}
+          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
           data-testid="match-type-badge-email"
           title={t('matchType.email_only')}
         >
@@ -206,7 +206,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'phone_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800`}
+          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
           data-testid="match-type-badge-phone"
           title={t('matchType.phone_only')}
         >
@@ -217,7 +217,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'fuzzy':
       return (
         <span
-          className={`${badgeClasses} bg-purple-100 text-purple-800`}
+          className={`${badgeClasses} bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200`}
           data-testid="match-type-badge-fuzzy"
           title={t('matchType.fuzzy')}
         >

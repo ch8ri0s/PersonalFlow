@@ -421,36 +421,60 @@ const mergeAPI = {
     primaryEntityId: string;
     duplicateEntityIds: string[];
     fieldSelections?: Record<string, string>;
-  }) => ipcRenderer.invoke('merge:preview', params),
+  }) =>
+    ipcRenderer.invoke('merge:preview', {
+      source_entity_ids: [params.primaryEntityId, ...params.duplicateEntityIds],
+      field_selections: params.fieldSelections || {},
+    }),
   execute: (params: {
     primaryEntityId: string;
     duplicateEntityIds: string[];
     fieldSelections: Record<string, string>;
     createSnapshot?: boolean;
-  }) => ipcRenderer.invoke('merge:execute', params),
+  }) =>
+    ipcRenderer.invoke('merge:execute', {
+      source_entity_ids: [params.primaryEntityId, ...params.duplicateEntityIds],
+      field_selections: params.fieldSelections,
+    }),
   validate: (params: {
     primaryEntityId: string;
     duplicateEntityIds: string[];
     fieldSelections: Record<string, string>;
-  }) => ipcRenderer.invoke('merge:validate', params),
-  undo: (mergeId: string) => ipcRenderer.invoke('merge:undo', { mergeId }),
+  }) =>
+    ipcRenderer.invoke('merge:validate', {
+      source_entity_ids: [params.primaryEntityId, ...params.duplicateEntityIds],
+      field_selections: params.fieldSelections,
+    }),
+  undo: (mergeId: string) =>
+    ipcRenderer.invoke('merge:undo', { merge_history_id: mergeId }),
   canUndo: (mergeId: string) =>
-    ipcRenderer.invoke('merge:can-undo', { mergeId }),
+    ipcRenderer.invoke('merge:can-undo', { merge_history_id: mergeId }),
   getHistory: (params?: {
     entityId?: string;
     limit?: number;
     offset?: number;
-  }) => ipcRenderer.invoke('merge:get-history', params || {}),
+  }) =>
+    ipcRenderer.invoke('merge:get-history', {
+      entity_id: params?.entityId,
+      ...(params?.limit !== undefined && { limit: params.limit }),
+      ...(params?.offset !== undefined && { offset: params.offset }),
+    }),
   getRecent: (limit?: number) =>
     ipcRenderer.invoke('merge:get-recent', { limit: limit || 10 }),
   createSnapshot: (params: {
     entityId: string;
     metadata?: Record<string, any>;
-  }) => ipcRenderer.invoke('merge:create-snapshot', params),
+  }) =>
+    ipcRenderer.invoke('merge:create-snapshot', {
+      entity_id: params.entityId,
+      ...(params.metadata && { metadata: params.metadata }),
+    }),
   getSnapshots: (entityId: string) =>
-    ipcRenderer.invoke('merge:get-snapshots', { entityId }),
+    ipcRenderer.invoke('merge:get-snapshots', { entity_id: entityId }),
   restoreFromSnapshot: (snapshotId: string) =>
-    ipcRenderer.invoke('merge:restore-from-snapshot', { snapshotId }),
+    ipcRenderer.invoke('merge:restore-from-snapshot', {
+      snapshot_id: snapshotId,
+    }),
 
   // Feature: 004-merge-field-selection - N-way merge with field selections
   getCandidates: (groupId: string) =>

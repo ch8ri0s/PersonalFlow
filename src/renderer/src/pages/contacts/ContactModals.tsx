@@ -85,12 +85,10 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
           onOpenChange={(open) => !open && onCloseModals()}
           onSubmit={handleCreateSubmit}
           initialData={initialContactData ?? {}}
-          initialStep={1}
         />
       )}
       {showEditModal && editingContact && (
         <ContactModal
-          variant="form"
           mode="update"
           open={showEditModal}
           onOpenChange={(open) => !open && onCloseModals()}

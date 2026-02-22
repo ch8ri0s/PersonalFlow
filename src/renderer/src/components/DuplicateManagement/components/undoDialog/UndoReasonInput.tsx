@@ -33,7 +33,7 @@ export const UndoReasonInput: React.FC<UndoReasonInputProps> = ({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={tDuplicates('undo.reasonPlaceholder')}
-        className="w-full p-3 rounded-md border bg-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+        className="w-full p-3 rounded-md border border-transparent bg-transparent text-sm resize-none focus:outline-none focus:bg-[var(--surface-subtle)]"
         rows={2}
         disabled={isUndoing}
         aria-describedby={descriptionId}

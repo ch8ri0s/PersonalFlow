@@ -67,11 +67,11 @@ export function registerContactTagHandlers(
 
       const contact = contactResult.data;
 
-      // Verify it's a Contact type
-      if (contact.type !== 'Contact') {
+      // Verify it's a taggable entity type (Contact or Company)
+      if (contact.type !== 'Contact' && contact.type !== 'Company') {
         return {
           success: false,
-          error: 'Entity is not a Contact',
+          error: 'Entity is not a taggable type (Contact or Company)',
         };
       }
 
@@ -189,7 +189,7 @@ export function registerContactTagHandlers(
               SELECT DISTINCT json_each.value as tag
               FROM entities,
                    json_each(json_extract(entities.properties, '$.tags'))
-              WHERE entities.type = 'Contact'
+              WHERE entities.type IN ('Contact', 'Company')
                 AND entities.deleted_at IS NULL
                 AND entities.is_current = 1
                 AND json_each.value IS NOT NULL
@@ -207,7 +207,7 @@ export function registerContactTagHandlers(
               SELECT DISTINCT json_each.value as tag
               FROM entities,
                    json_each(json_extract(entities.properties, '$.tags'))
-              WHERE entities.type = 'Contact'
+              WHERE entities.type IN ('Contact', 'Company')
                 AND entities.deleted_at IS NULL
                 AND entities.is_current = 1
                 AND json_each.value IS NOT NULL
@@ -229,7 +229,7 @@ export function registerContactTagHandlers(
           SELECT COUNT(DISTINCT json_each.value) as total
           FROM entities,
                json_each(json_extract(entities.properties, '$.tags'))
-          WHERE entities.type = 'Contact'
+          WHERE entities.type IN ('Contact', 'Company')
             AND entities.deleted_at IS NULL
             AND entities.is_current = 1
             AND json_each.value IS NOT NULL

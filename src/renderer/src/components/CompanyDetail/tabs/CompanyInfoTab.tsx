@@ -5,7 +5,7 @@
  * Sections: Overview, Key People, Business Details, Financial, Locations, Tags, Metadata
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   FileText,
@@ -23,6 +23,7 @@ import { Badge } from '../../../ui';
 import { EntityInfoField } from '../../shared/EntityInfoField';
 import { EntityInfoSection } from '../../shared/EntityInfoSection';
 import { EntityMetadataCard } from '../../shared/EntityMetadataCard';
+import { TagsDisplay } from '../../ContactDetail/components/TagsDisplay';
 import { useCompanyInlineEdit } from '../../../hooks/domain/useCompanyInlineEdit';
 import type { Company } from '../../../types/domain/company';
 
@@ -54,95 +55,85 @@ const WebsiteLink: React.FC<{ value: string; companyName: string }> = ({
 const BusinessDetailsGrid: React.FC<{
   company: Company;
   handleFieldSave: (fieldName: string) => (value: string) => Promise<void>;
-  t: (key: string, fallback?: string) => string;
-}> = ({ company, handleFieldSave, t }) => (
-  <div className="grid grid-cols-2 gap-4">
-    <EntityInfoField
-      icon={Globe}
-      label={t('companies.website')}
-      value={company.website || ''}
-      onSave={handleFieldSave('website')}
-      placeholder={t('companies.addWebsite', 'Add website...')}
-      allowEmpty={true}
-      renderValue={(val) => (
-        <WebsiteLink value={val} companyName={company.name} />
-      )}
-      data-testid="company-website"
-    />
-    <EntityInfoField
-      icon={Briefcase}
-      label={t('companies.industry')}
-      value={company.industry || ''}
-      onSave={handleFieldSave('industry')}
-      placeholder={t('companies.addIndustry', 'Add industry...')}
-      allowEmpty={true}
-      data-testid="company-industry"
-    />
-    <EntityInfoField
-      icon={Calendar}
-      label={t('companies.founded')}
-      value={company.founded || ''}
-      onSave={handleFieldSave('founded')}
-      placeholder={t('companies.addFounded', 'Add founding year...')}
-      allowEmpty={true}
-      data-testid="company-founded"
-    />
-    <EntityInfoField
-      icon={Users}
-      label={t('companies.size')}
-      value={company.size || ''}
-      onSave={handleFieldSave('size')}
-      placeholder={t('companies.addSize', 'Add company size...')}
-      allowEmpty={true}
-      data-testid="company-size"
-    />
-  </div>
-);
+}> = ({ company, handleFieldSave }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <EntityInfoField
+        icon={Globe}
+        label={t('companies.website')}
+        value={company.website || ''}
+        onSave={handleFieldSave('website')}
+        placeholder={t('companies.addWebsite', 'Add website...')}
+        allowEmpty={true}
+        renderValue={(val) => (
+          <WebsiteLink value={val} companyName={company.name} />
+        )}
+        data-testid="company-website"
+      />
+      <EntityInfoField
+        icon={Briefcase}
+        label={t('companies.industry')}
+        value={company.industry || ''}
+        onSave={handleFieldSave('industry')}
+        placeholder={t('companies.addIndustry', 'Add industry...')}
+        allowEmpty={true}
+        data-testid="company-industry"
+      />
+      <EntityInfoField
+        icon={Calendar}
+        label={t('companies.founded')}
+        value={company.founded || ''}
+        onSave={handleFieldSave('founded')}
+        placeholder={t('companies.addFounded', 'Add founding year...')}
+        allowEmpty={true}
+        data-testid="company-founded"
+      />
+      <EntityInfoField
+        icon={Users}
+        label={t('companies.size')}
+        value={company.size || ''}
+        onSave={handleFieldSave('size')}
+        placeholder={t('companies.addSize', 'Add company size...')}
+        allowEmpty={true}
+        data-testid="company-size"
+      />
+    </div>
+  );
+};
 
 /** Specialties badge list */
 const SpecialtiesList: React.FC<{
   specialties: string[];
-  t: (key: string) => string;
-}> = ({ specialties, t }) => (
-  <div data-testid="company-specialties">
-    <p className="text-sm font-medium text-muted-foreground mb-2">
-      {t('companies.specialties')}
-    </p>
-    <div className="flex flex-wrap gap-2" data-testid="company-specialties-list">
-      {specialties.map((specialty: string) => (
-        <Badge
-          key={specialty}
-          variant="secondary"
-          data-testid={`company-specialty-${specialty}`}
-        >
-          {specialty}
-        </Badge>
-      ))}
+}> = ({ specialties }) => {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="company-specialties">
+      <p className="text-sm font-medium text-muted-foreground mb-2">
+        {t('companies.specialties')}
+      </p>
+      <div className="flex flex-wrap gap-2" data-testid="company-specialties-list">
+        {specialties.map((specialty: string) => (
+          <Badge
+            key={specialty}
+            variant="secondary"
+            data-testid={`company-specialty-${specialty}`}
+          >
+            {specialty}
+          </Badge>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
-/** Tags card section */
-const TagsSection: React.FC<{
-  tags: string[];
-  t: (key: string) => string;
-}> = ({ tags, t }) => (
-  <EntityInfoSection title={t('contacts.tags')} data-testid="company-tags-card">
-    <div className="flex flex-wrap gap-2" data-testid="company-tags-list">
-      {tags.map((tag: string) => (
-        <Badge key={tag} variant="outline" data-testid={`company-tag-${tag}`}>
-          {tag}
-        </Badge>
-      ))}
-    </div>
-  </EntityInfoSection>
-);
 
 export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
   company,
   setCompany,
 }) => {
   const { t } = useTranslation();
+  const [tags, setTags] = useState<string[]>(company.tags || []);
 
   const { updateField } = useCompanyInlineEdit({
     company,
@@ -153,6 +144,13 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
     (fieldName: string) => async (value: string) => {
       await updateField(fieldName, value);
     };
+
+  const handleTagsChange = useCallback(
+    (newTags: string[]) => {
+      setTags(newTags);
+    },
+    []
+  );
 
   return (
     <div className="space-y-6" data-testid="company-information-tab">
@@ -197,10 +195,9 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
         <BusinessDetailsGrid
           company={company}
           handleFieldSave={handleFieldSave}
-          t={t}
         />
         {company.specialties && company.specialties.length > 0 && (
-          <SpecialtiesList specialties={company.specialties} t={t} />
+          <SpecialtiesList specialties={company.specialties} />
         )}
       </EntityInfoSection>
 
@@ -248,10 +245,16 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
         />
       </EntityInfoSection>
 
-      {/* Tags */}
-      {company.tags && company.tags.length > 0 && (
-        <TagsSection tags={company.tags} t={t} />
-      )}
+      {/* Tags - editable with add/remove capability */}
+      <EntityInfoSection title={t('contacts.tags')} data-testid="company-tags-card">
+        <TagsDisplay
+          contactId={company.id}
+          tags={tags}
+          editable={true}
+          onTagsChange={handleTagsChange}
+          t={t}
+        />
+      </EntityInfoSection>
 
       {/* Metadata */}
       <EntityMetadataCard

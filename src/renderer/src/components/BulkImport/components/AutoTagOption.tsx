@@ -43,7 +43,7 @@ export const AutoTagOption: React.FC<AutoTagOptionProps> = ({
           value={tagName}
           onChange={(e) => onTagNameChange(e.target.value)}
           placeholder="Tag name"
-          className="mt-2 w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
+          className="mt-2 w-full px-3 py-2 border border-transparent rounded-lg text-sm bg-transparent text-foreground focus:bg-[var(--surface-subtle)] focus:outline-none"
         />
       )}
     </div>

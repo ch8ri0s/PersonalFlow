@@ -26,7 +26,7 @@ export const BatchSizeOption: React.FC<BatchSizeOptionProps> = ({
         data-testid="import-options-panel-batch-size"
         value={batchSize}
         onChange={(e) => onChange(parseInt(e.target.value))}
-        className="w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-2 border border-transparent rounded-lg text-sm bg-transparent text-foreground focus:bg-[var(--surface-subtle)] focus:outline-none"
       >
         <option value={50}>50 (Slower, less memory)</option>
         <option value={100}>100 (Recommended)</option>

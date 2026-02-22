@@ -993,6 +993,18 @@ export const linkedInGetConnectionsSchema = z.object({
 
 export const linkedInRefreshConnectionSchema = z.object({});
 
+export const linkedInSearchWithManualSelectionSchema = z.object({
+  query: z.string().min(1).max(500),
+  options: z
+    .object({
+      debug: z.boolean().optional(),
+      visible: z.boolean().optional(),
+      autoSelectProfile: z.boolean().optional(),
+      confidenceThreshold: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+});
+
 // ===== GMAIL OPERATION SCHEMAS =====
 export const gmailGetStatusSchema = z.object({});
 
@@ -1945,6 +1957,7 @@ export const schemas = {
     getUserProfile: linkedInGetUserProfileSchema,
     getConnections: linkedInGetConnectionsSchema,
     refreshConnection: linkedInRefreshConnectionSchema,
+    searchWithManualSelection: linkedInSearchWithManualSelectionSchema,
   },
   gmail: {
     getStatus: gmailGetStatusSchema,

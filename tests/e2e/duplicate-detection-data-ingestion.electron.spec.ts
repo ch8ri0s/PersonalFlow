@@ -188,22 +188,18 @@ async function bulkImportContacts(page: Page): Promise<void> {
     }
 
     // Wait for the first name input to be visible (confirms modal opened)
-    const firstNameInput = page.locator(
-      '[data-testid="basic-info-section-first-name-input"]'
-    );
+    const firstNameInput = page.locator('#firstName');
     try {
       await firstNameInput.waitFor({ state: 'visible', timeout: 5000 });
       console.log(`  ✅ Modal opened for contact ${i + 1}`);
       await firstNameInput.fill(contact.firstName);
-      await page
-        .locator('[data-testid="basic-info-section-last-name-input"]')
-        .fill(contact.lastName);
+      await page.locator('#lastName').fill(contact.lastName);
 
-      // Email input is in a dynamic Reorder component - use type selector
-      await page.locator('input[type="email"]').first().fill(contact.email);
+      // Email input uses placeholder selector (no type="email" in streamlined form)
+      await page.locator('input[placeholder="john@example.com"]').first().fill(contact.email);
 
-      // Add phone if available - also in dynamic Reorder component
-      const phoneInput = page.locator('input[type="tel"]').first();
+      // Add phone if available - uses placeholder selector
+      const phoneInput = page.locator('input[placeholder="+41 79 123 45 67"]').first();
       if (await phoneInput.isVisible({ timeout: 1000 })) {
         await phoneInput.fill(contact.phone);
       }

@@ -5,7 +5,7 @@
  * stored in the system keychain via SecureConfigService.
  */
 
-import type Database from 'better-sqlite3';
+import type Database from 'better-sqlite3-multiple-ciphers';
 
 export function up(db: Database.Database): void {
   // Create integrations table if it doesn't exist (should already exist from KG migration)

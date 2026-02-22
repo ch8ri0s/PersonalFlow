@@ -205,14 +205,11 @@ export async function up(db: Database.Database): Promise<void> {
     // ===========================================================
     // PART 8: SQLite Performance Settings (via PRAGMA)
     // ===========================================================
-
-    // These are runtime settings, but we'll verify/set them
-    db.pragma('journal_mode = WAL'); // Write-Ahead Logging for better concurrency
-    db.pragma('synchronous = NORMAL'); // Balance between safety and performance
-    db.pragma('cache_size = -64000'); // 64MB cache
-    db.pragma('temp_store = MEMORY'); // Use memory for temp tables
-    db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O for large databases
-    console.log('✓ SQLite performance settings optimized');
+    // NOTE: PRAGMAs are set at database initialization, not in migrations.
+    // Setting PRAGMAs inside a transaction (which the migration runner uses)
+    // causes "Safety level may not be changed inside a transaction" errors.
+    // See database initialization code for PRAGMA configuration.
+    console.log('✓ SQLite performance settings (skipped - set at init)');
 
     // ===========================================================
     // ANALYZE to update SQLite's query planner statistics

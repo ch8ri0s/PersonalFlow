@@ -22,7 +22,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'exact':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800`}
+          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
           data-testid="comparison-match-type-exact"
           title={t('matchType.exact')}
         >
@@ -33,7 +33,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'email_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800`}
+          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
           data-testid="comparison-match-type-email"
           title={t('matchType.email_only')}
         >
@@ -44,7 +44,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'phone_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800`}
+          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
           data-testid="comparison-match-type-phone"
           title={t('matchType.phone_only')}
         >
@@ -55,7 +55,7 @@ const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: stri
     case 'fuzzy':
       return (
         <span
-          className={`${badgeClasses} bg-purple-100 text-purple-800`}
+          className={`${badgeClasses} bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200`}
           data-testid="comparison-match-type-fuzzy"
           title={t('matchType.fuzzy')}
         >

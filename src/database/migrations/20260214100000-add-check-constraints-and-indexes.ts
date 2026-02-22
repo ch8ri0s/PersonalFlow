@@ -12,11 +12,62 @@
  * Always list columns explicitly to prevent column count mismatches.
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
-import {
-  safeTableRecreate,
-  getColumns,
-  type ColumnMapping,
-} from '../migrationHelpers';
+
+// --- Inlined migration helpers (avoids ESM import resolution issues in production) ---
+
+type ColumnMapping = Record<string, string>;
+
+const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+function getColumns(db: Database.Database, table: string): string[] {
+  if (!SAFE_IDENTIFIER.test(table)) {
+    throw new Error(`Invalid table name: ${table}`);
+  }
+  const rows = db.pragma(`table_info("${table}")`) as Array<{ name: string }>;
+  return rows.map((r) => r.name);
+}
+
+function safeTableRecreate(
+  db: Database.Database,
+  tableName: string,
+  newSchema: string,
+  columnMapping: ColumnMapping = {}
+): void {
+  if (!SAFE_IDENTIFIER.test(tableName)) {
+    throw new Error(`Invalid table name: ${tableName}`);
+  }
+  const tempName = `${tableName}_new`;
+
+  db.exec(`DROP TABLE IF EXISTS "${tempName}";`);
+  db.exec(`CREATE TABLE "${tempName}" (${newSchema});`);
+
+  const sourceColumns = getColumns(db, tableName);
+  const targetColumns = getColumns(db, tempName);
+
+  const insertColumns: string[] = [];
+  const selectExpressions: string[] = [];
+
+  for (const col of targetColumns) {
+    if (col in columnMapping) {
+      insertColumns.push(`"${col}"`);
+      selectExpressions.push(columnMapping[col]);
+    } else if (sourceColumns.includes(col)) {
+      insertColumns.push(`"${col}"`);
+      selectExpressions.push(`"${col}"`);
+    }
+  }
+
+  if (insertColumns.length > 0) {
+    db.exec(`
+      INSERT OR IGNORE INTO "${tempName}" (${insertColumns.join(', ')})
+      SELECT ${selectExpressions.join(', ')}
+      FROM "${tableName}";
+    `);
+  }
+
+  db.exec(`DROP TABLE IF EXISTS "${tableName}";`);
+  db.exec(`ALTER TABLE "${tempName}" RENAME TO "${tableName}";`);
+}
 
 export const id = '20260214100000-add-check-constraints-and-indexes';
 

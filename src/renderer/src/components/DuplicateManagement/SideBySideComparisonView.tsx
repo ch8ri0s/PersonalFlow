@@ -36,15 +36,15 @@ interface InsufficientEntitiesWarningProps {
 
 const InsufficientEntitiesWarning: React.FC<InsufficientEntitiesWarningProps> = ({ onBack }) => (
   <div className="space-y-4">
-    <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
-      <p className="text-sm text-yellow-800">
+    <div className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-950/30 p-4">
+      <p className="text-sm text-yellow-900 dark:text-yellow-200">
         This duplicate group does not have enough entities to compare. At least 2 entities are required.
       </p>
     </div>
     {onBack && (
       <button
         onClick={onBack}
-        className="inline-flex items-center gap-2 rounded-md bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors"
+        className="inline-flex items-center gap-2 rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
         data-testid="insufficient-entities-back-button"
       >
         <svg

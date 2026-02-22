@@ -27,6 +27,14 @@ PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 → **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)
 → **Data Architecture**: See [`/docs/04-specification/02-data-architecture.md`](/docs/04-specification/02-data-architecture.md)
 
+### Branding: "PersonalFLOW" (not "PersonalFlow")
+
+The product name is **PersonalFLOW** (capital FLOW). Use this casing in all user-facing text (UI, docs, error messages, window titles). What stays lowercase:
+- npm package name: `personalflow` (npm convention)
+- `appId`: `com.personalflow.crm` (changing breaks updates)
+- GitHub repo name in URLs: `PersonalFlow`
+- Code identifiers: `PersonalFlowField`, `PersonalFlowMCPServer`, etc.
+
 ### Naming Conventions
 
 **CRITICAL ARCHITECTURAL RULE: Backend uses snake_case, Frontend uses camelCase**

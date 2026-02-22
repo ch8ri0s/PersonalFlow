@@ -650,7 +650,6 @@ const ContactDetail: React.FC = () => {
         {/* Edit Contact Modal */}
         {isEditModalOpen && contact && (
           <ContactModal
-            variant="form"
             mode="update"
             open={isEditModalOpen}
             displayMode="simple"
@@ -669,7 +668,7 @@ const ContactDetail: React.FC = () => {
               firstName: contact.firstName,
               lastName: contact.lastName,
               jobTitle: contact.jobTitle || undefined,
-              companyName: contact.company || undefined,
+              companyName: contact.company || company?.name || undefined,
               notes: contact.notes || undefined,
               emails: contact.emails?.map(
                 (e: { email: string; isPrimary: boolean; type?: string }) => ({

@@ -169,8 +169,23 @@ export function calculateInitialPosition(
 }
 
 /**
- * Calculate clustered layout: hub nodes (e.g. Companies) at center of their
- * connected nodes (e.g. Contacts). Clusters are arranged in a grid pattern.
+ * Calculate the spoke radius for a cluster based on how many spokes it has.
+ * Uses a formula that keeps small clusters tight and scales gently.
+ */
+function spokeRadius(spokeCount: number): number {
+  if (spokeCount <= 1) return 80;
+  if (spokeCount <= 3) return 100;
+  // Aim for ~60px between adjacent spokes on the circumference
+  return Math.max(120, (spokeCount * 60) / (2 * Math.PI));
+}
+
+/**
+ * Calculate clustered layout: hub nodes (e.g. Companies or Tags) at center
+ * of their connected nodes. Clusters are arranged to minimize edge crossings:
+ *
+ * 1. Hubs sorted by size (largest first → center of grid)
+ * 2. Adaptive spacing based on actual cluster radii
+ * 3. Shared spokes placed between their hubs to reduce crossings
  *
  * @param data - GraphData with nodes and edges
  * @param hubType - The node type to place at hub centers (e.g. 'Company')
@@ -186,27 +201,34 @@ export function calculateClusteredPositions(
   const positions = new Map<string, { x: number; y: number }>();
   const edgeTypeSet = new Set(edgeTypes);
 
-  // Build hub → spokes map from relevant edges
-  // works_at edges: source = Contact, target = Company
-  const hubSpokes = new Map<string, string[]>();
-
+  // Build hub → spokes map
+  const hubSpokes = new Map<string, Set<string>>();
   data.nodes.forEach((node) => {
     if (node.type === hubType) {
-      hubSpokes.set(node.id, []);
+      hubSpokes.set(node.id, new Set());
     }
   });
 
   data.edges.forEach((edge) => {
     if (!edgeTypeSet.has(edge.type)) return;
-    // Determine which end is the hub
     if (hubSpokes.has(edge.target)) {
-      hubSpokes.get(edge.target)!.push(edge.source);
+      hubSpokes.get(edge.target)!.add(edge.source);
     } else if (hubSpokes.has(edge.source)) {
-      hubSpokes.get(edge.source)!.push(edge.target);
+      hubSpokes.get(edge.source)!.add(edge.target);
     }
   });
 
-  // Collect orphans (nodes not in any hub-spoke relationship)
+  // Track which spokes belong to multiple hubs (shared nodes)
+  const spokeToHubs = new Map<string, string[]>();
+  hubSpokes.forEach((spokes, hubId) => {
+    spokes.forEach((spokeId) => {
+      const hubs = spokeToHubs.get(spokeId) || [];
+      hubs.push(hubId);
+      spokeToHubs.set(spokeId, hubs);
+    });
+  });
+
+  // Collect orphans and separate empty hubs
   const assignedNodes = new Set<string>();
   hubSpokes.forEach((spokes, hubId) => {
     assignedNodes.add(hubId);
@@ -216,47 +238,137 @@ export function calculateClusteredPositions(
     .filter((n) => !assignedNodes.has(n.id))
     .map((n) => n.id);
 
-  // Remove empty hubs that have no spokes — treat them as orphans
-  const nonEmptyHubs: string[] = [];
+  // Sort hubs by spoke count descending (largest clusters first → center)
+  const sortedHubs: string[] = [];
   hubSpokes.forEach((spokes, hubId) => {
-    if (spokes.length === 0) {
+    if (spokes.size === 0) {
       orphans.push(hubId);
-      assignedNodes.delete(hubId);
     } else {
-      nonEmptyHubs.push(hubId);
+      sortedHubs.push(hubId);
     }
   });
+  sortedHubs.sort(
+    (a, b) => (hubSpokes.get(b)?.size || 0) - (hubSpokes.get(a)?.size || 0)
+  );
 
-  // Arrange clusters in a grid
-  const clusterCount = nonEmptyHubs.length;
-  const cols = Math.max(1, Math.ceil(Math.sqrt(clusterCount)));
-  const clusterSpacing = 400;
+  // Calculate per-cluster radii for adaptive spacing
+  const hubRadii = new Map<string, number>();
+  sortedHubs.forEach((hubId) => {
+    hubRadii.set(hubId, spokeRadius(hubSpokes.get(hubId)?.size || 0));
+  });
 
-  nonEmptyHubs.forEach((hubId, clusterIndex) => {
-    const col = clusterIndex % cols;
-    const row = Math.floor(clusterIndex / cols);
-    const cx = col * clusterSpacing;
-    const cy = row * clusterSpacing;
+  // Arrange clusters in a grid with adaptive spacing
+  const cols = Math.max(1, Math.ceil(Math.sqrt(sortedHubs.length)));
+  const padding = 80; // gap between cluster edges
 
-    // Place hub at cluster center
+  // Calculate column widths and row heights from max radii in each
+  const colWidths: number[] = [];
+  const rowHeights: number[] = [];
+  sortedHubs.forEach((hubId, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const r = hubRadii.get(hubId)! * 2 + padding;
+    colWidths[col] = Math.max(colWidths[col] || 0, r);
+    rowHeights[row] = Math.max(rowHeights[row] || 0, r);
+  });
+
+  // Compute cumulative offsets
+  const colX: number[] = [0];
+  for (let i = 1; i < colWidths.length; i++) {
+    colX[i] = colX[i - 1] + colWidths[i - 1];
+  }
+  const rowY: number[] = [0];
+  for (let i = 1; i < rowHeights.length; i++) {
+    rowY[i] = rowY[i - 1] + rowHeights[i - 1];
+  }
+
+  // Place hub centers
+  const hubPositions = new Map<string, { x: number; y: number }>();
+  sortedHubs.forEach((hubId, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = colX[col] + colWidths[col] / 2;
+    const cy = rowY[row] + rowHeights[row] / 2;
+    hubPositions.set(hubId, { x: cx, y: cy });
     positions.set(hubId, { x: cx, y: cy });
+  });
 
-    // Place spokes in a circle around hub
-    const spokes = hubSpokes.get(hubId) || [];
-    const spokeRadius = Math.max(120, spokes.length * 20);
-    spokes.forEach((spokeId, i) => {
-      const angle = (i / spokes.length) * 2 * Math.PI - Math.PI / 2;
+  // Place spokes around their hubs
+  // For shared spokes (connected to multiple hubs), position them between
+  // their hubs to minimize edge crossings
+  const placedSpokes = new Set<string>();
+
+  sortedHubs.forEach((hubId) => {
+    const spokes = hubSpokes.get(hubId)!;
+    const hub = hubPositions.get(hubId)!;
+    const r = hubRadii.get(hubId)!;
+
+    // Separate exclusive vs shared spokes
+    const exclusive: string[] = [];
+    const shared: string[] = [];
+    spokes.forEach((spokeId) => {
+      if (placedSpokes.has(spokeId)) return; // already placed by another hub
+      const hubs = spokeToHubs.get(spokeId) || [];
+      if (hubs.length > 1) {
+        shared.push(spokeId);
+      } else {
+        exclusive.push(spokeId);
+      }
+    });
+
+    // Place exclusive spokes in a circle around the hub
+    exclusive.forEach((spokeId, i) => {
+      const angle = (i / Math.max(exclusive.length, 1)) * 2 * Math.PI - Math.PI / 2;
       positions.set(spokeId, {
-        x: cx + spokeRadius * Math.cos(angle),
-        y: cy + spokeRadius * Math.sin(angle),
+        x: hub.x + r * Math.cos(angle),
+        y: hub.y + r * Math.sin(angle),
       });
+      placedSpokes.add(spokeId);
+    });
+
+    // Place shared spokes between this hub and their other hub
+    shared.forEach((spokeId) => {
+      const otherHubIds = (spokeToHubs.get(spokeId) || []).filter(
+        (h) => h !== hubId
+      );
+      if (otherHubIds.length > 0 && hubPositions.has(otherHubIds[0])) {
+        const other = hubPositions.get(otherHubIds[0])!;
+        // Place at midpoint, offset slightly to avoid overlap
+        const mx = (hub.x + other.x) / 2;
+        const my = (hub.y + other.y) / 2;
+        // Offset perpendicular to the hub-hub line
+        const dx = other.x - hub.x;
+        const dy = other.y - hub.y;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        const offsetIdx = [...shared].indexOf(spokeId);
+        const perpOffset = (offsetIdx - (shared.length - 1) / 2) * 40;
+        positions.set(spokeId, {
+          x: mx + (-dy / len) * perpOffset,
+          y: my + (dx / len) * perpOffset,
+        });
+      } else {
+        // Other hub not yet placed — put on circle like exclusive
+        const angle =
+          ((exclusive.length + [...shared].indexOf(spokeId)) /
+            Math.max(exclusive.length + shared.length, 1)) *
+            2 *
+            Math.PI -
+          Math.PI / 2;
+        positions.set(spokeId, {
+          x: hub.x + r * Math.cos(angle),
+          y: hub.y + r * Math.sin(angle),
+        });
+      }
+      placedSpokes.add(spokeId);
     });
   });
 
-  // Place orphans in a line below the clusters
+  // Place orphans in a row below the clusters
   if (orphans.length > 0) {
-    const rows = Math.ceil(clusterCount / cols) || 1;
-    const orphanStartY = rows * clusterSpacing + 100;
+    const totalRows = rowY.length;
+    const lastRowBottom =
+      totalRows > 0 ? rowY[totalRows - 1] + rowHeights[totalRows - 1] : 0;
+    const orphanStartY = lastRowBottom + 120;
     const orphanCols = Math.max(1, Math.ceil(Math.sqrt(orphans.length)));
     orphans.forEach((id, i) => {
       positions.set(id, {
@@ -266,7 +378,7 @@ export function calculateClusteredPositions(
     });
   }
 
-  // If a centerNodeId is specified, shift everything so it's at origin
+  // If a centerNodeId is specified, shift everything so it's at viewport center
   if (centerNodeId && positions.has(centerNodeId)) {
     const center = positions.get(centerNodeId)!;
     const dx = 400 - center.x;
@@ -280,15 +392,206 @@ export function calculateClusteredPositions(
 }
 
 /**
- * Check if a node type is the hub type for the current edge set.
- * works_at-only → Company is hub; tagged_with-only → Tag is hub.
+ * Calculate multi-hub layout for mixed edge types.
+ * Places company hubs and tag hubs in separate zones, then positions
+ * contacts near their primary hub while keeping tag connections short.
+ */
+export function calculateMultiHubPositions(
+  data: GraphData,
+  centerNodeId?: string
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+
+  // Classify nodes
+  const companies: string[] = [];
+  const tags: string[] = [];
+  const contacts: string[] = [];
+  const others: string[] = [];
+
+  data.nodes.forEach((node) => {
+    switch (node.type) {
+      case 'Company':
+        companies.push(node.id);
+        break;
+      case 'Tag':
+        tags.push(node.id);
+        break;
+      case 'Contact':
+        contacts.push(node.id);
+        break;
+      default:
+        others.push(node.id);
+    }
+  });
+
+  // Build adjacency for contacts → companies and contacts → tags
+  const contactCompanies = new Map<string, string[]>();
+  const contactTags = new Map<string, string[]>();
+  const companyContacts = new Map<string, string[]>();
+  const tagContacts = new Map<string, string[]>();
+
+  data.edges.forEach((edge) => {
+    if (edge.type === 'works_at') {
+      const cc = contactCompanies.get(edge.source) || [];
+      cc.push(edge.target);
+      contactCompanies.set(edge.source, cc);
+      const ce = companyContacts.get(edge.target) || [];
+      ce.push(edge.source);
+      companyContacts.set(edge.target, ce);
+    }
+    if (edge.type === 'tagged_with') {
+      const ct = contactTags.get(edge.source) || [];
+      ct.push(edge.target);
+      contactTags.set(edge.source, ct);
+      const tc = tagContacts.get(edge.target) || [];
+      tc.push(edge.source);
+      tagContacts.set(edge.target, tc);
+    }
+  });
+
+  // Layout zones: companies on left, tags on right
+  const zoneGap = 500;
+
+  // Place companies vertically on the left
+  const companySpacing = 250;
+  const companyX = 0;
+  companies.sort(
+    (a, b) => (companyContacts.get(b)?.length || 0) - (companyContacts.get(a)?.length || 0)
+  );
+  companies.forEach((id, i) => {
+    positions.set(id, {
+      x: companyX,
+      y: i * companySpacing,
+    });
+  });
+
+  // Place tags vertically on the right
+  const tagSpacing = 200;
+  const tagX = zoneGap;
+  tags.sort(
+    (a, b) => (tagContacts.get(b)?.length || 0) - (tagContacts.get(a)?.length || 0)
+  );
+  tags.forEach((id, i) => {
+    positions.set(id, {
+      x: tagX,
+      y: i * tagSpacing,
+    });
+  });
+
+  // Place contacts between their company and tag connections
+  // Contacts with only company → near company; only tag → near tag; both → midpoint
+  const placedContacts = new Set<string>();
+
+  contacts.forEach((contactId) => {
+    const myCompanies = contactCompanies.get(contactId) || [];
+    const myTags = contactTags.get(contactId) || [];
+
+    let targetX = zoneGap / 2;
+    let targetY = 0;
+    let influences = 0;
+
+    myCompanies.forEach((cId) => {
+      const pos = positions.get(cId);
+      if (pos) {
+        targetX += pos.x + 150; // bias toward right of company
+        targetY += pos.y;
+        influences++;
+      }
+    });
+
+    myTags.forEach((tId) => {
+      const pos = positions.get(tId);
+      if (pos) {
+        targetX += pos.x - 150; // bias toward left of tag
+        targetY += pos.y;
+        influences++;
+      }
+    });
+
+    if (influences > 0) {
+      targetX /= influences + 1; // +1 because we seeded with zoneGap/2
+      targetY /= influences;
+    } else {
+      // No connections — place in middle area
+      targetY = placedContacts.size * 80;
+    }
+
+    positions.set(contactId, { x: targetX, y: targetY });
+    placedContacts.add(contactId);
+  });
+
+  // Place other node types below
+  others.forEach((id, i) => {
+    positions.set(id, {
+      x: zoneGap / 2 + (i % 4) * 100,
+      y: (Math.max(companies.length, tags.length) + 1) * companySpacing + Math.floor(i / 4) * 100,
+    });
+  });
+
+  // Jitter pass: nudge contacts that are too close together
+  const contactPositions = contacts.map((id) => ({ id, ...positions.get(id)! }));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < contactPositions.length; i++) {
+      for (let j = i + 1; j < contactPositions.length; j++) {
+        const a = contactPositions[i];
+        const b = contactPositions[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const minDist = 70;
+        if (dist < minDist && dist > 0) {
+          const push = (minDist - dist) / 2;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          a.x -= nx * push;
+          a.y -= ny * push;
+          b.x += nx * push;
+          b.y += ny * push;
+        }
+      }
+    }
+  }
+  contactPositions.forEach(({ id, x, y }) => positions.set(id, { x, y }));
+
+  // Recenter
+  if (centerNodeId && positions.has(centerNodeId)) {
+    const center = positions.get(centerNodeId)!;
+    const dx = 400 - center.x;
+    const dy = 300 - center.y;
+    positions.forEach((pos, id) => {
+      positions.set(id, { x: pos.x + dx, y: pos.y + dy });
+    });
+  } else {
+    // Center the whole graph
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    positions.forEach(({ x, y }) => {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    });
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const dx = 400 - cx;
+    const dy = 300 - cy;
+    positions.forEach((pos, id) => {
+      positions.set(id, { x: pos.x + dx, y: pos.y + dy });
+    });
+  }
+
+  return positions;
+}
+
+/**
+ * Check if a node type is a hub type for the current edge set.
+ * Companies are hubs when works_at edges exist; Tags are hubs when tagged_with exist.
  */
 function isHubNode(nodeType: string, edges: GraphData['edges']): boolean {
   if (edges.length === 0) return false;
-  const allWorksAt = edges.every((e) => e.type === 'works_at');
-  if (allWorksAt) return nodeType === 'Company';
-  const allTagged = edges.every((e) => e.type === 'tagged_with');
-  if (allTagged) return nodeType === 'Tag';
+  const hasWorksAt = edges.some((e) => e.type === 'works_at');
+  const hasTagged = edges.some((e) => e.type === 'tagged_with');
+  if (nodeType === 'Company' && hasWorksAt) return true;
+  if (nodeType === 'Tag' && hasTagged) return true;
   return false;
 }
 
@@ -309,17 +612,30 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
 
   // Detect layout mode from edge types
   const clusteredPositions = useMemo(() => {
-    if (options.useForceLayout) return null;
-    // Check if all edges are works_at — use company-centered cluster layout
-    const hasWorksAt = data.edges.some((e) => e.type === 'works_at');
-    const hasOnlyWorksAt = hasWorksAt && data.edges.every((e) => e.type === 'works_at');
-    if (hasOnlyWorksAt && data.edges.length > 0) {
+    if (options.useForceLayout || data.edges.length === 0) return null;
+
+    const edgeTypes = new Set(data.edges.map((e) => e.type));
+    const hasWorksAt = edgeTypes.has('works_at');
+    const hasTagged = edgeTypes.has('tagged_with');
+
+    // Pure works_at → company-centered cluster layout
+    if (hasWorksAt && !hasTagged && edgeTypes.size === 1) {
       return calculateClusteredPositions(data, 'Company', ['works_at'], options.centerNodeId);
     }
-    // Check if all edges are tagged_with — use tag-centered cluster layout
-    const hasTagged = data.edges.some((e) => e.type === 'tagged_with');
-    const hasOnlyTagged = hasTagged && data.edges.every((e) => e.type === 'tagged_with');
-    if (hasOnlyTagged && data.edges.length > 0) {
+    // Pure tagged_with → tag-centered cluster layout
+    if (hasTagged && !hasWorksAt && edgeTypes.size === 1) {
+      return calculateClusteredPositions(data, 'Tag', ['tagged_with'], options.centerNodeId);
+    }
+    // Mixed (both works_at and tagged_with, or other types) → multi-hub layout
+    if (hasWorksAt && hasTagged) {
+      return calculateMultiHubPositions(data, options.centerNodeId);
+    }
+    // Predominantly works_at with some other edges → company clusters
+    if (hasWorksAt) {
+      return calculateClusteredPositions(data, 'Company', ['works_at'], options.centerNodeId);
+    }
+    // Predominantly tagged_with with some other edges → tag clusters
+    if (hasTagged) {
       return calculateClusteredPositions(data, 'Tag', ['tagged_with'], options.centerNodeId);
     }
     return null;

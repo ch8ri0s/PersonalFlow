@@ -526,7 +526,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     value={pendingApiKey}
                     onChange={(e) => handleApiKeyChange(e.target.value)}
                     placeholder={t('placeholders.enterApiKey')}
-                    className="bg-muted border-border focus:ring-ring pr-10"
+                    className="bg-transparent border-transparent focus:bg-[var(--surface-subtle)] pr-10"
                     data-testid={
                       dataTestId
                         ? `${dataTestId}-api-key-input`

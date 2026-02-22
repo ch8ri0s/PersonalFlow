@@ -81,6 +81,7 @@ export interface EmailEntry {
   isPrimary: boolean;
   type?: string;
   isVerified?: boolean;
+  key?: string;
 }
 
 /**
@@ -92,6 +93,7 @@ export interface PhoneEntry {
   isPrimary: boolean;
   type?: string;
   countryCode?: string;
+  key?: string;
 }
 
 /**

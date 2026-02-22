@@ -42,7 +42,6 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
         await onSubmit(mapped);
       }}
       mode="create"
-      initialStep={1}
     />
   );
 };

@@ -9,7 +9,25 @@ interface EntityCardProps {
   totalFields: number;
   onSelectAll: () => void;
   testIdPrefix: string;
+  accent?: 'blue' | 'amber';
 }
+
+const accentClasses = {
+  blue: {
+    ring: 'ring-blue-500',
+    border: 'border-l-4 border-l-blue-500 dark:border-l-blue-400',
+    heading: 'text-blue-700 dark:text-blue-400',
+    count: 'text-blue-700 dark:text-blue-400',
+    action: 'text-blue-700 dark:text-blue-400 hover:underline',
+  },
+  amber: {
+    ring: 'ring-amber-500',
+    border: 'border-l-4 border-l-amber-500 dark:border-l-amber-400',
+    heading: 'text-amber-700 dark:text-amber-400',
+    count: 'text-amber-700 dark:text-amber-400',
+    action: 'text-amber-700 dark:text-amber-400 hover:underline',
+  },
+};
 
 /**
  * Card component displaying entity information and selection count
@@ -23,14 +41,16 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   totalFields,
   onSelectAll,
   testIdPrefix,
+  accent,
 }) => {
   const isAllSelected = selectedCount === totalFields && totalFields > 0;
   const headingId = `${testIdPrefix}-heading`;
   const truncatedId = entity.id.slice(0, 8);
+  const colors = accent ? accentClasses[accent] : null;
 
   return (
     <article
-      className={`rounded-lg border bg-card p-4 ${isAllSelected ? 'ring-2 ring-primary' : ''}`}
+      className={`rounded-lg border bg-card p-4 ${colors?.border ?? ''} ${isAllSelected ? `ring-2 ${colors?.ring ?? 'ring-primary'}` : ''}`}
       aria-labelledby={headingId}
       aria-describedby={`${testIdPrefix}-selection-status`}
       data-testid={`${testIdPrefix}-card`}
@@ -38,7 +58,7 @@ export const EntityCard: React.FC<EntityCardProps> = ({
       <div className="flex items-center justify-between mb-2">
         <h2
           id={headingId}
-          className="text-lg font-semibold"
+          className={`text-lg font-semibold ${colors?.heading ?? ''}`}
           data-testid={`${testIdPrefix}-label`}
         >
           {label}
@@ -62,7 +82,7 @@ export const EntityCard: React.FC<EntityCardProps> = ({
       <div className="flex items-center justify-between">
         <span
           id={`${testIdPrefix}-selection-status`}
-          className="text-xs font-medium text-primary"
+          className={`text-xs font-medium ${colors?.count ?? 'text-primary'}`}
           aria-live="polite"
           data-testid={`${testIdPrefix}-selection-count`}
         >
@@ -71,7 +91,7 @@ export const EntityCard: React.FC<EntityCardProps> = ({
         <button
           type="button"
           onClick={onSelectAll}
-          className="text-xs text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded px-1"
+          className={`text-xs ${colors?.action ?? 'text-primary hover:underline'} focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded px-1`}
           aria-label={`Select all ${totalFields} fields from ${label}`}
           data-testid={`${testIdPrefix}-select-all`}
         >

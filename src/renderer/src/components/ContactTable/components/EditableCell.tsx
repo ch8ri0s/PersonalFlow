@@ -84,10 +84,10 @@ export const EditableCell: React.FC<EditableCellProps> = ({
             onChange={onChange}
             onBlur={onBlur}
             onKeyDown={onKeyDown}
-            className={`h-7 w-full py-0 text-xs bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-[var(--border-default)] ${
+            className={`h-7 w-full py-0 text-xs bg-transparent text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-transparent ${
               saveError
-                ? 'focus:ring-[var(--color-error-200)]'
-                : 'focus:ring-[var(--focus-ring-color)]'
+                ? 'focus:bg-[var(--color-error-50)]'
+                : 'focus:bg-[var(--surface-subtle)]'
             }`}
             autoFocus
             disabled={isSubmitting}

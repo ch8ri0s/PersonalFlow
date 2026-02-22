@@ -59,7 +59,7 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
           <select
             value={mapping.mapped_to_field || ''}
             onChange={(e) => onChange(e.target.value || null)}
-            className="block w-full px-3 py-2 border border rounded-lg bg-background text-foreground focus:ring-2 focus:ring-primary"
+            className="block w-full px-3 py-2 border border-transparent rounded-lg bg-transparent text-foreground focus:bg-[var(--surface-subtle)] focus:outline-none"
             autoFocus
           >
             <option value="">Don't import</option>

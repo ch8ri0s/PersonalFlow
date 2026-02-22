@@ -1,22 +1,8 @@
 /**
  * ContactModal Variants - Unified exports
  *
- * Two variants for contact creation/editing:
- * - WizardVariant: Multi-step wizard workflow (Information → Deduplication → Company)
- * - FormVariant: Single-form workflow for quick creation/editing
+ * Single FormVariant for contact creation/editing.
  */
-
-// Wizard Variant (multi-step)
-export { WizardVariant } from './WizardVariant';
-export type { WizardVariantProps } from './WizardVariant';
-export { useWizardState } from './useWizardState';
-export { useWizardHandlers } from './useWizardHandlers';
-export { useWizardSubmit } from './useWizardSubmit';
-export { WizardStepIndicator } from './WizardStepIndicator';
-export { WizardStepContent } from './WizardStepContent';
-export { WizardFooter } from './WizardFooter';
-export { ValidationErrors } from './ValidationErrors';
-export { WORKFLOW_STEPS } from './workflowSteps';
 
 // Form Variant (single-form)
 export { FormVariant } from './FormVariant';

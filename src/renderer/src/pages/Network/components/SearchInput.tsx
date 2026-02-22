@@ -36,7 +36,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           onChange={(e) => onSearchChange(e.target.value)}
           onFocus={onSearchFocus}
           placeholder={tNetwork('searchPlaceholder')}
-          className="w-full bg-transparent outline-none text-xs text-foreground placeholder:text-muted-foreground focus:ring-ring"
+          className="w-full bg-transparent outline-none text-xs text-foreground placeholder:text-muted-foreground"
           data-testid="page-network-search-input"
         />
         {searchQuery && (

@@ -18,7 +18,7 @@ export const useCompanySearch = ({ emails }: UseCompanySearchParams) => {
 
   const handleSearch = useCallback(
     async (query: string) => {
-      if (query.trim().length < 2) {
+      if (query.trim().length < 3) {
         setOptions([]);
         setError(null);
         return { shouldShowDropdown: false };

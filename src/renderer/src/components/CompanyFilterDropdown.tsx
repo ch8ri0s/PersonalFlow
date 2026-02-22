@@ -90,9 +90,9 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger
           className={cn(
-            'inline-flex items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background',
+            'inline-flex items-center justify-between gap-2 rounded-md border border-transparent bg-transparent px-3 py-2 text-sm',
             'hover:bg-accent hover:text-accent-foreground',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            'focus-visible:outline-none focus-visible:bg-[var(--surface-subtle)]',
             'min-w-[200px] h-9',
             selectedCompany && 'border-primary',
             error && 'border-destructive'

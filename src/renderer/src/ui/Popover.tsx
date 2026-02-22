@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../utils/cn';
 
 interface PopoverProps {
@@ -89,6 +90,57 @@ const PopoverContent: React.FC<PopoverContentProps> = ({
 }) => {
   const { open, setOpen, triggerRef } = React.useContext(PopoverContext);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+
+  const updatePosition = useCallback(() => {
+    if (!triggerRef.current || !contentRef.current) return;
+
+    const triggerRect = triggerRef.current.getBoundingClientRect();
+    const contentRect = contentRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    let top = triggerRect.bottom + 4;
+    let left: number;
+
+    switch (align) {
+      case 'start':
+        left = triggerRect.left;
+        break;
+      case 'end':
+        left = triggerRect.right - contentRect.width;
+        break;
+      case 'center':
+      default:
+        left = triggerRect.left + (triggerRect.width - contentRect.width) / 2;
+        break;
+    }
+
+    // Clamp to viewport edges with 8px padding
+    if (left + contentRect.width > viewportWidth - 8) {
+      left = viewportWidth - contentRect.width - 8;
+    }
+    if (left < 8) {
+      left = 8;
+    }
+
+    // If not enough room below, show above the trigger
+    if (top + contentRect.height > viewportHeight - 8) {
+      top = triggerRect.top - contentRect.height - 4;
+    }
+
+    setPosition({ top, left });
+  }, [align, triggerRef]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    // Initial position after first render
+    window.requestAnimationFrame(updatePosition);
+  }, [open, updatePosition]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -102,29 +154,36 @@ const PopoverContent: React.FC<PopoverContentProps> = ({
       }
     };
 
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
     if (open) {
       document.addEventListener('mousedown', handleClickOutside);
-      return () =>
+      document.addEventListener('keydown', handleEscape);
+      return () => {
         document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('keydown', handleEscape);
+      };
     }
   }, [open, setOpen, triggerRef]);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       ref={contentRef}
+      style={{ top: position.top, left: position.left }}
       className={cn(
-        'absolute z-50 mt-2 min-w-[8rem] overflow-hidden rounded-md border bg-[var(--surface-default)] shadow-md',
-        'dark:border-[var(--color-gray-700)]',
-        align === 'start' && 'left-0',
-        align === 'center' && 'left-1/2 transform -translate-x-1/2',
-        align === 'end' && 'right-0',
+        'fixed z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-lg',
         className
       )}
     >
       {children}
-    </div>
+    </div>,
+    document.body
   );
 };
 

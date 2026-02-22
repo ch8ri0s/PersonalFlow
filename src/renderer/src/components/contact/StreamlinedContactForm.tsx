@@ -4,12 +4,8 @@ import {
   Button,
   Input,
   Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '../../ui';
+import { CompanyAutocomplete } from '../CompanyAutocomplete';
 import type { UseStreamlinedContactFormReturn } from '../../hooks/domain/useStreamlinedContactForm';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
 
@@ -31,7 +27,7 @@ const BasicInfoSection: React.FC<{
           id="firstName"
           value={formData.firstName}
           onChange={(e) => updateFormField('firstName', e.target.value)}
-          className={validationErrors.firstName ? 'border-red-500' : ''}
+          className={`bg-input-background ${validationErrors.firstName ? 'border-red-500' : ''}`}
           placeholder="John"
         />
         {validationErrors.firstName && (
@@ -47,7 +43,7 @@ const BasicInfoSection: React.FC<{
           id="lastName"
           value={formData.lastName}
           onChange={(e) => updateFormField('lastName', e.target.value)}
-          className={validationErrors.lastName ? 'border-red-500' : ''}
+          className={`bg-input-background ${validationErrors.lastName ? 'border-red-500' : ''}`}
           placeholder="Doe"
         />
         {validationErrors.lastName && (
@@ -65,17 +61,18 @@ const BasicInfoSection: React.FC<{
           id="jobTitle"
           value={formData.jobTitle}
           onChange={(e) => updateFormField('jobTitle', e.target.value)}
+          className="bg-input-background"
           placeholder="Software Engineer"
         />
       </div>
 
       <div>
         <Label htmlFor="companyName">Company</Label>
-        <Input
-          id="companyName"
-          value={formData.companyName}
-          onChange={(e) => updateFormField('companyName', e.target.value)}
-          placeholder="Acme Corp"
+        <CompanyAutocomplete
+          value={formData.companyName || ''}
+          onChange={(value) => updateFormField('companyName', value)}
+          emails={formData.emails?.map((e: any) => e.value).filter(Boolean)}
+          placeholder="Search or enter company name"
         />
       </div>
     </div>
@@ -104,12 +101,12 @@ onClick={addEmail}>
     </div>
 
     {formData.emails?.map((email: any, index: number) => (
-      <div key={email.key || `email-${index}`} className="flex gap-2 mb-2">
+      <div key={email.key} className="flex gap-2 mb-2">
         <Input
           value={email.value}
           onChange={(e) => updateEmail(index, 'value', e.target.value)}
           placeholder="john@example.com"
-          className={validationErrors[`email-${index}`] ? 'border-red-500' : ''}
+          className={`bg-input-background ${validationErrors[`email-${index}`] ? 'border-red-500' : ''}`}
         />
         <Button
           type="button"
@@ -182,28 +179,13 @@ onClick={addPhone}>
         </div>
 
         {formData.phones?.map((phone: any, index: number) => (
-          <div key={phone.key || `phone-${index}`} className="flex gap-2 mb-2">
+          <div key={phone.key} className="flex gap-2 mb-2">
             <Input
               value={phone.value}
               onChange={(e) => updatePhone(index, 'value', e.target.value)}
-              placeholder="+1 (555) 123-4567"
-              className={
-                validationErrors[`phone-${index}`] ? 'border-red-500' : ''
-              }
+              placeholder="+41 79 123 45 67"
+              className={`bg-input-background ${validationErrors[`phone-${index}`] ? 'border-red-500' : ''}`}
             />
-            <Select
-              value={phone.type}
-              onValueChange={(value) => updatePhone(index, 'type', value)}
-            >
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="work">Work</SelectItem>
-                <SelectItem value="mobile">Mobile</SelectItem>
-                <SelectItem value="home">Home</SelectItem>
-              </SelectContent>
-            </Select>
             <Button
               type="button"
               variant="outline"

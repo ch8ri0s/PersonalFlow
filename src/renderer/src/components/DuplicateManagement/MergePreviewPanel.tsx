@@ -124,14 +124,14 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
           {/* Validation Errors */}
           {hasErrors && (
             <div
-              className="rounded-lg border border-red-200 bg-red-50 p-4"
+              className="rounded-lg border border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30 p-4"
               data-testid="merge-preview-errors"
             >
               <div className="flex items-start gap-3">
-                <FaTimes className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
+                <FaTimes className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-red-800">{t('duplicates.preview.cannotMerge')}</h3>
-                  <ul className="mt-2 text-sm text-red-700 list-disc list-inside space-y-1">
+                  <h3 className="font-medium text-red-900 dark:text-red-200">{t('duplicates.preview.cannotMerge')}</h3>
+                  <ul className="mt-2 text-sm text-red-800 dark:text-red-300 list-disc list-inside space-y-1">
                     {validationErrors.map((error) => (
                       <li key={error}>{error}</li>
                     ))}
@@ -144,14 +144,14 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
           {/* Validation Warnings */}
           {validationWarnings.length > 0 && (
             <div
-              className="rounded-lg border border-yellow-200 bg-yellow-50 p-4"
+              className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-950/30 p-4"
               data-testid="merge-preview-warnings"
             >
               <div className="flex items-start gap-3">
-                <FaExclamationTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+                <FaExclamationTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-yellow-800">{t('duplicates.preview.warnings')}</h3>
-                  <ul className="mt-2 text-sm text-yellow-700 list-disc list-inside space-y-1">
+                  <h3 className="font-medium text-yellow-900 dark:text-yellow-200">{t('duplicates.preview.warnings')}</h3>
+                  <ul className="mt-2 text-sm text-yellow-800 dark:text-yellow-300 list-disc list-inside space-y-1">
                     {validationWarnings.map((warning) => (
                       <li key={warning}>{warning}</li>
                     ))}
@@ -200,21 +200,22 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                   <div className="flex-1">
                     <span className="text-sm font-medium">{field.label}</span>
                     <div className="text-sm mt-0.5">
-                      {field.value === null || field.value === undefined || field.value === '' ? (
-                        <span className="italic text-muted-foreground">{t('duplicates.preview.empty')}</span>
-                      ) : typeof field.value === 'object' ? (
-                        <span className="font-mono text-xs">{JSON.stringify(field.value)}</span>
-                      ) : (
-                        String(field.value)
-                      )}
+                      {(() => {
+                        const formatted = formatFieldValue(field.value);
+                        return formatted === null ? (
+                          <span className="italic text-muted-foreground">{t('duplicates.preview.empty')}</span>
+                        ) : (
+                          formatted
+                        );
+                      })()}
                     </div>
                   </div>
                   <div className="flex-shrink-0 ml-4">
                     <span
-                      className={`text-xs px-2 py-1 rounded ${
+                      className={`text-xs px-2 py-1 rounded font-medium ${
                         field.sourceEntityId === primaryEntity.id
-                          ? 'bg-primary/10 text-primary'
-                          : 'bg-muted text-muted-foreground'
+                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
                       }`}
                     >
                       {field.sourceLabel}
@@ -260,6 +261,53 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
     </div>
   );
 };
+
+/**
+ * Format a field value for human-readable display in merge preview
+ */
+function formatFieldValue(value: any): string | null {
+  if (value === null || value === undefined || value === '') return null;
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+
+    // Array of objects (emails, phones)
+    if (typeof value[0] === 'object' && value[0] !== null) {
+      return value
+        .map((item: Record<string, unknown>) => {
+          // Email objects
+          if ('address' in item) {
+            const tags: string[] = [];
+            if (item.type) tags.push(String(item.type));
+            if (item.is_primary) tags.push('primary');
+            const addr = String(item.address);
+            return tags.length > 0 ? `${addr} (${tags.join(', ')})` : addr;
+          }
+          // Phone objects
+          if ('number' in item) {
+            const tags: string[] = [];
+            if (item.type) tags.push(String(item.type));
+            if (item.is_primary) tags.push('primary');
+            const num = String(item.number);
+            return tags.length > 0 ? `${num} (${tags.join(', ')})` : num;
+          }
+          // Generic with value
+          if ('value' in item) return String(item.value);
+          return JSON.stringify(item);
+        })
+        .join(', ');
+    }
+
+    // Array of primitives
+    return value.map(String).join(', ');
+  }
+
+  if (typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+
+  return String(value);
+}
 
 // Helper function to convert field names to labels
 function fieldNameToLabel(fieldName: string): string {

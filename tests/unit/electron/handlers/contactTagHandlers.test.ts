@@ -271,12 +271,12 @@ describe('contactTagHandlers', () => {
       expect(result.error).toBe('Contact not found');
     });
 
-    it('should return error when entity is not a Contact', async () => {
+    it('should return error when entity is not a taggable type', async () => {
       const handler = registeredHandlers.get('contact:updateTags');
 
       mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { ...mockContactEntity, type: 'Company' },
+        data: { ...mockContactEntity, type: 'Note' },
       });
 
       const result = await handler.handler({
@@ -286,7 +286,30 @@ describe('contactTagHandlers', () => {
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity is not a Contact');
+      expect(result.error).toBe('Entity is not a taggable type (Contact or Company)');
+    });
+
+    it('should accept Company entities for tagging', async () => {
+      const handler = registeredHandlers.get('contact:updateTags');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { ...mockContactEntity, type: 'Company', properties: { tags: [] } },
+      });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'contact-123' },
+      });
+
+      const result = await handler.handler({
+        contactId: 'contact-123',
+        tags: ['enterprise'],
+        operation: 'add',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.tags).toContain('enterprise');
     });
 
     it('should return error when service not available', async () => {

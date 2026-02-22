@@ -98,68 +98,24 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     });
   };
 
-  // Handle contact creation from modal
-  const handleContactCreate = async (formData: any) => {
+  // Handle contact creation from modal (receives ContactSubmissionData format)
+  const handleContactCreate = async (submissionData: any) => {
     try {
-      // Convert form data to contact format and create
-      const result = await window.kg.workflow.createContact({
-        data: {
-          first_name: formData.firstName?.trim() || '',
-          last_name: formData.lastName?.trim() || '',
-          display_name: formData.displayName?.trim() || undefined,
-          email:
-            formData.emails?.find((e: any) => e.isPrimary)?.value ||
-            formData.emails?.[0]?.value,
-          phone:
-            formData.phones?.find((p: any) => p.isPrimary)?.value ||
-            formData.phones?.[0]?.value,
-          company: formData.company || undefined,
-          job_title: formData.jobTitle || undefined,
-          linkedin: formData.linkedinUrl || undefined,
-          notes: formData.notes || undefined,
-        },
+      // submissionData is { streamlinedData, workflowOptions } from ContactModal
+      const { dataService } = await import('../../services/UnifiedDataService');
+      const result = await dataService.query({
+        entityType: 'contact',
+        operation: 'create',
+        data: submissionData,
       });
 
       if (result.success) {
-        // Add contact methods if any
-        const contactId = result.data.id;
-
-        // Add all emails
-        if (formData.emails?.length > 0) {
-          for (const emailEntry of formData.emails) {
-            if (emailEntry.value) {
-              await window.kg.invoke('contact:addContactMethod', {
-                contactId,
-                method_type: 'email',
-                subtype: 'work',
-                value: emailEntry.value,
-                is_primary: emailEntry.isPrimary,
-              });
-            }
-          }
-        }
-
-        // Add all phones
-        if (formData.phones?.length > 0) {
-          for (const phoneEntry of formData.phones) {
-            if (phoneEntry.value) {
-              await window.kg.invoke('contact:addContactMethod', {
-                contactId,
-                method_type: 'phone',
-                subtype: 'work',
-                value: phoneEntry.value,
-                is_primary: phoneEntry.isPrimary,
-              });
-            }
-          }
-        }
-
         // Close modal and refresh suggestions
         modalState.closeStandardContactModal();
         gmailSuggestions.refresh();
 
         analytics.trackGmailSuggestion('contact_created', undefined, {
-          contact_id: contactId,
+          contact_id: result.data?.contactId,
           source: 'contact_intelligence_panel',
         });
       } else {
@@ -173,7 +129,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           source: 'contact_intelligence_panel',
         }
       );
-      throw error; // Re-throw to let modal handle error display
+      throw error;
     }
   };
 

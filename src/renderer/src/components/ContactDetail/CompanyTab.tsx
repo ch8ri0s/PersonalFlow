@@ -6,14 +6,13 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Building2,
   Briefcase,
   UserPlus,
 } from 'lucide-react';
 import {
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -46,7 +45,6 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   onRefresh,
   t,
 }) => {
-  const navigate = useNavigate();
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
 
   const handleOpenLinkDialog = useCallback(() => {
@@ -58,20 +56,9 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
       {company ? (
         <Card data-testid="contact-company-card">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">
-                {t('contacts.companyDetails')}
-              </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate(`/companies/${company.id}`)}
-                data-testid="contact-company-view-profile-button"
-                aria-label={t('contacts.viewFullProfile')}
-              >
-                {t('contacts.viewFullProfile')}
-              </Button>
-            </div>
+            <h2 className="text-lg font-semibold">
+              {t('contacts.companyDetails')}
+            </h2>
           </CardHeader>
           <CardContent className="space-y-4">
             <div

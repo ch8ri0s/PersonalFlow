@@ -7,7 +7,7 @@
  */
 
 import React, { useCallback, useEffect } from 'react';
-import { DialogHeader, DialogTitle, Button } from '../../ui';
+import { DialogHeader, DialogTitle, DialogDescription, Button } from '../../ui';
 import StreamlinedContactForm from '../../contact/StreamlinedContactForm';
 import StreamlinedContactAdvanced from '../../contact/StreamlinedContactAdvanced';
 import { FormVariantDialogs } from './FormVariantDialogs';
@@ -145,13 +145,16 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
     [formHook]
   );
 
-  const showAdvancedSection = displayMode === 'full' || formHook.showAdvanced;
+  const showAdvancedSection = displayMode === 'full' || formHook.showAdvanced || !editMode;
   const submitText = getSubmitText(editMode, displayMode, submitting);
 
   return (
     <>
       <DialogHeader>
         <DialogTitle>{getModalTitle(editMode, displayMode)}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {editMode ? 'Edit contact details' : 'Fill in contact information to create a new contact'}
+        </DialogDescription>
       </DialogHeader>
 
       <form

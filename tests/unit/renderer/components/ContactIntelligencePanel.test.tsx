@@ -200,6 +200,14 @@ vi.mock(
   })
 );
 
+// Mock UnifiedDataService (used by handleContactCreate after ContactModal unification)
+const { mockDataServiceQuery } = vi.hoisted(() => ({
+  mockDataServiceQuery: vi.fn().mockResolvedValue({ success: true, data: { contactId: 'new-contact-123' } }),
+}));
+vi.mock('../../../../src/renderer/src/services/UnifiedDataService', () => ({
+  dataService: { query: mockDataServiceQuery },
+}));
+
 vi.mock('../../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({ open, onSubmit, initialData }: any) =>
     open ? (
@@ -431,14 +439,9 @@ describe('ContactIntelligencePanel', () => {
     });
 
     it('should handle contact creation from Gmail suggestion', async () => {
-      mockKg.workflow.createContact.mockResolvedValue({
+      mockDataServiceQuery.mockResolvedValue({
         success: true,
-        data: { id: 'new-contact-123' },
-      });
-
-      mockKg.invoke.mockResolvedValue({
-        success: true,
-        data: { id: 'method-123' },
+        data: { contactId: 'new-contact-123' },
       });
 
       render(<ContactIntelligencePanel />);
@@ -461,29 +464,10 @@ describe('ContactIntelligencePanel', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        expect(mockKg.workflow.createContact).toHaveBeenCalledWith(
+        expect(mockDataServiceQuery).toHaveBeenCalledWith(
           expect.objectContaining({
-            data: expect.objectContaining({
-              first_name: 'John',
-              last_name: 'Doe',
-              email: 'john@example.com',
-              phone: '+1-555-1234',
-              company: 'Test Corp',
-              job_title: 'Developer',
-            }),
-          })
-        );
-      });
-
-      await waitFor(() => {
-        expect(mockKg.invoke).toHaveBeenCalledWith(
-          'contact:addContactMethod',
-          expect.objectContaining({
-            contactId: 'new-contact-123',
-            method_type: 'email',
-            subtype: 'work',
-            value: 'john@example.com',
-            is_primary: true,
+            entityType: 'contact',
+            operation: 'create',
           })
         );
       });
@@ -558,7 +542,7 @@ describe('ContactIntelligencePanel', () => {
 
   describe('Error Handling', () => {
     it('should handle contact creation errors gracefully', async () => {
-      mockKg.workflow.createContact.mockRejectedValue(
+      mockDataServiceQuery.mockRejectedValue(
         new Error('Creation failed')
       );
 

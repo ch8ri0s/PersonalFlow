@@ -6,10 +6,10 @@ export const HelpText: React.FC = () => {
 
   return (
     <div
-      className="rounded-lg border border-blue-200 bg-blue-50 p-4"
+      className="rounded-lg border border-border bg-muted/50 p-4"
       data-testid="duplicates-comparison-help-container"
     >
-      <p className="text-sm text-blue-800">
+      <p className="text-sm text-muted-foreground">
         <strong>{tDuplicates('help.howToMerge')}</strong> {tDuplicates('help.mergeInstructions')}
       </p>
     </div>

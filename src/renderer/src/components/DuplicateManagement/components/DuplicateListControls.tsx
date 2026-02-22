@@ -65,7 +65,7 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
             onChange={(e) =>
               onStatusFilterChange(e.target.value as DuplicateStatus | 'all')
             }
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            className="w-full rounded-md border border-transparent bg-transparent px-3 py-2 text-sm focus:outline-none focus:bg-[var(--surface-subtle)]"
             aria-labelledby={statusLabelId}
             data-testid="duplicates-list-status-filter-select"
           >
@@ -94,7 +94,7 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
                 e.target.value as 'Contact' | 'Company' | 'all'
               )
             }
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            className="w-full rounded-md border border-transparent bg-transparent px-3 py-2 text-sm focus:outline-none focus:bg-[var(--surface-subtle)]"
             aria-labelledby={entityTypeLabelId}
             data-testid="duplicates-list-entity-type-filter-select"
           >

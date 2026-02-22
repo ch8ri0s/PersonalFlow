@@ -175,6 +175,8 @@
   --destructive-foreground: #ffffff;
   --border: #2d251f;
   --input: #2d251f;
+  --input-background: #2d251f;
+  --switch-background: #4a3d32;
   --ring: #6b5b47;
   
   /* Chart Colors - Dark */

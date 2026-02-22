@@ -1,10 +1,8 @@
 import type Database from 'better-sqlite3-multiple-ciphers';
 
-export async function up(db: Database.Database): Promise<void> {
+export function up(db: Database.Database): void {
+  // Step 0: Clean properties.tags arrays (trim whitespace, remove empty/whitespace-only values)
   db.exec(`
-    BEGIN TRANSACTION;
-
-    -- Step 0: Clean properties.tags arrays (trim whitespace, remove empty/whitespace-only values)
     UPDATE entities
     SET properties = json_set(properties, '$.tags',
       (SELECT json_group_array(TRIM(je0.value))
@@ -13,10 +11,10 @@ export async function up(db: Database.Database): Promise<void> {
     WHERE type IN ('Contact', 'Company')
       AND is_current = 1
       AND json_extract(properties, '$.tags') IS NOT NULL;
+  `);
 
-    -- Step 1: Create Tag entities from deduplicated tag names (case-insensitive)
-    -- Uses default color #3B82F6 for migration-created tags
-    -- GROUP BY LOWER() ensures case-insensitive dedup; MIN() picks first occurrence
+  // Step 1: Create Tag entities from deduplicated tag names (case-insensitive)
+  db.exec(`
     INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
     SELECT
       lower(hex(randomblob(16))),
@@ -36,8 +34,10 @@ export async function up(db: Database.Database): Promise<void> {
       SELECT 1 FROM entities e2
       WHERE e2.type = 'Tag' AND LOWER(e2.name) = LOWER(ut.tag_name) AND e2.is_current = 1
     );
+  `);
 
-    -- Step 2: Create tagged_with relations from properties.tags -> Tag entities
+  // Step 2: Create tagged_with relations from properties.tags -> Tag entities
+  db.exec(`
     INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
     SELECT
       lower(hex(randomblob(16))),
@@ -57,8 +57,10 @@ export async function up(db: Database.Database): Promise<void> {
         WHERE r2.from_entity_id = e.id AND r2.to_entity_id = t.id
           AND r2.relation_type = 'tagged_with' AND r2.is_current = 1
       );
+  `);
 
-    -- Step 3: Migrate has_tag -> tagged_with (create new + soft-delete old)
+  // Step 3: Migrate has_tag -> tagged_with (create new + soft-delete old)
+  db.exec(`
     INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
     SELECT
       lower(hex(randomblob(16))),
@@ -74,15 +76,15 @@ export async function up(db: Database.Database): Promise<void> {
         WHERE r2.from_entity_id = r.from_entity_id AND r2.to_entity_id = r.to_entity_id
           AND r2.relation_type = 'tagged_with' AND r2.is_current = 1
       );
+  `);
 
-    -- Soft-delete all has_tag relations
+  // Soft-delete all has_tag relations
+  db.exec(`
     UPDATE relations SET is_current = 0, updated_at = datetime('now')
     WHERE relation_type = 'has_tag' AND is_current = 1;
-
-    COMMIT;
   `);
 }
 
-export async function down(_db: Database.Database): Promise<void> {
+export function down(_db: Database.Database): void {
   // No-op: tag entities and relations are additive, safe to keep
 }

@@ -36,11 +36,11 @@ function getInputClassName(
   inputClassName: string
 ): string {
   const baseClassName =
-    'h-7 w-full py-0 text-xs bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-[var(--border-default)]';
-  const focusRing = saveError
-    ? 'focus:ring-[var(--color-error-200)]'
-    : 'focus:ring-[var(--focus-ring-color)]';
-  return `${baseClassName} ${focusRing} ${inputClassName}`;
+    'h-7 w-full py-0 text-xs bg-transparent text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-transparent';
+  const focusStyles = saveError
+    ? 'focus:bg-[var(--color-error-50)]'
+    : 'focus:bg-[var(--surface-subtle)]';
+  return `${baseClassName} ${focusStyles} ${inputClassName}`;
 }
 
 // Generate display className

@@ -137,7 +137,7 @@ export const ContactCreationDebugPanel: React.FC<DebugPanelProps> = ({
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex-1 flex items-center justify-center space-x-1 p-2 text-xs transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-blue-primary text-blue-primary-foreground'
                     : 'text-gray-300 hover:bg-gray-800'
                 }`}
               >

@@ -264,7 +264,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   {tCompanies('syncHistory')}
                 </h4>
                 <ul className="space-y-2 text-sm max-h-48 overflow-y-auto">
-                  {syncHistory.map((event, idx) => {
+                  {syncHistory.map((event) => {
                     const endDate = new Date(event.endTime);
                     return (
                       <li

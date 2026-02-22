@@ -29,7 +29,7 @@ export const AnalysisProgress: React.FC<AnalysisProgressProps> = ({
 
       <div className="w-full bg-muted rounded-full h-2.5 mb-2">
         <div
-          className="bg-gradient-to-r from-blue-500 to-blue-600 h-2.5 rounded-full transition-all duration-500 ease-out"
+          className="bg-blue-primary h-2.5 rounded-full transition-all duration-500 ease-out"
           style={{ width: `${analysisProgress}%` }}
         />
       </div>

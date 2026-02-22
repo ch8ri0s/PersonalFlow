@@ -246,7 +246,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
           {!status.connected && status.canRequest && (
             <button
               onClick={requestPermission}
-              className="w-full mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              className="w-full mt-4 px-4 py-2 bg-blue-primary text-white rounded-lg hover:bg-blue-primary/90 transition-colors"
             >
               {tSettings('requestPermission')}
             </button>
@@ -265,7 +265,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
             <button
               onClick={startSync}
               disabled={syncing}
-              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+              className="w-full px-4 py-2 bg-blue-primary text-white rounded-lg hover:bg-blue-primary/90 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               {syncing ? tSettings('syncing') : tSettings('syncContacts')}
             </button>

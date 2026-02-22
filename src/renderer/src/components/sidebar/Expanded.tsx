@@ -83,7 +83,8 @@ export const ExpandedSidebar: React.FC<
 
   return (
     <div
-      className="w-64 bg-sidebar h-screen flex flex-col"
+      className="w-64 h-screen flex flex-col"
+      style={{ background: 'var(--gradient-sidebar, var(--sidebar))' }}
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       <SidebarHeader

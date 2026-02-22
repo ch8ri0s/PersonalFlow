@@ -39,26 +39,19 @@
 
   // Font loading optimization - CSP compliant via JavaScript
   function loadFonts() {
-    // Load Google Fonts - Inter
-    var interLink = document.createElement('link');
-    interLink.rel = 'stylesheet';
-    interLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
-    interLink.crossOrigin = 'anonymous';
-    document.head.appendChild(interLink);
-    
+    // Load Google Fonts - Rethink Sans (primary) + Hedvig Letters Serif (accent) + Inter (fallback)
+    var fontsLink = document.createElement('link');
+    fontsLink.rel = 'stylesheet';
+    fontsLink.href = 'https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif&family=Inter:wght@400;500;600;700&family=Rethink+Sans:wght@400;500;600;700&display=swap';
+    fontsLink.crossOrigin = 'anonymous';
+    document.head.appendChild(fontsLink);
+
     // Load Font Awesome
     var faLink = document.createElement('link');
     faLink.rel = 'stylesheet';
     faLink.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css';
     faLink.crossOrigin = 'anonymous';
     document.head.appendChild(faLink);
-    
-    // Load Inter fallback
-    var interFallbackLink = document.createElement('link');
-    interFallbackLink.rel = 'stylesheet';
-    interFallbackLink.href = 'https://rsms.me/inter/inter.css';
-    interFallbackLink.crossOrigin = 'anonymous';
-    document.head.appendChild(interFallbackLink);
   }
   
   // Load fonts when DOM is ready

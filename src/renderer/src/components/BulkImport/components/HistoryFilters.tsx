@@ -24,7 +24,7 @@ export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
   const getButtonClass = (isActive: boolean) =>
     `px-4 py-2 rounded-lg text-sm font-medium ${
       isActive
-        ? 'bg-blue-600 text-white'
+        ? 'bg-blue-primary text-blue-primary-foreground'
         : 'bg-white dark:bg-gray-800 text-foreground border border'
     }`;
 

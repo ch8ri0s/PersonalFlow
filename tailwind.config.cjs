@@ -5,7 +5,8 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter var', 'Inter', 'sans-serif'],
+        sans: ['Rethink Sans', 'Inter', 'sans-serif'],
+        serif: ['Hedvig Letters Serif', 'Georgia', 'serif'],
       },
       borderRadius: {
         sm: 'var(--radius-sm)',

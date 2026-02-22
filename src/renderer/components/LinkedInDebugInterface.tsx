@@ -266,7 +266,7 @@ export const LinkedInDebugInterface: React.FC = () => {
           <button
             onClick={startEnhancedScraping}
             disabled={isScrapingActive || !query.trim()}
-            className="flex items-center px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center px-6 py-3 bg-blue-primary text-white rounded-md hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play className="w-4 h-4 mr-2" />
             {isScrapingActive ? 'Scraping...' : 'Start Enhanced Scraping'}
@@ -349,7 +349,7 @@ export const LinkedInDebugInterface: React.FC = () => {
 
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div
-                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                className="bg-blue-primary h-2 rounded-full transition-all duration-300"
                 style={{ width: `${progress.progress}%` }}
               ></div>
             </div>

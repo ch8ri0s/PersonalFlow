@@ -112,7 +112,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
         <button
           data-testid="import-options-panel-submit"
           onClick={handleSubmit}
-          className="px-6 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+          className="px-6 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90"
         >
           Start Import
         </button>

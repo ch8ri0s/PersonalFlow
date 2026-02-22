@@ -22,6 +22,7 @@ const preview: Preview = {
     options: {
       storySort: (a, b) => {
         const order = [
+          'Design System',
           'Components',
           'UI',
           'Atoms',

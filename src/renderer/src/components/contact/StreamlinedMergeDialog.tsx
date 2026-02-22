@@ -547,7 +547,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                 <Button
                   onClick={handleMerge}
                   disabled={isExecuting}
-                  className="px-8 bg-blue-600 hover:bg-blue-700 text-white"
+                  className="px-8 bg-blue-primary hover:bg-blue-primary/90 text-white"
                 >
                   {isExecuting ? 'MERGING...' : 'MERGE'}
                 </Button>

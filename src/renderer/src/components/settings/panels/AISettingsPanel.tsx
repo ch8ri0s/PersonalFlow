@@ -334,7 +334,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const [showApiKey, setShowApiKey] = useState(false);
-  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [isTestingConnection, _setIsTestingConnection] = useState(false);
 
   // Local state to defer saving until successful test when using API provider
   const [pendingModel, setPendingModel] = useState<AISettings['aiModel']>(

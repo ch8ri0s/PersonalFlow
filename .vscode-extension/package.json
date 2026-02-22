@@ -1,7 +1,7 @@
 {
   "name": "personalflow-dev-tools",
-  "displayName": "PersonalFlow Developer Tools",
-  "description": "Development tools and snippets for PersonalFlow CRM",
+  "displayName": "PersonalFLOW Developer Tools",
+  "description": "Development tools and snippets for PersonalFLOW CRM",
   "version": "0.1.0",
   "publisher": "personalflow",
   "engines": {
@@ -24,35 +24,35 @@
     "commands": [
       {
         "command": "personalflow.generateService",
-        "title": "PersonalFlow: Generate Service"
+        "title": "PersonalFLOW: Generate Service"
       },
       {
         "command": "personalflow.generateEntity",
-        "title": "PersonalFlow: Generate Entity"
+        "title": "PersonalFLOW: Generate Entity"
       },
       {
         "command": "personalflow.generateHandler",
-        "title": "PersonalFlow: Generate IPC Handler"
+        "title": "PersonalFLOW: Generate IPC Handler"
       },
       {
         "command": "personalflow.generateMigration",
-        "title": "PersonalFlow: Generate Migration"
+        "title": "PersonalFLOW: Generate Migration"
       },
       {
         "command": "personalflow.generateTest",
-        "title": "PersonalFlow: Generate Test"
+        "title": "PersonalFLOW: Generate Test"
       },
       {
         "command": "personalflow.runSeeder",
-        "title": "PersonalFlow: Run Database Seeder"
+        "title": "PersonalFLOW: Run Database Seeder"
       },
       {
         "command": "personalflow.startProxy",
-        "title": "PersonalFlow: Start Dev Proxy"
+        "title": "PersonalFLOW: Start Dev Proxy"
       },
       {
         "command": "personalflow.openDocs",
-        "title": "PersonalFlow: Open Documentation"
+        "title": "PersonalFLOW: Open Documentation"
       }
     ],
     "snippets": [
@@ -66,17 +66,17 @@
       }
     ],
     "configuration": {
-      "title": "PersonalFlow",
+      "title": "PersonalFLOW",
       "properties": {
         "personalflow.autoImport": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically add imports for PersonalFlow services"
+          "description": "Automatically add imports for PersonalFLOW services"
         },
         "personalflow.snippetsEnabled": {
           "type": "boolean",
           "default": true,
-          "description": "Enable PersonalFlow code snippets"
+          "description": "Enable PersonalFLOW code snippets"
         },
         "personalflow.proxyPort": {
           "type": "number",

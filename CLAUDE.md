@@ -1,10 +1,10 @@
 # CLAUDE.md - Knowledge Graph Architecture
 
-This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFlow CRM Knowledge Graph architecture.
+This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFLOW CRM Knowledge Graph architecture.
 
 ## 🎯 Product Vision
 
-PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
+PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
 
 **Core Architecture**: Knowledge Graph with everything as entities + 7 core services + 7 unified IPC handlers
 
@@ -31,7 +31,7 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 
 **CRITICAL ARCHITECTURAL RULE: Backend uses snake_case, Frontend uses camelCase**
 
-PersonalFlow enforces strict naming convention separation:
+PersonalFLOW enforces strict naming convention separation:
 
 - **Database/Backend**: `snake_case` (first_name, last_name, is_current)
 - **Frontend**: `camelCase` (firstName, lastName, isCurrent)
@@ -249,7 +249,7 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 
 ### Soft Delete Pattern
 
-PersonalFlow uses soft delete for entities and relations to enable undo functionality:
+PersonalFLOW uses soft delete for entities and relations to enable undo functionality:
 
 ```typescript
 // Soft delete pattern (is_current flag)
@@ -337,7 +337,7 @@ async createWorksAtRelation(
 
 ## 🤖 AI/LLM System
 
-PersonalFlow uses **local-first AI** with Transformers.js for privacy:
+PersonalFLOW uses **local-first AI** with Transformers.js for privacy:
 
 - **Text Generation**: `Xenova/flan-t5-base` (580M params)
 - **Embeddings**: `Xenova/all-MiniLM-L6-v2` (384 dimensions)

@@ -139,7 +139,7 @@ export function createWindow(): BrowserWindow {
       width: 1200,
       height: 800,
       icon: iconPath,
-      title: isDev ? 'PersonalFlow CRM (Dev)' : 'PersonalFlow CRM',
+      title: isDev ? 'PersonalFLOW CRM (Dev)' : 'PersonalFLOW CRM',
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,

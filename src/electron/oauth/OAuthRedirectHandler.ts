@@ -347,7 +347,7 @@ export class OAuthRedirectHandler {
               </head>
               <body style="font-family: system-ui; text-align: center; padding: 50px;">
                 <h1>Authorization Successful</h1>
-                <p>You can close this window and return to PersonalFlow.</p>
+                <p>You can close this window and return to PersonalFLOW.</p>
                 <script>setTimeout(() => window.close(), 2000);</script>
               </body>
             </html>
@@ -367,7 +367,7 @@ export class OAuthRedirectHandler {
               </head>
               <body style="font-family: system-ui; text-align: center; padding: 50px;">
                 <h1>Authorization Failed</h1>
-                <p>Something went wrong. Please try again in PersonalFlow.</p>
+                <p>Something went wrong. Please try again in PersonalFLOW.</p>
               </body>
             </html>
           `);

@@ -33,7 +33,7 @@ export class SecureConfigService extends BaseService {
     // SECURITY: Platform keystore is always available via safeStorage
     if (!this.platformStorage.isAvailable()) {
       const error =
-        'Platform secure storage is not available. PersonalFlow requires secure storage for sensitive data.';
+        'Platform secure storage is not available. PersonalFLOW requires secure storage for sensitive data.';
       logger.error(error);
       throw new Error(error);
     }

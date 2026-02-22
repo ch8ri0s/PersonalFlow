@@ -79,7 +79,7 @@ export class InitializationManager {
    * Main initialization orchestrator
    */
   public async initialize(): Promise<InitializationResult> {
-    logger.info('🚀 Starting PersonalFlow initialization sequence...');
+    logger.info('🚀 Starting PersonalFLOW initialization sequence...');
 
     // Phase 1: Critical Services (BLOCKING)
     const criticalResult = await this.initializeCriticalServices();
@@ -546,7 +546,7 @@ export class InitializationManager {
       if (!gotLock) {
         return {
           success: false,
-          error: 'Another instance of PersonalFlow is already running',
+          error: 'Another instance of PersonalFLOW is already running',
         };
       }
 
@@ -638,7 +638,7 @@ export class InitializationManager {
       if (!encryptionAvailable) {
         return {
           success: false,
-          error: 'System encryption not available - required for PersonalFlow',
+          error: 'System encryption not available - required for PersonalFLOW',
         };
       }
 
@@ -661,7 +661,7 @@ export class InitializationManager {
 
     // Show user-friendly error dialog
     dialog.showErrorBox(
-      'PersonalFlow Failed to Start',
+      'PersonalFLOW Failed to Start',
       `Critical services could not be initialized:\n\n${errorMessages}\n\nThe application will now exit.`
     );
 

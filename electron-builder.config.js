@@ -19,7 +19,7 @@ const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
-  productName: 'PersonalFlow CRM',
+  productName: 'PersonalFLOW CRM',
   
   // Publishing configuration
   publish: {
@@ -105,7 +105,7 @@ const config = {
       NSCameraUsageDescription: 'This app does not use the camera.',
       NSMicrophoneUsageDescription: 'This app does not use the microphone.',
       NSLocationUsageDescription: 'This app does not use location services.',
-      NSContactsUsageDescription: 'PersonalFlow needs access to your contacts to import and sync your address book.'
+      NSContactsUsageDescription: 'PersonalFLOW needs access to your contacts to import and sync your address book.'
     },
 
     // Extra files to copy
@@ -158,7 +158,7 @@ const config = {
     allowToChangeInstallationDirectory: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'PersonalFlow CRM'
+    shortcutName: 'PersonalFLOW CRM'
   },
 
   // Linux specific configuration
@@ -186,7 +186,7 @@ const config = {
 
   // DMG configuration for macOS
   dmg: {
-    title: 'PersonalFlow CRM ${version}',
+    title: 'PersonalFLOW CRM ${version}',
     icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     background: 'assets/dmg-background.png',
     window: {
@@ -219,7 +219,7 @@ if (isDevelopment) {
   config.mac.gatekeeperAssess = false;
   
   // Add development suffix to app name
-  config.productName = 'PersonalFlow CRM (Dev)';
+  config.productName = 'PersonalFLOW CRM (Dev)';
   config.appId = 'com.personalflow.crm.dev';
 }
 

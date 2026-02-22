@@ -275,7 +275,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             <div className="w-8 h-8 rounded-md bg-blue-primary text-white flex items-center justify-center">
               <span className="font-bold text-sm">P</span>
             </div>
-            About PersonalFlow CRM
+            About PersonalFLOW CRM
           </DialogTitle>
           <DialogDescription>
             A secure, privacy-focused contact management system
@@ -451,7 +451,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           {/* Footer */}
           <div className="pt-4 border-t">
             <p className="text-sm text-muted-foreground text-center">
-              © 2024 PersonalFlow CRM. Built with privacy and security in mind.
+              © 2024 PersonalFLOW CRM. Built with privacy and security in mind.
             </p>
           </div>
         </div>

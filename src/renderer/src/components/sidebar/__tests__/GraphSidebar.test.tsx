@@ -265,9 +265,9 @@ describe('GraphSidebar', () => {
       expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
     });
 
-    it('renders the PersonalFlow brand name', () => {
+    it('renders the PersonalFLOW brand name', () => {
       renderGraphSidebar();
-      expect(screen.getByText('PersonalFlow')).toBeInTheDocument();
+      expect(screen.getByText('PersonalFLOW')).toBeInTheDocument();
     });
 
     it('renders the title and subtitle', () => {

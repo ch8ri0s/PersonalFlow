@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "1.0.5",
+  "version": "0.2.0",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
@@ -233,7 +233,7 @@
     "react",
     "typescript"
   ],
-  "author": "PersonalFlow Team",
+  "author": "PersonalFLOW Team",
   "license": "MIT",
   "homepage": "https://personalflow.com",
   "repository": {
@@ -376,7 +376,7 @@
   },
   "build": {
     "appId": "com.personalflow.crm",
-    "productName": "PersonalFlow CRM",
+    "productName": "PersonalFLOW CRM",
     "icon": "assets/icon.icns",
     "publish": {
       "provider": "github",
@@ -421,10 +421,10 @@
         "node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node"
       ],
       "extendInfo": {
-        "CFBundleName": "PersonalFlow",
-        "CFBundleDisplayName": "PersonalFlow CRM",
+        "CFBundleName": "PersonalFLOW",
+        "CFBundleDisplayName": "PersonalFLOW CRM",
         "LSMinimumSystemVersion": "12.0",
-        "NSContactsUsageDescription": "PersonalFlow needs access to your Contacts to sync and manage your personal relationships. Your data remains local and private on your device.",
+        "NSContactsUsageDescription": "PersonalFLOW needs access to your Contacts to sync and manage your personal relationships. Your data remains local and private on your device.",
         "NSCameraUsageDescription": "This app does not use the camera.",
         "NSMicrophoneUsageDescription": "This app does not use the microphone.",
         "NSLocationUsageDescription": "This app does not use location services."
@@ -453,7 +453,7 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PersonalFlow CRM"
+      "shortcutName": "PersonalFLOW CRM"
     },
     "files": [
       "dist-electron/main/**/*",

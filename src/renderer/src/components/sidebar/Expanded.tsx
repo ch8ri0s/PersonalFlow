@@ -48,7 +48,7 @@ const SidebarHeader: React.FC<HeaderPropsWithTranslation> = ({
         fallbackPrefix={FALLBACK_PREFIX}
       />
       <span className="text-[15px] font-medium text-sidebar-foreground">
-        PersonalFlow
+        PersonalFLOW
         {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
       </span>
     </div>

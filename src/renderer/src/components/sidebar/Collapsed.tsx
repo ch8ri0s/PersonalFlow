@@ -1,19 +1,15 @@
 import React from 'react';
 import { Activity } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
-import { useTranslation, useUserProfile } from '../../hooks';
+import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
-import { AboutModal } from '../AboutModal';
 import {
   tid,
   buildNavItems,
   getNavSection,
   SidebarLogo,
-  UserDropdownMenu,
   CollapsedNavItem,
-  CollapsedUserTrigger,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
 
@@ -22,12 +18,9 @@ const FALLBACK_PREFIX = 'sidebar-collapsed';
 export const CollapsedSidebar: React.FC<
   SidebarProps & { 'data-testid'?: string }
 > = ({ currentPath, 'data-testid': testIdPrefix }) => {
-  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
-  const { tNavigation, tSidebar, t } = useTranslation();
+  const { tNavigation, t } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
-  const { profile } = useUserProfile();
-  const navigate = useNavigate();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount }, {
@@ -80,20 +73,7 @@ export const CollapsedSidebar: React.FC<
         ))}
       </nav>
 
-      {/* Settings pinned at bottom */}
-      <div className="py-1 border-t border-border">
-        {getNavSection(navItems, 'bottom').map((item) => (
-          <CollapsedNavItem
-            key={item.path}
-            item={item}
-            currentPath={currentPath}
-            testIdPrefix={testIdPrefix}
-            fallbackPrefix={FALLBACK_PREFIX}
-            tNavigation={tNavigation}
-          />
-        ))}
-      </div>
-
+      {/* Activity indicator above settings */}
       {activeCount > 0 && (
         <div className="flex justify-center py-2" title={t('activity.activeWorkflows', { count: activeCount })}>
           <div className="relative p-2">
@@ -106,35 +86,22 @@ export const CollapsedSidebar: React.FC<
         </div>
       )}
 
+      {/* Settings pinned at bottom */}
       <div
         data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}
-        className="p-4 flex justify-center"
+        className="py-1 border-t border-border"
       >
-        <UserDropdownMenu
-          testIdPrefix={testIdPrefix}
-          fallbackPrefix={FALLBACK_PREFIX}
-          onAboutClick={() => setIsAboutModalOpen(true)}
-          onNavigate={navigate}
-          tSidebar={tSidebar}
-          userName={profile.name}
-          userEmail={profile.email}
-          avatarPath={profile.avatarPath}
-          trigger={
-            <CollapsedUserTrigger
-              testIdPrefix={testIdPrefix}
-              fallbackPrefix={FALLBACK_PREFIX}
-              userName={profile.name}
-              avatarPath={profile.avatarPath}
-            />
-          }
-        />
+        {getNavSection(navItems, 'bottom').map((item) => (
+          <CollapsedNavItem
+            key={item.path}
+            item={item}
+            currentPath={currentPath}
+            testIdPrefix={testIdPrefix}
+            fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
+          />
+        ))}
       </div>
-
-      <AboutModal
-        open={isAboutModalOpen}
-        onOpenChange={setIsAboutModalOpen}
-        data-testid={tid(testIdPrefix, 'about-modal', FALLBACK_PREFIX)}
-      />
     </div>
   );
 };

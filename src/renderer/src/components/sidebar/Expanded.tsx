@@ -2,18 +2,15 @@ import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
-import { useTranslation, useUserProfile } from '../../hooks';
+import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { useActivityCenter } from '../../hooks/activity/useActivityCenter';
-import { AboutModal } from '../AboutModal';
 import {
   tid,
   buildNavItems,
   getNavSection,
   SidebarLogo,
-  UserDropdownMenu,
   ExpandedNavItem,
-  ExpandedUserTrigger,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
 import { OfflineIndicator } from '../OfflineIndicator';
@@ -74,11 +71,9 @@ export const ExpandedSidebar: React.FC<
   onCollapse,
   'data-testid': testIdPrefix,
 }) => {
-  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activities, activeCount, cancelActivity, retryActivity, dismissActivity, getStageTimestamps } = useActivityCenter();
-  const { profile } = useUserProfile();
   const navigate = useNavigate();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
@@ -137,8 +132,22 @@ export const ExpandedSidebar: React.FC<
         ))}
       </nav>
 
-      {/* Settings pinned at bottom, above footer */}
-      <div className="px-2 py-1 border-t border-border">
+      <ActivitySection
+        activities={activities}
+        activeCount={activeCount}
+        onCancel={cancelActivity}
+        onRetry={retryActivity}
+        onDismiss={dismissActivity}
+        onNavigate={navigate}
+        getStageTimestamps={getStageTimestamps}
+      />
+
+      {/* Settings pinned at bottom */}
+      <div
+        data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}
+        className="border-t border-border px-2 py-2 space-y-1"
+      >
+        <OfflineIndicator />
         {getNavSection(navItems, 'bottom').map((item) => (
           <ExpandedNavItem
             key={item.path}
@@ -151,47 +160,6 @@ export const ExpandedSidebar: React.FC<
         ))}
       </div>
 
-      <ActivitySection
-        activities={activities}
-        activeCount={activeCount}
-        onCancel={cancelActivity}
-        onRetry={retryActivity}
-        onDismiss={dismissActivity}
-        onNavigate={navigate}
-        getStageTimestamps={getStageTimestamps}
-      />
-
-      <div
-        data-testid={tid(testIdPrefix, 'footer', FALLBACK_PREFIX)}
-        className="border-t border-border p-4 space-y-2"
-      >
-        <OfflineIndicator />
-        <UserDropdownMenu
-          testIdPrefix={testIdPrefix}
-          fallbackPrefix={FALLBACK_PREFIX}
-          onAboutClick={() => setIsAboutModalOpen(true)}
-          onNavigate={navigate}
-          tSidebar={tSidebar}
-          userName={profile.name}
-          userEmail={profile.email}
-          avatarPath={profile.avatarPath}
-          trigger={
-            <ExpandedUserTrigger
-              testIdPrefix={testIdPrefix}
-              fallbackPrefix={FALLBACK_PREFIX}
-              userName={profile.name}
-              userEmail={profile.email}
-              avatarPath={profile.avatarPath}
-            />
-          }
-        />
-      </div>
-
-      <AboutModal
-        open={isAboutModalOpen}
-        onOpenChange={setIsAboutModalOpen}
-        data-testid={tid(testIdPrefix, 'about-modal', FALLBACK_PREFIX)}
-      />
     </div>
   );
 };

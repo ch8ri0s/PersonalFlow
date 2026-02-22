@@ -45,6 +45,11 @@ export class EmailNormalizer {
     'googlemail.com',
   ]);
 
+  /** Domain aliases to canonicalize (maps alternate domains to canonical form) */
+  private static readonly DOMAIN_ALIASES: Map<string, string> = new Map([
+    ['googlemail.com', 'gmail.com'],
+  ]);
+
   /** Basic email regex for validation */
   private static readonly EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -98,7 +103,10 @@ export class EmailNormalizer {
       localPart = localPart.replace(/\./g, '');
     }
 
-    return `${localPart}@${domain}`;
+    // Canonicalize domain aliases (e.g., googlemail.com → gmail.com)
+    const canonicalDomain = EmailNormalizer.DOMAIN_ALIASES.get(domain) ?? domain;
+
+    return `${localPart}@${canonicalDomain}`;
   }
 
   /**

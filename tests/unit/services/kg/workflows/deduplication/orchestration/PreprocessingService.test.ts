@@ -463,8 +463,9 @@ describe('PreprocessingService - TDD', () => {
       const result = preprocessingService.normalizeEntity(contact, 'Contact');
 
       expect(result.success).toBe(true);
-      expect(result.data!.normalizedFields.firstName).toBe('josé');
-      expect(result.data!.normalizedFields.lastName).toBe('garcía');
+      // NameNormalizer strips accents via NFD decomposition for dedup matching
+      expect(result.data!.normalizedFields.firstName).toBe('jose');
+      expect(result.data!.normalizedFields.lastName).toBe('garcia');
     });
   });
 

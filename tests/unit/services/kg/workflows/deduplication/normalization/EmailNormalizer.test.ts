@@ -101,10 +101,10 @@ describe('EmailNormalizer', () => {
       );
     });
 
-    it('should strip dots from Googlemail', () => {
+    it('should strip dots from Googlemail and canonicalize domain', () => {
       const gmailNormalizer = new EmailNormalizer({ normalizeGmailDots: true });
       expect(gmailNormalizer.normalize('john.smith@googlemail.com')).toBe(
-        'johnsmith@googlemail.com'
+        'johnsmith@gmail.com'
       );
     });
 
@@ -230,6 +230,47 @@ describe('EmailNormalizer', () => {
 
     it('should return empty for invalid email', () => {
       expect(normalizer.extractLocalPart('notanemail')).toBe('');
+    });
+  });
+
+  describe('Domain Canonicalization', () => {
+    it('should canonicalize googlemail.com to gmail.com', () => {
+      expect(normalizer.normalize('john@googlemail.com')).toBe(
+        'john@gmail.com'
+      );
+    });
+
+    it('should canonicalize GOOGLEMAIL.COM to gmail.com (case-insensitive)', () => {
+      expect(normalizer.normalize('john@GOOGLEMAIL.COM')).toBe(
+        'john@gmail.com'
+      );
+    });
+
+    it('should leave gmail.com unchanged', () => {
+      expect(normalizer.normalize('john@gmail.com')).toBe('john@gmail.com');
+    });
+
+    it('should not canonicalize non-Google domains', () => {
+      expect(normalizer.normalize('john@company.com')).toBe('john@company.com');
+    });
+
+    it('should combine alias stripping with domain canonicalization', () => {
+      expect(normalizer.normalize('john+work@googlemail.com')).toBe(
+        'john@gmail.com'
+      );
+    });
+
+    it('should combine dot normalization with domain canonicalization', () => {
+      const gmailNormalizer = new EmailNormalizer({ normalizeGmailDots: true });
+      expect(gmailNormalizer.normalize('john.smith@googlemail.com')).toBe(
+        'johnsmith@gmail.com'
+      );
+    });
+
+    it('should make googlemail.com and gmail.com compare as equal', () => {
+      expect(
+        normalizer.areEqual('john@googlemail.com', 'john@gmail.com')
+      ).toBe(true);
     });
   });
 });

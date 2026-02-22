@@ -65,6 +65,11 @@ describe('NameNormalizer', () => {
       expect(normalizer.normalize('Åsa')).toBe('asa');
     });
 
+    it('should handle Icelandic eth (ð) character', () => {
+      expect(normalizer.normalize('Guðmundsdóttir')).toBe('gudmundsdottir');
+      expect(normalizer.normalize('Sigurðsson')).toBe('sigurdsson');
+    });
+
     it('should be configurable to disable NFD', () => {
       const noNFD = new NameNormalizer({ useNFD: false });
       expect(noNFD.normalize('José')).toBe('josé');

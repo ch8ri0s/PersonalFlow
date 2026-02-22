@@ -23,7 +23,7 @@ describe('DeduplicationConfig', () => {
     it('should have valid default thresholds', () => {
       const { thresholds } = DEFAULT_DEDUP_CONFIG;
 
-      expect(thresholds.autoMerge).toBe(0.85);
+      expect(thresholds.autoMerge).toBe(0.93);
       expect(thresholds.reviewThreshold).toBe(0.65);
       expect(thresholds.noMatch).toBe(0.65);
 

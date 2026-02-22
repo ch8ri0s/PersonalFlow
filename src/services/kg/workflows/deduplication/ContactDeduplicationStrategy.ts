@@ -37,6 +37,7 @@ import {
 } from '../../../../utils/normalizationUtils';
 import { generatePrimaryDedupeKey, generateDedupeKeys } from '../../../../utils/hashUtils';
 import { EmailNormalizer } from './normalization/EmailNormalizer';
+import { NameNormalizer } from './normalization/NameNormalizer';
 import { PhoneNormalizer } from './normalization/PhoneNormalizer';
 import * as fuzz from 'fuzzball';
 
@@ -228,6 +229,9 @@ export class ContactDeduplicationStrategy
   /** Email normalizer for consistent hash key generation */
   private readonly emailNormalizer = new EmailNormalizer();
 
+  /** Name normalizer for accent stripping, title removal, and consistent comparison */
+  private readonly nameNormalizer = new NameNormalizer();
+
   /** Phone normalizer for consistent hash key generation */
   private readonly phoneNormalizer = new PhoneNormalizer();
 
@@ -332,15 +336,15 @@ export class ContactDeduplicationStrategy
     const phone = this.normalizeField(phoneNumber, normalizePhone);
     if (phone !== undefined) normalizedFields.phone = phone;
 
-    // Normalize first name (lowercase)
+    // Normalize first name (accent stripping, title removal, lowercase)
     const firstName = this.normalizeField(properties.first_name, (v) =>
-      v.toLowerCase()
+      this.nameNormalizer.normalize(v)
     );
     if (firstName !== undefined) normalizedFields.firstName = firstName;
 
-    // Normalize last name (lowercase)
+    // Normalize last name (accent stripping, title removal, lowercase)
     const lastName = this.normalizeField(properties.last_name, (v) =>
-      v.toLowerCase()
+      this.nameNormalizer.normalize(v)
     );
     if (lastName !== undefined) normalizedFields.lastName = lastName;
 

@@ -154,6 +154,7 @@ export function normalizeCompanyName(name: string): string {
 
   // Legal suffixes to remove (case-insensitive)
   const suffixes = [
+    // English
     /\s+corporation\.?$/i,
     /\s+incorporated\.?$/i,
     /\s+company\.?$/i,
@@ -166,6 +167,27 @@ export function normalizeCompanyName(name: string): string {
     /,\s*corp\.?$/i,
     /,\s*llc\.?$/i,
     /,\s*ltd\.?$/i,
+    // Swiss / German
+    /\s+gmbh\s*&\s*co\.?\s*kg\.?$/i,
+    /\s+gmbh\.?$/i,
+    /\s+ag\.?$/i,
+    /\s+kg\.?$/i,
+    /,\s*gmbh\.?$/i,
+    /,\s*ag\.?$/i,
+    // French
+    /\s+sarl\.?$/i,
+    /\s+sas\.?$/i,
+    /\s+sa\.?$/i,
+    /,\s*sarl\.?$/i,
+    /,\s*sa\.?$/i,
+    // Italian
+    /\s+s\.?p\.?a\.?$/i,
+    /\s+s\.?r\.?l\.?$/i,
+    // Dutch
+    /\s+b\.?v\.?$/i,
+    /\s+n\.?v\.?$/i,
+    // Spanish
+    /\s+s\.?l\.?$/i,
   ];
 
   // Remove suffixes iteratively (handles multiple suffixes)
@@ -192,6 +214,9 @@ export function normalizeCompanyName(name: string): string {
 
   // Normalize whitespace (multiple spaces → single space)
   normalized = normalized.replace(/\s+/g, ' ');
+
+  // Remove leading "The " prefix (case-insensitive, word boundary)
+  normalized = normalized.replace(/^the\s+/i, '');
 
   // Convert to lowercase for case-insensitive matching
   normalized = normalized.toLowerCase();

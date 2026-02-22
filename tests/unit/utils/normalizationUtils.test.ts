@@ -222,6 +222,59 @@ describe('normalizationUtils - TDD', () => {
         'johnson & johnson'
       );
     });
+
+    it('should strip Swiss/German legal suffixes (GmbH, AG)', () => {
+      expect(normalizeCompanyName('Nestlé AG')).toBe('nestlé');
+      expect(normalizeCompanyName('Siemens GmbH')).toBe('siemens');
+      expect(normalizeCompanyName('Bosch GmbH & Co. KG')).toBe('bosch');
+    });
+
+    it('should strip French legal suffixes (SA, SARL, SAS)', () => {
+      expect(normalizeCompanyName('Renault SA')).toBe('renault');
+      expect(normalizeCompanyName('Bistro SARL')).toBe('bistro');
+      expect(normalizeCompanyName('Tech Startup SAS')).toBe('tech startup');
+    });
+
+    it('should strip Italian legal suffixes (S.r.l., S.p.A.)', () => {
+      expect(normalizeCompanyName('Ferrari S.p.A.')).toBe('ferrari');
+      expect(normalizeCompanyName('Pasta Maker S.r.l.')).toBe('pasta maker');
+    });
+
+    it('should strip Dutch legal suffixes (B.V., N.V.)', () => {
+      expect(normalizeCompanyName('Shell N.V.')).toBe('shell');
+      expect(normalizeCompanyName('Booking B.V.')).toBe('booking');
+    });
+
+    it('should strip Spanish legal suffix (S.L.)', () => {
+      expect(normalizeCompanyName('Zara S.L.')).toBe('zara');
+    });
+
+    it('should strip European suffixes with comma prefix', () => {
+      expect(normalizeCompanyName('Nestlé, AG')).toBe('nestlé');
+      expect(normalizeCompanyName('Siemens, GmbH')).toBe('siemens');
+    });
+
+    it('should strip leading "The" prefix', () => {
+      expect(normalizeCompanyName('The Walt Disney Company')).toBe(
+        'walt disney'
+      );
+      expect(normalizeCompanyName('The New York Times')).toBe('new york times');
+      expect(normalizeCompanyName('The Boeing Company')).toBe('boeing');
+    });
+
+    it('should strip "The" prefix case-insensitively', () => {
+      expect(normalizeCompanyName('THE COCA-COLA COMPANY')).toBe('coca-cola');
+      expect(normalizeCompanyName('the Home Depot Inc.')).toBe('home depot');
+    });
+
+    it('should NOT strip "The" when it is part of the company name', () => {
+      // "Thermo" starts with "The" but should not be stripped
+      expect(normalizeCompanyName('Thermo Fisher Scientific')).toBe(
+        'thermo fisher scientific'
+      );
+      // "Theta" starts with "The" but is not "The " prefix
+      expect(normalizeCompanyName('Theta Corp')).toBe('theta');
+    });
   });
 
   describe('generateBlockingKeys', () => {

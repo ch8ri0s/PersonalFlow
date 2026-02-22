@@ -366,6 +366,8 @@ export class NameNormalizer {
       .replace(/œ/g, 'oe')
       .replace(/Œ/g, 'OE')
       .replace(/ß/g, 'ss')
+      .replace(/ð/g, 'd')
+      .replace(/Ð/g, 'D')
       .replace(/đ/g, 'd')
       .replace(/Đ/g, 'D')
       .replace(/ł/g, 'l')

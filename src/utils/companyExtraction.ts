@@ -9,6 +9,8 @@
  * - Company name normalization and similarity matching
  */
 
+import { normalizeCompanyName as canonicalNormalizeCompanyName } from './normalizationUtils';
+
 // Personal email domains that should be filtered out
 const PERSONAL_EMAIL_DOMAINS = new Set([
   'gmail.com',
@@ -189,29 +191,12 @@ function extractKnownCompanyNames(text: string, companies: Set<string>): void {
 }
 
 /**
- * Normalize company name for comparison
- * Removes common suffixes, converts to lowercase, removes punctuation
+ * Normalize company name for comparison.
+ * Delegates to the canonical implementation in normalizationUtils.ts
+ * which handles English, Swiss/German, French, Italian, Dutch, and Spanish suffixes.
  */
 export function normalizeCompanyName(name: string): string {
-  if (!name) {
-    return '';
-  }
-
-  return (
-    name
-      // Remove "& Co." pattern first (before removing standalone &)
-      .replace(/\s+&\s+Co.?$/i, '')
-      // Remove common suffixes
-      .replace(
-        /\s+(Inc.?|Corp.?|Corporation|LLC|Ltd.?|Limited|LP|LLP|PLC)$/i,
-        ''
-      )
-      // Remove standalone "&" at the end
-      .replace(/\s+&\s*$/, '')
-      // Remove extra whitespace
-      .replace(/\s+/g, ' ')
-      .trim()
-  );
+  return canonicalNormalizeCompanyName(name);
 }
 
 /**
@@ -226,9 +211,9 @@ export function calculateCompanySimilarity(
     return 0;
   }
 
-  // Normalize both names for comparison
-  const normalized1 = normalizeCompanyName(name1).toLowerCase();
-  const normalized2 = normalizeCompanyName(name2).toLowerCase();
+  // Normalize both names for comparison (canonical normalizeCompanyName already lowercases)
+  const normalized1 = normalizeCompanyName(name1);
+  const normalized2 = normalizeCompanyName(name2);
 
   // Exact match after normalization
   if (normalized1 === normalized2) {

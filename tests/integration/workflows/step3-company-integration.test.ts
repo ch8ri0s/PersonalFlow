@@ -245,11 +245,18 @@ describe('Step 3: Company Search Integration', () => {
     });
 
     it('should normalize company names for comparison', () => {
-      // TEST: Normalization removes suffixes
-      expect(normalizeCompanyName('Acme Corp')).toBe('Acme');
-      expect(normalizeCompanyName('Google Inc.')).toBe('Google');
-      expect(normalizeCompanyName('Microsoft Corporation')).toBe('Microsoft');
-      expect(normalizeCompanyName('Tech LLC')).toBe('Tech');
+      // TEST: Normalization removes suffixes and lowercases
+      expect(normalizeCompanyName('Acme Corp')).toBe('acme');
+      expect(normalizeCompanyName('Google Inc.')).toBe('google');
+      expect(normalizeCompanyName('Microsoft Corporation')).toBe('microsoft');
+      expect(normalizeCompanyName('Tech LLC')).toBe('tech');
+    });
+
+    it('should strip European legal suffixes', () => {
+      // TEST: Consolidation with canonical normalizeCompanyName from normalizationUtils
+      expect(normalizeCompanyName('Nestlé AG')).toBe('nestlé');
+      expect(normalizeCompanyName('Siemens GmbH')).toBe('siemens');
+      expect(normalizeCompanyName('Renault SA')).toBe('renault');
     });
 
     it('should calculate company name similarity', () => {

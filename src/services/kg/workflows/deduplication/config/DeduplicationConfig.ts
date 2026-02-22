@@ -21,10 +21,10 @@ export interface ThresholdConfig {
    * Confidence score at or above which matches are auto-merged without review.
    * This should be set high enough to minimize false positives.
    *
-   * @default 0.85
+   * @default 0.93
    * @minimum 0.0
    * @maximum 1.0
-   * @example A score of 0.85 means 85% confidence is required for auto-merge
+   * @example A score of 0.93 means 93% confidence is required for auto-merge
    */
   autoMerge: number;
 
@@ -499,8 +499,9 @@ export interface DeduplicationConfig {
  */
 export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
   thresholds: {
-    // 0.85 is high enough to minimize false positives while catching obvious duplicates
-    autoMerge: 0.85,
+    // 0.93 minimizes false positives — best practice for CRM auto-merge
+    // (raised from 0.85 per deduplication pipeline audit)
+    autoMerge: 0.93,
     // 0.65 captures borderline cases for human review
     reviewThreshold: 0.65,
     // Same as review threshold - below this is not a match
@@ -754,7 +755,7 @@ export function createFastConfig(): DeduplicationConfig {
 export function createThoroughConfig(): DeduplicationConfig {
   return mergeWithDefaults({
     thresholds: {
-      autoMerge: 0.9, // Higher bar for auto-merge
+      autoMerge: 0.95, // Higher bar for auto-merge (above default 0.93)
       reviewThreshold: 0.55, // Catch more for review
       noMatch: 0.55,
     },

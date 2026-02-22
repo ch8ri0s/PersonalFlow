@@ -41,6 +41,8 @@ interface UseCompanyDetailResult {
   handleEdit: () => void;
   handleDelete: () => Promise<void>;
   handleAddContact: () => void;
+  showAddContactModal: boolean;
+  setShowAddContactModal: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export function useCompanyDetail(
@@ -55,6 +57,7 @@ export function useCompanyDetail(
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [showAddContactModal, setShowAddContactModal] = useState(false);
 
   const loadCompanyData = useCallback(async () => {
     if (!companyId) {
@@ -177,9 +180,8 @@ export function useCompanyDetail(
   }, [t]);
 
   const handleAddContact = useCallback(() => {
-    // TODO: Navigate to contact creation with company pre-filled
-    toast.success(t('contacts.addContact'));
-  }, [t]);
+    setShowAddContactModal(true);
+  }, []);
 
   // Separate current and former contacts
   const currentContacts = contacts.filter((c) => c.employment?.isCurrent);
@@ -202,5 +204,7 @@ export function useCompanyDetail(
     handleEdit,
     handleDelete,
     handleAddContact,
+    showAddContactModal,
+    setShowAddContactModal,
   };
 }

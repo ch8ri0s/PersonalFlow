@@ -50,6 +50,7 @@ import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
 import { CompanyInfoTab } from './tabs/CompanyInfoTab';
+import { AddTagDialog } from '../ContactDetail/components/AddTagDialog';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
 import {
@@ -98,6 +99,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('information');
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Use unified navigation hook
@@ -164,10 +166,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   };
 
   const handleAddTag = () => {
-    // TODO: Implement add tag functionality
-    if (company?.id) {
-      // Add tag dialog would open here
-    }
+    setIsAddTagDialogOpen(true);
   };
 
   const getInitials = (name: string): string => {
@@ -237,6 +236,24 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             icon: <TagIcon className="mr-2 h-4 w-4" />,
             onClick: handleAddTag,
             'data-testid': 'company-add-tag-button',
+            render: () => (
+              <AddTagDialog
+                open={isAddTagDialogOpen}
+                onOpenChange={setIsAddTagDialogOpen}
+                entityId={company.id}
+                currentTags={company.tags || []}
+                onTagsUpdated={(newTags) => {
+                  setCompany((prev) => prev ? { ...prev, tags: newTags } : prev);
+                }}
+                t={t}
+                trigger={
+                  <Button variant="outline" size="sm" data-testid="company-add-tag-button">
+                    <TagIcon className="mr-2 h-4 w-4" />
+                    {t('contacts.addTag')}
+                  </Button>
+                }
+              />
+            ),
           },
           {
             label: t('common.delete'),
@@ -604,6 +621,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Add Tag Dialog is now rendered inline via header action render function */}
     </div>
   );
 };

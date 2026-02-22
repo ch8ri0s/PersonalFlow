@@ -66,23 +66,6 @@
   position: relative;
 }
 
-.search-input {
-  width: 100%;
-  padding: 0.5rem 2rem 0.5rem 0.75rem;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--surface-default);
-  color: var(--foreground);
-  font-size: 0.875rem;
-  transition: border-color 0.2s ease;
-}
-
-.search-input:focus {
-  outline: none;
-  border-color: var(--color-brand-500);
-  box-shadow: 0 0 0 2px var(--color-brand-100);
-}
-
 .search-icon {
   position: absolute;
   right: 0.5rem;
@@ -304,17 +287,18 @@
 .form-input {
   width: 100%;
   padding: 0.75rem;
-  border: 1px solid var(--border-default);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background-color: var(--surface-default);
+  background-color: transparent;
   color: var(--foreground);
-  transition: border-color 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 
 .form-input:focus {
   outline: none;
-  border-color: var(--color-brand-500);
-  box-shadow: 0 0 0 2px var(--color-brand-100);
+  background-color: var(--surface-subtle, var(--muted));
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .form-input::placeholder {

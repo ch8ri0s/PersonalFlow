@@ -108,8 +108,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
     <div className={cn('relative', className)}>
       <div
         className={cn(
-          'prose prose-sm max-w-none border border-border rounded-md bg-background',
-          'focus-within:ring-2 focus-within:ring-ring focus-within:border-ring',
+          'prose prose-sm max-w-none border border-border/30 rounded-md bg-transparent',
+          'focus-within:bg-[var(--surface-subtle)] focus-within:border-transparent',
           'transition-colors duration-200',
           readOnly && 'opacity-75 cursor-not-allowed'
         )}

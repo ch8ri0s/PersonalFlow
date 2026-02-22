@@ -62,6 +62,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
           onBlur={() => onBlur?.('name')}
           placeholder="Acme Corporation"
           disabled={disabled}
+          className="bg-[var(--input-background)]"
           aria-required="true"
           aria-invalid={!!errors.name}
           aria-describedby={errors.name ? 'company-name-error' : undefined}
@@ -83,6 +84,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
           onBlur={() => onBlur?.('domain')}
           placeholder={translations.domainPlaceholder}
           disabled={disabled}
+          className="bg-[var(--input-background)]"
           aria-invalid={!!errors.domain}
           aria-describedby={errors.domain ? 'company-domain-error' : undefined}
           data-testid="company-domain-input"
@@ -132,6 +134,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
           onBlur={() => onBlur?.('location')}
           placeholder={translations.locationPlaceholder}
           disabled={disabled}
+          className="bg-[var(--input-background)]"
           data-testid="company-location-input"
         />
       </FormItem>

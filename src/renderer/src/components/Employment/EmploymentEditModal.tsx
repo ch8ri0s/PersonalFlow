@@ -79,6 +79,7 @@ export const EmploymentEditModal: React.FC<EmploymentEditModalProps> = ({
                 t('contacts.enterJobTitlePlaceholder') ||
                 'e.g. Software Engineer'
               }
+              className="bg-[var(--input-background)]"
               data-testid="employment-edit-job-title"
             />
           </div>
@@ -93,6 +94,7 @@ export const EmploymentEditModal: React.FC<EmploymentEditModalProps> = ({
               type="date"
               value={form.startDate}
               onChange={(e) => form.setStartDate(e.target.value)}
+              className="bg-[var(--input-background)]"
               data-testid="employment-edit-start-date"
             />
           </div>
@@ -108,6 +110,7 @@ export const EmploymentEditModal: React.FC<EmploymentEditModalProps> = ({
               value={form.endDate}
               onChange={(e) => form.setEndDate(e.target.value)}
               disabled={form.isCurrent}
+              className="bg-[var(--input-background)]"
               data-testid="employment-edit-end-date"
             />
           </div>

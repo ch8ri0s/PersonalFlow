@@ -450,3 +450,33 @@ html {
 .text-muted-foreground {
   color: var(--color-muted-foreground);
 }
+
+/* Global form element reset - borderless inputs */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+input[type="url"],
+input[type="tel"],
+input[type="number"],
+textarea,
+select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="tel"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ring) 30%, transparent);
+  outline: none;
+  background-color: var(--surface-subtle, var(--muted));
+}

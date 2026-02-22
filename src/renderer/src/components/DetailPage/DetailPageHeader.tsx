@@ -17,6 +17,8 @@ interface DetailPageHeaderAction {
   variant?: 'default' | 'outline' | 'destructive';
   className?: string;
   'data-testid'?: string;
+  /** Optional custom render function — replaces the default Button with arbitrary content (e.g. a Popover) */
+  render?: (action: DetailPageHeaderAction) => React.ReactNode;
 }
 
 interface DetailPageHeaderProps {
@@ -129,19 +131,25 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
         {/* Right: Actions and Navigation */}
         <div className="flex items-center gap-2">
           {/* Action buttons */}
-          {actions.map((action) => (
-            <Button
-              key={action.label}
-              variant={action.variant || 'outline'}
-              size="sm"
-              onClick={action.onClick}
-              className={action.className}
-              data-testid={action['data-testid']}
-            >
-              {action.icon}
-              {action.label}
-            </Button>
-          ))}
+          {actions.map((action) =>
+            action.render ? (
+              <React.Fragment key={action.label}>
+                {action.render(action)}
+              </React.Fragment>
+            ) : (
+              <Button
+                key={action.label}
+                variant={action.variant || 'outline'}
+                size="sm"
+                onClick={action.onClick}
+                className={action.className}
+                data-testid={action['data-testid']}
+              >
+                {action.icon}
+                {action.label}
+              </Button>
+            )
+          )}
 
           <NavigationControls
             onPrevious={onPrevious}

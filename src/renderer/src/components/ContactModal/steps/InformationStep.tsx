@@ -248,7 +248,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                   data-testid="basic-info-section-first-name-input"
                   value={formData.firstName}
                   onChange={(e) => updateField('firstName', e.target.value)}
-                  className={errors.firstName ? 'border-red-500' : ''}
+                  className={`bg-[var(--input-background)] ${errors.firstName ? 'border-red-500' : ''}`}
                   placeholder={tContacts('enterFirstName')}
                   aria-required="true"
                   aria-invalid={!!errors.firstName}
@@ -274,7 +274,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                   data-testid="basic-info-section-last-name-input"
                   value={formData.lastName}
                   onChange={(e) => updateField('lastName', e.target.value)}
-                  className={errors.lastName ? 'border-red-500' : ''}
+                  className={`bg-[var(--input-background)] ${errors.lastName ? 'border-red-500' : ''}`}
                   placeholder={tContacts('enterLastName')}
                   aria-required="true"
                   aria-invalid={!!errors.lastName}
@@ -301,6 +301,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                 data-testid="basic-info-section-job-title-input"
                 value={formData.jobTitle}
                 onChange={(e) => updateField('jobTitle', e.target.value)}
+                className="bg-[var(--input-background)]"
                 placeholder={tContacts('enterJobTitle')}
               />
             </div>
@@ -312,6 +313,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                 data-testid="basic-info-section-company-input"
                 value={formData.companyName}
                 onChange={(e) => updateField('companyName', e.target.value)}
+                className="bg-[var(--input-background)]"
                 placeholder={tContacts('enterCompanyName')}
               />
             </div>

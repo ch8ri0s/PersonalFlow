@@ -44,6 +44,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Button,
 } from '../ui';
 import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
 import {
@@ -53,6 +54,7 @@ import {
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
 import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
+import { AddTagDialog } from '../components/ContactDetail/components/AddTagDialog';
 import { EntityNotesTab } from '../components/Notes';
 import { AddNoteDialog } from '../components/CompanyDetail';
 import type { EmploymentData } from '../components/Employment';
@@ -147,6 +149,7 @@ const ContactDetail: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
 
   // Helper function to get display name (needed before delete hook)
   const getDisplayName = (c: Contact): string => {
@@ -369,7 +372,9 @@ const ContactDetail: React.FC = () => {
     setIsEditModalOpen(true);
     logger.info('Opening edit modal for contact:', { contactId: id });
   };
-  const handleAddTag = () => logger.info('Add tag to contact:', { id });
+  const handleAddTag = () => {
+    setIsAddTagDialogOpen(true);
+  };
   const getInitials = (c: Contact): string =>
     `${c.firstName?.[0] || ''}${c.lastName?.[0] || ''}`.toUpperCase() || '?';
 
@@ -444,6 +449,26 @@ const ContactDetail: React.FC = () => {
               icon: <TagIcon className="mr-2 h-4 w-4" />,
               onClick: handleAddTag,
               'data-testid': 'contact-add-tag-button',
+              render: () => (
+                <AddTagDialog
+                  open={isAddTagDialogOpen}
+                  onOpenChange={setIsAddTagDialogOpen}
+                  entityId={id || ''}
+                  currentTags={contact?.tags || []}
+                  onTagsUpdated={() => refetchContactDetails()}
+                  t={t}
+                  trigger={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="contact-add-tag-button"
+                    >
+                      <TagIcon className="mr-2 h-4 w-4" />
+                      {t('contacts.addTag')}
+                    </Button>
+                  }
+                />
+              ),
             },
             {
               label: t('common.delete'),
@@ -674,6 +699,8 @@ const ContactDetail: React.FC = () => {
           entityName={contact ? getDisplayName(contact) : undefined}
           onNoteAdded={handleNoteAdded}
         />
+
+        {/* Add Tag is handled inline via Popover in the header actions */}
       </div>
     </ErrorBoundary>
   );

@@ -391,7 +391,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="px-3 py-2 border rounded-md bg-background"
+              className="px-3 py-2 border border-transparent rounded-md bg-transparent text-sm focus:outline-none focus:bg-[var(--surface-subtle)]"
             >
               <option value="all">All Categories</option>
               <option value="skill">Skills</option>

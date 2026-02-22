@@ -12,7 +12,7 @@
  * Note: Employment history has been moved to the Company tab (007-employment-notes-refactor)
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, FileText, Briefcase } from 'lucide-react';
 import { ContactMethodsList } from '../../ContactMethods';
@@ -43,7 +43,6 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   onTagsChange,
 }) => {
   const { t } = useTranslation();
-  const [tags, setTags] = useState<string[]>(contact.tags || []);
 
   // Initialize inline edit hook for field updates
   const { updateField } = useContactInlineEdit({
@@ -53,10 +52,11 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
 
   const handleTagsChange = useCallback(
     (newTags: string[]) => {
-      setTags(newTags);
+      // Update the contact state in the parent so tags stay in sync
+      setContact((prev) => prev ? { ...prev, tags: newTags } : prev);
       onTagsChange?.(newTags);
     },
-    [onTagsChange]
+    [setContact, onTagsChange]
   );
 
   // Create save handler for inline fields
@@ -123,7 +123,7 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
         <div data-testid="contact-tags-section">
           <TagsDisplay
             contactId={contactId}
-            tags={tags}
+            tags={contact.tags || []}
             editable={true}
             onTagsChange={handleTagsChange}
             t={t}

@@ -33,6 +33,7 @@ export interface ToastConfig {
   containerStyle: {
     top: number;
     right: number;
+    pointerEvents: 'none';
   };
   containerClassName: string;
   reverseOrder: boolean;
@@ -85,8 +86,9 @@ export function getToastConfig(isDarkMode: boolean): ToastConfig {
     containerStyle: {
       top: 20,
       right: 20,
+      pointerEvents: 'none' as const,
     },
-    containerClassName: 'toast-container',
+    containerClassName: 'toast-container [&>div]:pointer-events-auto',
     reverseOrder: false,
     gutter: 8,
   };

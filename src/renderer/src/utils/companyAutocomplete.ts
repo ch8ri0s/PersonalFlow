@@ -61,7 +61,11 @@ export function extractCompanyFromDomain(email: string): string {
   try {
     if (!email || !email.includes('@')) return '';
 
-    const domain = email.split('@')[1].toLowerCase();
+    const domain = email.split('@')[1]?.toLowerCase();
+
+    // Require a proper domain with at least one dot (e.g. "company.com")
+    // to avoid extracting garbage from partially-typed emails like "user@s"
+    if (!domain || !domain.includes('.')) return '';
 
     // Skip common email providers
     const commonProviders = [
@@ -82,10 +86,21 @@ export function extractCompanyFromDomain(email: string): string {
       return '';
     }
 
-    // Remove common TLDs and convert to title case
-    const companyName = domain
-      .replace(/\.(com|org|net|edu|gov|co\.uk|co|io|ai|ly)$/, '')
-      .split('.')
+    // Strip TLD(s) from domain to extract the company name
+    // e.g. "softcom.pro" → "softcom", "company.co.uk" → "company"
+    const parts = domain.split('.');
+    // Remove known compound TLDs first (co.uk, com.au, etc.), then single TLD
+    const compoundTlds = ['co.uk', 'com.au', 'co.nz', 'co.jp', 'com.br', 'co.in'];
+    let nameParts: string[];
+    const lastTwo = parts.slice(-2).join('.');
+    if (parts.length > 2 && compoundTlds.includes(lastTwo)) {
+      nameParts = parts.slice(0, -2);
+    } else {
+      nameParts = parts.slice(0, -1);
+    }
+
+    // Convert to title case
+    const companyName = nameParts
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(' ');
 

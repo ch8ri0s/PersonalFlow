@@ -365,8 +365,22 @@ export function registerLinkedInHandlers(
     },
   });
 
+  // LinkedIn: Open search in default browser
+  factory.register({
+    channel: 'linkedin:searchWithManualSelection',
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    schema: schemas.linkedIn.searchWithManualSelection,
+    handler: async (params) => {
+      const { shell } = await import('electron');
+      const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(params.query)}`;
+      await shell.openExternal(searchUrl);
+      return { success: true, openedInBrowser: true };
+    },
+  });
+
   logger.info('LinkedIn handlers registered with factory');
 }
+
 
 /**
  * Check if OAuth tokens are valid

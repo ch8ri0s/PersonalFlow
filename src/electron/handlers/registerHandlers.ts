@@ -55,6 +55,7 @@ import { registerPrivacyHandlers, getSharedAuditLogService } from './migrated/pr
 import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
+import { registerTagHandlers } from './migrated/tagHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
@@ -293,6 +294,12 @@ function registerIntegrationHandlers(
     'Activity handlers',
     factory,
     registerActivityHandlers,
+    services
+  );
+  registerAndLog(
+    'Tag handlers',
+    factory,
+    registerTagHandlers,
     services
   );
 

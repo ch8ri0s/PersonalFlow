@@ -11,6 +11,44 @@ import { registerContactTagHandlers } from '../../../../src/electron/handlers/mi
 import type { Services } from '../../../../src/types/serviceManager';
 import type { Entity } from '../../../../src/types/kg';
 
+// ---- Module mocks (hoisted by Vitest) ----
+
+// Mock logger so handler logging does not fail and we can assert on logger.warn
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+// Mock TagNormalizationService as a class whose normalizeEntityTags we control
+const mockNormalizeEntityTags = vi.fn().mockResolvedValue({ tags_created: 0, relations_created: 0 });
+
+vi.mock('../../../../src/services/kg/workflows/TagNormalizationService', () => ({
+  TagNormalizationService: class MockTagNormalizationService {
+    normalizeEntityTags = mockNormalizeEntityTags;
+    constructor() {
+      // no-op — avoids BaseService super() side effects
+    }
+  },
+}));
+
+// Keep sanitizeTagList real so existing tests keep working, but import through
+// the mock layer so we can spy on calls via vi.mocked().
+vi.mock('../../../../src/services/kg/utils/tagUtils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/services/kg/utils/tagUtils')>();
+  return {
+    ...actual,
+    sanitizeTagList: vi.fn(actual.sanitizeTagList),
+  };
+});
+
+// Import the mocked logger for assertions
+import { logger } from '../../../../src/utils/logger';
+import { sanitizeTagList } from '../../../../src/services/kg/utils/tagUtils';
+
 describe('contactTagHandlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Partial<Services>;
@@ -33,6 +71,8 @@ describe('contactTagHandlers', () => {
   };
 
   beforeEach(() => {
+    vi.clearAllMocks();
+
     // Create mock database with prepare method
     const mockDb = {
       prepare: vi.fn().mockReturnValue({
@@ -42,11 +82,16 @@ describe('contactTagHandlers', () => {
       }),
     };
 
-    // Create mock services
+    // Create mock services — include kgRelationshipService so the dual-write
+    // path (if services.kgRelationshipService && services.db) is entered.
     mockServices = {
       kgEntityService: {
         getEntity: vi.fn(),
         updateEntity: vi.fn(),
+      } as any,
+      kgRelationshipService: {
+        queryRelations: vi.fn(),
+        createRelation: vi.fn(),
       } as any,
       db: {
         db: mockDb,
@@ -260,6 +305,278 @@ describe('contactTagHandlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
+    });
+
+    // ===== DUAL-WRITE BEHAVIOR TESTS =====
+
+    describe('dual-write: tagged_with relation sync', () => {
+      /**
+       * Helper that sets up the common mocks for a successful updateTags flow.
+       * Returns the handler function for convenience.
+       */
+      function setupSuccessfulUpdate() {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({
+            success: true,
+            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: ['new-tag'] } },
+          });
+
+        return handler;
+      }
+
+      it('should call TagNormalizationService.normalizeEntityTags after updating entity', async () => {
+        const handler = setupSuccessfulUpdate();
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+
+        // Entity was updated first
+        expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+          'contact-123',
+          { tags: ['new-tag'] }
+        );
+
+        // Then TagNormalizationService was constructed and normalizeEntityTags called
+        expect(mockNormalizeEntityTags).toHaveBeenCalledTimes(1);
+        expect(mockNormalizeEntityTags).toHaveBeenCalledWith('contact-123');
+      });
+
+      it('should pass the contactId to normalizeEntityTags for the add operation', async () => {
+        const handler = setupSuccessfulUpdate();
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['extra-tag'],
+          operation: 'add',
+        });
+
+        expect(result.success).toBe(true);
+        expect(mockNormalizeEntityTags).toHaveBeenCalledWith('contact-123');
+      });
+
+      it('should pass the contactId to normalizeEntityTags for the remove operation', async () => {
+        const handler = setupSuccessfulUpdate();
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['existing-tag'],
+          operation: 'remove',
+        });
+
+        expect(result.success).toBe(true);
+        expect(mockNormalizeEntityTags).toHaveBeenCalledWith('contact-123');
+      });
+
+      it('should return success with correct data even when dual-write succeeds', async () => {
+        const handler = setupSuccessfulUpdate();
+        mockNormalizeEntityTags.mockResolvedValue({ tags_created: 1, relations_created: 2 });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        expect(result.data).toEqual({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+        });
+      });
+
+      it('should still succeed when TagNormalizationService throws an error', async () => {
+        const handler = setupSuccessfulUpdate();
+        mockNormalizeEntityTags.mockRejectedValue(new Error('DB connection lost'));
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        // The dual-write failure is non-blocking
+        expect(result.success).toBe(true);
+        expect(result.data).toEqual({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+        });
+      });
+
+      it('should log a warning when TagNormalizationService throws', async () => {
+        const handler = setupSuccessfulUpdate();
+        mockNormalizeEntityTags.mockRejectedValue(new Error('Relation table locked'));
+
+        await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Failed to sync tagged_with relations',
+          expect.objectContaining({
+            contactId: 'contact-123',
+            error: 'Relation table locked',
+          })
+        );
+      });
+
+      it('should not log a warning when TagNormalizationService succeeds', async () => {
+        const handler = setupSuccessfulUpdate();
+        mockNormalizeEntityTags.mockResolvedValue({ tags_created: 0, relations_created: 0 });
+
+        await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it('should skip dual-write when kgRelationshipService is not available', async () => {
+        // Remove the relationship service
+        delete (mockServices as any).kgRelationshipService;
+        registerContactTagHandlers(factory, mockServices as Services);
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        // normalizeEntityTags should NOT have been called
+        expect(mockNormalizeEntityTags).not.toHaveBeenCalled();
+      });
+
+      it('should skip dual-write when db service is not available', async () => {
+        // Remove the db service
+        delete (mockServices as any).db;
+        registerContactTagHandlers(factory, mockServices as Services);
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['new-tag'],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        expect(mockNormalizeEntityTags).not.toHaveBeenCalled();
+      });
+    });
+
+    // ===== INPUT SANITIZATION TESTS =====
+
+    describe('input sanitization', () => {
+      it('should call sanitizeTagList on input tags', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        await handler.handler({
+          contactId: 'contact-123',
+          tags: ['  spaced  ', '', '  '],
+          operation: 'set',
+        });
+
+        // sanitizeTagList should have been called with the raw input tags
+        expect(sanitizeTagList).toHaveBeenCalledWith(['  spaced  ', '', '  ']);
+      });
+
+      it('should trim whitespace from tags before storage', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['  trimme  ', '  padded  '],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        // The tags stored via updateEntity should be trimmed
+        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const storedTags: string[] = updateCall[1].tags;
+        for (const tag of storedTags) {
+          expect(tag).toBe(tag.trim());
+        }
+      });
+
+      it('should filter out empty and whitespace-only tags', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({
+            success: true,
+            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: [] } },
+          });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['valid', '', '   ', 'also-valid'],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const storedTags: string[] = updateCall[1].tags;
+        expect(storedTags).toEqual(['valid', 'also-valid']);
+      });
+
+      it('should handle all-empty input tags gracefully', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({
+            success: true,
+            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: [] } },
+          });
+        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
+          .mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contactId: 'contact-123',
+          tags: ['', '   ', '  '],
+          operation: 'set',
+        });
+
+        expect(result.success).toBe(true);
+        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const storedTags: string[] = updateCall[1].tags;
+        expect(storedTags).toEqual([]);
+      });
     });
   });
 

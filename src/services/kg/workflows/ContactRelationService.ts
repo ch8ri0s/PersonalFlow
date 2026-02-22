@@ -11,6 +11,7 @@ import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
+import { generateTagColor } from '../utils/tagUtils';
 
 /**
  * Contact Relation Service
@@ -453,7 +454,7 @@ export class ContactRelationService extends BaseService {
               type: 'Tag',
               data: {
                 name: tagName,
-                color: this.generateTagColor(tagName),
+                color: generateTagColor(tagName),
               },
               userId,
             });
@@ -475,7 +476,7 @@ export class ContactRelationService extends BaseService {
             type: 'Tag',
             data: {
               name: tagName,
-              color: this.generateTagColor(tagName),
+              color: generateTagColor(tagName),
             },
             userId,
           });
@@ -1224,25 +1225,4 @@ export class ContactRelationService extends BaseService {
     return result.data!;
   }
 
-  /**
-   * Generate a color for a tag based on its name
-   */
-  generateTagColor(tagName: string): string {
-    const colors = [
-      '#FF6B6B',
-      '#4ECDC4',
-      '#45B7D1',
-      '#96CEB4',
-      '#FFEAA7',
-      '#DDA0DD',
-      '#98D8C8',
-      '#F7DC6F',
-      '#BB8FCE',
-      '#85C1E9',
-    ];
-    const index =
-      tagName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) %
-      colors.length;
-    return colors[index];
-  }
 }

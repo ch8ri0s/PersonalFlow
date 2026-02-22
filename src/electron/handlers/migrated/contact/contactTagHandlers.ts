@@ -2,13 +2,15 @@
  * Contact Tag IPC Handlers (Feature: 006-contact-details-page)
  *
  * Handles tag management operations for contacts:
- * - Update tags (set/add/remove operations)
+ * - Update tags (set/add/remove operations) with dual-write (properties.tags + tagged_with)
  * - Get available tags across all contacts
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
+import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 
 /**
  * Update tags request params
@@ -73,6 +75,9 @@ export function registerContactTagHandlers(
         };
       }
 
+      // Sanitize input tags
+      const sanitizedInputTags = sanitizeTagList(params.tags);
+
       // 2. Get current tags
       const currentTags: string[] = contact.properties?.tags || [];
 
@@ -81,18 +86,15 @@ export function registerContactTagHandlers(
 
       switch (params.operation) {
         case 'set':
-          // Replace all tags
-          newTags = [...new Set(params.tags)];
+          newTags = sanitizedInputTags;
           break;
 
         case 'add':
-          // Add to existing tags (deduplicated)
-          newTags = [...new Set([...currentTags, ...params.tags])];
+          newTags = sanitizeTagList([...currentTags, ...sanitizedInputTags]);
           break;
 
         case 'remove': {
-          // Remove specified tags
-          const tagsToRemove = new Set(params.tags.map(t => t.toLowerCase()));
+          const tagsToRemove = new Set(sanitizedInputTags.map(t => t.toLowerCase()));
           newTags = currentTags.filter(t => !tagsToRemove.has(t.toLowerCase()));
           break;
         }
@@ -104,7 +106,7 @@ export function registerContactTagHandlers(
           };
       }
 
-      // 4. Update contact entity
+      // 4. Update properties.tags on contact entity (backward compatibility)
       const updateResult = await services.kgEntityService.updateEntity(
         params.contactId,
         {
@@ -117,6 +119,24 @@ export function registerContactTagHandlers(
           success: false,
           error: updateResult.error || 'Failed to update tags',
         };
+      }
+
+      // 5. Dual-write: sync tagged_with relations via TagNormalizationService
+      if (services.kgRelationshipService && services.db) {
+        try {
+          const tagNormService = new TagNormalizationService(
+            services.db,
+            services.kgEntityService,
+            services.kgRelationshipService
+          );
+          await tagNormService.normalizeEntityTags(params.contactId);
+        } catch (error) {
+          // Log but don't fail — properties.tags is already updated
+          logger.warn('Failed to sync tagged_with relations', {
+            contactId: params.contactId,
+            error: (error as Error).message,
+          });
+        }
       }
 
       logger.debug('Contact tags updated successfully', {
@@ -248,5 +268,5 @@ export function registerContactTagHandlers(
     },
   });
 
-  logger.info('✅ Contact tag handlers registered');
+  logger.info('Contact tag handlers registered');
 }

@@ -6,6 +6,8 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
+import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 
 /**
  * Concurrency limit for parallel batch operations
@@ -160,6 +162,9 @@ export function registerContactBulkOperationsHandlers(
         };
       }
 
+      // Sanitize input tags
+      const sanitizedInputTags = sanitizeTagList(params.tags);
+
       // Helper to update a single contact's tags
       const updateContactTags = async (
         contactId: string
@@ -192,14 +197,14 @@ export function registerContactBulkOperationsHandlers(
           let newTags: string[];
           switch (params.operation) {
             case 'set':
-              newTags = [...new Set(params.tags)];
+              newTags = sanitizedInputTags;
               break;
             case 'add':
-              newTags = [...new Set([...currentTags, ...params.tags])];
+              newTags = sanitizeTagList([...currentTags, ...sanitizedInputTags]);
               break;
             case 'remove': {
               const tagsToRemove = new Set(
-                params.tags.map((t) => t.toLowerCase())
+                sanitizedInputTags.map((t) => t.toLowerCase())
               );
               newTags = currentTags.filter(
                 (t) => !tagsToRemove.has(t.toLowerCase())
@@ -208,16 +213,40 @@ export function registerContactBulkOperationsHandlers(
             }
           }
 
-          // Update entity
+          // Update properties.tags on entity (backward compatibility)
           const updateResult = await services.kgEntityService!.updateEntity(
             contactId,
             { tags: newTags }
           );
 
+          if (!updateResult.success) {
+            return {
+              id: contactId,
+              success: false,
+              error: updateResult.error,
+            };
+          }
+
+          // Dual-write: sync tagged_with relations
+          if (services.kgRelationshipService && services.db) {
+            try {
+              const tagNormService = new TagNormalizationService(
+                services.db,
+                services.kgEntityService!,
+                services.kgRelationshipService
+              );
+              await tagNormService.normalizeEntityTags(contactId);
+            } catch (error) {
+              logger.warn('Failed to sync tagged_with relations in bulk op', {
+                contactId,
+                error: (error as Error).message,
+              });
+            }
+          }
+
           return {
             id: contactId,
-            success: updateResult.success,
-            error: updateResult.error,
+            success: true,
           };
         } catch (error) {
           const errorMessage =

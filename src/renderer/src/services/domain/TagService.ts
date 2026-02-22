@@ -313,7 +313,7 @@ export const TagService = {
       const response = await window.kg.relation.create({
         from: entityId,
         to: tagId,
-        type: 'has_tag',
+        type: 'tagged_with',
       });
 
       if (!response.success) {
@@ -350,7 +350,7 @@ export const TagService = {
       // Find the relation first
       const findResult = await window.kg.relation.findRelations({
         fromEntityId: entityId,
-        relationType: 'has_tag',
+        relationType: 'tagged_with',
       });
 
       if (!findResult.success) {
@@ -407,7 +407,7 @@ export const TagService = {
     try {
       const response = await window.kg.relation.traverse(entityId, {
         depth: 1,
-        relation_type: 'has_tag',
+        relation_type: 'tagged_with',
         direction: 'outgoing',
       });
 

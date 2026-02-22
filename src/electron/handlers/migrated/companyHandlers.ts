@@ -132,10 +132,7 @@ export function registerCompanyHandlers(
       // Search for company entities
       const searchResult = await services.kgSearchService.searchByName(
         query.trim(),
-        {
-          entity_type: 'Company',
-          limit: limit + 1, // Fetch one extra to check if there are more
-        }
+        'Company'
       );
 
       if (!searchResult.success) {
@@ -267,7 +264,7 @@ export function registerCompanyHandlers(
           await services.kgRelationshipService.queryRelations({
             from_entity_id: contactId,
             to_entity_id: tag.id,
-            relation_type: 'has_tag',
+            relation_type: 'tagged_with',
           });
 
         if (
@@ -280,7 +277,7 @@ export function registerCompanyHandlers(
             await services.kgRelationshipService.createRelation({
               from: contactId,
               to: tag.id,
-              type: 'has_tag',
+              type: 'tagged_with',
               properties: {},
             });
 

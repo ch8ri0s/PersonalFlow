@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AuditLogFilterBar - Filter controls and export buttons for the audit log
  * Story 6-6: View Audit Log

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ConnectionPath - Visualize connection path between entities
  *

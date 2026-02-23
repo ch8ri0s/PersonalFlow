@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Activity Registry Types — Stories 15.1, 15.3
  *

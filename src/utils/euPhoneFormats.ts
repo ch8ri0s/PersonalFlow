@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EU Phone Number Formatting Utilities
  * Comprehensive support for European phone number formats

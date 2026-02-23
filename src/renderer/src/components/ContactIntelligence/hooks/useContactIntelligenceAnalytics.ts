@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useCallback } from 'react';
 import type { UseContactIntelligenceAnalyticsReturn } from '../types/contactIntelligenceTypes';
 import { logger } from '../../../utils/logger';

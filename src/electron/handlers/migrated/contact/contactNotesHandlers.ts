@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Notes IPC Handlers
  * Handles contact note operations (get, add, delete)

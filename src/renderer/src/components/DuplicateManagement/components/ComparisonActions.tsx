@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FaTimes, FaCheck } from 'react-icons/fa';
 import { useTranslation } from '../../../hooks';

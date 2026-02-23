@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // src/utils/linkedIn2FAHelper.ts
 import { logger } from './logger';
 

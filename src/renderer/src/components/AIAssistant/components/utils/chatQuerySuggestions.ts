@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export const getSuggestedQueries = (
   currentPage: string,
   selectedData?: any

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Centralized Zod Validation Schemas for Sync Operations
  * Single source of truth for all sync-related validation

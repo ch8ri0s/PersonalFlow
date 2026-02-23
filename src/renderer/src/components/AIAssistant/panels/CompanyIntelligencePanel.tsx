@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useMemo } from 'react';
 import { useCompanyIntelligence } from '../../../hooks';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';

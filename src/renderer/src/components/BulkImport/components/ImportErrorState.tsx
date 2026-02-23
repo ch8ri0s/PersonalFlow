@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Import Error State Component
  * Displays error message with retry and back options

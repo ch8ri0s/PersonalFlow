@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Legacy UI index: re-export design-system atoms via shim and keep local wrappers
 export * from './atoms';
 

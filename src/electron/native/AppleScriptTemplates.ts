@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AppleScript Templates for macOS Contacts integration
  * Separated from MacContactsBridge to maintain file size limits

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { HeaderProps } from '../types/index';
 import { Bell, Search } from 'lucide-react';

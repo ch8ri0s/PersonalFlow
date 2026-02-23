@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-params, max-lines, complexity, sonarjs/cognitive-complexity -- Service orchestrates multiple specialized services requiring many parameters and complex deduplication/merge logic */
 /**
  * Contact Workflow Service

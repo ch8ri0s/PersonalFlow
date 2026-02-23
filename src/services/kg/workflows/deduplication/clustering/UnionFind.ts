@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Union-Find (Disjoint Set Union) Data Structure
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Workflow IPC Handlers - Main Orchestrator
  * Delegates to specialized sub-modules for better maintainability

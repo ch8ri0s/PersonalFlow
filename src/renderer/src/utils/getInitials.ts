@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Get user initials from a display name.
  * Returns "U" for empty/whitespace-only names, first+last initials for multi-word names,

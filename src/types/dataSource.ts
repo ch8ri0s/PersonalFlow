@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceConfig types and registry
  * Story 5.9 Task 6: Static configuration for pluggable data sources

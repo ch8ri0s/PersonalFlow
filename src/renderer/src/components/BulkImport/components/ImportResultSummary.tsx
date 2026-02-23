@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Import Result Summary Component
  * Displays final import statistics and success/error breakdown

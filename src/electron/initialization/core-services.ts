@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Core KG Services Initialization
  * Entity, Relationship, and Search services

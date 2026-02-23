@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityQueryBuilder - SQL Query Construction for Knowledge Graph
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { AlertCircle, XCircle, AlertTriangle } from 'lucide-react';
 
 export interface ValidationError {

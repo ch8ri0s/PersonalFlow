@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';

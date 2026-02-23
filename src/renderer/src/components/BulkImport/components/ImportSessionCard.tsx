@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Import Session Card Component
  * Displays single import session with statistics

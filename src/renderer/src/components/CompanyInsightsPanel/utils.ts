@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { CompanyInsight } from './types';
 
 export const getInsightColor = (

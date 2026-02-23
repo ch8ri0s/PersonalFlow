@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Tests for Issue #3: Wrong API Usage in AIAssistantPanel
  *

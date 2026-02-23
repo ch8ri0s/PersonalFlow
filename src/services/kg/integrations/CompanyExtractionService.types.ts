@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Types for CompanyExtractionService
  * Story 5.3: Extract Companies from Gmail Data

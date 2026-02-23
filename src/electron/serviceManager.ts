@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Knowledge Graph Service Manager - TRUE KG-first Architecture
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useExport Hook - Manages contact export state and IPC calls
  * Story 6-7: Export Contact Graph

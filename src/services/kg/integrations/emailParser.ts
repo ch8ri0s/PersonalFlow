@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Email Header Parser
  * Story 5.2: Discover Contacts from Gmail

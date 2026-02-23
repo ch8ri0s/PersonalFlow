@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export function getOrCreatePortalContainer() {
   let container = document.getElementById('enhancement-sidebar-portal');
   if (!container) {

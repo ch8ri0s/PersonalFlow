@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceScanProgress - Generic scan progress display
  * Story 5.10 Task 4.4: Shows progress bar and scan metrics.

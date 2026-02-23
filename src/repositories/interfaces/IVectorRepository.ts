@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Vector Repository Interface
  * Abstraction layer for vector search operations

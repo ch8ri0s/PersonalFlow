@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { EntityCard } from './EntityCard';
 export { EntityCardsSection } from './EntityCardsSection';
 export { FieldValue } from './FieldValue';

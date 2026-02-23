@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Form Validation Hook
  * Provides form validation with custom rules and error handling

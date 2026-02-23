@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Public Email Provider Blocklist
  * Story 5.3: Extract Companies from Gmail Data

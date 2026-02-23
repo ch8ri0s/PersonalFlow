@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityExtractionService - Specialized service for entity extraction from text and HTML
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Apple Contacts Sync Agent
  * Handles intelligent sync operations following PersonalFlow's agent pattern

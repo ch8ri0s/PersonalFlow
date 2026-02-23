@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Progress Stats Component
  * Grid of statistics cards showing import progress

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TypeScript definitions for IPC-related types
  * This file defines the contract between the main and renderer processes.

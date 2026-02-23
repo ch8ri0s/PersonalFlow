@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Database consistency checker and fixer
  * Ensures that database.db is used as the primary database

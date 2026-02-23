@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Header, flexRender } from '@tanstack/react-table';
 import { TableHead } from '../../Table';

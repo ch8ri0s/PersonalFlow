@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Database schema validator
  * Validates the database schema against expected structure

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
  
 /* Hook orchestrates batch review workflow with necessary state management and callbacks */
 

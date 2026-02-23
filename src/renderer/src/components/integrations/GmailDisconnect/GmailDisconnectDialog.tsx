@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GmailDisconnectDialog - Story 5.5: Revoke Gmail Access
  *

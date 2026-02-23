@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useEffect } from 'react';
 import { Download, X, RefreshCw, CheckCircle } from 'lucide-react';
 import { Button } from './ui';

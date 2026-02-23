@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * SearchEmptyState - Empty state for contact search results
  *

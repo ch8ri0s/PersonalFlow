@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Main export for AIAssistant
 export { default as AIAssistantPanel } from './AIAssistantPanel';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Main Handler Registration using Factory Pattern
  * Centralizes all IPC handler registration with validation and rate limiting

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines -- Settings service requires comprehensive settings, preferences, and consent management */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';

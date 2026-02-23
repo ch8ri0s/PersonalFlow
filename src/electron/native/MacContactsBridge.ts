@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * macOS Contacts Bridge
  * Native bridge for interacting with macOS Contacts app

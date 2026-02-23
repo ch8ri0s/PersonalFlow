@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NetworkStatusService
  * Detects network connectivity using Electron's net module.

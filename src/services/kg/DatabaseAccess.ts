@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DatabaseAccess - Type-Safe Database Abstraction Layer
  *

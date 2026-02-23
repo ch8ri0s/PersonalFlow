@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Batch IPC Handlers
  * Handles batch operations (batch create, import, export, add contact methods)

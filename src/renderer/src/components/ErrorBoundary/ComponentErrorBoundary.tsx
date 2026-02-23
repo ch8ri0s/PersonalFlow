@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Component Error Boundary
  * Lightweight error boundary for individual components/widgets

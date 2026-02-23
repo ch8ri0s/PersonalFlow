@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, Button, Textarea } from '../../ui';
 import { Pencil, Trash2 } from 'lucide-react';

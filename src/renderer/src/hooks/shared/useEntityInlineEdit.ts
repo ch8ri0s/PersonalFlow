@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useEntityInlineEdit Hook
  * Generic entity-agnostic inline editing hook.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback, useMemo } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input, Button } from '../../../ui';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Channel allowlist utilities for preload boundary
 
 const allowedChannelPrefixes = [

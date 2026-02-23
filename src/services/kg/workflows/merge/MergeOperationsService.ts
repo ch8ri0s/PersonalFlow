@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge Operations Service
  * Handles property merging and relationship transfer operations

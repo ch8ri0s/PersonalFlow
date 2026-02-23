@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity-specific validation functions
  * Contains validators for Contact, Company, Email, Phone, Meeting, Tag, Setting, User

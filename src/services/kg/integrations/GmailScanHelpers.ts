@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GmailScanHelpers - Extracted helpers for GmailScanService
  * Keeps the main service file under the max-lines lint limit.

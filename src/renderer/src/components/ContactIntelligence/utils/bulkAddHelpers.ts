@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { ContactSuggestion } from '../../../../../types/shared/ContactSuggestion';
 import { logger } from '../../../utils/logger';
 

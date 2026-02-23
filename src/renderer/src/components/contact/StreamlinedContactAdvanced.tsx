@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button, Input, Label, Textarea, Switch } from '../ui';

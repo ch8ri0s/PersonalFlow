@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { EntitySearchHelpers } from './EntitySearchHelpers';
 
 export interface CompanyDashboardOptions {

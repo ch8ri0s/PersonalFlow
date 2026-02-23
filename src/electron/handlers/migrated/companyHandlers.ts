@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Company IPC Handlers using Factory Pattern
  * Handles company search, tagging, and enrichment operations

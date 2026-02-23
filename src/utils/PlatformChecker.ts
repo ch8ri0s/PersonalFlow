@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Platform detection interface for dependency injection and testing
  * Provides secure platform checking without process.platform mutation

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Activity Registry IPC Handlers using Factory Pattern
  * Story 15.1: Activity Registry & First Integration

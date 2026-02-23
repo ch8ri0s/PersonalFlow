@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import type { Entity } from '../../../../../types/kg/entity.types';
 import { EntityCard } from './EntityCard';

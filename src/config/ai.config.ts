@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable security/detect-non-literal-fs-filename */
 /**
  * Centralized AI/LLM Configuration for PersonalFlow CRM

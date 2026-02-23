@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceDisconnectDialog - Generic disconnect confirmation dialog
  * Story 5.10 Task 6.1-6.3: Source-specific display name, icon, and warnings.

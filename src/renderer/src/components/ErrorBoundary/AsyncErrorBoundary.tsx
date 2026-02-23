@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Async Error Boundary
  * Specialized error boundary for async operations with loading states

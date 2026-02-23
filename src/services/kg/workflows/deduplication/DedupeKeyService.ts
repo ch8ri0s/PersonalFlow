@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DedupeKeyService - Hash-based deduplication key operations
  *

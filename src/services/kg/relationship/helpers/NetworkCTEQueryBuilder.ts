@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NetworkCTEQueryBuilder - Builds recursive CTE queries for network traversal
  * Extracted from RelationshipNetworkService to reduce complexity

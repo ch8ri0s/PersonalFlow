@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Test suite for HTMLParserService
  * Tests HTML parsing, content extraction, and LinkedIn/company data parsing

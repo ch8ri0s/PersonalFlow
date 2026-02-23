@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { ConfirmationModal } from '../ui';
 import { logger } from '../utils/logger';

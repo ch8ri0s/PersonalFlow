@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Helper modules for RelationshipNetworkService and RelationshipCRUDService
  * Extracted to reduce complexity and improve maintainability

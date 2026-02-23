@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { BrandOverview as BrandOverviewComponent } from './DesignSystem/BrandOverview';
 import { ColorPalette as ColorPaletteComponent } from './DesignSystem/ColorPalette';

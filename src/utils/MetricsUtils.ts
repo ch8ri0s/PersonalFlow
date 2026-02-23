@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Global metrics utilities for the application
  * Provides performance tracking and metrics collection

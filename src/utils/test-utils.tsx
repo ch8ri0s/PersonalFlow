@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Custom Test Utils
  * Provides standardized testing utilities for PersonalFlow components

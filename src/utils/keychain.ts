@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Keychain Service - Platform-native secure credential storage using Electron safeStorage
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityBatchFetcher - Handles batch fetching of entities to prevent N+1 queries
  * Extracted from RelationshipNetworkService to reduce complexity

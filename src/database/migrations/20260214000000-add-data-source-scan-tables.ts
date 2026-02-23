@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add generic data_source_scan_state and data_source_scan_history tables
  *

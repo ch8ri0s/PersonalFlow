@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Network, Zap, Users, TrendingUp } from 'lucide-react';
 import { TabsContent } from '../../../ui';

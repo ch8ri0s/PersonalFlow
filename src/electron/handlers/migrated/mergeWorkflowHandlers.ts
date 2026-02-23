@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge and Deduplication Workflow IPC Handlers using Factory Pattern
  * Handles entity merging, duplicate detection, and deduplication configuration

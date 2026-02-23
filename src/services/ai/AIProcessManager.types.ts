@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI Process Manager Types
  * Type definitions for AI worker process communication

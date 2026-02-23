@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable complexity */
 /* Error state component with multiple conditional rendering paths */
 

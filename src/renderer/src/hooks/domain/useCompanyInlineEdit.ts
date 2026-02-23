@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useCompanyInlineEdit Hook
  * Thin wrapper around useEntityInlineEdit for Company entities.

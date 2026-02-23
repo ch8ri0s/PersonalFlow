@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useRef, useEffect, useCallback } from 'react';
 
 export const useDropdownVisibility = () => {

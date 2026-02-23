@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState } from 'react';
 import { FolderOpen, Copy, Check, RefreshCw } from 'lucide-react';
 import {

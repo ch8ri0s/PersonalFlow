@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Consent Gate Utility
  * Story 6-4: Manage Consent Per Integration (AC #2)

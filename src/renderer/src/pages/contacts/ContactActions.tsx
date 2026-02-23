@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactActions - Action buttons for the Contacts page
  * Handles add, import, export actions

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact enhancement utility
  * This provides a fallback enhancement functionality when the main IPC handler is not available

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TransformersProvider Helper Functions
  * Extracted to reduce TransformersProvider.ts file size

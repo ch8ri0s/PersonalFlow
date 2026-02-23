@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: EUPL-1.2
 
 /**
  * PersonalFlow MCP Server (DEPRECATED)

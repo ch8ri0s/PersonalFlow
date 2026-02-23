@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import {
   Contact as DbContact,
   Organization as DbOrganization,

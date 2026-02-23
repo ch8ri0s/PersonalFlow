@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation Summary Cards Component
  * Grid of cards showing validation statistics

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ConsentToggle - Per-integration consent management component
  * Story 6-4: Manage Consent Per Integration (AC #1, #3, #4)

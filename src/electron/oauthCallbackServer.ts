@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * OAuth Callback Server
  * Lightweight HTTP server to handle OAuth redirects

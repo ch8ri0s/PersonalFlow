@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI Process Manager
  * Manages Electron utilityProcess for isolated AI operations

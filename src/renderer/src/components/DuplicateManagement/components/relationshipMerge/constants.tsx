@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FaEnvelope, FaPhone, FaBuilding } from 'react-icons/fa';
 import type { StrategyOption, RelationshipTypeConfig } from './types';

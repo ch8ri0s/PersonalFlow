@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';

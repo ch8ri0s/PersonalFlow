@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactInfoTab Component (Feature: 006-contact-details-page, 007-employment-notes-refactor)
  *

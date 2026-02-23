@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Tag IPC Handlers (Feature: 006-contact-details-page)
  *

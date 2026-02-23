@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { RelationshipValidator } from '../../validation/RelationshipValidator';
 import type { CreateRelationOptions } from '../../RelationshipService.types';
 import { logger } from '../../../../utils/logger';

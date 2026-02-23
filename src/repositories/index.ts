@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Repository Module Exports
  * Provides clean exports for all repository interfaces and implementations

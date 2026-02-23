@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceScanAdapter - Generic interface for pluggable data source scanning
  * Story 5.9: Data Source Scan Adapter — Backend Architecture

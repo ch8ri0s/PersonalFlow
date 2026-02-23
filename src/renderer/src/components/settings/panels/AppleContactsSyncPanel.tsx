@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Apple Contacts Sync Panel
  * UI for managing Apple Contacts synchronization

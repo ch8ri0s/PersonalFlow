@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: cleanup-duplicate-settings
  * Created at: 2025-10-09T08:02:10.258Z

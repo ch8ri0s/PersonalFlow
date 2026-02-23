@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * LastInteractionDate Component (Story 3-4)
  *

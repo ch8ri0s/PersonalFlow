@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';

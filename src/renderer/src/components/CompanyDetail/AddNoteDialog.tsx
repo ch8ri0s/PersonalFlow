@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* Dialog component with comprehensive form handling */
 
 import React, { useState } from 'react';

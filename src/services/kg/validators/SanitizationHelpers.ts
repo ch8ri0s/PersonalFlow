@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Sanitization helper functions for StructuredOutputValidator
  * Extracted to reduce complexity and improve maintainability

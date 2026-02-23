@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect } from 'vitest';
 import {
   SafeJsonParser,

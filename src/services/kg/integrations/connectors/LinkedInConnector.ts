@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * LinkedIn Data Connector
  * Implements the data connector interface for LinkedIn integration

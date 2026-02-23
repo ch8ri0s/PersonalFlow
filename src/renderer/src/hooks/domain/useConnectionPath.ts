@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useConnectionPath - Hook for finding paths between entities in Knowledge Graph
  *

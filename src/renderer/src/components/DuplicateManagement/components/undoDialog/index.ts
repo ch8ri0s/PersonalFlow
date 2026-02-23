@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { UndoDialogHeader } from './UndoDialogHeader';
 export { UndoWarningSection } from './UndoWarningSection';
 export { PostMergeModificationWarning } from './PostMergeModificationWarning';

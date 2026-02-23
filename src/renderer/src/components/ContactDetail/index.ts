@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactDetail component module
  * Provides modular contact detail page components

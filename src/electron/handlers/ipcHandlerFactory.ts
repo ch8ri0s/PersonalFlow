@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IPC Handler Factory for PersonalFlow CRM
  * Centralizes IPC handling with validation, rate limiting, and error handling

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { ContactEmail, ContactPhone } from '../types/database';
 
 /**

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useConsent - Hook for managing per-integration consent state
  * Story 6-4: Manage Consent Per Integration

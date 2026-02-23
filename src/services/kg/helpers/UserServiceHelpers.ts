@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * UserServiceHelpers - Helper functions for user service
  * Extracted from UserService to reduce file size

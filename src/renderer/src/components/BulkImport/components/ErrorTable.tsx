@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Table Component
  * Displays import errors in a scrollable table

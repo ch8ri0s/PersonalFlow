@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Frontend Logger Service
  * Captures client-side logs and forwards them to the backend

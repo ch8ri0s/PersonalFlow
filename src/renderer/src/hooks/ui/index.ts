@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // UI Utility Hooks - Generic, reusable UI utilities
 
 // Async & State Management

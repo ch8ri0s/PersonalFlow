@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Argument conversion helpers for validation
  * Extracted from ValidationUtils to reduce complexity

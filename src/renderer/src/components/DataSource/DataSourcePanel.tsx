@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourcePanel - Generic data source panel component
  * Story 5.10 Task 4.1: Accepts sourceId prop and renders connection status,

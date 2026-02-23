@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // yaml-config.ts
 
 export interface ContactEnrichmentConfig {

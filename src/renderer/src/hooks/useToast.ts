@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useToast Hook
  * Type-safe wrapper around react-hot-toast for PersonalFlow CRM

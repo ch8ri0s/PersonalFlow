@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Company Detail View Component
  * Tab-based detail view with Information, Contacts, and Notes tabs

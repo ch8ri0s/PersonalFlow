@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Database Encryption Service
  * Manages SQLCipher encryption for PersonalFlow CRM database

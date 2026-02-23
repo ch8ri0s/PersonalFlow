@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CompanyTab Component
  * Extracted from ContactDetail.tsx for ESLint max-lines compliance

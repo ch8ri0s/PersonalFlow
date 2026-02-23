@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import * as React from 'react';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import { Check } from 'lucide-react';

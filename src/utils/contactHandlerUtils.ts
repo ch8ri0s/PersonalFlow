@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Handler Utilities - Helper functions for contact handlers
  * Extracted from contactHandlers.ts for better code organization

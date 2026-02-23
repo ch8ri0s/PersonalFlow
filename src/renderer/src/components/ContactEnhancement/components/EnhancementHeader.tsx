@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { RefreshCw, Shield } from 'lucide-react';
 import { Badge, Button } from '../../../ui';

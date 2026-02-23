@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Main Database Service for PersonalFlow CRM
  * Simplified database interface for single-user desktop app

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import * as React from 'react';
 import * as SwitchPrimitives from '@radix-ui/react-switch';
 import { clsx, type ClassValue } from 'clsx';

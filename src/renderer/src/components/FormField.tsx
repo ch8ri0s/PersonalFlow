@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FormItem, FormLabel, FormMessage } from '../ui';
 import { cn } from '../utils/cn';

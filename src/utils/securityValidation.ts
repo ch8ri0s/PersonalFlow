@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Security Validation Utilities
  * Centralized validation functions for SQL injection prevention and input sanitization

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 
 type TabType = 'suggested' | 'relationships' | 'raw';

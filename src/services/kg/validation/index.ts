@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { EntityValidationService } from './EntityValidationService';
 export { RelationshipValidator } from './RelationshipValidator';
 export type {

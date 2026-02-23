@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactInlineEdit Hook
  * Thin wrapper around useEntityInlineEdit for Contact entities.

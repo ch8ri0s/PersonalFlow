@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { useUIStore } from '../uiStore';
 import type { ViewMode, GraphModeState } from '../uiStore';

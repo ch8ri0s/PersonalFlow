@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import * as React from 'react';
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
 

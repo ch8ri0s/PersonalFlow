@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Type definitions for Contact Intelligence Panel components
  */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useRef } from 'react';
 import { performEntitySearch } from './helpers/searchHelper';
 

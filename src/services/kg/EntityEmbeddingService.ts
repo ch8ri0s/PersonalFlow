@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity Embedding Service - Orchestrates embedding generation for KG entities
  * Handles: auto-generation on create/update, background queue, graceful degradation

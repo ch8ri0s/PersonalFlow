@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { EnhancementProgress } from '../EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from '../RelationshipDiscovery';

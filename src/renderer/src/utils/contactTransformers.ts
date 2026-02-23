@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Data Transformers
  * Provides utilities to transform contact data between frontend and backend formats

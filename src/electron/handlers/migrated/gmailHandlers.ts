@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Gmail IPC Handlers using Factory Pattern
  * Migrated from gmailHandlers.ts with Zod validation and rate limiting

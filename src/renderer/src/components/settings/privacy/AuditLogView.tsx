@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AuditLogView - Displays a chronological audit log of data flow events
  * Story 6-6: View Audit Log

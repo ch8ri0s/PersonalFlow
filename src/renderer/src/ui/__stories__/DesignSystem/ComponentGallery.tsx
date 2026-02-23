@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { CheckCircle, XCircle, AlertTriangle, Info, Undo2 } from 'lucide-react';
 

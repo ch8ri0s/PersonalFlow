@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 

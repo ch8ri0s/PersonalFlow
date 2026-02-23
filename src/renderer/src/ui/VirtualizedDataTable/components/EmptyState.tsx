@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Search, Plus } from 'lucide-react';
 import { Button } from '../../shadcn/button';

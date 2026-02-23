@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react'
 
 export interface UseAsyncOptions<T> {

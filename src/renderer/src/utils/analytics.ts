@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { logger } from './logger';
 /**
  * Analytics utility for the renderer process

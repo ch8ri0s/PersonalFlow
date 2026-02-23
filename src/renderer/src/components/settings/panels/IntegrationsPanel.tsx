@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { FC, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { logger } from '../../../utils/logger';

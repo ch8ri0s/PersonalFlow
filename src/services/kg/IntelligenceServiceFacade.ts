@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IntelligenceServiceFacade - Backward-compatible facade for IntelligenceService
  *

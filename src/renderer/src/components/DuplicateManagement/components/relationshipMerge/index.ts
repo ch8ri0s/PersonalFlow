@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { RelationshipTypeSelector } from './RelationshipTypeSelector';
 export { StrategyOptionButton } from './StrategyOptionButton';
 export { PreviewText } from './PreviewText';

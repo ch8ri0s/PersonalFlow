@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* Centralized feature flags for gating legacy compatibility paths. */
 
 export const NO_LEGACY_ENCRYPTION =

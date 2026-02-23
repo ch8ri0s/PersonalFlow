@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Route metadata utilities for AppLayout
  * Centralizes page routing logic and title/tooltip management

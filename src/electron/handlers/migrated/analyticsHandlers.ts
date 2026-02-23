@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Analytics IPC Handlers using Factory Pattern
  * Migrated from analyticsHandlers.ts with Zod validation and rate limiting

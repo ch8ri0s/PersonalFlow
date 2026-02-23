@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Enhanced AI Context Types
  * Provides granular context data for AI Assistant Panel

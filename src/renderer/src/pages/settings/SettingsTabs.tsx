@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * SettingsTabs - Tab navigation and content component for Settings page
  */

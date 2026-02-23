@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityNetworkQueryBuilder - Builds CTE queries for entity network traversal
  * Extracted from RelationshipNetworkService to reduce complexity

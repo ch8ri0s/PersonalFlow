@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
  
 /* Component handles multiple conditional render states (error, loading, no-session, complete, active) */
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useTimeEstimation Hook
  * Calculates elapsed time and estimated time remaining

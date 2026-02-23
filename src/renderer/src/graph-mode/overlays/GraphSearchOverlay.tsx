@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GraphSearchOverlay - Cmd+K search overlay for graph mode
  *

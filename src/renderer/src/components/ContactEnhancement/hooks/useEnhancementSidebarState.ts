@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect } from 'react';
 import { useLinkedInSearch } from './useLinkedInSearch';
 import { useEnhancementSteps } from './useEnhancementSteps';

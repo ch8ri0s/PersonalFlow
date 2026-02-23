@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useTelemetry - Hook for managing telemetry opt-in/out
  * Story 6-10: No Telemetry by Default

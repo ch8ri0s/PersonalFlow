@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CsvScanAdapter - CSV implementation of DataSourceScanAdapter
  * Story 5.11: Validate Architecture with CSV Scan Adapter

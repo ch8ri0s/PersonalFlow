@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityEmbeddingHelper - Embedding-related operations for EntityRepository
  * Extracted to reduce EntityRepository.ts file size

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity Merge Service
  * Handles entity merging operations with different strategies and relation management

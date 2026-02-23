@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Building, UserPlus, Mail, ExternalLink, User } from 'lucide-react';
 import {

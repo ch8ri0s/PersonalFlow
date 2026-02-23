@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useAuditLog - Hook for fetching and managing audit log data
  * Story 6-6: View Audit Log

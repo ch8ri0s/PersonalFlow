@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Base Repository Interface
  * Provides common CRUD operations for all repository implementations

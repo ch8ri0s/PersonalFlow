@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * macOS Contacts IPC Handlers using Factory Pattern
  * Migrated from macContactHandlers.ts with Zod validation and rate limiting

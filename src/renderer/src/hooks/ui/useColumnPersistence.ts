@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
 import { VisibilityState } from '@tanstack/react-table';
 import { logger } from '../../utils/logger';

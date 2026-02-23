@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * HTML Parser Service for PersonalFlow CRM
  * Provides HTML parsing and content extraction using Cheerio

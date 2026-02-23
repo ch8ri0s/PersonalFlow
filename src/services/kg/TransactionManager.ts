@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Transaction Manager for Knowledge Graph operations
  * Handles atomic operations across entities, relations, and observations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FieldSelections } from '../../../../contracts/dedup/merge-operations.contract';

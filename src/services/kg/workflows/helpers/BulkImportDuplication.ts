@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Bulk Import Duplication Helper
  * Handles duplicate detection logic for bulk import operations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Standardized Test Mocks
  * Common mocks and test data for PersonalFlow

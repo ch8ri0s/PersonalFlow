@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Navigation IPC Handlers using Factory Pattern
  * Story 3.8: Recent and Frequent Navigation

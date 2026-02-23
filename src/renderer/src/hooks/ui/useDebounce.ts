@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Debounce Hook
  * Delays updating a value until after a specified delay

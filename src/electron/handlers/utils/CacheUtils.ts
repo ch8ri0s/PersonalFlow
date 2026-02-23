@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Cache utilities for IPC handlers
  * Provides caching functionality with TTL support for handler operations

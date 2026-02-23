@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { XCircle, TrendingUp } from 'lucide-react';
 import { Button, Alert, AlertDescription } from '../../../ui';

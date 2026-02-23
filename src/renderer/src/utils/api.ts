@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * API utilities for renderer process
  * Provides type-safe access to Electron IPC methods exposed via preload script

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Import Settings Info Component
  * Displays current import configuration settings

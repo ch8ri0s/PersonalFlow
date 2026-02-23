@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { ContactSuggestion } from '../../../types/shared/ContactSuggestion';
 import type { StreamlinedContactData } from '../types/streamlinedContact';
 

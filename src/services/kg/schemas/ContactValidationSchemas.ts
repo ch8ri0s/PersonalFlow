@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Zod Validation Schemas for Contact Modal
  * Comprehensive validation with regional format support (US/EU)

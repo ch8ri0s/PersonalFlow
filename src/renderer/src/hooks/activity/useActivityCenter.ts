@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useActivityCenter - Provides activity state for sidebar display
  * Story 15.2 Task 1: Fetches active/recent activities and subscribes to real-time updates.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export const generateAIResponse = (query: string): string => {
   const lowerQuery = query.toLowerCase();
 

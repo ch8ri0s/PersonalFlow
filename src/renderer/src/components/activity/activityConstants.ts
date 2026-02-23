@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared workflow stage name mappings.
  * Extracted from StageIndicators.tsx for reuse across ActivityStepList and StageIndicators.

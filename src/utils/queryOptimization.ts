@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Database Query Optimization Utilities for PersonalFlow CRM
  *

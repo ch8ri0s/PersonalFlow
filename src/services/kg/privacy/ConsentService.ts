@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ConsentService - Manages per-integration consent in the Knowledge Graph
  *

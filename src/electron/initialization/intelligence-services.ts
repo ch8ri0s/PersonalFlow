@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Intelligence Services Initialization
  * AI, embeddings, and intelligence services

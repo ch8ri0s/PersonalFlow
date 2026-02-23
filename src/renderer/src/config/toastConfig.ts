@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Toast notification configuration
  * Centralized configuration for react-hot-toast

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useGmailScan Hook - Thin wrapper around useDataSourceScan('gmail')
  * Story 5.10 Task 3.5: Gmail-specific scan hook delegating to generic hook.

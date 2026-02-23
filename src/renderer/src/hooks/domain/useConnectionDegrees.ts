@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useConnectionDegrees - Hook for exploring 2nd and 3rd degree connections
  *

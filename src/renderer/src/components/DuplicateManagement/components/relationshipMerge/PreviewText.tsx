@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import type { RelationshipMergeStrategy } from '../../../../../../contracts/dedup/merge-operations.contract';
 import type { RelationshipCounts } from './types';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactDetail Hook (Feature: 006-contact-details-page)
  *

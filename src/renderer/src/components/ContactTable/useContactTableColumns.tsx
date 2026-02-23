@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactTableColumns Hook
  * Provides column definitions for the VirtualizedContactTable.

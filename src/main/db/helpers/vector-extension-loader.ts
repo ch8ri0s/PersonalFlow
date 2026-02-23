@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * SQLite Vector Extension Loader
  * Handles loading of sqlite-vec extension for vector search

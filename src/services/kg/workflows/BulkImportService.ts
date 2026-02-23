@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 /**
  * Bulk Import Service

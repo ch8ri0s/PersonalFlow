@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * BulkImport Hooks Index
  * Centralized exports for all custom hooks

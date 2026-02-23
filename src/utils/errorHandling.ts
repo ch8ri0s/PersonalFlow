@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Centralized error handling utilities
  * Reduces code duplication across 976+ try-catch blocks

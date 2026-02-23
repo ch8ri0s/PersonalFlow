@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EmploymentEditModal - Edit employment relationship dates and job title
  * Story 1.8: Record Employment History with Dates (AC #2)

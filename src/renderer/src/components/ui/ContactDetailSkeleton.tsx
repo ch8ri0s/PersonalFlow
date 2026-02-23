@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactDetailSkeleton Component
  * Loading skeleton for Contact detail page

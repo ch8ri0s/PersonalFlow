@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Knowledge Graph Entity Types
  * Centralized type definitions for all KG entities

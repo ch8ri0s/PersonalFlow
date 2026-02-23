@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EmbeddingService - Specialized service for embedding generation and storage
  *

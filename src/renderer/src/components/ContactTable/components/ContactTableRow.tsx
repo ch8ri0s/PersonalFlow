@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '../../../utils/cn';

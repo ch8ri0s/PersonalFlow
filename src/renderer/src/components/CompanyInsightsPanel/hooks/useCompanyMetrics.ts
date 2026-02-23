@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useMemo } from 'react';
 import type { CompanyMetrics } from '../types';
 

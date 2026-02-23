@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Apple Contacts Sync Service for Knowledge Graph
  * Handles bidirectional sync with macOS Contacts app

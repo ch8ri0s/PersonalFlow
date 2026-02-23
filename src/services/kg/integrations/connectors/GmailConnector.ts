@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Gmail Data Connector
  * Implements the data connector interface for Gmail integration

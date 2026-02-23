@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Comprehensive Input Validation & Sanitization Utility
  *

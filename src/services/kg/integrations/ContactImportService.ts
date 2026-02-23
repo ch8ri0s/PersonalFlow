@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactImportService - Bulk contact import service
  * Minimal stub for initialization system

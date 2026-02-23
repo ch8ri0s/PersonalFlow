@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Unified Type Definitions for Sync Operations
  * Single source of truth for all sync-related types

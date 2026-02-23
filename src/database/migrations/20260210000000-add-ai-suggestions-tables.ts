@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add ai_suggestions and ai_suggestion_audit tables
  *

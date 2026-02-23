@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Update/Version IPC Handlers using Factory Pattern
  * Handles version checking, downloads, and installation

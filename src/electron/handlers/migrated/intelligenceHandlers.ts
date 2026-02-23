@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Core Intelligence IPC Handlers using Factory Pattern
  * Handles KG-level AI/ML operations (text generation, entity extraction, embeddings)

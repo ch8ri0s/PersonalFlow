@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Offline guard utility for integration services.
  * Checks network connectivity before allowing network-dependent operations.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Simplified Version Check Service
  * Maintains architectural consistency while reducing complexity

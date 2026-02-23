@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Theme manager for handling light/dark mode
  * This service provides functionality to:

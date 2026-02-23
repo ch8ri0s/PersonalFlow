@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Privacy IPC Handlers using Factory Pattern
  * Story 6-4: Manage Consent Per Integration

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Network Status IPC Handlers
  * Story 6-8: Offline Operation

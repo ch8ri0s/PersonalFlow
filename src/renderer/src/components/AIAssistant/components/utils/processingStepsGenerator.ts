@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { Search, Mail, Users, TrendingUp, Globe } from 'lucide-react';
 
 interface ProcessingStep {

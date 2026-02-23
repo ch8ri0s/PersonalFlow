@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared types for RelationshipGraph components
  * Extracted to avoid circular dependencies

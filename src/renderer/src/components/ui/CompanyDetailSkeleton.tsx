@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CompanyDetailSkeleton Component
  * Loading skeleton for Company detail page

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines */
 /**
  * Transformers.js Service for Local AI Models

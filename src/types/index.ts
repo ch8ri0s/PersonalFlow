@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Window.api interface is already declared in src/renderer/src/types/electron.d.ts
 // This provides the comprehensive ElectronAPI interface with all methods
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useDataSourceSuggestions - Generic data source suggestions hook
  * Story 5.10 Task 3.4: Provides suggestion state for a specific data source.

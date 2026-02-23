@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Frontend logging utility that integrates with the backend logger
  * Provides similar API to the backend logger but forwards logs to the main process

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * LinkCompanyDialog Component
  * Dialog for linking a contact to a company via works_at relation.

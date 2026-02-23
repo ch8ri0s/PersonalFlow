@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Email/Phone Multi-Selector for N-way merge
  *

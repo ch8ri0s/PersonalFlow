@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivityDetailPanel - Expanded detail view container
  * Story 15.4 Task 4.7: Contains ActivityStepList + ActivityCompletionSummary.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Additional Import Options Component
  * Company creation, tagging, and batch size options

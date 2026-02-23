@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityCRUDFacade - Backward Compatibility Layer for CRUD Operations
  *

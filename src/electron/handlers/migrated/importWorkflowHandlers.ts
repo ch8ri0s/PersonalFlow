@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Import and Deduplication Workflow IPC Handlers using Factory Pattern
  * Handles bulk data import and global deduplication operations

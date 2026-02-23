@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GDPR Compliance Types and Interfaces
  * European data protection compliance for contact management

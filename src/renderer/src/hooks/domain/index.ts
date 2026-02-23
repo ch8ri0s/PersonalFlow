@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Domain Hooks - Business logic and domain-specific operations
 
 // Contact Domain

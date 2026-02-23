@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * LinkedIn IPC Handlers using Factory Pattern
  * Migrated from linkedinHandlers.ts with Zod validation and rate limiting

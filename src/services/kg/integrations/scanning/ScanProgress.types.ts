@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared scan progress types for all data source scanning
  * Story 5.9 Task 7: Move shared types to scanning/

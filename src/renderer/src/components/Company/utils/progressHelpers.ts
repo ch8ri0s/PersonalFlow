@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export const getProgressMessage = (progress: number): string => {
   if (progress < 20) return 'Initializing...';
   if (progress < 60) return 'Processing companies...';

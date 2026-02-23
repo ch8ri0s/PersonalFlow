@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Meeting ID validators by platform
  * Extracted to reduce complexity in contactValidation.ts

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Gmail scan handlers and suggestion creation logic, extracted from gmailHandlers.ts
  * to keep the main handler registration function within the max-lines lint limit.

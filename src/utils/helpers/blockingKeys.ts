@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Blocking key generation helpers
  * Extracted from normalizationUtils.ts to reduce complexity

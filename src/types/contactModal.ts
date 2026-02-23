@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Modal Type Definitions
  * Types for the unified contact creation/editing modal

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Base Repository Implementation
  * Provides common database operations with prepared statement caching and performance monitoring

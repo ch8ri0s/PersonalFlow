@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add gmail_scan_state and gmail_scan_history tables
  *

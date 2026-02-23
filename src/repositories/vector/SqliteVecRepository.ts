@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * SQLite Vector Repository
  * Implementation of IVectorRepository using sqlite-vec extension

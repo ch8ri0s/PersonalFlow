@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CompanyForm Component
  * Story 1.5: Create Company Entity

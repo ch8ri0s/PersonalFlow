@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { FC } from 'react';
 import { Cloud } from 'lucide-react';
 import {

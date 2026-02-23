@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useCallback } from 'react';
 import { analytics, trackEvent, trackPage } from '../utils/analytics';
 

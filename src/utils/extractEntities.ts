@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared utility to extract entities from EntityQueryResult
  * Handles both EntityQueryResult format and direct array format

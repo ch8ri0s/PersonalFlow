@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useSettingsLogic - Business logic hook for Settings page
  * Manages all settings state and operations

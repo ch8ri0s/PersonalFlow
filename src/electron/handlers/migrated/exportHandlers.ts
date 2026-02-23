@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Export IPC Handlers using Factory Pattern
  * Story 6-7: Export Contact Graph

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge Snapshot Service
  * Handles snapshot creation and restoration for merge operations

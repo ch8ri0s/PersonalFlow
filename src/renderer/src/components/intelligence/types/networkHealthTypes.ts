@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Network Health Dashboard Types
  * Shared type definitions for network health components

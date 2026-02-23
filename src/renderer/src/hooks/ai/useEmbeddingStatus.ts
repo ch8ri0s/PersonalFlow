@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useEmbeddingStatus - Hook for embedding queue status
  *

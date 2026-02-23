@@ -192,6 +192,8 @@ export function registerContactTagHandlers(
               WHERE entities.type IN ('Contact', 'Company')
                 AND entities.deleted_at IS NULL
                 AND entities.is_current = 1
+                AND json_valid(entities.properties)
+                AND json_type(entities.properties, '$.tags') = 'array'
                 AND json_each.value IS NOT NULL
                 AND LOWER(json_each.value) LIKE LOWER(?)
             )
@@ -210,6 +212,8 @@ export function registerContactTagHandlers(
               WHERE entities.type IN ('Contact', 'Company')
                 AND entities.deleted_at IS NULL
                 AND entities.is_current = 1
+                AND json_valid(entities.properties)
+                AND json_type(entities.properties, '$.tags') = 'array'
                 AND json_each.value IS NOT NULL
             )
             SELECT tag FROM extracted_tags
@@ -232,6 +236,8 @@ export function registerContactTagHandlers(
           WHERE entities.type IN ('Contact', 'Company')
             AND entities.deleted_at IS NULL
             AND entities.is_current = 1
+            AND json_valid(entities.properties)
+            AND json_type(entities.properties, '$.tags') = 'array'
             AND json_each.value IS NOT NULL
             ${params.search ? "AND LOWER(json_each.value) LIKE LOWER(?)" : ''}
         `;

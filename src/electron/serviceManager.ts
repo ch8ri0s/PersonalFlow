@@ -222,7 +222,7 @@ async function initializeAllServices(): Promise<Services> {
   kgIntelligenceService.setActivityRegistry(activityRegistryService);
 
   // Phase 8: Create services object
-  const servicesObj = createServicesObject(db, {
+  return createServicesObject(db, {
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -252,8 +252,6 @@ async function initializeAllServices(): Promise<Services> {
     offlineQueueService,
     activityRegistryService,
   });
-
-  return servicesObj;
 }
 
 /**

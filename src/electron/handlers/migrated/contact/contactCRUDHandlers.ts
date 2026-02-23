@@ -112,7 +112,7 @@ export function registerContactCRUDHandlers(
   factory.register({
     channel: 'contact:streamlined:create',
     schema: schemas.workflow.streamlinedCreate,
-    rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
+    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
 
     handler: async (params: StreamlinedCreateParams) => {
       logger.debug('Streamlined contact creation', {

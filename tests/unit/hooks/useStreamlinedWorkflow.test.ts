@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
+import {
+  useStreamlinedWorkflow,
+  computeEmailDiff,
+  computePhoneDiff,
+} from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
 import { useUnifiedMutation } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 import type {
   StreamlinedContactData,
   WorkflowOptions,
 } from '../../../src/renderer/src/types/streamlinedContact';
+import type { EmailEntry, PhoneEntry } from '../../../src/renderer/src/types/domain/contact';
 
 vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData');
 vi.mock('../../../src/renderer/src/utils/logger');
@@ -81,10 +86,17 @@ describe('useStreamlinedWorkflow', () => {
             first_name: 'Roger',
             last_name: 'Fedrer',
             job_title: 'Tennis Player',
-            company_name: 'ATP',
+            company: 'ATP',
             notes: '',
             linkedin_url: '',
-            emails: [{ value: 'roger.fedrer@example.com', isPrimary: true }],
+            emails: [
+              {
+                address: 'roger.fedrer@example.com',
+                is_primary: true,
+                type: 'work',
+                is_verified: false,
+              },
+            ],
             phones: [],
           },
           workflowOptions: sampleWorkflowOptions,
@@ -351,6 +363,85 @@ describe('useStreamlinedWorkflow', () => {
         success: true,
         contactId: 'contact-123',
       });
+    });
+
+    it('should send email/phone diffs when originalData is provided', async () => {
+      mockWorkflowApi.updateContact.mockResolvedValue({
+        success: true,
+        contact: { id: 'contact-123' },
+      });
+
+      const originalData: Partial<StreamlinedContactData> = {
+        firstName: 'Roger',
+        lastName: 'Fedrer',
+        emails: [
+          { id: 'email-1', value: 'old@example.com', isPrimary: true, type: 'work' },
+        ],
+        phones: [
+          { id: 'phone-1', value: '+123', isPrimary: true, type: 'mobile' },
+        ],
+      };
+
+      const updatedData: StreamlinedContactData = {
+        firstName: 'Roger',
+        lastName: 'Fedrer',
+        emails: [
+          { id: 'email-1', value: 'new@example.com', isPrimary: true, type: 'work' },
+          { value: 'added@example.com', isPrimary: false, type: 'personal' },
+        ],
+        phones: [],
+        jobTitle: 'Tennis Player',
+        companyName: 'ATP',
+      };
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.updateContact(
+          'contact-123',
+          updatedData,
+          sampleWorkflowOptions,
+          originalData
+        );
+      });
+
+      const call = mockWorkflowApi.updateContact.mock.calls[0][0];
+      // Should have updated email (value changed)
+      expect(call.update_emails).toEqual([
+        { id: 'email-1', address: 'new@example.com', is_primary: true, type: 'work' },
+      ]);
+      // Should have added email
+      expect(call.add_emails).toEqual([
+        { address: 'added@example.com', is_primary: false, type: 'personal' },
+      ]);
+      // Should have removed phone
+      expect(call.remove_phones).toEqual(['phone-1']);
+    });
+
+    it('should not send diff arrays when no originalData', async () => {
+      mockWorkflowApi.updateContact.mockResolvedValue({
+        success: true,
+        contact: { id: 'contact-123' },
+      });
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.updateContact(
+          'contact-123',
+          sampleContactData,
+          sampleWorkflowOptions
+          // no originalData
+        );
+      });
+
+      const call = mockWorkflowApi.updateContact.mock.calls[0][0];
+      expect(call.add_emails).toBeUndefined();
+      expect(call.remove_emails).toBeUndefined();
+      expect(call.update_emails).toBeUndefined();
+      expect(call.add_phones).toBeUndefined();
+      expect(call.remove_phones).toBeUndefined();
+      expect(call.update_phones).toBeUndefined();
     });
 
     it('should handle update failure', async () => {
@@ -999,5 +1090,160 @@ describe('useStreamlinedWorkflow', () => {
         error: 'Network request timed out',
       });
     });
+  });
+});
+
+// =============================================================================
+// Diff Utility Tests (pure functions, no hooks)
+// =============================================================================
+
+describe('computeEmailDiff', () => {
+  it('should detect added emails (no id)', () => {
+    const original: EmailEntry[] = [];
+    const current: EmailEntry[] = [
+      { value: 'new@example.com', isPrimary: true, type: 'work' },
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([
+      { address: 'new@example.com', is_primary: true, type: 'work' },
+    ]);
+    expect(diff.remove).toEqual([]);
+    expect(diff.update).toEqual([]);
+  });
+
+  it('should detect removed emails (id in original, not in current)', () => {
+    const original: EmailEntry[] = [
+      { id: 'e1', value: 'old@example.com', isPrimary: true, type: 'work' },
+    ];
+    const current: EmailEntry[] = [];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([]);
+    expect(diff.remove).toEqual(['e1']);
+    expect(diff.update).toEqual([]);
+  });
+
+  it('should detect updated emails (same id, different value)', () => {
+    const original: EmailEntry[] = [
+      { id: 'e1', value: 'old@example.com', isPrimary: true, type: 'work' },
+    ];
+    const current: EmailEntry[] = [
+      { id: 'e1', value: 'changed@example.com', isPrimary: true, type: 'work' },
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([]);
+    expect(diff.remove).toEqual([]);
+    expect(diff.update).toEqual([
+      { id: 'e1', address: 'changed@example.com', is_primary: true, type: 'work' },
+    ]);
+  });
+
+  it('should detect updated emails when isPrimary changes', () => {
+    const original: EmailEntry[] = [
+      { id: 'e1', value: 'same@example.com', isPrimary: false, type: 'work' },
+    ];
+    const current: EmailEntry[] = [
+      { id: 'e1', value: 'same@example.com', isPrimary: true, type: 'work' },
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.update).toHaveLength(1);
+    expect(diff.update[0].is_primary).toBe(true);
+  });
+
+  it('should not include unchanged emails in update', () => {
+    const original: EmailEntry[] = [
+      { id: 'e1', value: 'same@example.com', isPrimary: true, type: 'work' },
+    ];
+    const current: EmailEntry[] = [
+      { id: 'e1', value: 'same@example.com', isPrimary: true, type: 'work' },
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([]);
+    expect(diff.remove).toEqual([]);
+    expect(diff.update).toEqual([]);
+  });
+
+  it('should skip empty value entries in add', () => {
+    const original: EmailEntry[] = [];
+    const current: EmailEntry[] = [
+      { value: '', isPrimary: false },
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([]);
+  });
+
+  it('should handle complex mixed scenario', () => {
+    const original: EmailEntry[] = [
+      { id: 'e1', value: 'keep@example.com', isPrimary: true, type: 'work' },
+      { id: 'e2', value: 'remove@example.com', isPrimary: false, type: 'personal' },
+      { id: 'e3', value: 'update@example.com', isPrimary: false, type: 'work' },
+    ];
+    const current: EmailEntry[] = [
+      { id: 'e1', value: 'keep@example.com', isPrimary: true, type: 'work' }, // unchanged
+      { id: 'e3', value: 'updated@example.com', isPrimary: true, type: 'personal' }, // updated
+      { value: 'brand-new@example.com', isPrimary: false, type: 'work' }, // added
+    ];
+    const diff = computeEmailDiff(original, current);
+    expect(diff.add).toEqual([
+      { address: 'brand-new@example.com', is_primary: false, type: 'work' },
+    ]);
+    expect(diff.remove).toEqual(['e2']);
+    expect(diff.update).toEqual([
+      { id: 'e3', address: 'updated@example.com', is_primary: true, type: 'personal' },
+    ]);
+  });
+});
+
+describe('computePhoneDiff', () => {
+  it('should detect added phones', () => {
+    const original: PhoneEntry[] = [];
+    const current: PhoneEntry[] = [
+      { value: '+1234567890', isPrimary: true, type: 'mobile' },
+    ];
+    const diff = computePhoneDiff(original, current);
+    expect(diff.add).toEqual([
+      { number: '+1234567890', is_primary: true, type: 'mobile', country_code: '' },
+    ]);
+    expect(diff.remove).toEqual([]);
+    expect(diff.update).toEqual([]);
+  });
+
+  it('should detect removed phones', () => {
+    const original: PhoneEntry[] = [
+      { id: 'p1', value: '+1234567890', isPrimary: true, type: 'mobile' },
+    ];
+    const current: PhoneEntry[] = [];
+    const diff = computePhoneDiff(original, current);
+    expect(diff.remove).toEqual(['p1']);
+  });
+
+  it('should detect updated phones', () => {
+    const original: PhoneEntry[] = [
+      { id: 'p1', value: '+1234567890', isPrimary: true, type: 'mobile' },
+    ];
+    const current: PhoneEntry[] = [
+      { id: 'p1', value: '+0987654321', isPrimary: true, type: 'mobile' },
+    ];
+    const diff = computePhoneDiff(original, current);
+    expect(diff.update).toEqual([
+      { id: 'p1', number: '+0987654321', is_primary: true, type: 'mobile' },
+    ]);
+  });
+
+  it('should handle countryCode for added phones', () => {
+    const original: PhoneEntry[] = [];
+    const current: PhoneEntry[] = [
+      { value: '+41791234567', isPrimary: true, type: 'mobile', countryCode: '+41' },
+    ];
+    const diff = computePhoneDiff(original, current);
+    expect(diff.add[0].country_code).toBe('+41');
+  });
+
+  it('should skip empty value entries in add', () => {
+    const original: PhoneEntry[] = [];
+    const current: PhoneEntry[] = [
+      { value: '', isPrimary: false },
+    ];
+    const diff = computePhoneDiff(original, current);
+    expect(diff.add).toEqual([]);
   });
 });

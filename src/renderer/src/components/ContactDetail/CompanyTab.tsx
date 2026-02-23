@@ -11,12 +11,14 @@ import {
   Building2,
   Briefcase,
   UserPlus,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   Card,
   CardContent,
   CardHeader,
   Badge,
+  Button,
 } from '../../ui';
 import { EmptyState } from '../ui/EmptyState';
 import { EmploymentHistoryCard } from '../Employment';
@@ -56,9 +58,20 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
       {company ? (
         <Card data-testid="contact-company-card">
           <CardHeader>
-            <h2 className="text-lg font-semibold">
-              {t('contacts.companyDetails')}
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                {t('contacts.companyDetails')}
+              </h2>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleOpenLinkDialog}
+                data-testid="change-company-button"
+              >
+                <ArrowLeftRight className="h-4 w-4 mr-1" aria-hidden="true" />
+                {t('contacts.changeCompany')}
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <div

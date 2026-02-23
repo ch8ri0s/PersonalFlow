@@ -74,6 +74,7 @@ export const FormVariant: React.FC<FormVariantProps> = (props) => {
       displayMode={displayMode}
       editMode={editMode}
       contactId={contactId}
+      initialData={initialData}
       submitting={submitting ?? false}
       onSubmit={onSubmit}
       onCancel={onCancel}
@@ -93,6 +94,7 @@ interface FormVariantContentProps {
   displayMode: 'simple' | 'background' | 'full';
   editMode: boolean;
   contactId?: string;
+  initialData?: Partial<StreamlinedContactData>;
   submitting: boolean;
   onSubmit: (data: StreamlinedContactData, options: WorkflowOptions) => void | Promise<void>;
   onCancel: () => void;
@@ -106,6 +108,7 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
   displayMode,
   editMode,
   contactId,
+  initialData,
   submitting,
   onSubmit,
   onCancel,
@@ -128,6 +131,7 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
     workflowHook,
     editMode,
     contactId,
+    initialData,
     onSubmit,
     onCancel,
   });
@@ -198,6 +202,7 @@ interface UseFormSubmitHandlerParams {
   workflowHook: ReturnType<typeof useFormVariantState>['workflowHook'];
   editMode: boolean;
   contactId?: string;
+  initialData?: Partial<StreamlinedContactData>;
   onSubmit: (data: StreamlinedContactData, options: WorkflowOptions) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -207,6 +212,7 @@ function useFormSubmitHandler({
   workflowHook,
   editMode,
   contactId,
+  initialData,
   onSubmit,
   onCancel,
 }: UseFormSubmitHandlerParams): () => Promise<void> {
@@ -215,7 +221,7 @@ function useFormSubmitHandler({
 
     const result =
       editMode && contactId
-        ? await workflowHook.updateContact(contactId, formHook.formData, formHook.workflowOptions)
+        ? await workflowHook.updateContact(contactId, formHook.formData, formHook.workflowOptions, initialData)
         : await workflowHook.createContact(formHook.formData, formHook.workflowOptions);
 
     if (result.success && !result.requiresConfirmation) {
@@ -224,7 +230,7 @@ function useFormSubmitHandler({
     } else if (!result.success && result.error) {
       formHook.clearValidationError('submit');
     }
-  }, [formHook, workflowHook, onSubmit, onCancel, editMode, contactId]);
+  }, [formHook, workflowHook, onSubmit, onCancel, editMode, contactId, initialData]);
 }
 
 // =============================================================================

@@ -8,11 +8,13 @@ export function mapContactToModalData(editingContact: Contact) {
     companyName: editingContact.company ?? undefined,
     notes: editingContact.notes ?? undefined,
     emails: editingContact.emails?.map((e: any) => ({
+      id: e.id,
       value: e.email,
       isPrimary: e.isPrimary,
       type: e.type || 'work',
     })),
     phones: editingContact.phones?.map((p: any) => ({
+      id: p.id,
       value: p.phone,
       isPrimary: p.isPrimary,
       type: p.type || 'work',

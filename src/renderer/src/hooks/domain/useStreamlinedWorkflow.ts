@@ -7,6 +7,122 @@ import type {
   DuplicateContact,
   ConfirmationData,
 } from '../../types/streamlinedContact';
+import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
+
+// =============================================================================
+// Contact Method Diff Utilities
+// =============================================================================
+
+interface EmailDiff {
+  add: Array<{ address: string; is_primary: boolean; type: string }>;
+  remove: string[];
+  update: Array<{ id: string; address: string; is_primary: boolean; type: string }>;
+}
+
+interface PhoneDiff {
+  add: Array<{ number: string; is_primary: boolean; type: string; country_code: string }>;
+  remove: string[];
+  update: Array<{ id: string; number: string; is_primary: boolean; type: string }>;
+}
+
+/**
+ * Compute diff between original and current email arrays.
+ * - Items with id in original but not current → remove
+ * - Items without id (new) → add
+ * - Items with id in both, with changes → update
+ */
+export function computeEmailDiff(
+  original: EmailEntry[],
+  current: EmailEntry[]
+): EmailDiff {
+  const origById = new Map(
+    original.filter((e) => e.id).map((e) => [e.id!, e])
+  );
+  const currById = new Map(
+    current.filter((e) => e.id).map((e) => [e.id!, e])
+  );
+
+  const add = current
+    .filter((e) => !e.id)
+    .filter((e) => e.value)
+    .map((e) => ({
+      address: e.value,
+      is_primary: e.isPrimary || false,
+      type: e.type || 'work',
+    }));
+
+  const remove = original
+    .filter((e) => e.id && !currById.has(e.id!))
+    .map((e) => e.id!);
+
+  const update = current
+    .filter((e) => e.id && origById.has(e.id!))
+    .filter((e) => {
+      const orig = origById.get(e.id!)!;
+      return (
+        e.value !== orig.value ||
+        e.isPrimary !== orig.isPrimary ||
+        e.type !== orig.type
+      );
+    })
+    .map((e) => ({
+      id: e.id!,
+      address: e.value,
+      is_primary: e.isPrimary || false,
+      type: e.type || 'work',
+    }));
+
+  return { add, remove, update };
+}
+
+/**
+ * Compute diff between original and current phone arrays.
+ * Same logic as computeEmailDiff but uses 'number' instead of 'address'.
+ */
+export function computePhoneDiff(
+  original: PhoneEntry[],
+  current: PhoneEntry[]
+): PhoneDiff {
+  const origById = new Map(
+    original.filter((p) => p.id).map((p) => [p.id!, p])
+  );
+  const currById = new Map(
+    current.filter((p) => p.id).map((p) => [p.id!, p])
+  );
+
+  const add = current
+    .filter((p) => !p.id)
+    .filter((p) => p.value)
+    .map((p) => ({
+      number: p.value,
+      is_primary: p.isPrimary || false,
+      type: p.type || 'mobile',
+      country_code: p.countryCode || '',
+    }));
+
+  const remove = original
+    .filter((p) => p.id && !currById.has(p.id!))
+    .map((p) => p.id!);
+
+  const update = current
+    .filter((p) => p.id && origById.has(p.id!))
+    .filter((p) => {
+      const orig = origById.get(p.id!)!;
+      return (
+        p.value !== orig.value ||
+        p.isPrimary !== orig.isPrimary ||
+        p.type !== orig.type
+      );
+    })
+    .map((p) => ({
+      id: p.id!,
+      number: p.value,
+      is_primary: p.isPrimary || false,
+      type: p.type || 'mobile',
+    }));
+
+  return { add, remove, update };
+}
 
 export interface WorkflowResult {
   success: boolean;
@@ -51,7 +167,8 @@ export interface UseStreamlinedWorkflowReturn {
   updateContact: (
     contactId: string,
     formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
+    workflowOptions: WorkflowOptions,
+    originalData?: Partial<StreamlinedContactData>
   ) => Promise<WorkflowResult>;
   handleConfirmationProceed: (
     formData: StreamlinedContactData,
@@ -123,15 +240,30 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         });
 
         // Transform frontend camelCase to backend snake_case
+        // Schema expects: address (not value), number (not value), company (not company_name)
         const backendData = {
           first_name: formData.firstName,
           last_name: formData.lastName,
           job_title: formData.jobTitle || '',
-          company_name: formData.companyName || '',
+          company: formData.companyName || '',
           notes: formData.notes || '',
           linkedin_url: formData.linkedinUrl || '',
-          emails: formData.emails || [],
-          phones: formData.phones || [],
+          emails: (formData.emails || [])
+            .filter((e) => e.value)
+            .map((e) => ({
+              address: e.value,
+              is_primary: e.isPrimary || false,
+              type: e.type || 'work',
+              is_verified: false,
+            })),
+          phones: (formData.phones || [])
+            .filter((p) => p.value)
+            .map((p) => ({
+              number: p.value,
+              is_primary: p.isPrimary || false,
+              type: p.type || 'mobile',
+              country_code: '',
+            })),
         };
 
         const result = await createContactMutationHook.mutate({
@@ -208,7 +340,8 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     async (
       contactId: string,
       formData: StreamlinedContactData,
-      workflowOptions: WorkflowOptions
+      workflowOptions: WorkflowOptions,
+      originalData?: Partial<StreamlinedContactData>
     ): Promise<WorkflowResult> => {
       setIsSubmitting(true);
 
@@ -233,13 +366,24 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         if (formData.linkedinUrl !== undefined)
           contactData.linkedin_url = formData.linkedinUrl;
 
+        // Compute email/phone diffs if original data is available
+        const emailDiff = originalData
+          ? computeEmailDiff(originalData.emails || [], formData.emails || [])
+          : { add: [], remove: [], update: [] };
+        const phoneDiff = originalData
+          ? computePhoneDiff(originalData.phones || [], formData.phones || [])
+          : { add: [], remove: [], update: [] };
+
         // Call the workflow update contact API which properly handles all updates
         const result = await window.kg.workflow.updateContact({
           contactId,
           contact_data: contactData,
-          // TODO: Add email/phone diff logic when needed
-          // add_emails, remove_emails, update_emails
-          // add_phones, remove_phones, update_phones
+          add_emails: emailDiff.add.length ? emailDiff.add : undefined,
+          remove_emails: emailDiff.remove.length ? emailDiff.remove : undefined,
+          update_emails: emailDiff.update.length ? emailDiff.update : undefined,
+          add_phones: phoneDiff.add.length ? phoneDiff.add : undefined,
+          remove_phones: phoneDiff.remove.length ? phoneDiff.remove : undefined,
+          update_phones: phoneDiff.update.length ? phoneDiff.update : undefined,
         });
 
         if (result.success) {

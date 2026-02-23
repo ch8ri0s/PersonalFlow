@@ -51,15 +51,15 @@ async function createWorksAtRelation(
   contactId: string,
   companyId: string
 ): Promise<void> {
-  const relResult = await window.kg.relation.create({
-    from: contactId,
-    to: companyId,
-    type: 'works_at',
-    properties: { is_current: true },
+  // Use changeCompany handler which calls ContactRelationService.createWorksAtRelation
+  // internally — this properly closes previous employment (is_current=false, end_date set)
+  const result = await window.kg.contact.changeCompany({
+    contactId,
+    companyId,
   });
 
-  if (!relResult.success) {
-    throw new Error(relResult.error || 'Failed to create relation');
+  if (!result.success) {
+    throw new Error(result.error || 'Failed to link company');
   }
 }
 

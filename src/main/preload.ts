@@ -283,10 +283,10 @@ const workflowAPI = {
       is_primary?: boolean;
     }>;
     remove_emails?: string[];
-    update_emails?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    update_emails?: Array<{ id: string; address?: string; is_primary?: boolean; type?: string }>;
     add_phones?: Array<{ number: string; type?: string; is_primary?: boolean }>;
     remove_phones?: string[];
-    update_phones?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    update_phones?: Array<{ id: string; number?: string; is_primary?: boolean; type?: string }>;
     user_id?: string;
   }) => ipcRenderer.invoke('kg:workflow:updateContact', params),
   mergeEntities: (params: {
@@ -543,6 +543,13 @@ const contactDetailAPI = {
   // Story 3-4, Task 4: Batch fetch last interactions for contact list
   batchLastInteractions: (params: { contactIds: string[] }) =>
     ipcRenderer.invoke('contact:batchLastInteractions', params),
+  // Change company — closes previous employment via ContactRelationService
+  changeCompany: (params: {
+    contactId: string;
+    companyId?: string;
+    companyName?: string;
+    jobTitle?: string;
+  }) => ipcRenderer.invoke('contact:changeCompany', params),
   // Story 1.13: Bulk operations on contacts
   bulkDelete: (params: { contactIds: string[] }) =>
     ipcRenderer.invoke('contact:bulkDelete', params),

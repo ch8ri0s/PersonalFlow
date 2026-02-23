@@ -356,6 +356,7 @@ export const workflowUpdateContactSchema = z.object({
     .array(
       z.object({
         id: z.string(),
+        address: z.string().optional(),
         type: z.string().optional().default(''),
         is_primary: z.boolean().optional().default(false),
       })
@@ -378,6 +379,7 @@ export const workflowUpdateContactSchema = z.object({
     .array(
       z.object({
         id: z.string(),
+        number: z.string().optional(),
         type: z.string().optional().default(''),
         is_primary: z.boolean().optional().default(false),
       })
@@ -1291,6 +1293,17 @@ export const contactUpdateEmploymentSchema = z.object({
   isCurrent: z.boolean().optional(),
 });
 
+// Change company for a contact (closes previous employment)
+export const contactChangeCompanySchema = z.object({
+  contactId: uuidSchema,
+  companyId: z.string().min(1).optional(),
+  companyName: z.string().max(200).optional(),
+  jobTitle: z.string().max(200).optional(),
+}).refine(
+  (data) => data.companyId || data.companyName,
+  { message: 'Either companyId or companyName is required' }
+);
+
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
 export const employmentGetHistorySchema = z.object({
   contactId: uuidSchema,
@@ -2038,6 +2051,7 @@ export const schemas = {
     getAvailableTags: contactTagsGetAvailableSchema,
     updateEmployment: contactUpdateEmploymentSchema,
     batchLastInteractions: contactBatchLastInteractionsSchema, // Story 3-4, Task 4
+    changeCompany: contactChangeCompanySchema,
   },
   metrics: {
     getAll: metricsGetAllSchema,

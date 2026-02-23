@@ -671,14 +671,16 @@ const ContactDetail: React.FC = () => {
               companyName: contact.company || company?.name || undefined,
               notes: contact.notes || undefined,
               emails: contact.emails?.map(
-                (e: { email: string; isPrimary: boolean; type?: string }) => ({
+                (e: { id?: string; email: string; isPrimary: boolean; type?: string }) => ({
+                  id: e.id,
                   value: e.email,
                   isPrimary: e.isPrimary,
                   type: e.type || 'work',
                 })
               ),
               phones: contact.phones?.map(
-                (p: { phone: string; isPrimary: boolean; type?: string }) => ({
+                (p: { id?: string; phone: string; isPrimary: boolean; type?: string }) => ({
+                  id: p.id,
                   value: p.phone,
                   isPrimary: p.isPrimary,
                   type: p.type || 'work',

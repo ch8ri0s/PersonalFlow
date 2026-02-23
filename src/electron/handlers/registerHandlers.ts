@@ -40,6 +40,7 @@ import { registerBulkImportHandlers } from './migrated/bulkImportHandlers';
 import { registerDuplicateHandlers } from './migrated/duplicateHandlers';
 import { registerMergeHandlers } from './migrated/mergeHandlers';
 import { registerContactDetailHandlers } from './migrated/contact/contactDetailHandlers';
+import { registerContactCompanyHandlers } from './migrated/contact/contactCompanyHandlers';
 import { registerContactTagHandlers } from './migrated/contact/contactTagHandlers';
 import { registerContactNotesHandlers } from './migrated/contact/contactNotesHandlers';
 import { registerContactBulkOperationsHandlers } from './migrated/contact/contactBulkOperationsHandlers';
@@ -252,6 +253,12 @@ function registerIntegrationHandlers(
     'Contact detail handlers',
     factory,
     registerContactDetailHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact company handlers',
+    factory,
+    registerContactCompanyHandlers,
     services
   );
   registerAndLog(

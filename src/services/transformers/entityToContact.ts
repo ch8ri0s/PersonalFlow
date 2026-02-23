@@ -5,6 +5,24 @@
 
 import type { Entity } from '../../types/database';
 
+/**
+ * Safely parse tags from any format into a string array.
+ * Handles: null, undefined, string[], JSON string, bare string, invalid values.
+ */
+function parseTags(tags: unknown): string[] {
+  if (!tags) return [];
+  if (Array.isArray(tags)) return tags;
+  if (typeof tags === 'string') {
+    try {
+      const parsed = JSON.parse(tags);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 // Define minimal types needed for transformation
 interface DatabaseService {
   all<T>(query: string, params?: any[]): Promise<T[]>;
@@ -135,7 +153,7 @@ export async function transformEntityToContact(
     github: properties.github || null,
     website: properties.website || null,
     notes: properties.notes || null,
-    tags: properties.tags || null,
+    tags: parseTags(properties.tags),
     lastContacted: properties.last_contacted || null,
     source: properties.source || null,
     userId: properties.user_id || null,

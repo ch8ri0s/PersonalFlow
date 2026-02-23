@@ -4,9 +4,23 @@ import {
   type ContactSubmissionData,
 } from '../../components/ContactModal';
 import { Contact } from '../../types';
+import type { ContactFormData } from '../../components/ContactModal/types';
 import { mapContactToModalData } from './helpers/contactDataMapper';
-import { dataService } from '../../services/UnifiedDataService';
 import { logger } from '../../utils/logger';
+
+/** Convert nullable Contact fields to a clean Partial<ContactFormData> */
+function toFormData(contact: Partial<Contact>): Partial<ContactFormData> {
+  const result: Partial<ContactFormData> = {};
+  if (contact.firstName) result.firstName = contact.firstName;
+  if (contact.lastName) result.lastName = contact.lastName;
+  if (contact.jobTitle) result.jobTitle = contact.jobTitle;
+  if (contact.companyName ?? contact.company) {
+    result.companyName = (contact.companyName ?? contact.company) as string;
+  }
+  if (contact.notes) result.notes = contact.notes;
+  if (contact.linkedinUrl) result.linkedinUrl = contact.linkedinUrl;
+  return result;
+}
 
 interface ContactModalsProps {
   showAddModal: boolean;
@@ -39,37 +53,11 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
     [onCloseModals]
   );
 
-  // Use streamlined workflow to properly create Email/Phone entities and relations
+  // FormVariant already creates the contact via useStreamlinedWorkflow.createContact()
+  // This callback is called AFTER the workflow succeeds — just refresh and close
   const handleCreateSubmit = useCallback(
-    async (data: ContactSubmissionData) => {
-      logger.debug('ContactModals: Creating contact via streamlined workflow', {
-        hasEmails: data.streamlinedData.emails?.length ?? 0,
-        hasPhones: data.streamlinedData.phones?.length ?? 0,
-      });
-
-      // Use the streamlined contact creation which creates Email/Phone entities
-      // and their relations (has_email, has_phone) in the Knowledge Graph
-      const result = await dataService.query({
-        entityType: 'contact',
-        operation: 'create',
-        data: {
-          streamlinedData: data.streamlinedData,
-          workflowOptions: data.workflowOptions,
-        },
-      });
-
-      if (!result.success) {
-        logger.error('ContactModals: Failed to create contact', {
-          error: result.error,
-        });
-        throw new Error(result.error || 'Failed to create contact');
-      }
-
-      logger.info('ContactModals: Contact created successfully', {
-        contactId: result.data?.contactId,
-      });
-
-      // Refresh the contact list
+    async (_data: ContactSubmissionData) => {
+      logger.debug('ContactModals: Contact created by workflow hook, refreshing list');
       refetch?.();
       onCloseModals();
     },
@@ -84,7 +72,7 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
           open={showAddModal}
           onOpenChange={(open) => !open && onCloseModals()}
           onSubmit={handleCreateSubmit}
-          initialData={initialContactData ?? {}}
+          initialData={initialContactData ? toFormData(initialContactData) : {}}
         />
       )}
       {showEditModal && editingContact && (

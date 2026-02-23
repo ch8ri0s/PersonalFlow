@@ -202,10 +202,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           });
 
           annotatedContacts.forEach((contact: any) => {
-            const tags: string[] =
+            const rawTags =
               contact.properties?.tags ||
               contact.tags ||
               [];
+            const tags: string[] = Array.isArray(rawTags) ? rawTags : [];
             tags.forEach((tagName: string) => {
               if (!tagName) return;
               const tagKey = tagName.toLowerCase();

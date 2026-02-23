@@ -258,6 +258,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
       prevQueryOptionsRef.current = queryOptions;
       sel.clearSelection();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- sel is a stable zustand store; only clearSelection callback matters
   }, [queryOptions, sel.clearSelection]);
 
   // H9 fix: Use refs for sel callbacks to avoid recreating on every render

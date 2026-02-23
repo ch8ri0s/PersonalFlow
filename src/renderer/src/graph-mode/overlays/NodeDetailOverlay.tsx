@@ -45,84 +45,60 @@ function getProp(entity: EntityData, key: string): string | undefined {
   return entity.observations?.find((o) => o.attribute === key)?.value;
 }
 
-/** Build info rows based on entity type */
-function getInfoRows(
-  entity: EntityData
-): Array<{ icon: React.ReactNode; label: string; value: string }> {
-  const rows: Array<{ icon: React.ReactNode; label: string; value: string }> =
-    [];
-  const type = entity.entity_type?.toLowerCase();
+type InfoRow = { icon: React.ReactNode; label: string; value: string };
 
-  if (type === 'contact') {
-    const jobTitle = getProp(entity, 'job_title');
-    const company = getProp(entity, 'company');
-    const email = getProp(entity, 'email');
-    const phone = getProp(entity, 'phone');
-    const bio = getProp(entity, 'bio');
+/** Helper to conditionally push a row */
+function pushRow(
+  rows: InfoRow[],
+  icon: React.ReactNode,
+  label: string,
+  value: string | undefined
+): void {
+  if (value) rows.push({ icon, label, value });
+}
 
-    if (jobTitle)
-      rows.push({
-        icon: <Briefcase size={13} />,
-        label: 'Job',
-        value: jobTitle,
-      });
-    if (company)
-      rows.push({
-        icon: <Building2 size={13} />,
-        label: 'Company',
-        value: company,
-      });
-    if (email)
-      rows.push({ icon: <Mail size={13} />, label: 'Email', value: email });
-    if (phone)
-      rows.push({ icon: <Phone size={13} />, label: 'Phone', value: phone });
-    if (bio)
-      rows.push({
-        icon: <Tag size={13} />,
-        label: 'Bio',
-        value: bio.length > 80 ? bio.slice(0, 80) + '...' : bio,
-      });
-  } else if (type === 'company') {
-    const industry = getProp(entity, 'industry');
-    const domain = getProp(entity, 'domain');
-    const website = getProp(entity, 'website');
-    const sector = getProp(entity, 'sector');
-
-    if (industry)
-      rows.push({
-        icon: <Building2 size={13} />,
-        label: 'Industry',
-        value: industry,
-      });
-    if (sector)
-      rows.push({
-        icon: <Briefcase size={13} />,
-        label: 'Sector',
-        value: sector,
-      });
-    if (domain)
-      rows.push({
-        icon: <Globe size={13} />,
-        label: 'Domain',
-        value: domain,
-      });
-    if (website)
-      rows.push({
-        icon: <Globe size={13} />,
-        label: 'Website',
-        value: website,
-      });
-  } else if (type === 'tag') {
-    const description = getProp(entity, 'description');
-    if (description)
-      rows.push({
-        icon: <Tag size={13} />,
-        label: 'Description',
-        value: description,
-      });
+/** Build info rows for a contact entity */
+function getContactRows(entity: EntityData): InfoRow[] {
+  const rows: InfoRow[] = [];
+  pushRow(rows, <Briefcase size={13} />, 'Job', getProp(entity, 'job_title'));
+  pushRow(rows, <Building2 size={13} />, 'Company', getProp(entity, 'company'));
+  pushRow(rows, <Mail size={13} />, 'Email', getProp(entity, 'email'));
+  pushRow(rows, <Phone size={13} />, 'Phone', getProp(entity, 'phone'));
+  const bio = getProp(entity, 'bio');
+  if (bio) {
+    rows.push({
+      icon: <Tag size={13} />,
+      label: 'Bio',
+      value: bio.length > 80 ? bio.slice(0, 80) + '...' : bio,
+    });
   }
-
   return rows;
+}
+
+/** Build info rows for a company entity */
+function getCompanyRows(entity: EntityData): InfoRow[] {
+  const rows: InfoRow[] = [];
+  pushRow(rows, <Building2 size={13} />, 'Industry', getProp(entity, 'industry'));
+  pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
+  pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
+  pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
+  return rows;
+}
+
+/** Build info rows for a tag entity */
+function getTagRows(entity: EntityData): InfoRow[] {
+  const rows: InfoRow[] = [];
+  pushRow(rows, <Tag size={13} />, 'Description', getProp(entity, 'description'));
+  return rows;
+}
+
+/** Build info rows based on entity type */
+function getInfoRows(entity: EntityData): InfoRow[] {
+  const type = entity.entity_type?.toLowerCase();
+  if (type === 'contact') return getContactRows(entity);
+  if (type === 'company') return getCompanyRows(entity);
+  if (type === 'tag') return getTagRows(entity);
+  return [];
 }
 
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({

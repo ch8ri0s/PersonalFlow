@@ -230,13 +230,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   return (
     <div
-      className={`flex h-screen w-screen bg-background ${
+      className={`flex h-screen w-screen ${
         isContactDetail && enhancementSidebarOpen
           ? 'contact-details-page enhancement-sidebar-open'
           : isContactDetail
             ? 'contact-details-page'
             : ''
       } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}
+      style={{ background: 'var(--gradient-background)' }}
     >
       <Sidebar
         collapsed={sidebarCollapsed}
@@ -246,7 +247,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         density={sidebarDensity}
       />
 
-      <div className="flex flex-1 flex-col overflow-hidden bg-background toolbar-container">
+      <div className="flex flex-1 flex-col overflow-hidden toolbar-container">
         <Toolbar
           darkMode={isDarkMode}
           themeMode={themeMode}
@@ -269,7 +270,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
-        <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
+        <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper">
           {children}
         </main>
       </div>

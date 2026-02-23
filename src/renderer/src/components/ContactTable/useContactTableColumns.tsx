@@ -312,7 +312,8 @@ export const useContactTableColumns = ({
         accessorKey: 'tags',
         cell: ({ row, getValue }) => {
           const contact = row.original;
-          const tags = getValue() as string[] | undefined;
+          const rawTags = getValue();
+          const tags = Array.isArray(rawTags) ? rawTags : undefined;
           if (!tags || tags.length === 0) {
             return <span className="text-muted-foreground text-sm">-</span>;
           }

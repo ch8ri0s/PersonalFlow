@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useGmailSuggestions } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions';
+import { useGmailSuggestions } from '../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
 // Analytics tracking mock - hook uses window.kg.analytics.track
 const mockAnalyticsTrack = vi.fn();
 
 // Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),

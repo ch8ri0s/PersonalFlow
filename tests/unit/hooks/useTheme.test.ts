@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useTheme } from '../../../../src/renderer/src/hooks/app/useTheme';
+import { useTheme } from '../../../src/renderer/src/hooks/app/useTheme';
 
 describe('useTheme', () => {
   let matchMediaListeners: Map<string, ((e: any) => void)[]>;

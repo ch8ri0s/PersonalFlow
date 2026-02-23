@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import CompanyIntelligencePanel from '../../../../src/renderer/src/components/AIAssistant/panels/CompanyIntelligencePanel';
+import CompanyIntelligencePanel from '../../../src/renderer/src/components/AIAssistant/panels/CompanyIntelligencePanel';
 
 // Mock window.api
 const mockApi = {
@@ -16,7 +16,7 @@ Object.defineProperty(window, 'api', {
 });
 
 // Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 }));
 
 // Mock UI components
-vi.mock('../../../../src/renderer/src/ui', () => ({
+vi.mock('../../../src/renderer/src/ui', () => ({
   Button: ({ children, onClick, disabled, className, size, variant }: any) => (
     <button
       onClick={onClick}
@@ -140,7 +140,7 @@ vi.mock('../../../../src/renderer/src/ui', () => ({
 }));
 
 // Mock BulkEnrichmentDialog
-vi.mock('../../../../src/renderer/src/components/Company/BulkEnrichmentDialog', () => ({
+vi.mock('../../../src/renderer/src/components/Company/BulkEnrichmentDialog', () => ({
   default: ({ isOpen, onClose, onEnrichmentComplete }: any) =>
     isOpen ? (
       <div data-testid="bulk-enrichment-dialog">
@@ -155,7 +155,7 @@ vi.mock('../../../../src/renderer/src/components/Company/BulkEnrichmentDialog', 
 }));
 
 // Mock SmartMergeDialog
-vi.mock('../../../../src/renderer/src/components/Company/SmartMergeDialog', () => ({
+vi.mock('../../../src/renderer/src/components/Company/SmartMergeDialog', () => ({
   default: ({ isOpen, onClose, onMergeComplete }: any) =>
     isOpen ? (
       <div data-testid="smart-merge-dialog">
@@ -170,7 +170,7 @@ vi.mock('../../../../src/renderer/src/components/Company/SmartMergeDialog', () =
 }));
 
 // Mock CompanyExtractionDialog
-vi.mock('../../../../src/renderer/src/components/Company/CompanyExtractionDialog', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyExtractionDialog', () => ({
   default: ({ isOpen, onClose, onExtractionComplete }: any) =>
     isOpen ? (
       <div data-testid="company-extraction-dialog">
@@ -250,12 +250,12 @@ const {
   };
 });
 
-vi.mock('../../../../src/renderer/src/hooks/domain/useCompanyIntelligence', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useCompanyIntelligence', () => ({
   useCompanyIntelligence: mockUseCompanyIntelligence,
 }));
 
 // Mock Company components
-vi.mock('../../../../src/renderer/src/components/Company/CompanyIntelligencePanelHeader', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyIntelligencePanelHeader', () => ({
   default: ({ onClose, isAnalyzing, analysisProgress }: any) => (
     <div data-testid="company-intelligence-panel-header">
       <h2>Company Intelligence</h2>
@@ -275,7 +275,7 @@ vi.mock('../../../../src/renderer/src/components/Company/CompanyIntelligencePane
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/Company/CompanyActionButtons', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyActionButtons', () => ({
   default: ({
     isAnalyzing,
     onUpdateCompanies,
@@ -310,7 +310,7 @@ vi.mock('../../../../src/renderer/src/components/Company/CompanyActionButtons', 
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/Company/CompanyFilters', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyFilters', () => ({
   default: ({
     searchTerm,
     selectedIndustry,
@@ -341,7 +341,7 @@ vi.mock('../../../../src/renderer/src/components/Company/CompanyFilters', () => 
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/Company/CompanyStatsCard', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyStatsCard', () => ({
   default: ({ totalCompanies, analyzedCount, industriesCount }: any) => (
     <div data-testid="company-stats-card">
       <div data-testid="total-companies">{totalCompanies}</div>
@@ -351,7 +351,7 @@ vi.mock('../../../../src/renderer/src/components/Company/CompanyStatsCard', () =
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/Company/CompanyList', () => ({
+vi.mock('../../../src/renderer/src/components/Company/CompanyList', () => ({
   default: ({ companies, isLoading, onAnalyzeCompany }: any) => (
     <div data-testid="company-list">
       {isLoading ? (

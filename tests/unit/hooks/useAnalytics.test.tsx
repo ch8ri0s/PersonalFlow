@@ -3,7 +3,7 @@ import React from 'react';
 import { render, renderHook, act } from '@testing-library/react';
 
 // Mock the analytics utils completely
-vi.mock('../../../../src/renderer/src/utils/analytics', () => ({
+vi.mock('../../../src/renderer/src/utils/analytics', () => ({
   analytics: {
     getStatus: vi.fn(),
     track: vi.fn(),
@@ -30,13 +30,13 @@ import {
   useAnalytics,
   withAnalytics,
   useTrackInteraction,
-} from '../../../../src/renderer/src/hooks/app/useAnalytics';
+} from '../../../src/renderer/src/hooks/app/useAnalytics';
 import {
   analytics,
   trackEvent,
   trackPage,
   trackError,
-} from '../../../../src/renderer/src/utils/analytics';
+} from '../../../src/renderer/src/utils/analytics';
 
 describe('useAnalytics', () => {
   beforeEach(() => {

@@ -11,8 +11,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
-import ContactTable from '../../../../src/renderer/src/components/ContactTable';
-import type { Contact } from '../../../../src/renderer/src/types/contacts';
+import ContactTable from '../../../src/renderer/src/components/ContactTable';
+import type { Contact } from '../../../src/renderer/src/types/contacts';
 
 // Mock react-router
 vi.mock('react-router', () => ({
@@ -65,7 +65,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 // Mock custom hooks
-vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTableState', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableState', () => ({
   useContactTableState: ({ contacts, defaultSortField, defaultSortDirection, defaultItemsPerPage }: any) => {
     const [searchValue, setSearchValue] = React.useState('');
     const [sortField, setSortField] = React.useState(defaultSortField);
@@ -131,7 +131,7 @@ vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTa
   },
 }));
 
-vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTableFilters', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableFilters', () => ({
   useContactTableFilters: ({ contacts }: any) => ({
     selectedTags: [],
     selectedCompanies: [],
@@ -145,7 +145,7 @@ vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTa
   }),
 }));
 
-vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions', () => ({
   useContactTableActions: ({ onUpdateContact, onDeleteContact, onEnhanceContact }: any) => ({
     updateContactField: onUpdateContact,
     deleteContact: vi.fn(),
@@ -157,7 +157,7 @@ vi.mock('../../../../src/renderer/src/components/ContactTable/hooks/useContactTa
   }),
 }));
 
-vi.mock('../../../../src/renderer/src/components/ContactTable.analytics', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable.analytics', () => ({
   useContactTableAnalytics: () => ({
     trackContactView: vi.fn(),
     trackContactSearch: vi.fn(),
@@ -166,12 +166,12 @@ vi.mock('../../../../src/renderer/src/components/ContactTable.analytics', () => 
 }));
 
 // Mock EditableCell component
-vi.mock('../../../../src/renderer/src/components/ContactTable/components/EditableCell', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable/components/EditableCell', () => ({
   EditableCell: ({ value }: any) => <span>{value}</span>,
 }));
 
 // Mock ContactTableRow to simplify testing
-vi.mock('../../../../src/renderer/src/components/ContactTable/components/ContactTableRow', () => ({
+vi.mock('../../../src/renderer/src/components/ContactTable/components/ContactTableRow', () => ({
   ContactTableRow: ({ contact, isSelected, onToggleSelection }: any) => (
     <tr>
       <td>

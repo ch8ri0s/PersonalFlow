@@ -8,7 +8,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { Dashboard } from '../../../../src/renderer/src/pages/Dashboard';
+import { Dashboard } from '../../../src/renderer/src/pages/Dashboard';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -22,7 +22,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 // Mock hooks
-vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
   useTranslation: () => ({
     tDashboard: (key: string) => {
       const translations: Record<string, string> = {
@@ -43,37 +43,37 @@ vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
   }),
 }));
 
-vi.mock('../../../../src/renderer/src/hooks/app/useAnalytics', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   useAnalytics: vi.fn(),
 }));
 
 // Mock unified data hooks
 const mockUseUnifiedData = vi.fn();
 
-vi.mock('../../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useUnifiedData: (options: any) => mockUseUnifiedData(options),
 }));
 
 // Mock useRecentEntities hook
 const mockUseRecentEntities = vi.fn();
 
-vi.mock('../../../../src/renderer/src/hooks/domain/useRecentEntities', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useRecentEntities', () => ({
   useRecentEntities: (limit: number) => mockUseRecentEntities(limit),
 }));
 
 // Mock components
-vi.mock('../../../../src/renderer/src/components/LoadingSpinner', () => ({
+vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
   LoadingSpinner: () => <div data-testid="loading-spinner">Loading...</div>,
 }));
 
-vi.mock('../../../../src/renderer/src/components/ErrorMessage', () => ({
+vi.mock('../../../src/renderer/src/components/ErrorMessage', () => ({
   ErrorMessage: ({ message }: { message: string }) => (
     <div data-testid="error-message">{message}</div>
   ),
 }));
 
 vi.mock(
-  '../../../../src/renderer/src/components/Recent/RecentEntitiesList',
+  '../../../src/renderer/src/components/Recent/RecentEntitiesList',
   () => ({
     RecentEntitiesList: ({ entities, loading, 'data-testid': testId }: any) => (
       <div data-testid={testId || 'recent-entities-list'}>
@@ -92,7 +92,7 @@ vi.mock(
   })
 );
 
-vi.mock('../../../../src/renderer/src/components/molecules/PageHeader', () => ({
+vi.mock('../../../src/renderer/src/components/molecules/PageHeader', () => ({
   PageHeader: ({ title, description }: any) => (
     <div data-testid="page-header">
       <h1>{title}</h1>
@@ -101,7 +101,7 @@ vi.mock('../../../../src/renderer/src/components/molecules/PageHeader', () => ({
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/molecules/StatCard', () => ({
+vi.mock('../../../src/renderer/src/components/molecules/StatCard', () => ({
   default: ({ icon, value, label, onClick }: any) => (
     <div data-testid={`stat-card-${label}`} onClick={onClick}>
       {icon}

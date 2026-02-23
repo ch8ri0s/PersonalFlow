@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useActivityCenter } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 
+// Mock useServiceReadiness to always report ready
+vi.mock('../../../../src/renderer/src/hooks/app/useServiceReadiness', () => ({
+  useServiceReadiness: () => ({ ready: true }),
+}));
+
 // Helper to create mock activity data (camelCase as returned by preload)
 function mockActivity(overrides: Record<string, unknown> = {}) {
   return {

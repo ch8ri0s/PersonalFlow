@@ -73,6 +73,17 @@ vi.mock('../../../src/renderer/src/components/ErrorState', () => ({
   ),
 }));
 
+// Mock ContactModals
+vi.mock(
+  '../../../src/renderer/src/pages/contacts/ContactModals',
+  () => ({
+    ContactModals: ({ showAddModal }: any) =>
+      showAddModal ? (
+        <div data-testid="add-contact-modal">Add Contact Modal</div>
+      ) : null,
+  })
+);
+
 // Mock CompanyDetailView
 vi.mock(
   '../../../src/renderer/src/components/CompanyDetail/CompanyDetailView',
@@ -1081,19 +1092,23 @@ describe('CompanyDetail Page', () => {
       renderCompanyDetail();
 
       await waitFor(() => {
-        const addContactButton = screen.getByRole('button', {
-          name: /add contact/i,
-        });
-        expect(addContactButton).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: /add contact/i })
+        ).toBeInTheDocument();
       });
+
+      // Modal should not be visible before click
+      expect(screen.queryByTestId('add-contact-modal')).not.toBeInTheDocument();
 
       const addContactButton = screen.getByRole('button', {
         name: /add contact/i,
       });
       await user.click(addContactButton);
 
-      // Add contact action should be triggered
-      expect(addContactButton).toBeInTheDocument();
+      // Add contact modal should be shown after clicking
+      await waitFor(() => {
+        expect(screen.getByTestId('add-contact-modal')).toBeInTheDocument();
+      });
     });
   });
 

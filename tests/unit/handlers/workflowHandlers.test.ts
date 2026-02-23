@@ -187,7 +187,7 @@ describe('Workflow IPC Handlers', () => {
           channel: 'contact:streamlined:create',
           schema: expect.any(Object),
           rateLimit: expect.objectContaining({
-            maxRequests: 10,
+            maxRequests: 30,
             windowMs: 60000,
           }),
           handler: expect.any(Function),

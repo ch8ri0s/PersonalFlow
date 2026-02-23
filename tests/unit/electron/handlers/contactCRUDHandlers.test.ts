@@ -335,7 +335,7 @@ describe('contactCRUDHandlers', () => {
 
       expect(handler).toBeDefined();
       expect(handler.schema).toBeDefined();
-      expect(handler.rateLimit).toEqual({ maxRequests: 10, windowMs: 60000 });
+      expect(handler.rateLimit).toEqual({ maxRequests: 30, windowMs: 60000 });
     });
 
     it('should create contact with streamlined data', async () => {

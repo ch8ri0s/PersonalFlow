@@ -27,13 +27,10 @@ export default defineConfig({
       'tests/system/**',
       'cypress/**',
       // Legacy test files
-      'tests/unit/ContactService.test.js',
-      'tests/unit/schemaValidator.test.js',
       'tests/unit/DatabaseService.test.old.js',
     ],
 
-    // Setup files
-    setupFiles: ['./tests/setup/vitest.setup.ts'],
+    // Global setup (runs once before all projects)
     globalSetup: './tests/setup/global-setup.ts',
 
     // Test execution
@@ -46,13 +43,12 @@ export default defineConfig({
     forceExit: true,
     passWithNoTests: true,
 
-    // Worker configuration - optimized to prevent OOM crashes
-    // Single worker prevents memory duplication across forks
+    // Worker configuration - single worker to prevent OOM crashes
     pool: 'forks',
-    maxWorkers: 1, // Single worker to prevent memory duplication and OOM
-    isolate: false, // Disable isolation to reduce memory overhead
-    execArgv: ['--max-old-space-size=4096'], // 4GB for single worker (Vitest 4 format)
-    fileParallelism: false, // Sequential file execution to control memory
+    maxWorkers: 1,
+    isolate: false,
+    execArgv: ['--max-old-space-size=4096'],
+    fileParallelism: false,
 
     // Coverage configuration
     coverage: {
@@ -156,7 +152,7 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           globals: true,
-          setupFiles: ['./tests/setup/vitest.setup.ts'],
+          setupFiles: ['./tests/setup/vitest.setup.node.ts'],
           include: [
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
@@ -195,7 +191,7 @@ export default defineConfig({
           name: 'happy-dom',
           environment: 'happy-dom',
           globals: true,
-          setupFiles: ['./tests/setup/vitest.setup.ts'],
+          setupFiles: ['./tests/setup/vitest.setup.happydom.ts'],
           include: [
             'tests/unit/components/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'tests/unit/pages/**/*.{test,spec}.{js,ts,jsx,tsx}',

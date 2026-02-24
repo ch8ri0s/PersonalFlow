@@ -8,8 +8,7 @@ const path = require('path');
 
 const MODULES_TO_TEST = [
   'better-sqlite3-multiple-ciphers',
-  'better-sqlite3',
-  'bcrypt'
+  'better-sqlite3'
 ];
 
 console.log('Testing native modules...\n');
@@ -33,9 +32,6 @@ for (const moduleName of MODULES_TO_TEST) {
       db.exec('CREATE TABLE test (id INTEGER)');
       db.close();
       console.log(`   └─ SQLite functionality verified`);
-    } else if (moduleName === 'bcrypt') {
-      const hash = module.hashSync('test', 10);
-      console.log(`   └─ Bcrypt functionality verified`);
     }
   } catch (error) {
     console.error(`❌ ${moduleName} - failed to load`);

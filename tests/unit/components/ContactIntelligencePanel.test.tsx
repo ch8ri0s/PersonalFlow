@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import ContactIntelligencePanel from '../../../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
+import ContactIntelligencePanel from '../../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
 
 // Mock window.kg (current IPC API)
 const mockKg = {
@@ -34,7 +34,7 @@ Object.defineProperty(window, 'api', {
 
 // Mock all the hooks
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/hooks',
+  '../../../src/renderer/src/components/ContactIntelligence/hooks',
   () => ({
     useContactEnhancement: vi.fn(),
     useGmailSuggestions: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock(
 );
 
 // Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -61,7 +61,7 @@ vi.mock('../../../../utils/errorHandling', () => ({
 }));
 
 // Mock UI components
-vi.mock('../../../../src/renderer/src/ui', () => ({
+vi.mock('../../../src/renderer/src/ui', () => ({
   Tabs: ({ children, defaultValue, className }: any) => (
     <div
       data-testid="tabs"
@@ -98,7 +98,7 @@ vi.mock('../../../../src/renderer/src/ui', () => ({
 
 // Mock child components
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel',
+  '../../../src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel',
   () => ({
     default: ({
       duplicates,
@@ -121,7 +121,7 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel',
+  '../../../src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel',
   () => ({
     default: ({
       suggestions,
@@ -148,7 +148,7 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/ContactEnhancementPanel',
+  '../../../src/renderer/src/components/ContactIntelligence/ContactEnhancementPanel',
   () => ({
     default: ({ onLoadContact, onEnhanceContact, selectedContactId }: any) => (
       <div data-testid="contact-enhancement-panel">
@@ -161,7 +161,7 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/ProfileDataPanel',
+  '../../../src/renderer/src/components/ContactIntelligence/ProfileDataPanel',
   () => ({
     default: ({ onLoadProfile }: any) => (
       <div data-testid="profile-data-panel">
@@ -173,7 +173,7 @@ vi.mock(
 
 // Mock modal components
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/DuplicateMergeModal',
+  '../../../src/renderer/src/components/ContactIntelligence/DuplicateMergeModal',
   () => ({
     default: ({ open, onConfirmMerge, mergeData }: any) =>
       open ? (
@@ -187,7 +187,7 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../../src/renderer/src/components/ContactIntelligence/GmailContactModal',
+  '../../../src/renderer/src/components/ContactIntelligence/GmailContactModal',
   () => ({
     default: ({ open, onAddContact, suggestion }: any) =>
       open ? (
@@ -204,11 +204,11 @@ vi.mock(
 const { mockDataServiceQuery } = vi.hoisted(() => ({
   mockDataServiceQuery: vi.fn().mockResolvedValue({ success: true, data: { contactId: 'new-contact-123' } }),
 }));
-vi.mock('../../../../src/renderer/src/services/UnifiedDataService', () => ({
+vi.mock('../../../src/renderer/src/services/UnifiedDataService', () => ({
   dataService: { query: mockDataServiceQuery },
 }));
 
-vi.mock('../../../../src/renderer/src/components/ContactModal', () => ({
+vi.mock('../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({ open, onSubmit, initialData }: any) =>
     open ? (
       <div data-testid="contact-modal">
@@ -293,7 +293,7 @@ describe('ContactIntelligencePanel', () => {
 
     // Apply mocks to the hook modules
     const hooks =
-      await import('../../../../src/renderer/src/components/ContactIntelligence/hooks');
+      await import('../../../src/renderer/src/components/ContactIntelligence/hooks');
     Object.keys(mockHooks).forEach((hookName) => {
       vi.mocked(hooks[hookName]).mockReturnValue(mockHooks[hookName]);
     });

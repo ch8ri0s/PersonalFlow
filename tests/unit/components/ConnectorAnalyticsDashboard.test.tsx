@@ -6,7 +6,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { ConnectorAnalyticsDashboard } from '../../../../src/renderer/src/components/ConnectorAnalyticsDashboard';
+import { ConnectorAnalyticsDashboard } from '../../../src/renderer/src/components/ConnectorAnalyticsDashboard';
 
 const mockInvoke = vi.fn();
 

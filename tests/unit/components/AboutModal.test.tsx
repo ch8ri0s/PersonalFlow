@@ -98,7 +98,7 @@ describe('AboutModal', () => {
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
 
       await waitFor(() => {
-        expect(screen.getByText(/About PersonalFlow CRM/i)).toBeInTheDocument();
+        expect(screen.getByText(/About PersonalFLOW/i)).toBeInTheDocument();
       });
     });
 
@@ -106,7 +106,7 @@ describe('AboutModal', () => {
       render(<AboutModal open={false} onOpenChange={mockOnOpenChange} />);
 
       expect(
-        screen.queryByText(/About PersonalFlow CRM/i)
+        screen.queryByText(/About PersonalFLOW/i)
       ).not.toBeInTheDocument();
     });
 

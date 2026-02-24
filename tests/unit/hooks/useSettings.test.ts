@@ -3,10 +3,10 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { useSettings } from '../../../../src/renderer/src/hooks/app/useSettings';
+import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
 
 // Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
 
-vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => ({
     success: mockToastSuccess,
     error: mockToastError,

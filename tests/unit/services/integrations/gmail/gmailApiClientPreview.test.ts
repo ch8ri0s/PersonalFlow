@@ -7,18 +7,14 @@
  */
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 
-// Mock node-fetch before importing the module under test
-vi.mock('node-fetch', () => ({
-  default: vi.fn(),
-}));
-
-import fetch from 'node-fetch';
 import {
   fetchRecentEmails,
   fetchUpcomingEvents,
 } from '../../../../../src/services/kg/integrations/gmailApiClient';
 
-const mockFetch = vi.mocked(fetch);
+// Mock global fetch (gmailApiClient uses the global fetch, not node-fetch)
+const mockFetch = vi.fn();
+globalThis.fetch = mockFetch as any;
 
 /**
  * Helper to create a mock Response object
@@ -50,9 +46,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should return empty array when no messages exist', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ messages: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ messages: [] }));
 
     const result = await fetchRecentEmails('valid-token');
 
@@ -61,9 +55,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should return empty array when messages field is missing', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({})
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({}));
 
     const result = await fetchRecentEmails('valid-token');
 
@@ -71,9 +63,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should fetch message list with correct limit parameter', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ messages: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ messages: [] }));
 
     await fetchRecentEmails('valid-token', 3);
 
@@ -82,9 +72,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should use default limit of 5', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ messages: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ messages: [] }));
 
     await fetchRecentEmails('valid-token');
 
@@ -93,9 +81,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should pass authorization header', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ messages: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ messages: [] }));
 
     await fetchRecentEmails('my-token-123');
 
@@ -198,7 +184,9 @@ describe('fetchRecentEmails', () => {
 
     const result = await fetchRecentEmails('valid-token', 1);
 
-    expect(result[0].date).toBe(new Date(parseInt(internalDateMs, 10)).toISOString());
+    expect(result[0].date).toBe(
+      new Date(parseInt(internalDateMs, 10)).toISOString()
+    );
   });
 
   it('should skip messages that fail to fetch metadata', async () => {
@@ -221,9 +209,7 @@ describe('fetchRecentEmails', () => {
     );
 
     // Second message returns 404 (not ok)
-    mockFetch.mockResolvedValueOnce(
-      mockResponse(null, 404, 'Not Found')
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse(null, 404, 'Not Found'));
 
     const result = await fetchRecentEmails('valid-token', 2);
 
@@ -243,9 +229,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should throw auth error on 401 at message list level', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse(null, 401, 'Unauthorized')
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse(null, 401, 'Unauthorized'));
 
     const error = await fetchRecentEmails('valid-token').catch((e) => e);
     expect(error).toBeInstanceOf(Error);
@@ -270,9 +254,7 @@ describe('fetchRecentEmails', () => {
     );
 
     // Metadata fetch returns 401
-    mockFetch.mockResolvedValueOnce(
-      mockResponse(null, 401, 'Unauthorized')
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse(null, 401, 'Unauthorized'));
 
     const error = await fetchRecentEmails('valid-token', 1).catch((e) => e);
     expect(error).toBeInstanceOf(Error);
@@ -298,9 +280,7 @@ describe('fetchRecentEmails', () => {
   });
 
   it('should use GMAIL_SCAN_CONFIG.user_id in the API URL', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ messages: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ messages: [] }));
 
     await fetchRecentEmails('valid-token');
 
@@ -335,9 +315,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should return empty array when no events exist', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ items: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ items: [] }));
 
     const result = await fetchUpcomingEvents('valid-token');
 
@@ -345,9 +323,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should return empty array when items field is missing', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({})
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({}));
 
     const result = await fetchUpcomingEvents('valid-token');
 
@@ -355,9 +331,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should call Calendar API with correct parameters', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ items: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ items: [] }));
 
     await fetchUpcomingEvents('valid-token', 3);
 
@@ -370,9 +344,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should use default limit of 5', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ items: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ items: [] }));
 
     await fetchUpcomingEvents('valid-token');
 
@@ -381,9 +353,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should pass authorization header', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ items: [] })
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse({ items: [] }));
 
     await fetchUpcomingEvents('my-token-456');
 
@@ -481,9 +451,7 @@ describe('fetchUpcomingEvents', () => {
   });
 
   it('should throw 403 error with helpful re-connect message', async () => {
-    mockFetch.mockResolvedValueOnce(
-      mockResponse(null, 403, 'Forbidden')
-    );
+    mockFetch.mockResolvedValueOnce(mockResponse(null, 403, 'Forbidden'));
 
     const error = await fetchUpcomingEvents('valid-token').catch((e) => e);
     expect(error).toBeInstanceOf(Error);

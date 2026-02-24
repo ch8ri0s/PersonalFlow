@@ -3,7 +3,6 @@
  * Handles OAuth2 authentication and LinkedIn API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
  */
-/* global fetch */
 import * as crypto from 'crypto';
 import { shell } from 'electron';
 import { logger } from '../../../utils/logger';
@@ -214,7 +213,9 @@ export class LinkedInService {
     }
   }
 
-  async getProfile(integration_id: string): Promise<ServiceResult<Record<string, unknown>>> {
+  async getProfile(
+    integration_id: string
+  ): Promise<ServiceResult<Record<string, unknown>>> {
     try {
       const tokenResult = await this.getValidAccessToken(integration_id);
       if (!tokenResult.success || !tokenResult.data)

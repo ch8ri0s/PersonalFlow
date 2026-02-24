@@ -196,6 +196,17 @@ export interface ContactOperations {
     customMerge?: Partial<CreateContactInput>;
   }) => Promise<ServiceResult<Contact>>;
 
+  /**
+   * Change company for a contact — closes previous employment
+   * Channel: contact:changeCompany
+   */
+  changeCompany: (params: {
+    contactId: string;
+    companyId?: string;
+    companyName?: string;
+    jobTitle?: string;
+  }) => Promise<ServiceResult<{ relationId: string; companyId: string }>>;
+
   // =============================================================================
   // Bulk Operations (Story 1.13)
   // =============================================================================

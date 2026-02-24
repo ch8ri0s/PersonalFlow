@@ -13,11 +13,12 @@ const fs = require('fs');
 // Native modules required for Electron runtime
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
-  'better-sqlite3-multiple-ciphers',
-  'bcrypt'
+  'better-sqlite3-multiple-ciphers'
 ];
 
 const ELECTRON_ABI_MAP = {
+  '40': '143',
+  '39': '140',
   '38': '139',
   '37': '137',
   '36': '135',
@@ -81,11 +82,8 @@ function main() {
   log(`Electron ${electronVersion} requires ABI ${expectedABI}`);
   log(`Node.js ${process.version} has ABI ${nodeABI}`);
 
-  if (nodeABI === expectedABI) {
-    log('✅ Node.js ABI matches Electron ABI - native modules should work');
-  } else {
-    log(`⚠️  ABI mismatch detected! Node ABI ${nodeABI} ≠ Electron ABI ${expectedABI}`);
-    log('   This is expected - modules must be rebuilt for Electron');
+  if (nodeABI !== expectedABI) {
+    log(`Node ABI ${nodeABI} differs from Electron ABI ${expectedABI} (normal - Electron bundles its own Node.js)`);
   }
 
   log('');

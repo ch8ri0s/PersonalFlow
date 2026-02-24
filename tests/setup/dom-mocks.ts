@@ -70,6 +70,27 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// Mock localStorage (happy-dom may not provide a fully functional implementation)
+if (typeof window !== 'undefined') {
+  const createLocalStorageMock = () => {
+    let store: Record<string, string> = {};
+    return {
+      getItem: vi.fn((key: string) => store[key] ?? null),
+      setItem: vi.fn((key: string, value: string) => { store[key] = String(value); }),
+      removeItem: vi.fn((key: string) => { delete store[key]; }),
+      clear: vi.fn(() => { store = {}; }),
+      key: vi.fn((index: number) => Object.keys(store)[index] ?? null),
+      get length() { return Object.keys(store).length; },
+    };
+  };
+
+  Object.defineProperty(window, 'localStorage', {
+    value: createLocalStorageMock(),
+    writable: true,
+    configurable: true,
+  });
+}
+
 // Mock matchMedia (only in DOM environment)
 if (typeof window !== 'undefined') {
   window.matchMedia = vi.fn().mockImplementation((query) => ({

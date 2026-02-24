@@ -41,7 +41,11 @@ interface NodeDetailOverlayProps {
 
 /** Extract a property value from entity properties or observations */
 function getProp(entity: EntityData, key: string): string | undefined {
-  if (entity.properties?.[key]) return entity.properties[key];
+  const props = entity.properties ?? {};
+  if (Object.hasOwn(props, key)) {
+    const val = props[key as keyof typeof props];
+    if (val) return String(val);
+  }
   return entity.observations?.find((o) => o.attribute === key)?.value;
 }
 
@@ -78,7 +82,12 @@ function getContactRows(entity: EntityData): InfoRow[] {
 /** Build info rows for a company entity */
 function getCompanyRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
-  pushRow(rows, <Building2 size={13} />, 'Industry', getProp(entity, 'industry'));
+  pushRow(
+    rows,
+    <Building2 size={13} />,
+    'Industry',
+    getProp(entity, 'industry')
+  );
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
@@ -88,7 +97,12 @@ function getCompanyRows(entity: EntityData): InfoRow[] {
 /** Build info rows for a tag entity */
 function getTagRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
-  pushRow(rows, <Tag size={13} />, 'Description', getProp(entity, 'description'));
+  pushRow(
+    rows,
+    <Tag size={13} />,
+    'Description',
+    getProp(entity, 'description')
+  );
   return rows;
 }
 
@@ -199,10 +213,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           {infoRows.length > 0 ? (
             <div className="px-3 py-2.5 space-y-1.5">
               {infoRows.map((row) => (
-                <div
-                  key={row.label}
-                  className="flex items-start gap-2 text-xs"
-                >
+                <div key={row.label} className="flex items-start gap-2 text-xs">
                   <span className="text-muted-foreground mt-0.5 shrink-0">
                     {row.icon}
                   </span>

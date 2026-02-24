@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useUserProfile } from '../../../../src/renderer/src/hooks/app/useUserProfile';
+import { useUserProfile } from '../../../src/renderer/src/hooks/app/useUserProfile';
 
 describe('useUserProfile', () => {
   beforeEach(() => {

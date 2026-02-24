@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useGraphData } from '../../../../src/renderer/src/hooks/domain/useGraphData';
+import { useGraphData } from '../../../src/renderer/src/hooks/domain/useGraphData';
 import type { GraphData, GraphOptions } from '../../../../src/types/graph';
 
 describe('useGraphData', () => {

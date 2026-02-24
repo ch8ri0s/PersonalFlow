@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useDuplicateDetection } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
+import { useDuplicateDetection } from '../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
 
 // --- Inline factory helpers (replaces deleted ../../../factories) ---
 
@@ -114,7 +114,7 @@ const mockAnalytics = {
 };
 
 // Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),

@@ -10,9 +10,6 @@ import { logger } from '../../../utils/logger';
 import type { GmailMessageMetadata } from './GmailScanService.types';
 import { GMAIL_SCAN_CONFIG } from './GmailScanService.types';
 
-// Import fetch for Node.js environment (Electron main process)
-import fetch from 'node-fetch';
-
 export interface MessageListResult {
   messages: Array<{ id: string; threadId?: string }>;
   nextPageToken?: string;
@@ -95,7 +92,11 @@ export async function fetchMessageMetadata(
     if (!response.ok) {
       if (response.status === 429 || response.status === 401) {
         throw Object.assign(
-          new Error(response.status === 429 ? 'Rate limit exceeded' : 'Authentication expired'),
+          new Error(
+            response.status === 429
+              ? 'Rate limit exceeded'
+              : 'Authentication expired'
+          ),
           { status: response.status }
         );
       }
@@ -108,21 +109,18 @@ export async function fetchMessageMetadata(
       id: data.id,
       thread_id: data.threadId,
       headers:
-        data.payload?.headers?.map(
-          (h: { name: string; value: string }) => ({
-            name: h.name,
-            value: h.value,
-          })
-        ) || [],
+        data.payload?.headers?.map((h: { name: string; value: string }) => ({
+          name: h.name,
+          value: h.value,
+        })) || [],
       internal_date: data.internalDate,
     };
   } catch (error) {
     if (isRateLimitError(error)) throw error;
     if (error instanceof Error) {
-      logger.debug(
-        `Failed to fetch metadata for message ${messageId}:`,
-        { error: error.message }
-      );
+      logger.debug(`Failed to fetch metadata for message ${messageId}:`, {
+        error: error.message,
+      });
     }
     return null;
   }
@@ -131,7 +129,7 @@ export async function fetchMessageMetadata(
 /** Process settled promise results, collecting successes and re-throwing rate-limit errors. */
 function collectBatchResults(
   settled: Array<{ status: string; value?: any; reason?: any }>,
-  out: GmailMessageMetadata[],
+  out: GmailMessageMetadata[]
 ): void {
   for (const result of settled) {
     if (result.status === 'fulfilled' && result.value) {
@@ -141,7 +139,10 @@ function collectBatchResults(
         throw result.reason;
       }
       logger.debug('Failed to fetch message metadata in batch:', {
-        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+        error:
+          result.reason instanceof Error
+            ? result.reason.message
+            : String(result.reason),
       });
     }
   }
@@ -162,9 +163,7 @@ export async function fetchBatchMetadata(
     if (isCancelled()) break;
 
     const batch = messageIds.slice(i, i + BATCH_SIZE);
-    const promises = batch.map((id) =>
-      fetchMessageMetadata(accessToken, id)
-    );
+    const promises = batch.map((id) => fetchMessageMetadata(accessToken, id));
 
     const settled = await Promise.allSettled(promises);
     collectBatchResults(settled, results);
@@ -235,16 +234,18 @@ async function fetchEmailSnippet(
     id: data.id,
     subject: getHeader('Subject') || '(No subject)',
     from: getHeader('From'),
-    date: getHeader('Date') || (data.internalDate
-      ? new Date(parseInt(data.internalDate, 10)).toISOString()
-      : ''),
+    date:
+      getHeader('Date') ||
+      (data.internalDate
+        ? new Date(parseInt(data.internalDate, 10)).toISOString()
+        : ''),
   };
 }
 
 /** Collect EmailSnippet results from allSettled, re-throwing critical errors. */
 function collectSnippetResults(
   settled: Array<{ status: string; value?: EmailSnippet | null; reason?: any }>,
-  out: EmailSnippet[],
+  out: EmailSnippet[]
 ): void {
   for (const result of settled) {
     if (result.status === 'fulfilled' && result.value) {
@@ -339,7 +340,9 @@ export async function fetchUpcomingEvents(
     }
     if (response.status === 403) {
       throw Object.assign(
-        new Error('Calendar access not authorized. Re-connect Gmail to grant calendar permissions.'),
+        new Error(
+          'Calendar access not authorized. Re-connect Gmail to grant calendar permissions.'
+        ),
         { status: 403 }
       );
     }

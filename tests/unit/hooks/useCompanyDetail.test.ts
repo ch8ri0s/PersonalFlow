@@ -604,18 +604,20 @@ describe('useCompanyDetail', () => {
   });
 
   describe('handleAddContact', () => {
-    it('should show toast message when called', async () => {
+    it('should set showAddContactModal to true when called', async () => {
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
       });
 
+      expect(result.current.showAddContactModal).toBe(false);
+
       act(() => {
         result.current.handleAddContact();
       });
 
-      expect(mockToast.success).toHaveBeenCalledWith('contacts.addContact');
+      expect(result.current.showAddContactModal).toBe(true);
     });
   });
 

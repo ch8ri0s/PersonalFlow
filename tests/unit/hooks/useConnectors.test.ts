@@ -5,12 +5,12 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useConnectors } from '../../../../src/renderer/src/hooks/app/useConnectors';
+import { useConnectors } from '../../../src/renderer/src/hooks/app/useConnectors';
 
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
 
-vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => ({
     success: mockToastSuccess,
     error: mockToastError,

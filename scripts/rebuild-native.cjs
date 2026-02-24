@@ -8,15 +8,13 @@ const fs = require('fs');
 // Note: sharp is excluded as it's a nested dependency of @huggingface/transformers
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
-  'better-sqlite3-multiple-ciphers',
-  'bcrypt'
+  'better-sqlite3-multiple-ciphers'
 ];
 
 // Modules needed for testing with Node.js
 const TEST_MODULES = [
   'better-sqlite3',
-  'better-sqlite3-multiple-ciphers',
-  'bcrypt'
+  'better-sqlite3-multiple-ciphers'
 ];
 
 function log(message) {
@@ -59,6 +57,8 @@ function getElectronABI() {
   try {
     // Electron ABI version mapping
     const electronABIMap = {
+      '40': '143',
+      '39': '140',
       '38': '139',
       '37': '137',
       '36': '135',
@@ -118,14 +118,11 @@ function rebuildForElectron() {
         cwd: path.join(__dirname, '..'),
         env: {
           ...process.env,
-          // Force rebuild for Electron with correct ABI
+          // Rebuild for Electron with correct ABI — prefer prebuilds
           npm_config_runtime: 'electron',
           npm_config_target: electronVersion,
           npm_config_arch: process.arch,
           npm_config_disturl: 'https://electronjs.org/headers',
-          npm_config_build_from_source: 'true',
-          // Disable prebuild downloads to force compilation
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1',
           npm_config_force: 'true'
         }
       });
@@ -142,8 +139,7 @@ function rebuildForElectron() {
           env: {
             ...process.env,
             npm_config_runtime: 'electron',
-            npm_config_target: electronVersion,
-            npm_config_build_from_source: 'true'
+            npm_config_target: electronVersion
           }
         });
         log(`✓ Successfully rebuilt ${module} using fallback method`);

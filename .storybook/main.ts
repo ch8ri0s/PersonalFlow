@@ -1,4 +1,6 @@
 import type { StorybookConfig } from '@storybook/react-vite';
+import tailwindPostcss from '@tailwindcss/postcss';
+import autoprefixer from 'autoprefixer';
 
 const config: StorybookConfig = {
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
@@ -17,7 +19,7 @@ const config: StorybookConfig = {
     // Ensure PostCSS picks up Tailwind v4 plugin
     config.css = config.css || {};
     config.css.postcss = {
-      plugins: [require('@tailwindcss/postcss'), require('autoprefixer')],
+      plugins: [tailwindPostcss, autoprefixer],
     } as any;
 
     // Allow accessing Storybook from LAN

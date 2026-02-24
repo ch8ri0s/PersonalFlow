@@ -8,8 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
-import ContactList from '../../../../src/renderer/src/components/ContactList';
-import type { Contact } from '../../../../src/renderer/src/types/contacts';
+import ContactList from '../../../src/renderer/src/components/ContactList';
+import type { Contact } from '../../../src/renderer/src/types/contacts';
 
 // Wrapper component for tests that need router context
 const renderWithRouter = (ui: React.ReactElement) => {
@@ -20,7 +20,7 @@ const renderWithRouter = (ui: React.ReactElement) => {
 const mockConfirmDelete = vi.fn();
 
 // Mock the hooks module - both the barrel export and specific hook
-vi.mock('../../../../src/renderer/src/hooks', () => ({
+vi.mock('../../../src/renderer/src/hooks', () => ({
   useDeleteConfirmation: () => mockConfirmDelete,
   useTranslation: () => ({
     t: (key: string) => key,
@@ -48,7 +48,7 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
 }));
 
 // Also mock the specific useDeleteConfirmation path for direct imports
-vi.mock('../../../../src/renderer/src/hooks/ui/useDeleteConfirmation', () => ({
+vi.mock('../../../src/renderer/src/hooks/ui/useDeleteConfirmation', () => ({
   useDeleteConfirmation: () => mockConfirmDelete,
 }));
 

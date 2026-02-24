@@ -36,6 +36,7 @@ export default [
         localStorage: 'readonly',
         alert: 'readonly',
         performance: 'readonly',
+        fetch: 'readonly',
         NodeJS: 'readonly',
         jest: 'readonly',
         describe: 'readonly',

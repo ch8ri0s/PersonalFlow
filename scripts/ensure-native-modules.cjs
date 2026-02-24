@@ -43,8 +43,7 @@ function loadConfig() {
   return {
     modules: [
       'better-sqlite3-multiple-ciphers',
-      'better-sqlite3',
-      'bcrypt'
+      'better-sqlite3'
     ],
     force: false
   };
@@ -114,10 +113,11 @@ function getElectronABI() {
     // Electron ABI mapping (simplified - you may need to update this)
     const majorVersion = parseInt(electronVersion.split('.')[0]);
     const abiMap = {
+      40: 143, // Electron 40.x uses ABI 143
+      39: 140, // Electron 39.x uses ABI 140
       38: 139, // Electron 38.x uses ABI 139
-      37: 138, // Electron 37.x uses ABI 138
-      36: 137, // Electron 36.x uses ABI 137
-      // Add more mappings as needed
+      37: 137, // Electron 37.x uses ABI 137
+      36: 135, // Electron 36.x uses ABI 135
     };
 
     return abiMap[majorVersion] || null;

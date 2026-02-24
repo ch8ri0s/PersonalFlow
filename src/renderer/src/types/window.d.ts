@@ -214,7 +214,10 @@ interface DegreeConnectionResult {
 
 // Search operations
 interface SearchOperations {
-  semantic: (query: string, options?: SemanticSearchIPCOptions) => Promise<ServiceResult>;
+  semantic: (
+    query: string,
+    options?: SemanticSearchIPCOptions
+  ) => Promise<ServiceResult>;
   byEmail: (email: string) => Promise<ServiceResult>;
   byPhone: (phone: string) => Promise<ServiceResult>;
   duplicates: (entityId: string) => Promise<ServiceResult>;
@@ -523,9 +526,7 @@ interface ContactOperations {
   }) => Promise<ServiceResult>;
 
   // Story 3-4, Task 4: Batch fetch last interactions for contact list
-  batchLastInteractions: (params: {
-    contactIds: string[];
-  }) => Promise<
+  batchLastInteractions: (params: { contactIds: string[] }) => Promise<
     ServiceResult<
       Record<
         string,
@@ -537,6 +538,14 @@ interface ContactOperations {
       >
     >
   >;
+
+  // Change company — closes previous employment
+  changeCompany: (params: {
+    contactId: string;
+    companyId?: string;
+    companyName?: string;
+    jobTitle?: string;
+  }) => Promise<ServiceResult<{ relationId: string; companyId: string }>>;
 
   // Bulk operations
   bulkDelete: (params: {
@@ -661,11 +670,13 @@ interface _DataSourceOperations {
     max_emails?: number;
     force?: boolean;
   }) => Promise<ServiceResult<void>>;
-  disconnect: () => Promise<ServiceResult<{
-    disconnected: boolean;
-    source_id: string;
-    suggestions_cleared: number;
-  }>>;
+  disconnect: () => Promise<
+    ServiceResult<{
+      disconnected: boolean;
+      source_id: string;
+      suggestions_cleared: number;
+    }>
+  >;
 }
 
 // Gmail scan types (Story 5.2, enhanced Story 5.6)
@@ -750,7 +761,9 @@ interface ActivitySummary {
 
 interface ActivityOperations {
   getActive: () => Promise<ServiceResult<ActivitySummary[]>>;
-  getRecent: (params?: { limit?: number }) => Promise<ServiceResult<ActivitySummary[]>>;
+  getRecent: (params?: {
+    limit?: number;
+  }) => Promise<ServiceResult<ActivitySummary[]>>;
   cancel: (params: {
     activityId: string;
   }) => Promise<ServiceResult<{ cancelled: boolean }>>;

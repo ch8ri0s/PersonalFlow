@@ -3,7 +3,7 @@
  * Extracted from UserService to reduce file size
  */
 
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 
 /**
  * Initialize default user preferences

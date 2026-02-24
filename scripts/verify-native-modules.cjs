@@ -13,8 +13,7 @@ const fs = require('fs');
 // Native modules required for Electron runtime
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
-  'better-sqlite3-multiple-ciphers',
-  'bcrypt'
+  'better-sqlite3-multiple-ciphers'
 ];
 
 const ELECTRON_ABI_MAP = {

@@ -43,8 +43,7 @@ function loadConfig() {
   return {
     modules: [
       'better-sqlite3-multiple-ciphers',
-      'better-sqlite3',
-      'bcrypt'
+      'better-sqlite3'
     ],
     force: false
   };

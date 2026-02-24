@@ -293,7 +293,7 @@
     "js-yaml": "^4.1.0",
     "libphonenumber-js": "^1.12.25",
     "lru-cache": "^11.2.2",
-    "lucide-react": "^0.544.0",
+    "lucide-react": "^0.575.0",
     "onnxruntime-node": "^1.22.0",
     "papaparse": "^5.5.3",
     "posthog-node": "^5.1.1",

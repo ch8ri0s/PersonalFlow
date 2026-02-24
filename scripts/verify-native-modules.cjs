@@ -82,11 +82,8 @@ function main() {
   log(`Electron ${electronVersion} requires ABI ${expectedABI}`);
   log(`Node.js ${process.version} has ABI ${nodeABI}`);
 
-  if (nodeABI === expectedABI) {
-    log('✅ Node.js ABI matches Electron ABI - native modules should work');
-  } else {
-    log(`⚠️  ABI mismatch detected! Node ABI ${nodeABI} ≠ Electron ABI ${expectedABI}`);
-    log('   This is expected - modules must be rebuilt for Electron');
+  if (nodeABI !== expectedABI) {
+    log(`Node ABI ${nodeABI} differs from Electron ABI ${expectedABI} (normal - Electron bundles its own Node.js)`);
   }
 
   log('');

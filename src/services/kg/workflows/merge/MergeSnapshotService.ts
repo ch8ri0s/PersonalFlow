@@ -8,16 +8,53 @@ import { DatabaseError } from '../../../../utils/errors';
 import type { Entity } from '../../EntityService.types';
 import type { ContactSnapshot } from '../../../../repositories/ContactSnapshotRepository';
 import { ContactSnapshotRepository } from '../../../../repositories/ContactSnapshotRepository';
+import type { ServiceResult } from '../../../../types/services';
+
+/**
+ * Minimal relation shape captured in merge snapshots.
+ * Used for structured relationship backup and restoration.
+ */
+export interface SnapshotRelation {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+  properties?: Record<string, unknown>;
+}
+
+/** Minimal interface for entity creation during restore */
+interface EntityServiceLike {
+  createEntity(params: {
+    type: string;
+    properties: Record<string, unknown>;
+    userId: string;
+  }): Promise<ServiceResult<Entity>>;
+}
+
+/** Minimal interface for relationship operations during snapshot/restore */
+interface RelationshipServiceLike {
+  getEntityRelations(
+    entityId: string
+  ): Promise<ServiceResult<SnapshotRelation[]>>;
+  createRelation(params: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+    userId: string;
+  }): Promise<ServiceResult<unknown>>;
+}
 
 export class MergeSnapshotService {
   constructor(
-    private entityService: any,
-    private relationshipService: any,
+    private entityService: EntityServiceLike,
+    private relationshipService: RelationshipServiceLike,
     private snapshotRepo: ContactSnapshotRepository
   ) {}
 
   /**
-   * Create snapshots for entities before merge
+   * Create snapshots for entities before merge, including relationships.
+   * Relationships are grouped by relation_type for structured restoration.
    */
   async createMergeSnapshots(
     primary: Entity,
@@ -29,11 +66,15 @@ export class MergeSnapshotService {
     // Create snapshots for duplicate entities
     for (const duplicate of duplicates) {
       try {
+        const relationships = await this.fetchGroupedRelationships(
+          duplicate.id
+        );
         const snapshot = await this.snapshotRepo.create({
-          id: `snap_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
           entity_id: duplicate.id,
           entity_type: duplicate.type as 'Contact' | 'Company',
           snapshot_data: duplicate.properties || {},
+          snapshot_relationships: relationships,
           snapshot_reason: 'pre_merge',
           merge_history_id: mergeHistoryId,
           expires_at: null,
@@ -49,11 +90,13 @@ export class MergeSnapshotService {
 
     // Create snapshot for primary entity
     try {
+      const relationships = await this.fetchGroupedRelationships(primary.id);
       const primarySnapshot = await this.snapshotRepo.create({
-        id: `snap_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         entity_id: primary.id,
         entity_type: primary.type as 'Contact' | 'Company',
         snapshot_data: primary.properties || {},
+        snapshot_relationships: relationships,
         snapshot_reason: 'pre_merge',
         merge_history_id: mergeHistoryId,
         expires_at: null,
@@ -67,6 +110,38 @@ export class MergeSnapshotService {
     }
 
     return snapshotIds;
+  }
+
+  /**
+   * Fetch relationships for an entity, grouped by relation_type.
+   * Returns an empty object if relationships cannot be fetched.
+   */
+  private async fetchGroupedRelationships(
+    entityId: string
+  ): Promise<Record<string, SnapshotRelation[]>> {
+    try {
+      const result = await this.relationshipService.getEntityRelations(
+        entityId
+      );
+      const relations: SnapshotRelation[] = result?.data || [];
+
+      // Group by relation_type
+      const grouped: Record<string, SnapshotRelation[]> = {};
+      for (const rel of relations) {
+        const type = rel.relation_type;
+        if (!grouped[type]) {
+          grouped[type] = [];
+        }
+        grouped[type].push(rel);
+      }
+      return grouped;
+    } catch (error) {
+      logger.warn('Failed to fetch relationships for snapshot', {
+        entityId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return {};
+    }
   }
 
   /**
@@ -137,7 +212,7 @@ export class MergeSnapshotService {
     for (const [relationType, relations] of Object.entries(
       snapshot.snapshot_relationships
     )) {
-      for (const relation of relations as any[]) {
+      for (const relation of relations as SnapshotRelation[]) {
         try {
           await this.relationshipService.createRelation({
             from: relation.from_entity_id,

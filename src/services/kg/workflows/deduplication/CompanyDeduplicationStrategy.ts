@@ -10,15 +10,14 @@ import {
   normalizeDomain,
   generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { DEFAULT_DEDUP_CONFIG } from './config/DeduplicationConfig';
 import * as fuzz from 'fuzzball';
 
 /**
  * Company Deduplication Strategy
  *
- * Field weights for company matching:
- * - domain: 50% (primary identifier)
- * - name: 40% (secondary identifier)
- * - website: 10% (tertiary identifier)
+ * Field weights are sourced from DeduplicationConfig.companyWeights
+ * and can be overridden via the constructor.
  *
  * Blocking keys:
  * - domain:acme.com (full domain match)
@@ -30,11 +29,29 @@ export class CompanyDeduplicationStrategy
 {
   public readonly entityType = 'Company';
 
-  private readonly fieldWeights: FieldWeights = {
-    domain: 0.5,
-    name: 0.4,
-    website: 0.1,
-  };
+  private readonly fieldWeights: FieldWeights;
+
+  /**
+   * @param weights - Optional custom field weights. If not provided,
+   *                  derives from DEFAULT_DEDUP_CONFIG.companyWeights
+   *                  for the fields this strategy supports (domain, name).
+   *                  Weights are renormalized to sum to 1.0.
+   */
+  constructor(weights?: Partial<FieldWeights>) {
+    if (weights) {
+      this.fieldWeights = { ...weights } as FieldWeights;
+    } else {
+      // Use config weights for supported fields and renormalize
+      const configWeights = DEFAULT_DEDUP_CONFIG.companyWeights;
+      const rawDomain = configWeights.domain;
+      const rawName = configWeights.name;
+      const total = rawDomain + rawName;
+      this.fieldWeights = {
+        domain: rawDomain / total,
+        name: rawName / total,
+      };
+    }
+  }
 
   /**
    * Normalize company entity for consistent comparison
@@ -90,12 +107,15 @@ export class CompanyDeduplicationStrategy
           : 0.0;
     }
 
-    // Company name comparison (fuzzy match)
-    // Only score if both entities have name
+    // Company name comparison (token-based fuzzy match)
+    // token_set_ratio handles word reordering and subset matching better than ratio
+    // e.g., "Swiss Federal Railways" vs "Federal Railways Swiss" → 100%
     if (norm1.normalizedFields.name && norm2.normalizedFields.name) {
       fieldScores.name =
-        fuzz.ratio(norm1.normalizedFields.name, norm2.normalizedFields.name) /
-        100;
+        fuzz.token_set_ratio(
+          norm1.normalizedFields.name,
+          norm2.normalizedFields.name
+        ) / 100;
     }
 
     // Website comparison (exact match after normalization)

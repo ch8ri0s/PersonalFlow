@@ -24,7 +24,7 @@ import UserProfilePanel from '../../components/settings/panels/UserProfilePanel'
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
 import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
-import type { IntegrationService, IntegrationActions, IntegrationStatus } from '../../components/settings/types';
+import type { IntegrationService, IntegrationActions } from '../../components/settings/types';
 
 interface SettingsTabsProps {
   activeTab: string;
@@ -37,9 +37,6 @@ interface SettingsTabsProps {
   setShowPromptModal: (show: boolean) => void;
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
-  gmailStatus?: IntegrationStatus;
-  connectIntegration?: (serviceId: string) => Promise<void>;
-  refreshIntegration?: (serviceId: string) => Promise<void>;
 }
 
  
@@ -54,9 +51,6 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   setShowPromptModal,
   integrationServices,
   integrationActions,
-  gmailStatus,
-  connectIntegration,
-  refreshIntegration,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -88,7 +82,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             className="flex items-center gap-2"
             data-testid={`page-settings-tab-${id}`}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">{label}</span>
           </TabsTrigger>
         ))}
@@ -146,17 +140,6 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             }}
             onShowMessage={showMessage}
             onManagePrompts={() => setShowPromptModal(true)}
-            gmailStatus={gmailStatus}
-            onConnectGmail={
-              connectIntegration
-                ? () => connectIntegration('gmail')
-                : undefined
-            }
-            onRefreshGmail={
-              refreshIntegration
-                ? () => refreshIntegration('gmail')
-                : undefined
-            }
           />
         </TabsContent>
       </div>

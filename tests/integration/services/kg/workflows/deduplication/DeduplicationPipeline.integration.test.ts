@@ -773,7 +773,7 @@ describe('Deduplication Pipeline - Integration Tests', () => {
 
   describe('Configuration Validation', () => {
     it('should use default configuration values', () => {
-      expect(DEFAULT_DEDUP_CONFIG.thresholds.autoMerge).toBe(0.85);
+      expect(DEFAULT_DEDUP_CONFIG.thresholds.autoMerge).toBe(0.93);
       expect(DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold).toBe(0.65);
       expect(DEFAULT_DEDUP_CONFIG.contactWeights.email).toBe(0.35);
       expect(DEFAULT_DEDUP_CONFIG.contactWeights.phone).toBe(0.25);

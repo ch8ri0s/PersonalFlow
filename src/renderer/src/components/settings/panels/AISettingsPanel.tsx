@@ -1,4 +1,4 @@
-import React, { FC, useEffect, useState, useCallback } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Eye,
@@ -8,11 +8,7 @@ import {
   Cpu,
   FileText,
   Settings,
-  Mail,
-  RefreshCw,
-  Plug,
-  User,
-  CheckCircle2,
+  GitMerge,
 } from 'lucide-react';
 import {
   Button,
@@ -31,7 +27,7 @@ import {
   Badge,
   Separator,
 } from '../../../ui';
-import type { IntegrationStatus } from '../types';
+import { DEFAULT_DEDUP_CONFIG } from '../../../../../types/deduplicationConfig';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -39,282 +35,253 @@ export interface AISettings {
   customPrompts?: Record<string, any>;
 }
 
-interface SuggestionPreviewItem {
-  id: string;
-  name: string;
-  email: string;
-  frequency: number;
-  confidence: number;
-  classification?: string;
-}
-
 export interface AISettingsPanelProps {
   settings: AISettings;
   onSettingsChange: (newSettings: Partial<AISettings>) => void;
   onShowMessage: (type: 'success' | 'error' | 'info', text: string) => void;
   onManagePrompts: () => void;
-  gmailStatus?: IntegrationStatus | null;
-  onConnectGmail?: () => Promise<void>;
-  onRefreshGmail?: () => Promise<void>;
   'data-testid'?: string;
 }
 
-const PREVIEW_LIMIT = 5;
+/* ─── Threshold Bar (visual indicator) ─── */
 
-/* ─── Gmail Sync Preview (extracted to reduce cognitive complexity) ─── */
-
-interface GmailSyncPreviewProps {
-  gmailStatus?: IntegrationStatus | null;
-  onConnectGmail?: () => Promise<void>;
-  onRefreshGmail?: () => Promise<void>;
+interface ThresholdBarProps {
+  label: string;
+  description: string;
+  value: number;
+  variant: 'success' | 'warning' | 'muted';
   dataTestId?: string;
 }
 
-const GmailSyncPreview: FC<GmailSyncPreviewProps> = ({
-  gmailStatus,
-  onConnectGmail,
-  onRefreshGmail,
+const ThresholdBar: FC<ThresholdBarProps> = ({
+  label,
+  description,
+  value,
+  variant,
+  dataTestId,
+}) => {
+  const pct = Math.round(value * 100);
+  const colorMap = {
+    success: 'bg-green-500',
+    warning: 'bg-yellow-500',
+    muted: 'bg-muted-foreground/40',
+  };
+
+  return (
+    <div className="space-y-1" data-testid={dataTestId}>
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-foreground">{label}</span>
+        <Badge variant="outline" className="text-xs">
+          {pct}%
+        </Badge>
+      </div>
+      <div className="h-2 rounded-full bg-muted overflow-hidden">
+        <div
+          className={`h-full rounded-full ${colorMap[variant]}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </div>
+  );
+};
+
+/* ─── Weight Row ─── */
+
+interface WeightRowProps {
+  label: string;
+  value: number;
+}
+
+const WeightRow: FC<WeightRowProps> = ({ label, value }) => {
+  const pct = Math.round(value * 100);
+  return (
+    <div className="flex items-center justify-between py-1">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-2">
+        <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+          <div
+            className="h-full rounded-full bg-primary/60"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <span className="text-xs font-medium text-foreground w-8 text-right">
+          {pct}%
+        </span>
+      </div>
+    </div>
+  );
+};
+
+/* ─── Deduplication Stats Panel (extracted to reduce cognitive complexity) ─── */
+
+interface DeduplicationStatsPanelProps {
+  dataTestId?: string;
+}
+
+const DeduplicationStatsPanel: FC<DeduplicationStatsPanelProps> = ({
   dataTestId,
 }) => {
   const { t } = useTranslation();
-  const [previewSuggestions, setPreviewSuggestions] = useState<SuggestionPreviewItem[]>([]);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
 
-  const isGmailConnected = gmailStatus?.connected === true;
-
-  const loadPreviewSuggestions = useCallback(async () => {
-    setPreviewLoading(true);
-    setPreviewError(null);
-    try {
-      const result = await window.kg.invoke('gmail:getContactSuggestions', {
-        limit: PREVIEW_LIMIT,
-        offset: 0,
-      });
-
-      if (result.success && result.data) {
-        const mapped: SuggestionPreviewItem[] = result.data.map((s: any) => ({
-          id: s.id,
-          name:
-            s.name ||
-            [s.payload?.first_name, s.payload?.last_name].filter(Boolean).join(' ') ||
-            s.email ||
-            'Unknown',
-          email: s.email || s.payload?.email || '',
-          frequency: s.frequency || s.payload?.occurrence_count || 0,
-          confidence: typeof s.confidence === 'number' ? s.confidence : 0,
-          classification: s.payload?.classification,
-        }));
-        setPreviewSuggestions(mapped);
-      } else {
-        setPreviewSuggestions([]);
-      }
-    } catch (err) {
-      setPreviewError(
-        err instanceof Error ? err.message : 'Failed to load preview'
-      );
-    } finally {
-      setPreviewLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isGmailConnected) {
-      loadPreviewSuggestions();
-    } else {
-      setPreviewSuggestions([]);
-    }
-  }, [isGmailConnected, loadPreviewSuggestions]);
-
-  const handleConnectGmail = async () => {
-    if (!onConnectGmail) return;
-    setIsConnecting(true);
-    try {
-      await onConnectGmail();
-    } finally {
-      setIsConnecting(false);
-    }
-  };
-
-  const handleRefreshPreview = async () => {
-    if (onRefreshGmail) {
-      await onRefreshGmail();
-    }
-    await loadPreviewSuggestions();
-  };
+  const config = DEFAULT_DEDUP_CONFIG;
+  const { thresholds, contactWeights, companyWeights, similarity, embedding } =
+    config;
 
   return (
     <Card
       data-testid={
         dataTestId
-          ? `${dataTestId}-gmail-preview-card`
-          : 'ai-settings-panel-gmail-preview-card'
+          ? `${dataTestId}-dedup-stats-card`
+          : 'ai-settings-panel-dedup-stats-card'
       }
     >
       <CardHeader>
         <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
-          <Mail className="h-5 w-5" />
-          {t('aiSettings.gmailSyncPreview')}
+          <GitMerge className="h-5 w-5" aria-hidden="true" />
+          {t('aiSettings.deduplicationStats')}
         </CardTitle>
         <CardDescription className="text-xs">
-          {t('aiSettings.gmailSyncPreviewDescription')}
+          {t('aiSettings.deduplicationStatsDescription')}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {!isGmailConnected ? (
-          <div
-            className="text-center py-6"
-            data-testid="ai-gmail-preview-not-connected"
-          >
-            <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground mb-4">
-              {t('aiSettings.gmailNotConnectedHint')}
-            </p>
-            {onConnectGmail && (
-              <Button
-                onClick={handleConnectGmail}
-                disabled={isConnecting}
-                variant="outline"
-                className="flex items-center gap-2"
-                data-testid="ai-gmail-preview-connect-button"
-              >
-                {isConnecting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {t('aiSettings.connecting')}
-                  </>
-                ) : (
-                  <>
-                    <Mail className="h-4 w-4" />
-                    {t('intelligence.connectGmail')}
-                  </>
-                )}
-              </Button>
-            )}
+      <CardContent className="space-y-5">
+        {/* Thresholds */}
+        <div className="space-y-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {t('aiSettings.thresholds')}
+          </h4>
+          <ThresholdBar
+            label={t('aiSettings.autoMergeThreshold')}
+            description={t('aiSettings.autoMergeDescription')}
+            value={thresholds.autoMerge}
+            variant="success"
+            dataTestId="dedup-threshold-auto-merge"
+          />
+          <ThresholdBar
+            label={t('aiSettings.reviewThreshold')}
+            description={t('aiSettings.reviewThresholdDescription')}
+            value={thresholds.reviewThreshold}
+            variant="warning"
+            dataTestId="dedup-threshold-review"
+          />
+          <ThresholdBar
+            label={t('aiSettings.noMatchThreshold')}
+            description={t('aiSettings.noMatchDescription')}
+            value={thresholds.noMatch}
+            variant="muted"
+            dataTestId="dedup-threshold-no-match"
+          />
+        </div>
+
+        <Separator />
+
+        {/* Field Weights */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Contact Weights */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('aiSettings.contactWeights')}
+            </h4>
+            <WeightRow
+              label={t('aiSettings.weightEmail')}
+              value={contactWeights.email}
+            />
+            <WeightRow
+              label={t('aiSettings.weightPhone')}
+              value={contactWeights.phone}
+            />
+            <WeightRow
+              label={t('aiSettings.weightFullName')}
+              value={contactWeights.fullName}
+            />
+            <WeightRow
+              label={t('aiSettings.weightCompany')}
+              value={contactWeights.company}
+            />
+            <WeightRow
+              label={t('aiSettings.weightAddress')}
+              value={contactWeights.address}
+            />
           </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CheckCircle2
-                  className="h-4 w-4 text-green-500"
-                  aria-hidden="true"
-                />
-                <span className="text-sm text-muted-foreground">
-                  {gmailStatus?.email
-                    ? `${t('settings.connected')}: ${gmailStatus.email}`
-                    : t('settings.connected')}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleRefreshPreview}
-                disabled={previewLoading}
-                className="text-muted-foreground"
-                data-testid="ai-gmail-preview-refresh-button"
-                aria-label={t('intelligence.gmailRefresh')}
-              >
-                <RefreshCw
-                  className={`h-4 w-4 mr-1 ${previewLoading ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                {t('intelligence.gmailRefresh')}
-              </Button>
+
+          {/* Company Weights */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('aiSettings.companyWeights')}
+            </h4>
+            <WeightRow
+              label={t('aiSettings.weightUid')}
+              value={companyWeights.uid}
+            />
+            <WeightRow
+              label={t('aiSettings.weightDomain')}
+              value={companyWeights.domain}
+            />
+            <WeightRow
+              label={t('aiSettings.weightName')}
+              value={companyWeights.name}
+            />
+            <WeightRow
+              label={t('aiSettings.weightAddress')}
+              value={companyWeights.address}
+            />
+            <WeightRow
+              label={t('aiSettings.weightPhone')}
+              value={companyWeights.phone}
+            />
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Pipeline Configuration */}
+        <div className="space-y-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {t('aiSettings.pipelineConfig')}
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+              <span className="text-xs text-muted-foreground">
+                {t('aiSettings.nameAlgorithm')}
+              </span>
+              <Badge variant="secondary" className="text-xs">
+                {similarity.nameAlgorithm.replace(/_/g, '-')}
+              </Badge>
             </div>
-
-            <Separator />
-
-            {previewLoading && previewSuggestions.length === 0 ? (
-              <div
-                className="flex items-center justify-center py-6"
-                data-testid="ai-gmail-preview-loading"
+            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+              <span className="text-xs text-muted-foreground">
+                {t('aiSettings.phoneticMatching')}
+              </span>
+              <Badge
+                variant={
+                  similarity.usePhoneticMatching ? 'default' : 'outline'
+                }
+                className="text-xs"
               >
-                <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                <span className="text-sm text-muted-foreground">
-                  {t('aiSettings.loadingPreview')}
-                </span>
-              </div>
-            ) : previewError ? (
-              <div className="text-center py-4" data-testid="ai-gmail-preview-error">
-                <p className="text-sm text-red-600">{previewError}</p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={loadPreviewSuggestions}
-                  className="mt-2"
-                >
-                  {t('contacts.retry')}
-                </Button>
-              </div>
-            ) : previewSuggestions.length === 0 ? (
-              <div
-                className="text-center py-6"
-                data-testid="ai-gmail-preview-empty"
-              >
-                <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                <p className="text-sm text-muted-foreground">
-                  {t('aiSettings.noSuggestionsYet')}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {t('aiSettings.runScanHint')}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2" data-testid="ai-gmail-preview-list">
-                <p className="text-xs text-muted-foreground">
-                  {t('aiSettings.showingTopSuggestions', {
-                    count: previewSuggestions.length,
-                  })}
-                </p>
-                {previewSuggestions.map((suggestion) => (
-                  <div
-                    key={suggestion.id}
-                    className="flex items-center justify-between p-3 border rounded-lg"
-                    data-testid={`ai-gmail-preview-item-${suggestion.id}`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <User className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">
-                          {suggestion.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {suggestion.email}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                      {suggestion.classification && (
-                        <Badge variant="secondary" className="text-xs">
-                          {suggestion.classification === 'business_contact'
-                            ? t('aiSettings.business')
-                            : t('aiSettings.personal')}
-                        </Badge>
-                      )}
-                      <Badge
-                        variant={
-                          suggestion.confidence >= 0.7 ? 'default' : 'outline'
-                        }
-                        className="text-xs"
-                      >
-                        {Math.round(suggestion.confidence * 100)}%
-                      </Badge>
-                      {suggestion.frequency > 0 && (
-                        <span className="text-xs text-muted-foreground">
-                          {t('aiSettings.interactionCount', {
-                            count: suggestion.frequency,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+                {similarity.usePhoneticMatching
+                  ? t('aiSettings.enabled')
+                  : t('aiSettings.disabled')}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+              <span className="text-xs text-muted-foreground">
+                {t('aiSettings.embeddingModel')}
+              </span>
+              <Badge variant="secondary" className="text-xs">
+                {embedding.model}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+              <span className="text-xs text-muted-foreground">
+                {t('aiSettings.embeddingSimilarity')}
+              </span>
+              <Badge variant="outline" className="text-xs">
+                {embedding.similarityThreshold}
+              </Badge>
+            </div>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
@@ -327,9 +294,6 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
   onSettingsChange,
   onShowMessage,
   onManagePrompts,
-  gmailStatus,
-  onConnectGmail,
-  onRefreshGmail,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
@@ -668,13 +632,8 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
         </CardContent>
       </Card>
 
-      {/* Gmail Sync Preview */}
-      <GmailSyncPreview
-        gmailStatus={gmailStatus}
-        onConnectGmail={onConnectGmail}
-        onRefreshGmail={onRefreshGmail}
-        dataTestId={dataTestId}
-      />
+      {/* Deduplication Stats & Thresholds */}
+      <DeduplicationStatsPanel dataTestId={dataTestId} />
     </div>
   );
 };

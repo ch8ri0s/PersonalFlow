@@ -800,6 +800,143 @@ describe('ContactDeduplicationStrategy - TDD', () => {
     });
   });
 
+  describe('NameNormalizer integration', () => {
+    it('should strip accents from first name during normalization', () => {
+      const contact: Entity = {
+        id: 'contact-name-1',
+        type: 'Contact',
+        name: 'José García',
+        properties: {
+          first_name: 'José',
+          last_name: 'García',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const normalized = strategy.normalizeEntity(contact);
+
+      // NameNormalizer should strip accents via NFD decomposition
+      expect(normalized.normalizedFields.firstName).toBe('jose');
+      expect(normalized.normalizedFields.lastName).toBe('garcia');
+    });
+
+    it('should strip titles from names during normalization', () => {
+      const contact: Entity = {
+        id: 'contact-name-2',
+        type: 'Contact',
+        name: 'Dr. Smith',
+        properties: {
+          first_name: 'Dr. John',
+          last_name: 'Smith Jr.',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const normalized = strategy.normalizeEntity(contact);
+
+      // NameNormalizer should strip Dr. prefix and Jr. suffix
+      expect(normalized.normalizedFields.firstName).toBe('john');
+      expect(normalized.normalizedFields.lastName).toBe('smith');
+    });
+
+    it('should match accented and non-accented names as duplicates', () => {
+      const contact1: Entity = {
+        id: 'contact-name-3',
+        type: 'Contact',
+        name: 'José García',
+        properties: {
+          first_name: 'José',
+          last_name: 'García',
+          emails: [{ value: 'jose@example.com', isPrimary: true }],
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const contact2: Entity = {
+        id: 'contact-name-4',
+        type: 'Contact',
+        name: 'Jose Garcia',
+        properties: {
+          first_name: 'Jose',
+          last_name: 'Garcia',
+          emails: [{ value: 'jose@example.com', isPrimary: true }],
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(contact1, contact2);
+
+      // After normalization, both should be 'jose' and 'garcia'
+      expect(similarity.fieldScores.firstName).toBe(1.0);
+      expect(similarity.fieldScores.lastName).toBe(1.0);
+    });
+
+    it('should match titled and untitled names as duplicates', () => {
+      const contact1: Entity = {
+        id: 'contact-name-5',
+        type: 'Contact',
+        name: 'Prof. Dr. Hans Müller',
+        properties: {
+          first_name: 'Prof. Dr. Hans',
+          last_name: 'Müller',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const contact2: Entity = {
+        id: 'contact-name-6',
+        type: 'Contact',
+        name: 'Hans Mueller',
+        properties: {
+          first_name: 'Hans',
+          last_name: 'Mueller',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(contact1, contact2);
+
+      // After normalization: 'hans' vs 'hans' = exact match
+      expect(similarity.fieldScores.firstName).toBe(1.0);
+      // 'muller' vs 'mueller' — close but not identical (6 vs 7 chars)
+      // Jaro-Winkler gives ~0.96 for this pair which exceeds 0.75
+      expect(similarity.fieldScores.lastName).toBeGreaterThan(0.75);
+    });
+
+    it('should handle Nordic characters in names', () => {
+      const contact: Entity = {
+        id: 'contact-name-7',
+        type: 'Contact',
+        name: 'Björk Guðmundsdóttir',
+        properties: {
+          first_name: 'Björk',
+          last_name: 'Guðmundsdóttir',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const normalized = strategy.normalizeEntity(contact);
+
+      // NameNormalizer NFD should strip accents
+      expect(normalized.normalizedFields.firstName).toBe('bjork');
+      expect(normalized.normalizedFields.lastName).toBe('gudmundsdottir');
+    });
+  });
+
   describe('Edge cases', () => {
     it('should handle null properties gracefully', () => {
       const contact: Entity = {

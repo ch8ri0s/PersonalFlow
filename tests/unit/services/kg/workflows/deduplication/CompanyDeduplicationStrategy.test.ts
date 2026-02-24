@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CompanyDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
 import type { Entity } from '../../../../../../src/services/kg/EntityService.types';
+import { DEFAULT_DEDUP_CONFIG } from '../../../../../../src/services/kg/workflows/deduplication/config/DeduplicationConfig';
 
 describe('CompanyDeduplicationStrategy - TDD', () => {
   let strategy: CompanyDeduplicationStrategy;
@@ -238,11 +239,12 @@ describe('CompanyDeduplicationStrategy - TDD', () => {
     it('should return correct field weights', () => {
       const weights = strategy.getFieldWeights();
 
-      expect(weights).toMatchObject({
-        domain: 0.5,
-        name: 0.4,
-        website: 0.1,
-      });
+      // Default weights derived from DEFAULT_DEDUP_CONFIG.companyWeights, renormalized
+      const configDomain = DEFAULT_DEDUP_CONFIG.companyWeights.domain;
+      const configName = DEFAULT_DEDUP_CONFIG.companyWeights.name;
+      const total = configDomain + configName;
+      expect(weights.domain).toBeCloseTo(configDomain / total, 5);
+      expect(weights.name).toBeCloseTo(configName / total, 5);
     });
 
     it('should have weights that sum to 1.0', () => {
@@ -513,6 +515,157 @@ describe('CompanyDeduplicationStrategy - TDD', () => {
       expect(similarity.fieldScores).toBeDefined();
       expect(similarity.fieldScores.domain).toBeDefined();
       expect(similarity.fieldScores.name).toBeDefined();
+    });
+  });
+
+  describe('Token-based company name matching', () => {
+    it('should match reordered company names with high score', () => {
+      const company1: Entity = {
+        id: 'company-token-1',
+        type: 'Company',
+        name: 'Swiss Federal Railways',
+        properties: { name: 'Swiss Federal Railways' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const company2: Entity = {
+        id: 'company-token-2',
+        type: 'Company',
+        name: 'Federal Railways Swiss',
+        properties: { name: 'Federal Railways Swiss' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(company1, company2);
+
+      // token_set_ratio should give 1.0 for reordered identical tokens
+      expect(similarity.fieldScores.name).toBe(1.0);
+    });
+
+    it('should match company name subsets with high score', () => {
+      const company1: Entity = {
+        id: 'company-token-3',
+        type: 'Company',
+        name: 'Acme Technologies',
+        properties: { name: 'Acme Technologies' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const company2: Entity = {
+        id: 'company-token-4',
+        type: 'Company',
+        name: 'Acme Technologies International',
+        properties: { name: 'Acme Technologies International' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(company1, company2);
+
+      // token_set_ratio handles subset matching well (all tokens from shorter present in longer)
+      expect(similarity.fieldScores.name).toBeGreaterThan(0.9);
+    });
+
+    it('should handle "and" vs "&" as similar company names', () => {
+      const company1: Entity = {
+        id: 'company-token-5',
+        type: 'Company',
+        name: 'Johnson & Johnson',
+        properties: { name: 'Johnson & Johnson' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const company2: Entity = {
+        id: 'company-token-6',
+        type: 'Company',
+        name: 'Johnson and Johnson',
+        properties: { name: 'Johnson and Johnson' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(company1, company2);
+
+      // token_set_ratio: common tokens "johnson" appear in both → high score
+      expect(similarity.fieldScores.name).toBeGreaterThan(0.8);
+    });
+  });
+
+  describe('Configurable weights from DeduplicationConfig', () => {
+    it('should accept custom field weights via constructor', () => {
+      const customWeights = { domain: 0.6, name: 0.3, website: 0.1 };
+      const customStrategy = new CompanyDeduplicationStrategy(customWeights);
+
+      expect(customStrategy.getFieldWeights()).toMatchObject(customWeights);
+    });
+
+    it('should use DEFAULT_DEDUP_CONFIG company weights when none provided', () => {
+      const defaultStrategy = new CompanyDeduplicationStrategy();
+      const weights = defaultStrategy.getFieldWeights();
+
+      // Default weights are derived from config and renormalized to sum to 1.0
+      const configDomain = DEFAULT_DEDUP_CONFIG.companyWeights.domain;
+      const configName = DEFAULT_DEDUP_CONFIG.companyWeights.name;
+      const total = configDomain + configName;
+
+      expect(weights.domain).toBeCloseTo(configDomain / total, 5);
+      expect(weights.name).toBeCloseTo(configName / total, 5);
+    });
+
+    it('should apply custom weights to scoring', () => {
+      // Strategy with name=0.9, domain=0.1 (heavily name-weighted)
+      const nameHeavy = new CompanyDeduplicationStrategy({
+        name: 0.9,
+        domain: 0.1,
+      });
+
+      // Strategy with name=0.1, domain=0.9 (heavily domain-weighted)
+      const domainHeavy = new CompanyDeduplicationStrategy({
+        name: 0.1,
+        domain: 0.9,
+      });
+
+      const company1: Entity = {
+        id: 'c-w1',
+        type: 'Company',
+        name: 'Acme Inc.',
+        properties: { name: 'Acme Inc.', domain: 'acme.com' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const company2: Entity = {
+        id: 'c-w2',
+        type: 'Company',
+        name: 'Completely Different',
+        properties: { name: 'Completely Different', domain: 'acme.com' },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const nameHeavyScore = nameHeavy.calculateSimilarity(company1, company2);
+      const domainHeavyScore = domainHeavy.calculateSimilarity(
+        company1,
+        company2
+      );
+
+      // Same domain but different name:
+      // domain-heavy should score much higher than name-heavy
+      expect(domainHeavyScore.overall).toBeGreaterThan(
+        nameHeavyScore.overall + 0.1
+      );
     });
   });
 

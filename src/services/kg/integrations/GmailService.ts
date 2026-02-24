@@ -52,7 +52,8 @@ export class GmailService {
   private settingsService: SettingsService;
   private initialized: boolean = false;
   private redirectHandler: OAuthRedirectHandler;
-  private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> = new Map();
+  private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
+    new Map();
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
     if (!entityService)
@@ -113,7 +114,11 @@ export class GmailService {
         type: 'Integration',
         properties: { provider: 'gmail' },
       });
-      if (existing.success && existing.data?.entities && existing.data.entities.length > 0) {
+      if (
+        existing.success &&
+        existing.data?.entities &&
+        existing.data.entities.length > 0
+      ) {
         integration = existing.data.entities[0];
         await this.entityService.updateEntity(integration.id, {
           client_id: config.client_id,
@@ -196,7 +201,10 @@ export class GmailService {
           redirectUri,
         });
       } catch (browserError) {
-        logger.error('Failed to open OAuth URL in browser:', browserError as any);
+        logger.error(
+          'Failed to open OAuth URL in browser:',
+          browserError as any
+        );
         throw new Error(
           'Failed to open OAuth URL in browser. Please ensure you have a default browser configured.'
         );
@@ -235,14 +243,19 @@ export class GmailService {
     }>
   > {
     try {
-      logger.debug('OAuth callback started', { hasCode: !!code, hasState: !!state });
+      logger.debug('OAuth callback started', {
+        hasCode: !!code,
+        hasState: !!state,
+      });
 
       // Validate and retrieve state
       const stateData = await this.retrieveOAuthState(state);
       if (!stateData) {
         throw new Error('Invalid or expired OAuth state');
       }
-      logger.debug('OAuth state retrieved', { integration_id: stateData.integration_id });
+      logger.debug('OAuth state retrieved', {
+        integration_id: stateData.integration_id,
+      });
 
       // Get integration entity
       const integration = await this.entityService.getEntity(
@@ -316,7 +329,8 @@ export class GmailService {
         },
       };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
 
       logger.error('Gmail OAuth callback error:', {
@@ -426,7 +440,6 @@ export class GmailService {
       }
 
       // Query Gmail API
-      // eslint-disable-next-line no-undef
       const response = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages?${query ? `q=${encodeURIComponent(query)}` : ''}`,
         {
@@ -467,7 +480,6 @@ export class GmailService {
       }
 
       // Query People API
-      // eslint-disable-next-line no-undef
       const response = await fetch(
         'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations',
         {
@@ -565,7 +577,6 @@ export class GmailService {
       if (!tokens?.access_token) return;
 
       const token = tokens.refresh_token || tokens.access_token;
-      // eslint-disable-next-line no-undef
       const response = await fetch(
         `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
         {
@@ -582,9 +593,12 @@ export class GmailService {
         });
       }
     } catch (error) {
-      logger.warn('Google token revocation failed (proceeding with disconnect)', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.warn(
+        'Google token revocation failed (proceeding with disconnect)',
+        {
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
     }
   }
 
@@ -603,7 +617,8 @@ export class GmailService {
     return {
       provider: 'gmail',
       client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
-      client_secret: credentials?.client_secret || process.env.GOOGLE_CLIENT_SECRET || '',
+      client_secret:
+        credentials?.client_secret || process.env.GOOGLE_CLIENT_SECRET || '',
       redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
@@ -795,7 +810,6 @@ export class GmailService {
       has_client_secret: !!config.client_secret,
     });
 
-    // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {
@@ -839,7 +853,6 @@ export class GmailService {
     id: string;
     name?: string;
   }> {
-    // eslint-disable-next-line no-undef
     const response = await fetch(
       'https://www.googleapis.com/oauth2/v2/userinfo',
       {
@@ -930,7 +943,6 @@ export class GmailService {
       params.append('client_secret', config.client_secret);
     }
 
-    // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {
@@ -948,7 +960,10 @@ export class GmailService {
           throw new Error('OAUTH_REAUTH_REQUIRED');
         }
       } catch (parseError) {
-        if (parseError instanceof Error && parseError.message === 'OAUTH_REAUTH_REQUIRED') {
+        if (
+          parseError instanceof Error &&
+          parseError.message === 'OAUTH_REAUTH_REQUIRED'
+        ) {
           throw parseError;
         }
         // Not JSON, fall through to generic error

@@ -4,7 +4,6 @@
  * LLM observability and tracing integrated with KG architecture
  */
 
-/* global fetch */
 import { logger } from '../../../utils/logger';
 import type { EntityType, EntityService } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';

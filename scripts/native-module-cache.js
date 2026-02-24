@@ -60,9 +60,9 @@ class NativeModuleCache {
     try {
       const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
       const electronVersion = packageJson.devDependencies?.electron || packageJson.dependencies?.electron;
-      return electronVersion?.replace(/^[\^~]/, '') || '38.1.2';
+      return electronVersion?.replace(/^[\^~]/, '') || '40.6.0';
     } catch (e) {
-      return '38.1.2'; // Fallback to current version
+      return '40.6.0'; // Fallback to current version
     }
   }
 
@@ -75,9 +75,9 @@ class NativeModuleCache {
         const abiMatch = config.match(/"node_module_version":\s*(\d+)/);
         if (abiMatch) {
           const abi = parseInt(abiMatch[1]);
-          // Electron 38 uses ABI 139, Node 22 uses ABI 127
-          if (abi === 139) return 'electron';
-          if (abi === 127) return 'node';
+          // Electron ABIs are >= 131 (Electron 33+), system Node ABI is process.versions.modules
+          if (abi >= 131 && abi !== parseInt(process.versions.modules)) return 'electron';
+          if (abi === parseInt(process.versions.modules)) return 'node';
         }
       } catch (e) {
         // Ignore and continue

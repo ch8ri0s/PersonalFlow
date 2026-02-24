@@ -18,6 +18,8 @@ const NATIVE_MODULES = [
 ];
 
 const ELECTRON_ABI_MAP = {
+  '40': '143',
+  '39': '140',
   '38': '139',
   '37': '137',
   '36': '135',

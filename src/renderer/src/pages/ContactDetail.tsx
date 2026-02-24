@@ -1,1089 +1,711 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router';
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Contact Detail Page (Feature: 006-contact-details-page)
+ * Tab-based detail view with Information, Company, and Notes tabs
+ *
+ * Uses useContactDetail hook for centralized data fetching with employment
+ */
+
+/* Complex detail view component with necessary depth for comprehensive contact information display */
+
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft,
+  useEntityNavigation,
+  useEntityNotes,
+  useContactInlineEdit,
+  useContactUndoKeyboard,
+  useContactDelete,
+  useToast,
+  useTrackNavigation,
+} from '../hooks';
+import { ContactModal } from '../components/ContactModal';
+import {
   Edit,
-  Trash,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  Search,
-  Mail,
-  Phone,
-  Building,
-  UserCircle,
-  MapPin,
-  Tag,
-  Linkedin,
-  Video,
-  Calendar
+  Trash2,
+  FileText,
+  Briefcase,
+  Tag as TagIcon,
+  Loader2,
 } from 'lucide-react';
-import type { Contact, Note, EnhancementResult, Relationship } from '../types/Contacts';
-import { 
-  mapDBContactToUIContact, 
-  convertStringArrayToContactEmails,
-  convertStringArrayToContactPhones,
-  convertMeetingIDsToContactMeetingIds
-} from '../types/Contacts';
-import type { ServiceResult } from '../../../types/services';
-import { EditContactModal } from '../components/EditContactModal';
-import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
-import { Button } from '../components/ui/button';
-import { Toaster, toast } from 'react-hot-toast';
-import { enhanceContact } from '../utils/ContactEnhancement';
-import { 
-  ContactDetailsSidebar 
-} from '../components/SidePanel';
-import EnhancedEnhancementSidebar from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
-import InlineEnhancementView from '../components/ContactEnhancement/InlineEnhancementView';
-import { EnrichmentHistoryPanel } from '../components/ContactEnrichment/EnrichmentHistoryPanel';
-import { SidebarContext } from '../App';
-import '../styles/ContactDetail.css';
-import '../styles/ContactDetailPage.css';
-import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
-import type { NotesAPI } from '../types/electron';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+} from '../ui';
+import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
+import {
+  DetailPageHeader,
+  EntityCard,
+} from '../components/DetailPage/DetailPageHeader';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ErrorState } from '../components/ErrorState';
+import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
+import { AddTagDialog } from '../components/ContactDetail/components/AddTagDialog';
+import { EntityNotesTab } from '../components/Notes';
+import { AddNoteDialog } from '../components/CompanyDetail';
+import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
-import { 
-  sanitizeContactForLog, 
-  sanitizeContactsForLog 
-} from '../../../utils/piiSanitizer';
+import type { Contact } from '../types/contacts';
+import type { Company } from '../types/entities';
+import type { CascadeImpact } from '../hooks/domain/useContactDelete';
+import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
+import type { LastInteraction } from '../hooks/domain/useLastInteraction';
 
-interface MeetingID {
-  meeting_id: string;
-  platform: 'google_meet' | 'zoom' | 'teams' | 'other';
+/** Extracted component for cascade impact display in delete dialog */
+interface CascadeImpactSectionProps {
+  isLoading: boolean;
+  hasError: boolean;
+  impact: CascadeImpact | null;
+  t: (key: string, options?: Record<string, unknown>) => string;
 }
 
-interface ContactDetailProps {
-  setSelectedData?: (data: any) => void;
-}
-
-interface FormData {
-  first_name: string;
-  last_name?: string;
-  email?: string;
-  emails?: string[];
-  phone?: string;
-  phones?: string[];
-  company?: string;
-  job_title?: string;
-  meeting_ids?: MeetingID[];
-}
-
-// Helper function to synchronize contact methods
-const syncContactMethods = async (
-  contactId: string, 
-  methodType: string, 
-  newValues: string[], 
-  defaultSubtype: string
-) => {
-  try {
-    // Get existing contact methods of this type
-    logger.info(`Getting existing ${methodType} methods for contact ${contactId}`);
-    const existingResult = await window.api.invoke('contact:getContactMethods', contactId, methodType);
-    logger.info(`Existing ${methodType} methods result:`, existingResult);
-    const existingMethods = existingResult?.success ? existingResult.data : [];
-
-    // Remove contact methods that are no longer in the new values
-    for (const existing of existingMethods) {
-      if (!newValues.includes(existing.value)) {
-        logger.info(`Removing ${methodType} method:`, existing);
-        const removeResult = await window.api.invoke('contact:removeContactMethod', existing.id);
-        logger.info(`Remove ${methodType} result:`, removeResult);
-        
-        if (!removeResult?.success) {
-          throw new Error(`Failed to remove ${methodType}: ${removeResult?.error || removeResult?.message || 'Unknown error'}`);
-        }
-      }
-    }
-
-    // Add new contact methods that don't exist yet
-    for (let i = 0; i < newValues.length; i++) {
-      const value = newValues[i];
-      const exists = existingMethods.some((existing: any) => existing.value === value);
-      
-      if (!exists) {
-        logger.info(`Adding new ${methodType}:`, { value, is_primary: i === 0 });
-        const addResult = await window.api.invoke('contact:addContactMethod', contactId, {
-          method_type: methodType,
-          subtype: defaultSubtype,
-          value: value,
-          is_primary: i === 0 // First item is primary
-        });
-        logger.info(`Add ${methodType} result:`, addResult);
-        
-        if (!addResult?.success) {
-          throw new Error(`Failed to add ${methodType}: ${addResult?.error || addResult?.message || 'Unknown error'}`);
-        }
-      } else {
-        // Update primary status if needed
-        const existingMethod = existingMethods.find((existing: any) => existing.value === value);
-        const shouldBePrimary = i === 0;
-        
-        if (existingMethod && existingMethod.is_primary !== shouldBePrimary) {
-          logger.info(`Updating ${methodType} primary status:`, { id: existingMethod.id, is_primary: shouldBePrimary });
-          const updateResult = await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
-            is_primary: shouldBePrimary
-          });
-          logger.info(`Update ${methodType} result:`, updateResult);
-          
-          if (!updateResult?.success) {
-            throw new Error(`Failed to update ${methodType} primary status: ${updateResult?.error || updateResult?.message || 'Unknown error'}`);
-          }
-        }
-      }
-    }
-  } catch (error) {
-    logger.error(`Error syncing ${methodType} methods:`, { error });
-    throw error;
+const CascadeImpactSection: React.FC<CascadeImpactSectionProps> = ({
+  isLoading,
+  hasError,
+  impact,
+  t,
+}) => {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>{t('contacts.loadingDeleteImpact')}</span>
+      </div>
+    );
   }
+
+  if (hasError) {
+    return (
+      <div className="text-sm text-muted-foreground italic">
+        {t('contacts.cascadeImpactUnavailable')}
+      </div>
+    );
+  }
+
+  if (impact && (impact.relationCount > 0 || impact.observationCount > 0)) {
+    return (
+      <div className="rounded-md bg-muted p-3 text-sm">
+        <p className="font-medium text-foreground">
+          {t('contacts.deleteImpact')}
+        </p>
+        <ul className="mt-2 list-inside list-disc text-muted-foreground">
+          {impact.relationCount > 0 && (
+            <li>
+              {t('contacts.relationCount', {
+                count: impact.relationCount,
+              })}
+            </li>
+          )}
+          {impact.observationCount > 0 && (
+            <li>
+              {t('contacts.observationCount', {
+                count: impact.observationCount,
+              })}
+            </li>
+          )}
+        </ul>
+      </div>
+    );
+  }
+
+  return null;
 };
 
-// Helper function for contact methods with custom subtypes (like meetings)
-const syncContactMethodsWithSubtype = async (
-  contactId: string, 
-  methodType: string, 
-  newValues: Array<{ value: string; subtype: string }>
-) => {
-  try {
-    // Get existing contact methods of this type
-    const existingResult = await window.api.invoke('contact:getContactMethods', contactId, methodType);
-    const existingMethods = existingResult?.success ? existingResult.data : [];
-
-    // Remove contact methods that are no longer in the new values
-    for (const existing of existingMethods) {
-      const stillExists = newValues.some(nv => nv.value === existing.value);
-      if (!stillExists) {
-        await window.api.invoke('contact:removeContactMethod', existing.id);
-      }
-    }
-
-    // Add new contact methods that don't exist yet
-    for (let i = 0; i < newValues.length; i++) {
-      const { value, subtype } = newValues[i];
-      const exists = existingMethods.some((existing: any) => existing.value === value);
-      
-      if (!exists) {
-        await window.api.invoke('contact:addContactMethod', contactId, {
-          method_type: methodType,
-          subtype: subtype,
-          value: value,
-          is_primary: i === 0 // First item is primary
-        });
-      } else {
-        // Update existing method if needed
-        const existingMethod = existingMethods.find((existing: any) => existing.value === value);
-        const shouldBePrimary = i === 0;
-        
-        if (existingMethod && (existingMethod.is_primary !== shouldBePrimary || existingMethod.subtype !== subtype)) {
-          await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
-            is_primary: shouldBePrimary,
-            subtype: subtype
-          });
-        }
-      }
-    }
-  } catch (error) {
-    logger.error(`Error syncing ${methodType} methods with subtype:`, { error });
-    throw error;
-  }
-};
-
-const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
+const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState('information');
+
+  // Extended employment data type (from contact:getDetail endpoint, includes company)
+  interface EmploymentDataWithCompany extends EmploymentData {
+    company?: Company;
+  }
+
+  // Data state
   const [contact, setContact] = useState<Contact | null>(null);
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
-  const [isLinkedInModalOpen, setIsLinkedInModalOpen] = useState<boolean>(false);
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [currentContactIndex, setCurrentContactIndex] = useState<number>(-1);
-  const [loadingEnhancement, setLoadingEnhancement] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'notes' | 'enrichment'>('details');
-  const [enhancementResults, setEnhancementResults] = useState<EnhancementResult[]>([]);
-  const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [showInlineEnhancement, setShowInlineEnhancement] = useState(false);
-  
-  // Use sidebar context to manage sidebars state
-  const { 
-    detailsSidebarOpen, 
-    enhancementSidebarOpen,
-    aiAssistantOpen,
-    setDetailsSidebarOpen,
-    setEnhancementSidebarOpen,
-    setAiAssistantOpen
-  } = useContext(SidebarContext);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [employment, setEmployment] =
+    useState<EmploymentDataWithCompany | null>(null);
+  const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>(
+    []
+  );
+  const [lastInteraction, setLastInteraction] =
+    useState<LastInteraction | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
 
-  // Get all contacts for navigation
-  useEffect(() => {
-    const fetchContacts = async () => {
-      try {
-        logger.debug('Fetching contacts for navigation...');
-        const result = await window.api.invoke('contact:getAll');
-        logger.debug('Raw API result:', { 
-          success: result ? 'response received' : 'no response',
-          type: typeof result, 
-          isArray: Array.isArray(result),
-          hasData: result && 'data' in result,
-          hasSuccess: result && 'success' in result
-        });
-        
-        let contactsArray: any[] = [];
-        
-        // Handle different response formats
-        if (Array.isArray(result)) {
-          // Direct array response
-          contactsArray = result;
-          logger.debug('Using direct array format');
-        } else if (result && typeof result === 'object' && 'success' in result) {
-          // SystemResponse format
-          const systemResponse = result as { success: boolean; data?: any; message?: string };
-          if (systemResponse.success && Array.isArray(systemResponse.data)) {
-            contactsArray = systemResponse.data;
-            logger.debug('Using SystemResponse format');
-          } else {
-            logger.error('API returned error:', { message: systemResponse.message });
-            return;
-          }
-        } else if (result && typeof result === 'object' && 'contacts' in result) {
-          // Legacy format with contacts property
-          contactsArray = (result as any).contacts || [];
-          logger.debug('Using legacy format');
-        } else {
-          logger.error('Unexpected API response format:', { 
-            hasResult: !!result,
-            resultType: typeof result
-          });
-          return;
-        }
-        
-        logger.debug('Extracted contacts array:', { 
-          contactCount: contactsArray.length,
-          sanitizedContacts: sanitizeContactsForLog(contactsArray.slice(0, 3)) // Only log first 3 for brevity
-        });
-        
-        if (contactsArray.length === 0) {
-          logger.warn('No contacts found in API response');
-          setContacts([]);
-          return;
-        }
-        
-        const mappedContacts = contactsArray.map(mapDBContactToUIContact);
-        logger.debug('Mapped contacts:', { 
-          mappedCount: mappedContacts.length,
-          sampleMappedContacts: sanitizeContactsForLog(mappedContacts.slice(0, 2))
-        });
-        setContacts(mappedContacts);
-        
-        logger.debug('Contacts loaded:', { count: mappedContacts.length, currentId: id });
-        
-        // Set current contact index after contacts are loaded
-        if (id && mappedContacts.length > 0) {
-          const index = mappedContacts.findIndex((c: Contact) => c.id === id);
-          logger.debug('Setting current contact index:', { id, index, found: index !== -1 });
-          setCurrentContactIndex(index);
-        }
-      } catch (error) {
-        logger.error('Error loading contacts:', { 
-          error: error instanceof Error ? error.message : String(error),
-          stack: error instanceof Error ? error.stack : undefined
-        });
-      }
-    };
-    fetchContacts();
-  }, [id]); // Add id as dependency to re-fetch when contact changes
-
-  // Find current contact index - Update when id or contacts change
-  useEffect(() => {
-    if (contacts.length > 0 && id) {
-      const index = contacts.findIndex(c => c.id === id);
-      if (index !== currentContactIndex) {
-        logger.debug('Updating contact index:', { id, oldIndex: currentContactIndex, newIndex: index });
-        setCurrentContactIndex(index);
-      }
+  // Helper function to get display name (needed before delete hook)
+  const getDisplayName = (c: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    if (c.displayName && c.displayName !== t('contacts.unnamedContact')) {
+      return c.displayName;
     }
-  }, [contacts, id, currentContactIndex]);
 
-  // Load contact details
-  useEffect(() => {
-    const loadContactDetails = async () => {
-      setIsLoading(true);
-      try {
-        if (!id) return;
+    // Fallback to firstName/lastName
+    const firstName = c.firstName || '';
+    const lastName = c.lastName || '';
+    const fullName = `${firstName} ${lastName}`.trim();
+    if (fullName) return fullName;
 
-        const contactResult = await window.api.invoke('contact:getById', id);
-        
-        // Handle ServiceResult format
-        if (contactResult && typeof contactResult === 'object' && 'success' in contactResult) {
-          if (contactResult.success && contactResult.data) {
-            const mappedContact = mapDBContactToUIContact(contactResult.data);
-            logger.info('Contact loaded:', { 
-              id, 
-              rawData: contactResult.data, 
-              mappedContact,
-              emails: mappedContact.emails,
-              email: mappedContact.email 
-            });
-            setContact(mappedContact);
-            setSelectedData?.(mappedContact);
+    // Fallback to primary email
+    const primaryEmail =
+      c.emails?.find((e) => e.isPrimary)?.email ||
+      c.emails?.[0]?.email ||
+      c.email;
+    if (primaryEmail) return primaryEmail;
+
+    return t('contacts.unnamedContact');
+  };
+
+  // Toast notifications
+  const toast = useToast();
+
+  // Delete functionality using custom hook
+  const {
+    deleteDialogOpen,
+    handleDeleteDialogOpenChange,
+    handleDeleteConfirm: confirmDelete,
+    handleRestore,
+    isDeleting,
+    isLoadingCascadeImpact,
+    cascadeImpact,
+    cascadeImpactError,
+  } = useContactDelete({
+    contactId: id,
+    contactName: contact ? getDisplayName(contact) : '',
+  });
+
+  // Handle delete with UX feedback (navigation + toasts)
+  const handleDeleteConfirm = useCallback(async () => {
+    const result = await confirmDelete();
+
+    if (result.success) {
+      // Navigate to contacts list
+      navigate('/contacts');
+
+      // Show success toast with undo action
+      toast.successWithUndo(
+        t('contacts.contactDeleted'),
+        async () => {
+          const restoreResult = await handleRestore();
+          if (restoreResult.success) {
+            toast.success(t('contacts.contactRestored'));
+            navigate(`/contacts/${id}`);
           } else {
-            throw new Error(contactResult.message || 'Failed to load contact');
+            // Translate the error key
+            toast.error(t(restoreResult.errorKey));
           }
-        } else if (contactResult) {
-          // Fallback for raw contact data
-          const mappedContact = mapDBContactToUIContact(contactResult);
-          logger.info('Contact loaded (fallback):', { id, mappedContact });
-          setContact(mappedContact);
-          setSelectedData?.(mappedContact);
-        }
+        },
+        { duration: UNDO_WINDOW_MS, undoLabel: t('common.undo') }
+      );
+    } else {
+      // Translate the error key
+      toast.error(t(result.errorKey));
+    }
+  }, [confirmDelete, handleRestore, navigate, id, t, toast]);
 
-        // Get notes for this contact
-        const notesResult = await window.api.invoke('get-notes-by-contact-id', id);
-        if (Array.isArray(notesResult)) {
-          setNotes(notesResult);
+  // Navigation using custom hook
+  const {
+    navigateToPrevious,
+    navigateToNext,
+    hasPrevious,
+    hasNext,
+    currentPosition,
+    totalItems,
+  } = useEntityNavigation({
+    entityType: 'Contact',
+    currentEntityId: id,
+    basePath: '/contacts',
+  });
+
+  // Refetch contact details helper - defined early for use in notes hook
+  // Story 3-4, Task 5: Used to refresh lastInteraction when note is added
+  const refetchContactDetails = useCallback(async () => {
+    if (!id) return;
+    const response = await window.kg.contact.getDetail({
+      id,
+      includeEmployment: true,
+      includeLastInteraction: true,
+    });
+    if (!response.success || !response.data) {
+      throw new Error('Contact not found');
+    }
+    const {
+      contact: c,
+      employment: emp,
+      lastInteraction: li,
+    } = response.data;
+    setContact(c as Contact);
+    if (emp?.length) {
+      setEmploymentHistory(emp as EmploymentData[]);
+      const primary = emp[0] as EmploymentDataWithCompany;
+      setEmployment(primary);
+      if (primary.company) setCompany(primary.company as Company);
+    } else {
+      setEmploymentHistory([]);
+      setEmployment(null);
+      setCompany(null);
+    }
+    // Set last interaction (Story 3-4)
+    setLastInteraction(li || null);
+  }, [id]);
+
+  // Notes management using custom hook
+  const {
+    notes,
+    isLoadingNotes,
+    refreshNotes,
+    isAddNoteDialogOpen,
+    openAddNoteDialog,
+    closeAddNoteDialog,
+    handleNoteAdded,
+    handleNoteDeleted,
+  } = useEntityNotes({
+    entityId: id,
+    // Story 3-4, Task 5: Refresh last interaction when note is added
+    onInteractionChanged: refetchContactDetails,
+  });
+
+  // Inline editing hook for contact fields
+  const { updateField, canUndo, undo, clearUndoStack } = useContactInlineEdit({
+    contact,
+    setContact,
+  });
+
+  // Enable Cmd+Z / Ctrl+Z keyboard shortcut for undo
+  useContactUndoKeyboard({ canUndo, undo });
+
+  // Track navigation visit for quick access (Story 3.8)
+  const { trackVisit } = useTrackNavigation();
+  useEffect(() => {
+    if (contact?.id && contact?.firstName) {
+      const displayName = `${contact.firstName} ${contact.lastName || ''}`.trim();
+      trackVisit(contact.id, 'Contact', displayName);
+    }
+  }, [contact?.id, contact?.firstName, contact?.lastName, trackVisit]);
+
+  // Clear undo stack when navigating to a different contact
+  useEffect(() => {
+    clearUndoStack();
+  }, [id, clearUndoStack]);
+
+  // Handler for inline name editing
+  // Parses "FirstName LastName" format and updates both fields
+  const handleNameSave = useCallback(
+    async (value: string) => {
+      const trimmedValue = value.trim();
+      if (!trimmedValue) {
+        throw new Error('Name cannot be empty');
+      }
+
+      // Split on first space to handle "John" vs "John Doe" vs "John van Doe"
+      const spaceIndex = trimmedValue.indexOf(' ');
+      if (spaceIndex === -1) {
+        // Single name - update firstName only, clear lastName
+        await updateField('firstName', trimmedValue);
+        if (contact?.lastName) {
+          await updateField('lastName', '');
         }
-      } catch (error) {
-        logger.error('Error loading contact details:', { error });
+      } else {
+        // Multiple parts - first part is firstName, rest is lastName
+        const firstName = trimmedValue.substring(0, spaceIndex);
+        const lastName = trimmedValue.substring(spaceIndex + 1).trim();
+        await updateField('firstName', firstName);
+        await updateField('lastName', lastName);
+      }
+    },
+    [updateField, contact?.lastName]
+  );
+
+  // Handler for inline job title editing
+  const handleJobTitleSave = useCallback(
+    async (value: string) => updateField('jobTitle', value),
+    [updateField]
+  );
+
+  // Fetch contact details on mount
+  useEffect(() => {
+    const fetchContactDetails = async () => {
+      if (!id) return;
+      try {
+        setIsLoading(true);
+        setError(null);
+        await refetchContactDetails();
+      } catch (err) {
+        logger.error('Failed to fetch contact details:', { error: err });
+        setError(err instanceof Error ? err : new Error('Unknown error'));
       } finally {
         setIsLoading(false);
       }
     };
+    fetchContactDetails();
+  }, [id, refetchContactDetails]);
 
-    if (id) {
-      loadContactDetails();
-    }
-  }, [id]);
-
-  // Clear selected data when component unmounts
   useEffect(() => {
-    return () => {
-      setSelectedData?.(null);
-    };
-  }, [setSelectedData]);
-
-  // Navigate between contacts
-  const navigateToContact = useCallback((direction: 'prev' | 'next') => {
-    if (contacts.length <= 1 || currentContactIndex === -1) {
-      logger.debug('Navigation disabled:', { contactsLength: contacts.length, currentIndex: currentContactIndex });
-      return;
+    if (activeTab === 'notes') {
+      refreshNotes();
     }
+    // Intentionally omitting refreshNotes from deps to prevent infinite loop.
+    // We only want to trigger refresh when activeTab changes to 'notes' or id changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, id]);
 
-    let newIndex;
-    if (direction === 'prev') {
-      newIndex = currentContactIndex <= 0 ? contacts.length - 1 : currentContactIndex - 1;
-    } else {
-      newIndex = currentContactIndex >= contacts.length - 1 ? 0 : currentContactIndex + 1;
-    }
-    
-    const nextContact = contacts[newIndex];
-    if (nextContact && nextContact.id) {
-      logger.debug('Navigating contact', { direction, from: currentContactIndex, to: newIndex, contactId: nextContact.id });
-      navigate(`/contacts/${nextContact.id}`);
-    } else {
-      logger.error('Invalid contact at index:', { index: newIndex });
-    }
-  }, [contacts, currentContactIndex, navigate]);
-
-  // Add keyboard navigation
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Only handle navigation if no modal is open and not typing in an input
-      if (isEditModalOpen || isLinkedInModalOpen || 
-          (event.target as HTMLElement)?.tagName === 'INPUT' || 
-          (event.target as HTMLElement)?.tagName === 'TEXTAREA') {
-        return;
-      }
-
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        navigateToContact('prev');
-      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-        event.preventDefault();
-        navigateToContact('next');
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [navigateToContact, isEditModalOpen, isLinkedInModalOpen]);
-
-  // Enhanced LinkedIn enhancement with progress tracking
-  const handleOpenEnhancement = async () => {
-    if (!contact) return;
-    
-    setLoadingEnhancement(true);
-    setEnhancementSidebarOpen(true);
-    
-    try {
-      logger.debug('Starting LinkedIn enhancement...', {
-        windowApiAvailable: !!window.api,
-        invokeAvailable: typeof window.api.invoke
-      });
-      
-      // Check if LinkedIn credentials are set
-      const credentialsSet = await LinkedInEnhancementService.areCredentialsSet();
-      logger.debug('Credentials set:', { credentialsSet });
-      
-      // If credentials not set, show the credential modal
-      if (!credentialsSet) {
-        logger.debug('Opening credentials modal');
-        setIsLinkedInModalOpen(true);
-        toast('LinkedIn enhancement requires credentials. Please set up your LinkedIn credentials first.', {
-          icon: 'ℹ️',
-          duration: 5000
-        });
-        setLoadingEnhancement(false);
-        return;
-      }
-
-      // Build search query from contact information
-      const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
-      logger.debug('Search query:', { searchQuery });
-      
-      // Call enhanced LinkedIn scraping
-      logger.debug('Calling enhanced LinkedIn scraping...');
-      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
-        query: searchQuery,
-        options: {
-          debug: false, // Set to true for debugging
-          visible: false, // Set to true to see browser
-        }
-      });
-
-      logger.debug('LinkedIn scraping result:', { result });
-
-      if (result.success && result.data) {
-        // Transform LinkedIn data to enhancement results
-        const linkedInData = result.data;
-        const newEnhancementResults: any[] = [];
-
-        // Map LinkedIn fields to contact fields
-        const fieldMappings = [
-          { linkedin: 'title', contact: 'job_title', label: 'Job Title' },
-          { linkedin: 'headline', contact: 'job_title', label: 'Job Title' },
-          { linkedin: 'company.name', contact: 'company', label: 'Company' },
-          { linkedin: 'location.name', contact: 'location', label: 'Location' },
-          { linkedin: 'profileUrl', contact: 'linkedin', label: 'LinkedIn URL' }
-        ];
-
-        // Helper function to get nested object values
-        const getNestedValue = (obj: any, path: string): any => {
-          return path.split('.').reduce((current, key) => current?.[key], obj);
-        };
-
-        fieldMappings.forEach(mapping => {
-          const linkedInValue = getNestedValue(linkedInData, mapping.linkedin);
-          const currentValue = getNestedValue(contact, mapping.contact);
-          
-          if (linkedInValue && linkedInValue !== currentValue) {
-            newEnhancementResults.push({
-              field: mapping.contact,
-              oldValue: currentValue || null,
-              newValue: linkedInValue,
-              confidence: 0.85 // LinkedIn scraping has high confidence
-            });
-          }
-        });
-
-        setEnhancementResults(newEnhancementResults);
-        toast.success(`Found ${newEnhancementResults.length} potential updates from LinkedIn!`);
-
-      } else {
-        // Fallback to basic enhancement if LinkedIn scraping fails
-        logger.info('LinkedIn scraping failed, falling back to basic enhancement');
-        const basicResult = await enhanceContact(contact.id, contact);
-        
-        if (basicResult.success) {
-          if (basicResult.data?.changes) {
-            setEnhancementResults(basicResult.data.changes);
-          }
-          if (basicResult.data?.relationships) {
-            setRelationships(basicResult.data.relationships);
-          }
-        } else {
-          throw new Error(basicResult.message || 'Enhancement failed');
-        }
-      }
-      
-    } catch (error) {
-      logger.error('Error enhancing contact:', { error });
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      toast.error(`Enhancement failed: ${errorMessage}`);
-    } finally {
-      setLoadingEnhancement(false);
-    }
+  const handleBack = () => navigate('/contacts');
+  const handleEdit = () => {
+    setIsEditModalOpen(true);
+    logger.info('Opening edit modal for contact:', { contactId: id });
   };
-
-  // Handle contact update
-  const handleUpdateContact = async (formData: FormData) => {
-    try {
-      if (!contact || !contact.id) {
-        toast.error('Cannot update - contact data is missing');
-        return;
-      }
-      
-      const contactData: Partial<Contact> = {
-        first_name: formData.first_name,
-        last_name: formData.last_name || '', // Ensure last_name is never undefined
-        updated_at: new Date().toISOString()
-        // Note: email, phone, company, job_title are handled via contact_methods table in the sync step below
-        // user_id is not part of the current contacts table schema
-      };
-
-      // Optimistically update the contact in state, preserving tags
-      setContact(prev => prev ? { 
-        ...prev, 
-        ...contactData,
-        tags: prev.tags // Preserve existing tags
-      } as Contact : null);
-      setIsEditModalOpen(false);
-      
-      try {
-        // Log the data being sent
-        logger.info('Updating contact with data:', { contactId: contact.id, formData, contactData });
-        
-        // Send update for core contact data
-        const result = await window.api.invoke('contact:update', contact.id, contactData);
-        
-        if (result && result.success) {
-          try {
-            // Log before syncing contact methods
-            logger.info('Syncing contact methods:', { 
-              emails: formData.emails, 
-              phones: formData.phones,
-              meetings: formData.meeting_ids 
-            });
-            
-            // Synchronize all contact methods in order
-            // Filter out empty/invalid values before syncing
-            const emailsToSync = (formData.emails || []).filter(email => email && email.trim().length > 0);
-            const phonesToSync = (formData.phones || []).filter(phone => phone && phone.trim().length > 0);
-            
-            logger.info('About to sync contact methods:', { 
-              emailsToSync, 
-              phonesToSync,
-              originalEmails: formData.emails,
-              originalPhones: formData.phones
-            });
-            
-            await syncContactMethods(contact.id, 'email', emailsToSync, 'work');
-            await syncContactMethods(contact.id, 'phone', phonesToSync, 'work');
-            
-            if (formData.meeting_ids && formData.meeting_ids.length > 0) {
-              const meetingValues = formData.meeting_ids.map(m => ({
-                value: m.meeting_id,
-                subtype: m.platform
-              }));
-              await syncContactMethodsWithSubtype(contact.id, 'meeting', meetingValues);
-            } else {
-              await syncContactMethods(contact.id, 'meeting', [], 'zoom');
-            }
-          } catch (syncError) {
-            logger.error('Error syncing contact methods:', { syncError });
-            toast.error('Failed to update contact methods. Please try again.');
-            
-            // Reload contact to revert optimistic updates
-            const reloadResult = await window.api.invoke('contact:getById', contact.id);
-            if (reloadResult?.success && reloadResult.data) {
-              setContact(mapDBContactToUIContact(reloadResult.data));
-            }
-            return;
-          }
-          
-          toast.success('Contact updated successfully');
-          
-          // Small delay to ensure database operations are committed
-          await new Promise(resolve => setTimeout(resolve, 100));
-          
-          // Reload the contact to get the latest data
-          const updatedContactResult = await window.api.invoke('contact:getById', contact.id);
-          if (updatedContactResult?.success && updatedContactResult.data) {
-            setContact(mapDBContactToUIContact(updatedContactResult.data));
-            // Update the contacts list
-            if (contacts.length > 0) {
-              setContacts(prevContacts => prevContacts.map(c => 
-                c.id === contact.id ? mapDBContactToUIContact(updatedContactResult.data!) : c
-              ));
-            }
-          }
-        } else {
-          logger.error('API returned error:', { result, contactData, contactId: contact.id });
-          toast.error(`Failed to update contact: ${result.error || result.message || 'Unknown error'}`);
-        }
-      } catch (apiError) {
-        logger.error('API error:', { error: apiError });
-        toast.error('Error updating contact');
-      }
-    } catch (error) {
-      logger.error('Error updating contact:', { error });
-      toast.error('Error updating contact');
-    }
+  const handleAddTag = () => {
+    setIsAddTagDialogOpen(true);
   };
-  
-  // Handle enhanced contact acceptance
-  const handleAcceptEnhancement = (enhancedContact: Contact) => {
-    if (!contact) return;
-    
-    // Update the contact with enhanced information
-    setContact(enhancedContact);
-    
-    // Save to backend (this would be an API call in a real app)
-    toast.success('Contact enhanced successfully');
-    setEnhancementSidebarOpen(false);
-  };
+  const getInitials = (c: Contact): string =>
+    `${c.firstName?.[0] || ''}${c.lastName?.[0] || ''}`.toUpperCase() || '?';
 
-  // Loading state
-  if (isLoading) {
+  if (error && !isLoading) {
     return (
-      <div className="container mx-auto p-8">
-        <div className="text-center">
-          <p>Loading contact details...</p>
-        </div>
-      </div>
+      <ErrorState
+        title={t('contacts.errorLoadingDetails')}
+        message={t('contacts.errorOccurred')}
+        error={error}
+        onRetry={() => window.location.reload()}
+        onBack={handleBack}
+        showDetails={process.env.NODE_ENV === 'development'}
+        data-testid="contact-detail-error-state"
+      />
     );
   }
 
-  // Not found state
+  if (isLoading) {
+    return <ContactDetailSkeleton />;
+  }
+
   if (!contact) {
     return (
-      <div className="container mx-auto p-8">
-        <div className="text-center">
-          <p>Contact not found.</p>
-          <Link to="/contacts" className="inline-block mt-4 px-4 py-2 bg-blue-600 text-white rounded">
-            <ArrowLeft className="inline mr-2" /> Back to Contacts
-          </Link>
-        </div>
+      <div
+        className="flex flex-col items-center justify-center h-96 space-y-4"
+        data-testid="contact-detail-not-found"
+      >
+        <div className="text-muted-foreground">{t('contacts.notFound')}</div>
       </div>
     );
   }
 
-  const contactFullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unnamed Contact';
-
-  // Format address if it exists
-  const formattedAddress = contact?.address 
-    ? (contact.address as string).split(',').map((part: string) => part.trim())
-    : [];
+  const fullName = getDisplayName(contact);
+  // Prefer employment position (from works_at relation), fallback to contact properties
+  const jobTitle = employment?.position || contact.jobTitle || contact.position;
+  const subtitle =
+    jobTitle && company ? (
+      <>
+        <Briefcase className="h-4 w-4" />
+        {jobTitle} at {company.name}
+      </>
+    ) : jobTitle ? (
+      <>
+        <Briefcase className="h-4 w-4" />
+        {jobTitle}
+      </>
+    ) : undefined;
 
   return (
-    <div className={`min-h-screen contact-detail-page ${enhancementSidebarOpen ? 'enhancement-sidebar-open' : ''}`}>
-      <Toaster position="top-right" />
-      {/* Header */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col">
-            <div className="flex items-center space-x-4">
-              <Link to="/contacts" className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1">
-                <ArrowLeft size={18} />
-              </Link>
-              <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{contactFullName}</h1>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={() => {
-                logger.debug('Prev button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
-                navigateToContact('prev');
-              }}
-              disabled={contacts.length <= 1 || currentContactIndex === -1}
-              className="text-gray-700 dark:text-gray-300 h-8 px-2"
-              title={`Previous contact (${currentContactIndex > 0 ? currentContactIndex : contacts.length}/${contacts.length})`}
-            >
-              <ChevronLeft size={16} />
-            </Button>
-            
-            {/* Show current position and debug info */}
-            {contacts.length > 1 && currentContactIndex !== -1 && (
-              <span className="text-xs text-gray-500 dark:text-gray-400 min-w-[3rem] text-center">
-                {currentContactIndex + 1} / {contacts.length}
-              </span>
-            )}
-            
-            {/* Debug info when buttons are disabled */}
-            {(contacts.length <= 1 || currentContactIndex === -1) && (
-              <span className="text-xs text-red-500 dark:text-red-400 min-w-[8rem] text-center">
-                Nav disabled: {contacts.length <= 1 ? 'few contacts' : 'no index'}
-              </span>
-            )}
-            
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={() => {
-                logger.debug('Next button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
-                navigateToContact('next');
-              }}
-              disabled={contacts.length <= 1 || currentContactIndex === -1}
-              className="text-gray-700 dark:text-gray-300 h-8 px-2"
-              title={`Next contact (${currentContactIndex < contacts.length - 1 ? currentContactIndex + 2 : 1}/${contacts.length})`}
-            >
-              <ChevronRight size={16} />
-            </Button>
-          </div>
-        </div>
-      </div>
-      
-      {/* Main content area */}
-      <div className="p-6 contact-detail-content">
-        {/* Tabs navigation */}
-        <div className="contact-tabs">
-          <button
-            onClick={() => setActiveTab('details')}
-            className={`contact-tab ${activeTab === 'details' ? 'active' : ''}`}
-          >
-            Contact
-          </button>
-          <button
-            onClick={() => setActiveTab('notes')}
-            className={`contact-tab ${activeTab === 'notes' ? 'active' : ''}`}
-          >
-            Notes
-          </button>
-          <button
-            onClick={() => setActiveTab('enrichment')}
-            className={`contact-tab ${activeTab === 'enrichment' ? 'active' : ''}`}
-          >
-            Enrichment History
-          </button>
-        </div>
-
-        {activeTab === 'details' && (
-          <div className={`contact-information-section ${document.documentElement.classList.contains('dark') ? 'dark' : ''}`}>
-            <div className="contact-actions">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => setShowInlineEnhancement(true)}
-                className="flex items-center gap-2 bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-900"
-              >
-                <Sparkles size={16} /> 
-                <span>Enhance</span>
-              </Button>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => setIsEditModalOpen(true)}
-                className="flex items-center gap-2"
-              >
-                <Edit size={16} /> 
-                <span>Edit</span>
-              </Button>
-              <Button 
-                variant="destructive" 
-                size="sm"
-                className="flex items-center gap-2"
-              >
-                <Trash size={16} />
-                <span>Delete</span>
-              </Button>
-            </div>
-
-            {/* Inline Enhancement View */}
-            {showInlineEnhancement && (
-              <InlineEnhancementView
-                contact={contact}
-                onApplyChanges={async (changes) => {
-                  try {
-                    // Apply the changes to the contact
-                    const updatedContact = { ...contact, ...changes };
-                    setContact(updatedContact);
-                    
-                    // Save changes to backend
-                    const result = await window.api.invoke('contact:update', contact.id, changes);
-                    if (result.success) {
-                      toast.success('Contact enhanced successfully');
-                      setShowInlineEnhancement(false);
-                      
-                      // Reload contact to get latest data
-                      const reloadResult = await window.api.invoke('contact:getById', contact.id);
-                      if (reloadResult?.success && reloadResult.data) {
-                        setContact(mapDBContactToUIContact(reloadResult.data));
-                      }
-                    } else {
-                      toast.error('Failed to save changes');
-                    }
-                  } catch (error) {
-                    toast.error('Error applying changes');
-                    logger.error('Error applying enhancement changes:', { error });
+    <ErrorBoundary
+      onError={(error, errorInfo) => {
+        logger.error('ContactDetail ErrorBoundary caught error', {
+          error: error.message,
+          componentStack: errorInfo.componentStack,
+        });
+      }}
+    >
+      <div className="flex flex-col h-full" data-testid="contact-detail-page">
+        {/* Header */}
+        <DetailPageHeader
+          backLabel={t('contacts.backToContacts')}
+          onBack={handleBack}
+          actions={[
+            {
+              label: t('contacts.addNote'),
+              icon: <FileText className="mr-2 h-4 w-4" />,
+              onClick: openAddNoteDialog,
+              'data-testid': 'contact-add-note-button',
+            },
+            {
+              label: t('contacts.addTag'),
+              icon: <TagIcon className="mr-2 h-4 w-4" />,
+              onClick: handleAddTag,
+              'data-testid': 'contact-add-tag-button',
+              render: () => (
+                <AddTagDialog
+                  open={isAddTagDialogOpen}
+                  onOpenChange={setIsAddTagDialogOpen}
+                  entityId={id || ''}
+                  currentTags={contact?.tags || []}
+                  onTagsUpdated={() => refetchContactDetails()}
+                  t={t}
+                  trigger={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="contact-add-tag-button"
+                    >
+                      <TagIcon className="mr-2 h-4 w-4" />
+                      {t('contacts.addTag')}
+                    </Button>
                   }
-                }}
-                onCancel={() => setShowInlineEnhancement(false)}
-              />
-            )}
+                />
+              ),
+            },
+            {
+              label: t('common.delete'),
+              icon: <Trash2 className="mr-2 h-4 w-4" />,
+              onClick: () => handleDeleteDialogOpenChange(true),
+              variant: 'outline',
+              className: 'text-destructive hover:text-destructive',
+              'data-testid': 'contact-delete-button',
+            },
+            {
+              label: t('contacts.editContact'),
+              icon: <Edit className="mr-2 h-4 w-4" />,
+              onClick: handleEdit,
+              'data-testid': 'contact-edit-button',
+            },
+          ]}
+          onPrevious={navigateToPrevious}
+          onNext={navigateToNext}
+          hasPrevious={hasPrevious}
+          hasNext={hasNext}
+          currentPosition={currentPosition}
+          totalItems={totalItems}
+          data-testid="contact-detail-header"
+        >
+          <EntityCard
+            avatar={
+              <Avatar className="h-16 w-16" data-testid="contact-avatar">
+                <AvatarImage
+                  src={contact.avatarUrl || undefined}
+                  alt={fullName}
+                />
+                <AvatarFallback
+                  className="text-lg bg-muted"
+                  data-testid="contact-avatar-fallback"
+                >
+                  {getInitials(contact)}
+                </AvatarFallback>
+              </Avatar>
+            }
+            name={fullName}
+            onNameSave={handleNameSave}
+            status="active"
+            subtitle={subtitle}
+            subtitleText={jobTitle || ''}
+            onSubtitleSave={handleJobTitleSave}
+            tags={contact.tags || []}
+            lastInteraction={lastInteraction}
+            data-testid="contact-entity-card"
+          />
+        </DetailPageHeader>
 
-            <h2 className="contact-section-title mb-4">Contact information</h2>
-            
-            <div className="contact-information-grid">
-              {/* Email field */}
-              <div className="contact-field">
-                <div className="contact-field-label">
-                  <Mail size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Email{contact.emails && contact.emails.length > 1 ? 's' : ''}</span>
-                </div>
-                <div className="contact-field-value">
-                  {contact.emails && contact.emails.length > 0 ? (
-                    <div className="space-y-1">
-                      {contact.emails.map((emailObj, index) => (
-                        <div key={emailObj.id || index} className="flex items-center gap-2">
-                          <a 
-                            href={`mailto:${emailObj.email}`} 
-                            className="contact-field-value email text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-                          >
-                            {emailObj.email}
-                          </a>
-                          {emailObj.is_primary && (
-                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
-                              Primary
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    contact.email ? (
-                      <a 
-                        href={`mailto:${contact.email}`} 
-                        className="contact-field-value email text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-                      >
-                        {contact.email}
-                      </a>
-                    ) : (
-                      <span className="text-gray-500 dark:text-gray-400">No email</span>
-                    )
-                  )}
-                </div>
-              </div>
-              
-              {/* Phone field */}
-              <div className="contact-field">
-                <div className="contact-field-label">
-                  <Phone size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Phone{contact.phones && contact.phones.length > 1 ? 's' : ''}</span>
-                </div>
-                <div className="contact-field-value">
-                  {contact.phones && contact.phones.length > 0 ? (
-                    <div className="space-y-1">
-                      {contact.phones.map((phoneObj, index) => (
-                        <div key={phoneObj.id || index} className="flex items-center gap-2">
-                          <a 
-                            href={`tel:${phoneObj.phone}`} 
-                            className="contact-field-value phone text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-                          >
-                            {phoneObj.phone}
-                          </a>
-                          {phoneObj.is_primary && (
-                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
-                              Primary
-                            </span>
-                          )}
-                          {phoneObj.type && phoneObj.type !== 'other' && (
-                            <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full capitalize">
-                              {phoneObj.type}
-                            </span>
-                          )}
-                          {phoneObj.is_whatsapp && (
-                            <span className="px-2 py-0.5 text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded-full">
-                              WhatsApp
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    contact.phone ? (
-                      <a 
-                        href={`tel:${contact.phone}`} 
-                        className="contact-field-value phone text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-                      >
-                        {contact.phone}
-                      </a>
-                    ) : (
-                      <span className="text-gray-500 dark:text-gray-400">No phone</span>
-                    )
-                  )}
-                </div>
-              </div>
-              
-              {/* Meeting IDs field */}
-              {contact.meeting_ids && contact.meeting_ids.length > 0 && (
-                <div className="contact-field col-span-2">
-                  <div className="contact-field-label">
-                    <Video size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                    <span>Meeting{contact.meeting_ids.length > 1 ? 's' : ''}</span>
-                  </div>
-                  <div className="contact-field-value">
-                    <div className="space-y-1">
-                      {contact.meeting_ids.map((meetingObj, index) => (
-                        <div key={meetingObj.id || index} className="flex items-center gap-2">
-                          <div className="flex items-center gap-2">
-                            <Calendar size={12} className="text-gray-400" />
-                            <span className="font-mono text-sm">
-                              {meetingObj.meeting_id}
-                            </span>
-                          </div>
-                          {meetingObj.is_primary && (
-                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
-                              Primary
-                            </span>
-                          )}
-                          <span className="px-2 py-0.5 text-xs bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 rounded-full capitalize">
-                            {meetingObj.platform}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              {/* Company field */}
-              <div className="contact-field">
-                <div className="contact-field-label">
-                  <Building size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Company</span>
-                </div>
-                <div className="contact-field-value">
-                  {contact.company || 'No company'}
-                </div>
-              </div>
-              
-              {/* Job title field */}
-              <div className="contact-field">
-                <div className="contact-field-label">
-                  <UserCircle size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Job title</span>
-                </div>
-                <div className="contact-field-value">
-                  {contact.job_title || 'No job title'}
-                </div>
-              </div>
-              
-              {/* Address field */}
-              {formattedAddress.length > 0 && (
-                <div className="contact-field col-span-2">
-                  <div className="contact-field-label">
-                    <MapPin size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                    <span>Business address</span>
-                  </div>
-                  <div className="contact-address-value">
-                    {formattedAddress.map((line, index) => (
-                      <span key={index} className={index === 0 ? 'text-blue-600 dark:text-blue-400' : ''}>
-                        {line}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Tags field */}
-              {contact.tags && contact.tags.length > 0 && (
-                <div className="contact-field col-span-2">
-                  <div className="contact-field-label">
-                    <Tag size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                    <span>Tags</span>
-                  </div>
-                  <div className="contact-tags-container">
-                    {contact.tags.map((tag, index) => (
-                      <span key={index} className="contact-tag">{tag}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'notes' && (
-          <div className={`contact-information-section ${document.documentElement.classList.contains('dark') ? 'dark' : ''}`}>
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="contact-section-title">Notes</h2>
-              <Button 
-                variant="default" 
-                size="sm"
-                className="bg-blue-600 hover:bg-blue-700 text-white"
+        {/* Tabs */}
+        <div
+          className="flex-1 overflow-auto p-6"
+          data-testid="contact-detail-content"
+        >
+          <Tabs
+            value={activeTab}
+            onValueChange={setActiveTab}
+            data-testid="contact-detail-tabs"
+          >
+            <TabsList
+              className="grid w-full grid-cols-3 mb-6"
+              data-testid="contact-tabs-list"
+            >
+              <TabsTrigger
+                value="information"
+                data-testid="contact-tab-information"
               >
-                Add Note
-              </Button>
-            </div>
-            {notes.length > 0 ? (
-              <div className="notes-container">
-                {notes.map((note) => (
-                  <div key={note.id} className="note-item">
-                    <p className="note-content">{note.content}</p>
-                    <p className="note-timestamp">
-                      {new Date(note.created_at).toLocaleString()}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="empty-notes">
-                No notes available for this contact.
-              </div>
-            )}
-          </div>
+                {t('contacts.information')}
+              </TabsTrigger>
+              <TabsTrigger value="company" data-testid="contact-tab-company">
+                {t('contacts.company')}
+              </TabsTrigger>
+              <TabsTrigger value="notes" data-testid="contact-tab-notes">
+                {t('contacts.notes')} ({notes.length})
+              </TabsTrigger>
+            </TabsList>
+
+            {/* Information Tab - Using extracted ContactInfoTab component */}
+            <TabsContent value="information">
+              <ContactInfoTab
+                contact={contact}
+                setContact={setContact}
+                contactId={id || ''}
+                onEdit={handleEdit}
+              />
+            </TabsContent>
+
+            {/* Company Tab - Extracted to CompanyTab component for ESLint max-lines */}
+            <TabsContent value="company" data-testid="contact-company-tab">
+              <CompanyTab
+                contactId={id || ''}
+                contact={contact}
+                company={company}
+                employment={employment}
+                employmentHistory={employmentHistory}
+                onRefresh={refetchContactDetails}
+                t={t}
+              />
+            </TabsContent>
+
+            {/* Notes Tab */}
+            <TabsContent value="notes" data-testid="contact-notes-tab">
+              <EntityNotesTab
+                entityId={id || ''}
+                entityType="Contact"
+                entityName={getDisplayName(contact)}
+                notes={notes}
+                isLoadingNotes={isLoadingNotes}
+                isAddNoteDialogOpen={isAddNoteDialogOpen}
+                onOpenAddNoteDialog={openAddNoteDialog}
+                onCloseAddNoteDialog={closeAddNoteDialog}
+                onNoteAdded={handleNoteAdded}
+                onNoteDeleted={handleNoteDeleted}
+                t={t}
+                data-testid="contact-entity-notes"
+              />
+            </TabsContent>
+          </Tabs>
+        </div>
+
+        {/* Delete Confirmation Dialog */}
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={handleDeleteDialogOpenChange}
+        >
+          <AlertDialogContent data-testid="contact-delete-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-3">
+                  <p>
+                    {t('contacts.deleteModalMessage', {
+                      name: getDisplayName(contact),
+                    })}
+                  </p>
+
+                  {/* Cascade Impact Section */}
+                  <CascadeImpactSection
+                    isLoading={isLoadingCascadeImpact}
+                    hasError={cascadeImpactError}
+                    impact={cascadeImpact}
+                    t={t}
+                  />
+
+                  <p className="text-sm text-muted-foreground">
+                    {t('contacts.undoAvailable')}
+                  </p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                data-testid="contact-delete-cancel"
+                disabled={isDeleting}
+              >
+                {t('common.cancel')}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteConfirm}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                data-testid="contact-delete-confirm"
+                disabled={isDeleting || isLoadingCascadeImpact}
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t('common.deleting')}
+                  </>
+                ) : (
+                  t('common.delete')
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Edit Contact Modal */}
+        {isEditModalOpen && contact && (
+          <ContactModal
+            mode="update"
+            open={isEditModalOpen}
+            displayMode="simple"
+            contactId={contact.id}
+            onOpenChange={(open) => {
+              if (!open) {
+                setIsEditModalOpen(false);
+              }
+            }}
+            onSubmit={async () => {
+              logger.info('Contact updated successfully');
+              setIsEditModalOpen(false);
+              refetchContactDetails();
+            }}
+            initialData={{
+              firstName: contact.firstName,
+              lastName: contact.lastName,
+              jobTitle: contact.jobTitle || undefined,
+              companyName: contact.company || company?.name || undefined,
+              notes: contact.notes || undefined,
+              emails: contact.emails?.map(
+                (e: { id?: string; email: string; isPrimary: boolean; type?: string }) => ({
+                  id: e.id,
+                  value: e.email,
+                  isPrimary: e.isPrimary,
+                  type: e.type || 'work',
+                })
+              ),
+              phones: contact.phones?.map(
+                (p: { id?: string; phone: string; isPrimary: boolean; type?: string }) => ({
+                  id: p.id,
+                  value: p.phone,
+                  isPrimary: p.isPrimary,
+                  type: p.type || 'work',
+                })
+              ),
+              linkedinUrl: contact.linkedin || undefined,
+            }}
+          />
         )}
 
-        {activeTab === 'enrichment' && (
-          <div className={`contact-information-section ${document.documentElement.classList.contains('dark') ? 'dark' : ''}`}>
-            <EnrichmentHistoryPanel 
-              contactId={contact.id} 
-              className="mt-4"
-            />
-          </div>
-        )}
+        {/* Add Note Dialog */}
+        <AddNoteDialog
+          open={isAddNoteDialogOpen}
+          onOpenChange={closeAddNoteDialog}
+          entityId={id || ''}
+          entityType="Contact"
+          entityName={contact ? getDisplayName(contact) : undefined}
+          onNoteAdded={handleNoteAdded}
+        />
+
+        {/* Add Tag is handled inline via Popover in the header actions */}
       </div>
-      
-      {/* Contact Details Sidebar */}
-      <ContactDetailsSidebar
-        open={detailsSidebarOpen}
-        onClose={() => setDetailsSidebarOpen(false)}
-        contact={contact}
-      />
-      
-      {/* Enhanced Contact Enhancement Sidebar */}
-      <EnhancedEnhancementSidebar
-        open={enhancementSidebarOpen}
-        onClose={() => setEnhancementSidebarOpen(false)}
-        contact={contact}
-        enrichedContact={contact}
-        enhancementResults={enhancementResults}
-        relationships={relationships}
-        loading={loadingEnhancement}
-        onAccept={handleAcceptEnhancement}
-        onReject={() => {
-          toast.success('Enhancement rejected');
-          setEnhancementSidebarOpen(false);
-        }}
-        onViewGraph={() => {
-          logger.debug('View graph clicked');
-          toast.success('Opening relationship graph...');
-        }}
-        onSaveRelationship={(id) => toast.success(`Saved relationship: ${id}`)}
-        onIgnoreRelationship={(id) => toast.success(`Ignored relationship: ${id}`)}
-        autoEnhance={true} // Enable auto-enhancement when sidebar opens
-      />
-      {/* Edit modal */}
-      {isEditModalOpen && (
-        <EditContactModal
-          isOpen={isEditModalOpen}
-          onClose={() => setIsEditModalOpen(false)}
-          onSubmit={handleUpdateContact}
-          contact={contact}
-        />
-      )}
-      
-      {/* LinkedIn credentials modal */}
-      {isLinkedInModalOpen && (
-        <LinkedInCredentialsModal
-          isOpen={isLinkedInModalOpen}
-          onClose={() => setIsLinkedInModalOpen(false)}
-        />
-      )}
-    </div>
+    </ErrorBoundary>
   );
 };
 
-export default ContactDetail;
+export { ContactDetail };

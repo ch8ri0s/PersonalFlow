@@ -1,0 +1,3236 @@
+---
+stepsCompleted: [1, 2, 3, 4]
+workflowType: 'epics'
+inputDocuments:
+  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/architecture.md
+  - _bmad-output/planning-artifacts/ux-design-specification.md
+---
+
+# PersonalFlow - Epic Breakdown
+
+## Overview
+
+This document provides the complete epic and story breakdown for PersonalFlow, decomposing the requirements from the PRD, UX Design, and Architecture into implementable stories.
+
+## Requirements Inventory
+
+### Functional Requirements
+
+**MVP (FR1-FR46):**
+
+FR1: Users can create contacts with structured fields (name, title, company, notes) directly in the Knowledge Graph
+FR2: Users can edit any field on an existing contact entity
+FR3: Users can delete a contact, with all associated relationships, observations, and linked data cascading correctly — full graph propagation guaranteed
+FR4: Users can merge two or more duplicate contacts into a single entity, preserving the union of all relationships and observations
+FR5: Users can view AI-detected duplicate contacts and decide whether to merge, dismiss, or defer each suggestion
+FR6: Users can search for contacts by name, email, company, or any stored observation using text search
+FR7: Users can search for contacts using semantic (meaning-based) search across the full Knowledge Graph
+FR8: Users can view the complete profile of a contact including all relationships, career history, observations, linked entities, and most recent interaction date
+FR9: Users can undo a contact merge operation, restoring the original separate entities
+FR10: The system can automatically extract and associate company entities from connected Gmail account data during import
+FR11: Users can create and edit company entities with structured fields
+FR12: Users can link contacts to companies with typed relationships (e.g., "works_at", "formerly_at")
+FR13: Users can view all contacts associated with a given company
+FR14: The system can classify companies by inferred attributes (industry, size category) when sufficient data is available
+FR15: Users can record a contact's job history across multiple companies as a timeline of positions
+FR16: Users can view a contact's career history showing company transitions over time
+FR17: Users can add freeform observations (notes, context, meeting notes) to any entity
+FR18: Users can view all observations associated with a contact, company, or relationship
+FR19: Users can view the date of their most recent interaction with any contact
+FR20: Users can traverse the Knowledge Graph to discover multi-degree connections between any two entities
+FR21: Users can explore a contact's or company's network to find indirect connections (2nd and 3rd degree)
+FR22: Users can view the relationship chain between themselves and any entity
+FR23: The system can present graph traversal results showing the path and relationship types between entities
+FR24: Users can connect their Gmail account via OAuth to discover contacts from email history
+FR25: The system can discover contacts, companies, and relationships from connected Gmail account data
+FR26: Users can review and approve contacts discovered through Gmail import before they are added to the graph
+FR27: Users can revoke Gmail access at any time, with clear confirmation of what happens to already-imported data
+FR28: The system can refresh Gmail import to discover new contacts from recent emails
+FR29: The system can extract structured entities (contacts, companies) from email metadata using on-device AI
+FR30: The system can compute similarity between entities to enable semantic search and duplicate detection
+FR31: The system can detect potential duplicate contacts using similarity analysis
+FR32: The system can operate all AI features using bundled on-device models without any network connectivity
+FR33: The system can fall back between AI providers based on availability, ensuring AI features degrade gracefully
+FR34: All AI-generated suggestions require explicit user confirmation before being applied to the Knowledge Graph
+FR35: Users can view exactly where their data is stored (database file path) from within the application
+FR36: Users can view encryption status of their data
+FR37: Users can manage consent per integration (Gmail, Mac Contacts, LinkedIn, future MCP) independently
+FR38: Users can view an audit log showing all data flow events (what synced, where, when) including AI processing operations
+FR39: Users can export their complete contact graph in standard formats including vCard and CSV
+FR40: Users can use all core features (CRUD, search, graph traversal) without any network connectivity
+FR41: The system securely stores all data locally with encryption and manages credentials using the operating system's native secure storage
+FR42: Users can view recently created or modified entities
+FR43: Users can configure application preferences (language, display settings)
+FR44: Users can view and manage connected integrations from a central settings panel
+FR45: Users can manage user profile information
+FR46: The application can check for, download, and install updates — both automatically and via user-initiated check
+
+**Growth (FR47-FR59):**
+
+FR47: Users can import contacts from Mac Contacts (macOS only) into the Knowledge Graph
+FR48: The system can detect changes in imported Mac Contacts (job changes, phone updates, company moves) and surface them to the user
+FR49: Users can import contacts from CSV files with intelligent field mapping
+FR50: Users can export contacts to CSV with configurable field selection
+FR51: Users can view meeting history linked to contacts from calendar data for relationship context
+FR52: Users can view a relationship strength score based on interaction frequency and recency
+FR53: Users can view a visual timeline of interactions with any contact or company
+FR54: Users can view a network visualization showing how contacts and companies are connected
+FR55: Users can write back changes to Mac Contacts with explicit consent and conflict resolution (bidirectional sync)
+FR56: The system can infer company associations from email body content (Growth AI capability)
+FR57: Users can access recently and frequently visited entities for faster navigation
+FR58: Users can save or bookmark discovered relationship paths for future reference
+FR59: Users can enhance contact and company profiles with publicly accessible LinkedIn profile data
+
+**Vision (FR60-FR64):**
+
+FR60: External LLM clients can query PersonalFlow's Knowledge Graph through an MCP server interface with granular access controls
+FR61: Users can receive proactive AI-generated relationship suggestions
+FR62: Users can explore an interactive graph visualization showing relationship clusters and hidden connections
+FR63: Users can sync contacts bidirectionally with Android devices
+FR64: Teams can optionally share relationship graphs with privacy controls
+
+**Cross-Cutting (FR65-FR74):**
+
+FR65: Users can use the application without creating an account or providing personal information
+FR66: Users can view graph statistics including entity count, relationship count, and growth indicators
+FR67: The system does not collect or transmit usage telemetry unless the user explicitly opts in
+FR68: Users can view plain-language descriptions of what data each integration accesses before enabling it
+FR69: The system displays confidence indicators alongside AI-generated suggestions where applicable
+FR70: The system indicates connectivity status and which features require network access
+FR71: The system does not transmit data to advertising networks, behavioral profiling systems, or third parties
+FR72: Users can monitor the progress of data import operations including entity count and completion status
+FR73: The application guides new users toward connecting Gmail or adding their first contact through a first-run onboarding experience
+FR74: Users can create a new entity directly from a search context when no existing match is found
+
+### NonFunctional Requirements
+
+**Performance:**
+
+- NFR-P1: Modal/dialog load time <200ms
+- NFR-P2: Text search response <200ms
+- NFR-P3: Semantic search response <1s
+- NFR-P4: Graph traversal (10K entities) <3s
+- NFR-P5: Graph traversal (50K entities) <5s
+- NFR-P6: Gmail import (100 contacts) <10 minutes
+- NFR-P7: Entity CRUD operations <100ms
+- NFR-P8: AI entity extraction <5s per batch
+- NFR-P9: AI duplicate detection scan <30s for 1K entities
+- NFR-P10: Application cold start <5s to interactive
+- NFR-P11: Application warm start <2s to interactive
+
+**Security & Privacy:**
+
+- NFR-S1: All data at rest encrypted using SQLite encryption (AES-256 or equivalent)
+- NFR-S2: Encryption keys managed through OS native credential store
+- NFR-S3: OAuth tokens stored in OS credential store with scoped permissions
+- NFR-S4: No data transmitted unless user explicitly enables integration
+- NFR-S5: All IPC communication uses typed, validated API surface
+- NFR-S6: Preload script exposes only explicitly defined API methods
+- NFR-S7: All user-provided input sanitized before database operations
+- NFR-S8: Export files written to user-selected directories only
+- NFR-S9: Audit log tamper-resistant — append-only, visible to user
+- NFR-S10: Privacy by Design — zero data collection by default
+
+**Data Integrity:**
+
+- NFR-D1: Graph consistency — dependent relationships reflect changes within same operation cycle
+- NFR-D2: Cascading delete — all associated data removed atomically
+- NFR-D3: Merge atomicity — complete fully or roll back entirely
+- NFR-D4: Undo merge integrity — restore both entities with pre-merge relationships
+- NFR-D5: Import idempotency — no duplicate entities on re-import
+- NFR-D6: WAL mode for crash resilience
+- NFR-D7: Duplicate rate <5% across contact base
+- NFR-D8: Entity extraction accuracy >90%
+- NFR-D9: Duplicate detection precision >85%
+
+**Reliability:**
+
+- NFR-R1: Application crash does not result in data loss
+- NFR-R2: Auto-update failure does not prevent application use
+- NFR-R3: AI provider failure does not prevent core features
+- NFR-R4: Network connectivity loss does not interrupt active work
+- NFR-R5: Database file corruption detected and reported
+- NFR-R6: Gmail OAuth token expiry handled gracefully
+
+**Scalability:**
+
+- NFR-SC1: Search performance degrades linearly with entity count
+- NFR-SC2: Graph traversal algorithms handle dense relationship graphs
+- NFR-SC3: Memory usage scales proportionally with loaded data
+- NFR-SC4: SQLite database file size <500MB at 50K entities with embeddings
+
+**Accessibility:**
+
+- NFR-A1: Full keyboard navigation — all features accessible without mouse
+- NFR-A2: Screen reader compatibility — semantic HTML, ARIA labels
+- NFR-A3: Color contrast meets WCAG 2.1 AA (4.5:1 text, 3:1 UI)
+- NFR-A4: Focus indicators visible on all interactive elements
+- NFR-A5: No information conveyed by color alone
+
+**Integration:**
+
+- NFR-I1: Gmail OAuth flow completes within 30 seconds
+- NFR-I2: Gmail import is resumable
+- NFR-I3: Mac Contacts import performs pre-import validation
+- NFR-I4: All integration errors produce user-readable messages
+- NFR-I5: Gmail API calls respect rate limits with automatic backoff
+- NFR-I6: MCP server responds to queries within <2s
+
+### Additional Requirements
+
+**From Architecture:**
+
+1. **AI Worker Isolation**: AI services must run in Electron utilityProcess with MessagePort communication (not main thread)
+2. **Background Task Scheduling**: SQLite-backed job queue with JobSchedulerService for FR36 (data retention), FR44 (import resume), FR63 (reminders)
+3. **Service Dependency Injection**: tsyringe with singleton-by-default for ~50+ services
+4. **Mac Contacts Integration**: node-mac-contacts native module with CNContactStore API, authorization states handling
+5. **Auto-Updates**: electron-updater v6.7.3 with GitHub Releases provider
+6. **Undo/Redo Architecture**: Custom Command Pattern with UndoableCommand interface, persistent for high-stakes operations
+7. **Accessibility Testing**: @axe-core/react (dev) + jest-axe (CI) pipeline
+8. **Starter Template**: N/A — Brownfield project (v1.0.5)
+9. **Transformation Boundary**: snake_case ↔ camelCase transformation happens ONLY at IPC handlers
+10. **ServiceErrorFactory**: Centralized error creation with typed ErrorCode enum
+11. **IPC Channel Naming**: {domain}:{action} format (e.g., entity:create, macContacts:sync)
+12. **Relation Type Registry**: Closed RelationType enum — new types require PR review
+13. **Handler Size Limit**: 500-line threshold for splitting handlers by operation type
+14. **Job Registry Validation**: All jobs registered with execute() and timeout() methods
+
+**From UX Design:**
+
+1. **Cmd+K Command Palette**: Primary navigation entry point with fuzzy search across contacts, companies, commands
+2. **Click-to-Edit Everywhere**: No edit mode toggle, immediate persistence, undo support
+3. **Suggestions Inbox**: Staging area for AI-discovered contacts before graph entry
+4. **Menu Bar Widget**: Quick lookup without full app launch for meeting prep
+5. **Inline Editing with Entity Linking**: Company field edits search existing companies first
+6. **Framer Motion Wrapper Components**: AnimatedCard, AnimatedListItem, AnimatedModal, etc.
+7. **Design System**: shadcn/ui + Radix UI + Tailwind CSS v4 with cva variants
+8. **Color System**: Primary blue, semantic colors, graph-specific node colors
+9. **Typography**: System fonts, 1.25 type scale, information density optimization
+10. **Reduced Motion Support**: Respect prefers-reduced-motion for all animations
+11. **WCAG 2.1 AA Retrofit**: Systematic accessibility audit across 361+ components
+12. **Dark Mode**: True dark with CSS variables, system preference detection
+13. **Relationship Intelligence Surfacing**: Connection revelation, neglected relationship alerts
+14. **Blended Information Display**: User-entered and AI-discovered data unified
+
+### FR Coverage Map
+
+| FR   | Epic    | Description                            |
+| ---- | ------- | -------------------------------------- |
+| FR1  | Epic 1  | Create contacts with structured fields |
+| FR2  | Epic 1  | Edit contact fields                    |
+| FR3  | Epic 1  | Delete contact with cascade            |
+| FR4  | Epic 4  | Merge duplicate contacts               |
+| FR5  | Epic 4  | View AI-detected duplicates            |
+| FR6  | Epic 3  | Text search for contacts               |
+| FR7  | Epic 3  | Semantic search across KG              |
+| FR8  | Epic 1  | View complete contact profile          |
+| FR9  | Epic 4  | Undo contact merge                     |
+| FR10 | Epic 5  | Extract companies from Gmail           |
+| FR11 | Epic 1  | Create/edit company entities           |
+| FR12 | Epic 1  | Link contacts to companies             |
+| FR13 | Epic 1  | View contacts by company               |
+| FR14 | Epic 1  | Company classification                 |
+| FR15 | Epic 1  | Record job history                     |
+| FR16 | Epic 1  | View career history                    |
+| FR17 | Epic 1  | Add observations to entities           |
+| FR18 | Epic 1  | View observations                      |
+| FR19 | Epic 3  | View last interaction date             |
+| FR20 | Epic 3  | Traverse KG for connections            |
+| FR21 | Epic 3  | Explore multi-degree connections       |
+| FR22 | Epic 3  | View relationship chain                |
+| FR23 | Epic 3  | Graph traversal results                |
+| FR24 | Epic 5  | Gmail OAuth connection                 |
+| FR25 | Epic 5  | Discover contacts from Gmail           |
+| FR26 | Epic 5  | Review Gmail suggestions               |
+| FR27 | Epic 5  | Revoke Gmail access                    |
+| FR28 | Epic 5  | Refresh Gmail import                   |
+| FR29 | Epic 2  | AI entity extraction                   |
+| FR30 | Epic 2  | AI similarity computation              |
+| FR31 | Epic 4  | AI duplicate detection                 |
+| FR32 | Epic 2  | On-device AI operation                 |
+| FR33 | Epic 2  | AI provider fallback                   |
+| FR34 | Epic 2  | AI requires user confirmation          |
+| FR35 | Epic 6  | View data storage location             |
+| FR36 | Epic 6  | View encryption status                 |
+| FR37 | Epic 6  | Manage consent per integration         |
+| FR38 | Epic 6  | View audit log                         |
+| FR39 | Epic 6  | Export contact graph                   |
+| FR40 | Epic 6  | Offline operation                      |
+| FR41 | Epic 6  | Secure local storage                   |
+| FR42 | Epic 1  | View recent entities                   |
+| FR43 | Epic 7  | Configure preferences                  |
+| FR44 | Epic 7  | Manage integrations panel              |
+| FR45 | Epic 7  | Manage user profile                    |
+| FR46 | Epic 7  | Auto-updates                           |
+| FR47 | Epic 9  | Import Mac Contacts                    |
+| FR48 | Epic 9  | Detect Mac Contacts changes            |
+| FR49 | Epic 10 | CSV import                             |
+| FR50 | Epic 10 | CSV export                             |
+| FR51 | Epic 11 | View meeting history                   |
+| FR52 | Epic 11 | Relationship strength score            |
+| FR53 | Epic 11 | Interaction timeline                   |
+| FR54 | Epic 11 | Network visualization                  |
+| FR55 | Epic 9  | Bidirectional Mac Contacts sync        |
+| FR56 | Epic 11 | Company inference from email           |
+| FR57 | Epic 3  | Recent/frequent navigation             |
+| FR58 | Epic 3  | Save relationship paths                |
+| FR59 | Epic 12 | LinkedIn enrichment                    |
+| FR60 | Epic 13 | MCP server interface                   |
+| FR61 | Epic 13 | Proactive AI suggestions               |
+| FR62 | Epic 14 | Interactive graph visualization        |
+| FR63 | Epic 14 | Android sync                           |
+| FR64 | Epic 14 | Team graph sharing                     |
+| FR65 | Epic 6  | No account required                    |
+| FR66 | Epic 7  | Graph statistics                       |
+| FR67 | Epic 6  | No telemetry by default                |
+| FR68 | Epic 6  | Integration descriptions               |
+| FR69 | Epic 2  | AI confidence indicators               |
+| FR70 | Epic 7  | Connectivity status                    |
+| FR71 | Epic 6  | No third-party transmission            |
+| FR72 | Epic 7  | Import progress monitoring             |
+| FR73 | Epic 8  | First-run onboarding                   |
+| FR74 | Epic 1  | Create entity from search              |
+| FR72 | Epic 15 | Unified workflow progress monitoring (extends Epic 7 coverage) |
+| FR38 | Epic 15 | Activity Center provides transparent background operation visibility (extends Epic 6 coverage) |
+| FR-WO1 | Epic 15 | View all active background workflows with real-time progress |
+| FR-WO2 | Epic 15 | View recently completed and failed workflow activities |
+| FR-WO3 | Epic 15 | Cancel an active background workflow |
+| FR-WO4 | Epic 15 | Retry a failed workflow |
+| FR-WO5 | Epic 15 | Navigate to workflow results via artifact links |
+| FR-WO6 | Epic 15 | Persist workflow activity history to SQLite |
+| FR54 | Epic 16 | Network visualization with Tag nodes (extends Epic 11 coverage) |
+| FR62 | Epic 16 | Interactive graph exploration with sidebar controls (extends Epic 14 coverage) |
+| FR66 | Epic 16 | Graph statistics in sidebar (extends Epic 7 coverage) |
+| FR7  | Epic 16 | Semantic search in command palette (extends Epic 3 coverage) |
+
+## Identified Gaps (Out of Current Scope)
+
+The following capabilities were identified during persona focus group review as valuable but not currently covered by functional requirements. These should be considered for future PRD updates:
+
+| Gap                             | Persona            | Notes                                                                                    |
+| ------------------------------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| Calendar Integration            | Sarah (Sales Pro)  | Sync with Google Calendar, view upcoming meetings with contacts. Critical for call prep. |
+| Email Templates & Send Tracking | Sarah (Sales Pro)  | Follow-up sequences and open tracking. Consider for Growth tier.                         |
+| Data Residency Report           | Alex (Privacy Pro) | Generate report proving all data is local for compliance conversations.                  |
+| Deal/Pipeline Tracking          | Jordan (Founder)   | Simple kanban board for tracking fundraising or sales deals per contact.                 |
+| CRM-Specific Import Wizards     | Jordan (Founder)   | Beyond CSV - import from HubSpot, Salesforce, etc. Consider for Growth tier.             |
+
+## Epic List
+
+### Epic 1: Core Contact & Company Management
+
+Users can create, view, edit, and delete contacts and companies in the Knowledge Graph with full relationship tracking, career history, observations, and bulk operations.
+**FRs covered:** FR1, FR2, FR3, FR8, FR11, FR12, FR13, FR14, FR15, FR16, FR17, FR18, FR42, FR74
+**Stories:** 13
+
+### Epic 2: Local AI Infrastructure
+
+The system provides on-device AI capabilities for entity extraction, similarity computation, and intelligent suggestions without data leaving the device.
+**FRs covered:** FR29, FR30, FR32, FR33, FR34, FR69
+
+### Epic 3: Search & Discovery
+
+Users can find contacts and companies through text search, semantic search, and graph traversal to discover multi-degree relationships and connections.
+**FRs covered:** FR6, FR7, FR19, FR20, FR21, FR22, FR23, FR57, FR58
+
+### Epic 4: Duplicate Detection & Merge
+
+Users can identify, review, and merge duplicate contacts with AI-powered detection and full undo support for merge operations.
+**FRs covered:** FR4, FR5, FR9, FR31
+
+### Epic 5: Gmail Integration
+
+Users can connect Gmail via OAuth to discover contacts, companies, and relationships from email history with full control over imports.
+**FRs covered:** FR10, FR24, FR25, FR26, FR27, FR28
+
+### Epic 6: Privacy, Security & Data Sovereignty
+
+Users have full visibility and control over their data with secure local storage, granular consent management, audit logging, and data export.
+**FRs covered:** FR35, FR36, FR37, FR38, FR39, FR40, FR41, FR65, FR67, FR68, FR71
+
+### Epic 7: Settings, Preferences & Updates
+
+Users can configure application preferences, manage integrations, view system statistics, and receive automatic updates.
+**FRs covered:** FR43, FR44, FR45, FR46, FR66, FR70, FR72
+
+### Epic 8: Onboarding & First-Run Experience
+
+New users are guided through connecting Gmail or adding their first contact to experience immediate value from the Knowledge Graph.
+**FRs covered:** FR73
+
+### Epic 9: Mac Contacts Sync (Growth)
+
+Users can import contacts from Mac Contacts, detect changes, and optionally write changes back with conflict resolution for bidirectional sync.
+**FRs covered:** FR47, FR48, FR55
+
+### Epic 10: CSV Import/Export (Growth)
+
+Users can import contacts from CSV files with intelligent field mapping and export contacts to CSV with configurable field selection.
+**FRs covered:** FR49, FR50
+
+### Epic 11: Relationship Intelligence (Growth)
+
+Users can view relationship strength scores, interaction timelines, meeting history, and network visualizations to understand relationship health.
+**FRs covered:** FR51, FR52, FR53, FR54, FR56
+
+### Epic 12: LinkedIn Enrichment (Growth)
+
+Users can enhance contact and company profiles with publicly accessible LinkedIn profile data for richer, more complete records.
+**FRs covered:** FR59
+
+### Epic 13: Platform Extensibility (Vision)
+
+External LLM clients can query PersonalFlow's Knowledge Graph through MCP server, and users receive proactive AI-generated relationship insights.
+**FRs covered:** FR60, FR61
+
+### Epic 14: Advanced Visualization & Cross-Platform (Vision)
+
+Users can explore interactive graph visualizations showing relationship clusters, sync contacts with Android devices, and optionally share graphs with teams.
+**FRs covered:** FR62, FR63, FR64
+
+### Epic 15: Activity Center — Unified Workflow Visibility
+
+Users can see all active and recent background operations in one place, with real-time progress, stage indicators, error details, and the ability to cancel or retry — eliminating the "what is running right now?" blindness.
+**FRs covered:** FR-WO1, FR-WO2, FR-WO3, FR-WO4, FR-WO5, FR-WO6 (extends FR72, FR38)
+**Stories:** 3
+
+### Epic 16: UX Graph Experience & Enhanced Command Palette
+
+Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, control graph filters from a dedicated sidebar, and use an enhanced command palette with semantic search and quick contact creation.
+**FRs covered:** FR54, FR62, FR66, FR7 (extends Epic 3, Epic 7, Epic 11, Epic 14 coverage)
+**Stories:** 4
+
+---
+
+## Epic 1: Core Contact & Company Management
+
+Users can create, view, edit, and delete contacts and companies in the Knowledge Graph with full relationship tracking, career history, and observations.
+
+### Story 1.1: Create Contact with Basic Fields
+
+As a user,
+I want to create a new contact with name, title, and notes,
+So that I can start building my professional network in the Knowledge Graph.
+
+**Acceptance Criteria:**
+
+**Given** I am on the contacts view
+**When** I click the "Add Contact" button and enter first name, last name, job title, and notes
+**Then** a new Contact entity is created in the Knowledge Graph
+**And** I see the new contact in my contact list
+**And** the contact has a unique entity ID and created_at timestamp
+
+**Given** I try to create a contact without a first name or last name
+**When** I attempt to save
+**Then** I see a validation error indicating name is required
+**And** the contact is not created
+
+---
+
+### Story 1.2: View Contact Profile
+
+As a user,
+I want to view a contact's complete profile,
+So that I can see all information about them in one place.
+
+**Acceptance Criteria:**
+
+**Given** I have contacts in my Knowledge Graph
+**When** I click on a contact in the list
+**Then** I see the contact detail view with all stored fields (name, title, notes)
+**And** I see any linked companies and relationships
+**And** I see the contact's observations/notes
+**And** I see metadata (created date, last modified)
+
+**Given** I am viewing a contact profile
+**When** the contact has no linked companies or observations
+**Then** I see appropriate empty states with prompts to add data
+
+---
+
+### Story 1.3: Edit Contact Fields Inline
+
+As a user,
+I want to edit any contact field by clicking on it,
+So that I can quickly update information without entering an edit mode.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** I click on an editable field (name, title, notes)
+**Then** the field transforms into an input/textarea
+**And** the current value is selected for easy replacement
+
+**Given** I am editing a contact field
+**When** I make a change and click away or press Enter
+**Then** the change is saved immediately
+**And** I see a brief "Saved" confirmation indicator
+**And** the field returns to display mode
+
+**Given** I am editing a contact field
+**When** I press Escape
+**Then** the edit is cancelled
+**And** the original value is restored
+
+**Given** I edited a contact field
+**When** I press Cmd+Z within 30 seconds
+**Then** the change is undone
+**And** I see an "Undone" toast notification
+
+---
+
+### Story 1.4: Delete Contact with Cascade
+
+As a user,
+I want to delete a contact and have all associated data removed,
+So that I can remove outdated contacts without orphaned data.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** I click the delete button
+**Then** I see a confirmation dialog showing what will be deleted (relationships, observations)
+
+**Given** I see the delete confirmation dialog
+**When** I confirm deletion
+**Then** the contact entity is deleted
+**And** all relationships involving this contact are deleted
+**And** all observations attached to this contact are counted for impact (immutable audit records, not soft-deleted)
+**And** I am returned to the contact list
+**And** I see a toast with "Undo" action available
+
+**Given** I deleted a contact
+**When** I click "Undo" in the toast within 10 seconds
+**Then** the contact and all associated data are restored
+
+---
+
+### Story 1.5: Create Company Entity
+
+As a user,
+I want to create a company entity with structured fields,
+So that I can organize my contacts by their organizations.
+
+**Acceptance Criteria:**
+
+**Given** I am on the companies view or editing a contact's company field
+**When** I create a new company with name and optional fields (industry, website, notes)
+**Then** a new Company entity is created in the Knowledge Graph
+**And** the company appears in company listings
+**And** the company can be linked to contacts
+
+**Given** a company with the same name already exists
+**When** I try to create a company with that name
+**Then** I see a warning showing the existing company
+**And** I can choose to use the existing company or create a new one anyway
+
+---
+
+### Story 1.6: Link Contact to Company
+
+As a user,
+I want to link a contact to a company with a "works_at" relationship,
+So that I can see organizational affiliations.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing or editing a contact
+**When** I add a company to the contact
+**Then** a `works_at` relationship is created between the contact and company
+**And** the relationship is marked as `is_current: true` by default
+
+**Given** I am adding a company to a contact
+**When** I start typing a company name
+**Then** I see autocomplete suggestions from existing companies
+**And** I can select an existing company or create a new one
+
+**Given** a contact already has a current company
+**When** I add a new company as their current employer
+**Then** the previous `works_at` relationship is updated to `is_current: false`
+**And** the new relationship is marked as `is_current: true`
+
+---
+
+### Story 1.7: View Contacts by Company
+
+As a user,
+I want to see all contacts who work at a specific company,
+So that I can understand my network within an organization.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a company profile
+**When** the company has linked contacts
+**Then** I see a list of all contacts with `works_at` relationships to this company
+**And** current employees are distinguished from former employees
+
+**Given** I am viewing a company profile
+**When** I click on a contact in the list
+**Then** I navigate to that contact's profile
+
+**Given** I am on the contacts list
+**When** I filter by company
+**Then** I see only contacts linked to the selected company
+
+---
+
+### Story 1.8: Record Employment History with Dates
+
+As a user,
+I want to record start and end dates for employment relationships,
+So that I can track career history over time.
+
+**Acceptance Criteria:**
+
+**Given** I am linking a contact to a company
+**When** I add the relationship
+**Then** I can optionally specify start_date, end_date, and job title for this position
+
+**Given** a contact has a works_at relationship
+**When** I edit the relationship
+**Then** I can update the start_date, end_date, is_current flag, and job title
+
+**Given** I set an end_date on a works_at relationship
+**When** I save the relationship
+**Then** the is_current flag is automatically set to false
+
+---
+
+### Story 1.9: View Career History Timeline
+
+As a user,
+I want to see a contact's employment history as a timeline,
+So that I can understand their career progression.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** the contact has multiple works_at relationships
+**Then** I see a career history section showing companies in chronological order
+**And** each entry shows company name, job title, and date range
+
+**Given** a contact has overlapping employment periods
+**When** I view the career history
+**Then** concurrent positions are displayed clearly (e.g., side-by-side or labeled)
+
+**Given** a contact has a current position
+**When** I view the career history
+**Then** the current position is highlighted and shows "Present" instead of end date
+
+---
+
+### Story 1.10: Add Observations to Entities
+
+As a user,
+I want to add freeform notes and observations to any entity,
+So that I can capture context and meeting notes.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact, company, or relationship
+**When** I click "Add Note" or the observations section
+**Then** I can enter freeform text as an observation
+**And** the observation is saved with a timestamp
+
+**Given** an entity has observations
+**When** I view the entity
+**Then** I see all observations in reverse chronological order (newest first)
+
+**Given** I am viewing an observation
+**When** I click edit
+**Then** I can modify the observation text
+**And** the modification is saved with an updated timestamp
+
+**Given** I am viewing an observation
+**When** I click delete
+**Then** the observation is removed after confirmation
+
+---
+
+### Story 1.11: View Recently Modified Entities
+
+As a user,
+I want to see recently created or modified entities,
+So that I can quickly access contacts I've been working with.
+
+**Acceptance Criteria:**
+
+**Given** I am on the main dashboard or contacts view
+**When** I look at the "Recent" section
+**Then** I see the 10 most recently modified entities (contacts, companies)
+**And** each entry shows the entity name, type, and last modified time
+
+**Given** I modify a contact or company
+**When** I return to the recent list
+**Then** the modified entity appears at the top of the list
+
+**Given** I click on an entity in the recent list
+**When** the entity exists
+**Then** I navigate to that entity's profile
+
+---
+
+### Story 1.12: Create Entity from Search Context
+
+As a user,
+I want to create a new contact when my search returns no results,
+So that I can quickly add someone I'm looking for.
+
+**Acceptance Criteria:**
+
+**Given** I search for a contact name
+**When** no matching contacts are found
+**Then** I see a "No results" message with option to "Create [search term] as new contact"
+
+**Given** I see the "Create as new contact" option
+**When** I click it
+**Then** the contact creation form opens with the search term pre-filled as the name
+
+**Given** I searched for "John Smith" and clicked create
+**When** the form opens
+**Then** the first name field contains "John" and last name contains "Smith"
+
+---
+
+### Story 1.13: Bulk Operations on Contacts
+
+As a user,
+I want to select multiple contacts and perform actions on them at once,
+So that I can efficiently manage large numbers of contacts without repetitive clicking.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing the contact list
+**When** I enter selection mode (checkbox or Cmd+click)
+**Then** I can select multiple contacts
+**And** I see a count of selected contacts in the toolbar
+
+**Given** I have multiple contacts selected
+**When** I click the bulk actions menu
+**Then** I see options: Add Tag, Remove Tag, Delete, Export, Assign to Group
+
+**Given** I have 50 contacts selected and choose "Add Tag"
+**When** I enter or select a tag name
+**Then** the tag is applied to all 50 contacts
+**And** I see a success message ("Tagged 50 contacts as 'Investor'")
+
+**Given** I choose "Delete" for multiple contacts
+**When** I confirm the action
+**Then** all selected contacts are deleted with proper graph cascade
+**And** I see an undo option for 10 seconds
+
+**Given** I want to select contacts by criteria
+**When** I use "Select All" or filter then "Select All Visible"
+**Then** the matching contacts are selected for bulk action
+
+---
+
+## Epic 2: Local AI Infrastructure
+
+The system provides on-device AI capabilities for entity extraction, similarity computation, and intelligent suggestions without data leaving the device.
+
+### Story 2.1: Initialize AI UtilityProcess
+
+As a user,
+I want AI processing to run in an isolated process,
+So that AI operations don't block the main application and crashes don't affect my work.
+
+**Acceptance Criteria:**
+
+**Given** the application starts
+**When** initialization completes
+**Then** an Electron utilityProcess is spawned for AI operations
+**And** a MessagePort connection is established for communication
+**And** a health check confirms the AI process is responsive
+
+**Given** the AI process crashes
+**When** the main process detects the crash
+**Then** the AI process is automatically restarted with exponential backoff
+**And** a maximum of 3 restart attempts are made
+**And** pending AI requests are rejected with an appropriate error
+
+**Given** the AI process is unresponsive for more than 5 seconds
+**When** a health check fails
+**Then** a warning is logged
+**And** the system falls back to main thread processing if available
+
+---
+
+### Story 2.2: Entity Extraction from Text
+
+As a user,
+I want the system to extract contacts and companies from text,
+So that I can automatically populate my Knowledge Graph from unstructured data.
+
+**Acceptance Criteria:**
+
+**Given** text containing names, companies, or email addresses
+**When** the AI extraction service processes the text
+**Then** structured entities are returned with extracted fields (name, company, email)
+**And** extraction runs entirely on-device using Flan-T5 model
+**And** no data is transmitted to external services
+
+**Given** text with multiple entities
+**When** extraction completes
+**Then** each entity is returned as a separate suggestion
+**And** entities include confidence scores
+
+**Given** the AI process is busy or unavailable
+**When** extraction is requested
+**Then** the request is queued (max 50 items)
+**And** the user sees a "Processing..." indicator
+
+---
+
+### Story 2.3: Compute Entity Similarity Embeddings
+
+As a user,
+I want entities to have vector embeddings computed,
+So that semantic search and duplicate detection can work accurately.
+
+**Acceptance Criteria:**
+
+**Given** a new entity is created or modified
+**When** the embedding service processes the entity
+**Then** a 384-dimensional vector embedding is generated using MiniLM model
+**And** the embedding is stored in the SQLite database as a BLOB
+**And** the entity is marked with embedding_status = 'complete'
+
+**Given** multiple entities need embeddings
+**When** the embedding queue is processed
+**Then** entities are processed in batches for efficiency
+**And** processing happens in the background without blocking UI
+
+**Given** an entity's key fields (name, company, notes) are updated
+**When** the update is saved
+**Then** the embedding is regenerated to reflect the new content
+
+---
+
+### Story 2.4: AI Provider Fallback Chain
+
+As a user,
+I want AI features to work even if my preferred provider is unavailable,
+So that I have reliable AI capabilities.
+
+**Acceptance Criteria:**
+
+**Given** AI processing is requested
+**When** the primary provider (Ollama) is available
+**Then** the request is processed by Ollama
+
+**Given** the primary provider (Ollama) is unavailable
+**When** AI processing is requested
+**Then** the system automatically falls back to Transformers.js
+**And** the fallback is logged for debugging
+**And** the user is not interrupted or notified (silent fallback)
+
+**Given** all AI providers are unavailable
+**When** AI processing is requested
+**Then** core features (CRUD, manual search) continue to work
+**And** AI-dependent features show "AI unavailable" status
+**And** the system retries provider availability periodically
+
+---
+
+### Story 2.5: Display AI Confidence Indicators
+
+As a user,
+I want to see confidence levels for AI-generated suggestions,
+So that I can make informed decisions about accepting them.
+
+**Acceptance Criteria:**
+
+**Given** the AI generates a suggestion (entity extraction, duplicate match)
+**When** the suggestion is displayed to the user
+**Then** a confidence indicator is shown (High/Medium/Low or percentage)
+**And** the indicator uses appropriate visual styling (green/yellow/red)
+
+**Given** a suggestion has low confidence (< 60%)
+**When** displaying the suggestion
+**Then** the UI emphasizes that review is recommended
+**And** the suggestion is visually distinguished from high-confidence items
+
+**Given** multiple suggestions are displayed
+**When** the user views the list
+**Then** suggestions are sorted by confidence (highest first) by default
+
+---
+
+### Story 2.6: Require Human Confirmation for AI Actions
+
+As a user,
+I want all AI suggestions to require my explicit approval,
+So that I maintain control over what enters my Knowledge Graph.
+
+**Acceptance Criteria:**
+
+**Given** the AI extracts entities from imported data
+**When** extraction completes
+**Then** entities appear in the Suggestions Inbox, not the main contact list
+**And** no changes are made to the Knowledge Graph without my action
+
+**Given** I am viewing an AI suggestion
+**When** I click "Approve" or "Accept"
+**Then** the suggestion is applied to the Knowledge Graph
+**And** an audit log entry is created with timestamp and action type
+
+**Given** I am viewing an AI suggestion
+**When** I click "Dismiss" or "Reject"
+**Then** the suggestion is removed from the inbox
+**And** it is not applied to the Knowledge Graph
+**And** an audit log entry records the dismissal
+
+**Given** I want to review suggestions later
+**When** I click "Defer" or simply leave the suggestion
+**Then** it remains in the Suggestions Inbox for future review
+
+---
+
+## Epic 3: Search & Discovery
+
+Users can find contacts and companies through text search, semantic search, and graph traversal to discover multi-degree relationships and connections.
+
+### Story 3.1: Text Search for Contacts
+
+As a user,
+I want to search for contacts by name, email, company, or any stored field,
+So that I can quickly find the person I'm looking for.
+
+**Acceptance Criteria:**
+
+**Given** I have contacts in my Knowledge Graph
+**When** I type a search query in the search field
+**Then** results appear within 100ms showing matching contacts
+**And** matches are found across name, email, company, job title, and notes fields
+
+**Given** I search for a partial name like "Joh"
+**When** results are displayed
+**Then** I see contacts with names starting with or containing "Joh" (fuzzy matching)
+**And** matching characters are highlighted in the results
+
+**Given** I search for a company name
+**When** results are displayed
+**Then** I see all contacts who work at that company
+**And** the company name is highlighted in the results
+
+**Given** no contacts match my search
+**When** results are displayed
+**Then** I see "No results found" with option to create a new contact
+
+---
+
+### Story 3.2: Semantic Search Across Knowledge Graph
+
+As a user,
+I want to search using natural language queries,
+So that I can find contacts based on meaning, not just exact keywords.
+
+**Acceptance Criteria:**
+
+**Given** entities have embeddings computed (Epic 2)
+**When** I enter a semantic query like "people in healthcare"
+**Then** contacts related to healthcare are returned based on semantic similarity
+**And** results are ranked by relevance score
+
+**Given** I perform a semantic search
+**When** results are displayed
+**Then** response time is under 500ms for up to 10,000 entities
+**And** results include a relevance indicator
+
+**Given** embeddings are not yet computed for some entities
+**When** I perform a semantic search
+**Then** those entities fall back to text search matching
+**And** I see an indicator that some results may be incomplete
+
+---
+
+### Story 3.3: Cmd+K Command Palette
+
+As a user,
+I want to press Cmd+K from anywhere in the app to search,
+So that I can find contacts instantly without navigating to a search page.
+
+**Acceptance Criteria:**
+
+**Given** I am anywhere in the application
+**When** I press Cmd+K (or Ctrl+K on Windows)
+**Then** a command palette modal appears with a search input focused
+
+**Given** the command palette is open
+**When** I start typing
+**Then** search results appear immediately below the input
+**And** results show avatar, name, company, role, and last interaction date
+
+**Given** I see search results in the command palette
+**When** I use arrow keys to navigate and press Enter
+**Then** I navigate to the selected contact's profile
+**And** the command palette closes
+
+**Given** the command palette is open
+**When** I press Escape
+**Then** the command palette closes without navigation
+
+**Given** the command palette is open
+**When** I type a command prefix like ">"
+**Then** I see available commands (e.g., ">new contact", ">settings")
+
+---
+
+### Story 3.4: View Last Interaction Date
+
+As a user,
+I want to see when I last interacted with a contact,
+So that I can prioritize follow-ups and understand relationship freshness.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** the contact has recorded interactions (emails, meetings, notes)
+**Then** I see "Last interaction: X days ago" or specific date
+
+**Given** I am viewing search results or a contact list
+**When** contacts have interaction history
+**Then** the last interaction date is displayed alongside each contact
+
+**Given** a contact has no recorded interactions
+**When** I view their profile
+**Then** I see "No interactions recorded" instead of a date
+
+**Given** I add an observation or note to a contact
+**When** the note is saved
+**Then** the last interaction date updates to today
+
+---
+
+### Story 3.5: Traverse Knowledge Graph for Connections
+
+As a user,
+I want to discover how two entities are connected in the graph,
+So that I can find introduction paths and understand relationships.
+
+**Acceptance Criteria:**
+
+**Given** I select two entities (contacts or companies)
+**When** I request to find connections between them
+**Then** the system traverses the Knowledge Graph to find paths
+**And** traversal completes within 3 seconds for up to 10,000 entities
+
+**Given** a connection path exists between two entities
+**When** the traversal completes
+**Then** I see the shortest path with each relationship type labeled
+**And** intermediate entities are displayed as clickable links
+
+**Given** no connection path exists within 3 degrees
+**When** the traversal completes
+**Then** I see "No direct connection found within 3 degrees"
+
+---
+
+### Story 3.6: Explore 2nd and 3rd Degree Connections
+
+As a user,
+I want to explore indirect connections through mutual contacts or companies,
+So that I can discover hidden relationship opportunities.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** I look at the connections section
+**Then** I see counts for 1st, 2nd, and 3rd degree connections
+
+**Given** I click on "2nd degree connections"
+**When** the list expands
+**Then** I see contacts connected through one mutual contact or company
+**And** each result shows the connecting entity ("via John Smith" or "via Acme Corp")
+
+**Given** I click on "3rd degree connections"
+**When** the list expands
+**Then** I see contacts connected through two intermediaries
+**And** the full path is shown for each connection
+
+**Given** a contact has many indirect connections
+**When** I view the connection lists
+**Then** results are paginated or virtualized for performance
+
+---
+
+### Story 3.7: View Relationship Chain Between Entities
+
+As a user,
+I want to see the complete relationship chain between any two entities,
+So that I can understand how they're connected and the nature of each link.
+
+**Acceptance Criteria:**
+
+**Given** I have found a connection path between two entities
+**When** I view the relationship chain
+**Then** I see each entity in the path displayed visually
+**And** each relationship is labeled with its type (works_at, knows, etc.)
+
+**Given** I am viewing a relationship chain
+**When** I click on any entity in the chain
+**Then** I navigate to that entity's profile
+
+**Given** multiple paths exist between two entities
+**When** I view connections
+**Then** I see the shortest path first with option to view alternate paths
+
+---
+
+### Story 3.8: Recent and Frequent Navigation
+
+As a user,
+I want quick access to contacts I visit often or recently,
+So that I can navigate efficiently to important relationships.
+
+**Acceptance Criteria:**
+
+**Given** I am on the main dashboard
+**When** I look at the quick access section
+**Then** I see two lists: "Recent" and "Frequent"
+
+**Given** I visit a contact profile
+**When** I navigate away
+**Then** that contact moves to the top of my "Recent" list
+
+**Given** I visit the same contact multiple times
+**When** their visit count increases
+**Then** they appear higher in my "Frequent" list
+
+**Given** the command palette is open
+**When** I haven't typed anything yet
+**Then** I see my recent contacts as default suggestions
+
+---
+
+### Story 3.9: Save Relationship Paths
+
+As a user,
+I want to bookmark discovered connection paths,
+So that I can reference important introduction routes later.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a relationship chain between two entities
+**When** I click "Save Path" or bookmark icon
+**Then** the path is saved to my bookmarked paths list
+
+**Given** I have saved relationship paths
+**When** I access my bookmarks section
+**Then** I see all saved paths with the two endpoint entities and date saved
+
+**Given** I am viewing a saved path
+**When** I click on it
+**Then** the full relationship chain is displayed
+**And** I can navigate to any entity in the chain
+
+**Given** a saved path becomes invalid (entity deleted)
+**When** I view my bookmarks
+**Then** the path is marked as "broken" with option to remove it
+
+---
+
+## Epic 4: Duplicate Detection & Merge
+
+Users can identify, review, and merge duplicate contacts with AI-powered detection and full undo support for merge operations.
+
+### Story 4.1: AI-Powered Duplicate Detection
+
+As a user,
+I want the system to automatically detect potential duplicate contacts,
+So that I can keep my Knowledge Graph clean without manual searching.
+
+**Acceptance Criteria:**
+
+**Given** I have contacts in my Knowledge Graph with embeddings computed
+**When** the duplicate detection scan runs
+**Then** potential duplicates are identified based on similarity analysis
+**And** the scan completes within 30 seconds for up to 1,000 entities
+
+**Given** two contacts have similar names or emails
+**When** the scan analyzes them
+**Then** they are flagged as potential duplicates with a confidence score
+**And** the match reason is recorded (similar name, same email, etc.)
+
+**Given** new contacts are added to the Knowledge Graph
+**When** the contact is saved
+**Then** a background check runs to find potential duplicates
+**And** any matches appear in the duplicate review queue
+
+**Given** duplicate detection is running
+**When** I continue using the app
+**Then** detection runs in the background without blocking my work
+
+---
+
+### Story 4.2: View Duplicate Suggestions
+
+As a user,
+I want to review AI-detected duplicates with a side-by-side comparison,
+So that I can make informed decisions about merging.
+
+**Acceptance Criteria:**
+
+**Given** duplicates have been detected
+**When** I navigate to the duplicate review section
+**Then** I see a list of duplicate pairs/groups sorted by confidence
+
+**Given** I select a duplicate pair to review
+**When** the comparison view opens
+**Then** I see both contacts side-by-side with all fields displayed
+**And** differences are highlighted visually
+**And** the confidence score and match reason are shown
+
+**Given** I am reviewing a duplicate pair
+**When** fields have different values
+**Then** I can see which value came from which contact
+**And** I can preview what the merged result would look like
+
+**Given** I decide the pair is not a duplicate
+**When** I click "Not a Duplicate" or "Dismiss"
+**Then** the pair is removed from the duplicate queue
+**And** the system learns to not suggest this pair again
+
+---
+
+### Story 4.3: Merge Duplicate Contacts
+
+As a user,
+I want to merge two or more duplicate contacts into a single entity,
+So that I have one complete record instead of fragmented data.
+
+**Acceptance Criteria:**
+
+**Given** I am reviewing a duplicate pair
+**When** I click "Merge"
+**Then** I see a merge preview showing the combined result
+**And** I can choose which value to keep for conflicting fields
+
+**Given** I confirm a merge
+**When** the merge executes
+**Then** a single contact entity remains with the union of all relationships
+**And** all observations from both contacts are preserved
+**And** all works_at relationships are preserved without duplicates
+**And** the secondary contact(s) are deleted
+
+**Given** a merge is in progress
+**When** it completes
+**Then** I see a success message with "Undo" option
+**And** an audit log entry is created recording the merge
+
+**Given** I want to merge more than 2 contacts
+**When** I select multiple contacts in the duplicate view
+**Then** I can merge them all into a single entity
+
+---
+
+### Story 4.4: Undo Contact Merge
+
+As a user,
+I want to undo a merge operation and restore the original contacts,
+So that I can recover from incorrect merges.
+
+**Acceptance Criteria:**
+
+**Given** I just merged contacts
+**When** I click "Undo" in the success toast within 30 seconds
+**Then** the merge is reversed
+**And** both original contacts are restored with their original data
+
+**Given** I merged contacts some time ago
+**When** I go to the audit log or merge history
+**Then** I see past merge operations with option to "Undo Merge"
+
+**Given** I undo a merge
+**When** the undo executes
+**Then** both original contacts are restored
+**And** their original relationships are restored
+**And** their original observations are restored
+**And** an audit log entry records the undo action
+
+**Given** the merged contact was modified after the merge
+**When** I undo the merge
+**Then** I am warned that post-merge changes may be lost
+**And** I can choose to proceed or cancel the undo
+
+**Given** a merge involved more than 2 contacts
+**When** I undo the merge
+**Then** all original contacts are restored separately
+
+---
+
+## Epic 5: Gmail Integration
+
+Users can connect Gmail via OAuth to discover contacts, companies, and relationships from email history with full control over imports.
+
+### Story 5.1: Connect Gmail via OAuth
+
+As a user,
+I want to connect my Gmail account using OAuth,
+So that I can import contacts from my email history.
+
+**Acceptance Criteria:**
+
+**Given** I am in the integrations settings
+**When** I click "Connect Gmail"
+**Then** a browser window opens with Google's OAuth consent screen
+**And** I see exactly what permissions are being requested
+
+**Given** I complete the OAuth flow successfully
+**When** I return to the app
+**Then** my Gmail account shows as connected
+**And** the OAuth token is stored securely in the OS keychain
+**And** the connection completes within 30 seconds
+
+**Given** I deny the OAuth permissions
+**When** I return to the app
+**Then** I see a message explaining Gmail is not connected
+**And** I can retry the connection
+
+**Given** I have connected Gmail
+**When** I view the integrations panel
+**Then** I see my connected Gmail address and connection date
+
+---
+
+### Story 5.2: Discover Contacts from Gmail
+
+As a user,
+I want the system to discover contacts from my email history,
+So that I can populate my Knowledge Graph without manual entry.
+
+**Acceptance Criteria:**
+
+**Given** Gmail is connected
+**When** I initiate contact discovery
+**Then** the system scans my email headers for contact information
+**And** I see progress ("Scanning 1,247 emails...")
+
+**Given** the scan is in progress
+**When** contacts are found
+**Then** they are extracted with name and email address
+**And** the scan processes at least 100 contacts per minute
+
+**Given** privacy mode is enabled
+**When** contact discovery runs
+**Then** only email metadata (sender, recipient, date) is processed
+**And** email body content is NEVER stored or cached locally
+**And** this is clearly communicated in the privacy settings
+
+**Given** the scan completes
+**When** contacts have been discovered
+**Then** discovered contacts appear in the Suggestions Inbox
+**And** I see a summary ("Found 247 contacts from Gmail")
+
+**Given** the same email address appears multiple times
+**When** processing contacts
+**Then** only one suggestion is created per unique email
+
+---
+
+### Story 5.3: Extract Companies from Gmail Data
+
+As a user,
+I want companies to be automatically identified from email domains and signatures,
+So that my contacts have proper company associations.
+
+**Acceptance Criteria:**
+
+**Given** contacts are discovered from Gmail
+**When** the AI processes email data
+**Then** company names are extracted from email domains (e.g., @acme.com → Acme)
+**And** company names are extracted from email signatures when available
+
+**Given** a company is extracted
+**When** it matches an existing company in the Knowledge Graph
+**Then** the contact suggestion is pre-linked to the existing company
+
+**Given** a company is extracted
+**When** it doesn't match any existing company
+**Then** a new company suggestion is created alongside the contact
+
+**Given** common email providers (gmail.com, yahoo.com, etc.)
+**When** processing contacts
+**Then** no company is inferred from these domains
+
+---
+
+### Story 5.4: Review Gmail Suggestions
+
+As a user,
+I want to review and approve contacts discovered from Gmail,
+So that I control what enters my Knowledge Graph.
+
+**Acceptance Criteria:**
+
+**Given** contacts have been discovered from Gmail
+**When** I open the Suggestions Inbox
+**Then** I see Gmail-sourced contacts in a dedicated section
+**And** each suggestion shows name, email, inferred company, and confidence
+
+**Given** I am reviewing a Gmail suggestion
+**When** I click "Approve"
+**Then** the contact is created in the Knowledge Graph
+**And** any associated company relationships are created
+**And** the suggestion is removed from the inbox
+
+**Given** I have many Gmail suggestions
+**When** I want to approve multiple at once
+**Then** I can select multiple suggestions and batch approve
+**And** I can filter suggestions by confidence level
+
+**Given** I click "Dismiss" on a suggestion
+**When** the action completes
+**Then** the suggestion is removed from the inbox
+**And** it is not added to the Knowledge Graph
+**And** that email address is remembered to avoid re-suggesting
+
+---
+
+### Story 5.5: Revoke Gmail Access
+
+As a user,
+I want to disconnect Gmail and understand what happens to imported data,
+So that I maintain control over my integrations.
+
+**Acceptance Criteria:**
+
+**Given** Gmail is connected
+**When** I click "Disconnect Gmail"
+**Then** I see a dialog explaining what will happen to already-imported data
+
+**Given** I see the disconnect confirmation
+**When** I confirm disconnection
+**Then** the OAuth token is deleted from the keychain
+**And** Gmail shows as disconnected in integrations
+**And** pending Gmail suggestions are cleared from the inbox
+
+**Given** I have already imported contacts from Gmail
+**When** I disconnect Gmail
+**Then** already-imported contacts remain in my Knowledge Graph
+**And** I am informed that existing contacts are preserved
+
+**Given** Gmail is disconnected
+**When** I view my contacts
+**Then** contacts that came from Gmail are still accessible
+**And** I can reconnect Gmail at any time
+
+---
+
+### Story 5.6: Refresh Gmail Import
+
+As a user,
+I want to re-scan Gmail for new contacts from recent emails,
+So that I can keep my Knowledge Graph current.
+
+**Acceptance Criteria:**
+
+**Given** Gmail is connected
+**When** I click "Refresh" or "Scan for new contacts"
+**Then** the system scans emails received since the last scan
+**And** only new contacts are added to the Suggestions Inbox
+
+**Given** a refresh scan runs
+**When** an email address already exists in my Knowledge Graph
+**Then** it is not added as a new suggestion
+
+**Given** the OAuth token has expired
+**When** I try to refresh
+**Then** I am prompted to re-authenticate with Gmail
+**And** after re-auth, the refresh proceeds normally
+
+**Given** Gmail API rate limits are reached
+**When** the scan is running
+**Then** the scan pauses and resumes automatically with exponential backoff
+**And** I see a status message about the rate limit
+
+---
+
+## Epic 6: Privacy, Security & Data Sovereignty
+
+Users have full visibility and control over their data with secure local storage, granular consent management, audit logging, and data export.
+
+### Story 6.1: View Data Storage Location
+
+As a user,
+I want to see exactly where my data is stored,
+So that I have confidence and control over my data location.
+
+**Acceptance Criteria:**
+
+**Given** I am in the settings or privacy section
+**When** I look for data storage information
+**Then** I see the full file path to my database file
+**And** I see the database file size
+
+**Given** I view the data storage location
+**When** I click "Show in Finder" or equivalent
+**Then** the folder containing my database opens in the system file manager
+
+**Given** I am viewing my data location
+**When** the database exists at the shown path
+**Then** I can verify it matches what the app displays
+
+---
+
+### Story 6.2: View Encryption Status
+
+As a user,
+I want to see whether my data is encrypted,
+So that I can verify my data is secure.
+
+**Acceptance Criteria:**
+
+**Given** I am in the privacy/security settings
+**When** I look for encryption information
+**Then** I see the encryption status (encrypted/not encrypted)
+**And** I see the encryption method used (e.g., AES-256)
+
+**Given** the database is encrypted
+**When** I view encryption status
+**Then** I see a green checkmark or "Encrypted" indicator
+**And** I see when encryption was enabled
+
+**Given** the database is not encrypted
+**When** I view encryption status
+**Then** I see a warning indicator
+**And** I see an option to enable encryption
+
+---
+
+### Story 6.3: Secure Local Storage
+
+As a user,
+I want my data encrypted and credentials stored securely,
+So that my information is protected even if someone accesses my computer.
+
+**Acceptance Criteria:**
+
+**Given** the application is installed
+**When** the database is created
+**Then** it is encrypted using AES-256 or equivalent via SQLite encryption
+
+**Given** I connect an integration (Gmail, etc.)
+**When** OAuth tokens are stored
+**Then** they are saved in the OS native keychain (macOS Keychain)
+**And** they are not stored in plain text anywhere
+
+**Given** the app starts
+**When** it needs to access the database
+**Then** the encryption key is retrieved from the OS keychain
+**And** no encryption keys are hardcoded or stored in config files
+
+**Given** I export my database or create a backup
+**When** the export completes
+**Then** the exported file remains encrypted
+
+---
+
+### Story 6.4: Manage Consent Per Integration
+
+As a user,
+I want to control consent for each integration independently,
+So that I can enable some features while keeping others disabled.
+
+**Acceptance Criteria:**
+
+**Given** I am in the integrations settings
+**When** I view available integrations
+**Then** I see each integration (Gmail, Mac Contacts, LinkedIn) with its own consent toggle
+
+**Given** an integration is disabled
+**When** I try to use features that require it
+**Then** I see a message explaining the feature requires that integration
+**And** I can enable it from that context
+
+**Given** I enable an integration
+**When** the consent is recorded
+**Then** an audit log entry is created with timestamp
+**And** the specific permissions granted are recorded
+
+**Given** I disable an integration
+**When** the change is saved
+**Then** features dependent on that integration stop working
+**And** an audit log entry records the consent revocation
+
+---
+
+### Story 6.5: View Integration Data Access Descriptions
+
+As a user,
+I want to see plain-language descriptions of what each integration accesses,
+So that I can make informed consent decisions.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing an integration before enabling it
+**When** I look at the integration details
+**Then** I see a clear description of what data will be accessed
+**And** the description uses plain language, not technical jargon
+
+**Given** I am enabling Gmail integration
+**When** I view the permission description
+**Then** I see specifically: "Access to email headers (sender, recipient, date)"
+**And** I see what will NOT be accessed: "Email body content is not read"
+
+**Given** I am enabling Mac Contacts integration
+**When** I view the permission description
+**Then** I see what contact fields will be accessed
+**And** I see whether changes will be written back
+
+**Given** I want more details about an integration
+**When** I click "Learn more"
+**Then** I see expanded information about data handling and privacy
+
+---
+
+### Story 6.6: View Audit Log
+
+As a user,
+I want to see a log of all data flow events,
+So that I can verify what data has been accessed and processed.
+
+**Acceptance Criteria:**
+
+**Given** I am in the privacy/audit section
+**When** I open the audit log
+**Then** I see a chronological list of data events
+**And** events include: imports, exports, syncs, AI processing, consent changes
+
+**Given** I view an audit log entry
+**When** I look at the details
+**Then** I see timestamp, event type, and description
+**And** I see what integration or feature triggered the event
+
+**Given** I want to filter the audit log
+**When** I use filter options
+**Then** I can filter by event type, date range, or integration
+
+**Given** AI processing occurred
+**When** I view the audit log
+**Then** I see "Processed locally" indicator for AI operations
+**And** I see what data was analyzed (e.g., "Analyzed 50 contacts for duplicates")
+
+**Given** the audit log grows over time
+**When** I view the log
+**Then** older entries are retained for at least 90 days
+**And** I can export the audit log for compliance purposes
+
+---
+
+### Story 6.7: Export Contact Graph
+
+As a user,
+I want to export my contacts in standard formats,
+So that I can use my data elsewhere or create backups.
+
+**Acceptance Criteria:**
+
+**Given** I am in the export section
+**When** I choose to export
+**Then** I can select format: vCard (.vcf) or CSV
+
+**Given** I export to vCard format
+**When** the export completes
+**Then** all contacts are exported with standard vCard fields
+**And** the file can be imported into Apple Contacts, Outlook, etc.
+
+**Given** I export to CSV format
+**When** the export completes
+**Then** I see a field selection dialog
+**And** I can choose which fields to include
+**And** the CSV includes proper headers
+
+**Given** I have many contacts
+**When** I export
+**Then** I see a progress indicator
+**And** the export file is written to a location I choose
+
+**Given** I want to export only some contacts
+**When** I am on the export screen
+**Then** I can filter or select specific contacts to export
+
+---
+
+### Story 6.8: Offline Operation
+
+As a user,
+I want all core features to work without internet,
+So that I can use the app anywhere without connectivity.
+
+**Acceptance Criteria:**
+
+**Given** I have no network connectivity
+**When** I use the app
+**Then** contact CRUD, search, and graph traversal work normally
+**And** I see no error messages for core features
+
+**Given** I am offline
+**When** I try to use integration features (Gmail sync)
+**Then** I see a clear message that this feature requires connectivity
+**And** the request is queued for when connectivity returns
+
+**Given** I was offline and connectivity returns
+**When** the app detects the network
+**Then** queued operations resume automatically
+**And** I see a brief notification that sync is resuming
+
+**Given** I am viewing my data
+**When** offline
+**Then** all locally stored data is fully accessible
+**And** AI features that use local models continue to work
+
+---
+
+### Story 6.9: No Account Required
+
+As a user,
+I want to use the app without creating an account,
+So that I don't have to provide personal information to use the product.
+
+**Acceptance Criteria:**
+
+**Given** I launch the app for the first time
+**When** I complete onboarding
+**Then** I am not required to create an account or sign in
+**And** I am not required to provide email, phone, or personal info
+
+**Given** I am using the app
+**When** I access any core feature
+**Then** no login or authentication is required
+
+**Given** the app has optional cloud features (future)
+**When** they are available
+**Then** they are clearly marked as optional
+**And** core functionality remains available without account
+
+---
+
+### Story 6.10: No Telemetry by Default
+
+As a user,
+I want no usage data collected unless I explicitly opt in,
+So that my usage patterns remain private.
+
+**Acceptance Criteria:**
+
+**Given** I install the app
+**When** I start using it
+**Then** no usage telemetry is collected by default
+**And** no analytics beacons are sent
+
+**Given** I am in the privacy settings
+**When** I look for telemetry options
+**Then** I see a clear opt-in toggle for usage analytics
+**And** the toggle is OFF by default
+
+**Given** I opt in to telemetry
+**When** I enable the setting
+**Then** I see exactly what data will be collected
+**And** I can opt out at any time
+
+**Given** telemetry is disabled
+**When** I use the app
+**Then** no data is sent to any external analytics service
+**And** this can be verified via network monitoring
+
+---
+
+### Story 6.11: No Third-Party Data Transmission
+
+As a user,
+I want assurance that my data is never sent to advertisers or data brokers,
+So that my professional relationships remain private.
+
+**Acceptance Criteria:**
+
+**Given** I am using any feature of the app
+**When** data is processed
+**Then** no data is transmitted to advertising networks
+**And** no data is transmitted to behavioral profiling systems
+**And** no data is sold or shared with third parties
+
+**Given** I review the privacy policy
+**When** I look for data sharing terms
+**Then** explicit commitments are made against third-party data sales
+
+**Given** the app makes any network requests
+**When** those requests are analyzed
+**Then** they are only to: user-authorized integrations (Gmail, etc.) and update servers
+**And** no requests go to ad networks, trackers, or data brokers
+
+---
+
+## Epic 7: Settings, Preferences & Updates
+
+Users can configure application preferences, manage integrations, view system statistics, and receive automatic updates.
+
+### Story 7.1: Configure Application Preferences
+
+As a user,
+I want to configure language, display settings, and theme,
+So that I can personalize the application to my preferences.
+
+**Acceptance Criteria:**
+
+**Given** I am in the settings section
+**When** I look for preferences
+**Then** I see options for language, theme, and display settings
+
+**Given** I change the theme setting
+**When** I select Light, Dark, or System
+**Then** the UI immediately updates to reflect the new theme
+**And** the preference is persisted for future sessions
+
+**Given** I change the language setting
+**When** I select a different language
+**Then** all UI text updates to the selected language
+**And** date and number formats adjust to the locale
+
+**Given** I change display density (if available)
+**When** I select Comfortable or Compact
+**Then** the UI spacing adjusts accordingly
+
+**Given** I have configured preferences
+**When** I restart the application
+**Then** all my preferences are retained
+
+---
+
+### Story 7.2: Manage Integrations Panel
+
+As a user,
+I want a central view of all my connected integrations,
+So that I can manage them in one place.
+
+**Acceptance Criteria:**
+
+**Given** I am in the settings section
+**When** I navigate to Integrations
+**Then** I see a list of all available integrations (Gmail, Mac Contacts, LinkedIn)
+
+**Given** I view the integrations panel
+**When** an integration is connected
+**Then** I see its status (connected), account info, and last sync time
+**And** I see options to refresh, configure, or disconnect
+
+**Given** I view the integrations panel
+**When** an integration is not connected
+**Then** I see a "Connect" button
+**And** I see a brief description of what the integration provides
+
+**Given** I click on a connected integration
+**When** the detail view opens
+**Then** I see sync history, permissions granted, and configuration options
+
+---
+
+### Story 7.3: Manage User Profile
+
+As a user,
+I want to manage my profile information,
+So that the app can personalize my experience.
+
+**Acceptance Criteria:**
+
+**Given** I am in the settings section
+**When** I navigate to Profile
+**Then** I see my profile information (name, avatar if set)
+
+**Given** I edit my profile name
+**When** I save the change
+**Then** my name appears in the app header/sidebar
+**And** the change is persisted
+
+**Given** I want to set an avatar
+**When** I click the avatar area
+**Then** I can upload an image from my computer
+**And** the image is stored locally
+
+**Given** profile information is optional
+**When** I leave fields blank
+**Then** the app works normally with default values
+
+---
+
+### Story 7.4: View Graph Statistics
+
+As a user,
+I want to see statistics about my Knowledge Graph,
+So that I can understand the size and growth of my network.
+
+**Acceptance Criteria:**
+
+**Given** I am on the dashboard or statistics section
+**When** I view graph statistics
+**Then** I see total entity count (contacts, companies)
+**And** I see total relationship count
+**And** I see observation count
+
+**Given** I view statistics
+**When** the counts are displayed
+**Then** I see a breakdown by entity type (e.g., 247 contacts, 43 companies)
+
+**Given** I have been using the app over time
+**When** I view statistics
+**Then** I see growth indicators (e.g., "+12 contacts this month")
+
+**Given** statistics are displayed
+**When** I click on a statistic
+**Then** I navigate to the relevant list (e.g., clicking contacts count opens contact list)
+
+---
+
+### Story 7.5: Display Connectivity Status
+
+As a user,
+I want to see my network connectivity status,
+So that I know which features are available.
+
+**Acceptance Criteria:**
+
+**Given** I am using the app
+**When** I am online
+**Then** I see a subtle indicator or no indicator (online is default state)
+
+**Given** I lose network connectivity
+**When** the app detects offline status
+**Then** I see an "Offline" indicator in the status area
+**And** integration features show as unavailable
+
+**Given** I am offline
+**When** I hover over the offline indicator
+**Then** I see a tooltip explaining which features require connectivity
+
+**Given** connectivity is restored
+**When** the app detects the network
+**Then** the offline indicator disappears
+**And** a brief toast confirms "Back online"
+
+---
+
+### Story 7.6: Monitor Import Progress
+
+As a user,
+I want to see progress when importing data,
+So that I know how long the import will take and if it's working.
+
+**Acceptance Criteria:**
+
+**Given** a data import is in progress (Gmail, CSV, Mac Contacts)
+**When** I view the import status
+**Then** I see a progress bar or percentage
+**And** I see counts (e.g., "Processing 127 of 500 contacts")
+
+**Given** an import is running
+**When** I navigate away from the import screen
+**Then** I see a persistent progress indicator in the UI
+**And** I can return to the import detail view
+
+**Given** an import completes
+**When** it finishes
+**Then** I see a summary (e.g., "Imported 247 contacts, 12 duplicates found")
+**And** I see a notification if I'm not on the import screen
+
+**Given** an import encounters errors
+**When** errors occur
+**Then** the import continues with valid items
+**And** errors are logged and shown in a summary
+**And** I can retry failed items
+
+---
+
+### Story 7.7: Automatic Updates
+
+As a user,
+I want the app to check for and install updates,
+So that I always have the latest features and security fixes.
+
+**Acceptance Criteria:**
+
+**Given** the app starts
+**When** it checks for updates
+**Then** it silently checks the update server (GitHub Releases)
+**And** no user interaction is required for the check
+
+**Given** an update is available
+**When** the check completes
+**Then** I see a notification that an update is available
+**And** I see the version number and release notes summary
+
+**Given** I see an update notification
+**When** I click "Update Now"
+**Then** the update downloads in the background
+**And** I see download progress
+**And** when complete, I'm prompted to restart to apply
+
+**Given** I prefer automatic updates
+**When** I enable auto-update in settings
+**Then** updates download automatically
+**And** I'm notified when ready to install
+
+**Given** I want to check manually
+**When** I go to Settings > About > Check for Updates
+**Then** I can manually trigger an update check
+
+**Given** an update fails to download
+**When** the failure is detected
+**Then** I see an error message
+**And** the app continues to work normally
+**And** I can retry the update later
+
+---
+
+## Epic 8: Onboarding & First-Run Experience
+
+New users are guided through connecting Gmail or adding their first contact to experience immediate value from the Knowledge Graph.
+
+### Story 8.1: First-Run Welcome and Path Selection
+
+As a new user,
+I want to see a welcome screen with clear options to get started,
+So that I understand what to do first.
+
+**Acceptance Criteria:**
+
+**Given** I launch the app for the first time
+**When** the app opens
+**Then** I see a welcome screen with the PersonalFlow introduction
+**And** I see two clear paths: "Connect Gmail" and "Add Your First Contact"
+
+**Given** I am on the welcome screen
+**When** I read the options
+**Then** each path has a brief description of what it does
+**And** I understand the benefit of each approach
+
+**Given** I don't want to choose yet
+**When** I click "Skip for now" or similar
+**Then** I enter the main app with an empty state
+**And** I can access onboarding later from settings
+
+**Given** I have completed onboarding previously
+**When** I launch the app
+**Then** I go directly to the main view (no welcome screen)
+
+---
+
+### Story 8.2: Gmail Onboarding Flow
+
+As a new user,
+I want a guided flow to connect Gmail during onboarding,
+So that I can quickly populate my Knowledge Graph.
+
+**Acceptance Criteria:**
+
+**Given** I selected "Connect Gmail" on the welcome screen
+**When** the Gmail flow starts
+**Then** I see a brief explanation of what Gmail access provides
+**And** I see what data will and won't be accessed
+
+**Given** I am in the Gmail onboarding flow
+**When** I click "Connect"
+**Then** the OAuth flow begins (same as Epic 5)
+**And** I see progress as the connection is established
+
+**Given** Gmail connects successfully during onboarding
+**When** the connection completes
+**Then** contact discovery begins automatically
+**And** I see progress ("Finding your contacts...")
+
+**Given** discovery completes during onboarding
+**When** contacts are found
+**Then** I see a summary ("Found 247 contacts!")
+**And** I'm guided to the Suggestions Inbox to review them
+
+---
+
+### Story 8.3: Manual Contact Onboarding Flow
+
+As a new user,
+I want a guided flow to add my first contact,
+So that I can experience the app even without Gmail.
+
+**Acceptance Criteria:**
+
+**Given** I selected "Add Your First Contact" on the welcome screen
+**When** the manual flow starts
+**Then** I see a simplified contact creation form
+**And** the form highlights the essential fields
+
+**Given** I am adding my first contact
+**When** I enter a name and save
+**Then** the contact is created in the Knowledge Graph
+**And** I see a success message
+
+**Given** I added a company to my first contact
+**When** the contact is saved
+**Then** the company entity is created automatically
+**And** I see the relationship visualized
+
+**Given** my first contact is created
+**When** the creation completes
+**Then** I'm prompted to add another contact or explore the app
+
+---
+
+### Story 8.4: Onboarding Completion and Value Demonstration
+
+As a new user,
+I want to see immediate value after completing onboarding,
+So that I understand why PersonalFlow is useful.
+
+**Acceptance Criteria:**
+
+**Given** I completed Gmail onboarding with contacts imported
+**When** I finish reviewing initial suggestions
+**Then** I see a "Getting Started Complete" celebration
+**And** I see key stats: contacts added, companies detected
+
+**Given** I completed manual contact onboarding
+**When** I've added at least one contact
+**Then** I see suggestions for next steps (add more contacts, connect Gmail)
+**And** I see tips for discovering the app's features
+
+**Given** onboarding is complete
+**When** I enter the main app
+**Then** I see contextual tips highlighting key features (Cmd+K search, etc.)
+**And** tips can be dismissed and don't reappear
+
+**Given** I have multiple contacts after onboarding
+**When** any relationships are detected (same company, etc.)
+**Then** I see a "Connection Revelation" highlight
+**And** this demonstrates the Knowledge Graph's value immediately
+
+---
+
+## Epic 9: Mac Contacts Sync (Growth)
+
+Users can import contacts from Mac Contacts, detect changes, and optionally write changes back with conflict resolution for bidirectional sync.
+
+### Story 9.1: Import Contacts from Mac Contacts
+
+As a user,
+I want to import contacts from my Mac Contacts app,
+So that I can leverage my existing contacts in PersonalFlow.
+
+**Acceptance Criteria:**
+
+**Given** I am on macOS
+**When** I navigate to integrations and select Mac Contacts
+**Then** I see an option to import contacts
+**And** I see what permissions will be requested
+
+**Given** I click "Import from Mac Contacts"
+**When** the system requests permission
+**Then** the macOS permission dialog appears for Contacts access
+**And** I can grant or deny access
+
+**Given** I grant Contacts permission
+**When** the import begins
+**Then** I see progress ("Importing 350 contacts...")
+**And** contacts are imported with all available fields (name, email, phone, company)
+
+**Given** Mac Contacts import completes
+**When** contacts are processed
+**Then** I see a summary of imported contacts
+**And** duplicates with existing contacts are flagged for review
+**And** company relationships are created where company data exists
+
+**Given** I denied permission previously
+**When** I try to import again
+**Then** I see instructions to enable permission in System Settings
+
+---
+
+### Story 9.2: Detect Mac Contacts Changes
+
+As a user,
+I want to be notified when my Mac Contacts have changed,
+So that I can keep my Knowledge Graph current.
+
+**Acceptance Criteria:**
+
+**Given** Mac Contacts integration is connected
+**When** I modify a contact in Mac Contacts (job change, phone update)
+**Then** PersonalFlow detects the change on next sync check
+
+**Given** changes are detected in Mac Contacts
+**When** the sync check completes
+**Then** I see a notification "3 contacts updated in Mac Contacts"
+**And** changes appear in a review queue
+
+**Given** I am reviewing detected changes
+**When** I view a change
+**Then** I see the old value and new value side by side
+**And** I can accept or ignore each change
+
+**Given** a contact's company changed in Mac Contacts
+**When** I review the change
+**Then** I see the company transition highlighted
+**And** accepting creates a new works_at relationship with proper dates
+
+**Given** I accept a change
+**When** the update is applied
+**Then** my Knowledge Graph is updated
+**And** the change is logged in the audit trail
+
+---
+
+### Story 9.3: Bidirectional Sync with Conflict Resolution
+
+As a user,
+I want to write PersonalFlow changes back to Mac Contacts,
+So that both systems stay synchronized.
+
+**Acceptance Criteria:**
+
+**Given** Mac Contacts integration is connected
+**When** I view sync settings
+**Then** I see an option to enable bidirectional sync (write-back)
+**And** write-back is OFF by default
+
+**Given** I enable bidirectional sync
+**When** I modify a contact in PersonalFlow
+**Then** the change is queued to sync back to Mac Contacts
+
+**Given** changes are queued for Mac Contacts
+**When** the sync runs
+**Then** changes are written to Mac Contacts
+**And** I see confirmation of synced changes
+
+**Given** the same contact was modified in both systems
+**When** a conflict is detected
+**Then** I see a conflict resolution dialog
+**And** I can choose PersonalFlow version, Mac Contacts version, or merge
+
+**Given** a field was modified in Mac Contacts but not in PersonalFlow
+**When** sync runs
+**Then** the Mac Contacts change is applied automatically (no conflict)
+**And** I see a summary of auto-applied changes
+
+**Given** I prefer one system as the source of truth
+**When** I configure sync settings
+**Then** I can set a default conflict resolution policy (prefer PersonalFlow, prefer Mac Contacts, or always ask)
+
+**Given** I resolve a conflict
+**When** I make a selection
+**Then** the chosen version is applied to both systems
+**And** the resolution is logged for audit purposes
+
+**Given** write-back sync fails (permission revoked, etc.)
+**When** the failure occurs
+**Then** I see an error notification
+**And** the change remains in PersonalFlow
+**And** I can retry or disable write-back
+
+---
+
+## Epic 10: CSV Import/Export (Growth)
+
+Users can import contacts from CSV files with intelligent field mapping and export contacts to CSV with configurable field selection.
+
+### Story 10.1: Import Contacts from CSV
+
+As a user,
+I want to import contacts from a CSV file,
+So that I can migrate from other CRMs or spreadsheets.
+
+**Acceptance Criteria:**
+
+**Given** I am in the import section
+**When** I select "Import from CSV"
+**Then** I can drag-and-drop or browse to select a CSV file
+
+**Given** I select a CSV file
+**When** the file is parsed
+**Then** I see a field mapping interface
+**And** columns are auto-matched to PersonalFlow fields where possible
+**And** I can manually adjust mappings
+
+**Given** I am mapping CSV columns
+**When** I view the mapping interface
+**Then** I see a preview of the first few rows with my mappings applied
+**And** I can see which fields will be imported
+
+**Given** I confirm the field mapping
+**When** I click "Import"
+**Then** contacts are created from the CSV data
+**And** I see progress ("Importing 500 contacts...")
+**And** company relationships are created where company column exists
+
+**Given** the CSV contains duplicate emails
+**When** import processes
+**Then** duplicates are flagged for review
+**And** I can choose to skip, merge, or create anyway
+
+**Given** import completes
+**When** I see the summary
+**Then** I see counts: imported, skipped, duplicates found
+**And** any errors are listed with row numbers
+
+**Given** a CSV row has invalid data
+**When** that row is processed
+**Then** the row is skipped with an error logged
+**And** other valid rows continue to import
+
+---
+
+### Story 10.2: Export Contacts to CSV
+
+As a user,
+I want to export my contacts to CSV,
+So that I can use my data in spreadsheets or other tools.
+
+**Acceptance Criteria:**
+
+**Given** I am in the export section
+**When** I select "Export to CSV"
+**Then** I see a field selection interface
+
+**Given** I am selecting fields for export
+**When** I view available fields
+**Then** I see all contact fields (name, email, phone, company, title, notes, etc.)
+**And** I can check/uncheck fields to include
+
+**Given** I want to export all fields
+**When** I click "Select All"
+**Then** all fields are selected for export
+
+**Given** I have selected fields
+**When** I click "Export"
+**Then** I choose a save location
+**And** the CSV is generated with selected fields as columns
+
+**Given** I want to export only some contacts
+**When** I am on the export screen
+**Then** I can choose: All Contacts, Current Filter, or Selected Contacts
+
+**Given** contacts have multiple emails or phones
+**When** export generates
+**Then** multiple values are handled appropriately (e.g., semicolon-separated or multiple columns)
+
+**Given** export completes
+**When** I open the CSV
+**Then** the file has proper headers matching field names
+**And** data is properly escaped and formatted
+
+---
+
+## Epic 11: Relationship Intelligence (Growth)
+
+Users can view relationship strength scores, interaction timelines, meeting history, and network visualizations to understand relationship health.
+
+### Story 11.1: View Meeting History
+
+As a user,
+I want to see meeting history linked to my contacts,
+So that I have context for my professional relationships.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** the contact has associated meetings (from calendar integration)
+**Then** I see a "Meetings" section with past and upcoming meetings
+
+**Given** meetings are displayed
+**When** I view the meeting list
+**Then** I see meeting title, date, and other attendees
+**And** meetings are sorted by date (most recent first)
+
+**Given** I click on a meeting
+**When** the detail view opens
+**Then** I see full meeting details including attendees
+**And** I can navigate to other attendees' profiles
+
+**Given** a contact has no meeting history
+**When** I view their profile
+**Then** I see "No meetings recorded" with context about calendar integration
+
+---
+
+### Story 11.2: Calculate Relationship Strength Score
+
+As a user,
+I want to see a relationship strength score for each contact,
+So that I can identify strong relationships and those needing attention.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** the contact has interaction history
+**Then** I see a relationship strength score (0-100 or Low/Medium/High)
+
+**Given** the strength score is calculated
+**When** I hover or click for details
+**Then** I see factors contributing to the score (frequency, recency, meeting count)
+
+**Given** a contact has frequent recent interactions
+**When** their score is calculated
+**Then** they have a higher relationship strength score
+
+**Given** I haven't interacted with a contact in months
+**When** their score is calculated
+**Then** they have a lower score with "Neglected" indicator
+
+**Given** I view a contact list
+**When** strength scores are available
+**Then** I can sort contacts by relationship strength
+**And** I can filter to show "needs attention" contacts
+
+---
+
+### Story 11.3: View Interaction Timeline
+
+As a user,
+I want to see a visual timeline of interactions with a contact,
+So that I can understand the history of our relationship.
+
+**Acceptance Criteria:**
+
+**Given** I am viewing a contact profile
+**When** I click on "Timeline" or scroll to timeline section
+**Then** I see a chronological timeline of interactions
+
+**Given** the timeline is displayed
+**When** interactions exist
+**Then** I see different interaction types visually distinguished (emails, meetings, notes)
+**And** each item shows date and brief description
+
+**Given** I view the timeline
+**When** there are many interactions
+**Then** the timeline is scrollable or paginated
+**And** I can filter by interaction type
+
+**Given** I click on a timeline item
+**When** it's an observation/note
+**Then** I see the full text of the note
+
+**Given** the timeline spans multiple years
+**When** I view it
+**Then** I see year/month markers for navigation
+
+---
+
+### Story 11.4: Network Visualization
+
+As a user,
+I want to see a visual graph showing how my contacts are connected,
+So that I can discover relationship patterns and clusters.
+
+**Acceptance Criteria:**
+
+**Given** I navigate to the Network view
+**When** the view loads
+**Then** I see a graph visualization with contacts as nodes
+**And** relationships are shown as edges between nodes
+
+**Given** the network graph is displayed
+**When** I view nodes
+**Then** contacts are represented with name and avatar
+**And** companies are represented with company icon
+**And** different entity types have different visual styles
+
+**Given** I interact with the graph
+**When** I click on a node
+**Then** the node is highlighted along with its connections
+**And** I see a summary panel with node details
+
+**Given** I want to explore connections
+**When** I double-click a node
+**Then** I navigate to that contact's or company's profile
+
+**Given** I have many contacts
+**When** the graph renders
+**Then** performance remains smooth (< 500ms for 1,000 nodes)
+**And** I can zoom and pan to explore
+
+**Given** contacts are clustered by company or relationship
+**When** I view the graph
+**Then** visual clustering makes patterns apparent
+
+---
+
+### Story 11.5: Infer Companies from Email Content
+
+As a user,
+I want companies to be inferred from email body content,
+So that I have richer company associations beyond just email domains.
+
+**Acceptance Criteria:**
+
+**Given** Gmail integration is connected
+**When** emails are processed
+**Then** AI analyzes email signatures and content for company mentions
+
+**Given** a company is mentioned in an email signature
+**When** the AI extracts it
+**Then** the company is suggested as an association for the sender
+
+**Given** a company inference is made
+**When** it appears in suggestions
+**Then** it shows the source ("from email signature" or "mentioned in email")
+**And** confidence score is displayed
+
+**Given** the inferred company matches an existing company
+**When** the suggestion is created
+**Then** it links to the existing company entity
+
+**Given** the inferred company is new
+**When** I approve the suggestion
+**Then** a new company entity is created
+**And** the contact is linked via works_at relationship
+
+**Given** the AI makes an incorrect inference
+**When** I dismiss the suggestion
+**Then** the system learns to improve future inferences
+
+---
+
+## Epic 12: LinkedIn Enrichment (Growth)
+
+Users can enhance contact and company profiles with publicly accessible LinkedIn profile data for richer, more complete records.
+
+### Story 12.1: LinkedIn Authentication via Embedded Browser
+
+As a user,
+I want to log into LinkedIn via an embedded browser,
+So that my session can be used to fetch profile data.
+
+**Acceptance Criteria:**
+
+**Given** I am in the integrations settings
+**When** I click "Connect LinkedIn"
+**Then** an embedded browser window opens to LinkedIn login page
+
+**Given** the embedded browser is open
+**When** I enter my LinkedIn credentials and log in
+**Then** the session token/cookies are captured securely
+**And** they are stored in the OS keychain (not plain text)
+
+**Given** I successfully authenticate
+**When** the login completes
+**Then** LinkedIn shows as connected in integrations
+**And** I see my LinkedIn profile name/email as confirmation
+
+**Given** my LinkedIn session expires
+**When** I try to use enrichment
+**Then** I am prompted to re-authenticate
+**And** the embedded browser opens for fresh login
+
+**Given** I want to disconnect LinkedIn
+**When** I click "Disconnect"
+**Then** the stored session token is deleted from keychain
+**And** LinkedIn shows as disconnected
+
+---
+
+### Story 12.2: Enrich Contact with LinkedIn Data
+
+As a user,
+I want to fetch LinkedIn profile data for a contact,
+So that I have richer information without manual data entry.
+
+**Acceptance Criteria:**
+
+**Given** LinkedIn is connected and I am viewing a contact
+**When** I click "Enrich from LinkedIn"
+**Then** I can search for their LinkedIn profile or enter a profile URL
+
+**Given** I search for a contact on LinkedIn
+**When** results are displayed
+**Then** I see matching profiles with name, headline, and photo
+**And** I can select the correct profile
+
+**Given** I select a LinkedIn profile
+**When** enrichment runs
+**Then** the embedded browser scrapes public profile data
+**And** data includes: headline, current company, job title, profile photo, summary
+
+**Given** enrichment completes
+**When** data is fetched
+**Then** I see a preview of what will be added/updated
+**And** I can approve or reject each field
+
+**Given** I approve enrichment data
+**When** the data is applied
+**Then** the contact is updated with LinkedIn information
+**And** the LinkedIn profile URL is stored for future reference
+
+**Given** I am about to use LinkedIn enrichment for the first time
+**When** the feature is accessed
+**Then** I see a consent dialog explaining that embedded browser scraping may violate LinkedIn ToS
+**And** I must acknowledge the legal risk before proceeding
+**And** this acknowledgment is stored to avoid repeat prompts
+**And** an audit log entry is created
+
+**Given** the LinkedIn profile is private or not found
+**When** enrichment is attempted
+**Then** I see a clear message explaining limited data availability
+
+---
+
+### Story 12.3: Throttling and Rate Limiting for LinkedIn
+
+As a user,
+I want LinkedIn requests to be throttled,
+So that my account doesn't get flagged or banned.
+
+**Acceptance Criteria:**
+
+**Given** I request LinkedIn enrichment
+**When** the request is processed
+**Then** a minimum delay of 30 seconds is enforced between requests
+
+**Given** I try to enrich multiple contacts
+**When** requests are queued
+**Then** they are processed sequentially with throttling delays
+**And** I see a queue status ("3 enrichments pending...")
+
+**Given** I have made many LinkedIn requests recently
+**When** I try another enrichment
+**Then** additional delays are added (exponential backoff)
+**And** I see a message about rate limiting for account safety
+
+**Given** the daily limit is reached (configurable, default 20/day)
+**When** I try to enrich another contact
+**Then** I see "Daily limit reached. Try again tomorrow."
+**And** the request is not sent
+
+**Given** I am in settings
+**When** I view LinkedIn enrichment settings
+**Then** I can see and adjust throttling parameters
+**And** I see usage stats (requests today, this week)
+
+**Given** LinkedIn returns an error suggesting rate limiting
+**When** the error is detected
+**Then** all pending requests are paused
+**And** I see a warning about potential account restrictions
+**And** requests resume after a longer cooldown period (e.g., 1 hour)
+
+---
+
+## Epic 13: Platform Extensibility (Vision)
+
+External LLM clients can query PersonalFlow's Knowledge Graph through MCP server, and users receive proactive AI-generated relationship insights.
+
+### Story 13.1: MCP Server Interface
+
+As a user,
+I want external LLM clients to query my Knowledge Graph via MCP,
+So that I can leverage my relationship data in AI workflows.
+
+**Acceptance Criteria:**
+
+**Given** I enable the MCP server in settings
+**When** the server starts
+**Then** it listens on a configurable local port
+**And** I see the server status (running/stopped) in settings
+
+**Given** the MCP server is running
+**When** an external client connects
+**Then** it must authenticate using a generated API key
+**And** unauthenticated requests are rejected
+
+**Given** a client is authenticated
+**When** it sends a query
+**Then** it can search contacts, companies, and relationships
+**And** responses are returned in MCP-compliant format
+**And** query response time is under 2 seconds
+
+**Given** I want to control data access
+**When** I configure MCP settings
+**Then** I can set granular permissions (read-only, specific entity types)
+**And** I can restrict which fields are exposed
+
+**Given** the MCP server receives a query
+**When** the query is processed
+**Then** an audit log entry is created
+**And** I can see query history in settings
+
+**Given** I want to stop external access
+**When** I disable the MCP server
+**Then** all connections are closed
+**And** the API key is invalidated
+
+---
+
+### Story 13.2: Proactive AI Relationship Suggestions
+
+As a user,
+I want to receive AI-generated relationship insights proactively,
+So that I discover opportunities without having to search.
+
+**Acceptance Criteria:**
+
+**Given** I have contacts in my Knowledge Graph
+**When** the AI analyzes my relationships periodically
+**Then** insights are generated about my network
+
+**Given** the AI detects neglected relationships
+**When** I haven't interacted with a contact in 60+ days
+**Then** I see a suggestion "Reconnect with [Name] - last contact 67 days ago"
+
+**Given** the AI detects career changes
+**When** a contact's company information is updated
+**Then** I see an insight "[Name] may have changed companies"
+
+**Given** the AI finds connection opportunities
+**When** two contacts share a company or background
+**Then** I see "Did you know? [Name1] and [Name2] both worked at [Company]"
+
+**Given** insights are generated
+**When** I view the dashboard or insights panel
+**Then** I see a feed of proactive suggestions
+**And** each insight has a clear action (view contact, dismiss, snooze)
+
+**Given** I dismiss an insight
+**When** the dismissal is recorded
+**Then** similar insights are deprioritized
+**And** I won't see the same insight again
+
+**Given** I want to control insight frequency
+**When** I access settings
+**Then** I can adjust how often insights are generated
+**And** I can disable specific insight types
+
+---
+
+## Epic 14: Advanced Visualization & Cross-Platform (Vision)
+
+Users can explore interactive graph visualizations showing relationship clusters, sync contacts with Android devices, and optionally share graphs with teams.
+
+### Story 14.1: Interactive Graph Exploration
+
+As a user,
+I want to explore an interactive graph visualization with advanced features,
+So that I can discover relationship clusters and hidden connections.
+
+**Acceptance Criteria:**
+
+**Given** I navigate to the Graph Explorer view
+**When** the view loads
+**Then** I see an interactive graph with physics-based layout
+**And** nodes can be dragged and repositioned
+
+**Given** the graph is displayed
+**When** I view the visualization
+**Then** relationship clusters are visually apparent through automatic grouping
+**And** different relationship types have distinct edge styles/colors
+
+**Given** I want to find hidden connections
+**When** I select two contacts
+**Then** I can request "Find paths between" them
+**And** all connection paths are highlighted
+
+**Given** I explore the graph
+**When** I hover over a node
+**Then** I see a tooltip with key information
+**And** connected nodes are highlighted
+
+**Given** the graph has many nodes
+**When** I want to focus on a subset
+**Then** I can filter by company, relationship type, or relationship strength
+**And** unrelated nodes fade or hide
+
+**Given** I find an interesting view
+**When** I want to save it
+**Then** I can save the current layout/filter as a "saved view"
+**And** I can return to saved views later
+
+**Given** I want to share a graph view
+**When** I export the visualization
+**Then** I can export as an image (PNG) or interactive HTML
+
+---
+
+### Story 14.2: Android Contacts Sync
+
+As a user,
+I want to sync my contacts with Android devices,
+So that I can access my relationship data on mobile.
+
+**Acceptance Criteria:**
+
+**Given** I want to sync with Android
+**When** I access the sync settings
+**Then** I see an option to set up Android sync
+
+**Given** I set up Android sync
+**When** configuration begins
+**Then** I can choose sync method (local network, cloud relay)
+**And** I see clear explanation of privacy implications for each
+
+**Given** I choose local network sync
+**When** both devices are on the same network
+**Then** contacts can sync directly between devices
+**And** no data goes through external servers
+
+**Given** I choose cloud relay sync
+**When** setting up
+**Then** I understand data will pass through a relay server (encrypted)
+**And** I must explicitly consent to this
+
+**Given** sync is configured
+**When** changes are made on either device
+**Then** changes sync bidirectionally
+**And** conflicts are resolved using last-modified-wins or user choice
+
+**Given** I sync with Android
+**When** sync completes
+**Then** I see a summary of synced contacts
+**And** any conflicts or errors are reported
+
+---
+
+### Story 14.3: Team Graph Sharing
+
+As a user,
+I want to optionally share parts of my relationship graph with team members,
+So that we can collaborate on relationship intelligence.
+
+**Acceptance Criteria:**
+
+**Given** I want to share relationship data
+**When** I access sharing settings
+**Then** I see team sharing is OFF by default
+**And** I understand this requires creating/joining a team
+
+**Given** I create a team
+**When** the team is set up
+**Then** I can invite members via email or link
+**And** I am the team owner with full control
+
+**Given** I am a team owner
+**When** I configure sharing
+**Then** I can choose what to share: all contacts, specific tags, or specific contacts
+**And** I can set permissions: view-only or suggest edits
+
+**Given** I share contacts with a team
+**When** team members view them
+**Then** they see shared contacts in a "Team" section
+**And** they cannot modify without permission
+
+**Given** a team member has suggest-edit permission
+**When** they suggest a change
+**Then** the change appears as a suggestion for my approval
+**And** I can accept or reject the suggestion
+
+**Given** I want to revoke sharing
+**When** I remove a contact from sharing or leave a team
+**Then** the shared data is immediately removed from team members' views
+**And** an audit log entry is created
+
+**Given** privacy is paramount
+**When** sharing is enabled
+**Then** I see clear indicators of what's shared
+**And** I can audit all team access at any time
+
+---
+
+## Epic 15: Activity Center — Unified Workflow Visibility
+
+Users can see all active and recent background operations in one place, with real-time progress, stage indicators, error details, and the ability to cancel or retry — eliminating the "what is running right now?" blindness.
+
+### Story 15.1: Activity Registry & First Integration
+
+As a PersonalFlow user,
+I want background workflow progress tracked in a central registry with IPC access,
+So that the system can report what is running, what completed, and what failed — starting with Gmail scan as proof of the pipeline.
+
+**Acceptance Criteria:**
+
+**Given** the application starts fresh
+**When** the database migrations run
+**Then** a `workflow_activities` table is created with columns: id, workflow_type, status, title, current_stage, total_stages, completed_stages, progress_percent, items_total, items_processed, started_at, completed_at, estimated_remaining_seconds, error_message, retry_count, context (JSON), created_at, updated_at
+**And** indexes exist on (status, started_at DESC) and (workflow_type, status)
+
+**Given** the ActivityRegistryService is initialized
+**When** a workflow calls `registerActivity()` with workflow_type, title, and status
+**Then** an activity record is created in the in-memory Map AND persisted to SQLite
+**And** all registered listeners are notified with an `ActivityProgressEvent`
+
+**Given** an active activity exists
+**When** the workflow calls `updateActivity()` with progress data
+**Then** the in-memory Map is updated immediately
+**And** SQLite is updated ONLY on state transitions (status change, stage change) — NOT on every progress tick
+**And** IPC progress events are throttled to max 1 per second per activity
+
+**Given** an active activity exists
+**When** the workflow calls `completeActivity()` or `failActivity()` or `cancelActivity()`
+**Then** the activity status is updated in both in-memory Map and SQLite
+**And** `completed_at` timestamp is set
+**And** all listeners are notified
+
+**Given** the application restarts after a crash
+**When** ActivityRegistryService initializes
+**Then** any activities with `status = 'running'` and `started_at` older than 5 minutes are automatically transitioned to `status = 'failed'` with `error_message = 'Interrupted by application restart'`
+
+**Given** a renderer process calls `activity:list` via IPC
+**When** the handler processes the request
+**Then** it returns `{ active: WorkflowActivity[], recent: WorkflowActivity[] }` where active = running/pending activities and recent = last 10 completed/failed/cancelled activities
+
+**Given** a renderer process calls `activity:cancel` with an activity ID
+**When** the handler processes the request
+**Then** the activity is marked as cancelled in the registry
+
+**Given** `activityRegistryService` is added to the `Services` interface
+**When** existing service code or tests reference the Services interface
+**Then** the field is typed as `ActivityRegistryService | null` and all existing tests pass without modification
+
+**Given** GmailScanService starts a scan
+**When** `startScan()` is called
+**Then** it registers an activity via `this.activityRegistryService?.registerActivity()` (optional chaining)
+**And** progress updates are forwarded to the registry via optional chaining
+**And** scan completion, cancellation, and errors are reported to the registry
+**And** all existing GmailScanService tests pass without the registry injected (null-safe)
+
+**Given** the migration file
+**When** it is executed
+**Then** it uses `import type Database from 'better-sqlite3-multiple-ciphers'` and synchronous `db.exec()` pattern
+**And** a migration test verifies table creation and rollback
+
+---
+
+### Story 15.2: Activity Center UI
+
+As a PersonalFlow user,
+I want to see active and recent background workflows in the sidebar with real-time progress and stage indicators,
+So that I always know what PersonalFlow is doing without navigating away from my current page.
+
+**Acceptance Criteria:**
+
+**Given** the user has the sidebar expanded
+**When** one or more background workflows are active
+**Then** an "Activity" section appears at the bottom of the sidebar, above the user dropdown
+**And** it is visible without scrolling when the sidebar has standard navigation items
+**And** it shows up to 3 activity cards (active first, then most recent)
+
+**Given** the user has the sidebar expanded
+**When** no workflows are active and no recent activities exist
+**Then** the Activity section is hidden entirely (no empty state message)
+
+**Given** an active workflow (e.g., Gmail scan)
+**When** it is displayed as an ActivityCard
+**Then** it shows: a spinning status icon, the workflow title, stage indicators as filled/empty/spinning circles (e.g., `● Scanning → ○ Extract → ○ Suggest`), items counter (e.g., "342/1,500"), estimated time remaining (e.g., "~2 min left"), and a Cancel button
+
+**Given** a completed workflow
+**When** it is displayed as an ActivityCard
+**Then** it shows: a checkmark status icon, the workflow title, completion timestamp (e.g., "10:23 AM"), and a results summary (e.g., "47 contacts created")
+
+**Given** a failed workflow
+**When** it is displayed as an ActivityCard
+**Then** it shows: an error status icon (red), the workflow title, the error message, and a Retry button
+
+**Given** a workflow that produced navigable results (e.g., suggestions created)
+**When** the user views the completed ActivityCard
+**Then** an artifact link is displayed (e.g., "Created 47 suggestions → View") that navigates to the relevant page (e.g., `/suggestions`)
+
+**Given** more than 3 activities exist (active + recent)
+**When** the Activity section renders
+**Then** a "View all activity" link appears at the bottom of the section
+
+**Given** the user has the sidebar collapsed
+**When** one or more background workflows are active
+**Then** an Activity icon (from lucide-react) appears in the collapsed sidebar with a badge dot indicating active workflows
+
+**Given** the `useActivityCenter` hook is mounted
+**When** `activity:progress` IPC events arrive rapidly
+**Then** the hook debounces updates to prevent excessive re-renders
+**And** the UI updates at most once per second per activity
+
+**Given** the `useActivityCenter` hook mounts
+**When** initial data is needed
+**Then** it fetches via `activity:list` IPC on mount
+**And** subscribes to `activity:progress` events for real-time updates
+**And** transforms snake_case backend data to camelCase frontend format
+
+**Given** the Activity section renders
+**When** a screen reader user navigates to it
+**Then** the section has `aria-label="Background activity"`
+**And** progress updates are announced via `aria-live="polite"` region
+**And** all interactive elements (Cancel, Retry, View links) are keyboard accessible with visible focus indicators
+**And** stage indicators use both icon shape (filled/empty circle) AND color — not color alone
+
+**Given** the application language is set to French
+**When** the Activity section renders
+**Then** all labels, status text, and time estimates use `activity.*` translation keys from `fr.json`
+
+---
+
+### Story 15.3: Complete Workflow Coverage & Notification Tiers
+
+As a PersonalFlow user,
+I want all background workflows visible in the Activity Center with appropriate notification behavior,
+So that I have complete visibility into every background operation — not just Gmail scan — and I'm notified at the right level of urgency for each.
+
+**Acceptance Criteria:**
+
+**Given** the DataSourceScanOrchestrator starts a scan
+**When** `executeScan()` is called
+**Then** it registers an activity via `activityRegistryService?.registerActivity()` with `workflow_type: 'data_source_scan'`
+**And** progress updates are forwarded to the registry on stage transitions
+**And** scan completion and errors are reported to the registry
+**And** notification tier is **toast** (user-initiated operation)
+
+**Given** the BulkImportService starts an import
+**When** `bulkImport()` is called
+**Then** it registers an activity with `workflow_type: 'bulk_import'`
+**And** progress updates per batch are forwarded to the registry
+**And** completion and errors are reported
+**And** notification tier is **toast** (user-initiated operation)
+
+**Given** the DeduplicationOrchestrator starts a dedup scan
+**When** the orchestrator emits stage events
+**Then** stage transitions are forwarded to the ActivityRegistry
+**And** the activity is registered with `workflow_type: 'deduplication'`
+**And** notification tier is **toast** (user-initiated operation)
+
+**Given** the EmbeddingQueue processes items
+**When** the first item is enqueued in an idle queue
+**Then** an activity is registered with `workflow_type: 'embedding_generation'`
+**And** batch-complete events update the registry with items_processed / items_total
+**And** when the queue drains, the activity is completed
+**And** notification tier is **silent** (background operation — sidebar badge only, no toast)
+
+**Given** the ContactSuggestionPipeline starts processing
+**When** `processDiscoveredContacts()` is called
+**Then** an activity is registered with `workflow_type: 'suggestion_pipeline'`
+**And** progress per batch is forwarded to the registry
+**And** completion reports the number of suggestions created
+**And** notification tier is **silent** (background operation — sidebar badge only, no toast)
+
+**Given** a workflow fails with an error
+**When** the user views the failed ActivityCard
+**Then** the notification tier is **persistent** (red indicator in sidebar, stays until dismissed or retried) regardless of the workflow's normal tier
+**And** a Retry button is available that re-invokes the workflow's start method
+
+**Given** each workflow integration
+**When** `activityRegistryService` is null (not initialized)
+**Then** all registry calls are skipped via optional chaining (`?.`)
+**And** the workflow executes identically to its behavior before this epic
+**And** all existing tests for each workflow service pass without modification
+
+**Given** all workflow integrations are complete
+**When** the user triggers multiple workflows simultaneously (e.g., Gmail scan + embedding generation)
+**Then** the Activity Center displays all active workflows with independent progress tracking
+**And** each workflow's notification tier is respected independently
+
+---
+
+## Epic 16: UX Graph Experience & Enhanced Command Palette
+
+Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, control graph filters from a dedicated sidebar, and use an enhanced command palette with semantic search and quick contact creation.
+
+### Story 16.1: Graph Data Model — Tags & Employment Visualization
+
+As a PersonalFlow user,
+I want the knowledge graph to display contacts, companies, and tags with current/past employment links,
+So that I can visually explore my professional network and tag-based groupings.
+
+**Acceptance Criteria:**
+
+**Given** the graph loads in showAll mode
+**When** data is fetched
+**Then** Contact, Company, AND Tag entities are all loaded and rendered as nodes
+**And** each type has its designated color (Contact=#3b82f6, Company=#10b981, Tag=#ec4899)
+
+**Given** a contact has a `works_at` relation with `is_current=true`
+**When** the graph renders
+**Then** the edge is displayed as a solid line between the contact and company nodes
+
+**Given** a contact has a `works_at` relation with `is_current=false`
+**When** the graph renders
+**Then** the edge is displayed as a dashed/dimmed line indicating past employment
+
+**Given** a contact has `tagged_with` relations to Tag entities
+**When** the graph renders
+**Then** edges connect the contact node to the Tag node(s) with the tag's color
+
+**Given** the user selects a tag (via sidebar tag filter)
+**When** the graph re-renders
+**Then** only entities connected to that tag via `tagged_with` are shown
+**And** only `tagged_with` edges are visible (all employment and other edges hidden)
+**And** the tag node itself is visible in the center
+
+**Given** the user deselects all tags
+**When** the graph re-renders
+**Then** the full graph is restored with all entity types and edge types visible
+
+**Given** the `GraphFilterPanel` relation type list
+**When** it renders
+**Then** the tag relation is listed as `tagged_with` (not `has_tag`)
+
+### Story 16.2: Toolbar Parity Between Classic and Graph Modes
+
+As a PersonalFlow user,
+I want the toolbar to look and behave identically in both Classic and Graph modes,
+So that I can access search, AI assistant, and sidebar controls regardless of which mode I'm in.
+
+**Acceptance Criteria:**
+
+**Given** the user is in Graph mode
+**When** the toolbar renders
+**Then** the Command Palette trigger button (Search icon + "Search or create..." + Cmd+K) is visible in the center zone
+
+**Given** the user is in Graph mode
+**When** they press Cmd+K
+**Then** the Command Palette opens (not the graph search overlay)
+
+**Given** the user is in Graph mode
+**When** the toolbar renders
+**Then** the AI Assistant toggle button (Brain icon) is visible in the right zone
+
+**Given** the user is in Graph mode
+**When** they click the Command Palette trigger
+**Then** the `CommandPalette` component opens with full search functionality
+
+**Given** the sidebar is collapsed in Graph mode
+**When** the toolbar renders
+**Then** the sidebar open button (Menu icon) is visible in the left zone
+
+### Story 16.3: Graph Mode Sidebar with Stats & Controls
+
+As a PersonalFlow user,
+I want a collapsible sidebar in Graph mode showing graph statistics and filter controls,
+So that I can see at a glance how many nodes and links exist and quickly adjust graph filters.
+
+**Acceptance Criteria:**
+
+**Given** the user enters Graph mode
+**When** the layout renders
+**Then** a sidebar appears on the left with the PersonalFlow logo header, matching the Classic sidebar's visual style (bg-sidebar, same widths)
+
+**Given** the sidebar is expanded (w-64)
+**When** it renders
+**Then** it displays: node count, edge count, entity type breakdown (Contact/Company/Tag counts with colored dots), degree selector (1/2/3 buttons), relation type toggles, and tag filter chips
+
+**Given** the sidebar is collapsed (w-16)
+**When** it renders
+**Then** it displays: the logo and compact stat numbers (node count, edge count)
+
+**Given** the user clicks the collapse/expand toggle
+**When** the sidebar transitions
+**Then** the state persists in localStorage (same key as Classic sidebar)
+
+**Given** the user changes the degree selector in the sidebar
+**When** a degree button is clicked
+**Then** `uiStore.graphMode.degrees` is updated
+**And** the graph re-renders with the new degree
+
+**Given** the user toggles a relation type in the sidebar
+**When** a relation chip is clicked
+**Then** `uiStore.graphMode.selectedRelations` is updated
+**And** the graph filters accordingly
+
+**Given** the user clicks a tag chip in the sidebar
+**When** the tag filter activates
+**Then** `uiStore.graphMode.selectedTags` is updated
+**And** the graph shows only tagged entities with `tagged_with` edges (per Story 16.1 AC#5)
+
+**Given** graph data loads or changes
+**When** the `KnowledgeGraphView` renders
+**Then** graph stats (nodeCount, edgeCount, entityTypeCounts, availableTags) are pushed to `uiStore.graphMode.graphStats`
+
+### Story 16.4: Enhanced Command Palette — Unified Search, Slash Commands & Recent Activity
+
+As a PersonalFlow user,
+I want a command palette that searches contacts and companies, supports slash commands for quick actions, and shows recent activity,
+So that I can find, create, and navigate to anything in my CRM from a single keyboard-driven interface.
+
+**Acceptance Criteria:**
+
+**Opening & Focus**
+
+**Given** I am anywhere in the application
+**When** I press Ctrl+K (or Cmd+K on Mac) or click the toolbar search trigger
+**Then** the command palette opens with a translucent backdrop (bg-black/20, backdrop-blur)
+**And** the search input is immediately focused with a visible blinking cursor and no focus ring/border (clean, borderless input)
+**And** the placeholder reads "Search contacts, companies or type / for commands..."
+
+**Default View (Empty Input)**
+
+**Given** the command palette is open and the input is empty
+**When** the palette renders its default state
+**Then** it shows two sections:
+1. **Commands** — a curated list of command examples: `/create contact` (Plus icon, "New" badge), `/create company` (Plus icon, "New" badge), `/recent` (Clock icon, "View" badge), `/activity` (Activity icon, "View" badge)
+2. **Recent Updates** — the 2 most recently created or modified entities (contact or company), each showing an activity icon, entity name, action summary (e.g., "Updated contact details"), and relative timestamp (e.g., "6h ago")
+
+**Given** the user hovers over any item (command, search result, or recent entry)
+**When** the mouse enters the item
+**Then** the item is visually highlighted (hover background)
+**And** all items are clickable — clicking executes the item's action
+
+**Unified Search (Contacts + Companies)**
+
+**Given** the user types a query (1+ characters, not starting with `/`)
+**When** results are returned from fullText search
+**Then** matching contacts are shown under a "Contacts" header with avatar, name, company, and role
+**And** matching companies are shown under a "Companies" header with icon, name, and industry
+**And** results are keyboard-navigable with arrow keys; Enter navigates to the selected entity
+
+**Given** the user types a query with 3+ characters
+**When** fullText search returns zero results
+**Then** a semantic search is automatically triggered via `window.kg.search.semantic()` for both Contact and Company entity types
+**And** results are displayed under a "Similar matches" header
+
+**Given** both fullText and semantic search return zero results
+**When** the empty state renders
+**Then** it shows "No results for '{query}'"
+**And** quick-create actions: "Create new contact" (UserPlus icon) and "Create new company" (Building2 icon)
+
+**Quick Create from Search**
+
+**Given** the user clicks "Create new contact" from the no-results state
+**When** the action executes
+**Then** the palette closes and the ContactModal opens pre-populated: if query contains `@` → email field; if query contains a space → first name + last name; otherwise → first name
+
+**Given** the user clicks "Create new company" from the no-results state
+**When** the action executes
+**Then** the palette closes and the CompanyModal opens pre-populated with the query as the company name
+
+**Slash Commands (/ prefix)**
+
+**Given** the command palette is open
+**When** the user types `/`
+**Then** a "Commands" section appears listing all available commands filtered to match:
+| Command | Icon | Badge | Action |
+|---------|------|-------|--------|
+| `/create contact` | Plus | New | Opens ContactModal |
+| `/create company` | Plus | New | Opens CompanyModal |
+| `/recent` | Clock | View | Shows recent entity updates |
+| `/activity` | Activity | View | Shows recent user activity feed |
+
+**Given** the user types `/cre`
+**When** the filtered commands render
+**Then** only commands matching the partial input are shown (e.g., `/create contact`, `/create company`)
+**And** the first matching command is auto-highlighted for Enter selection
+
+**Given** the user selects `/create contact`
+**When** the command executes
+**Then** the palette closes and the ContactModal opens (not navigation to /contacts page)
+
+**Given** the user selects `/create company`
+**When** the command executes
+**Then** the palette closes and the CompanyModal opens
+
+**Keyboard & Dismissal**
+
+**Given** the command palette is open
+**When** the user presses Escape or clicks outside the palette
+**Then** the palette closes without any action
+
+**Given** the user navigates results with arrow keys
+**When** they press Enter on a highlighted item
+**Then** the corresponding action executes (navigate to entity, run command, or trigger create)
+
+**Implementation Notes:**
+- Migrate command prefix from `>` to `/` in `useCommandPaletteLogic.ts` (update `isCommandMode` check and `COMMANDS` array)
+- Extend fullText search to include `Company` entity type alongside `Contact`
+- Add `/recent` and `/activity` as new command entries — `/recent` reuses the existing recent entries logic; `/activity` queries recently modified entities via `window.kg.invoke('kg:search:fullText', { ... })` sorted by `updated_at`
+- Default view (empty input): show command examples + 2 most recent updates (limit the existing `recentEntries` to 2)
+- Ensure `autoFocus` on the input element with `caret-color` visible for blinking cursor; remove focus ring/border (`focus:ring-0 focus:outline-none border-none`)
+- All items must have hover styles (`hover:bg-accent` or similar) and be fully clickable
+- Update i18n keys under `commandPalette.commands.*` namespace
+- Update placeholder i18n key to reflect "type / for commands" wording

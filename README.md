@@ -1,10 +1,10 @@
-# PersonalFlow CRM
+# PersonalFLOW
 
 A privacy-focused contact management system for freelancers, consultants, and small teams.
 
 ## Overview
 
-PersonalFlow CRM is a versatile tool designed for managing personal and professional relationships with a strong emphasis on data privacy. It stores your contacts, meeting notes, and attachments in an encrypted local database while offering optional cloud synchronization for multi-device access.
+PersonalFLOW is a versatile tool designed for managing personal and professional relationships with a strong emphasis on data privacy. It stores your contacts, meeting notes, and attachments in an encrypted local database while offering optional cloud synchronization for multi-device access.
 
 ## Key Features
 
@@ -19,11 +19,50 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 
 ## Tech Stack
 
-- **Storage**: SQLLite (local) with AES-256 encryption
-- **Desktop Platforms**: Native/cross-platform tools for Mac & Windows
+### Frontend
+- **UI Framework**: React 18 with TypeScript
+- **Desktop Platform**: Electron (cross-platform for Mac & Windows)
 - **Mobile**: React Native for iOS & Android
-- **AI Integration**: Local Mistral model with option for external APIs (GPT-4/Claude)
+- **State Management**: React hooks with unified data layer
+- **Styling**: Tailwind CSS with custom design system
+- **Component Library**: Custom UI components with Storybook
+
+### Backend & Data
+- **Database**: SQLite (local) with AES-256 encryption
+- **ORM**: Better-SQLite3 with custom migration system (Umzug)
+- **Service Architecture**: Hierarchical service architecture with dependency injection
+- **IPC**: Electron IPC with unified handler factory and automatic registration
+- **File Processing**: CSV import/export with encoding detection and validation
+- **Migration System**: Umzug-based database migrations with up/down support
+
+### Development & Testing
+- **Build Tool**: Vite with Electron-Vite
+- **Testing Framework**: Vitest with React Testing Library
+- **Test Types**: Unit, Integration, and E2E testing with Playwright
+- **Type Checking**: TypeScript with strict mode
+- **Linting**: ESLint with custom rules
+- **Code Formatting**: Prettier
+
+### AI & Intelligence
+- **AI Integration**: Local AI models (via Transformers.js) with optional external APIs (GPT-4/Claude)
+- **Model Support**: ONNX models, WebML acceleration, and memory-efficient processing
+- **Vector Search**: Local embeddings for contact deduplication and similarity search
+- **Content Analysis**: LLM-powered contact analysis, company extraction, and suggestions
+- **Knowledge Graph**: Relationship intelligence and semantic data organization
+
+### Security & Privacy
+- **Encryption**: AES-256 for local data storage
+- **Authentication**: Biometric authentication support
+- **Credential Storage**: System keychain integration
+- **Data Sanitization**: PII sanitization for logging
+
+### Services & Integrations
+- **Email Integration**: Gmail API with OAuth2 and modular service architecture
+- **Professional Networks**: LinkedIn integration for contact enrichment
 - **Payments**: Stripe for subscription management
+- **Analytics**: Privacy-compliant usage analytics with PostHog integration
+- **LLM Observability**: Opik integration for AI operation monitoring
+- **Performance Monitoring**: Custom performance tracking and health checks
 
 ## Quick Start
 
@@ -49,14 +88,15 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 
 3. **Run tests**:
    ```bash
-   npm test     # Run all tests
-   npm run test:unit      # Unit tests only
-   npm run test:integration  # Integration tests only
+   npm test                   # Run all tests
+   npm run test:watch         # Run tests in watch mode
+   npm run test:coverage      # Generate coverage report
+   npm run test:e2e           # End-to-end tests with Playwright
    ```
 
 ## Node.js Version Management
 
-PersonalFlow CRM automatically handles Node.js version conflicts between Electron (Node.js 18) and your system Node.js version.
+PersonalFLOW automatically handles Node.js version conflicts between Electron (Node.js 18) and your system Node.js version.
 
 ### Automatic Rebuilding
 
@@ -107,10 +147,12 @@ npm run build:win         # Build for Windows
 
 ### Testing
 ```bash
-npm test                  # Run all tests
+npm test                  # Run all tests with Vitest
 npm run test:watch        # Run tests in watch mode
 npm run test:coverage     # Generate coverage report
-npm run test:e2e          # End-to-end tests
+npm run test:e2e          # End-to-end tests with Playwright
+npm run test:ui           # Run tests with Vitest UI
+npm run test:fast         # Fast test run (single fork)
 ```
 
 ### Development
@@ -140,7 +182,7 @@ PersonalFlow/
 
 - 🔒 **Privacy-First**: AES-256 encrypted local storage
 - 📱 **Cross-Platform**: Electron (macOS/Windows) + React Native (iOS/Android)
-- 🤖 **AI-Powered**: Local Mistral 7B + optional GPT-4/Claude integration
+- 🤖 **AI-Powered**: Local AI models + optional GPT-4/Claude integration
 - 📊 **Analytics**: Communication frequency and follow-up tracking
 - 🔄 **Sync**: Optional encrypted cloud synchronization
 - 🌐 **Multi-Language**: English and French support
@@ -161,7 +203,7 @@ PersonalFlow/
 
 ## Database Migrations
 
-PersonalFlow CRM uses [Umzug](https://github.com/sequelize/umzug) for database migrations, providing a structured way to version and evolve the database schema over time.
+PersonalFLOW uses [Umzug](https://github.com/sequelize/umzug) for database migrations, providing a structured way to version and evolve the database schema over time.
 
 ### Using Migrations
 
@@ -235,7 +277,7 @@ A migration management UI is available at `/settings/migrations` in the applicat
 
 ## Privacy & Security
 
-PersonalFlow CRM prioritizes your data privacy:
+PersonalFLOW prioritizes your data privacy:
 
 - All data is stored locally by default
 - Strong encryption (AES-256) protects your information

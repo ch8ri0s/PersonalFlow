@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * useExport Hook - Manages contact export state and IPC calls
+ * Story 6-7: Export Contact Graph
+ */
+import { useState, useEffect, useCallback } from 'react';
+
+export type ExportFormat = 'vcard' | 'csv';
+
+export interface ExportableField {
+  key: string;
+  label: string;
+  category: 'basic' | 'contact' | 'employment' | 'metadata';
+}
+
+export interface ExportProgress {
+  current: number;
+  total: number;
+  percentage: number;
+  phase: 'fetching' | 'processing' | 'writing';
+}
+
+export interface ExportResult {
+  path: string;
+  count: number;
+}
+
+export interface UseExportReturn {
+  format: ExportFormat;
+  setFormat: (format: ExportFormat) => void;
+  availableFields: ExportableField[];
+  selectedFields: string[];
+  setSelectedFields: (fields: string[]) => void;
+  isLoading: boolean;
+  progress: ExportProgress | null;
+  error: string | null;
+  result: ExportResult | null;
+  exportContacts: (contactIds: string[]) => Promise<void>;
+  reset: () => void;
+}
+
+export function useExport(): UseExportReturn {
+  const [format, setFormat] = useState<ExportFormat>('vcard');
+  const [availableFields, setAvailableFields] = useState<ExportableField[]>([]);
+  const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ExportResult | null>(null);
+
+  // Load available fields on mount
+  useEffect(() => {
+    async function loadFields(): Promise<void> {
+      try {
+        const response = await window.kg.invoke('export:getFields', {});
+        if (response.success && response.data) {
+          setAvailableFields(response.data);
+          // Select all fields by default
+          setSelectedFields(response.data.map((f: ExportableField) => f.key));
+        }
+      } catch (_err) {
+        // Fields will be empty but export can still work for vCard
+      }
+    }
+    loadFields();
+  }, []);
+
+  // Listen for progress events
+  useEffect(() => {
+    const cleanup = window.kg.on('export:progress', (data: ExportProgress) => {
+      setProgress(data);
+    });
+    return () => {
+      if (cleanup) cleanup();
+    };
+  }, []);
+
+  const exportContacts = useCallback(
+    async (contactIds: string[]) => {
+      setIsLoading(true);
+      setError(null);
+      setResult(null);
+      setProgress(null);
+
+      try {
+        let response;
+        if (format === 'vcard') {
+          response = await window.kg.invoke('export:toVCard', {
+            contact_ids: contactIds,
+          });
+        } else {
+          response = await window.kg.invoke('export:toCsv', {
+            contact_ids: contactIds,
+            selected_fields: selectedFields,
+          });
+        }
+
+        if (response.success && response.data) {
+          setResult(response.data);
+        } else {
+          setError(response.error || 'Export failed');
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Export failed');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [format, selectedFields]
+  );
+
+  const reset = useCallback(() => {
+    setIsLoading(false);
+    setProgress(null);
+    setError(null);
+    setResult(null);
+  }, []);
+
+  return {
+    format,
+    setFormat,
+    availableFields,
+    selectedFields,
+    setSelectedFields,
+    isLoading,
+    progress,
+    error,
+    result,
+    exportContacts,
+    reset,
+  };
+}

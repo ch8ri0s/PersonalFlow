@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * useContactsLogic - Business logic hook for Contacts page
+ * Manages contact state, CRUD operations, and modal handling
+ */
+
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Contact } from '../../types';
+import { useContacts, useAnalytics, useCompanies } from '../../hooks';
+import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
+import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import { useContactsCRUD } from './useContactsCRUD';
+import { logger } from '../../utils/logger';
+import { Company } from '../../types/entities';
+import { parseNameFromSearch } from '../../utils/nameParser';
+
+export interface UseContactsLogicReturn {
+  // Data
+  contacts: Contact[];
+  loading: boolean;
+  error: any;
+  submitting: boolean;
+  localError: string | null;
+
+  // Company filter
+  companyFilter: string | null;
+  companyFilterName: string | null;
+  handleCompanyFilterChange: (
+    companyId: string | null,
+    companyName?: string
+  ) => void;
+
+  // Text search (Story 3.1)
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  searchResults: ContactSearchResult[];
+  isSearching: boolean;
+  hasSearched: boolean;
+  searchError: string | null;
+  clearSearch: () => void;
+
+  // Modal state
+  showAddModal: boolean;
+  showEditModal: boolean;
+  editingContact: Contact | null;
+  /** Initial data for contact creation (from search-to-create flow) */
+  initialContactData: Partial<Contact> | undefined;
+
+  // Handlers
+  handleAddContact: () => void;
+  handleEditContact: (contact: Contact) => void;
+  handleDeleteContact: (contactId: string) => Promise<void>;
+  handleCreateContact: (contactData: Partial<Contact>) => Promise<void>;
+  handleUpdateContact: (
+    contactId: string,
+    updates: Partial<Contact>
+  ) => Promise<void>;
+  handleCloseModals: () => void;
+  handleExport: () => Promise<void>;
+  handleImport: (file: File) => Promise<void>;
+  refetch: () => void;
+  onCloseModals: () => void;
+  onCreateContact: (data: Partial<Contact>) => Promise<void>;
+  onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
+  /** Handler for creating contact from search term (empty state) */
+  handleCreateFromSearch: (searchTerm: string) => void;
+}
+
+// Helper function for export
+async function exportContacts(): Promise<void> {
+  const response = await window.kg.invoke('contact:export', {});
+  if (!response.success) {
+    throw new Error(response.error || 'Export failed');
+  }
+  logger.info('Contacts exported successfully');
+}
+
+// Helper function for import
+async function importContacts(file: File): Promise<number> {
+  const fileContent = await file.text();
+  const response = await window.kg.invoke('contact:import', {
+    data: fileContent,
+    format: file.name.endsWith('.csv') ? 'csv' : 'json',
+  });
+
+  if (!response.success) {
+    throw new Error(response.error || 'Import failed');
+  }
+
+  const imported = response.data.imported;
+  logger.info(`Imported ${imported} contacts`);
+  return imported;
+}
+
+export function useContactsLogic(): UseContactsLogicReturn {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const companyFilter = searchParams.get('company');
+  const [companyFilterName, setCompanyFilterName] = useState<string | null>(
+    null
+  );
+
+  // Fetch all contacts (we filter client-side for now)
+  const { data: allContacts = [], loading, error, refetch } = useContacts();
+  const { data: companies = [] } = useCompanies();
+  const { trackFeatureUsage } = useAnalytics();
+
+  // Text search (Story 3.1)
+  const {
+    results: searchResults,
+    isSearching,
+    searchQuery,
+    setSearchQuery,
+    error: searchError,
+    hasSearched,
+    clearSearch,
+  } = useContactTextSearch({ debounceMs: 100, limit: 50 });
+
+  // Look up company name when filter is set but name is not known
+  useEffect(() => {
+    if (companyFilter && !companyFilterName && companies.length > 0) {
+      const company = companies.find((c: Company) => c.id === companyFilter);
+      if (company) {
+        setCompanyFilterName(company.name);
+      }
+    }
+  }, [companyFilter, companyFilterName, companies]);
+
+  // Handle company filter changes
+  const handleCompanyFilterChange = useCallback(
+    (companyId: string | null, companyName?: string) => {
+      if (companyId) {
+        setSearchParams({ company: companyId });
+        setCompanyFilterName(companyName || null);
+        trackFeatureUsage('contacts_filtered_by_company');
+      } else {
+        searchParams.delete('company');
+        setSearchParams(searchParams);
+        setCompanyFilterName(null);
+      }
+    },
+    [searchParams, setSearchParams, trackFeatureUsage]
+  );
+
+  // Filter contacts by company if filter is active
+  // For now, we filter client-side. Future: backend filtering
+  const contacts = useMemo(() => {
+    if (!companyFilter) {
+      return allContacts;
+    }
+
+    // Filter contacts that have company matching the filter
+    return allContacts.filter((contact: Contact) => {
+      // Check if contact's company matches
+      // Contact may have company as string (name) or companyId
+      if (contact.companyId === companyFilter) {
+        return true;
+      }
+      // Also check company name match if we have the name
+      if (companyFilterName && contact.company === companyFilterName) {
+        return true;
+      }
+      return false;
+    });
+  }, [allContacts, companyFilter, companyFilterName]);
+
+  // Modal state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const [initialContactData, setInitialContactData] = useState<
+    Partial<Contact> | undefined
+  >(undefined);
+
+  // CRUD operations
+  const {
+    submitting,
+    localError,
+    handleDeleteContact,
+    handleCreateContact,
+    handleUpdateContact,
+  } = useContactsCRUD({
+    refetch,
+    trackFeatureUsage,
+    setShowAddModal,
+    setShowEditModal,
+    setEditingContact,
+  });
+
+  const handleAddContact = useCallback(() => {
+    setInitialContactData(undefined); // Clear any previous search-to-create data
+    setShowAddModal(true);
+    trackFeatureUsage('contact_add_modal_opened');
+  }, [trackFeatureUsage]);
+
+  const handleEditContact = useCallback(
+    (contact: Contact) => {
+      setEditingContact(contact);
+      setShowEditModal(true);
+      trackFeatureUsage('contact_edit_modal_opened');
+    },
+    [trackFeatureUsage]
+  );
+
+  const handleCloseModals = useCallback(() => {
+    setShowAddModal(false);
+    setShowEditModal(false);
+    setEditingContact(null);
+    setInitialContactData(undefined);
+  }, []);
+
+  /**
+   * Handle creating a contact from search term (empty state "Create as new contact" button).
+   * Parses the search term into first/last name and opens the add modal with pre-filled data.
+   */
+  const handleCreateFromSearch = useCallback(
+    (searchTerm: string) => {
+      const { firstName, lastName } = parseNameFromSearch(searchTerm);
+      setInitialContactData({ firstName, lastName });
+      setShowAddModal(true);
+      trackFeatureUsage('contact_created_from_search');
+    },
+    [trackFeatureUsage]
+  );
+
+  const handleExport = useCallback(async () => {
+    try {
+      trackFeatureUsage('contacts_exported');
+      await exportContacts();
+    } catch (err) {
+      logger.error('Export error:', err as Record<string, any>);
+    }
+  }, [trackFeatureUsage]);
+
+  const handleImport = useCallback(
+    async (file: File) => {
+      try {
+        trackFeatureUsage('contacts_import_started');
+        const count = await importContacts(file);
+        trackFeatureUsage('contacts_imported', { count });
+        await refetch();
+      } catch (err) {
+        logger.error('Import error:', err as Record<string, any>);
+      }
+    },
+    [refetch, trackFeatureUsage]
+  );
+
+  return {
+    contacts,
+    loading,
+    error,
+    submitting,
+    localError,
+    companyFilter,
+    companyFilterName,
+    handleCompanyFilterChange,
+    // Text search (Story 3.1)
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    isSearching,
+    hasSearched,
+    searchError,
+    clearSearch,
+    // Modal state
+    showAddModal,
+    showEditModal,
+    editingContact,
+    initialContactData,
+    handleAddContact,
+    handleEditContact,
+    handleDeleteContact,
+    handleCreateContact,
+    handleUpdateContact,
+    handleCloseModals,
+    handleExport,
+    handleImport,
+    refetch,
+    onCloseModals: handleCloseModals,
+    onCreateContact: handleCreateContact,
+    onUpdateContact: handleUpdateContact,
+    handleCreateFromSearch,
+  };
+}

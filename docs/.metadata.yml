@@ -1,0 +1,86 @@
+project:
+  name: PersonalFLOW
+  type: web-application
+  version: 0.1.0
+  description: Privacy-first personal CRM with AI-powered insights
+context:
+  business:
+    domain: relationship-management
+    target_users:
+    - professionals
+    - sales
+    - founders
+    - solopreneurs
+    key_metrics:
+    - engagement_rate
+    - contact_quality
+    - information_completion_rate
+    - duplicate_prevention_rate
+  technical:
+    stack:
+    - Electron
+    - typescript
+    - SQLLite
+    - LangeDB
+    - React
+    architecture: microservices
+    deployment: Electron app
+    ai_integration: LLM for data enrichment and field mapping
+    vector_integration: deduplication
+documentation:
+  structure: VEST
+  sources:
+    vision: docs/00-vision/
+    roadmap: docs/01-roadmap/
+    epics: docs/02-epics/
+    stories: docs/03-user-stories/
+    specs: docs/04-specifications/
+    implementation: docs/05-implementation/
+  stats:
+    epics: 22
+    user_stories: 220
+    personas: 13
+    last_updated: '2025-08-12T18:45:00.000000'
+tools_config:
+  cursor:
+    rules_path: .cursorrules
+    context_paths:
+    - docs/00-vision
+    - docs/02-epics
+    - docs/03-user-stories
+  claude:
+    instructions_path: claude.md
+    project_knowledge:
+    - docs/
+  github_copilot:
+    includes:
+    - docs/04-specifications
+ai_instructions:
+  role: You are helping build PersonalFLOW, a privacy-first personal relationship
+    management system with advanced AI capabilities
+  context: See docs/00-vision/product-vision.md for product vision
+  principles:
+  - User privacy is paramount
+  - Prefer simple solutions
+  - Follow BDD specifications exactly
+  - Use LLM for intelligent features
+  - Ensure GDPR compliance
+  - Optimize for performance and scale
+  key_features:
+  - Contact management with AI-powered clustering and data enrichment
+  - Gmail integration for contact discovery
+  - CSV import/export with intelligent field mapping
+  - Public LinkedIn profile enrichment
+  - Analytics and observability (PostHog, Opik)
+  - Knowledge Graph for relationship intelligence
+  - Vector search for semantic discovery and deduplication
+  - AI Assistant for contextual help
+  - Notes and task management
+  - Dashboard and business intelligence
+  - Reports and data export
+  - Sync and backup capabilities
+  - Biometric authentication
+  - Payment and subscription management
+  - Migration and onboarding tools
+  - User and account management
+  - Performance monitoring

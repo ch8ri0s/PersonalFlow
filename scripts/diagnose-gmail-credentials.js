@@ -10,7 +10,7 @@ dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
 
 import { SecureStorage } from '../src/services/secureStorage.js';
-import { GmailService } from '../src/main/services/gmailService.js';
+import { GmailService } from '../src/services/GmailService.js';
 
 console.log('🔍 Gmail Credentials Diagnostic Tool\n');
 

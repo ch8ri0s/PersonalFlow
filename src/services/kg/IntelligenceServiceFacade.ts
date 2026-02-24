@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * IntelligenceServiceFacade - Backward-compatible facade for IntelligenceService
+ *
+ * This facade maintains 100% backward compatibility with the original IntelligenceService
+ * while delegating to specialized services internally. All public methods and signatures
+ * are preserved exactly as they were in the monolithic service.
+ *
+ * Architecture:
+ * - Delegates to 5 specialized services
+ * - Maintains all public method signatures
+ * - Zero breaking changes for existing code
+ * - Compatible with ServiceManager expectations
+ *
+ * @module IntelligenceServiceFacade
+ */
+
+import { BaseService } from '../BaseService';
+import type { ServiceResult } from '../../types/services';
+import type { DatabaseService } from '../../types/services';
+import type { Entity } from './EntityService.types';
+import type { HTMLParserService } from './HTMLParserService';
+import type { StructuredOutputValidator } from './StructuredOutputValidator';
+import type { AIProviderManager } from '../ai/AIProviderManager';
+import type {
+  EmbeddingOptions,
+  EntityExtractionOptions,
+  RelationshipInferenceOptions,
+  DeduplicationOptions,
+  ExtractedEntity,
+  InferredRelation,
+  DuplicationGroup,
+  InsightGeneration,
+} from './IntelligenceService.types';
+import type { AIStatus } from '../ai/types';
+import type {
+  QueueStatus,
+  ProgressListener,
+  EmbeddingQueueStatus,
+  EmbeddingProgressListener,
+  EmbeddingResult,
+} from './intelligence';
+
+// Import specialized services
+import {
+  EmbeddingService,
+  EntityExtractionService,
+  RelationshipInferenceService,
+  DuplicationIntelligenceService,
+  InsightsService,
+} from './intelligence';
+import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
+import type { AuditLogService } from './privacy/AuditLogService';
+
+/**
+ * Facade for IntelligenceService that delegates to specialized services
+ */
+export class IntelligenceServiceFacade extends BaseService {
+  private embeddingService: EmbeddingService;
+  private entityExtractionService: EntityExtractionService;
+  private relationshipInferenceService: RelationshipInferenceService;
+  private duplicationIntelligenceService: DuplicationIntelligenceService;
+  private insightsService: InsightsService;
+
+  // eslint-disable-next-line max-params
+  constructor(
+    db: DatabaseService,
+    private entityService: any, // Will be injected
+    private relationshipService: any, // Will be injected
+    private searchService: any, // Will be injected
+    private aiProvider?: AIProviderManager, // AI provider abstraction
+    private htmlParserService?: HTMLParserService, // Optional HTML parser service
+    private validatorService?: StructuredOutputValidator, // Optional validator service
+    private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
+    private auditLogService?: AuditLogService
+  ) {
+    super('IntelligenceService', db);
+
+    // Initialize specialized services with AI provider
+    this.embeddingService = new EmbeddingService(db, entityService, aiProvider);
+
+    this.entityExtractionService = new EntityExtractionService(db, {
+      entityService,
+      relationshipService,
+      aiProvider,
+      htmlParserService,
+      validatorService,
+      suggestionService,
+    });
+
+    this.relationshipInferenceService = new RelationshipInferenceService(
+      db,
+      entityService,
+      searchService
+    );
+
+    this.duplicationIntelligenceService = new DuplicationIntelligenceService(
+      db,
+      entityService,
+      searchService,
+      aiProvider
+    );
+
+    this.insightsService = new InsightsService(
+      db,
+      entityService,
+      searchService
+    );
+  }
+
+  /** Inject ActivityRegistryService (Story 15.3) — forwards to embedding queue */
+  setActivityRegistry(registry: import('./orchestration/ActivityRegistryService').ActivityRegistryService): void {
+    this.embeddingService.setActivityRegistry(registry);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Initialize all specialized services
+    await Promise.all([
+      this.embeddingService.initialize(),
+      this.entityExtractionService.initialize(),
+      this.relationshipInferenceService.initialize(),
+      this.duplicationIntelligenceService.initialize(),
+      this.insightsService.initialize(),
+    ]);
+  }
+
+  /**
+   * Log an audit event for intelligence operations
+   */
+  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+    if (!this.auditLogService) return;
+    try {
+      await this.auditLogService.logEvent('ai_processing', description, {
+        processed_locally: true,
+        metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+      });
+    } catch {
+      // Don't fail the main operation
+    }
+  }
+
+  /**
+   * Generate embeddings for text content
+   * Delegates to: EmbeddingService
+   */
+  async generateEmbedding(
+    options: EmbeddingOptions
+  ): Promise<ServiceResult<Float32Array>> {
+    return this.embeddingService.generateEmbedding(options);
+  }
+
+  /**
+   * Store embedding for an entity
+   * Delegates to: EmbeddingService
+   */
+  async storeEmbedding(
+    entity_id: string,
+    embedding: Float32Array
+  ): Promise<ServiceResult<void>> {
+    return this.embeddingService.storeEmbedding(entity_id, embedding);
+  }
+
+  /**
+   * Extract entities from unstructured text and HTML
+   * Delegates to: EntityExtractionService
+   */
+  async extractEntities(
+    options: EntityExtractionOptions
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    const result = await this.entityExtractionService.extractEntities(options);
+    if (result.success && result.data) {
+      await this.logAuditEvent(
+        `AI entity extraction: ${result.data.length} entities extracted`,
+        { entity_count: result.data.length, source: options.url || 'text' }
+      );
+    }
+    return result;
+  }
+
+  /**
+   * Extract entities from HTML content
+   * Delegates to: EntityExtractionService
+   */
+  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
+    return this.entityExtractionService.extractEntitiesFromHTML(html);
+  }
+
+  /**
+   * Extract entities and stage them as suggestions for human review
+   * This is the recommended method for AI extraction as it respects human-in-the-loop
+   * Delegates to: EntityExtractionService
+   */
+  async extractAndStageSuggestions(
+    options: EntityExtractionOptions & { sourceContext?: string }
+  ): Promise<ServiceResult<string[]>> {
+    return this.entityExtractionService.extractAndStageSuggestions(options);
+  }
+
+  /**
+   * Process LinkedIn profile HTML
+   * Delegates to: EntityExtractionService
+   */
+  async processLinkedInProfile(
+    html: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return this.entityExtractionService.processLinkedInProfile(html);
+  }
+
+  /**
+   * Process company website HTML
+   * Delegates to: EntityExtractionService
+   */
+  async processCompanyWebsite(
+    html: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return this.entityExtractionService.processCompanyWebsite(html);
+  }
+
+  /**
+   * Infer potential relationships between entities
+   * Delegates to: RelationshipInferenceService
+   */
+  async inferRelationships(
+    options: RelationshipInferenceOptions
+  ): Promise<ServiceResult<InferredRelation[]>> {
+    return this.relationshipInferenceService.inferRelationships(options);
+  }
+
+  /**
+   * Find and group duplicate entities
+   * Delegates to: DuplicationIntelligenceService
+   */
+  async findDuplicateGroups(
+    options: DeduplicationOptions
+  ): Promise<ServiceResult<DuplicationGroup[]>> {
+    return this.duplicationIntelligenceService.findDuplicateGroups(options);
+  }
+
+  /**
+   * Find duplicates using transformers embeddings
+   * Delegates to: DuplicationIntelligenceService
+   */
+  async findDuplicatesWithTransformers(
+    entities: Entity[],
+    threshold: number
+  ): Promise<DuplicationGroup[]> {
+    return this.duplicationIntelligenceService.findDuplicatesWithTransformers(
+      entities,
+      threshold
+    );
+  }
+
+  /**
+   * Convert entity to searchable text
+   * Delegates to: DuplicationIntelligenceService
+   */
+  entityToSearchText(entity: Entity): string {
+    return this.duplicationIntelligenceService.entityToSearchText(entity);
+  }
+
+  /**
+   * Determine merge strategy
+   * Delegates to: DuplicationIntelligenceService
+   */
+  determineMergeStrategy(
+    primary: Entity,
+    duplicates: Entity[]
+  ): 'properties' | 'latest' | 'manual' {
+    return this.duplicationIntelligenceService.determineMergeStrategy(
+      primary,
+      duplicates
+    );
+  }
+
+  /**
+   * Create merged entity
+   * Delegates to: DuplicationIntelligenceService
+   */
+  createMergedEntity(
+    primary: Entity,
+    duplicates: Entity[],
+    strategy: string
+  ): Entity {
+    return this.duplicationIntelligenceService.createMergedEntity(
+      primary,
+      duplicates,
+      strategy
+    );
+  }
+
+  /**
+   * Generate insights about entities and their relationships
+   * Delegates to: InsightsService
+   */
+  async generateInsights(
+    entity_id: string
+  ): Promise<ServiceResult<InsightGeneration[]>> {
+    return this.insightsService.generateInsights(entity_id);
+  }
+
+  /**
+   * Process and store insights as observations in the KG
+   * Delegates to: InsightsService
+   */
+  async storeInsight(
+    insight: InsightGeneration,
+    userId?: string
+  ): Promise<ServiceResult<void>> {
+    return this.insightsService.storeInsight(insight, userId);
+  }
+
+  /**
+   * Get required fields for an entity type
+   * Delegates to: InsightsService
+   */
+  getRequiredFieldsForEntity(entityType: any): string[] {
+    return this.insightsService.getRequiredFieldsForEntity(entityType);
+  }
+
+  // ===== EXTRACTION QUEUE METHODS =====
+
+  /**
+   * Enqueue an extraction request for async processing
+   * Delegates to: EntityExtractionService
+   */
+  async enqueueExtraction(
+    options: EntityExtractionOptions,
+    priority = 0
+  ): Promise<ServiceResult<string>> {
+    return this.entityExtractionService.enqueueExtraction(options, priority);
+  }
+
+  /**
+   * Get the result of a queued extraction request
+   * Delegates to: EntityExtractionService
+   */
+  async getExtractionResult(
+    requestId: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return this.entityExtractionService.getExtractionResult(requestId);
+  }
+
+  /**
+   * Cancel a queued extraction request
+   * Delegates to: EntityExtractionService
+   */
+  cancelExtraction(requestId: string): ServiceResult<boolean> {
+    return this.entityExtractionService.cancelExtraction(requestId);
+  }
+
+  /**
+   * Get extraction queue status
+   * Delegates to: EntityExtractionService
+   */
+  getExtractionQueueStatus(): ServiceResult<QueueStatus> {
+    return {
+      success: true,
+      data: this.entityExtractionService.getQueueStatus(),
+    };
+  }
+
+  /**
+   * Get position of a request in the extraction queue
+   * Delegates to: EntityExtractionService
+   */
+  getExtractionQueuePosition(requestId: string): number {
+    return this.entityExtractionService.getQueuePosition(requestId);
+  }
+
+  /**
+   * Add a progress listener for extraction events
+   * Delegates to: EntityExtractionService
+   */
+  addExtractionProgressListener(listener: ProgressListener): void {
+    this.entityExtractionService.addProgressListener(listener);
+  }
+
+  /**
+   * Remove an extraction progress listener
+   * Delegates to: EntityExtractionService
+   */
+  removeExtractionProgressListener(listener: ProgressListener): void {
+    this.entityExtractionService.removeProgressListener(listener);
+  }
+
+  // ===== EMBEDDING QUEUE METHODS =====
+
+  /**
+   * Queue embedding generation for an entity
+   * Delegates to: EmbeddingService
+   */
+  async queueEntityEmbedding(
+    entity: Entity,
+    priority = 0
+  ): Promise<ServiceResult<string>> {
+    return this.embeddingService.queueEntityEmbedding(entity, priority);
+  }
+
+  /**
+   * Queue embedding for entity update with change detection
+   * Delegates to: EmbeddingService
+   */
+  async queueEntityEmbeddingUpdate(
+    oldEntity: Entity,
+    newEntity: Entity,
+    priority = 0
+  ): Promise<ServiceResult<string | null>> {
+    return this.embeddingService.queueEntityUpdate(
+      oldEntity,
+      newEntity,
+      priority
+    );
+  }
+
+  /**
+   * Queue batch of entities for embedding
+   * Delegates to: EmbeddingService
+   */
+  async queueBatchEmbedding(
+    entities: Entity[],
+    basePriority = 0
+  ): Promise<ServiceResult<string[]>> {
+    return this.embeddingService.queueBatch(entities, basePriority);
+  }
+
+  /**
+   * Get embedding queue status
+   * Delegates to: EmbeddingService
+   */
+  getEmbeddingQueueStatus(): ServiceResult<EmbeddingQueueStatus> {
+    return {
+      success: true,
+      data: this.embeddingService.getQueueStatus(),
+    };
+  }
+
+  /**
+   * Get position of request in embedding queue
+   * Delegates to: EmbeddingService
+   */
+  getEmbeddingQueuePosition(requestId: string): number {
+    return this.embeddingService.getQueuePosition(requestId);
+  }
+
+  /**
+   * Get result of an embedding request
+   * Delegates to: EmbeddingService
+   */
+  async getEmbeddingResult(
+    requestId: string
+  ): Promise<ServiceResult<EmbeddingResult>> {
+    return this.embeddingService.getResult(requestId);
+  }
+
+  /**
+   * Cancel an embedding request
+   * Delegates to: EmbeddingService
+   */
+  cancelEmbeddingRequest(requestId: string): ServiceResult<boolean> {
+    return {
+      success: true,
+      data: this.embeddingService.cancelRequest(requestId),
+    };
+  }
+
+  /**
+   * Add a progress listener for embedding events
+   * Delegates to: EmbeddingService
+   */
+  addEmbeddingProgressListener(listener: EmbeddingProgressListener): void {
+    this.embeddingService.addProgressListener(listener);
+  }
+
+  /**
+   * Remove an embedding progress listener
+   * Delegates to: EmbeddingService
+   */
+  removeEmbeddingProgressListener(listener: EmbeddingProgressListener): void {
+    this.embeddingService.removeProgressListener(listener);
+  }
+
+  // ===== EMBEDDING BACKFILL METHODS =====
+
+  /**
+   * Find entities that need embeddings
+   * Delegates to: EmbeddingService
+   */
+  async findEntitiesNeedingEmbeddings(
+    options: {
+      entityTypes?: string[];
+      limit?: number;
+      includeRetries?: boolean;
+    } = {}
+  ): Promise<ServiceResult<Entity[]>> {
+    return this.embeddingService.findEntitiesNeedingEmbeddings(options);
+  }
+
+  /**
+   * Backfill embeddings for existing entities
+   * Finds entities without embeddings and queues them for generation.
+   * Delegates to: EmbeddingService
+   */
+  async backfillEmbeddings(
+    options: {
+      entityTypes?: string[];
+      batchSize?: number;
+      maxTotal?: number;
+      priority?: number;
+    } = {}
+  ): Promise<ServiceResult<{ queued: number; skipped: number }>> {
+    return this.embeddingService.backfillEmbeddings(options);
+  }
+
+  /**
+   * Get embedding coverage statistics
+   * Delegates to: EmbeddingService
+   */
+  async getEmbeddingCoverage(entityTypes?: string[]): Promise<
+    ServiceResult<{
+      total: number;
+      withEmbeddings: number;
+      pending: number;
+      failed: number;
+      none: number;
+      coverage: number;
+    }>
+  > {
+    return this.embeddingService.getEmbeddingCoverage(entityTypes);
+  }
+
+  // ===== AI STATUS METHODS =====
+
+  /**
+   * Get overall AI provider status
+   * Delegates to: AIProviderManager
+   */
+  async getAIStatus(): Promise<ServiceResult<AIStatus>> {
+    if (!this.aiProvider) {
+      return {
+        success: true,
+        data: {
+          available: false,
+          provider: null,
+          degradedFeatures: [
+            'semantic-search',
+            'entity-extraction',
+            'duplicate-detection',
+            'embedding-generation',
+          ],
+          lastCheckedAt: null,
+          providerDetails: {},
+        },
+      };
+    }
+
+    const status = await this.aiProvider.getAIStatus();
+    return {
+      success: true,
+      data: status,
+    };
+  }
+
+  protected async execute<T>(
+    operation: () => Promise<T> | T,
+    operationName: string
+  ): Promise<ServiceResult<T>> {
+    return this.withErrorHandling(async () => operation(), operationName);
+  }
+}

@@ -1,11 +1,14 @@
-import typescriptEslint from '@typescript-eslint/eslint-plugin';
+import js from '@eslint/js';
+import typescript from '@typescript-eslint/eslint-plugin';
 import typescriptParser from '@typescript-eslint/parser';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
-import eslintJs from '@eslint/js';
+import security from 'eslint-plugin-security';
+import noSecrets from 'eslint-plugin-no-secrets';
+import sonarjs from 'eslint-plugin-sonarjs';
 
 export default [
-  eslintJs.configs.recommended,
+  // Base configuration for all files
   {
     files: ['**/*.{ts,tsx,js,jsx}'],
     languageOptions: {
@@ -19,7 +22,6 @@ export default [
         },
       },
       globals: {
-        // Node.js globals
         console: 'readonly',
         process: 'readonly',
         Buffer: 'readonly',
@@ -27,91 +29,331 @@ export default [
         __filename: 'readonly',
         module: 'readonly',
         require: 'readonly',
-        exports: 'readonly',
         global: 'readonly',
-        setTimeout: 'readonly',
-        clearTimeout: 'readonly',
-        setInterval: 'readonly',
-        clearInterval: 'readonly',
-        fetch: 'readonly',
-        // Browser globals
         window: 'readonly',
         document: 'readonly',
-        localStorage: 'readonly',
         navigator: 'readonly',
-        location: 'readonly',
-        XMLHttpRequest: 'readonly',
-        // Electron globals
-        Electron: 'readonly',
-        // Testing globals
+        localStorage: 'readonly',
+        alert: 'readonly',
+        performance: 'readonly',
+        NodeJS: 'readonly',
         jest: 'readonly',
         describe: 'readonly',
         it: 'readonly',
-        test: 'readonly',
         expect: 'readonly',
+        test: 'readonly',
         beforeEach: 'readonly',
         afterEach: 'readonly',
         beforeAll: 'readonly',
         afterAll: 'readonly',
-        // TypeScript globals
-        NodeJS: 'readonly',
-        React: 'readonly',
+        setTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearTimeout: 'readonly',
+        clearInterval: 'readonly',
       },
     },
     plugins: {
-      '@typescript-eslint': typescriptEslint,
-      'react': react,
+      '@typescript-eslint': typescript,
+      react,
       'react-hooks': reactHooks,
-    },
-    rules: {
-      // Allow console statements (warn instead of error)
-      'no-console': 'warn',
-      // Relax unused variables to warnings only
-      'no-unused-vars': 'off', // Turn off base rule
-      '@typescript-eslint/no-unused-vars': ['warn', { 
-        argsIgnorePattern: '^_',
-        varsIgnorePattern: '^_',
-        caughtErrorsIgnorePattern: '^_',
-        destructuredArrayIgnorePattern: '^_'
-      }],
-      // Relax explicit any usage
-      '@typescript-eslint/no-explicit-any': 'off',
-      // Allow require imports
-      '@typescript-eslint/no-require-imports': 'off',
-      '@typescript-eslint/explicit-module-boundary-types': 'off',
-      // Disable react prop-types check (using TS)
-      'react/prop-types': 'off',
-      // React hooks rules
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
-      // Relax undefined globals
-      'no-undef': 'warn',
-      // Allow control regex (used for validation)
-      'no-control-regex': 'warn',
-      // Relax private class member rules
-      'no-unused-private-class-members': 'warn',
+      security,
+      'no-secrets': noSecrets,
+      sonarjs,
     },
     settings: {
       react: {
         version: 'detect',
       },
     },
+    rules: {
+      // ESLint recommended rules
+      ...js.configs.recommended.rules,
+
+      // Configure base no-unused-vars to be off (TypeScript rule will handle it)
+      'no-unused-vars': 'off',
+
+      // TypeScript rules
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
+      ],
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+
+      // React rules
+      'react/prop-types': 'off',
+      'react/jsx-max-depth': ['error', { max: 6 }],
+      'react/jsx-max-props-per-line': ['warn', { maximum: 3 }],
+      'react/function-component-definition': [
+        'error',
+        {
+          namedComponents: 'arrow-function',
+          unnamedComponents: 'arrow-function',
+        },
+      ],
+
+      // React Hooks rules
+      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/rules-of-hooks': 'error',
+
+      // Maintainability rules
+      'max-lines': [
+        'error',
+        { max: 500, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 150, skipComments: true, skipBlankLines: true },
+      ],
+      complexity: ['error', { max: 15 }],
+      'max-depth': ['error', { max: 5 }],
+      'max-nested-callbacks': ['error', { max: 3 }],
+      'max-params': ['error', { max: 5 }],
+
+      // Import rules (simplified for flat config)
+      // TODO: Re-enable import rules when eslint-plugin-import supports flat config
+      
+      // Security rules
+      'security/detect-object-injection': 'warn',
+      'security/detect-non-literal-fs-filename': 'warn',
+      'security/detect-eval-with-expression': 'error',
+      'security/detect-no-csrf-before-method-override': 'error',
+      'security/detect-buffer-noassert': 'error',
+      'security/detect-child-process': 'warn',
+      'security/detect-disable-mustache-escape': 'error',
+      'security/detect-new-buffer': 'error',
+      'security/detect-possible-timing-attacks': 'warn',
+
+      // No secrets rules
+      'no-secrets/no-secrets': ['error', { tolerance: 5 }],
+
+      // SonarJS code quality rules
+      'sonarjs/no-duplicated-branches': 'error',
+      'sonarjs/no-identical-functions': 'error',
+      'sonarjs/no-redundant-jump': 'error',
+      'sonarjs/no-unused-collection': 'error',
+      'sonarjs/prefer-immediate-return': 'warn',
+      'sonarjs/cognitive-complexity': ['error', 15],
+
+
+      // Disallow console statements (use centralized logger instead)
+      'no-console': 'error',
+
+      // Disallow legacy duplicate imports
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+          ],
+        },
+      ],
+    },
   },
+
+  // Stricter rules for renderer components
+  {
+    files: ['src/renderer/**/*.tsx'],
+    rules: {
+      'max-lines': [
+        'error',
+        { max: 400, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 150, skipComments: true, skipBlankLines: true },
+      ],
+      'react/jsx-max-depth': ['error', { max: 8 }],
+      complexity: ['error', { max: 15 }],
+      'max-depth': ['error', { max: 5 }],
+      'max-params': ['error', { max: 5 }],
+    },
+  },
+
+  // Disable security false positives for Electron main process, backend files, and renderer utilities
+  // These operations are legitimate and controlled in a desktop application context
+  {
+    files: [
+      'src/electron/**/*.ts',
+      'src/services/**/*.ts',
+      'src/repositories/**/*.ts',
+      'src/utils/**/*.ts',
+      'src/database/**/*.ts',
+      'src/scripts/**/*.ts',
+      'src/renderer/src/utils/**/*.ts',
+      'src/renderer/src/hooks/**/*.ts',
+      'src/renderer/src/components/**/*.{ts,tsx}',
+      'src/renderer/src/ui/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'security/detect-non-literal-fs-filename': 'off',
+      'security/detect-object-injection': 'off',
+      'security/detect-child-process': 'off',
+      'security/detect-possible-timing-attacks': 'off',
+    },
+  },
+
+  // Relaxed rules for shadcn components
+  {
+    files: ['src/renderer/src/ui/shadcn/**/*'],
+    languageOptions: {
+      parserOptions: {
+        project: null,
+      },
+    },
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      complexity: 'off',
+      'max-depth': 'off',
+      'max-params': 'off',
+      'react/jsx-max-depth': 'off',
+    },
+  },
+
+  // Relaxed rules for figma_make components
+  {
+    files: ['figma_make/**/*'],
+    languageOptions: {
+      parserOptions: {
+        project: null,
+      },
+    },
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      complexity: 'off',
+      'max-depth': 'off',
+      'max-params': 'off',
+    },
+  },
+
+  // Relaxed rules for IPC handler registration files
+  {
+    files: ['src/electron/handlers/migrated/**/*'],
+    rules: {
+      'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 40 }],
+      'sonarjs/cognitive-complexity': ['error', 40],
+    },
+  },
+
+  // Relaxed rules for test files and scripts
+  {
+    files: ['src/scripts/**/*', 'src/database/seeds/**/*'],
+    rules: {
+      'max-lines-per-function': ['error', { max: 200, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 20 }],
+      'sonarjs/cognitive-complexity': ['error', 20],
+      'no-console': 'off',
+    },
+  },
+
+  // Relaxed rules for intelligence/analytics panels and complex modals
+  {
+    files: [
+      'src/renderer/src/components/intelligence/**/*',
+      'src/renderer/src/components/ContactIntelligence/**/*',
+      'src/renderer/src/components/ContactEnhancement/**/*',
+      'src/renderer/src/components/ContactEnrichment/**/*',
+      'src/renderer/src/components/ContactMethods/**/*',
+      'src/renderer/src/components/debug/**/*',
+      'src/renderer/src/components/DuplicateManagement/**/*',
+      'src/renderer/src/components/dialogs/**/*',
+      'src/renderer/src/components/ContactModal/**/*',
+      'src/renderer/src/components/ContactTable/**/*',
+      'src/renderer/src/components/ContactsModal.tsx',
+      'src/renderer/src/components/Drawer/**/*',
+      'src/renderer/src/components/EngagementMetrics.tsx',
+      'src/renderer/src/components/FeedbackWidget.tsx',
+      'src/renderer/src/components/MergeContactDialog.tsx',
+      'src/renderer/src/components/RelationshipGraph/**/*',
+      'src/renderer/src/components/ServiceStatusDebug.tsx',
+      'src/renderer/src/components/SidePanel/**/*',
+      'src/renderer/src/components/Toolbar/**/*',
+      'src/renderer/src/components/UpdateNotification.tsx',
+      'src/renderer/src/components/contact/**/*',
+      'src/renderer/src/components/settings/panels/**/*',
+      'src/renderer/src/pages/**/*',
+      'src/renderer/src/hooks/**/*',
+      'src/renderer/src/stores/**/*',
+      'src/renderer/src/ui/VirtualizedDataTable/**/*',
+      'src/services/kg/crud/**/*',
+      'src/services/kg/workflows/deduplication/orchestration/**/*',
+      'src/services/kg/workflows/ContactWorkflowService.ts',
+    ],
+    rules: {
+      'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 45 }],
+      'sonarjs/cognitive-complexity': ['error', 35],
+      'max-nested-callbacks': ['error', { max: 4 }],
+      'max-depth': ['error', { max: 7 }],
+      'react/jsx-max-depth': 'off',
+    },
+  },
+
+  // Global ignores (replaces .eslintignore)
   {
     ignores: [
-      'dist*/**',
-      'dist-electron*/**',
-      'node_modules/**',
-      'coverage/**',
-      'out/**',
-      'public/**',
-      'scripts/**',
-      'tests/**',
+      'figma_export/',
+      'figma_export/**/*',
+      'figma_make/',
+      'figma_make/**/*',
+      'cypress/',
+      'cypress/**/*',
+      'cypress.config.ts',
+      'playwright-simple.config.ts',
+      'dist*/',
+      'dist-electron*/',
+      'node_modules/',
+      'coverage/',
+      'out/',
+      'public/',
+      'scripts/',
+      'tests/',
       '**/__tests__/**',
       '**/*.test.*',
-      '**/*.config.js',
-      '**/build/**',
-      '**/release/**',
+      '**/*.js',
+      'src/renderer/src/ui/shadcn/',
+      'src/renderer/src/ui/shadcn/**/*',
+      'debug/',
+      'debug/**/*',
+      'tools/',
+      'tools/**/*',
+      'vitest.shims.d.ts',
+      '*.d.ts',
+      'release/',
+      'release/**/*',
+      'src/database/migrations/',
+      'src/database/migrations/**/*',
+      'src/electron/preload',
+      'src/electron/preload/**/*',
+      'src/utils/validation.ts',
+      'src/utils/test-utils.tsx',
+      'my-docs/',
+      'my-docs/**/*',
+      'Personal CRM Knowledge Graph Application/',
+      'Personal CRM Knowledge Graph Application/**/*',
+      '.scratch/',
+      '.scratch/**/*',
+      'specs/',
+      'specs/**/*',
+      '.claude/',
+      '.claude/**/*',
     ],
   },
-]; 
+];

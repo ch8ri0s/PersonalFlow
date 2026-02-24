@@ -1,0 +1,75 @@
+@startuml PersonalFlow-System-Context
+!theme plain
+!define STYLE_PERSONALFLOW <<personalflow,lightblue>>
+!define STYLE_EXTERNAL <<external,lightgray>>
+!define STYLE_USER <<user,lightgreen>>
+
+title PersonalFLOW - System Context Diagram
+
+actor "Privacy-Conscious\nProfessional" as User STYLE_USER
+
+package "PersonalFLOW" STYLE_PERSONALFLOW {
+  [Desktop Application] as PersonalFlow
+  note right of PersonalFlow
+    Privacy-First Personal
+    Relationship Management
+    - Local SQLite Database
+    - AES-256 Encryption
+    - Biometric Authentication
+  end note
+}
+
+cloud "External Services" {
+  [Gmail API] as Gmail STYLE_EXTERNAL
+  [LinkedIn API] as LinkedIn STYLE_EXTERNAL  
+  [AI Services] as AI STYLE_EXTERNAL
+  [System Keychain] as Keychain STYLE_EXTERNAL
+}
+
+storage "Local Storage" {
+  database "Encrypted SQLite\nDatabase" as DB
+  folder "Application Data\n& Configuration" as Config
+  folder "Local AI Models\n(Transformers.js)" as LocalAI
+}
+
+' User interactions
+User --> PersonalFlow : Uses application\nfor relationship\nmanagement
+
+' External service integrations (all optional with consent)
+PersonalFlow ..> Gmail : OAuth2 Authentication\n(Metadata Only)
+PersonalFlow ..> LinkedIn : Professional Data\n(With Consent)
+PersonalFlow ..> AI : External LLM Processing\n(Optional, With Consent)
+PersonalFlow --> Keychain : Secure Credential\nStorage
+PersonalFlow --> LocalAI : Local AI Processing\n(Privacy-First)
+
+' Local data storage
+PersonalFlow --> DB : All relationship data\nstored locally encrypted
+PersonalFlow --> Config : User preferences\nand settings
+
+' Privacy annotations
+note right of Gmail
+  **Privacy-First Integration:**
+  - Metadata only (no email content)
+  - Explicit user consent required
+  - Revocable permissions
+  - Complete audit trail
+end note
+
+note right of AI
+  **AI Processing Options:**
+  - Local-first with Transformers.js
+  - Optional external APIs with consent
+  - No data retention by AI providers
+  - User control over AI features
+end note
+
+note bottom of DB
+  **Local Privacy Protection:**
+  - AES-256 encryption at rest
+  - Biometric authentication
+  - Complete user control
+  - GDPR/CCPA compliant
+  - Offline-first operation
+end note
+
+@enduml

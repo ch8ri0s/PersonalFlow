@@ -1,0 +1,380 @@
+{
+  "config": {
+    "configFile": "/Users/olivier/Projects/PersonalFlow/playwright.config.ts",
+    "rootDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "html",
+        {
+          "outputFolder": "tests/e2e-reports/html"
+        }
+      ],
+      [
+        "json",
+        {
+          "outputFile": "tests/e2e-reports/results.json"
+        }
+      ],
+      [
+        "junit",
+        {
+          "outputFile": "tests/e2e-reports/junit.xml"
+        }
+      ],
+      [
+        "list",
+        null
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "electron",
+        "name": "electron",
+        "testDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e",
+        "testIgnore": [
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/dist-electron/**"
+        ],
+        "testMatch": [
+          "/.*\\.electron\\.(spec|test)\\.ts/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "00-contact-creation-bootstrap.electron.test.ts",
+      "file": "00-contact-creation-bootstrap.electron.test.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Contact Creation Bootstrap - Knowledge Graph Validation",
+          "file": "00-contact-creation-bootstrap.electron.test.ts",
+          "line": 576,
+          "column": 6,
+          "specs": [
+            {
+              "title": "should create 3 complete contacts with full Knowledge Graph validation",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "timedOut",
+                      "duration": 60003,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                        },
+                        {
+                          "location": {
+                            "file": "/Users/olivier/Projects/PersonalFlow/tests/e2e/00-contact-creation-bootstrap.electron.test.ts",
+                            "column": 40,
+                            "line": 682
+                          },
+                          "message": "Error: expect.toBeVisible: Target page, context or browser has been closed\n\n  680 |         .locator(`text=${contact.firstName} ${contact.lastName}`)\n  681 |         .first();\n> 682 |       await expect(contactNameLocator).toBeVisible({ timeout: 10000 });\n      |                                        ^\n  683 |\n  684 |       console.log(`[UI] Contact visible in list`);\n  685 |\n    at /Users/olivier/Projects/PersonalFlow/tests/e2e/00-contact-creation-bootstrap.electron.test.ts:682:40"
+                        }
+                      ],
+                      "stdout": [
+                        {
+                          "text": "\n[E2E Bootstrap] Launching Electron app...\n"
+                        },
+                        {
+                          "text": "[E2E Bootstrap] App ready\n"
+                        },
+                        {
+                          "text": "[E2E Bootstrap] Database connection opened\n"
+                        },
+                        {
+                          "text": "\n========================================\n"
+                        },
+                        {
+                          "text": "Creating 3 contacts with full KG validation\n"
+                        },
+                        {
+                          "text": "========================================\n"
+                        },
+                        {
+                          "text": "\nInitial entity counts:\n"
+                        },
+                        {
+                          "text": "  - Contacts: 46\n"
+                        },
+                        {
+                          "text": "  - Emails: 10\n"
+                        },
+                        {
+                          "text": "  - Phones: 18\n"
+                        },
+                        {
+                          "text": "  - Companies: 6\n"
+                        },
+                        {
+                          "text": "\n--- Creating Contact 1/3: Alice Thompson ---\n"
+                        },
+                        {
+                          "text": "[Form] Filling firstName: Alice\n"
+                        },
+                        {
+                          "text": "[Form] Filling lastName: Thompson\n"
+                        },
+                        {
+                          "text": "[Form] Input values after fill: firstName=\"Alice\", lastName=\"Thompson\"\n"
+                        },
+                        {
+                          "text": "[Form] Filling companyName: TechCorp Industries\n"
+                        },
+                        {
+                          "text": "[Form] Company field value after fill: TechCorp Industries\n"
+                        },
+                        {
+                          "text": "[Form filled] Alice Thompson\n"
+                        },
+                        {
+                          "text": "[Submit] Step 1: Clicking wizard-submit-button to proceed to Step 2\n"
+                        },
+                        {
+                          "text": "[Submit] Step 2: Clicking wizard-submit-button to proceed to Step 3\n"
+                        },
+                        {
+                          "text": "[Submit] Step 3: Clicking wizard-submit-button to create contact\n"
+                        },
+                        {
+                          "text": "[DEBUG] Button state transition was fast\n"
+                        },
+                        {
+                          "text": "[Submit] Modal already closed\n"
+                        },
+                        {
+                          "text": "[UI] Contact visible in list\n"
+                        },
+                        {
+                          "text": "\n[Validating] Alice Thompson...\n"
+                        },
+                        {
+                          "text": "  ✓ Contact entity: beb7aa2b-16c1-430d-b502-1d10e991d56a\n"
+                        },
+                        {
+                          "text": "  ✓ Email entity: 2f8d0cdf-93bf-4857-9f27-110034758cb8 (alice.thompson@techcorp.com)\n"
+                        },
+                        {
+                          "text": "  ✓ has_email relation: 53788d27-b452-4cf7-9972-742a2b66bddb\n"
+                        },
+                        {
+                          "text": "    - is_primary: true, type: work\n"
+                        },
+                        {
+                          "text": "  ✓ Email entity: dce1405d-d926-479b-a20c-889a018c71fb (alice.t@gmail.com)\n"
+                        },
+                        {
+                          "text": "  ✓ has_email relation: c2e21acf-cf2b-4d4e-97af-e4f70eb1f456\n"
+                        },
+                        {
+                          "text": "    - is_primary: false, type: work\n"
+                        },
+                        {
+                          "text": "  ✓ Phone entity: 13b38091-ce8d-4225-909e-b05d940e30f1 (+1-555-100-0001)\n"
+                        },
+                        {
+                          "text": "  ✓ has_phone relation: db4cf10a-a0a5-4e96-811d-1eca745e72f6\n"
+                        },
+                        {
+                          "text": "    - is_primary: true, type: mobile\n"
+                        },
+                        {
+                          "text": "  ✓ Phone entity: 9b613538-ba1d-49c0-8d79-1f900a68b5ef (+1-555-100-0002)\n"
+                        },
+                        {
+                          "text": "  ✓ has_phone relation: 6895aaa6-cb01-47fb-9114-3528dbf39219\n"
+                        },
+                        {
+                          "text": "    - is_primary: false, type: mobile\n"
+                        },
+                        {
+                          "text": "  ✓ Company entity: 7cd703d7-9489-4143-bf6b-3825c5c99d2a (TechCorp Industries)\n"
+                        },
+                        {
+                          "text": "  ✓ works_at relation: 3b6c21ce-7b85-414b-9f34-d8c260a35e1e\n"
+                        },
+                        {
+                          "text": "    - title: Senior Software Engineer\n"
+                        },
+                        {
+                          "text": "  ✓✓ Validated: 2 emails, 2 phones, 1 company\n"
+                        },
+                        {
+                          "text": "\n--- Creating Contact 2/3: Bob Martinez ---\n"
+                        },
+                        {
+                          "text": "[Form] Filling firstName: Bob\n"
+                        },
+                        {
+                          "text": "[Form] Filling lastName: Martinez\n"
+                        },
+                        {
+                          "text": "[Form] Input values after fill: firstName=\"Bob\", lastName=\"Martinez\"\n"
+                        },
+                        {
+                          "text": "[Form] Filling companyName: StartupIO\n"
+                        },
+                        {
+                          "text": "[Form] Company field value after fill: StartupIO\n"
+                        },
+                        {
+                          "text": "[Form filled] Bob Martinez\n"
+                        },
+                        {
+                          "text": "[Submit] Step 1: Clicking wizard-submit-button to proceed to Step 2\n"
+                        },
+                        {
+                          "text": "[Submit] Step 2: Clicking wizard-submit-button to proceed to Step 3\n"
+                        },
+                        {
+                          "text": "[Submit] Step 3: Clicking wizard-submit-button to create contact\n"
+                        },
+                        {
+                          "text": "[DEBUG] Button state transition was fast\n"
+                        },
+                        {
+                          "text": "[Submit] Modal already closed\n"
+                        },
+                        {
+                          "text": "[Submit] Modal close detection completed (may have been fast)\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-19T12:55:19.285Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results/00-contact-creation-bootst-8dc6e--Knowledge-Graph-validation-electron/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results/00-contact-creation-bootst-8dc6e--Knowledge-Graph-validation-electron/error-context.md"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "114bdd30ea44e9ca769d-e330efd749e4d397b7ec",
+              "file": "00-contact-creation-bootstrap.electron.test.ts",
+              "line": 638,
+              "column": 7
+            },
+            {
+              "title": "should verify hydrated contacts have emails and phones accessible",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 200,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "\n[E2E Bootstrap] Launching Electron app...\n"
+                        },
+                        {
+                          "text": "[E2E Bootstrap] App ready\n"
+                        },
+                        {
+                          "text": "[E2E Bootstrap] Database connection opened\n"
+                        },
+                        {
+                          "text": "\n[Hydration Test] Verifying contacts can be hydrated...\n"
+                        },
+                        {
+                          "text": "\n✓ Hydration verification complete\n\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2025-12-19T12:56:32.291Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "114bdd30ea44e9ca769d-2b67ccb48f3db5c02524",
+              "file": "00-contact-creation-bootstrap.electron.test.ts",
+              "line": 758,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2025-12-19T12:55:18.529Z",
+    "duration": 84030.50300000001,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

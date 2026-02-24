@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Embedding generation helper functions
+ * Extracted to reduce EntityEmbeddingService file size
+ */
+
+import type { Entity, EntityType } from '../EntityService.types';
+import type { ServiceResult } from '../../../types/services';
+import type { EmbeddingGenerationResult } from '../EntityEmbeddingService';
+import { logger } from '../../../utils/logger';
+
+export function validateEmbeddingGeneration(
+  entity: Entity,
+  isAvailable: boolean,
+  shouldGenerateEmbedding: (type: EntityType) => boolean
+): ServiceResult<EmbeddingGenerationResult> | null {
+  const result = {
+    entityId: entity.id,
+    success: false,
+    embeddingGenerated: false,
+  };
+  if (!isAvailable) {
+    logger.debug('Embedding services not available, skipping', {
+      entityId: entity.id,
+      entityType: entity.type,
+    });
+    return {
+      success: true,
+      data: { ...result, success: true, embeddingGenerated: false },
+    };
+  }
+  if (!shouldGenerateEmbedding(entity.type)) {
+    logger.debug('Entity type does not require embedding', {
+      entityId: entity.id,
+      entityType: entity.type,
+    });
+    return {
+      success: true,
+      data: { ...result, success: true, embeddingGenerated: false },
+    };
+  }
+  return null;
+}
+
+export function validateEmbeddingText(
+  text: string,
+  entity: Entity
+): ServiceResult<EmbeddingGenerationResult> | null {
+  if (!text || text.length < 3) {
+    logger.warn('Insufficient text for embedding generation', {
+      entityId: entity.id,
+      entityType: entity.type,
+      textLength: text.length,
+    });
+    return {
+      success: true,
+      data: { entityId: entity.id, success: true, embeddingGenerated: false },
+    };
+  }
+  return null;
+}
+
+export function handleEmbeddingFailure(
+  result: EmbeddingGenerationResult,
+  entity: Entity,
+  error?: string
+): ServiceResult<EmbeddingGenerationResult> {
+  logger.warn('Failed to generate embedding', { entityId: entity.id, error });
+  return {
+    success: false,
+    error: error || 'Failed to generate embedding',
+    data: { ...result, error },
+  };
+}
+
+export function handleEmbeddingError(
+  result: EmbeddingGenerationResult,
+  entity: Entity,
+  error: Error
+): ServiceResult<EmbeddingGenerationResult> {
+  logger.error('Error generating embedding', {
+    error: error.message,
+    entityId: entity.id,
+    entityType: entity.type,
+  });
+  return {
+    success: false,
+    error: error.message,
+    data: { ...result, error: error.message },
+  };
+}
+
+export async function storeEmbeddingBuffer(
+  entity: Entity,
+  embeddingData: any,
+  db: any,
+  entityRepository?: { updateEmbedding: (id: string, buffer: Buffer) => Promise<boolean> }
+): Promise<void> {
+  const buffer = Buffer.from(embeddingData.embedding.buffer);
+  if (entityRepository) {
+    const updated = await entityRepository.updateEmbedding(entity.id, buffer);
+    if (!updated)
+      logger.warn('Failed to update embedding in database', {
+        entityId: entity.id,
+      });
+  } else {
+    const stmt = db.db.prepare(
+      `UPDATE entities SET embedding = ?, updated_at = ? WHERE id = ?`
+    );
+    stmt.run(buffer, new Date().toISOString(), entity.id);
+  }
+  entity.embedding = buffer;
+}

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * useCompaniesLogic - Business logic hook for Companies page
+ * Manages company state, AI processing, and data operations
+ *
+ * Aligned with useContactsLogic pattern for consistency
+ */
+
+import { useState, useCallback } from 'react';
+import { Company } from '../../types';
+import { useCompanies, useAnalytics, usePostHogAnalytics } from '../../hooks';
+import { logger } from '../../utils/logger';
+
+export interface UseCompaniesLogicReturn {
+  // Data
+  companies: Company[];
+  loading: boolean;
+  error: string | null;
+  isProcessingAI: boolean;
+
+  // Handlers
+  handleAIRefresh: () => Promise<void>;
+  refetch: () => void;
+}
+
+export function useCompaniesLogic(): UseCompaniesLogicReturn {
+  const { data: companies = [], loading, error, refetch } = useCompanies();
+  const { trackFeatureUsage } = useAnalytics();
+  const { trackEvent } = usePostHogAnalytics();
+
+  // AI processing state
+  const [isProcessingAI, setIsProcessingAI] = useState(false);
+
+  const handleAIRefresh = useCallback(async () => {
+    try {
+      setIsProcessingAI(true);
+
+      // Track analytics for AI processing
+      trackFeatureUsage('ai_company_processing');
+      trackEvent('company_ai_processing_started', {
+        source: 'companies_overview',
+        processingType: 'extract_from_contacts',
+      });
+
+      logger.debug('Starting AI company processing from contacts');
+
+      // Use unified data service for company processing
+      const result = await window.kg.invoke('company:processAllContacts');
+
+      if (result.success) {
+        logger.debug('AI Processing completed', {
+          processed: result.data.processed,
+          companiesCreated: result.data.companiesCreated,
+          employmentsCreated: result.data.employmentsCreated,
+        });
+
+        // Track completion analytics
+        trackEvent('company_ai_processing_completed', {
+          source: 'companies_overview',
+          processed: result.data.processed,
+          companiesCreated: result.data.companiesCreated,
+          employmentsCreated: result.data.employmentsCreated,
+          success: true,
+        });
+
+        // Refresh data using unified hook
+        await refetch();
+
+        // Log success message
+        if (
+          result.data.companiesCreated > 0 ||
+          result.data.employmentsCreated > 0
+        ) {
+          logger.debug('AI processing results', {
+            message: `AI processed ${result.data.processed} contacts, created ${result.data.companiesCreated} companies and ${result.data.employmentsCreated} employment records`,
+          });
+        }
+      } else {
+        throw new Error(result.error || 'AI processing failed');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      logger.error('AI company processing error:', err as Error);
+
+      // Track error analytics
+      trackEvent('company_ai_processing_failed', {
+        source: 'companies_overview',
+        error: errorMessage,
+        success: false,
+      });
+    } finally {
+      setIsProcessingAI(false);
+    }
+  }, [trackFeatureUsage, trackEvent, refetch]);
+
+  return {
+    companies,
+    loading,
+    error,
+    isProcessingAI,
+    handleAIRefresh,
+    refetch,
+  };
+}

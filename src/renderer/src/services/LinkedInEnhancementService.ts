@@ -1,12 +1,15 @@
+// SPDX-License-Identifier: EUPL-1.2
 // LinkedInEnhancementService.ts
+/// <reference types="../types/window" />
 import { Contact } from '../../../types/database';
+import { logger } from '../utils/logger';
 
 interface LinkedInCredentials {
   email: string;
   password: string;
 }
 
-interface LinkedInEnhancementResult {
+export interface LinkedInEnhancementResult {
   linkedinUrl?: string;
   company?: string;
   position?: string;
@@ -28,68 +31,83 @@ export class LinkedInEnhancementService {
    */
   static async areCredentialsSet(): Promise<boolean> {
     try {
-      const status = await window.api.invoke('linkedin:getCredentialStatus');
+      const status = await window.kg.invoke('linkedin:getCredentialStatus');
       return status.hasCredentials;
     } catch (error) {
-      console.error('Error checking LinkedIn credentials:', error);
+      logger.error('Error checking LinkedIn credentials:', { error });
       return false;
     }
   }
-  
+
   /**
    * Save LinkedIn credentials
    */
-  static async saveCredentials(credentials: LinkedInCredentials): Promise<boolean> {
+  static async saveCredentials(
+    credentials: LinkedInCredentials
+  ): Promise<boolean> {
     try {
-      const result = await window.api['linkedin:saveCredentials'](credentials);
+      const result = await window.kg.invoke(
+        'linkedin:saveCredentials',
+        credentials
+      );
       return result.success;
     } catch (error) {
-      console.error('Error saving LinkedIn credentials:', error);
+      logger.error('Error saving LinkedIn credentials:', { error });
       throw error;
     }
   }
-  
+
   /**
    * Enhance a contact using LinkedIn
    */
-  static async enhanceContact(contact: Contact): Promise<LinkedInEnhancementResult> {
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  static async enhanceContact(
+    contact: Contact
+  ): Promise<LinkedInEnhancementResult> {
     try {
       // First check if we need to initialize the LinkedIn service
       await this.initializeLinkedInService();
-      
+
       // Determine the search query to use
       let query = '';
-      
+
       // If we have a LinkedIn URL, use that
       if (contact.linkedin) {
         query = contact.linkedin;
-      } 
+      }
       // Otherwise, build a search query from name and company
       else {
-        query = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
-        
+        query =
+          `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
+
         // If we have an email, use the domain to help with the search
         if (contact.email && contact.email.includes('@')) {
           const domain = contact.email.split('@')[1];
-          if (domain && !domain.includes('gmail.com') && !domain.includes('yahoo.com') && !domain.includes('hotmail.com')) {
+          if (
+            domain &&
+            !domain.includes('gmail.com') &&
+            !domain.includes('yahoo.com') &&
+            !domain.includes('hotmail.com')
+          ) {
+             
             if (!query.includes(domain.split('.')[0])) {
               query += ` ${domain.split('.')[0]}`;
             }
           }
         }
       }
-      
+
       if (!query) {
         throw new Error('Not enough information to search on LinkedIn');
       }
-      
+
       // Call the LinkedIn scraper service using the invoke method
-      const result = await window.api.invoke('linkedin:scrapeProfile', query);
-      
+      const result = await window.kg.invoke('linkedin:scrapeProfile', query);
+
       if (!result) {
         throw new Error('Failed to scrape LinkedIn profile');
       }
-      
+
       // Transform the result into our enhancement format
       return {
         linkedinUrl: result.profileUrl,
@@ -101,33 +119,35 @@ export class LinkedInEnhancementService {
         email: result.email || null,
         phone: result.phone || null,
         firstName: result.firstName,
-        lastName: result.lastName
+        lastName: result.lastName,
       };
     } catch (error) {
-      console.error('Error enhancing contact with LinkedIn:', error);
+      logger.error('Error enhancing contact with LinkedIn:', { error });
       throw error;
     }
   }
-  
+
   /**
    * Initialize the LinkedIn service if needed
    */
   private static async initializeLinkedInService(): Promise<void> {
     try {
-      const status = await window.api.invoke('linkedin:getCredentialStatus');
-      
+      const status = await window.kg.invoke('linkedin:getCredentialStatus');
+
       if (!status.hasCredentials) {
         throw new Error('LinkedIn credentials are not set');
       }
-      
+
       if (!status.isLoggedIn) {
-        const loginResult = await window.api.invoke('linkedin:testLogin');
+        const loginResult = await window.kg.invoke('linkedin:testLogin');
         if (!loginResult.success) {
-          throw new Error(`Failed to log in to LinkedIn: ${loginResult.message}`);
+          throw new Error(
+            `Failed to log in to LinkedIn: ${loginResult.message}`
+          );
         }
       }
     } catch (error) {
-      console.error('Error initializing LinkedIn service:', error);
+      logger.error('Error initializing LinkedIn service:', { error });
       throw error;
     }
   }

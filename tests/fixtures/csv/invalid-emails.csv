@@ -1,0 +1,6 @@
+firstName,lastName,email,phone,company
+Alice,Cooper,invalid-email-format,+14155552001,Music Co
+Bob,Dylan,bob@@example.com,+14155552002,Records Inc
+Charlie,Parker,charlie.example.com,+14155552003,Jazz LLC
+Dave,Brubeck,dave@,+14155552004,Piano Corp
+Ella,Fitzgerald,@example.com,+14155552005,Vocals Inc

@@ -1,65 +1,75 @@
-import { ServiceResult } from '../../../types/services'
+// SPDX-License-Identifier: EUPL-1.2
+import { logger } from '../utils/logger';
 
-interface AnalyticsService {
-  trackEvent(event: string, properties?: Record<string, any>): Promise<void>
-  trackPageView(url: string, properties?: Record<string, any>): Promise<void>
-  identifyUser(userId: string, properties?: Record<string, any>): Promise<void>
-  flush(): Promise<void>
+interface IAnalyticsService {
+  trackEvent(event: string, properties?: Record<string, any>): Promise<void>;
+  trackPageView(url: string, properties?: Record<string, any>): Promise<void>;
+  identifyUser(userId: string, properties?: Record<string, any>): Promise<void>;
+  flush(): Promise<void>;
 }
 
-class AnalyticsService implements AnalyticsService {
-  async trackEvent(event: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsTrack) {
-      console.warn('Analytics API not available')
-      return
+class AnalyticsService implements IAnalyticsService {
+  async trackEvent(
+    event: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    if (!window.kg?.analyticsTrack) {
+      logger.warn('Analytics API not available');
+      return;
     }
-    
+
     try {
-      await window.electronAPI.analyticsTrack(event, properties)
+      await window.kg.analyticsTrack(event, properties);
     } catch (error) {
-      console.error('Failed to track event:', error)
+      logger.error('Failed to track event:', { error });
     }
   }
 
-  async trackPageView(url: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsPage) {
-      console.warn('Analytics API not available')
-      return
+  async trackPageView(
+    url: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    if (!window.kg?.analyticsPage) {
+      logger.warn('Analytics API not available');
+      return;
     }
-    
+
     try {
-      await window.electronAPI.analyticsPage(url, properties)
+      await window.kg.analyticsPage(url, properties);
     } catch (error) {
-      console.error('Failed to track page view:', error)
+      logger.error('Failed to track page view:', { error });
     }
   }
 
-  async identifyUser(userId: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsIdentify) {
-      console.warn('Analytics API not available')
-      return
+  async identifyUser(
+    userId: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    if (!window.kg?.analyticsIdentify) {
+      logger.warn('Analytics API not available');
+      return;
     }
-    
+
     try {
-      await window.electronAPI.analyticsIdentify(userId, properties)
+      await window.kg.analyticsIdentify(userId, properties);
     } catch (error) {
-      console.error('Failed to identify user:', error)
+      logger.error('Failed to identify user:', { error });
     }
   }
 
   async flush(): Promise<void> {
-    if (!window.electronAPI?.analyticsFlush) {
-      console.warn('Analytics API not available')
-      return
+    if (!window.kg?.analyticsFlush) {
+      logger.warn('Analytics API not available');
+      return;
     }
-    
+
     try {
-      await window.electronAPI.analyticsFlush()
+      await window.kg.analyticsFlush();
     } catch (error) {
-      console.error('Failed to flush analytics:', error)
+      logger.error('Failed to flush analytics:', { error });
     }
   }
 }
 
-export const analyticsService = new AnalyticsService()
-export default analyticsService
+export const analyticsService = new AnalyticsService();
+export default analyticsService;

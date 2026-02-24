@@ -8,10 +8,18 @@ const { join } = require('path');
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Timestamp server with fallback options
+const timestampServers = [
+  'http://timestamp.apple.com/ts01',
+  'http://timestamp.digicert.com',
+  'http://timestamp.sectigo.com'
+];
+const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
+
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
-  productName: 'PersonalFlow CRM',
+  productName: 'PersonalFLOW',
   
   // Publishing configuration
   publish: {
@@ -24,7 +32,11 @@ const config = {
   files: [
     'dist-electron/main/**/*',
     'dist-electron/preload/**/*',
-    'dist/**/*',
+    // Renderer files (ONLY include what we need, not dist/**/*)
+    'dist/index.html',
+    'dist/theme-init.js',
+    'dist/theme-init.ts',
+    'dist/assets/**/*',
     'node_modules/**/*',
     'src/database/migrations/**/*',
     'package.json',
@@ -42,48 +54,58 @@ const config = {
   // Global ASAR unpacking (for all platforms)
   asarUnpack: [
     '**/*.node',
-    '**/node_modules/@xenova/transformers/**/*',
+    '**/node_modules/@huggingface/transformers/**/*',
     '**/database/migrations/**/*'
   ],
 
   // macOS specific configuration
   mac: {
+    icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     category: 'public.app-category.productivity',
     target: [
       'dmg',
       'zip'
     ],
-    
+
     // Conditional signing configuration
     identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
-    
+
     // Entitlements (only for signed builds)
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
     entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
-    
+
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Files to exclude from signing (none needed since problematic files are excluded)
+    // Code signing configuration with improved timestamp handling
     signIgnore: [],
+
+    // Timestamp server configuration with retry logic
+    timestamp: !isDevelopment ? timestampServer : undefined,
+
+    // Signing flags for better reliability
+    signingHashAlgorithms: ['sha256'],
+
+    // Type of signature (required for notarization)
+    type: 'distribution',
 
     // Additional ASAR unpacking for macOS
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
 
     // Extended info.plist properties
     extendInfo: {
-      LSMinimumSystemVersion: '10.15.0',
+      LSMinimumSystemVersion: '12.0',
       NSCameraUsageDescription: 'This app does not use the camera.',
       NSMicrophoneUsageDescription: 'This app does not use the microphone.',
       NSLocationUsageDescription: 'This app does not use location services.',
-      NSHumanReadableCopyright: '© 2024 PersonalFlow. All rights reserved.'
+      NSContactsUsageDescription: 'PersonalFLOW needs access to your contacts to import and sync your address book.'
     },
 
     // Extra files to copy
@@ -93,21 +115,39 @@ const config = {
         to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
         filter: ['*.node']
       }
+    ],
+
+    // Extra resources (non-ASAR) bundled into Contents/Resources
+    extraResources: [
+      // Bundle the signed ContactsHelper binary at Contents/Resources/ContactsHelper
+      {
+        from: 'native/mac/ContactsHelper/.build/arm64-apple-macosx/release/ContactsHelper',
+        to: 'ContactsHelper'
+      },
+      {
+        from: 'native/mac/ContactsHelper/.build/x86_64-apple-macosx/release/ContactsHelper',
+        to: 'ContactsHelper'
+      },
+      {
+        from: 'native/mac/ContactsHelper/.build/release/ContactsHelper',
+        to: 'ContactsHelper'
+      }
     ]
   },
 
   // Windows specific configuration
   win: {
+    icon: isDevelopment ? 'assets/icon-dev.ico' : 'assets/icon.ico',
     target: 'nsis',
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
     
     // Windows signing (if configured)
-    cscLink: process.env.WINDOWS_CERTIFICATE_FILE,
+    // cscLink/cscKeyPassword can be set via env
     cscKeyPassword: process.env.WINDOWS_CERTIFICATE_PASSWORD
   },
 
@@ -118,11 +158,12 @@ const config = {
     allowToChangeInstallationDirectory: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'PersonalFlow CRM'
+    shortcutName: 'PersonalFLOW'
   },
 
   // Linux specific configuration
   linux: {
+    icon: isDevelopment ? 'assets/icon-dev.png' : 'assets/icon.png',
     target: [
       'AppImage',
       'deb',
@@ -131,7 +172,7 @@ const config = {
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
     category: 'Office'
@@ -145,24 +186,16 @@ const config = {
 
   // DMG configuration for macOS
   dmg: {
-    title: 'PersonalFlow CRM ${version}',
-    icon: 'assets/icon.icns',
+    title: 'PersonalFLOW ${version}',
+    icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     background: 'assets/dmg-background.png',
     window: {
       width: 540,
       height: 380
     },
     contents: [
-      {
-        x: 130,
-        y: 220
-      },
-      {
-        x: 410,
-        y: 220,
-        type: 'link',
-        path: '/Applications'
-      }
+      { x: 130, y: 220 },
+      { x: 410, y: 220, type: 'link', path: '/Applications' }
     ]
   },
 
@@ -186,32 +219,13 @@ if (isDevelopment) {
   config.mac.gatekeeperAssess = false;
   
   // Add development suffix to app name
-  config.productName = 'PersonalFlow CRM (Dev)';
+  config.productName = 'PersonalFLOW (Dev)';
   config.appId = 'com.personalflow.crm.dev';
 }
 
 // CI-specific overrides
 if (isCI) {
-  console.log('🚀 Building in CI environment');
-  
-  // Use environment variables for signing
-  if (process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD) {
-    config.mac.notarize = true;
-    console.log('📱 Notarization enabled with Apple ID');
-  } else if (process.env.APPLE_API_KEY) {
-    config.mac.notarize = true;
-    console.log('🔑 Notarization enabled with API key');
-  } else {
-    console.log('⚠️  No Apple credentials found - notarization disabled');
-    config.mac.notarize = false;
-  }
+  console.log('📦 CI build: using CI-specific settings');
 }
-
-// Environment-specific logging
-console.log(`📦 Electron Builder Configuration:`);
-console.log(`   Environment: ${isDevelopment ? 'Development' : 'Production'}`);
-console.log(`   Code Signing: ${config.mac.identity ? 'Enabled' : 'Disabled'}`);
-console.log(`   Notarization: ${config.mac.notarize ? 'Enabled' : 'Disabled'}`);
-console.log(`   Hardened Runtime: ${config.mac.hardenedRuntime ? 'Enabled' : 'Disabled'}`);
 
 module.exports = config;

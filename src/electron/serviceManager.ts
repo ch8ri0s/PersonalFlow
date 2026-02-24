@@ -1,433 +1,428 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Knowledge Graph Service Manager - TRUE KG-first Architecture
+ *
+ * Initializes ONLY the 7 core Knowledge Graph services.
+ * No more legacy relational services.
+ */
+
 import { app } from 'electron';
-import { join } from 'path';
 import { logger, logError } from '../utils/logger';
-import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
+import { Services } from '../types/serviceManager';
+import { MainDatabaseService } from '../main/db/MainDatabaseService';
+import { paths } from './appSetup';
+
+// Import only types needed for serviceManager
+import type { EntityService } from '../services/kg/EntityService.types';
+import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
+import { initializeAIConfig } from '../config/ai.config';
+import { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
+
+// Import phase initialization functions from extracted module
 import {
-  Services,
-  DatabaseService as DatabaseServiceType,
-  SettingsService as SettingsServiceType,
-  ContactService as ContactServiceType,
-  KnowledgeGraphService as KnowledgeGraphServiceType,
-  AIService as AIServiceType,
-  SyncService as SyncServiceType,
-  LinkedInService as LinkedInServiceType,
-  LinkedInScraperService as LinkedInScraperServiceType,
-  LinkedInCredentialsService as LinkedInCredentialsServiceType,
-  PaymentService as PaymentServiceType,
-  ReportingService as ReportingServiceType,
-  UserService as UserServiceType,
-  OrganizationService as OrganizationServiceType,
-  TransformersService as TransformersServiceType,
-  AgentManager as AgentManagerType,
-  ContactEnhancementService as ContactEnhancementServiceType,
-  CompanyTrackingService as CompanyTrackingServiceType,
-  GmailService as GmailServiceType,
-  AnalyticsService as AnalyticsServiceType,
-  BiometricAuthenticationService as BiometricAuthenticationServiceType
-} from '../types/services';
-import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
+  initializeDatabaseAndSupport,
+  initializeCoreKgServices,
+  initializeIntelligenceServices,
+  initializeWorkflowServices,
+  initializeCSVImportServices,
+  initializeUserServices,
+  initializeIntegrationServices,
+  createServicesObject,
+} from './serviceInitialization';
 
-// Statically import all core service classes
-import DatabaseService from '../services/DatabaseService';
-import SettingsService from '../services/SettingsService';
-import UserService from '../services/UserService';
-import OrganizationService from '../services/OrganizationService';
-import ContactService from '../services/ContactService';
-import { EnhancedContactService } from '../services/EnhancedContactService';
-import KnowledgeGraphService from '../services/KnowledgeGraphService';
-import AIService from '../services/AIService';
-import SyncService from '../services/SyncService';
-import { EnhancedLinkedInScraperService } from '../services/EnhancedLinkedInScraperService';
-import { PublicLinkedInScraperService } from '../services/PublicLinkedInScraperService';
-import PaymentService from '../services/PaymentService';
-import ReportingService from '../services/ReportingService';
-import TransformersService from '../services/TransformersService';
-import AgentManager from '../services/agents/AgentManager';
-import { ContactEnhancementService } from '../services/ContactEnhancementService';
-import { CompanyTrackingService } from '../services/CompanyTrackingService';
-import LinkedInService from '../services/LinkedInService';
-import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
-import { GmailService } from '../services/GmailService';
-import { AnalyticsService } from '../services/AnalyticsService';
-import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
-import { OpikService } from '../services/OpikService';
-
-// Global references to service instances
-const services: Services = {
-  db: null,
-  settingsService: null,
-  userService: null,
-  organizationService: null,
-  contactService: null,
-  knowledgeGraphService: null,
-  aiService: null,
-  syncService: null,
-  linkedInService: null,
-  linkedInScraperService: null,
-  publicLinkedInScraperService: null,
-  linkedInCredentialsService: null,
-  paymentService: null,
-  reportingService: null,
-  transformersService: null,
-  agentManager: null,
-  contactEnhancementService: null,
-  contactIntelligenceService: null,
-  companyTrackingService: null,
-  gmailService: null,
-  analyticsService: null,
-  biometricAuthenticationService: null,
-  opikService: null,
-  relationshipIntelligenceService: null
-};
-
-// Initialization state management
+// Service instances
+let services: Services | null = null;
 let isInitializing = false;
 let initializationComplete = false;
 
-// Progress helper for initialization
-const progress = (percent: number, message: string) =>
-  sendProgressUpdate('init-progress', percent, message);
-
 /**
- * Initialize all services required by the application
+ * Check if services are already initialized or initializing
+ * Returns services if already available, null otherwise
  */
-export async function initializeServices(): Promise<boolean> {
-  // Prevent concurrent initialization
+async function checkInitializationStatus(): Promise<Services | null> {
   if (isInitializing) {
-    logger.warn('Service initialization already in progress, waiting...');
-    // Wait for current initialization to complete
+    logger.info('KG services are already initializing, waiting...');
     while (isInitializing) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    return initializationComplete;
+    return services!;
   }
 
-  // If already initialized, return success
-  if (initializationComplete) {
-    logger.info('Services already initialized');
-    return true;
+  if (initializationComplete && services) {
+    logger.info('KG services already initialized');
+    return services;
+  }
+
+  return null;
+}
+
+/**
+ * Handle initialization failure
+ */
+function handleInitializationFailure(error: unknown): never {
+  logError('Failed to initialize KG services:', error);
+  showErrorDialog(
+    'Service Initialization Failed',
+    'Failed to initialize Knowledge Graph services. The application will now exit.'
+  );
+  app.quit();
+  throw error;
+}
+
+/**
+ * Initialize AI configuration and database
+ */
+async function initializeAIConfigAndDatabase(): Promise<MainDatabaseService> {
+  initializeAIConfig();
+  logger.info('AI configuration initialized');
+
+  const db = new MainDatabaseService(paths.dbPath);
+  await db.initialize();
+  logger.info('Database initialized', { path: paths.dbPath });
+
+  return db;
+}
+
+/**
+ * Log successful initialization completion
+ */
+function logInitializationSuccess(): void {
+  initializationComplete = true;
+  logger.info(
+    'Knowledge Graph services initialized successfully - TRUE KG-first architecture active'
+  );
+  logger.info('Legacy services are null - only KG services are active');
+}
+
+/**
+ * Inject EntityEmbeddingService into EntityService after initialization
+ */
+function injectEntityEmbeddingService(
+  kgEntityService: EntityService,
+  entityEmbeddingService: EntityEmbeddingService
+): void {
+  if (
+    typeof (kgEntityService as any).setEntityEmbeddingService === 'function'
+  ) {
+    (kgEntityService as any).setEntityEmbeddingService(entityEmbeddingService);
+  } else {
+    // Fallback for EntityServiceFacade (doesn't have setter yet)
+    (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
+    logger.info(
+      'EntityEmbeddingService injected into EntityService (fallback mode)'
+    );
+  }
+}
+
+/**
+ * Initialize all services in proper order
+ */
+async function initializeAllServices(): Promise<Services> {
+  logger.info('Starting Knowledge Graph service initialization...');
+
+  // Phase 1: AI config and database
+  const db = await initializeAIConfigAndDatabase();
+
+  // Phase 2: Supporting services
+  const {
+    transactionManager,
+    validationService,
+    htmlParserService,
+    structuredOutputValidator,
+  } = await initializeDatabaseAndSupport(db);
+
+  // Phase 3: Core KG services
+  const { kgEntityService, kgRelationshipService, kgSearchService } =
+    await initializeCoreKgServices(db, transactionManager);
+
+  // Phase 4: Intelligence services
+  const {
+    entityEmbeddingService,
+    kgIntelligenceService,
+    repositoryManager,
+    aiProcessManager,
+  } = await initializeIntelligenceServices(db, {
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    htmlParserService,
+    structuredOutputValidator,
+  });
+
+  // Phase 4.5: Inject EntityEmbeddingService into EntityService (after initialization)
+  injectEntityEmbeddingService(kgEntityService, entityEmbeddingService);
+
+  // Phase 5: User services
+  const { kgSettingsService, kgUserService } = await initializeUserServices(
+    db,
+    kgEntityService,
+    transactionManager
+  );
+
+  // Phase 6: Integration services
+  const {
+    gmailService,
+    gmailScanService,
+    linkedinService,
+    opikService,
+    postHogService,
+    appleSyncService,
+    navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
+  } = await initializeIntegrationServices(db, {
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    kgSettingsService,
+    transactionManager,
+  });
+
+  // Phase 7: Workflow services (after opikService)
+  const {
+    kgWorkflowService,
+    kgEntityMergeService,
+    kgContactWorkflowService,
+    kgContactRelationService,
+    kgDuplicateReviewService,
+    contactHydrationService,
+    deduplicationService,
+  } = await initializeWorkflowServices(db, {
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    kgIntelligenceService,
+    transactionManager,
+    validationService,
+    opikService,
+  });
+
+  // Phase 7.5: CSV Import services
+  const {
+    csvParserService,
+    columnMappingService,
+    duplicateDetectionService,
+    bulkImportService,
+  } = await initializeCSVImportServices(db, {
+    repositoryManager,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    validationService,
+    transactionManager,
+  });
+
+  // Phase 7.7: Activity Registry (Story 15.1)
+  const activityRegistryService = new ActivityRegistryService({ db: db.db });
+
+  // Story 15.3: Wire activity registry into all workflow services
+  gmailScanService.setActivityRegistry(activityRegistryService);
+  bulkImportService.setActivityRegistry(activityRegistryService);
+  deduplicationService.setActivityRegistry(activityRegistryService);
+  kgIntelligenceService.setActivityRegistry(activityRegistryService);
+
+  // Phase 8: Create services object
+  return createServicesObject(db, {
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    kgIntelligenceService,
+    kgWorkflowService,
+    kgEntityMergeService,
+    kgContactWorkflowService,
+    kgContactRelationService,
+    kgDuplicateReviewService,
+    contactHydrationService,
+    kgSettingsService,
+    kgUserService,
+    gmailService,
+    gmailScanService,
+    linkedinService,
+    opikService,
+    postHogService,
+    appleSyncService,
+    csvParserService,
+    columnMappingService,
+    duplicateDetectionService,
+    bulkImportService,
+    validationService,
+    aiProcessManager,
+    navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
+    activityRegistryService,
+  });
+}
+
+/**
+ * Initialize ONLY the 7 core Knowledge Graph services
+ */
+export async function initializeServices(): Promise<Services> {
+  const existingServices = await checkInitializationStatus();
+  if (existingServices) {
+    return existingServices;
   }
 
   isInitializing = true;
-  const userDataPath = app.getPath('userData');
-  
+
   try {
-    // 0) Ensure database consistency
-    progress(5, 'Checking database consistency');
-    if (!(await ensureDatabaseConsistency())) {
-      throw new Error('Database consistency check failed');
-    }
-
-    // 1) Database
-    progress(10, 'Initializing database');
-    services.db = await DatabaseService.getInstance();
-    await services.db.initialize();
-    if (!services.db.isConnected()) {
-      throw new Error('Database failed to connect');
-    }
-
-    // 2) Settings
-    progress(20, 'Initializing settings service');
-    services.settingsService = new SettingsService(services.db);
-    await services.settingsService.initialize();
-
-    // 3) User
-    progress(30, 'Initializing user service');
-    services.userService = new UserService(services.db, services.settingsService);
-    await services.userService.initialize();
-
-    // 4) Organization
-    progress(40, 'Initializing organization service');
-    services.organizationService = new OrganizationService(services.db);
-    await services.organizationService.initialize();
-    
-    // 5) Contact Service (Original and Enhanced)
-    progress(50, 'Initializing contact service');
-    const originalContactService = new ContactService(services.db);
-    await originalContactService.initialize();
-
-    try {
-      progress(55, 'Initializing knowledge graph service');
-      services.knowledgeGraphService = new KnowledgeGraphService(services.db) as any;
-      await services.knowledgeGraphService!.initialize();
-      
-      progress(58, 'Initializing enhanced contact service');
-      const enhancedContactService = new EnhancedContactService(
-        originalContactService,
-        services.knowledgeGraphService as any as KnowledgeGraphService
-      );
-      await enhancedContactService.initialize();
-      services.contactService = enhancedContactService;
-    } catch (kgError) {
-      logError('Knowledge Graph or Enhanced Contact Service failed. Falling back to basic contact service.', kgError as Error);
-      services.contactService = originalContactService;
-    }
-
-    // 6) Transformers
-    progress(62, 'Initializing transformers service');
-    try {
-      services.transformersService = new TransformersService({
-        cacheDir: join(userDataPath, 'models'),
-        useLocalModels: true,
-        modelName: 'Xenova/distilgpt2'
-      });
-      await services.transformersService.initialize();
-    } catch(tfError){
-      logError('Transformers service failed to initialize. AI features may be limited.', tfError as Error);
-      services.transformersService = null;
-    }
-
-    // 7) AI Service
-    progress(65, 'Initializing AI service');
-    if(services.settingsService){
-        try {
-            services.aiService = new AIService(services.settingsService, services.transformersService);
-            await services.aiService.initialize();
-        } catch(aiError){
-            logError('AI service failed to initialize. AI features will be unavailable.', aiError as Error);
-            services.aiService = null;
-        }
-    }
-    
-    // Initialize other services...
-    const optionalServiceInitializers = [
-      { name: 'Sync', percent: 70, init: async () => {
-          if(services.db && services.settingsService){
-              services.syncService = new SyncService(services.db, services.settingsService);
-              await services.syncService.initialize();
-          }
-      }},
-      { name: 'LinkedIn Credentials', percent: 65, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.linkedInCredentialsService = new LinkedInCredentialsService(services.settingsService, services.db);
-          await services.linkedInCredentialsService.initialize();
-      }},
-      { name: 'LinkedIn Scraper', percent: 77, init: async () => {
-          if(services.settingsService && services.db){
-              services.linkedInScraperService = new EnhancedLinkedInScraperService(services.settingsService as any, services.db);
-              await services.linkedInScraperService.initialize();
-          }
-      }},
-      { name: 'Public LinkedIn Scraper', percent: 78, init: async () => {
-          logger.info('Initializing Public LinkedIn Scraper Service...');
-          services.publicLinkedInScraperService = new PublicLinkedInScraperService(services.settingsService);
-          await services.publicLinkedInScraperService.initialize();
-          logger.info('Public LinkedIn Scraper Service initialized successfully');
-      }},
-      { name: 'LinkedIn Service', percent: 70, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression  
-          services.linkedInService = new LinkedInService(services.settingsService, services.linkedInCredentialsService);
-          await services.linkedInService.initialize();
-      }},
-      { name: 'Payment', percent: 80, init: async () => {
-          if(services.settingsService){
-              services.paymentService = new PaymentService(services.settingsService);
-              await services.paymentService.initialize();
-          }
-      }},
-      { name: 'Reporting', percent: 75, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.reportingService = new ReportingService(
-              // @ts-expect-error - Potential null check suppression
-              services.db, services.contactService, services.analyticsService
-          );
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.enhancedLinkedInService = new EnhancedLinkedInScraperService(
-              // @ts-expect-error - Potential null check suppression
-              services.settingsService, services.linkedInCredentialsService, services.contactService
-          );
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.companyTrackingService = new CompanyTrackingService(
-              // @ts-expect-error - Potential null check suppression
-              services.settingsService, services.contactService
-          );
-          services.knowledgeGraphService = new KnowledgeGraphService(
-              // @ts-expect-error - Potential null check suppression
-              services.db, services.contactService
-          ) as any;
-      }},
-      { name: 'Gmail Service', percent: 76, init: async () => {
-          try {
-              logger.info('Initializing Gmail service...');
-              
-              // Check if GmailService class is available
-              logger.info('Gmail service import check', { 
-                hasGmailService: typeof GmailService,
-                gmailServiceConstructor: GmailService?.name 
-              });
-              
-              // @ts-expect-error - Temporary interface mismatch suppression
-              const gmailServiceInstance = new GmailService();
-              logger.info('Gmail service instance created', { hasInstance: !!gmailServiceInstance });
-              
-              await gmailServiceInstance.initialize();
-              logger.info('Gmail service initialization completed');
-              
-              services.gmailService = gmailServiceInstance;
-              logger.info('Gmail service assigned to services object', { 
-                hasServiceInServices: !!services.gmailService,
-                serviceType: typeof services.gmailService,
-                serviceName: services.gmailService?.constructor?.name
-              });
-          } catch (error) {
-              // Log the full error details
-              console.error('Gmail service initialization failed - Full error:', error);
-              logger.error('Gmail service initialization failed', { 
-                error: error instanceof Error ? error.message : String(error),
-                stack: error instanceof Error ? error.stack : undefined,
-                name: error instanceof Error ? error.name : 'Unknown',
-                cause: error instanceof Error ? (error as any).cause : undefined
-              });
-              services.gmailService = null;
-              // Don't re-throw to allow other services to continue, but log clearly that Gmail won't work
-              logger.warn('Gmail service will not be available due to initialization failure');
-          }
-      }},
-      { name: 'Agent Manager', percent: 80, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.agentManager = new AgentManager({ settingsService: services.settingsService, aiService: services.aiService });
-          // @ts-ignore - Potential null check suppression  
-          await services.agentManager.initialize();
-      }},
-      { name: 'Contact Enhancement', percent: 85, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.contactEnhancementService = new ContactEnhancementService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
-          // @ts-ignore - Potential null check suppression
-          await services.contactEnhancementService.initialize();
-      }},
-      { name: 'Analytics', percent: 95, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.analyticsService = new AnalyticsService(services.settingsService);
-          await services.analyticsService.initialize();
-      }},
-      { name: 'Biometric Authentication', percent: 90, init: async () => {
-          if(services.db){
-              services.biometricAuthenticationService = new BiometricAuthenticationService(services.db);
-              await services.biometricAuthenticationService.initialize();
-          }
-      }},
-      { name: 'Opik Service', percent: 95, init: async () => {
-          if (services.settingsService) {
-              services.opikService = new OpikService(services.settingsService);
-              await services.opikService.initialize();
-              logger.info('Opik service initialized successfully');
-          }
-      }},
-    ];
-
-    // Run all optional service initializers
-    for (const { name, percent, init } of optionalServiceInitializers) {
-        try {
-            progress(percent, `Initializing ${name}...`);
-            await init();
-            logger.info(`${name} service initialized successfully`);
-        } catch (error) {
-            logger.error(`Failed to initialize ${name} service:`, error);
-            // Continue with other services
-        }
-    }
-
-    // Configure biometric authentication for credential services
-    if (services.biometricAuthenticationService) {
-        try {
-            progress(95, 'Configuring biometric authentication...');
-            
-            // Configure LinkedIn credentials service with biometric auth
-            if (services.linkedInCredentialsService) {
-                services.linkedInCredentialsService.setBiometricService(services.biometricAuthenticationService);
-                services.linkedInCredentialsService.setUserId('default-user');
-                logger.info('Configured biometric authentication for LinkedIn credentials');
-            }
-            
-            // Configure Gmail service with biometric auth
-            if (services.gmailService) {
-                services.gmailService.setBiometricService(services.biometricAuthenticationService, 'default-user');
-                logger.info('Configured biometric authentication for Gmail service');
-            }
-            
-            // Configure Gmail service with LLM analyzer
-            if (services.gmailService && services.aiService) {
-                try {
-                    const PromptManagerModule = await import('../services/PromptManager');
-                    const promptManager = new PromptManagerModule.default();
-                    await promptManager.initialize();
-                    services.gmailService.setLLMAnalyzer(promptManager, services.aiService);
-                    logger.info('Configured LLM analyzer for Gmail service');
-                } catch (error) {
-                    logger.warn('Failed to configure LLM analyzer for Gmail service', { error });
-                }
-            }
-            
-            logger.info('Biometric authentication configured for all credential services');
-        } catch (error) {
-            logger.warn('Failed to configure biometric authentication for credential services', { error });
-        }
-    }
-
-    logger.info('All services initialization completed');
-    initializationComplete = true;
-    return true;
+    services = await initializeAllServices();
+    logInitializationSuccess();
+    return services;
   } catch (error) {
-    const err = error as Error;
-    logError('A critical service failed to initialize. The application cannot continue.', err, { fatal: true });
-    showErrorDialog(
-      'Fatal Application Error',
-      `A critical service failed to initialize: ${err.message}. The application cannot continue.`
-    );
-    initializationComplete = false;
-    return false;
+    handleInitializationFailure(error);
   } finally {
     isInitializing = false;
   }
 }
 
 /**
- * Gracefully shut down all registered services
+ * Get initialized services
  */
-export async function shutdownServices(): Promise<boolean> {
-  logger.info('Shutting down services...');
-  
-  const shutdownOrder: (keyof Services)[] = [
-    'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
-    'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
-    'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService'
-  ];
-  
-  let allShutdown = true;
-
-  for (const serviceName of shutdownOrder) {
-    const svc = services[serviceName];
-    if (svc && typeof svc.shutdown === 'function') {
-      try {
-        await svc.shutdown();
-        logger.info(`Service ${serviceName} shut down successfully.`);
-      } catch (error) {
-        allShutdown = false;
-        logError(`Error shutting down service ${serviceName}:`, error as Error);
-      }
-    }
+export function getServices(): Services | null {
+  if (!initializationComplete || !services) {
+    logger.warn('Attempted to get services before KG initialization');
+    return null;
   }
-  
-  if (allShutdown) {
-    logger.info('All services shut down gracefully.');
-  } else {
-    logger.warn('Some services did not shut down gracefully.');
-  }
-
-  // Reset initialization flags
-  initializationComplete = false;
-  isInitializing = false;
-
-  return allShutdown;
-}
-
-/**
- * Provides access to all initialized services
- */
-export function getServices(): Services {
   return services;
 }
 
+/**
+ * Shutdown AI Process Manager
+ */
+async function shutdownAIProcessManager(services: Services): Promise<void> {
+  if (
+    services.aiProcessManager &&
+    typeof services.aiProcessManager.shutdown === 'function'
+  ) {
+    await services.aiProcessManager.shutdown();
+    logger.info('AI Process Manager shutdown complete');
+  }
+}
 
+/**
+ * Shutdown integration services (PostHog, Opik)
+ */
+async function shutdownIntegrationServices(services: Services): Promise<void> {
+  if (
+    services.postHogAnalyticsService &&
+    typeof services.postHogAnalyticsService.flush === 'function'
+  ) {
+    await services.postHogAnalyticsService.flush();
+  }
+  if (
+    services.opikService &&
+    typeof services.opikService.flush === 'function'
+  ) {
+    await services.opikService.flush();
+  }
+}
+
+/**
+ * Shutdown Knowledge Graph services in reverse dependency order
+ */
+async function shutdownKgServices(services: Services): Promise<void> {
+  // WorkflowService depends on Entity, Relationship, Search, Intelligence
+  if (services.kgWorkflowService) {
+    await services.kgWorkflowService.shutdown();
+  }
+
+  // IntelligenceService depends on Entity, Relationship, Search
+  if (services.kgIntelligenceService) {
+    await services.kgIntelligenceService.shutdown();
+  }
+
+  // UserService depends on Entity, Settings
+  if (services.kgUserService) {
+    await services.kgUserService.shutdown();
+  }
+
+  // SettingsService depends on Entity
+  if (services.kgSettingsService) {
+    await services.kgSettingsService.shutdown();
+  }
+
+  // SearchService depends on DB
+  if (services.kgSearchService) {
+    await services.kgSearchService.shutdown();
+  }
+
+  // RelationshipService depends on DB
+  if (services.kgRelationshipService) {
+    await services.kgRelationshipService.shutdown();
+  }
+
+  // EntityService depends on DB
+  if (services.kgEntityService) {
+    await services.kgEntityService.shutdown();
+  }
+}
+
+/**
+ * Shutdown database and clear service state
+ */
+async function shutdownDatabase(services: Services): Promise<void> {
+  if (services.db && typeof (services.db as any).close === 'function') {
+    await (services.db as any).close();
+  }
+}
+
+/**
+ * Shutdown all KG services
+ */
+export async function shutdownServices(): Promise<void> {
+  if (!services) {
+    logger.info('No KG services to shutdown');
+    return;
+  }
+
+  logger.info('Shutting down Knowledge Graph services...');
+
+  try {
+    // Phase 0: Shutdown AI Process Manager first (independent worker process)
+    await shutdownAIProcessManager(services);
+
+    // Phase 1: Shutdown integration services (depend on KG services)
+    await shutdownIntegrationServices(services);
+
+    // Phase 2: Shutdown KG services in reverse dependency order
+    await shutdownKgServices(services);
+
+    // Phase 3: Shutdown database
+    await shutdownDatabase(services);
+
+    // Phase 4: Clear state
+    services = null;
+    initializationComplete = false;
+
+    logger.info('Knowledge Graph services shutdown complete');
+  } catch (error) {
+    logError('Error during KG service shutdown:', error);
+  }
+}
+
+/**
+ * Get service manager status
+ */
+export function getServiceManagerStatus(): {
+  initialized: boolean;
+  services: string[];
+} {
+  return {
+    initialized: initializationComplete,
+    services: services
+      ? Object.keys(services).filter(
+          (key) => services![key as keyof Services] !== null
+        )
+      : [],
+  };
+}
+
+// Re-export for backward compatibility
+export const serviceManager = {
+  initializeServices,
+  getServices,
+  shutdownServices,
+  getServiceManagerStatus,
+};

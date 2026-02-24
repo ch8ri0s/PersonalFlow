@@ -1,24 +1,21 @@
-import { Contact } from './Contacts';
-import type { ContactUpdateResponse, ContactCreateResponse } from './Contacts';
+import { Contact } from './contacts';
 
 interface ContactAPI {
   getContacts: () => Promise<Contact[]>;
   getContactById: (id: string) => Promise<Contact>;
-  createContact: (contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact }>;
-  updateContact: (id: string, contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact; error?: string }>;
+  createContact: (
+    contactData: Partial<Contact>
+  ) => Promise<{ success: boolean; data?: Contact }>;
+  updateContact: (
+    id: string,
+    contactData: Partial<Contact>
+  ) => Promise<{ success: boolean; data?: Contact; error?: string }>;
   deleteContact: (id: string) => Promise<boolean>;
 }
 
 interface NotesAPI {
   getNotesByContactId: (contactId: string) => Promise<any[]>;
   saveNote: (note: any) => Promise<any>;
-}
-
-interface RemindersAPI {
-  getUpcomingReminders: () => Promise<any[]>;
-  getReminderById: (id: string) => Promise<any>;
-  getRemindersByContactId: (contactId: string) => Promise<any[]>;
-  saveReminder: (reminder: any) => Promise<any>;
 }
 
 interface OrganizationAPI {
@@ -30,7 +27,10 @@ interface OrganizationAPI {
 }
 
 interface AIAPI {
-  generateOutreachTemplate: (contactId: string, purpose: string) => Promise<string>;
+  generateOutreachTemplate: (
+    contactId: string,
+    purpose: string
+  ) => Promise<string>;
   summarizeNotes: (contactId: string) => Promise<string>;
   getAvailableLocalModels: () => Promise<any[]>;
   changeLocalModel: (modelId: string) => Promise<boolean>;
@@ -51,7 +51,10 @@ interface UserAPI {
   getCurrentUser: () => Promise<any>;
   updateUserProfile: (profileData: any) => Promise<boolean>;
   getOnboardingStatus: () => Promise<any>;
-  updateOnboardingStatus: (step: string, completed: boolean) => Promise<boolean>;
+  updateOnboardingStatus: (
+    step: string,
+    completed: boolean
+  ) => Promise<boolean>;
 }
 
 interface UtilityAPI {
@@ -59,7 +62,10 @@ interface UtilityAPI {
 }
 
 interface EventAPI {
-  on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
+  on: (
+    channel: string,
+    callback: (...args: any[]) => void
+  ) => (() => void) | null;
 }
 
 interface AppInfoAPI {
@@ -98,13 +104,16 @@ interface LinkedInAPI {
     credentialIntegrity: string;
     error?: string;
   }>;
-  'linkedin:getCredentials': () => Promise<{ 
+  'linkedin:getCredentials': () => Promise<{
     email: string;
     lastValidated?: string;
     hasPassword: boolean;
     passwordLength: number;
   } | null>;
-  'linkedin:saveCredentials': (credentials: { email: string; password: string }) => Promise<{
+  'linkedin:saveCredentials': (credentials: {
+    email: string;
+    password: string;
+  }) => Promise<{
     success: boolean;
     message: string;
     loginValidation?: {
@@ -120,14 +129,14 @@ interface LinkedInAPI {
       general?: string;
     };
   }>;
-  'linkedin:clearCredentials': () => Promise<{ 
-    success: boolean; 
+  'linkedin:clearCredentials': () => Promise<{
+    success: boolean;
     message?: string;
     verified: boolean;
     timestamp?: string;
   }>;
-  'linkedin:validateLogin': () => Promise<{ 
-    success: boolean; 
+  'linkedin:validateLogin': () => Promise<{
+    success: boolean;
     message?: string;
     requires2FA?: boolean;
     timestamp?: string | null;
@@ -156,12 +165,18 @@ interface LinkedInAPI {
     supportedMethods?: string[];
   }>;
   'linkedin:scrapeProfile': (query: string) => Promise<any>;
-  'linkedin:scrapeProfileEnhanced': (params: { query: string; options: any }) => Promise<any>;
-  'linkedin:start-debug-session': (query: string, options?: {
-    visible?: boolean;
-    autoSelection?: boolean;
-    confidenceThreshold?: number;
-  }) => Promise<{
+  'linkedin:scrapeProfileEnhanced': (params: {
+    query: string;
+    options: any;
+  }) => Promise<any>;
+  'linkedin:start-debug-session': (
+    query: string,
+    options?: {
+      visible?: boolean;
+      autoSelection?: boolean;
+      confidenceThreshold?: number;
+    }
+  ) => Promise<{
     success: boolean;
     sessionId?: string;
     message?: string;
@@ -223,11 +238,15 @@ interface LinkedInAPI {
     };
     error?: string;
   }>;
-  'linkedin:debug-enhanced-search': (sessionId: string, query: string, options?: {
-    confidenceThreshold?: number;
-    maxCandidates?: number;
-    autoSelect?: boolean;
-  }) => Promise<{
+  'linkedin:debug-enhanced-search': (
+    sessionId: string,
+    query: string,
+    options?: {
+      confidenceThreshold?: number;
+      maxCandidates?: number;
+      autoSelect?: boolean;
+    }
+  ) => Promise<{
     success: boolean;
     selectedProfile?: any;
     findings?: any;
@@ -254,13 +273,16 @@ interface LinkedInAPI {
     lastValidated: string | null;
     email?: string;
   }>;
-  'linkedin:save-credentials': (credentials: { 
-    email: string; 
-    password: string; 
+  'linkedin:save-credentials': (credentials: {
+    email: string;
+    password: string;
     lastValidated?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   'linkedin:clear-credentials': () => Promise<{ success: boolean }>;
-  'linkedin:scrape-profile': (query: string, options?: { debugMode?: boolean }) => Promise<{
+  'linkedin:scrape-profile': (
+    query: string,
+    options?: { debugMode?: boolean }
+  ) => Promise<{
     success: boolean;
     data?: any;
     error?: string;
@@ -271,7 +293,10 @@ interface LinkedInAPI {
     lastValidated: string | null;
     email?: string;
   }>;
-  'linkedin:manual-login': () => Promise<{ success: boolean; message?: string }>;
+  'linkedin:manual-login': () => Promise<{
+    success: boolean;
+    message?: string;
+  }>;
 }
 
 // Add generic invoke method for LinkedIn integration and other direct IPC calls
@@ -290,11 +315,23 @@ interface PublicLinkedInAPI {
 
 // Add Analytics API interface
 interface AnalyticsAPI {
-  analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
+  analyticsEnable: (
+    apiKey?: string,
+    host?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
-  analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
-  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
-  analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsTrack: (
+    event: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
+  analyticsIdentify: (
+    userId?: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
+  analyticsPage: (
+    pageName: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
   analyticsTrackError: (errorData: {
     error: { name: string; message: string; stack?: string };
     context?: Record<string, any>;
@@ -302,14 +339,46 @@ interface AnalyticsAPI {
     service?: string;
     action?: string;
   }) => Promise<void>;
-  analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+  analyticsGetStatus: () => Promise<{
+    enabled: boolean;
+    userId: string | null;
+    sessionId: string;
+  }>;
   analyticsFlush: () => Promise<void>;
 }
 
-interface ElectronAPI extends 
+interface ElectronAPI
+  extends ContactAPI,
+    NotesAPI,
+    OrganizationAPI,
+    AIAPI,
+    SettingsAPI,
+    SyncAPI,
+    UserAPI,
+    UtilityAPI,
+    EventAPI,
+    AppInfoAPI,
+    MigrationAPI,
+    LogAPI,
+    KeychainAPI,
+    LinkedInAPI,
+    InvokeAPI,
+    PublicLinkedInAPI,
+    AnalyticsAPI {
+  // Add any additional methods that are not covered by the interfaces
+  [key: string]: any;
+}
+
+declare global {
+  interface Window {
+    api: ElectronAPI;
+  }
+}
+
+export type {
+  ElectronAPI,
   ContactAPI,
   NotesAPI,
-  RemindersAPI,
   OrganizationAPI,
   AIAPI,
   SettingsAPI,
@@ -320,19 +389,5 @@ interface ElectronAPI extends
   AppInfoAPI,
   MigrationAPI,
   LogAPI,
-  KeychainAPI,
   LinkedInAPI,
-  InvokeAPI,
-  PublicLinkedInAPI,
-  AnalyticsAPI {
-    // Add any additional methods that are not covered by the interfaces
-    [key: string]: any;
-}
-
-declare global {
-  interface Window {
-    api: ElectronAPI;
-  }
-}
-
-export type { ElectronAPI, ContactAPI, NotesAPI, RemindersAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI, LinkedInAPI }; 
+};

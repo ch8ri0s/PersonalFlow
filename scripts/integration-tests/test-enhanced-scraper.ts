@@ -1,6 +1,6 @@
 // scripts/test-enhanced-scraper.ts
 import { app } from 'electron';
-import { EnhancedLinkedInScraperService } from '../src/services/EnhancedLinkedInScraperService';
+import { EnhancedLinkedInScraperService } from '../src/services/linkedin/EnhancedLinkedInScraperService';
 import SettingsService from '../src/services/SettingsService';
 import { Database } from 'better-sqlite3';
 import path from 'path';

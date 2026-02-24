@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { BaseService } from '../BaseService';
+import type { ServiceResult } from '../../types/services';
+import type { DatabaseService } from '../../types/services';
+import { RequestContext } from '../../types/RequestContext';
+import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
+import type { RelationshipEventHandler } from './events/RelationshipEventEmitter';
+
+// Import specialized services
+import { RelationshipCRUDService } from './relationship/RelationshipCRUDService';
+import { RelationshipHelperService } from './relationship/RelationshipHelperService';
+import { RelationshipNetworkService } from './relationship/RelationshipNetworkService';
+import { RelationshipQueryService } from './relationship/RelationshipQueryService';
+
+// Import types from RelationshipService.types
+import type {
+  Relation,
+  CreateRelationOptions,
+  QueryRelationOptions,
+  NetworkQueryOptions,
+  NetworkGraph,
+  NetworkTraversalOptions,
+  RelationType,
+} from './RelationshipService.types';
+
+/**
+ * Facade for RelationshipService that delegates to specialized services.
+ * Provides backward compatibility while using the new decomposed architecture.
+ *
+ * This facade maintains the exact same public API as the original RelationshipService,
+ * ensuring zero breaking changes for existing code.
+ */
+export class RelationshipServiceFacade extends BaseService {
+  private crudService: RelationshipCRUDService;
+  private helperService: RelationshipHelperService;
+  private networkService: RelationshipNetworkService;
+  private queryService: RelationshipQueryService;
+
+  constructor(db: DatabaseService) {
+    super('RelationshipService', db); // Keep original service name for compatibility
+
+    // Initialize specialized services
+    this.crudService = new RelationshipCRUDService(db);
+    this.helperService = new RelationshipHelperService(db);
+    this.networkService = new RelationshipNetworkService(db);
+    this.queryService = new RelationshipQueryService(db);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Initialize all specialized services
+    await this.crudService.initialize();
+    await this.helperService.initialize();
+    await this.networkService.initialize();
+    await this.queryService.initialize();
+
+    // Register default hooks (same as original)
+    this.registerDefaultHooks();
+  }
+
+  /**
+   * Register default lifecycle hooks for relationships
+   */
+  private registerDefaultHooks(): void {
+    const eventEmitter = this.crudService.getEventEmitter();
+    const db = this.db!.db;
+
+    // Update entity timestamps when relationships change
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.updateEntityTimestamps(db)
+    );
+    eventEmitter.on(
+      'afterUpdate',
+      CommonRelationshipHooks.updateEntityTimestamps(db)
+    );
+
+    // Log relationship changes to observations
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.logToObservations(db)
+    );
+    eventEmitter.on(
+      'afterUpdate',
+      CommonRelationshipHooks.logToObservations(db)
+    );
+    eventEmitter.on(
+      'afterDelete',
+      CommonRelationshipHooks.logToObservations(db)
+    );
+
+    // Validate consistency after creation
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.validateConsistency(db)
+    );
+  }
+
+  // ==========================================
+  // CONFIGURATION METHODS
+  // ==========================================
+
+  /**
+   * Enable or disable relationship validation
+   */
+  setValidationEnabled(enabled: boolean): void {
+    this.crudService.setValidationEnabled(enabled);
+  }
+
+  /**
+   * Enable or disable relationship events
+   */
+  setEventsEnabled(enabled: boolean): void {
+    this.crudService.setEventsEnabled(enabled);
+  }
+
+  /**
+   * Register event handler for relationship lifecycle
+   */
+  onRelationshipEvent(
+    event:
+      | 'beforeCreate'
+      | 'afterCreate'
+      | 'beforeUpdate'
+      | 'afterUpdate'
+      | 'beforeDelete'
+      | 'afterDelete',
+    handler: RelationshipEventHandler
+  ): void {
+    this.crudService.getEventEmitter().on(event, handler);
+  }
+
+  /**
+   * Get the event emitter instance
+   */
+  getEventEmitter() {
+    return this.crudService.getEventEmitter();
+  }
+
+  /**
+   * Get the validator instance
+   */
+  getValidator() {
+    return this.crudService.getValidator();
+  }
+
+  /**
+   * Clear prepared statement cache
+   */
+  clearStatementCache(): void {
+    this.crudService.clearStatementCache();
+    this.networkService.clearStatementCache();
+  }
+
+  // ==========================================
+  // CRUD OPERATIONS (delegate to RelationshipCRUDService)
+  // ==========================================
+
+  async createRelation(
+    options: CreateRelationOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation(options, context);
+  }
+
+  async getRelation(
+    id: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation | null>> {
+    return this.crudService.getRelation(id, context);
+  }
+
+  async deleteRelation(
+    id: string,
+    userId?: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<void>> {
+    return this.crudService.deleteRelation(id, userId, context);
+  }
+
+  async updateRelation(
+    id: string,
+    updates: {
+      properties?: Record<string, any>;
+      valid_to?: string;
+      strength?: number;
+      confidence?: number;
+    },
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.updateRelation(id, updates, userId);
+  }
+
+  async queryRelations(
+    options: QueryRelationOptions
+  ): Promise<ServiceResult<Relation[]>> {
+    return this.crudService.queryRelations(options);
+  }
+
+  async getEntityRelations(
+    entityId: string,
+    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+  ): Promise<ServiceResult<Relation[]>> {
+    return this.crudService.getEntityRelations(entityId, direction);
+  }
+
+  async relationExists(
+    from: string,
+    to: string,
+    type: RelationType | string
+  ): Promise<ServiceResult<boolean>> {
+    return this.crudService.relationExists(from, to, type);
+  }
+
+  async getBatchRelationships(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Promise<ServiceResult<Record<string, Relation[]>>> {
+    return this.crudService.getBatchRelationships(entityIds, relationTypes);
+  }
+
+  // ==========================================
+  // NETWORK OPERATIONS (delegate to RelationshipNetworkService)
+  // ==========================================
+
+  async traverseRelations(
+    entityId: string,
+    depth: number = 1,
+    relationType?: string,
+    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+  ): Promise<ServiceResult<any[]>> {
+    return this.networkService.traverseRelations(
+      entityId,
+      depth,
+      relationType,
+      direction
+    );
+  }
+
+  async findPath(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth: number = 3
+  ): Promise<ServiceResult<Relation[][]>> {
+    return this.networkService.findPath(fromEntityId, toEntityId, maxDepth);
+  }
+
+  async getNetwork(
+    options: NetworkQueryOptions
+  ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>> {
+    return this.networkService.getNetwork(options);
+  }
+
+  async getNetworkGraph(
+    options: NetworkQueryOptions
+  ): Promise<ServiceResult<NetworkGraph>> {
+    return this.networkService.getNetworkGraph(options);
+  }
+
+  async getEntityNetwork(
+    entityId: string,
+    maxDepth: number = 3,
+    options?: NetworkTraversalOptions
+  ): Promise<ServiceResult<NetworkGraph>> {
+    return this.networkService.getEntityNetwork(entityId, maxDepth, options);
+  }
+
+  // ==========================================
+  // HELPER METHODS (delegate to RelationshipHelperService)
+  // ==========================================
+
+  async createSymmetricRelation(options: {
+    entity1: string;
+    entity2: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<{ forward: Relation; reverse: Relation }>> {
+    return this.helperService.createSymmetricRelation(options);
+  }
+
+  async replaceRelationship(options: {
+    from: string;
+    oldTo: string;
+    newTo: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<Relation>> {
+    return this.helperService.replaceRelationship(options);
+  }
+
+  async cloneRelationship(
+    relationId: string,
+    newFromEntityId: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.cloneRelationship(
+      relationId,
+      newFromEntityId,
+      userId
+    );
+  }
+
+  async mergeRelationships(options: {
+    sourceEntityIds: string[];
+    targetEntityId: string;
+    relationTypes?: (RelationType | string)[];
+    userId?: string;
+  }): Promise<
+    ServiceResult<{ merged: number; skipped: number; errors: string[] }>
+  > {
+    return this.helperService.mergeRelationships(options);
+  }
+
+  async addEmailToContact(
+    contactId: string,
+    emailId: string,
+    isPrimary: boolean = false
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.addEmailToContact(contactId, emailId, isPrimary);
+  }
+
+  async addPhoneToContact(
+    contactId: string,
+    phoneId: string,
+    phoneType: string = 'mobile'
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.addPhoneToContact(contactId, phoneId, phoneType);
+  }
+
+  async linkContactToCompany(
+    contactId: string,
+    companyId: string,
+    role?: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.linkContactToCompany(contactId, companyId, role);
+  }
+
+  async updateContactCompany(
+    contactId: string,
+    newCompanyId: string,
+    jobTitle?: string
+  ): Promise<ServiceResult<{ historical?: Relation; current: Relation }>> {
+    return this.helperService.updateContactCompany(
+      contactId,
+      newCompanyId,
+      jobTitle
+    );
+  }
+
+  async addParticipantToMeeting(
+    meetingId: string,
+    contactId: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.addParticipantToMeeting(meetingId, contactId);
+  }
+
+  async tagEntity(
+    entityId: string,
+    tagId: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.helperService.tagEntity(entityId, tagId);
+  }
+
+  // ==========================================
+  // QUERY OPERATIONS (delegate to RelationshipQueryService)
+  // ==========================================
+
+  async getRelationshipStats(entityId: string): Promise<
+    ServiceResult<{
+      total: number;
+      byType: Record<string, number>;
+      incoming: number;
+      outgoing: number;
+    }>
+  > {
+    return this.queryService.getRelationshipStats(entityId);
+  }
+
+  async findOrphanedEntities(
+    entityType?: string
+  ): Promise<ServiceResult<any[]>> {
+    return this.queryService.findOrphanedEntities(entityType);
+  }
+
+  async findCommonConnections(
+    entity1Id: string,
+    entity2Id: string,
+    relationTypes?: (RelationType | string)[]
+  ): Promise<ServiceResult<any[]>> {
+    return this.queryService.findCommonConnections(
+      entity1Id,
+      entity2Id,
+      relationTypes
+    );
+  }
+
+  // ==========================================
+  // BATCH OPERATIONS (exposed for internal use)
+  // ==========================================
+
+  async batchCheckRelationExists(
+    checks: Array<{ from: string; to: string; type: string }>
+  ): Promise<Set<string>> {
+    return this.queryService.batchCheckRelationExists(checks);
+  }
+}

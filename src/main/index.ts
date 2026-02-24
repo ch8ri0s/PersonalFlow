@@ -1,81 +1,46 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
  */
-import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
-import { autoUpdater } from 'electron-updater';
-import path from 'path';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import dotenv from 'dotenv';
 
 // Load environment variables from .env files
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
+
+// Suppress verbose ONNX runtime warnings
+process.env.ORT_LOGGING_LEVEL = '3'; // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
 import {
   createWindow,
   showErrorDialog,
   getMainWindow,
-  closeAllWindows,
 } from '../electron/windowManager';
 import {
   setupDevelopmentEnvironment,
   ensureDirectories,
-  sendProgressUpdate,
 } from '../electron/appSetup';
 import {
   initializeServices,
   shutdownServices,
   getServices,
 } from '../electron/serviceManager';
-import { registerAllHandlers } from '../electron/handlers/indexHandlers';
+import {
+  registerHandlersWithFactory,
+  shutdownHandlers,
+} from '../electron/handlers/registerHandlers';
 import { logger } from '../utils/logger';
+// AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
+import { stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
+import InitializationManager from './initialization/InitializationManager';
 
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
 
-// Configure auto-updater
-if (!isDev) {
-  // Only enable auto-updater in production
-  autoUpdater.checkForUpdatesAndNotify();
-  
-  // Set up auto-updater event handlers
-  autoUpdater.on('checking-for-update', () => {
-    logger.info('Checking for updates...');
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    logger.info('Update available:', info);
-    // Send notification to renderer process
-    const window = getMainWindow();
-    if (window) {
-      window.webContents.send('update-available', info);
-    }
-  });
-
-  autoUpdater.on('update-not-available', (info) => {
-    logger.info('Update not available:', info);
-  });
-
-  autoUpdater.on('error', (err) => {
-    logger.error('Auto-updater error:', err);
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    logger.info('Download progress:', progress);
-    const window = getMainWindow();
-    if (window) {
-      window.webContents.send('download-progress', progress);
-    }
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    logger.info('Update downloaded:', info);
-    const window = getMainWindow();
-    if (window) {
-      window.webContents.send('update-downloaded', info);
-    }
-  });
-}
+// Version checking handled by SimpleVersionCheckService through IPC handlers
+// See src/services/update/SimpleVersionCheckService.ts
 
 // Export necessary functions for testing
 export const testExports = {
@@ -84,18 +49,277 @@ export const testExports = {
   shutdownServices,
 };
 
+// Helper function to format service health status
+function formatServiceHealthStatus([_, status]: [string, any]) {
+  return {
+    ...status,
+    error: status.error?.message, // Don't send full error object
+  };
+}
+
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error: Error) => {
-  logger.error('Uncaught Exception:', { error: error.message });
-  showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  try {
+    if (logger && typeof logger.error === 'function') {
+      logger.error('Uncaught Exception:', { error: error.message });
+    } else {
+      logger.error('Uncaught Exception:', { error: error.message });
+    }
+    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  } catch (handlerError) {
+    // Fallback to console if error handler itself fails
+    logger.error('Uncaught Exception:', { error: error.message });
+    logger.error('Error handler failed:', { error: handlerError });
+  }
 });
 
-process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
-  logger.error('Unhandled Promise Rejection:', { reason });
+process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
+  try {
+    if (logger && typeof logger.error === 'function') {
+      logger.error('Unhandled Promise Rejection:', { reason });
+    } else {
+      logger.error('Unhandled Promise Rejection:', { reason });
+    }
+  } catch (handlerError) {
+    // Fallback to console if error handler itself fails
+    logger.error('Unhandled Promise Rejection:', { reason });
+    logger.error('Error handler failed:', { error: handlerError });
+  }
 });
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
+
+/**
+ * Initialize embeddings for contacts
+ */
+async function initializeEmbeddings(): Promise<void> {
+  const servicesAny = getServices();
+  if (!servicesAny) {
+    logger.warn('Services not initialized, skipping embeddings initialization');
+    return;
+  }
+  const entityService = servicesAny.kgEntityService;
+  if (entityService && typeof entityService.findByType === 'function') {
+    const { EmbeddingCoordinator } = await import(
+      '../electron/services/EmbeddingCoordinator'
+    );
+    // Get all Contact entities from the Knowledge Graph
+    const contactsResult = await entityService.findByType('Contact');
+    if (contactsResult.success && contactsResult.data) {
+      // Smart backfill that skips contacts that already have embeddings
+      void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
+    }
+  }
+}
+
+/**
+ * Set up macOS dock icon for development mode
+ */
+function setupDevelopmentDockIcon(): void {
+  if (process.platform === 'darwin' && isDev) {
+    const path = require('path');
+    const fs = require('fs');
+    const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
+    if (fs.existsSync(iconPath)) {
+      app.dock?.setIcon(iconPath);
+      logger.info(`Dock icon set to development icon: ${iconPath}`);
+    } else {
+      logger.warn(`Development icon not found at: ${iconPath}`);
+    }
+  }
+}
+
+/**
+ * Handle InitializationManager phased initialization
+ */
+async function handleInitializationManager(): Promise<boolean> {
+  logger.info('🔐 Running phased initialization with InitializationManager...');
+  const initManager = InitializationManager.getInstance();
+  const initResult = await initManager.initialize();
+
+  if (!initResult.success) {
+    logger.error(
+      'InitializationManager failed - critical services unavailable'
+    );
+    return false;
+  }
+
+  if (initResult.warnings.length > 0) {
+    initResult.warnings.forEach((warning) => logger.warn(warning));
+  }
+
+  return true;
+}
+
+/**
+ * Validate initialized services
+ */
+function validateInitializedServices(services: Services | null): boolean {
+  if (!services) {
+    logger.error('Services not properly initialized');
+    return false;
+  }
+
+  const availableServices = Object.keys(services).filter(
+    (key) => services[key as keyof Services]
+  );
+  logger.info('Available services: ' + availableServices.join(', '));
+
+  if (availableServices.length === 0) {
+    logger.error('No services available after initialization');
+    return false;
+  }
+
+  logger.info('✅ All services initialized successfully');
+  return true;
+}
+
+/**
+ * Log Apple Contacts integration status (macOS only)
+ */
+async function logAppleContactsStatus(services: Services): Promise<void> {
+  if (process.platform !== 'darwin' || !services.appleSyncService) {
+    return;
+  }
+
+  try {
+    const appleStatus = await services.appleSyncService.getStatus();
+    if (appleStatus.success && appleStatus.data) {
+      logger.info('Apple Contacts integration status:', {
+        connected: appleStatus.data.connected,
+        available: appleStatus.data.available,
+        permission: appleStatus.data.permission,
+        lastSync: appleStatus.data.lastSync,
+        reason: appleStatus.data.reason,
+      });
+    } else {
+      logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
+    }
+  } catch (error) {
+    logger.warn('Error checking Apple Contacts status:', {
+      error: error as Error,
+    });
+  }
+}
+
+/**
+ * Notify renderer that services are ready
+ */
+function notifyRendererServicesReady(mainWindow: BrowserWindow): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('services-ready');
+    logger.info('Services ready notification sent to renderer');
+  }
+}
+
+/**
+ * Initialize services and IPC handlers
+ */
+async function initializeServicesAndHandlers(
+  mainWindow: BrowserWindow
+): Promise<boolean> {
+  try {
+    // Phase 1: InitializationManager
+    const initManagerSuccess = await handleInitializationManager();
+    if (!initManagerSuccess) {
+      return false;
+    }
+
+    // Phase 2: Legacy service manager (backward compatibility)
+    const servicesInitialized = await initializeServices();
+    if (!servicesInitialized) {
+      logger.warn('initializeServices returned false.');
+      return false;
+    }
+
+    // Phase 3: Validate services
+    const services = getServices();
+    if (!validateInitializedServices(services)) {
+      return false;
+    }
+
+    // Log security setup (simplified for single-user desktop app)
+    logger.info('Security simplified for single-user desktop app');
+    logger.info(
+      'App security initialized successfully (simplified for single-user desktop app)'
+    );
+    logger.info('Services are now available to IPC handlers');
+
+    // Phase 4: Initialize data connectors
+    if (services!.kgEntityService && services!.kgSettingsService) {
+      try {
+        const { initializeConnectors } = await import(
+          '../electron/connectorInit'
+        );
+        await initializeConnectors(
+          services!.kgEntityService,
+          services!.kgSettingsService,
+          services!.appleSyncService // Pass Apple Sync Service for macOS
+        );
+        logger.info('✅ Data connectors initialized successfully');
+      } catch (error) {
+        logger.error('Failed to initialize connectors:', error as Error);
+        // Don't fail startup if connectors fail to initialize
+      }
+    }
+
+    // Phase 5: Log platform-specific status
+    await logAppleContactsStatus(services!);
+
+    // Phase 6: Notify renderer
+    notifyRendererServicesReady(mainWindow);
+
+    return true;
+  } catch (serviceError) {
+    logger.error(
+      '*** ERROR DURING BACKGROUND SERVICE INITIALIZATION ***:',
+      serviceError as Error
+    );
+    return false;
+  }
+}
+
+/**
+ * Initialize services in background (non-blocking)
+ * Extracted to avoid nested callbacks in app.whenReady()
+ */
+function initializeServicesInBackground(window: BrowserWindow): void {
+  initializeServicesAndHandlers(window)
+    .then((servicesInitialized) => {
+      if (!servicesInitialized) {
+        logger.error(
+          'Failed to initialize services - some features may not work'
+        );
+        return;
+      }
+      return registerServiceHandlers(window);
+    })
+    .catch((error) => {
+      logger.error('Background service initialization failed:', {
+        message: (error as Error).message,
+        stack: (error as Error).stack,
+      });
+    });
+}
+
+/**
+ * Register service-dependent IPC handlers
+ * Extracted to avoid nested callbacks
+ */
+async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
+  logger.info('Registering service-dependent IPC handlers...');
+  const services = getServices();
+
+  if (!services) {
+    logger.error('Services not available after initialization');
+    return;
+  }
+
+  await registerHandlersWithFactory(services as any, window);
+  logger.info('All IPC handlers registered successfully');
+  logger.info('Main window and services initialization complete');
+}
 
 /**
  * Initialize the application when Electron is ready
@@ -117,80 +341,93 @@ app.whenReady().then(async () => {
     }
     logger.info('Directories initialized successfully');
 
-    // Initialize services (database, contacts, settings, etc.) BEFORE creating the window
-    let servicesInitialized = false;
-    try {
-      logger.info('Attempting to initialize services...');
-      servicesInitialized = await initializeServices();
-      if (!servicesInitialized) {
-        logger.warn('initializeServices returned false.');
-      } else {
-        logger.info('initializeServices call completed successfully.');
-      }
-    } catch (serviceError: any) {
-      logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
-      throw new Error(`Service initialization failed: ${serviceError.message}`);
-    }
-
-    if (!servicesInitialized) {
-      throw new Error('Failed to initialize services');
-    }
-
-    // Get initialized services
-    const services = getServices();
-    const availableServices = Object.keys(services).filter(
-      (key) => services[key as keyof Services]
-    );
-    logger.info('Available services: ' + availableServices.join(', '));
-
-    if (availableServices.length === 0) {
-      throw new Error('No services available after initialization');
-    }
-
-    // Create the main application window AFTER services are ready
+    // Create the main application window IMMEDIATELY for fast startup
     mainWindow = createWindow();
     if (!mainWindow) {
       throw new Error('Failed to create main window');
     }
-    logger.info('Main window created successfully');
+    logger.info('Main window created successfully - UI ready for interaction');
 
-    // Set up IPC handlers AFTER the window exists
-    logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(
-      ipcMain,
-      services as any,
-      mainWindow
+    // Set up development dock icon if needed
+    setupDevelopmentDockIcon();
+
+    // OAuth callback server will start on-demand when Gmail OAuth flow begins
+
+    // Register system handlers IMMEDIATELY before service initialization
+    // This allows frontend to check readiness and send logs
+    logger.info('Registering system IPC handlers (non-blocking)...');
+    const { registerSystemHandlersOnly } = await import(
+      '../electron/handlers/registerHandlers'
     );
-    if (!handlersRegistered) {
-      throw new Error('Failed to register IPC handlers');
-    }
-    logger.info('IPC handlers registered successfully');
+    registerSystemHandlersOnly();
+    logger.info(
+      'System handlers registered - frontend can now check readiness'
+    );
 
-    // Set up auto-updater IPC handlers
-    ipcMain.handle('check-for-updates', async () => {
-      if (!isDev) {
-        try {
-          const result = await autoUpdater.checkForUpdates();
-          return result;
-        } catch (error) {
-          logger.error('Error checking for updates:', error as any);
-          throw error;
-        }
-      }
-      return null;
+    // Initialize services in background (non-blocking for faster UI startup)
+    logger.info('Starting service initialization in background...');
+    initializeServicesInBackground(mainWindow!);
+
+    // Defer embeddings backfill until after UI is loaded to prevent startup delay
+    // Only run embeddings in production or when explicitly enabled
+    const shouldRunEmbeddings =
+      process.env.NODE_ENV === 'production' ||
+      process.env.ENABLE_EMBEDDINGS === 'true';
+
+    if (shouldRunEmbeddings) {
+      // Use void to ignore the promise and avoid nesting
+      setTimeout(() => {
+        void initializeEmbeddings();
+      }, 10000); // Extended delay to allow UI to fully load first
+    } else {
+      logger.info(
+        'Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)'
+      );
+    }
+
+    // Version checking handled by SimpleVersionCheckService through IPC handlers
+    // See src/electron/handlers/simpleUpdateHandlers.ts
+
+    // System info handler
+    ipcMain.handle('system:getAppInfo', () => {
+      return {
+        version: app.getVersion(),
+        isDev: isDev,
+        platform: process.platform,
+        electronVersion: process.versions.electron,
+        nodeVersion: process.versions.node,
+      };
     });
 
-    ipcMain.handle('install-update', () => {
-      if (!isDev) {
-        autoUpdater.quitAndInstall();
-      }
+    // Service health handlers for InitializationManager
+    ipcMain.handle('system:getServiceHealth', async () => {
+      const initManager = InitializationManager.getInstance();
+      const health = initManager.getAllServiceHealth();
+      const healthArray = Array.from(health.entries()).map(
+        formatServiceHealthStatus
+      );
+
+      return {
+        success: true,
+        data: healthArray,
+      };
+    });
+
+    ipcMain.handle('system:isServiceReady', async (_, serviceName: string) => {
+      const initManager = InitializationManager.getInstance();
+      return {
+        success: true,
+        data: initManager.isServiceReady(serviceName),
+      };
     });
 
     logger.info('Auto-updater handlers registered');
-
   } catch (error: any) {
     logger.error('Error during app initialization:', { error: error.message });
-    showErrorDialog('Startup Error', `Failed to start the application: ${error.message}`);
+    showErrorDialog(
+      'Startup Error',
+      `Failed to start the application: ${error.message}`
+    );
     app.quit();
   }
 });
@@ -220,7 +457,27 @@ app.on('window-all-closed', () => {
 /**
  * Perform cleanup before the app exits
  */
-app.on('before-quit', async (event) => {
+app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
-  await shutdownServices();
+  try {
+    stopOAuthCallbackServer();
+  } catch (error) {
+    logger.error('Error stopping OAuth callback server', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await shutdownHandlers();
+  } catch (error) {
+    logger.error('Error shutting down handlers', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await shutdownServices();
+  } catch (error) {
+    logger.error('Error shutting down services', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 });

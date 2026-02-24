@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * User IPC Handlers using Factory Pattern
+ * Migrated from unifiedHandlers.ts with Zod validation
+ */
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
+import { logger } from '../../../utils/logger';
+
+export function registerUserHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // ===== GET CURRENT USER =====
+  factory.register({
+    channel: 'kg:user:getCurrent',
+    schema: schemas.user.getCurrent,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    handler: async () => {
+      logger.debug('User: Getting current user');
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.getCurrentUser();
+    },
+  });
+
+  // ===== UPDATE USER =====
+  factory.register({
+    channel: 'kg:user:update',
+    schema: schemas.user.update,
+    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
+    handler: async (params) => {
+      logger.debug('User: Updating user', { hasData: !!params.data });
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.updateUser(params.data);
+    },
+  });
+
+  // ===== GET USER PREFERENCES =====
+  factory.register({
+    channel: 'kg:user:getPreferences',
+    schema: schemas.user.getPreferences,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    handler: async () => {
+      logger.debug('User: Getting preferences');
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.getUserPreferences();
+    },
+  });
+
+  // ===== SET USER PREFERENCE =====
+  factory.register({
+    channel: 'kg:user:setPreference',
+    schema: schemas.user.setPreference,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    handler: async (params) => {
+      logger.debug('User: Setting preference', {
+        key: params.key,
+      });
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.setUserPreference(
+        params.key,
+        params.value
+      );
+    },
+  });
+
+  logger.info('✅ User handlers registered with factory pattern');
+}

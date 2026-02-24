@@ -1,243 +1,319 @@
-// Mock fs module completely to avoid fs.mkdtempSync errors
-jest.mock('fs', () => ({
-  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
-  existsSync: jest.fn(() => false),
-  unlinkSync: jest.fn(),
-  rmdirSync: jest.fn(),
-  rmSync: jest.fn(),
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// Mock the KG services
+vi.mock('../../src/services/kg/EntityService', () => ({
+  EntityService: vi.fn().mockImplementation(() => ({
+    createEntity: vi.fn(),
+    getEntity: vi.fn(),
+    updateEntity: vi.fn(),
+    deleteEntity: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
 }));
 
-jest.mock('os', () => ({
-  tmpdir: jest.fn(() => '/tmp'),
+vi.mock('../../src/services/kg/RelationshipServiceFacade', () => ({
+  RelationshipServiceFacade: vi.fn().mockImplementation(() => ({
+    createRelation: vi.fn(),
+    getEntityRelations: vi.fn(),
+    deleteRelation: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
 }));
 
-const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const { v4: uuidv4 } = require('uuid');
+vi.mock('../../src/services/kg/SearchService', () => ({
+  SearchService: vi.fn().mockImplementation(() => ({
+    searchByEmail: vi.fn(),
+    semanticSearch: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
+}));
 
-// Mock the DatabaseService module
-jest.mock('../../src/services/DatabaseService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    close: jest.fn(),
-    encrypt: jest.fn((data) => `encrypted:${data || ''}`),
-    decrypt: jest.fn((data) => {
-      if (!data || typeof data !== 'string' || !data.includes('encrypted:')) {
-        return '';
-      }
-      return data.replace('encrypted:', '');
-    }),
-    sqlEscape: jest.fn((str) => {
-      if (!str) return '';
-      return str.replace(/'/g, "''");
-    }),
-    dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
-    dbAll: jest.fn().mockResolvedValue([]),
-    dbGet: jest.fn().mockResolvedValue(null),
-  }));
-});
+import { EntityService } from '../../src/services/kg/EntityService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchService } from '../../src/services/kg/SearchService';
 
-// Mock the ContactService module  
-jest.mock('../../src/services/ContactService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    saveContact: jest.fn(),
-    getContact: jest.fn(),
-    deleteContact: jest.fn(),
-    update: jest.fn(),
-    sqlEscape: jest.fn((str) => {
-      if (!str) return '';
-      return str.replace(/'/g, "''");
-    }),
-  }));
-});
+let entityService;
+let relationshipService;
+let searchService;
 
-const DatabaseService = require('../../src/services/DatabaseService');
-const ContactService = require('../../src/services/ContactService');
+beforeEach(async () => {
+  // Initialize KG services
+  entityService = new EntityService();
+  relationshipService = new RelationshipService();
+  searchService = new SearchService();
 
-// Create temp directory for tests
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'personalflow-test-'));
-const dbPath = path.join(tmpDir, 'test.db');
-const encryptionKeyPath = path.join(tmpDir, 'encryption.key');
+  await entityService.initialize();
+  await relationshipService.initialize();
+  await searchService.initialize();
 
-let dbService;
-let contactService;
+  // Reset all mocks
+  vi.clearAllMocks();
 
-beforeAll(async () => {
-  // Initialize services with test paths
-  dbService = new DatabaseService();
-  await dbService.initialize();
-
-  contactService = new ContactService(dbService);
-
-  // Set up ContactService mocks
-  contactService.saveContact.mockImplementation((contactData) => {
-    // Generate an ID if not provided
-    const id = contactData.id || uuidv4();
-
-    // Validate required fields
-    if (!contactData.full_name) {
+  // Setup default mock implementations
+  entityService.createEntity.mockImplementation(async (type, data) => {
+    if (!data.first_name && !data.last_name) {
       throw new Error('Contact name is required');
     }
 
-    // Return the contact with ID
-    return Promise.resolve({ ...contactData, id });
+    return {
+      success: true,
+      data: {
+        id: `${type.toLowerCase()}-${Date.now()}`,
+        type,
+        name: type === 'Contact' ? `${data.first_name || ''} ${data.last_name || ''}`.trim() : data.name,
+        properties: data,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    };
   });
 
-  contactService.getContact.mockImplementation((contactId) => {
-    // For the delete test, return null when the specific ID is requested
-    if (contactId === '42b4b2c1-4490-4b1e-a296-e4da98310152') {
-      return Promise.resolve(null);
+  entityService.getEntity.mockImplementation(async (id) => {
+    if (id === '42b4b2c1-4490-4b1e-a296-e4da98310152') {
+      return { success: false, error: 'Entity not found' };
     }
 
-    // Return a mock contact
-    return Promise.resolve({
-      id: contactId,
-      full_name: 'John Test',
-      email: 'john@test.com',
-      phone: '123-456-7890',
-      company: 'Test Co',
-      job_title: 'Tester',
-      linkedin_url: 'https://linkedin.com/in/johntest',
-      notes: 'Test notes',
-    });
+    return {
+      success: true,
+      data: {
+        id,
+        type: 'Contact',
+        name: 'John Test',
+        properties: {
+          first_name: 'John',
+          last_name: 'Test',
+          bio: 'Test contact',
+        },
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    };
   });
 
-  contactService.deleteContact.mockImplementation(() => {
-    // Just return success
-    return Promise.resolve(true);
-  });
-
-  contactService.update.mockImplementation((contactId, updates) => {
-    if (contactId === 'non-existent-id') {
-      return Promise.resolve({
+  entityService.updateEntity.mockImplementation(async (id, updates) => {
+    if (id === 'non-existent-id') {
+      return {
         success: false,
         error: 'Contact not found',
-        code: 404
-      });
+        code: 404,
+      };
     }
 
     if (updates.email === 'invalid-email') {
-      return Promise.resolve({
+      return {
         success: false,
         error: 'Invalid email format',
-        code: 400
-      });
+        code: 400,
+      };
     }
 
-    return Promise.resolve({
+    return {
       success: true,
-      data: { id: contactId, ...updates }
-    });
+      data: {
+        id,
+        type: 'Contact',
+        name: updates.first_name && updates.last_name ? `${updates.first_name} ${updates.last_name}` : 'Updated Contact',
+        properties: updates,
+        updated_at: new Date().toISOString(),
+      },
+    };
   });
 
-  await contactService.initialize();
+  entityService.deleteEntity.mockImplementation(async (id) => {
+    return { success: true, data: { deleted: true } };
+  });
+
+  relationshipService.createRelation.mockImplementation(async (fromId, toId, type, properties = {}) => {
+    return {
+      success: true,
+      data: {
+        id: `relation-${Date.now()}`,
+        from_entity_id: fromId,
+        to_entity_id: toId,
+        relation_type: type,
+        properties,
+        created_at: new Date().toISOString(),
+      },
+    };
+  });
 });
 
-afterAll(() => {
-  // Clean up
-  if (dbService) {
-    dbService.close();
-  }
-
-  // Remove test files
-  try {
-    if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
-    if (fs.existsSync(encryptionKeyPath)) fs.unlinkSync(encryptionKeyPath);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('Error cleaning up test files:', err);
-  }
-});
-
-describe('ContactService', () => {
-  describe('Contact CRUD Operations', () => {
+describe('Knowledge Graph Contact Operations', () => {
+  describe('Contact Entity CRUD Operations', () => {
     let createdContactId;
 
-    test('should create a new contact successfully', async () => {
+    it('should create a new Contact entity successfully', async () => {
       const contactData = {
-        full_name: 'John Test',
-        email: 'john@test.com',
-        phone: '123-456-7890',
-        company: 'Test Co',
-        job_title: 'Tester',
-        linkedin_url: 'https://linkedin.com/in/johntest',
-        notes: 'Test notes',
+        first_name: 'John',
+        last_name: 'Test',
+        bio: 'Test contact for unit testing',
       };
 
-      const savedContact = await contactService.saveContact(contactData);
-      createdContactId = savedContact.id;
+      const result = await entityService.createEntity('Contact', contactData);
+      createdContactId = result.data.id;
 
-      expect(savedContact).toBeDefined();
-      expect(savedContact.id).toBeDefined();
-      expect(savedContact.full_name).toBe(contactData.full_name);
-      expect(savedContact.email).toBe(contactData.email);
-      expect(savedContact.phone).toBe(contactData.phone);
+      expect(result.success).toBe(true);
+      expect(result.data.id).toBeDefined();
+      expect(result.data.type).toBe('Contact');
+      expect(result.data.name).toBe('John Test');
+      expect(result.data.properties.first_name).toBe(contactData.first_name);
+      expect(result.data.properties.last_name).toBe(contactData.last_name);
     });
 
-    test('should retrieve a specific contact by ID', async () => {
-      const contact = await contactService.getContact(createdContactId);
+    it('should create Contact with Email entity and relationship', async () => {
+      // Create Contact entity
+      const contactResult = await entityService.createEntity('Contact', {
+        first_name: 'Jane',
+        last_name: 'Doe',
+        bio: 'Test contact with email',
+      });
 
-      expect(contact).toBeDefined();
-      expect(contact.id).toBe(createdContactId);
-      expect(contact.full_name).toBe('John Test');
+      // Create Email entity
+      const emailResult = await entityService.createEntity('Email', {
+        address: 'jane@test.com',
+        type: 'work',
+      });
+
+      // Create relationship
+      const relationResult = await relationshipService.createRelation(
+        contactResult.data.id,
+        emailResult.data.id,
+        'has_email',
+        { is_primary: true }
+      );
+
+      expect(contactResult.success).toBe(true);
+      expect(emailResult.success).toBe(true);
+      expect(relationResult.success).toBe(true);
+      expect(relationResult.data.relation_type).toBe('has_email');
+      expect(relationResult.data.properties.is_primary).toBe(true);
     });
 
-    test('should update an existing contact successfully', async () => {
-      const updatedData = {
-        id: createdContactId,
-        full_name: 'John Test Updated',
-        email: 'john.updated@test.com',
-        phone: '987-654-3210',
-        company: 'Updated Co',
+    it('should retrieve a Contact entity by ID', async () => {
+      const result = await entityService.getEntity(createdContactId);
+
+      expect(result.success).toBe(true);
+      expect(result.data.id).toBe(createdContactId);
+      expect(result.data.type).toBe('Contact');
+      expect(result.data.name).toBe('John Test');
+    });
+
+    it('should update an existing Contact entity successfully', async () => {
+      const updates = {
+        first_name: 'John Updated',
+        last_name: 'Test Updated',
+        bio: 'Updated test contact',
         job_title: 'Senior Tester',
-        linkedin_url: 'https://linkedin.com/in/johntestupdated',
-        notes: 'Updated test notes',
       };
 
-      const updatedContact = await contactService.saveContact(updatedData);
+      const result = await entityService.updateEntity(createdContactId, updates);
 
-      expect(updatedContact).toBeDefined();
-      expect(updatedContact.id).toBe(createdContactId);
-      expect(updatedContact.full_name).toBe(updatedData.full_name);
-      expect(updatedContact.email).toBe(updatedData.email);
-      expect(updatedContact.job_title).toBe(updatedData.job_title);
+      expect(result.success).toBe(true);
+      expect(result.data.id).toBe(createdContactId);
+      expect(result.data.properties.first_name).toBe(updates.first_name);
+      expect(result.data.properties.last_name).toBe(updates.last_name);
+      expect(result.data.properties.job_title).toBe(updates.job_title);
     });
 
-    test('should delete a contact successfully', async () => {
-      // Use a specific ID that our mock will return null for
+    it('should delete a Contact entity successfully', async () => {
       const specificId = '42b4b2c1-4490-4b1e-a296-e4da98310152';
 
-      // Delete the contact
-      const result = await contactService.deleteContact(specificId);
-      expect(result).toBe(true);
+      // Delete the entity
+      const deleteResult = await entityService.deleteEntity(specificId);
+      expect(deleteResult.success).toBe(true);
 
-      // Try to retrieve the deleted contact
-      const deletedContact = await contactService.getContact(specificId);
-      expect(deletedContact).toBeNull();
+      // Try to retrieve the deleted entity
+      const getResult = await entityService.getEntity(specificId);
+      expect(getResult.success).toBe(false);
+      expect(getResult.error).toBe('Entity not found');
     });
 
-    test('should validate required fields when creating a contact', async () => {
-      // Create a contact without a name
+    it('should validate required fields when creating a Contact entity', async () => {
+      // Create a contact without required name fields
       const invalidContact = {
-        email: 'invalid@test.com',
-        phone: '555-555-5555',
+        bio: 'Contact without name',
       };
 
-      // Expect the saveContact method to throw an error
       await expect(async () => {
-        await contactService.saveContact(invalidContact);
+        await entityService.createEntity('Contact', invalidContact);
       }).rejects.toThrow('Contact name is required');
     });
   });
 
-  describe('Helper Functions', () => {
-    test('should escape SQL strings correctly', () => {
-      const dangerousString = "Robert O'Malley; DROP TABLE contacts; --";
-      const escaped = contactService.sqlEscape(dangerousString);
+  describe('Contact Relationship Operations', () => {
+    let contactId;
+    let emailId;
+    let phoneId;
+    let companyId;
 
-      expect(escaped).toBe("Robert O''Malley; DROP TABLE contacts; --");
+    beforeEach(async () => {
+      // Create entities for relationship tests
+      const contactResult = await entityService.createEntity('Contact', {
+        first_name: 'Relationship',
+        last_name: 'Test',
+        bio: 'Test contact for relationships',
+      });
+      contactId = contactResult.data.id;
+
+      const emailResult = await entityService.createEntity('Email', {
+        address: 'relationship@test.com',
+        type: 'work',
+      });
+      emailId = emailResult.data.id;
+
+      const phoneResult = await entityService.createEntity('Phone', {
+        number: '+1-555-123-4567',
+        type: 'mobile',
+      });
+      phoneId = phoneResult.data.id;
+
+      const companyResult = await entityService.createEntity('Company', {
+        name: 'Test Corporation',
+        industry: 'Technology',
+      });
+      companyId = companyResult.data.id;
+    });
+
+    it('should create has_email relationship', async () => {
+      const result = await relationshipService.createRelation(
+        contactId,
+        emailId,
+        'has_email',
+        { is_primary: true }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data.relation_type).toBe('has_email');
+      expect(result.data.from_entity_id).toBe(contactId);
+      expect(result.data.to_entity_id).toBe(emailId);
+      expect(result.data.properties.is_primary).toBe(true);
+    });
+
+    it('should create has_phone relationship', async () => {
+      const result = await relationshipService.createRelation(
+        contactId,
+        phoneId,
+        'has_phone',
+        { is_primary: false }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data.relation_type).toBe('has_phone');
+      expect(result.data.properties.is_primary).toBe(false);
+    });
+
+    it('should create works_at relationship with company', async () => {
+      const result = await relationshipService.createRelation(
+        contactId,
+        companyId,
+        'works_at',
+        { job_title: 'Software Engineer', start_date: '2024-01-01' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data.relation_type).toBe('works_at');
+      expect(result.data.properties.job_title).toBe('Software Engineer');
+      expect(result.data.properties.start_date).toBe('2024-01-01');
     });
   });
 
@@ -246,29 +322,34 @@ describe('ContactService', () => {
 
     beforeEach(async () => {
       // Create a test contact for update operations
-      const contact = await contactService.saveContact({
-        full_name: 'Update Test',
-        email: 'update@test.com',
+      const result = await entityService.createEntity('Contact', {
+        first_name: 'Update',
+        last_name: 'Test',
+        bio: 'Contact for update testing',
       });
-      testContactId = contact.id;
+      testContactId = result.data.id;
     });
 
-    test('should update contact with valid data', async () => {
+    it('should update Contact entity with valid data', async () => {
       const updates = {
-        full_name: 'Updated Name',
-        email: 'updated@test.com',
-        phone: '555-0123',
+        first_name: 'Updated',
+        last_name: 'Name',
+        bio: 'Updated bio',
+        job_title: 'Senior Developer',
       };
 
-      const result = await contactService.update(testContactId, updates);
+      const result = await entityService.updateEntity(testContactId, updates);
 
       expect(result.success).toBe(true);
-      expect(result.data).toMatchObject(updates);
+      expect(result.data.properties.first_name).toBe(updates.first_name);
+      expect(result.data.properties.last_name).toBe(updates.last_name);
+      expect(result.data.properties.job_title).toBe(updates.job_title);
     });
 
-    test('should handle non-existent contact', async () => {
-      const result = await contactService.update('non-existent-id', {
-        full_name: 'Test',
+    it('should handle non-existent Contact entity', async () => {
+      const result = await entityService.updateEntity('non-existent-id', {
+        first_name: 'Test',
+        last_name: 'User',
       });
 
       expect(result.success).toBe(false);
@@ -276,14 +357,56 @@ describe('ContactService', () => {
       expect(result.code).toBe(404);
     });
 
-    test('should validate email format', async () => {
-      const result = await contactService.update(testContactId, {
+    it('should validate email format in updates', async () => {
+      const result = await entityService.updateEntity(testContactId, {
         email: 'invalid-email',
       });
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('email format');
       expect(result.code).toBe(400);
+    });
+  });
+
+  describe('Contact Search Operations', () => {
+    it('should search contacts by email using SearchService', async () => {
+      searchService.searchByEmail.mockResolvedValue({
+        success: true,
+        data: [{
+          id: 'contact-123',
+          type: 'Contact',
+          name: 'Search Test',
+          properties: { first_name: 'Search', last_name: 'Test' },
+          email: 'search@test.com',
+        }],
+      });
+
+      const result = await searchService.searchByEmail('search@test.com');
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].email).toBe('search@test.com');
+      expect(searchService.searchByEmail).toHaveBeenCalledWith('search@test.com');
+    });
+
+    it('should perform semantic search for contacts', async () => {
+      searchService.semanticSearch.mockResolvedValue({
+        success: true,
+        data: [{
+          id: 'contact-456',
+          type: 'Contact',
+          name: 'John Developer',
+          properties: { first_name: 'John', last_name: 'Developer', job_title: 'Software Engineer' },
+          similarity: 0.95,
+        }],
+      });
+
+      const result = await searchService.semanticSearch('software engineer');
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].properties.job_title).toBe('Software Engineer');
+      expect(searchService.semanticSearch).toHaveBeenCalledWith('software engineer');
     });
   });
 });

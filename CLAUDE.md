@@ -1,172 +1,487 @@
-# CLAUDE.md
+# CLAUDE.md - Knowledge Graph Architecture
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFLOW Knowledge Graph architecture.
 
-## Essential Development Commands
+## 🎯 Product Vision
+
+PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
+
+**Core Architecture**: Knowledge Graph with everything as entities + 7 core services + 7 unified IPC handlers
+
+**Target Users**: Privacy-conscious professionals, sales professionals, founders, regulated industry professionals
+
+→ **Complete Product Vision**: See [`/docs/00-vision/`](/docs/00-vision/) and [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+
+## 📚 Knowledge Graph Architecture
+
+### System Architecture
+
+- **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
+- **3 core tables only**: entities, relations, observations
+- **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
+- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService
+- **Repository pattern**: EntityRepository, RelationRepository with IRepository interface
+- **Unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
+
+→ **KG Architecture**: See [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+→ **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)
+→ **Data Architecture**: See [`/docs/04-specification/02-data-architecture.md`](/docs/04-specification/02-data-architecture.md)
+
+### Branding: "PersonalFLOW" (not "PersonalFlow")
+
+The product name is **PersonalFLOW** (capital FLOW). Use this casing in all user-facing text (UI, docs, error messages, window titles). What stays lowercase:
+- npm package name: `personalflow` (npm convention)
+- `appId`: `com.personalflow.crm` (changing breaks updates)
+- GitHub repo name in URLs: `PersonalFlow`
+- Code identifiers: `PersonalFlowField`, `PersonalFlowMCPServer`, etc.
+
+### Naming Conventions
+
+**CRITICAL ARCHITECTURAL RULE: Backend uses snake_case, Frontend uses camelCase**
+
+PersonalFLOW enforces strict naming convention separation:
+
+- **Database/Backend**: `snake_case` (first_name, last_name, is_current)
+- **Frontend**: `camelCase` (firstName, lastName, isCurrent)
+- **Transformer Layer**: Converts between the two
+
+→ **Complete Guide**: See [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
+
+**Quick Rule of Thumb:**
+
+- Writing SQL queries or backend services? → Use `snake_case`
+- Writing React components or frontend hooks? → Use `camelCase`
+- Writing transformers? → Convert between the two
+
+## 🏗️ Recent Architectural Improvements
+
+### Service Migrations (January 2025) ✅
+
+Four monolithic services successfully migrated to facade pattern:
+
+| Service             | Before          | After           | Specialized Services |
+| ------------------- | --------------- | --------------- | -------------------- |
+| EntityService       | 2,087 lines     | 303 lines       | 6 services           |
+| RelationshipService | 2,338 lines     | 362 lines       | 4 services           |
+| SearchService       | 1,424 lines     | 318 lines       | 5 services           |
+| IntelligenceService | 1,033 lines     | 269 lines       | 5 services           |
+| **Total**           | **6,882 lines** | **1,252 lines** | **20 services**      |
+
+→ **Complete Details**: See [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md)
+
+**Import Patterns:**
+
+```typescript
+// ✅ Production code - Type-only imports
+import type { Entity, EntityType } from '../services/kg/EntityService.types';
+
+// ✅ Tests - Import facade
+import { EntityService } from '../services/kg/EntityServiceFacade';
+```
+
+### Performance Optimizations (January 2025) ✅
+
+- **11 critical database indexes**: 10-100x faster queries
+- **5 PRAGMA optimizations**: 3-5x faster overall performance
+- **N+1 query fixes**: 10-100x reduction in query count
+
+→ **Complete Details**: See [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md)
+
+**Performance Improvements:**
+
+| Operation               | Before | After | Improvement |
+| ----------------------- | ------ | ----- | ----------- |
+| Entity validation       | 100ms  | 10ms  | 10x faster  |
+| Relationship statistics | 500ms  | 10ms  | 50x faster  |
+| Network traversal       | 200ms  | 15ms  | 13x faster  |
+| Existence checks        | 50ms   | <1ms  | 100x faster |
+
+### Test Infrastructure (January 2025) ✅
+
+- **17 test files, 765+ tests, ~6,500 LOC**
+- **TDD score**: 15/100 → 85/100
+- **Real SQLite**: All tests use real in-memory databases
+- **AIProviderManager integration**: Ollama → Transformers fallback
+
+## ⚡ Knowledge Graph Development Patterns
+
+### Entity Creation
+
+```typescript
+const contact = await entityService.createEntity('Contact', {
+  first_name: 'John',
+  last_name: 'Doe',
+  bio: 'Software engineer',
+});
+```
+
+### Relationship Creation
+
+```typescript
+await relationshipService.createRelation(contact.id, email.id, 'has_email', {
+  is_primary: true,
+});
+```
+
+→ **Complete Guide**: See [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md)
+
+### Modal Data Flow Pattern
+
+**CRITICAL**: Multi-step modals MUST follow the data collection pattern to ensure step data is captured.
+
+**The Pattern**:
+
+1. Step maintains data in local state
+2. Step's `handleNext()` packages data into stepData object
+3. Step calls `onNext(stepData)` to pass data to modal
+4. Modal's `handleNext()` merges stepData into contactData
+5. Modal calls `handleSubmit()` when on last step
+
+**Common Bug - Footer Button Bypass**:
+
+```typescript
+// ❌ WRONG - Bypasses step data collection
+<Button onClick={() => {
+  if (isLastStep) {
+    handleSubmit();  // Step data never collected!
+  } else {
+    handleNext();
+  }
+}}>
+
+// ✅ CORRECT - Always goes through data collection flow
+<Button onClick={() => {
+  if (mode === 'update') {
+    handleSubmit();  // Update mode can submit directly
+  } else {
+    handleNext();    // handleNext() calls handleSubmit() on last step
+  }
+}}>
+```
+
+**Why This Matters**:
+
+- Steps maintain data in local state that must be explicitly flushed
+- The `handleNext()` flow is the ONLY way to capture this data
+- Calling `handleSubmit()` directly skips data collection → data loss
+- Example: CompanyStep's company name would never reach the backend
+
+**See Also**: Bug fix for contact creation company issue (January 2025)
+
+### React Key Best Practices
+
+**CRITICAL**: Always use stable, unique identifiers for React keys. Never use array indices.
+
+```typescript
+// ❌ WRONG - Array index as key (causes bugs on reorder/delete)
+{items.map((item, index) => (
+  <Component key={index} data={item} />
+))}
+
+// ❌ WRONG - Composite key with index
+{items.map((item, index) => (
+  <Component key={`${item.id}-${index}`} data={item} />
+))}
+
+// ✅ CORRECT - Use stable ID from data
+{items.map((item) => (
+  <Component key={item.id} data={item} />
+))}
+
+// ✅ CORRECT - For relations, use relationId
+{employment.map((emp) => (
+  <EmploymentCard key={emp.relationId} employment={emp} />
+))}
+```
+
+**Why This Matters**:
+
+- Index-based keys break when items are reordered, inserted, or deleted
+- React uses keys to determine which components to re-render
+- Wrong keys cause state to persist incorrectly between items
+- This was a recurring issue found in Epic 1 code reviews
+
+### Accessibility Checklist
+
+**REQUIRED for all UI components:**
+
+1. **Dialogs/Modals**:
+   - ✅ Include `DialogDescription` (even if visually hidden with `sr-only`)
+   - ✅ Set `aria-labelledby` to dialog title
+   - ✅ Trap focus within modal when open
+   - ✅ Close on Escape key
+
+2. **Interactive Elements**:
+   - ✅ All buttons have accessible names (text content or `aria-label`)
+   - ✅ Icon-only buttons have `aria-label`
+   - ✅ Decorative icons have `aria-hidden="true"`
+
+3. **Lists and Collections**:
+   - ✅ Use semantic HTML (`<ul>`, `<ol>`, `<table>`)
+   - ✅ Current/active items use `aria-current`
+   - ✅ Expandable sections use `aria-expanded`
+
+4. **Color and Contrast**:
+   - ✅ Never use color as the only indicator (add text/icon)
+   - ✅ Meet WCAG AA contrast ratios (4.5:1 for text)
+
+5. **Keyboard Navigation**:
+   - ✅ All interactive elements focusable via Tab
+   - ✅ Visible focus indicators
+   - ✅ Tooltips accessible via keyboard (not just hover)
+
+```typescript
+// ❌ WRONG - Missing DialogDescription
+<Dialog>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Edit Employment</DialogTitle>
+    </DialogHeader>
+    {/* content */}
+  </DialogContent>
+</Dialog>
+
+// ✅ CORRECT - With DialogDescription
+<Dialog>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Edit Employment</DialogTitle>
+      <DialogDescription className="sr-only">
+        Edit employment details including job title and dates
+      </DialogDescription>
+    </DialogHeader>
+    {/* content */}
+  </DialogContent>
+</Dialog>
+```
+
+### Soft Delete Pattern
+
+PersonalFLOW uses soft delete for entities and relations to enable undo functionality:
+
+```typescript
+// Soft delete pattern (is_current flag)
+UPDATE entities SET is_current = 0, valid_to = NOW() WHERE id = ?
+UPDATE relations SET is_current = 0, valid_to = NOW()
+  WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
+
+// Restore pattern (within undo window)
+UPDATE entities SET is_current = 1, valid_to = NULL WHERE id = ?
+UPDATE relations SET is_current = 1, valid_to = NULL
+  WHERE deleted_at >= ? AND (from_entity_id = ? OR to_entity_id = ?)
+```
+
+**Key Points**:
+
+- Entities and relations have `is_current` flag (1 = active, 0 = deleted)
+- `valid_to` timestamp marks when soft-deleted
+- Observations are immutable audit records (no soft delete, use ON DELETE CASCADE)
+- Undo window is 10-30 seconds depending on operation
+
+### Undo Architecture
+
+```typescript
+// useUndoStack hook with TTL
+const { pushUndo, popUndo } = useUndoStack({ ttlMs: 10000 });
+
+// Push before destructive action
+pushUndo({
+  type: 'delete_contact',
+  payload: { entity, relations },
+  restore: async () => {
+    await entityService.restore(entity.id);
+  }
+});
+
+// Toast with undo action
+rawToast.custom((t) => (
+  <ToastWithUndo
+    message="Contact deleted"
+    onUndo={() => {
+      popUndo()?.restore();
+      toast.dismiss(t.id);
+    }}
+    duration={10000}
+  />
+));
+```
+
+### Options Object Pattern
+
+When a function has more than 4 parameters, use an options object:
+
+```typescript
+// ❌ WRONG - Too many positional parameters
+async createWorksAtRelation(
+  contact: Entity,
+  company: Entity,
+  jobTitle?: string,
+  startDate?: string,
+  endDate?: string,
+  isCurrent?: boolean,
+  userId?: string
+): Promise<Relation>
+
+// ✅ CORRECT - Options object pattern
+async createWorksAtRelation(
+  contact: Entity,
+  company: Entity,
+  options?: {
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+    userId?: string;
+  }
+): Promise<Relation>
+```
+
+**Benefits**:
+
+- Complies with ESLint max-params rule (max 5)
+- Self-documenting at call sites
+- Easy to add new optional parameters
+- No positional confusion with optional params
+
+## 🤖 AI/LLM System
+
+PersonalFLOW uses **local-first AI** with Transformers.js for privacy:
+
+- **Text Generation**: `Xenova/flan-t5-base` (580M params)
+- **Embeddings**: `Xenova/all-MiniLM-L6-v2` (384 dimensions)
+- **Storage**: Embeddings stored directly in SQLite as BLOBs
+- **Provider**: AIProviderManager with Ollama → Transformers fallback
+
+## 🗂️ Project Structure
+
+```
+/src/services/kg/                # Core KG services (7 services)
+├── EntityService.ts
+├── RelationshipService.ts
+├── SearchService.ts
+├── IntelligenceService.ts
+├── SettingsService.ts
+└── UserService.ts
+
+/src/services/kg/workflows/      # Workflow services (SOLID)
+├── ContactWorkflowService.ts
+├── ContactRelationService.ts
+├── EntityMergeService.ts
+├── BulkImportService.ts
+└── WorkflowExecutionService.ts
+
+/src/repositories/               # Repository pattern
+├── BaseRepository.ts
+├── EntityRepository.ts
+└── RepositoryManager.ts
+
+/src/electron/handlers/migrated/ # IPC handlers (7 handlers)
+├── entityHandlers.ts
+├── relationHandlers.ts
+├── searchHandlers.ts
+├── workflowHandlers.ts
+├── settingsHandlers.ts
+├── userHandlers.ts
+└── intelligenceHandlers.ts
+
+/src/database/
+├── migrations/
+└── schema.ts                    # KG schema (3 tables)
+```
+
+## 🎓 Quick Reference
+
+**IPC Channels:**
+
+- Entity: `entity:create`, `entity:get`, `entity:update`, `entity:delete`
+- Relation: `relation:create`, `relation:traverse`, `relation:network`
+- Search: `search:semantic`, `search:by-email`, `search:duplicates`
+- Workflow: `workflow:create-contact`, `workflow:merge`, `workflow:import`
+- Settings: `settings:get`, `settings:update`, `settings:consent`
+
+**Key Benefits:**
+
+1. **Simplicity**: 7 services vs 188+, 7 handlers vs 45+
+2. **Flexibility**: Add new entity types without code changes
+3. **No Duplication**: Single source of truth for all data
+4. **Performance**: 10-100x faster with optimizations
+
+## 📋 Development Workflow
+
+### Code Quality (Mandatory)
+
+**All changes MUST pass TypeScript and ESLint checks before commit.**
+
+```bash
+npm run typecheck              # TypeScript type checking
+npm run lint                   # ESLint with --max-warnings=0
+npm run format                 # Prettier formatting
+```
+
+### Testing
+
+```bash
+npm test                       # Run all tests
+npm run test:unit              # Unit tests only
+npm run test:integration       # Integration tests only
+npm run test:coverage          # Generate coverage report
+```
 
 ### Development
+
 ```bash
-npm run dev                    # Start Electron development server (main command)
-npm run typecheck              # TypeScript type checking for all projects
-npm run lint                   # ESLint linting
-npm run test                   # Run all tests (unit, integration)
-npm run test:watch             # Run tests in watch mode
+npm run dev                    # Start Electron development
+npm run dev:debug              # Debug mode
 ```
 
-### Building & Native Dependencies
+### Database Migrations
+
 ```bash
-npm run build                  # Production build for current platform
-npm run rebuild-electron       # Rebuild native modules for Electron (Node.js 18)
-npm run rebuild-node          # Rebuild native modules for current Node.js
+npm run migration:create <name>   # Create new migration
+npm run migration:up              # Run pending migrations
+npm run migration:down            # Revert last migration
 ```
 
-### Database Operations
-```bash
-npm run migration:up          # Run pending database migrations
-npm run migration:pending     # List pending migrations
-npm run migration:create <name> # Create new migration file
-npm run db:check             # Check database consistency
-npm run db:fix               # Fix database issues
-```
+## 📁 Temporary Planning Documents
 
-### Testing Commands
-```bash
-npm run test:unit            # Unit tests only
-npm run test:integration     # Integration tests (uses real SQLite)
-npm run test:services        # Service layer tests
-npm run test:coverage        # Generate coverage reports
-npm run test:e2e            # Playwright end-to-end tests
-```
+**Location**: `/.scratch/` (git-ignored)
 
-## Architecture Overview
+**Lifecycle**:
 
-PersonalFlow CRM is an Electron-based desktop application with a React frontend, following a service-oriented architecture with clear separation between main process, renderer, and business logic.
+1. **Create** planning/analysis documents in `.scratch/` during active development
+2. **Implement** the feature following the plan
+3. **Document** completed work in `/docs/04-specification/` or `/docs/05-implementation/`
+4. **DELETE** the planning document from `.scratch/`
 
-### Project Structure
-```
-src/
-├── main.ts                   # Main Electron process entry
-├── preload.ts               # Secure IPC bridge
-├── electron/                # Electron-specific code
-│   ├── handlers/            # IPC handlers by domain (15+ modules)
-│   ├── serviceManager.ts    # Service registry & initialization
-│   └── windowManager.ts     # Window lifecycle management
-├── services/                # Business logic services (20+ services)
-├── renderer/src/            # React UI application
-│   ├── components/          # React components
-│   ├── pages/              # Route components
-│   └── services/           # Frontend-specific services
-├── database/               # Database schema & migrations
-└── types/                  # TypeScript type definitions
-```
+**Source of Truth**:
 
-### Service Architecture
+- ✅ `/docs/04-specification/` - Technical specifications
+- ✅ `/docs/05-implementation/` - Implementation details
+- ❌ `.scratch/` - Temporary only, delete after completion
 
-Services follow a hierarchical initialization pattern with dependency injection:
+## Important Reminders
 
-**Core Services (Required):**
-- `DatabaseService` (singleton, SQLite + encryption)
-- `SettingsService` 
-- `UserService`
-- `OrganizationService`
-- `ContactService` (with enhanced wrapper)
+- Do what has been asked; nothing more, nothing less
+- NEVER create files unless absolutely necessary
+- ALWAYS prefer editing existing files over creating new ones
+- NEVER proactively create documentation files unless explicitly requested
+- Backend: `snake_case`, Frontend: `camelCase`, Transformers: convert
+- React keys: ALWAYS use stable IDs (entityId, relationId), NEVER array indices
+- Accessibility: ALWAYS include DialogDescription in modals (use `sr-only` if needed)
+- i18n: ALL user-facing strings must use translation keys via `useTranslation()`
 
-**Optional Services (graceful degradation):**
-- `KnowledgeGraphService` (semantic data)
-- `AIService` + `TransformersService` (local AI)
-- `LinkedInScraperService`
-- `CompanyTrackingService`
-- `ContactEnhancementService`
+## Active Technologies
 
-### IPC Communication Pattern
+- TypeScript 5.x (Node.js 18 for Electron main, browser runtime for renderer)
+- SQLite (Knowledge Graph: entities, relations, observations)
+- Electron (Desktop application framework)
+- React (Frontend UI framework)
 
-The app uses a structured IPC pattern with type-safe handlers:
+---
 
-1. **Preload** exposes 140+ methods via `contextBridge`
-2. **Handlers** are organized by domain (contact, organization, AI, etc.)
-3. **Services** are injected into handlers during registration
-4. **Error handling** uses consistent `ServiceResult<T>` interface
+**For comprehensive documentation, reference `/docs/` directory:**
 
-### Database & Migrations
-
-- **Database**: SQLite with better-sqlite3, AES-256 encryption
-- **Migrations**: Umzug-based with TypeScript files in `src/database/migrations/`
-- **Pattern**: Each migration has `up()` and `down()` functions
-- **Location**: Migrations are ASAR-unpacked for production builds
-
-## Development Guidelines
-
-### Code Quality
-- **TypeScript**: Strict typing enabled, use composite projects
-- **Testing**: Multi-project Jest setup (main-process, renderer, services, integration)
-- **Coverage**: Minimum 70% global, 80% services, 90% critical services
-- **File Naming**: PascalCase for TypeScript files (recent migration from kebab-case)
-
-### Service Development
-- Implement `BaseService` interface with `initialize()` and `shutdown()`
-- Use dependency injection through constructor
-- Return `ServiceResult<T>` for consistent error handling
-- Register handlers only after service availability check
-
-### Testing Patterns
-- **Unit Tests**: Mock all external dependencies
-- **Integration Tests**: Use `TestDatabaseService` with real SQLite
-- **E2E Tests**: Playwright for full application flows
-- **Mocking**: Comprehensive mocks in `tests/__mocks__/`
-
-### Native Module Handling
-
-The project handles Node.js version conflicts between Electron (Node.js 22) and system Node.js:
-
-- **Before dev**: `npm run predev` rebuilds for Electron
-- **Before tests**: `npm run pretest` rebuilds for current Node.js
-- **Manual**: Use `rebuild-electron`, `rebuild-node`, or `rebuild-all`
-
-Key native modules: `better-sqlite3`, `keytar`, `onnxruntime-node`
-
-## Important Technical Details
-
-### Build Configuration
-- **Electron-Vite**: Unified build system for main/preload/renderer
-- **External Modules**: better-sqlite3, onnxruntime-node, @xenova/transformers
-- **ASAR Unpacking**: Native modules and migrations must be unpacked
-
-### Security Measures
-- Context isolation with secure preload script
-- CSP configuration for renderer security
-- Keychain integration for credentials
-- Input validation at IPC boundaries
-
-### AI Integration
-- Local Mistral 7B model via @xenova/transformers
-- Optional external APIs (OpenAI, Claude) with user API keys
-- LangChain orchestration for AI workflows
-
-### Platform-Specific Notes
-- **macOS**: Code signing and notarization required for distribution
-- **Windows**: NSIS installer with proper native module handling
-- **Development**: Supports Node.js 18+ (recommended: 22.x for Electron 37+ compatibility)
-
-## Common Troubleshooting
-
-### Native Module Issues
-```bash
-npm run rebuild-all          # Rebuild for both environments
-npm run check-versions       # Check Node.js compatibility
-```
-
-### Database Issues
-```bash
-npm run db:check            # Diagnose database problems
-npm run db:fix              # Attempt automatic fixes
-```
-
-### Development Server Issues
-- Ensure port 3003 is available (Vite dev server)
-- Check native modules are rebuilt for Electron
-- Verify all required services are initialized
-
-### Testing Issues
-- Ensure native modules are rebuilt for current Node.js before tests
-- Check test database permissions and cleanup
-- Use `npm run test:debug` for debugging failing tests
+- [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md) - Naming conventions
+- [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md) - Development patterns
+- [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md) - Service migrations
+- [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md) - Performance optimizations

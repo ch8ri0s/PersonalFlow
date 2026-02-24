@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 /**
  * Form handling tests
  *
@@ -50,9 +51,9 @@ class MockElement {
     this.innerHTML = props.innerHTML || '';
     this.dataset = props.dataset || {};
     this.classList = {
-      add: jest.fn(),
-      remove: jest.fn(),
-      contains: jest.fn().mockReturnValue(false),
+      add: vi.fn(),
+      remove: vi.fn(),
+      contains: vi.fn().mockReturnValue(false),
     };
     this.style = {};
     this.children = [];
@@ -95,11 +96,11 @@ class MockForm extends MockElement {
 
 // Mock window.electronAPI
 const mockElectronAPI = {
-  saveContact: jest
+  saveContact: vi
     .fn()
     .mockResolvedValue({ success: true, data: { id: 'mock-id-123' } }),
-  getContacts: jest.fn().mockResolvedValue({ success: true, data: [] }),
-  getContactById: jest.fn().mockResolvedValue({ success: true, data: null }),
+  getContacts: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  getContactById: vi.fn().mockResolvedValue({ success: true, data: null }),
 };
 
 describe('Form Data Handling', () => {

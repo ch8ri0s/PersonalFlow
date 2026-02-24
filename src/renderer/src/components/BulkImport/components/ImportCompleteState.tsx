@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: EUPL-1.2
+ 
+/**
+ * Import Complete State Component
+ * Displays final import results
+ */
+
+import React from 'react';
+import { CheckCircle, AlertCircle } from 'lucide-react';
+import { ImportResultSummary } from './ImportResultSummary';
+import { ErrorTable } from './ErrorTable';
+
+interface ImportResult {
+  total_processed: number;
+  successful: number;
+  failed: number;
+  errors: Array<{
+    row_number: number;
+    error: string;
+  }>;
+}
+
+interface ImportCompleteStateProps {
+  result: ImportResult;
+  'data-testid'?: string;
+}
+
+export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
+  result,
+  'data-testid': dataTestId,
+}) => {
+  const hasErrors = result.failed > 0;
+
+  return (
+    <div
+      data-testid={
+        dataTestId ? `${dataTestId}-complete` : 'import-execution-complete'
+      }
+      className="space-y-6"
+    >
+      {/* Success header */}
+      <div
+        data-testid="import-execution-complete-header"
+        className="text-center"
+      >
+        <div className="w-16 h-16 bg-green-500/10 border border-green-500/30 rounded-full flex items-center justify-center mx-auto mb-4">
+          <CheckCircle className="w-10 h-10 text-green-600 dark:text-green-500" />
+        </div>
+        <h3 className="text-lg font-semibold text-foreground">
+          Import Complete!
+        </h3>
+        <p className="text-sm text-muted-foreground mt-1">
+          Successfully imported {result.successful} of {result.total_processed}{' '}
+          contacts
+        </p>
+      </div>
+
+      {/* Result summary */}
+      <ImportResultSummary result={result} />
+
+      {/* Success message or warnings */}
+      {!hasErrors ? (
+        <div
+          data-testid="import-execution-complete-success"
+          className="flex items-start space-x-2 p-4 bg-green-500/10 border border-green-500/30 rounded-lg"
+        >
+          <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-500 flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-foreground">
+              All contacts imported successfully!
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {result.successful} new contacts have been added to your CRM.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div
+          data-testid="import-execution-complete-warning"
+          className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg"
+        >
+          <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-foreground">
+              Import completed with some errors
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {result.successful} contacts imported, {result.failed} failed.
+              Check the error report below for details.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Error details */}
+      {hasErrors && result.errors.length > 0 && (
+        <ErrorTable errors={result.errors} />
+      )}
+
+      {/* Action buttons */}
+      <div className="flex justify-between pt-4">
+        <button
+          data-testid="import-execution-complete-view-contacts"
+          onClick={() => (window.location.href = '/contacts')}
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
+        >
+          View Contacts
+        </button>
+        <button
+          data-testid="import-execution-complete-import-another"
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90"
+        >
+          Import Another File
+        </button>
+      </div>
+    </div>
+  );
+};

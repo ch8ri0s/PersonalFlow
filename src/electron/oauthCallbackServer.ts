@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * OAuth Callback Server
+ * Lightweight HTTP server to handle OAuth redirects
+ * Forwards callbacks to the main Electron window
+ *
+ * SECURITY NOTE: OAuth requires fixed, pre-registered redirect URIs
+ * We use port 8080 by default (configurable via environment)
+ * Falls back to port 8081, 8082 if 8080 is occupied
+ */
+
+import { createServer, IncomingMessage, ServerResponse } from 'http';
+import { URL } from 'url';
+import { BrowserWindow } from 'electron';
+import { logger } from '../utils/logger';
+
+let server: ReturnType<typeof createServer> | null = null;
+let mainWindow: BrowserWindow | null = null;
+let assignedPort: number = 0;
+
+// OAuth ports to try (in order)
+const OAUTH_PORTS = [
+  parseInt(process.env.OAUTH_CALLBACK_PORT || '8080'),
+  8081,
+  8082,
+];
+
+/**
+ * Start OAuth callback server on a fixed port (required for OAuth)
+ * @param window - Main Electron window
+ * @returns Promise<number> - The assigned port number
+ */
+export function startOAuthCallbackServer(
+  window: BrowserWindow
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    mainWindow = window;
+
+    if (server && assignedPort > 0) {
+      logger.warn('OAuth callback server already running', {
+        port: assignedPort,
+      });
+      resolve(assignedPort);
+      return;
+    }
+
+    server = createServer((req: IncomingMessage, res: ServerResponse) => {
+      // Only accept GET requests (RFC 8252: auth code delivered via GET redirect)
+      if (req.method !== 'GET') {
+        res.writeHead(405, { 'Content-Type': 'text/html', 'Allow': 'GET' });
+        res.end('<html><body><h1>405 Method Not Allowed</h1></body></html>');
+        return;
+      }
+
+      const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
+
+      // Handle both /oauth/callback and /auth/google/callback paths
+      if (
+        url.pathname === '/oauth/callback' ||
+        url.pathname === '/auth/google/callback'
+      ) {
+        handleOAuthCallback(url, res);
+      } else {
+        // Return 404 for other paths
+        res.writeHead(404, { 'Content-Type': 'text/html' });
+        res.end('<html><body><h1>404 Not Found</h1></body></html>');
+      }
+    });
+
+    // Try ports in sequence
+    tryPorts(OAUTH_PORTS, 0, resolve, reject);
+  });
+}
+
+/**
+ * Try to bind to ports in sequence
+ */
+function tryPorts(
+  ports: number[],
+  index: number,
+  resolve: (port: number) => void,
+  reject: (error: Error) => void
+): void {
+  if (index >= ports.length) {
+    reject(
+      new Error(
+        `Failed to bind OAuth callback server - all ports occupied (${ports.join(', ')})`
+      )
+    );
+    return;
+  }
+
+  const port = ports[index];
+
+  server!.once('error', (error: Error & { code?: string }) => {
+    if (error.code === 'EADDRINUSE') {
+      logger.warn(`Port ${port} is in use, trying next port...`);
+      tryPorts(ports, index + 1, resolve, reject);
+    } else {
+      logger.error('OAuth callback server error:', error);
+      reject(error);
+    }
+  });
+
+  server!.listen(port, '127.0.0.1', () => {
+    assignedPort = port;
+    logger.info(
+      `OAuth callback server listening on http://127.0.0.1:${assignedPort}`
+    );
+
+    if (port !== OAUTH_PORTS[0]) {
+      logger.warn(
+        `⚠️  OAuth server using port ${port} instead of ${OAUTH_PORTS[0]}`
+      );
+      logger.warn(
+        `⚠️  Make sure your OAuth redirect URI is configured for this port`
+      );
+    }
+
+    resolve(assignedPort);
+  });
+}
+
+/**
+ * Get the currently assigned port
+ * @returns The assigned port number, or 0 if server is not running
+ */
+export function getOAuthCallbackPort(): number {
+  return assignedPort;
+}
+
+/**
+ * Handle OAuth callback and redirect to Electron app
+ */
+function handleOAuthCallback(url: URL, res: ServerResponse): void {
+  try {
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    const error = url.searchParams.get('error');
+
+    logger.info('OAuth callback received', {
+      hasCode: !!code,
+      hasState: !!state,
+      error: error || undefined,
+    });
+
+    // Validate required parameters before forwarding
+    if (!state) {
+      logger.error('OAuth callback rejected: missing state parameter');
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
+      res.end('<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>');
+      return;
+    }
+
+    if (!code && !error) {
+      logger.error('OAuth callback rejected: missing both code and error parameters');
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
+      res.end('<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>');
+      return;
+    }
+
+    // Send success response to browser
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+    res.end(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Authorization Complete</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 100vh;
+              margin: 0;
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            }
+            .container {
+              background: white;
+              padding: 40px;
+              border-radius: 10px;
+              box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+              text-align: center;
+              max-width: 400px;
+            }
+            h1 {
+              color: #333;
+              margin-bottom: 10px;
+            }
+            p {
+              color: #666;
+              margin-bottom: 20px;
+            }
+            .success-icon {
+              font-size: 48px;
+              margin-bottom: 20px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="success-icon">✓</div>
+            <h1>Authorization Complete</h1>
+            <p>You can close this window and return to the app.</p>
+            <script>
+              // Auto-close after 3 seconds
+              setTimeout(() => window.close(), 3000);
+            </script>
+          </div>
+        </body>
+      </html>
+    `);
+
+    // Forward only code, state, and error params to Electron window (no extra params)
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const currentUrl = mainWindow.webContents.getURL();
+      const baseUrl = currentUrl.split('#')[0];
+      const safeParams = new URLSearchParams();
+      if (code) safeParams.set('code', code);
+      safeParams.set('state', state);
+      if (error) safeParams.set('error', error);
+      const errorDesc = url.searchParams.get('error_description');
+      if (errorDesc) safeParams.set('error_description', errorDesc);
+      const rendererUrl = `${baseUrl}#/oauth/callback?${safeParams.toString()}`;
+
+      logger.info('Redirecting Electron window to OAuth callback');
+      mainWindow.loadURL(rendererUrl).catch((loadError) => {
+        logger.error('Failed to load OAuth callback URL:', loadError);
+      });
+      mainWindow.focus();
+    } else {
+      logger.error('Main window not available for OAuth redirect');
+    }
+  } catch (error) {
+    logger.error('Error handling OAuth callback:', error as Error);
+    res.writeHead(500, { 'Content-Type': 'text/html' });
+    res.end('<html><body><h1>500 Internal Server Error</h1></body></html>');
+  }
+}
+
+/**
+ * Stop OAuth callback server
+ */
+export function stopOAuthCallbackServer(): void {
+  if (server) {
+    server.close(() => {
+      logger.info('OAuth callback server stopped', { port: assignedPort });
+    });
+    server = null;
+    assignedPort = 0;
+  }
+  mainWindow = null;
+}

@@ -1,0 +1,250 @@
+/**
+ * useCompanyDuplicateCheck Hook Tests
+ * Story 1.5: Create Company Entity
+ * Task 6.2: Unit tests for useCompanyDuplicateCheck hook
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { useCompanyDuplicateCheck } from '../../../src/renderer/src/hooks/companies/useCompanyDuplicateCheck';
+
+// Mock CompanyService
+const mockSearch = vi.fn();
+
+vi.mock('../../../src/renderer/src/services/domain/CompanyService', () => ({
+  CompanyService: {
+    search: (...args: unknown[]) => mockSearch(...args),
+  },
+}));
+
+// Mock logger
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    debug: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+  },
+}));
+
+describe('useCompanyDuplicateCheck', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('initial state', () => {
+    it('should return empty duplicates initially', () => {
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      expect(result.current.duplicates).toEqual([]);
+      expect(result.current.isChecking).toBe(false);
+      expect(result.current.hasDuplicates).toBe(false);
+      expect(result.current.selectedExisting).toBeNull();
+    });
+  });
+
+  describe('checkDuplicate', () => {
+    it('should not search if name is too short', async () => {
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        await result.current.checkDuplicate('A');
+      });
+
+      expect(mockSearch).not.toHaveBeenCalled();
+      expect(result.current.duplicates).toEqual([]);
+    });
+
+    it('should search when name is 2+ characters', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        // Advance past debounce delay (300ms)
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      expect(mockSearch).toHaveBeenCalledWith('Acme', 5);
+    });
+
+    it('should debounce search calls', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Ac');
+        result.current.checkDuplicate('Acm');
+        result.current.checkDuplicate('Acme');
+        // Advance past debounce delay
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      // Should only search once with the last value
+      expect(mockSearch).toHaveBeenCalledTimes(1);
+      expect(mockSearch).toHaveBeenCalledWith('Acme', 5);
+    });
+
+    it('should mark exact matches correctly', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: [
+          { id: '1', name: 'Acme Corp' },
+          { id: '2', name: 'acme corp' }, // Exact match (case insensitive)
+        ],
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Acme Corp');
+        // Advance past debounce delay and wait for promises
+        await vi.advanceTimersByTimeAsync(350);
+        // Allow microtasks to complete
+        await vi.runAllTimersAsync();
+      });
+
+      // First match should be exact (case-insensitive)
+      expect(result.current.duplicates.length).toBe(2);
+      expect(result.current.duplicates[0].isExactMatch).toBe(true);
+      expect(result.current.duplicates[1].isExactMatch).toBe(true);
+      expect(result.current.hasDuplicates).toBe(true);
+    });
+
+    it('should not re-check the same name', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      expect(mockSearch).toHaveBeenCalledTimes(1);
+
+      // Check same name again
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      // Should not call again
+      expect(mockSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle search errors gracefully', async () => {
+      mockSearch.mockRejectedValue(new Error('Network error'));
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(result.current.isChecking).toBe(false);
+      expect(result.current.duplicates).toEqual([]);
+      expect(result.current.hasDuplicates).toBe(false);
+    });
+
+    it('should handle search returning no success', async () => {
+      mockSearch.mockResolvedValue({
+        success: false,
+        error: 'Search failed',
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(result.current.isChecking).toBe(false);
+      expect(result.current.duplicates).toEqual([]);
+    });
+  });
+
+  describe('clearDuplicates', () => {
+    it('should clear duplicates and selected existing', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: [{ id: '1', name: 'Acme Corp' }],
+      });
+
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      // First, create some duplicates
+      await act(async () => {
+        result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(result.current.hasDuplicates).toBe(true);
+
+      // Now clear them
+      act(() => {
+        result.current.clearDuplicates();
+      });
+
+      expect(result.current.duplicates).toEqual([]);
+      expect(result.current.hasDuplicates).toBe(false);
+      expect(result.current.selectedExisting).toBeNull();
+    });
+  });
+
+  describe('selectExisting', () => {
+    it('should set selected existing company', () => {
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      const company = { id: '1', name: 'Acme Corp' };
+
+      act(() => {
+        result.current.selectExisting(company as any);
+      });
+
+      expect(result.current.selectedExisting).toEqual(company);
+    });
+  });
+
+  describe('createAnyway', () => {
+    it('should clear selected existing when creating anyway', () => {
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      // First select an existing company
+      const company = { id: '1', name: 'Acme Corp' };
+      act(() => {
+        result.current.selectExisting(company as any);
+      });
+
+      expect(result.current.selectedExisting).toEqual(company);
+
+      // Then choose to create anyway
+      act(() => {
+        result.current.createAnyway();
+      });
+
+      expect(result.current.selectedExisting).toBeNull();
+    });
+  });
+});

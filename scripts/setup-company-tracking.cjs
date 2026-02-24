@@ -6,7 +6,7 @@ async function setupDatabase() {
   console.log('🔧 Setting up Company Tracking Database...\n');
 
   try {
-    const { default: DatabaseService } = await import('../src/services/DatabaseService.ts');
+    const { default: DatabaseService } = await import('../src/services/database/index.ts');
     const db = await DatabaseService.getInstance();
     console.log('✅ Database connected');
 

@@ -1,0 +1,11 @@
+firstName,lastName,email,phone,company,jobTitle,notes
+John,Doe,john.doe@example.com,+14155551001,Acme Corp,Software Engineer,Key technical contact
+Jane,Smith,jane.smith@example.com,+14155551002,Beta Inc,Product Manager,Strategic partner
+Robert,Johnson,robert.j@example.com,+14155551003,Gamma LLC,CTO,Technical advisor
+Maria,Garcia,maria.garcia@example.com,+14155551004,Delta Co,Sales Director,Important client
+Michael,Brown,michael.brown@example.com,+14155551005,Epsilon Ltd,Marketing Manager,Campaign collaborator
+Sarah,Davis,sarah.davis@example.com,+14155551006,Zeta Corp,HR Director,Recruiting contact
+David,Wilson,david.wilson@example.com,+14155551007,Eta Inc,CEO,Executive relationship
+Linda,Martinez,linda.m@example.com,+14155551008,Theta LLC,CFO,Financial advisor
+James,Anderson,james.anderson@example.com,+14155551009,Iota Co,Operations Manager,Supply chain contact
+Patricia,Taylor,patricia.taylor@example.com,+14155551010,Kappa Ltd,Legal Counsel,Contract negotiations

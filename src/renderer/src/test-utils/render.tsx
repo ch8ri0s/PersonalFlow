@@ -1,42 +1,34 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Test utilities for PersonalFlow components
 import React from 'react';
 import { render, RenderOptions } from '@testing-library/react';
-import { BrowserRouter } from 'react-router';
-import { ReactElement } from 'react';
+import { BrowserRouter } from 'react-router-dom';
+import { vi } from 'vitest';
 
 // Mock electron API
 const mockElectron = {
   analytics: {
-    trackPageView: jest.fn(),
-    trackFeatureUsage: jest.fn(),
-    trackClick: jest.fn(),
-    trackError: jest.fn(),
+    trackPageView: vi.fn(),
+    trackFeatureUsage: vi.fn(),
+    trackClick: vi.fn(),
+    trackError: vi.fn(),
   },
   contacts: {
-    getAll: jest.fn().mockResolvedValue({ success: true, data: [] }),
-    create: jest.fn(),
-    update: jest.fn(),
-    delete: jest.fn(),
+    getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
   },
   reminders: {
-    getAll: jest.fn().mockResolvedValue({ success: true, data: [] }),
+    getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
   },
 };
 
 // @ts-expect-error - Mocking global electron API
 global.window.electronAPI = mockElectron;
 
-// Provider wrapper for tests
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return (
-    <BrowserRouter>
-      {children}
-    </BrowserRouter>
-  );
-};
-
 interface CustomRenderOptions extends Omit<RenderOptions, 'wrapper'> {
-  initialEntries?: string[]
+  initialEntries?: string[];
 }
 
 // Custom render function

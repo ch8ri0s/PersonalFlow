@@ -1,28 +1,30 @@
 // Mock Electron module for integration tests
+import { vi } from 'vitest';
+
 const mockDialog = {
-  showSaveDialog: jest.fn(),
-  showOpenDialog: jest.fn(),
+  showSaveDialog: vi.fn(),
+  showOpenDialog: vi.fn(),
 };
 
 const mockApp = {
-  getPath: jest.fn(() => '/mock/documents'),
+  getPath: vi.fn(() => '/mock/documents'),
 };
 
 const mockIpcMain = {
-  handle: jest.fn(),
-  removeHandler: jest.fn(),
+  handle: vi.fn(),
+  removeHandler: vi.fn(),
 };
 
-const mockBrowserWindow = jest.fn();
+const mockBrowserWindow = vi.fn();
 
-module.exports = {
+const electronMock = {
   ipcMain: mockIpcMain,
   dialog: mockDialog,
   app: mockApp,
   BrowserWindow: mockBrowserWindow,
+  mockDialog,
+  mockApp,
+  mockIpcMain,
 };
 
-// Export for use in tests
-module.exports.mockDialog = mockDialog;
-module.exports.mockApp = mockApp;
-module.exports.mockIpcMain = mockIpcMain; 
+export default electronMock; 

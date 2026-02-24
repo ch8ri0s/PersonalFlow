@@ -1,0 +1,395 @@
+{
+  "version": "1.0.0",
+  "description": "Performance baseline metrics for PersonalFlow Knowledge Graph operations",
+  "generated": "2025-01-30T00:00:00.000Z",
+  "environment": {
+    "nodeVersion": "v22.0.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpus": 8,
+    "totalMemoryGB": 16
+  },
+  "baselines": {
+    "entity-create-contact": {
+      "duration": 5.0,
+      "memoryMB": 2.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Single Contact entity creation"
+    },
+    "entity-create-company": {
+      "duration": 5.0,
+      "memoryMB": 2.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Single Company entity creation"
+    },
+    "entity-batch-100": {
+      "duration": 300.0,
+      "memoryMB": 15.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 100 contacts"
+    },
+    "entity-batch-1000": {
+      "duration": 2000.0,
+      "memoryMB": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 1000 contacts"
+    },
+    "entity-get-cached": {
+      "duration": 0.5,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 50,
+      "description": "Get entity with cache hit"
+    },
+    "entity-get-uncached": {
+      "duration": 3.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Get entity without cache"
+    },
+    "entity-search-name": {
+      "duration": 30.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Search entities by name"
+    },
+    "entity-update": {
+      "duration": 5.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Update entity properties"
+    },
+    "relation-create": {
+      "duration": 5.0,
+      "memoryMB": 2.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Create single relationship"
+    },
+    "relation-batch-100": {
+      "duration": 300.0,
+      "memoryMB": 15.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 100 relationships"
+    },
+    "relation-traverse-3-levels": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 10,
+      "description": "Traverse relationships 3 levels deep"
+    },
+    "relation-entity-network": {
+      "duration": 150.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 10,
+      "description": "Get entity network with properties"
+    },
+    "relation-query-by-type": {
+      "duration": 30.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Query relationships by type"
+    },
+    "relation-query-for-entity": {
+      "duration": 15.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Query relationships for specific entity"
+    },
+    "search-fulltext-name": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Full-text search by name in 1000 entities"
+    },
+    "search-fulltext-email": {
+      "duration": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Full-text search by email"
+    },
+    "search-fulltext-properties": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 15,
+      "description": "Full-text search in properties/bio"
+    },
+    "search-duplicates-1000": {
+      "duration": 800.0,
+      "memoryMB": 25.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Find duplicates in 1000 contacts"
+    },
+    "search-duplicates-email": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 15,
+      "description": "Find duplicates by email"
+    },
+    "search-multi-type": {
+      "duration": 120.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 15,
+      "description": "Search across multiple entity types"
+    },
+    "search-filtered": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 15,
+      "description": "Filtered property search"
+    },
+    "cache-lookup-time": {
+      "duration": 0.8,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 100,
+      "description": "Cached entity lookup time"
+    },
+    "cache-eviction": {
+      "duration": 4.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 600,
+      "description": "Average lookup time with LRU eviction"
+    },
+    "cache-memory": {
+      "duration": 4000.0,
+      "memoryMB": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1000,
+      "description": "Cache memory usage for 1000 entities"
+    },
+    "cache-concurrent": {
+      "duration": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 100,
+      "description": "Concurrent cache access"
+    },
+    "intelligence-extract-html": {
+      "duration": 1500.0,
+      "memoryMB": 80.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Extract entities from HTML with LLM"
+    },
+    "intelligence-generate-embedding": {
+      "duration": 400.0,
+      "memoryMB": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Generate text embedding (384-dim)"
+    },
+    "intelligence-batch-embeddings": {
+      "duration": 1500.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 10,
+      "description": "Batch generate 10 embeddings"
+    },
+    "intelligence-deduplicate": {
+      "duration": 800.0,
+      "memoryMB": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Deduplication analysis with AI"
+    },
+    "intelligence-enrich-entity": {
+      "duration": 800.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Enrich entity with AI embeddings"
+    },
+    "intelligence-infer-relations": {
+      "duration": 400.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Infer relationship suggestions"
+    },
+    "query-entity-by-id-cached": {
+      "duration": 0.3,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 50,
+      "description": "Entity retrieval by ID with cache hit"
+    },
+    "query-entity-by-id-uncached": {
+      "duration": 3.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Entity retrieval by ID without cache"
+    },
+    "query-search-by-name": {
+      "duration": 25.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Search entities by name in 500 rows"
+    },
+    "query-search-by-email": {
+      "duration": 20.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Search entities by email address"
+    },
+    "query-filter-by-property": {
+      "duration": 30.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 15,
+      "description": "Filter entities by property value"
+    },
+    "query-traverse-1-level": {
+      "duration": 8.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 20,
+      "description": "Traverse single level relationships (50 relations)"
+    },
+    "query-relations-by-type": {
+      "duration": 5.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 30,
+      "description": "Query relationships filtered by type"
+    },
+    "query-complex-graph": {
+      "duration": 60.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 5,
+      "description": "Complex graph query with multiple joins"
+    },
+    "query-entity-network": {
+      "duration": 50.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 5,
+      "description": "Analyze entity network and relationships"
+    },
+    "bulk-entity-500": {
+      "duration": 1200.0,
+      "memoryMB": 40.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 500 contacts"
+    },
+    "bulk-entity-1000": {
+      "duration": 2200.0,
+      "memoryMB": 70.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 1000 contacts"
+    },
+    "bulk-entity-2000": {
+      "duration": 4500.0,
+      "memoryMB": 100.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 2000 contacts"
+    },
+    "bulk-entity-mixed-1000": {
+      "duration": 2000.0,
+      "memoryMB": 70.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 1000 mixed entity types"
+    },
+    "bulk-relation-500": {
+      "duration": 1200.0,
+      "memoryMB": 35.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 500 relationships"
+    },
+    "bulk-relation-1000": {
+      "duration": 2200.0,
+      "memoryMB": 55.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Batch create 1000 relationships"
+    },
+    "bulk-query-1000": {
+      "duration": 350.0,
+      "memoryMB": 25.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 3,
+      "description": "Query 1000 entities in single result set"
+    },
+    "bulk-query-2000": {
+      "duration": 700.0,
+      "memoryMB": 45.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 3,
+      "description": "Query 2000 entities in single result set"
+    },
+    "bulk-paginate-10k": {
+      "duration": 1500.0,
+      "memoryMB": 50.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Paginate through 10k results (4 pages of 500)"
+    },
+    "bulk-update-100": {
+      "duration": 800.0,
+      "memoryMB": 25.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Bulk update 100 entities in parallel"
+    },
+    "db-index-type-lookup": {
+      "duration": 10.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 30,
+      "description": "Type index lookup on 1000 rows"
+    },
+    "db-index-is-current": {
+      "duration": 10.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 30,
+      "description": "is_current index lookup on 1000 rows"
+    },
+    "db-index-composite": {
+      "duration": 8.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 30,
+      "description": "Composite index (type + is_current) lookup"
+    },
+    "db-transaction-overhead": {
+      "duration": 0.8,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 50,
+      "description": "Single row insert baseline"
+    },
+    "db-wal-mode-benefit": {
+      "duration": 15.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 3,
+      "description": "WAL mode concurrent operations"
+    },
+    "db-stmt-reuse": {
+      "duration": 0.2,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 50,
+      "description": "Prepared statement reuse"
+    },
+    "db-wal-checkpoint": {
+      "duration": 30.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 5,
+      "description": "WAL checkpoint performance"
+    },
+    "db-cache-memory": {
+      "duration": 350.0,
+      "memoryMB": 15.0,
+      "timestamp": "2025-01-30T00:00:00.000Z",
+      "samples": 1,
+      "description": "Cache population with 100 entities"
+    }
+  },
+  "notes": [
+    "Baselines are established on Apple Silicon (M-series) with 8 CPUs and 16GB RAM",
+    "Database operations use in-memory SQLite with WAL mode",
+    "Intelligence operations use mocked AI services for consistent benchmarking",
+    "Real AI/LLM performance will vary based on model and hardware",
+    "20% regression tolerance is applied for all tests",
+    "Baselines are automatically updated when performance improves by 10%+",
+    "Query Performance Tests: Measure KG query efficiency at scale",
+    "Bulk Operations Tests: Validate large-scale data handling and pagination",
+    "Database Performance Tests: Track SQLite index effectiveness and transaction overhead"
+  ]
+}

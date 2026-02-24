@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * GraphSearchOverlay - Cmd+K search overlay for graph mode
+ *
+ * Centers graph on selected entity instead of navigating to a page.
+ * Reuses the contact search logic from useContactTextSearch.
+ */
+
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { Search, X } from 'lucide-react';
+import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
+import { useUIStore } from '../../stores/uiStore';
+import { useTranslation } from '../../hooks';
+import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
+
+export const GraphSearchOverlay: React.FC = () => {
+  const { tGraphMode } = useTranslation();
+  const [inputValue, setInputValue] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
+  const setGraphCenterEntity = useUIStore(
+    (state) => state.setGraphCenterEntity
+  );
+  const { results, isSearching, setSearchQuery, clearSearch } =
+    useContactTextSearch({ debounceMs: 100, limit: 10 });
+
+  // Focus input on mount
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Update search query when input changes
+  useEffect(() => {
+    setSearchQuery(inputValue);
+  }, [inputValue, setSearchQuery]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => clearSearch();
+  }, [clearSearch]);
+
+  const handleSelect = useCallback(
+    (entityId: string) => {
+      setGraphCenterEntity(entityId);
+      closeGraphSearch();
+    },
+    [setGraphCenterEntity, closeGraphSearch]
+  );
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeGraphSearch();
+      }
+    },
+    [closeGraphSearch]
+  );
+
+  return (
+    <div
+      className="absolute inset-0 z-50 flex justify-center items-center"
+      onClick={closeGraphSearch}
+      role="presentation"
+    >
+      <div
+        className="w-[560px] max-h-[400px] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label={tGraphMode('search.title')}
+      >
+        {/* Search input */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
+          <Search size={16} className="text-muted-foreground shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={tGraphMode('search.placeholder')}
+            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            data-testid="graph-search-input"
+          />
+          <button
+            onClick={closeGraphSearch}
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={tGraphMode('search.title')}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Results */}
+        <div className="flex-1 overflow-y-auto p-2">
+          {isSearching && (
+            <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+              <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-primary border-t-transparent mr-2" />
+              {tGraphMode('search.placeholder')}
+            </div>
+          )}
+
+          {!isSearching && inputValue && results.length === 0 && (
+            <div className="text-center py-8 text-sm text-muted-foreground">
+              {tGraphMode('search.noResults')}
+            </div>
+          )}
+
+          {results.map((result) => {
+            const entity = result.entity;
+            const entityType = entity.type || 'Contact';
+            const color =
+              ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] ||
+              '#64748b';
+
+            return (
+              <button
+                key={entity.id}
+                onClick={() => handleSelect(entity.id)}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted text-left transition-colors"
+                data-testid={`graph-search-result-${entity.id}`}
+              >
+                <div
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: color }}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-foreground truncate">
+                    {entity.name ||
+                      `${entity.properties?.first_name || ''} ${entity.properties?.last_name || ''}`.trim() ||
+                      'Unknown'}
+                  </div>
+                  {entity.properties?.company_name && (
+                    <div className="text-xs text-muted-foreground truncate">
+                      {entity.properties.company_name}
+                    </div>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground shrink-0">
+                  {entityType}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default GraphSearchOverlay;

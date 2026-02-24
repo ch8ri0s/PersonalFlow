@@ -1,10 +1,12 @@
 # Logs
 logs
+.logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
+.proxy-logs/
 
 # Diagnostic reports
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
@@ -19,10 +21,17 @@ pids
 node_modules/
 jspm_packages/
 
+# Proxy recordings
+.proxy-recordings/
+
 # Build outputs
 dist/
 build/
 out/
+
+# Native module caches
+.native-cache/
+node_modules/.native-modules-cache.json
 
 # Electron specific
 .DS_Store
@@ -41,9 +50,15 @@ Thumbs.db
 .env.test.local
 .env.production.local
 
-# DuckDB files
+# Database files (DuckDB, SQLite)
 *.db
-*.wal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+test-database.*
+database-dev.*
 
 # Encryption keys
 encryption.key
@@ -87,3 +102,129 @@ tmp/ /release/
 /dist-minimal/
 /userData/
 /src/renderer/dist-electron/
+.kiro/specs/personal-crm/requirements.md
+release/1.0.5/builder-effective-config.yaml
+
+*storybook.log
+storybook-static
+.claude/settings.local.json
+.claude/agents/ai-engineer.md
+.claude/agents/architect-review.md
+.claude/agents/database-optimizer.md
+.claude/agents/security-auditor.md
+.claude/agents/task-decomposition-expert.md
+.claude/agents/ui-ux-designer.md
+.claude/settings.local.json
+
+# Release files
+release/
+release/1.0.5/builder-effective-config.yaml
+release/1.0.5/latest-mac.yml
+.env.local
+
+# Electron test data (E2E tests set ELECTRON_USER_DATA to these paths)
+electron-data-*/
+
+# Test artifacts
+test-data/
+playwright-report/
+tests/e2e-results/
+
+# Documentation (optional - commit if needed)
+*_REPORT.md
+*_REVIEW.md
+*_SUMMARY.md
+debug-*.png
+
+# Temporary planning/analysis documents
+.scratch/
+
+# Migration backups
+src/database/migrations-backup/
+.claude/settings.local.json
+Personal CRM Knowledge Graph Application/index.html
+Personal CRM Knowledge Graph Application/package.json
+Personal CRM Knowledge Graph Application/README.md
+Personal CRM Knowledge Graph Application/vite.config.ts
+Personal CRM Knowledge Graph Application/src/App.tsx
+Personal CRM Knowledge Graph Application/src/Attributions.md
+Personal CRM Knowledge Graph Application/src/index.css
+Personal CRM Knowledge Graph Application/src/main.tsx
+Personal CRM Knowledge Graph Application/src/components/companies/CompaniesTable.tsx
+Personal CRM Knowledge Graph Application/src/components/companies/CompanyDetail.tsx
+Personal CRM Knowledge Graph Application/src/components/contacts/AddContactModal.tsx
+Personal CRM Knowledge Graph Application/src/components/contacts/ContactDetail.tsx
+Personal CRM Knowledge Graph Application/src/components/contacts/ContactsTable.tsx
+Personal CRM Knowledge Graph Application/src/components/contacts/MergeContactsModal.tsx
+Personal CRM Knowledge Graph Application/src/components/dashboard/Dashboard.tsx
+Personal CRM Knowledge Graph Application/src/components/figma/ImageWithFallback.tsx
+Personal CRM Knowledge Graph Application/src/components/layout/AIPanel.tsx
+Personal CRM Knowledge Graph Application/src/components/layout/AppLayout.tsx
+Personal CRM Knowledge Graph Application/src/components/layout/Sidebar.tsx
+Personal CRM Knowledge Graph Application/src/components/layout/TopBar.tsx
+Personal CRM Knowledge Graph Application/src/components/network/NetworkGraph.tsx
+Personal CRM Knowledge Graph Application/src/components/settings/Settings.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/accordion.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/alert-dialog.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/alert.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/aspect-ratio.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/avatar.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/badge.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/breadcrumb.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/button.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/calendar.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/card.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/carousel.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/chart.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/checkbox.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/collapsible.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/command.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/context-menu.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/dialog.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/drawer.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/dropdown-menu.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/form.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/hover-card.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/input-otp.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/input.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/label.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/menubar.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/navigation-menu.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/pagination.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/popover.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/progress.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/radio-group.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/resizable.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/scroll-area.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/select.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/separator.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/sheet.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/sidebar.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/skeleton.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/slider.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/sonner.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/switch.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/table.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/tabs.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/textarea.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/toggle-group.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/toggle.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/tooltip.tsx
+Personal CRM Knowledge Graph Application/src/components/ui/use-mobile.ts
+Personal CRM Knowledge Graph Application/src/components/ui/utils.ts
+Personal CRM Knowledge Graph Application/src/guidelines/Guidelines.md
+Personal CRM Knowledge Graph Application/src/styles/globals.css
+.test-results.json
+.claude/settings.local.json
+.claude/settings.local.json
+
+# Performance test reports
+tests/performance/reports/
+*.perf.log
+.vscode-extension/package-lock.json
+.vscode-extension/personalflow-dev-tools-0.1.0.vsix
+Apple/5LM9F6XHL6_Application.p12
+Apple/CertificateSigningRequest.certSigningRequest
+Apple/developerID_application (1).cer
+Apple/developerID_application (2).cer
+Apple/developerID_application.cer

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Theme manager for handling light/dark mode
  * This service provides functionality to:
@@ -8,12 +9,6 @@
 
 export type Theme = 'light' | 'dark' | 'system';
 type ThemeCallback = (theme: 'light' | 'dark') => void;
-
-// Theme storage key
-const THEME_STORAGE_KEY = 'personalflow-theme-preference';
-
-// Theme change event name
-const THEME_CHANGE_EVENT = 'personalflow-theme-changed';
 
 // Simple EventEmitter implementation
 class EventEmitter {
@@ -28,19 +23,23 @@ class EventEmitter {
 
   removeEventListener(callback: ThemeCallback) {
     if (!this.listeners['theme']) return;
-    this.listeners['theme'] = this.listeners['theme'].filter(cb => cb !== callback);
+    this.listeners['theme'] = this.listeners['theme'].filter(
+      (cb) => cb !== callback
+    );
   }
 
   emit(theme: 'light' | 'dark') {
     if (!this.listeners['theme']) return;
-    this.listeners['theme'].forEach(callback => callback(theme));
+    this.listeners['theme'].forEach((callback) => callback(theme));
   }
 }
 
 class ThemeManagerClass extends EventEmitter {
   private theme: Theme = 'system';
   private static instance: ThemeManagerClass;
-  private systemDarkMode: boolean = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  private systemDarkMode: boolean = window.matchMedia(
+    '(prefers-color-scheme: dark)'
+  ).matches;
 
   private constructor() {
     super();
@@ -65,17 +64,22 @@ class ThemeManagerClass extends EventEmitter {
     this.applyTheme();
 
     // Listen for system theme changes
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-      this.systemDarkMode = e.matches;
-      if (this.theme === 'system') {
-        this.applyTheme();
-      }
-    });
+    window
+      .matchMedia('(prefers-color-scheme: dark)')
+      .addEventListener('change', (e) => {
+        this.systemDarkMode = e.matches;
+        if (this.theme === 'system') {
+          this.applyTheme();
+        }
+      });
   }
 
   private applyTheme() {
     const effectiveTheme = this.getEffectiveTheme();
-    document.documentElement.classList.toggle('dark', effectiveTheme === 'dark');
+    document.documentElement.classList.toggle(
+      'dark',
+      effectiveTheme === 'dark'
+    );
     this.emit(effectiveTheme);
   }
 

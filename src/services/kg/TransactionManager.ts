@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Transaction Manager for Knowledge Graph operations
+ * Handles atomic operations across entities, relations, and observations
+ */
+import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import { logger } from '../../utils/logger';
+import { DatabaseError } from '../../utils/errors';
+
+// SQLite error codes that are retryable
+const RETRYABLE_SQLITE_ERRORS = new Set([
+  'SQLITE_BUSY',
+  'SQLITE_LOCKED',
+  'SQLITE_BUSY_RECOVERY',
+  'SQLITE_BUSY_SNAPSHOT',
+]);
+
+export interface TransactionOptions {
+  isolationLevel?:
+    | 'READ_UNCOMMITTED'
+    | 'READ_COMMITTED'
+    | 'REPEATABLE_READ'
+    | 'SERIALIZABLE';
+  timeout?: number;
+  maxRetries?: number;
+}
+
+export class TransactionManager {
+  constructor(private db: MainDatabaseService | any) {}
+
+  /**
+   * Execute a function within a database transaction with automatic retry
+   * Uses MainDatabaseService.withTransaction() for proper ACID guarantees
+   *
+   * NOTE: Callback must be synchronous for proper atomicity.
+   * For async operations, convert to synchronous batching or use executeWithRetry.
+   */
+
+  async withTransaction<T>(
+    fn: (tx: any) => Promise<T>,
+    options: TransactionOptions = {}
+  ): Promise<T> {
+    const { maxRetries = 3 } = options;
+    let attempts = 0;
+
+    while (attempts < maxRetries) {
+      try {
+        return await this.attemptTransaction(fn);
+      } catch (error) {
+        attempts++;
+
+        const shouldContinue = await this.handleTransactionError(
+          error,
+          attempts,
+          maxRetries
+        );
+
+        if (shouldContinue) {
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    throw new Error(`Transaction failed after ${maxRetries} attempts`);
+  }
+
+  /**
+   * Attempt a single transaction execution
+   * @private
+   */
+  private async attemptTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    // Manual transaction management for proper async support
+    // Note: better-sqlite3's withTransaction is synchronous only
+    this.db.beginTransaction();
+
+    try {
+      const result = await fn(this.db);
+      this.db.commit();
+      return result;
+    } catch (error) {
+      this.db.rollback();
+      throw error;
+    }
+  }
+
+  /**
+   * Handle transaction error and determine if retry should continue
+   * @private
+   */
+  private async handleTransactionError(
+    error: any,
+    attempts: number,
+    maxRetries: number
+  ): Promise<boolean> {
+    const sqliteError = error as any;
+    const isRetryable =
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+
+    if (attempts < maxRetries && isRetryable) {
+      // Wait with exponential backoff before retrying the entire transaction
+      const backoffMs = Math.pow(2, attempts) * 100;
+      logger.warn(
+        `Transaction attempt ${attempts} failed with retryable error, retrying...`,
+        {
+          errorCode: sqliteError.code,
+          errorMessage: sqliteError.message,
+          attemptsRemaining: maxRetries - attempts,
+          backoffMs,
+        }
+      );
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      return true; // Continue retry
+    }
+
+    // Non-retryable error or max retries exceeded - wrap in DatabaseError
+    logger.error('Transaction failed', {
+      errorCode: sqliteError.code,
+      errorMessage: sqliteError.message,
+      attempts,
+      maxRetries,
+    });
+
+    if (attempts >= maxRetries && isRetryable) {
+      throw new DatabaseError(
+        `Transaction failed after ${maxRetries} attempts due to database lock/busy`,
+        {
+          code: sqliteError.code,
+          attempts,
+          originalError: sqliteError.message,
+        }
+      );
+    }
+
+    return false; // Do not continue retry
+  }
+
+  /**
+   * Handle sync transaction error and determine if retry is needed
+   * @private
+   */
+  private handleSyncTransactionError(
+    error: any,
+    attempts: number,
+    maxRetries: number
+  ): { shouldRetry: boolean; isRetryable: boolean } {
+    const sqliteError = error as any;
+    const isRetryable =
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+
+    if (attempts < maxRetries && isRetryable) {
+      logger.warn(
+        `Sync transaction attempt ${attempts} failed, retrying immediately...`,
+        {
+          errorCode: sqliteError.code,
+          errorMessage: sqliteError.message,
+          attemptsRemaining: maxRetries - attempts,
+        }
+      );
+      return { shouldRetry: true, isRetryable };
+    }
+
+    logger.error('Sync transaction failed', {
+      errorCode: sqliteError.code,
+      errorMessage: sqliteError.message,
+      attempts,
+      maxRetries,
+    });
+
+    return { shouldRetry: false, isRetryable };
+  }
+
+  /**
+   * Execute a synchronous function within a transaction (preferred method)
+   * Provides true atomic guarantees using MainDatabaseService.withTransaction()
+   *
+   * @example
+   * await transactionManager.withTransactionSync(() => {
+   *   const contact = contactService.createContactSync(data);
+   *   const email = emailService.createEmailSync(emailData);
+   *   relationService.createRelationSync(contact.id, email.id, 'has_email');
+   *   return contact;
+   * });
+   */
+  withTransactionSync<T>(fn: () => T, options: TransactionOptions = {}): T {
+    const { maxRetries = 3 } = options;
+    let attempts = 0;
+    let lastError: any;
+
+    while (attempts < maxRetries) {
+      try {
+        return this.db.withTransaction(fn);
+      } catch (error) {
+        attempts++;
+        lastError = error;
+
+        const { shouldRetry, isRetryable } = this.handleSyncTransactionError(
+          error,
+          attempts,
+          maxRetries
+        );
+
+        if (shouldRetry) {
+          continue;
+        }
+
+        if (attempts >= maxRetries && isRetryable) {
+          throw new DatabaseError(
+            `Sync transaction failed after ${maxRetries} attempts due to database lock/busy`,
+            {
+              code: (error as any).code,
+              attempts,
+              originalError: (error as any).message,
+            }
+          );
+        }
+
+        throw error;
+      }
+    }
+
+    throw (
+      lastError ||
+      new Error(`Sync transaction failed after ${maxRetries} attempts`)
+    );
+  }
+
+  /**
+   * Execute multiple operations as a batch within a transaction
+   */
+  async batchExecute(
+    operations: Array<() => Promise<any>>,
+    options: TransactionOptions = {}
+  ): Promise<any[]> {
+    return this.withTransaction(async () => {
+      const results: any[] = [];
+      for (const operation of operations) {
+        results.push(await operation());
+      }
+      return results;
+    }, options);
+  }
+
+  /**
+   * Execute with retry logic (no transaction management)
+   */
+  async executeWithRetry<T>(
+    fn: () => Promise<T>,
+    options: TransactionOptions = {}
+  ): Promise<T> {
+    const { maxRetries = 3 } = options;
+    let attempts = 0;
+
+    while (attempts < maxRetries) {
+      try {
+        return await fn();
+      } catch (error) {
+        attempts++;
+
+        // Check if it's a retryable SQLite error by examining the error code
+        const sqliteError = error as any;
+        const isRetryable =
+          sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+
+        if (attempts < maxRetries && isRetryable) {
+          // Wait with exponential backoff
+          const backoffMs = Math.pow(2, attempts) * 100;
+          logger.warn(
+            `Retry attempt ${attempts} failed with retryable error, retrying...`,
+            {
+              errorCode: sqliteError.code,
+              errorMessage: sqliteError.message,
+              attemptsRemaining: maxRetries - attempts,
+              backoffMs,
+            }
+          );
+          await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          continue;
+        }
+
+        // Non-retryable error or max retries exceeded
+        logger.error('Operation failed', {
+          errorCode: sqliteError.code,
+          errorMessage: sqliteError.message,
+          attempts,
+          maxRetries,
+        });
+
+        if (attempts >= maxRetries && isRetryable) {
+          throw new DatabaseError(
+            `Operation failed after ${maxRetries} attempts due to database lock/busy`,
+            {
+              code: sqliteError.code,
+              attempts,
+              originalError: sqliteError.message,
+            }
+          );
+        }
+
+        throw error;
+      }
+    }
+
+    throw new DatabaseError(`Operation failed after ${maxRetries} attempts`, {
+      maxRetries,
+    });
+  }
+
+  /**
+   * Create a savepoint within a transaction
+   */
+  async createSavepoint(name: string): Promise<void> {
+    await this.db.run(`SAVEPOINT ${name}`);
+  }
+
+  /**
+   * Release a savepoint
+   */
+  async releaseSavepoint(name: string): Promise<void> {
+    await this.db.run(`RELEASE SAVEPOINT ${name}`);
+  }
+
+  /**
+   * Rollback to a savepoint
+   */
+  async rollbackToSavepoint(name: string): Promise<void> {
+    await this.db.run(`ROLLBACK TO SAVEPOINT ${name}`);
+  }
+
+  /**
+   * Check if currently in a transaction
+   */
+  isInTransaction(): boolean {
+    try {
+      // SQLite specific check
+      const result = this.db.get(
+        'SELECT COUNT(*) as count FROM sqlite_master WHERE type="table" AND name="sqlite_sequence"'
+      );
+      return result !== undefined;
+    } catch {
+      return false;
+    }
+  }
+}

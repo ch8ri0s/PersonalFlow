@@ -1,313 +1,462 @@
-import React, { useState, useEffect } from 'react';
-import { Info, Download, ExternalLink, X, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
-import { cn } from "../utils/Cn";
+// SPDX-License-Identifier: EUPL-1.2
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  ExternalLink,
+  Download,
+  RefreshCw,
+  CheckCircle,
+  AlertCircle,
+} from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui';
+import { Button } from './ui';
+import { logger } from '../utils/logger';
+
+// Declare fetch for TypeScript
+declare const fetch: typeof globalThis.fetch;
+
+interface ReleaseInfo {
+  tag_name: string;
+  name: string;
+  body: string;
+  published_at: string;
+  html_url: string;
+  assets: Array<{
+    name: string;
+    browser_download_url: string;
+    size: number;
+  }>;
+}
 
 interface AboutModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-interface UpdateInfo {
-  hasUpdate: boolean;
-  latestVersion?: string;
-  currentVersion: string;
-  releaseUrl?: string;
-  releaseNotes?: string;
-  publishedAt?: string;
-  isPrerelease?: boolean;
-  error?: string;
+interface SystemInfo {
+  version: string;
+  isDev: boolean;
+  platform: string;
+  electronVersion: string;
+  nodeVersion: string;
 }
 
-export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
+/* eslint-disable max-lines-per-function, complexity, max-lines -- AboutModal requires comprehensive UI structure and update logic */
+export const AboutModal: React.FC<AboutModalProps> = ({
+  open,
+  onOpenChange,
+}) => {
+  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
+  const [latestRelease, setLatestRelease] = useState<ReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [appVersion, setAppVersion] = useState('');
+  const [updateStatus, setUpdateStatus] = useState<
+    'checking' | 'available' | 'latest' | 'error' | null
+  >(null);
+  const [lastUpdateCheck, setLastUpdateCheck] = useState<number>(0);
 
-  // Get app version on mount
-  useEffect(() => {
-    if (isOpen) {
-      getAppVersion();
-    }
-  }, [isOpen]);
-
-  const getAppVersion = async () => {
+  const loadAppInfo = async () => {
     try {
-      // Use the invoke method to get git version (which includes git tags)
-      const response = await window.api.invoke('get-git-version');
-      if (response?.success) {
-        setAppVersion(response.data);
-      } else {
-        // Fallback to regular app version if git version fails
-        const fallbackResponse = await window.api.invoke('get-app-version');
-        setAppVersion(fallbackResponse?.success ? fallbackResponse.data : '1.0.0');
-      }
+      const response = await window.kg.version.getInfo();
+      // Handler returns { success, data } format
+      const info = response.data || response;
+      const systemInfo: SystemInfo = {
+        version: info.current || info.version || 'Unknown',
+        isDev: info.isDev || false,
+        platform: info.platform || 'Unknown',
+        electronVersion: info.electronVersion || 'Unknown',
+        nodeVersion: info.nodeVersion || 'Unknown',
+      };
+      setSystemInfo(systemInfo);
     } catch (error) {
-      console.error('Error getting app version:', error);
-      setAppVersion('1.0.0'); // Fallback version
+      logger.error('Failed to load app info:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // Fallback system info
+      setSystemInfo({
+        version: 'Unknown',
+        isDev: true,
+        platform: 'Unknown',
+        electronVersion: 'Unknown',
+        nodeVersion: 'Unknown',
+      });
     }
   };
 
-  const checkForUpdates = async () => {
+  const checkGitHubReleases = useCallback(async () => {
+    try {
+      const response = await fetch(
+        'https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest'
+      );
+      if (response.ok) {
+        const release: ReleaseInfo = await response.json();
+        setLatestRelease(release);
+
+        // Compare versions
+        if (
+          systemInfo &&
+          isNewerVersion(release.tag_name, systemInfo.version)
+        ) {
+          setUpdateStatus('available');
+        } else {
+          setUpdateStatus('latest');
+        }
+      } else if (response.status === 404) {
+        // Repository not found or private - this is expected for development
+        logger.info(
+          'GitHub repository not found or private - skipping release check'
+        );
+        setUpdateStatus('latest');
+      } else if (response.status === 429) {
+        // Rate limit exceeded - common during development
+        logger.warn('GitHub API rate limit exceeded - skipping release check');
+        setUpdateStatus('latest'); // Assume up-to-date when rate limited
+      } else {
+        logger.warn('GitHub API returned error:', {
+          status: response.status,
+          statusText: response.statusText,
+        });
+        setUpdateStatus('error');
+      }
+    } catch (error) {
+      logger.error('Failed to check GitHub releases:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // Don't show error for network issues in development
+      if (systemInfo?.isDev) {
+        setUpdateStatus('latest');
+      } else {
+        setUpdateStatus('error');
+      }
+    }
+  }, [systemInfo]);
+
+  const checkForUpdates = useCallback(async () => {
+    // Rate limiting: Don't check more than once per minute
+    const now = Date.now();
+    const RATE_LIMIT_MS = 60 * 1000; // 1 minute
+
+    if (now - lastUpdateCheck < RATE_LIMIT_MS) {
+      logger.debug('Skipping update check due to rate limiting');
+      return;
+    }
+
     setIsCheckingUpdate(true);
-    setUpdateInfo(null);
+    setUpdateStatus('checking');
+    setLastUpdateCheck(now);
 
     try {
-      // GitHub API endpoint for releases
-      const response = await fetch('https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest');
-      
-      if (response.status === 404) {
-        // No releases found - this is normal for new repositories
-        setUpdateInfo({
-          hasUpdate: false,
-          currentVersion: appVersion,
-          latestVersion: appVersion,
+      // Check for updates via version check service
+      const versionInfo = await window.kg.version.check();
+
+      if (versionInfo && versionInfo.updateAvailable) {
+        setLatestRelease({
+          tag_name: versionInfo.latest || '',
+          name: `Version ${versionInfo.latest}`,
+          body: versionInfo.releaseNotes || 'No release notes available',
+          published_at: versionInfo.releaseDate || new Date().toISOString(),
+          html_url:
+            versionInfo.downloadUrl ||
+            `https://github.com/ch8ri0s/PersonalFlow/releases`,
+          assets: [],
         });
-        return;
+        setUpdateStatus('available');
+      } else if (versionInfo && versionInfo.latest) {
+        // Have version info but no update available
+        setUpdateStatus('latest');
+      } else {
+        // Fallback: check GitHub API directly
+        await checkGitHubReleases();
       }
-      
-      if (!response.ok) {
-        throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
-      }
-
-      const release = await response.json();
-      const latestVersion = release.tag_name?.replace(/^v/, '') || release.name;
-      const currentVersion = appVersion.replace(/^v/, '');
-
-      // Compare versions (simple semantic version comparison)
-      const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
-
-      setUpdateInfo({
-        hasUpdate,
-        latestVersion,
-        currentVersion,
-        releaseUrl: release.html_url,
-        releaseNotes: release.body,
-        publishedAt: release.published_at,
-        isPrerelease: release.prerelease
-      });
-
     } catch (error) {
-      console.error('Error checking for updates:', error);
-      
-      // Provide more specific error messaging
-      let errorMessage = 'Unable to check for updates';
-      if (error instanceof Error) {
-        if (error.message.includes('GitHub API error: 404')) {
-          errorMessage = 'No releases available yet';
-        } else if (error.message.includes('Failed to fetch')) {
-          errorMessage = 'Network error - please check your internet connection';
-        } else {
-          errorMessage = error.message;
-        }
-      }
-      
-      setUpdateInfo({
-        hasUpdate: false,
-        currentVersion: appVersion,
-        error: errorMessage
+      logger.error('Failed to check for updates:', {
+        error: error instanceof Error ? error.message : String(error),
       });
+      setUpdateStatus('error');
     } finally {
       setIsCheckingUpdate(false);
     }
-  };
+  }, [checkGitHubReleases, lastUpdateCheck]);
 
-  // Simple semantic version comparison
-  const compareVersions = (a: string, b: string): number => {
-    const aParts = a.split('.').map(Number);
-    const bParts = b.split('.').map(Number);
-    
-    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
-      const aPart = aParts[i] || 0;
-      const bPart = bParts[i] || 0;
-      
-      if (aPart > bPart) return 1;
-      if (aPart < bPart) return -1;
+  useEffect(() => {
+    if (open) {
+      void loadAppInfo();
+      void checkForUpdates();
     }
-    
-    return 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- checkForUpdates contains rate limiting logic
+  }, [open]);
+
+  const isNewerVersion = (latest: string, current: string): boolean => {
+    // Remove 'v' prefix if present
+    const latestVersion = latest.replace(/^v/, '');
+    const currentVersion = current.replace(/^v/, '');
+
+    // Simple version comparison (assumes semantic versioning)
+    const latestParts = latestVersion.split('.').map(Number);
+    const currentParts = currentVersion.split('.').map(Number);
+
+    for (
+      let i = 0;
+      i < Math.max(latestParts.length, currentParts.length);
+      i++
+    ) {
+      const latestPart = latestParts[i] || 0;
+      const currentPart = currentParts[i] || 0;
+
+      if (latestPart > currentPart) return true;
+      if (latestPart < currentPart) return false;
+    }
+
+    return false;
   };
 
-  const openReleaseUrl = (url: string) => {
-    // Try to use Electron's shell API via IPC, fallback to window.open
+  const handleDownloadUpdate = () => {
+    if (latestRelease?.html_url) {
+      window.kg.invoke('system:openExternal', latestRelease.html_url);
+    } else {
+      // Fallback to GitHub releases page
+      window.kg.invoke(
+        'system:openExternal',
+        'https://github.com/ch8ri0s/PersonalFlow/releases'
+      );
+    }
+  };
+
+  const handleInstallUpdate = async () => {
     try {
-      window.api.invoke('open-external-url', url);
+      await window.kg.invoke('install-update');
     } catch (error) {
-      console.warn('Failed to open URL via Electron, using fallback:', error);
-      window.open(url, '_blank');
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    try {
-      return new Date(dateString).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
+      logger.error('Failed to install update:', {
+        error: error instanceof Error ? error.message : String(error),
       });
-    } catch {
-      return dateString;
     }
   };
 
-  if (!isOpen) return null;
+  const getUpdateStatusIcon = () => {
+    switch (updateStatus) {
+      case 'checking':
+        return <RefreshCw className="h-4 w-4 animate-spin" />;
+      case 'available':
+        return <Download className="h-4 w-4 text-blue-500" />;
+      case 'latest':
+        return <CheckCircle className="h-4 w-4 text-green-500" />;
+      case 'error':
+        return <AlertCircle className="h-4 w-4 text-red-500" />;
+      default:
+        return null;
+    }
+  };
+
+  const getUpdateStatusText = () => {
+    switch (updateStatus) {
+      case 'checking':
+        return 'Checking for updates...';
+      case 'available':
+        return `Update available: ${latestRelease?.tag_name}`;
+      case 'latest':
+        return systemInfo?.isDev
+          ? 'Development build - updates checked via GitHub'
+          : 'You have the latest version';
+      case 'error':
+        return 'Failed to check for updates';
+      default:
+        return 'Check for updates';
+    }
+  };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div 
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-600">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-brand-600 dark:bg-brand-500 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-lg">P</span>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-md bg-blue-primary text-white flex items-center justify-center">
+              <span className="font-bold text-sm">P</span>
             </div>
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                About PersonalFlow CRM
-              </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Version {appVersion}
-              </p>
+            About PersonalFLOW
+          </DialogTitle>
+          <DialogDescription>
+            A secure, privacy-focused contact management system
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-6">
+          {/* App Information */}
+          <div className="space-y-3">
+            <h3 className="text-lg font-semibold">Application Information</h3>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <span className="font-medium text-muted-foreground">
+                  Version:
+                </span>
+                <span className="ml-2">
+                  {systemInfo?.version || 'Loading...'}
+                </span>
+                {systemInfo?.isDev && (
+                  <span className="ml-2 px-2 py-1 bg-orange-100 text-orange-800 text-xs rounded">
+                    Development
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="font-medium text-muted-foreground">
+                  Platform:
+                </span>
+                <span className="ml-2">
+                  {systemInfo?.platform || 'Loading...'}
+                </span>
+              </div>
+              <div>
+                <span className="font-medium text-muted-foreground">
+                  Electron:
+                </span>
+                <span className="ml-2">
+                  {systemInfo?.electronVersion || 'Loading...'}
+                </span>
+              </div>
+              <div>
+                <span className="font-medium text-muted-foreground">
+                  Node.js:
+                </span>
+                <span className="ml-2">
+                  {systemInfo?.nodeVersion || 'Loading...'}
+                </span>
+              </div>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-          >
-            <X size={20} />
-          </button>
-        </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-4">
-          {/* App Description */}
-          <div>
-            <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed">
-              A privacy-focused contact management system built for freelancers, consultants, and small teams. 
-              Store all your contact data securely with AES-256 encryption and optional cloud sync.
-            </p>
-          </div>
-
-          {/* Update Check Section */}
-          <div className="border-t border-gray-200 dark:border-gray-600 pt-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-medium text-gray-900 dark:text-white">
-                Software Updates
-              </h3>
-              <button
+          {/* Update Status */}
+          <div className="space-y-3">
+            <h3 className="text-lg font-semibold">Updates</h3>
+            <div className="flex items-center justify-between p-4 border rounded-lg">
+              <div className="flex items-center gap-3">
+                {getUpdateStatusIcon()}
+                <span className="text-sm">{getUpdateStatusText()}</span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={checkForUpdates}
                 disabled={isCheckingUpdate}
-                className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
-                  "border border-gray-300 dark:border-gray-600",
-                  "hover:bg-gray-50 dark:hover:bg-gray-700",
-                  "disabled:opacity-50 disabled:cursor-not-allowed",
-                  "focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
-                )}
               >
-                {isCheckingUpdate ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  <>
-                    <Download size={14} />
-                    Check for Updates
-                  </>
-                )}
-              </button>
+                <RefreshCw
+                  className={`h-4 w-4 mr-2 ${isCheckingUpdate ? 'animate-spin' : ''}`}
+                />
+                Check Again
+              </Button>
             </div>
 
-            {/* Update Results */}
-            {updateInfo && (
-              <div className="space-y-3">
-                {updateInfo.error ? (
-                  <div className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle size={16} className="text-yellow-600 dark:text-yellow-400 mt-0.5 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-yellow-900 dark:text-yellow-100">
-                          Update Check Failed
-                        </p>
-                        <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
-                          {updateInfo.error}
-                        </p>
-                        {updateInfo.error === 'No releases available yet' && (
-                          <p className="text-xs text-yellow-600 dark:text-yellow-400 mt-2">
-                            This is normal for new projects. Check back later for updates.
-                          </p>
-                        )}
-                        {updateInfo.error && (
-                          <button
-                            onClick={() => openReleaseUrl('https://github.com/ch8ri0s/PersonalFlow')}
-                            className="inline-flex items-center gap-1 mt-2 text-sm text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-200 transition-colors"
-                          >
-                            <ExternalLink size={12} />
-                            View Project on GitHub
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : updateInfo.hasUpdate ? (
-                  <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle size={16} className="text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                          Update Available
-                        </p>
-                        <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                          Version {updateInfo.latestVersion} is now available
-                          {updateInfo.publishedAt && (
-                            <span> (released {formatDate(updateInfo.publishedAt)})</span>
-                          )}
-                        </p>
-                        {updateInfo.releaseUrl && (
-                          <button
-                            onClick={() => openReleaseUrl(updateInfo.releaseUrl!)}
-                            className="inline-flex items-center gap-1 mt-2 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200 transition-colors"
-                          >
-                            <ExternalLink size={12} />
-                            View Release Notes
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-md">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle size={16} className="text-green-600 dark:text-green-400" />
-                      <p className="text-sm text-green-900 dark:text-green-100">
-                        You&apos;re running the latest version
-                      </p>
-                    </div>
-                  </div>
+            {/* Latest Release Info */}
+            {latestRelease && updateStatus === 'available' && (
+              <div className="p-4 border border-blue-200 bg-blue-50 rounded-lg">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-blue-900">
+                    {latestRelease.name}
+                  </h4>
+                  <span className="text-sm text-blue-700">
+                    {new Date(latestRelease.published_at).toLocaleDateString()}
+                  </span>
+                </div>
+
+                {latestRelease.body && (
+                  <p className="text-sm text-blue-800 mb-3 line-clamp-3">
+                    {latestRelease.body}
+                  </p>
                 )}
+
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleDownloadUpdate}
+                    className="flex items-center gap-2"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download Update
+                    <ExternalLink className="h-3 w-3" />
+                  </Button>
+
+                  {/* Show install button if update is downloaded via electron-updater */}
+                  <Button
+                    variant="outline"
+                    onClick={handleInstallUpdate}
+                    className="flex items-center gap-2"
+                  >
+                    Install Now
+                  </Button>
+                </div>
               </div>
             )}
           </div>
 
-          {/* Additional Info */}
-          <div className="border-t border-gray-200 dark:border-gray-600 pt-4 text-xs text-gray-500 dark:text-gray-400 space-y-1">
-            <p>© 2025 PersonalFlow. All rights reserved.</p>
+          {/* Links */}
+          <div className="space-y-3">
+            <h3 className="text-lg font-semibold">Resources</h3>
+            <div className="grid grid-cols-1 gap-2">
+              {!systemInfo?.isDev && (
+                <>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() =>
+                      window.kg.invoke(
+                        'system:openExternal',
+                        'https://github.com/ch8ri0s/PersonalFlow'
+                      )
+                    }
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    GitHub Repository
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() =>
+                      window.kg.invoke(
+                        'system:openExternal',
+                        'https://github.com/ch8ri0s/PersonalFlow/releases'
+                      )
+                    }
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Release Notes
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() =>
+                      window.kg.invoke(
+                        'system:openExternal',
+                        'https://github.com/ch8ri0s/PersonalFlow/issues'
+                      )
+                    }
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Report Issues
+                  </Button>
+                </>
+              )}
+              {systemInfo?.isDev && (
+                <div className="text-sm text-muted-foreground p-3 bg-muted rounded-lg">
+                  <p className="font-medium mb-1">Development Build</p>
+                  <p>
+                    GitHub links are available in production builds. For
+                    development, check the local repository.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="pt-4 border-t">
+            <p className="text-sm text-muted-foreground text-center">
+              © 2024 PersonalFLOW. Built with privacy and security in mind.
+            </p>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="flex justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-600">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-md transition-colors"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
-}; 
+};

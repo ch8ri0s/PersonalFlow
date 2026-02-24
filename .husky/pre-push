@@ -1,0 +1,20 @@
+#!/bin/sh
+
+echo "🔒 Running pre-push checks..."
+
+# Run npm audit (only fail on critical vulnerabilities)
+# Note: Known high severity tar vulnerabilities exist in build dependencies
+# (electron-builder, sqlite3, node-gyp) that don't ship with the app
+echo "📦 Checking for security vulnerabilities..."
+npm audit --audit-level=critical || exit 1
+
+# Run TypeScript type checking (both main and renderer)
+echo "📝 Running TypeScript type checks..."
+npm run typecheck || exit 1
+
+# Run fast unit tests
+echo "🧪 Running fast tests..."
+npm run test:unit || exit 1
+
+echo "✅ Pre-push checks passed!"
+exit 0

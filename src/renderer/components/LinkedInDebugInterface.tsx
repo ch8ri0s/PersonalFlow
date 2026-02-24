@@ -1,6 +1,17 @@
+// SPDX-License-Identifier: EUPL-1.2
 // src/renderer/components/LinkedInDebugInterface.tsx
+/* eslint-disable max-lines-per-function, max-lines, complexity */
 import React, { useState, useCallback, useEffect } from 'react';
-import { Camera, Play, Pause, SkipForward, Download, Users, CheckCircle, AlertCircle, Eye } from 'lucide-react';
+import {
+  Camera,
+  Play,
+  Download,
+  Users,
+  CheckCircle,
+  AlertCircle,
+  Eye,
+} from 'lucide-react';
+import { logger } from '../src/utils/logger';
 
 interface ProfileCandidate {
   profileUrl: string;
@@ -35,23 +46,29 @@ export const LinkedInDebugInterface: React.FC = () => {
   const [debugMode, setDebugMode] = useState(false);
   const [manualSelection, setManualSelection] = useState(false);
   const [progress, setProgress] = useState<ScrapingProgress | null>(null);
-  const [profileCandidates, setProfileCandidates] = useState<ProfileCandidate[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<ProfileCandidate | null>(null);
+  const [profileCandidates, setProfileCandidates] = useState<
+    ProfileCandidate[]
+  >([]);
+  const [selectedProfile, setSelectedProfile] =
+    useState<ProfileCandidate | null>(null);
   const [debugSession, setDebugSession] = useState<DebugSession | null>(null);
   const [scrapingResults, setScrapingResults] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Listen for profile candidate selection events from main process
   useEffect(() => {
-    const handleProfileCandidates = (_: any, candidates: ProfileCandidate[]) => {
+    const handleProfileCandidates = (candidates: ProfileCandidate[]) => {
       setProfileCandidates(candidates);
     };
 
-    // Setup IPC listeners
-    window.api?.ipcRenderer.on('linkedin:profileCandidates', handleProfileCandidates);
+    // Setup KG event listeners
+    const unsubscribe = window.kg?.on(
+      'linkedin:profileCandidates',
+      handleProfileCandidates
+    );
 
     return () => {
-      window.api?.ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+      if (unsubscribe) unsubscribe();
     };
   }, []);
 
@@ -75,15 +92,15 @@ export const LinkedInDebugInterface: React.FC = () => {
         visible: debugMode,
         autoSelectProfile: !manualSelection,
         confidenceThreshold: manualSelection ? 0.9 : 0.7,
-        maxCandidates: 5
+        maxCandidates: 5,
       };
 
       // Start debug session if in debug mode
       if (debugMode) {
-        const sessionResult = await window.api?.ipcRenderer.invoke('linkedin:startDebugSession', {
-          query,
-          options
-        });
+        const sessionResult = await window.kg?.invoke(
+          'linkedin:startDebugSession',
+          { query, options }
+        );
 
         if (sessionResult?.success) {
           setDebugSession({
@@ -91,26 +108,26 @@ export const LinkedInDebugInterface: React.FC = () => {
             active: true,
             query,
             screenshots: [],
-            networkLogs: []
+            networkLogs: [],
           });
         }
       }
 
       // Start enhanced scraping
-      const result = await window.api?.ipcRenderer.invoke('linkedin:scrapeProfileEnhanced', {
+      const result = await window.kg?.invoke('linkedin:scrapeProfileEnhanced', {
         query,
-        options
+        options,
       });
 
       if (result?.success) {
         setScrapingResults(result.data);
         setSelectedProfile(result.data?.debugInfo?.selectedProfile || null);
-        
+
         setProgress({
           step: 'complete',
           message: 'Scraping completed successfully',
           progress: 100,
-          timestamp: Date.now()
+          timestamp: Date.now(),
         });
       } else {
         throw new Error(result?.message || 'Scraping failed');
@@ -118,12 +135,12 @@ export const LinkedInDebugInterface: React.FC = () => {
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       setError(errorMessage);
-      
+
       setProgress({
         step: 'error',
         message: `Error: ${errorMessage}`,
         progress: 0,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
     } finally {
       setIsScrapingActive(false);
@@ -131,50 +148,58 @@ export const LinkedInDebugInterface: React.FC = () => {
   }, [query, debugMode, manualSelection]);
 
   // Handle manual profile selection
-  const handleProfileSelection = useCallback(async (profile: ProfileCandidate) => {
-    setSelectedProfile(profile);
-    
-    // Send selection back to main process
-    await window.api?.ipcRenderer.invoke('linkedin:profileSelected', profile);
-    
-    // Clear candidates list
-    setProfileCandidates([]);
-  }, []);
+  const handleProfileSelection = useCallback(
+    async (profile: ProfileCandidate) => {
+      setSelectedProfile(profile);
+
+      // Send selection back to main process
+      await window.kg?.invoke('linkedin:profileSelected', { profile });
+
+      // Clear candidates list
+      setProfileCandidates([]);
+    },
+    []
+  );
 
   // Capture debug screenshot
   const captureScreenshot = useCallback(async () => {
     if (!debugSession) return;
-    
+
     try {
-      const result = await window.api?.ipcRenderer.invoke('linkedin:captureDebugScreenshot', {
-        sessionId: debugSession.sessionId
-      });
-      
+      const result = await window.kg?.invoke(
+        'linkedin:captureDebugScreenshot',
+        { sessionId: debugSession.sessionId }
+      );
+
       if (result?.success) {
-        setDebugSession(prev => prev ? {
-          ...prev,
-          screenshots: [...prev.screenshots, result.data]
-        } : null);
+        setDebugSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                screenshots: [...prev.screenshots, result.data],
+              }
+            : null
+        );
       }
     } catch (err) {
-      console.error('Failed to capture screenshot:', err);
+      logger.error('Failed to capture screenshot:', { error: err });
     }
   }, [debugSession]);
 
   // End debug session
   const endDebugSession = useCallback(async () => {
     if (!debugSession) return;
-    
+
     try {
-      const result = await window.api?.ipcRenderer.invoke('linkedin:endDebugSession', {
-        sessionId: debugSession.sessionId
+      const result = await window.kg?.invoke('linkedin:endDebugSession', {
+        sessionId: debugSession.sessionId,
       });
-      
+
       if (result?.success) {
         setDebugSession(null);
       }
     } catch (err) {
-      console.error('Failed to end debug session:', err);
+      logger.error('Failed to end debug session:', { error: err });
     }
   }, [debugSession]);
 
@@ -186,14 +211,15 @@ export const LinkedInDebugInterface: React.FC = () => {
           🔍 LinkedIn Scraping Debug Interface
         </h1>
         <p className="text-gray-600">
-          Enhanced LinkedIn scraping with debug capabilities and manual profile selection
+          Enhanced LinkedIn scraping with debug capabilities and manual profile
+          selection
         </p>
       </div>
 
       {/* Configuration Panel */}
       <div className="bg-white rounded-lg shadow-lg p-6">
         <h2 className="text-xl font-semibold mb-4">Configuration</h2>
-        
+
         <div className="space-y-4">
           {/* Search Query */}
           <div>
@@ -241,7 +267,7 @@ export const LinkedInDebugInterface: React.FC = () => {
           <button
             onClick={startEnhancedScraping}
             disabled={isScrapingActive || !query.trim()}
-            className="flex items-center px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center px-6 py-3 bg-blue-primary text-white rounded-md hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play className="w-4 h-4 mr-2" />
             {isScrapingActive ? 'Scraping...' : 'Start Enhanced Scraping'}
@@ -253,7 +279,7 @@ export const LinkedInDebugInterface: React.FC = () => {
       {debugSession && (
         <div className="bg-gray-50 rounded-lg shadow-lg p-6">
           <h2 className="text-xl font-semibold mb-4">Debug Session Controls</h2>
-          
+
           <div className="flex items-center space-x-4 mb-4">
             <div className="flex items-center">
               <div className="w-3 h-3 bg-green-400 rounded-full mr-2"></div>
@@ -261,7 +287,7 @@ export const LinkedInDebugInterface: React.FC = () => {
                 Session: {debugSession.sessionId.slice(-8)}
               </span>
             </div>
-            
+
             <div className="text-sm text-gray-600">
               Query: &quot;{debugSession.query}&quot;
             </div>
@@ -288,7 +314,9 @@ export const LinkedInDebugInterface: React.FC = () => {
           {/* Screenshots */}
           {debugSession.screenshots.length > 0 && (
             <div className="mt-4">
-              <h3 className="text-lg font-medium mb-2">Screenshots ({debugSession.screenshots.length})</h3>
+              <h3 className="text-lg font-medium mb-2">
+                Screenshots ({debugSession.screenshots.length})
+              </h3>
               <div className="grid grid-cols-3 gap-4">
                 {debugSession.screenshots.map((screenshot, index) => (
                   <img
@@ -309,7 +337,7 @@ export const LinkedInDebugInterface: React.FC = () => {
       {progress && (
         <div className="bg-white rounded-lg shadow-lg p-6">
           <h2 className="text-xl font-semibold mb-4">Progress</h2>
-          
+
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-700">
@@ -319,14 +347,14 @@ export const LinkedInDebugInterface: React.FC = () => {
                 {progress.progress}%
               </span>
             </div>
-            
+
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div 
-                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+              <div
+                className="bg-blue-primary h-2 rounded-full transition-all duration-300"
                 style={{ width: `${progress.progress}%` }}
               ></div>
             </div>
-            
+
             {progress.detail && (
               <p className="text-sm text-gray-600">{progress.detail}</p>
             )}
@@ -340,7 +368,7 @@ export const LinkedInDebugInterface: React.FC = () => {
           <h2 className="text-xl font-semibold mb-4">
             Select Profile ({profileCandidates.length} candidates found)
           </h2>
-          
+
           <div className="space-y-4">
             {profileCandidates.map((candidate, index) => (
               <div
@@ -384,16 +412,18 @@ export const LinkedInDebugInterface: React.FC = () => {
                         📍 {candidate.location}
                       </p>
                     )}
-                    
+
                     {/* Confidence and Match Reason */}
                     <div className="flex items-center space-x-3 mt-2">
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                        candidate.confidenceScore > 0.8 
-                          ? 'bg-green-100 text-green-800'
-                          : candidate.confidenceScore > 0.6
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : 'bg-red-100 text-red-800'
-                      }`}>
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-medium ${
+                          candidate.confidenceScore > 0.8
+                            ? 'bg-green-100 text-green-800'
+                            : candidate.confidenceScore > 0.6
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-red-100 text-red-800'
+                        }`}
+                      >
                         {Math.round(candidate.confidenceScore * 100)}% Match
                       </span>
                       <span className="text-xs text-gray-500">
@@ -417,28 +447,37 @@ export const LinkedInDebugInterface: React.FC = () => {
       {scrapingResults && (
         <div className="bg-white rounded-lg shadow-lg p-6">
           <h2 className="text-xl font-semibold mb-4">Scraping Results</h2>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Profile Data */}
             <div>
               <h3 className="text-lg font-medium mb-3">Profile Information</h3>
               <div className="space-y-2 text-sm">
-                <div><strong>Name:</strong> {scrapingResults.firstName} {scrapingResults.lastName}</div>
+                <div>
+                  <strong>Name:</strong> {scrapingResults.firstName}{' '}
+                  {scrapingResults.lastName}
+                </div>
                 {scrapingResults.headline && (
-                  <div><strong>Headline:</strong> {scrapingResults.headline}</div>
+                  <div>
+                    <strong>Headline:</strong> {scrapingResults.headline}
+                  </div>
                 )}
                 {scrapingResults.company?.name && (
-                  <div><strong>Company:</strong> {scrapingResults.company.name}</div>
+                  <div>
+                    <strong>Company:</strong> {scrapingResults.company.name}
+                  </div>
                 )}
                 {scrapingResults.location?.name && (
-                  <div><strong>Location:</strong> {scrapingResults.location.name}</div>
+                  <div>
+                    <strong>Location:</strong> {scrapingResults.location.name}
+                  </div>
                 )}
                 {scrapingResults.profileUrl && (
                   <div>
-                    <strong>URL:</strong> 
-                    <a 
-                      href={scrapingResults.profileUrl} 
-                      target="_blank" 
+                    <strong>URL:</strong>
+                    <a
+                      href={scrapingResults.profileUrl}
+                      target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-600 hover:underline ml-1"
                     >
@@ -455,16 +494,23 @@ export const LinkedInDebugInterface: React.FC = () => {
                 <h3 className="text-lg font-medium mb-3">Debug Information</h3>
                 <div className="text-sm space-y-2">
                   {scrapingResults.debugInfo.debugSession && (
-                    <div><strong>Debug Session:</strong> {scrapingResults.debugInfo.debugSession}</div>
+                    <div>
+                      <strong>Debug Session:</strong>{' '}
+                      {scrapingResults.debugInfo.debugSession}
+                    </div>
                   )}
                   {scrapingResults.debugInfo.profileCandidates && (
-                    <div><strong>Candidates Found:</strong> {scrapingResults.debugInfo.profileCandidates.length}</div>
+                    <div>
+                      <strong>Candidates Found:</strong>{' '}
+                      {scrapingResults.debugInfo.profileCandidates.length}
+                    </div>
                   )}
                   {selectedProfile && (
                     <div>
-                      <strong>Selected:</strong> {selectedProfile.name} 
+                      <strong>Selected:</strong> {selectedProfile.name}
                       <span className="ml-2 text-green-600">
-                        ({Math.round(selectedProfile.confidenceScore * 100)}% confidence)
+                        ({Math.round(selectedProfile.confidenceScore * 100)}%
+                        confidence)
                       </span>
                     </div>
                   )}

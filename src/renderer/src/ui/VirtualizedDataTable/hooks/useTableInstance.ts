@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { useState } from 'react';
+import {
+  ColumnDef,
+  ColumnFiltersState,
+  VisibilityState,
+  SortingState,
+  RowSelectionState,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+  OnChangeFn,
+} from '@tanstack/react-table';
+
+interface UseTableInstanceProps<TData, TValue> {
+  columns: ColumnDef<TData, TValue>[];
+  data: TData[];
+  sorting: SortingState;
+  setSorting: (
+    sorting: SortingState | ((prev: SortingState) => SortingState)
+  ) => void;
+  columnVisibility: VisibilityState;
+  setColumnVisibility: (
+    visibility: VisibilityState | ((prev: VisibilityState) => VisibilityState)
+  ) => void;
+  columnSizing: Record<string, number>;
+  /** Optional external row selection state */
+  rowSelection?: RowSelectionState;
+  /** Optional external row selection change handler */
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+}
+
+export const useTableInstance = <TData, TValue>({
+  columns,
+  data,
+  sorting,
+  setSorting,
+  columnVisibility,
+  setColumnVisibility,
+  columnSizing,
+  rowSelection: externalRowSelection,
+  onRowSelectionChange: externalOnRowSelectionChange,
+}: UseTableInstanceProps<TData, TValue>) => {
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [internalRowSelection, setInternalRowSelection] =
+    useState<RowSelectionState>({});
+
+  // Use external state if provided, otherwise use internal state
+  const rowSelection = externalRowSelection ?? internalRowSelection;
+  const setRowSelection =
+    externalOnRowSelectionChange ?? setInternalRowSelection;
+
+  const table = useReactTable({
+    data,
+    columns,
+    enableColumnResizing: true,
+    columnResizeMode: 'onChange',
+    getCoreRowModel: getCoreRowModel(),
+    onSortingChange: setSorting,
+    getSortedRowModel: getSortedRowModel(),
+    onColumnFiltersChange: setColumnFilters,
+    getFilteredRowModel: getFilteredRowModel(),
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+      rowSelection,
+    },
+    initialState: { columnSizing },
+  });
+
+  const hasSearchFilter = (searchColumn: string | undefined): boolean =>
+    Boolean(
+      searchColumn &&
+      columnFilters.some((filter) => filter.id === searchColumn && filter.value)
+    );
+
+  return {
+    table,
+    hasSearchFilter,
+    columnFilters,
+    rowSelection,
+    setRowSelection,
+  };
+};

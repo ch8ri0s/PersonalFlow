@@ -1,0 +1,524 @@
+/**
+ * Global Design System - PersonalFLOW
+ * Consolidates design tokens, themes, and base styles
+ * Single source of truth for the design system
+ */
+
+@import "tailwindcss";
+
+@source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
+@source "src/renderer/index.html";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 14px;
+
+  /* Core Colors - Light Theme (Navy + Orange brand identity) */
+  --background: #fefefe;
+  --foreground: #1E3D59;
+  --card: #ffffff;
+  --card-foreground: #1E3D59;
+  --popover: #ffffff;
+  --popover-foreground: #1E3D59;
+  --primary: #1E3D59;
+  --primary-foreground: #ffffff;
+  --secondary: #E8EBEF;
+  --secondary-foreground: #1E3D59;
+  --muted: #E8EBEF;
+  --muted-foreground: #48749E;
+  --accent: #DEEEFE;
+  --accent-foreground: #1E3D59;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(30, 61, 89, 0.15);
+  --input: transparent;
+  --input-background: #F4F6F8;
+  --switch-background: #B6C9CF;
+  --ring: #48749E;
+
+  /* Chart Colors */
+  --chart-1: #FA9819;
+  --chart-2: #1E3D59;
+  --chart-3: #48749E;
+  --chart-4: #B6C9CF;
+  --chart-5: #10b981;
+
+  /* Radius */
+  --radius: 0.625rem;
+
+  /* Sidebar Colors */
+  --sidebar: #F4F6F8;
+  --sidebar-foreground: #1E3D59;
+  --sidebar-primary: #1E3D59;
+  --sidebar-primary-foreground: #F4F6F8;
+  --sidebar-accent: #DEEEFE;
+  --sidebar-accent-foreground: #1E3D59;
+  --sidebar-border: #E8EBEF;
+  --sidebar-ring: #48749E;
+
+  /* Action Colors (Orange CTA) */
+  --blue-primary: #FA9819;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #FEF0DB;
+  --blue-accent: #FFF8EE;
+
+  /* Extended Gray Scale - Cool-tinted */
+  --color-gray-50: #F8F9FB;
+  --color-gray-100: #F0F2F5;
+  --color-gray-200: #E2E5EA;
+  --color-gray-300: #C8CDD5;
+  --color-gray-400: #A3A3A3;
+  --color-gray-500: #6B7280;
+  --color-gray-600: #4B5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1F2937;
+  --color-gray-900: #111827;
+
+  /* Brand Colors - Navy scale */
+  --color-brand-50: #F4F8FE;
+  --color-brand-100: #DEEEFE;
+  --color-brand-200: #C6EBF7;
+  --color-brand-300: #B6C9CF;
+  --color-brand-400: #48749E;
+  --color-brand-500: #1E3D59;
+  --color-brand-600: #17304A;
+  --color-brand-700: #11243B;
+  --color-brand-800: #0B182C;
+  --color-brand-900: #060D1D;
+
+  /* Orange Scale */
+  --color-orange-50: #FFF8EE;
+  --color-orange-100: #FEF0DB;
+  --color-orange-200: #FDD9A8;
+  --color-orange-300: #FBC275;
+  --color-orange-400: #FA9819;
+  --color-orange-500: #E88A0F;
+  --color-orange-600: #CD4900;
+  --color-orange-700: #A03800;
+  --color-orange-800: #732800;
+  --color-orange-900: #4A1A00;
+
+  /* Success Colors */
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-300: #86efac;
+  --color-success-400: #4ade80;
+  --color-success-600: #16a34a;
+  --color-success-700: #15803d;
+  --color-success-950: #052e16;
+
+  /* Warning Colors */
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-400: #fbbf24;
+  --color-warning-600: #d97706;
+
+  /* Error Colors */
+  --color-error-50: #fef2f2;
+  --color-error-100: #fee2e2;
+  --color-error-300: #fca5a5;
+  --color-error-500: #ef4444;
+  --color-error-600: #dc2626;
+  --color-error-700: #b91c1c;
+  --color-error-950: #450a0a;
+
+  /* Context-specific Brand Colors (sidebar variants) */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-700: #047857;
+  --color-emerald-900: #064e3b;
+
+  --color-purple-50: #faf5ff;
+  --color-purple-100: #f3e8ff;
+  --color-purple-700: #7c3aed;
+  --color-purple-900: #581c87;
+
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-700: #4338ca;
+  --color-indigo-900: #312e81;
+
+  --color-slate-50: #f8fafc;
+  --color-slate-200: #e2e8f0;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+
+  /* Surface tokens */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint: color-mix(in oklab, var(--color-brand-50) 45%, transparent);
+
+  /* Entity type tints - subtle color backgrounds for pages/cards */
+  --tint-contact: color-mix(in oklab, #3b82f6 4%, var(--background));
+  --tint-company: color-mix(in oklab, #10b981 4%, var(--background));
+  --tint-email: color-mix(in oklab, #6366f1 4%, var(--background));
+  --tint-meeting: color-mix(in oklab, #f59e0b 4%, var(--background));
+  --tint-note: color-mix(in oklab, #64748b 4%, var(--background));
+
+  /* Gradient accents */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-200), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-100) 8%, var(--background)), var(--background));
+  --gradient-background: linear-gradient(145deg, var(--background) 0%, color-mix(in oklab, var(--color-brand-100) 6%, var(--background)) 50%, var(--background) 100%);
+  --gradient-hero: radial-gradient(ellipse at top left, #FA9819, #FBC275, #FFF8EE);
+  --gradient-atmosphere: linear-gradient(135deg, #B6C9CF, #C6EBF7 50%, #DEEEFE);
+  --gradient-ocean: linear-gradient(135deg, #10B981, #48749E 50%, #1E3D59);
+  --gradient-sky: linear-gradient(135deg, #1E3D59, #48749E 50%, #DEEEFE);
+  --gradient-sidebar: linear-gradient(180deg, #F4F6F8, color-mix(in oklab, #DEEEFE 15%, #F4F6F8));
+
+  /* Hover and interaction states */
+  --hover-bg: rgba(30, 61, 89, 0.08);
+  --selected-bg: var(--accent);
+  --focus-ring-color: var(--ring);
+
+  /* Border tokens */
+  --border-default: var(--border);
+  --border-subtle: rgba(30, 61, 89, 0.08);
+}
+
+.dark {
+  /* Core Colors - Dark Theme (Navy-tinted) */
+  --background: #0C1420;
+  --foreground: #E8EBEF;
+  --card: #111D2E;
+  --card-foreground: #E8EBEF;
+  --popover: #111D2E;
+  --popover-foreground: #E8EBEF;
+  --primary: #E8EBEF;
+  --primary-foreground: #1E3D59;
+  --secondary: #1A2A3D;
+  --secondary-foreground: #E8EBEF;
+  --muted: #1A2A3D;
+  --muted-foreground: #7FA0BB;
+  --accent: #1A2A3D;
+  --accent-foreground: #E8EBEF;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #1E3D59;
+  --input: #1A2A3D;
+  --input-background: #1A2A3D;
+  --switch-background: #2A3F55;
+  --ring: #48749E;
+
+  /* Chart Colors - Dark */
+  --chart-1: #FBB040;
+  --chart-2: #7FA0BB;
+  --chart-3: #60a5fa;
+  --chart-4: #B6C9CF;
+  --chart-5: #6ee7b7;
+
+  /* Sidebar Colors - Dark */
+  --sidebar: #111D2E;
+  --sidebar-foreground: #E8EBEF;
+  --sidebar-primary: #E88A0F;
+  --sidebar-primary-foreground: #E8EBEF;
+  --sidebar-accent: #1A2A3D;
+  --sidebar-accent-foreground: #E8EBEF;
+  --sidebar-border: #1E3D59;
+  --sidebar-ring: #48749E;
+
+  /* Action Colors - Dark */
+  --blue-primary: #E88A0F;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #2A1F0F;
+  --blue-accent: #1F180A;
+
+  /* Gray Scale - Dark Theme */
+  --color-gray-50: #F8F9FB;
+  --color-gray-100: #F0F2F5;
+  --color-gray-200: #E2E5EA;
+  --color-gray-300: #C8CDD5;
+  --color-gray-400: #A3A3A3;
+  --color-gray-500: #6B7280;
+  --color-gray-600: #4B5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1F2937;
+  --color-gray-900: #F8F9FB; /* Inverted for dark mode consistency */
+
+  /* Surface tokens - Dark */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+
+  /* Entity type tints - Dark (auto-adapt via --background) */
+  --tint-contact: color-mix(in oklab, #3b82f6 4%, var(--background));
+  --tint-company: color-mix(in oklab, #10b981 4%, var(--background));
+  --tint-email: color-mix(in oklab, #6366f1 4%, var(--background));
+  --tint-meeting: color-mix(in oklab, #f59e0b 4%, var(--background));
+  --tint-note: color-mix(in oklab, #64748b 4%, var(--background));
+
+  /* Gradient accents - Dark */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-800), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-900) 12%, var(--background)), var(--background));
+  --gradient-background: linear-gradient(145deg, var(--background) 0%, color-mix(in oklab, var(--color-brand-900) 8%, var(--background)) 50%, var(--background) 100%);
+  --gradient-hero: radial-gradient(ellipse at top left, #E88A0F, #7A4A0A, #0C1420);
+  --gradient-atmosphere: linear-gradient(135deg, #1A2A3D, #111D2E 50%, #0C1420);
+  --gradient-ocean: linear-gradient(135deg, #064E3B, #1E3D59 50%, #0C1420);
+  --gradient-sky: linear-gradient(135deg, #0C1420, #1E3D59 50%, #1A2A3D);
+  --gradient-sidebar: linear-gradient(180deg, #111D2E, color-mix(in oklab, #1E3D59 10%, #111D2E));
+
+  /* Hover and interaction states - Dark */
+  --hover-bg: rgba(127, 160, 187, 0.1);
+  --hover-bg-dark: var(--hover-bg);
+  --selected-bg: var(--accent);
+  --selected-bg-dark: var(--accent);
+}
+
+/* Display Density - Comfortable (default) */
+:root {
+  --density-spacing: 1rem;
+  --density-padding: 1rem;
+  --density-gap: 0.75rem;
+  --density-row-height: 2.5rem;
+}
+
+/* Display Density - Compact */
+[data-density="compact"] {
+  --density-spacing: 0.5rem;
+  --density-padding: 0.5rem;
+  --density-gap: 0.375rem;
+  --density-row-height: 2rem;
+}
+
+/* Apply density variables to common layout elements */
+[data-density="compact"] table tbody tr {
+  height: var(--density-row-height);
+}
+
+[data-density="compact"] table tbody td {
+  padding-top: var(--density-padding);
+  padding-bottom: var(--density-padding);
+}
+
+[data-density="compact"] [data-slot="card-content"] {
+  padding: var(--density-padding);
+  gap: var(--density-gap);
+}
+
+/* Tailwind color mapping */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-switch-background: var(--switch-background);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-blue-primary: var(--blue-primary);
+  --color-blue-primary-foreground: var(--blue-primary-foreground);
+  --color-blue-secondary: var(--blue-secondary);
+  --color-blue-accent: var(--blue-accent);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-orange-50: var(--color-orange-50);
+  --color-orange-100: var(--color-orange-100);
+  --color-orange-200: var(--color-orange-200);
+  --color-orange-300: var(--color-orange-300);
+  --color-orange-400: var(--color-orange-400);
+  --color-orange-500: var(--color-orange-500);
+  --color-orange-600: var(--color-orange-600);
+  --color-orange-700: var(--color-orange-700);
+  --color-orange-800: var(--color-orange-800);
+  --color-orange-900: var(--color-orange-900);
+  --font-family-serif: 'Hedvig Letters Serif', Georgia, serif;
+}
+
+/* Blue Action Utilities */
+@layer utilities {
+  .btn-blue {
+    @apply bg-blue-primary text-blue-primary-foreground hover:bg-blue-primary/90 border-blue-primary;
+  }
+  
+  .border-blue {
+    @apply border-blue-primary;
+  }
+  
+  .text-blue {
+    @apply text-blue-primary;
+  }
+  
+  .bg-blue-accent {
+    @apply bg-blue-accent;
+  }
+  
+  .hover\:bg-blue-accent:hover {
+    @apply bg-blue-accent;
+  }
+}
+
+/* Base styles */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Rethink Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+}
+
+/* Base typography */
+@layer base {
+  :where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h3 {
+      font-size: 1.125rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h4 {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    p {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    label {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    button {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    input {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+    }
+  }
+}
+
+html {
+  font-size: var(--font-size);
+}
+
+/* Common background utilities */
+.bg-background { 
+  background-color: var(--color-background); 
+}
+
+.bg-muted { 
+  background-color: var(--color-muted); 
+}
+
+/* Blue action utilities */
+.btn-blue {
+  background-color: var(--color-blue-primary);
+  color: var(--color-blue-primary-foreground);
+}
+
+.btn-blue:hover {
+  background-color: #E88A0F;
+}
+
+.text-blue {
+  color: var(--color-blue-primary);
+}
+
+.border-blue {
+  border-color: var(--color-blue-secondary);
+}
+
+.bg-blue-accent {
+  background-color: var(--color-blue-accent);
+}
+
+/* Text utilities */
+.text-foreground {
+  color: var(--color-foreground);
+}
+
+.text-muted-foreground {
+  color: var(--color-muted-foreground);
+}
+
+/* Global form element reset - borderless inputs */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+input[type="url"],
+input[type="tel"],
+input[type="number"],
+textarea,
+select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="tel"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ring) 30%, transparent);
+  outline: none;
+  background-color: var(--surface-subtle, var(--muted));
+}

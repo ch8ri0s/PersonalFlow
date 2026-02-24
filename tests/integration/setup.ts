@@ -1,61 +1,64 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // Create the mock dialog object first and make it globally accessible
 const mockDialogObject = {
-  showSaveDialog: jest.fn<any>(),
-  showOpenDialog: jest.fn<any>(),
+  showSaveDialog: vi.fn<any>(),
+  showOpenDialog: vi.fn<any>(),
+  showErrorBox: vi.fn<any>(),
+  showMessageBox: vi.fn<any>().mockResolvedValue({ response: 0 }),
+  showMessageBoxSync: vi.fn<any>().mockReturnValue(0),
 };
 
 // Store the mock in global for access by handlers
 (global as any).__electronMocks = {
   dialog: mockDialogObject,
   app: {
-    getPath: jest.fn(() => '/mock/documents'),
+    getPath: vi.fn(() => '/mock/documents'),
   },
 };
 
 // Mock Electron modules with proper destructuring support
-jest.mock('electron', () => {
+vi.mock('electron', () => {
   const mocks = (global as any).__electronMocks;
   return {
     ipcMain: {
-      handle: jest.fn(),
-      removeHandler: jest.fn(),
+      handle: vi.fn(),
+      removeHandler: vi.fn(),
     },
     dialog: mocks.dialog,
     app: mocks.app,
-    BrowserWindow: jest.fn(),
+    BrowserWindow: vi.fn(),
   };
 });
 
 // Mock logger module
-jest.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
   logger: {
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
-  logError: jest.fn(),
-  logInfo: jest.fn(),
+  logError: vi.fn(),
+  logInfo: vi.fn(),
 }));
 
 // Mock path module (Node.js built-in)
-jest.mock('path', () => ({
-  join: jest.fn((...args) => args.join('/')),
-  dirname: jest.fn(),
-  basename: jest.fn(),
-  extname: jest.fn(),
+vi.mock('path', () => ({
+  join: vi.fn((...args) => args.join('/')),
+  dirname: vi.fn(),
+  basename: vi.fn(),
+  extname: vi.fn(),
 }));
 
 // Export the mocked dialog and path for use in tests
 export const mockDialog = mockDialogObject;
 
 export const path = {
-  join: jest.fn((...args) => args.join('/')),
-  dirname: jest.fn(),
-  basename: jest.fn(),
-  extname: jest.fn(),
+  join: vi.fn((...args) => args.join('/')),
+  dirname: vi.fn(),
+  basename: vi.fn(),
+  extname: vi.fn(),
 };
 
 // Mock IPC Main for testing Electron handlers
@@ -88,80 +91,80 @@ export class MockIpcMain {
 export function createMockServices() {
   return {
     contactService: {
-      initialize: jest.fn<any>(),
-      shutdown: jest.fn<any>(),
-      getContactById: jest.fn<any>(),
-      getById: jest.fn<any>(),
-      getAll: jest.fn<any>(),
-      getByUser: jest.fn<any>(),
-      getByOrg: jest.fn<any>(),
-      search: jest.fn<any>(),
-      searchContacts: jest.fn<any>(),
-      create: jest.fn<any>(),
-      createContact: jest.fn<any>(),
-      update: jest.fn<any>(),
-      updateContact: jest.fn<any>(),
-      delete: jest.fn<any>(),
-      deleteContact: jest.fn<any>(),
-      addTag: jest.fn<any>(),
-      removeTag: jest.fn<any>(),
-      getTags: jest.fn<any>(),
-      getContactTags: jest.fn<any>(),
-      getContactNotes: jest.fn<any>(),
-      updateTags: jest.fn<any>(),
-      updateLastContacted: jest.fn<any>(),
-      getContacts: jest.fn<any>(),
-      getContactsByUser: jest.fn<any>(),
-      getContactsByOrg: jest.fn<any>(),
-      exportContacts: jest.fn<any>(),
-      exportContactDetails: jest.fn<any>(),
+      initialize: vi.fn<any>(),
+      shutdown: vi.fn<any>(),
+      getContactById: vi.fn<any>(),
+      getById: vi.fn<any>(),
+      getAll: vi.fn<any>(),
+      getByUser: vi.fn<any>(),
+      getByOrg: vi.fn<any>(),
+      search: vi.fn<any>(),
+      searchContacts: vi.fn<any>(),
+      create: vi.fn<any>(),
+      createContact: vi.fn<any>(),
+      update: vi.fn<any>(),
+      updateContact: vi.fn<any>(),
+      delete: vi.fn<any>(),
+      deleteContact: vi.fn<any>(),
+      addTag: vi.fn<any>(),
+      removeTag: vi.fn<any>(),
+      getTags: vi.fn<any>(),
+      getContactTags: vi.fn<any>(),
+      getContactNotes: vi.fn<any>(),
+      updateTags: vi.fn<any>(),
+      updateLastContacted: vi.fn<any>(),
+      getContacts: vi.fn<any>(),
+      getContactsByUser: vi.fn<any>(),
+      getContactsByOrg: vi.fn<any>(),
+      exportContacts: vi.fn<any>(),
+      exportContactDetails: vi.fn<any>(),
     },
     
     aiService: {
-      initialize: jest.fn<any>(),
-      shutdown: jest.fn<any>(),
-      enhanceContact: jest.fn<any>(),
-      clearModelCache: jest.fn<any>(),
-      generateOutreachTemplate: jest.fn<any>(),
-      summarizeNotes: jest.fn<any>(),
-      analyzeInteractions: jest.fn<any>(),
+      initialize: vi.fn<any>(),
+      shutdown: vi.fn<any>(),
+      enhanceContact: vi.fn<any>(),
+      clearModelCache: vi.fn<any>(),
+      generateOutreachTemplate: vi.fn<any>(),
+      summarizeNotes: vi.fn<any>(),
+      analyzeInteractions: vi.fn<any>(),
     },
     
     transformersService: {
-      initialize: jest.fn<any>(),
-      shutdown: jest.fn<any>(),
-      getAvailableModels: jest.fn<any>(),
-      changeModel: jest.fn<any>(),
-      clearModelCache: jest.fn<any>(),
-      generate: jest.fn<any>(),
+      initialize: vi.fn<any>(),
+      shutdown: vi.fn<any>(),
+      getAvailableModels: vi.fn<any>(),
+      changeModel: vi.fn<any>(),
+      clearModelCache: vi.fn<any>(),
+      generate: vi.fn<any>(),
     },
     
     databaseService: {
-      initialize: jest.fn<any>(),
-      shutdown: jest.fn<any>(),
-      isConnected: jest.fn<any>(),
-      dbGet: jest.fn<any>(),
-      dbAll: jest.fn<any>(),
-      dbRun: jest.fn<any>(),
-      dbExec: jest.fn<any>(),
-      beginTransaction: jest.fn<any>(),
-      commitTransaction: jest.fn<any>(),
-      rollbackTransaction: jest.fn<any>(),
-      backup: jest.fn<any>(),
-      restore: jest.fn<any>(),
-      vacuum: jest.fn<any>(),
+      initialize: vi.fn<any>(),
+      shutdown: vi.fn<any>(),
+      isConnected: vi.fn<any>(),
+      dbGet: vi.fn<any>(),
+      dbAll: vi.fn<any>(),
+      dbRun: vi.fn<any>(),
+      dbExec: vi.fn<any>(),
+      beginTransaction: vi.fn<any>(),
+      commitTransaction: vi.fn<any>(),
+      rollbackTransaction: vi.fn<any>(),
+      backup: vi.fn<any>(),
+      restore: vi.fn<any>(),
+      vacuum: vi.fn<any>(),
     },
     
     exportService: {
-      exportToCSV: jest.fn<any>(),
-      exportToVCard: jest.fn<any>(),
-      exportToJSON: jest.fn<any>(),
+      exportToCSV: vi.fn<any>(),
+      exportToVCard: vi.fn<any>(),
+      exportToJSON: vi.fn<any>(),
     },
     
     importService: {
-      importFromCSV: jest.fn<any>(),
-      importFromVCard: jest.fn<any>(),
-      importFromJSON: jest.fn<any>(),
+      importFromCSV: vi.fn<any>(),
+      importFromVCard: vi.fn<any>(),
+      importFromJSON: vi.fn<any>(),
     },
   };
 }
@@ -169,9 +172,9 @@ export function createMockServices() {
 // Create mock Electron event
 export function createMockEvent() {
   return {
-    reply: jest.fn(),
+    reply: vi.fn(),
     sender: {
-      send: jest.fn(),
+      send: vi.fn(),
     },
   };
 } 

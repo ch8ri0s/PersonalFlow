@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Entity Repository Implementation
+ * Handles all database operations for Knowledge Graph entities
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import { BaseRepository } from './BaseRepository';
+import {
+  IEntityRepository,
+  Entity,
+  EntityCreateData,
+  EntityUpdateData,
+  EntitySearchOptions,
+} from './interfaces/IEntityRepository';
+import type { DatabaseService } from '../types/services';
+import { logger } from '../utils/logger';
+import { SecurityValidator } from '../utils/securityValidation';
+import { ValidationError } from '../utils/errors';
+import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
+import * as ValidationHelper from './helpers/EntityValidationHelper';
+import { mapRowToEntity } from './helpers/EntityMapperHelper';
+import * as SearchHelper from './helpers/EntitySearchHelper';
+
+export class EntityRepository
+  extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
+  implements IEntityRepository
+{
+  constructor(db: DatabaseService) {
+    super(db, 'entities');
+  }
+
+  /** Synchronous entity creation for use within transactions */
+  private createSync(data: EntityCreateData): Entity {
+    const id = uuidv4();
+    const now = new Date();
+
+    const entity: Entity = {
+      id,
+      type: data.type,
+      name: data.name,
+      properties: data.properties,
+      confidence: data.confidence ?? 1.0,
+      source: data.source ?? 'manual',
+      encrypted_properties: data.encrypted_properties,
+      embedding: data.embedding,
+      is_current: true,
+      created_at: now,
+      updated_at: now,
+      created_by: data.created_by ?? '',
+      updated_by: data.updated_by ?? '',
+    };
+
+    // Validate JSON fields before serialization
+    try {
+      if (entity.properties) {
+        SecurityValidator.validateJSON(entity.properties, 'entity.properties');
+      }
+    } catch (error) {
+      throw new ValidationError(
+        `Invalid JSON data: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { entity_id: entity.id }
+      );
+    }
+
+    const sql = `
+      INSERT INTO entities (
+        id, type, name, properties, confidence, source,
+        encrypted_properties, embedding,
+        is_current, created_at, updated_at, created_by, updated_by
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?,
+        ?, ?,
+        ?, ?, ?, ?, ?
+      )
+    `;
+
+    // Safely stringify JSON fields
+    let propertiesJson: string;
+
+    try {
+      propertiesJson = JSON.stringify(entity.properties);
+    } catch (error) {
+      throw new ValidationError(
+        `Failed to serialize entity data: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { entity_id: entity.id }
+      );
+    }
+
+    const params = [
+      entity.id,
+      entity.type,
+      entity.name,
+      propertiesJson,
+      entity.confidence,
+      entity.source,
+      entity.encrypted_properties,
+      entity.embedding,
+      entity.is_current ? 1 : 0,
+      entity.created_at.toISOString(),
+      entity.updated_at.toISOString(),
+      entity.created_by,
+      entity.updated_by,
+    ];
+
+    this.executeStatement(sql, params);
+
+    return entity;
+  }
+
+  /** Async wrapper for entity creation (for backwards compatibility) */
+  async create(data: EntityCreateData): Promise<Entity> {
+    return this.createSync(data);
+  }
+
+  /** Batch create entities within a single atomic transaction */
+  async createMany(data: EntityCreateData[]): Promise<Entity[]> {
+    if (data.length === 0) return [];
+
+    // Use synchronous transaction for proper atomicity
+    return this.transactionBatch(
+      data.map((item) => () => this.createSync(item))
+    );
+  }
+
+  async findById(id: string): Promise<Entity | null> {
+    const sql = `
+      SELECT * FROM entities
+      WHERE id = ? AND is_current = 1
+    `;
+
+    const row = this.executeQueryOne<any>(sql, [id]);
+    return row ? mapRowToEntity(row) : null;
+  }
+
+  async findByIds(ids: string[]): Promise<Entity[]> {
+    if (ids.length === 0) return [];
+
+    const placeholders = ids.map(() => '?').join(', ');
+    const sql = `
+      SELECT * FROM entities
+      WHERE id IN (${placeholders}) AND is_current = 1
+    `;
+
+    const rows = this.executeQuery<any>(sql, ids);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  /** Update entity with SQL injection protection (uses allowlist validation) */
+  async update(id: string, data: EntityUpdateData): Promise<Entity | null> {
+    const existing = await this.findById(id);
+    if (!existing) return null;
+
+    // ✅ SECURITY: Allowlist of updateable fields
+    const ALLOWED_FIELDS = new Set([
+      'name',
+      'properties',
+      'confidence',
+      'source',
+      'encrypted_properties',
+      'embedding',
+    ]);
+
+    const updateFields = Object.keys(data).filter(
+      (key) => data[key as keyof EntityUpdateData] !== undefined
+    );
+
+    if (updateFields.length === 0) return existing;
+
+    // ✅ SECURITY: Validate all fields against allowlist
+    for (const field of updateFields) {
+      if (!ALLOWED_FIELDS.has(field)) {
+        throw new Error(
+          `Invalid field for update: ${field}. Only allowed fields can be updated.`
+        );
+      }
+    }
+
+    // Build SET clause with validated field names
+    const setClause = updateFields
+      .map((field) => {
+        if (field === 'properties') {
+          return `${field} = ?`;
+        }
+        return `${field} = ?`;
+      })
+      .join(', ');
+
+    const updateParams = updateFields.map((field) => {
+      const value = data[field as keyof EntityUpdateData];
+      if (field === 'properties') {
+        // Validate JSON before stringifying
+        if (value !== null && value !== undefined) {
+          try {
+            SecurityValidator.validateJSON(value, field);
+            return JSON.stringify(value);
+          } catch (error) {
+            throw new ValidationError(
+              `Invalid JSON in field ${field}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { field, value }
+            );
+          }
+        }
+        return value;
+      }
+      return value;
+    });
+
+    const sql = `
+      UPDATE entities
+      SET ${setClause}, updated_at = ?
+      WHERE id = ? AND is_current = 1
+    `;
+
+    const params = [...updateParams, new Date().toISOString(), id];
+    const result = this.executeStatement(sql, params);
+
+    if (result.changes > 0) {
+      return this.findById(id);
+    }
+
+    return null;
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return this.softDelete(id);
+  }
+
+  async findByType(
+    type: string,
+    options?: Omit<EntitySearchOptions, 'type'>
+  ): Promise<Entity[]> {
+    const searchOptions: EntitySearchOptions = { ...options, type };
+    return this.search(searchOptions);
+  }
+
+  async findByTypes(
+    types: string[],
+    options?: Omit<EntitySearchOptions, 'types'>
+  ): Promise<Entity[]> {
+    const searchOptions: EntitySearchOptions = { ...options, types };
+    return this.search(searchOptions);
+  }
+
+  async search(options: EntitySearchOptions): Promise<Entity[]> {
+    const { whereClause, params } = SearchHelper.buildSearchConditions(options);
+    const orderByClause = this.buildOrderByClause(
+      options.orderBy,
+      options.orderDirection
+    );
+    const limitClause = this.buildLimitClause(options.limit, options.offset);
+
+    const sql = `
+      SELECT * FROM entities
+      ${whereClause}
+      ${orderByClause}
+      ${limitClause.clause}
+    `.trim();
+
+    const allParams = [...params, ...limitClause.params];
+    const rows = this.executeQuery<any>(sql, allParams);
+
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  async findByProperty(
+    key: string,
+    value: any,
+    type?: string
+  ): Promise<Entity[]> {
+    const { whereClause, params } = SearchHelper.buildSinglePropertyConditions(
+      key,
+      value,
+      type
+    );
+    const sql = `SELECT * FROM entities ${whereClause}`;
+    const rows = this.executeQuery<any>(sql, params);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  async findByProperties(
+    properties: Record<string, any>,
+    type?: string
+  ): Promise<Entity[]> {
+    const { whereClause, params } = SearchHelper.buildPropertyConditions(
+      properties,
+      type
+    );
+    const sql = `SELECT * FROM entities ${whereClause}`;
+    const rows = this.executeQuery<any>(sql, params);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  async findSimilar(
+    _embedding: Buffer,
+    _threshold: number = 0.7,
+    _limit: number = 10
+  ): Promise<Array<Entity & { similarity: number }>> {
+    // Note: This is a placeholder for vector similarity search
+    // In production, you'd use a proper vector database or SQLite vector extension
+    logger.warn(
+      'Vector similarity search not yet implemented - returning empty results'
+    );
+    return [];
+  }
+
+  async softDelete(id: string): Promise<boolean> {
+    const sql = `
+      UPDATE entities
+      SET is_current = 0, updated_at = ?
+      WHERE id = ? AND is_current = 1
+    `;
+
+    const result = this.executeStatement(sql, [new Date().toISOString(), id]);
+    return result.changes > 0;
+  }
+
+  async restore(id: string): Promise<boolean> {
+    const sql = `
+      UPDATE entities
+      SET is_current = 1, updated_at = ?
+      WHERE id = ? AND is_current = 0
+    `;
+
+    const result = this.executeStatement(sql, [new Date().toISOString(), id]);
+    return result.changes > 0;
+  }
+
+  async findDeleted(type?: string): Promise<Entity[]> {
+    let whereConditions = ['is_current = 0'];
+    let params: any[] = [];
+
+    if (type) {
+      whereConditions.push('type = ?');
+      params.push(type);
+    }
+
+    const sql = `
+      SELECT * FROM entities
+      WHERE ${whereConditions.join(' AND ')}
+      ORDER BY updated_at DESC
+    `;
+
+    const rows = this.executeQuery<any>(sql, params);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  async getVersions(id: string): Promise<Entity[]> {
+    const sql = `
+      SELECT * FROM entities
+      WHERE id = ?
+      ORDER BY created_at ASC
+    `;
+
+    const rows = this.executeQuery<any>(sql, [id]);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  /** Synchronous embedding update for use within transactions */
+  updateEmbeddingSync(id: string, embedding: Buffer): boolean {
+    const sql = `
+      UPDATE entities
+      SET embedding = ?, updated_at = ?
+      WHERE id = ? AND is_current = 1
+    `;
+
+    const result = this.executeStatement(sql, [
+      embedding,
+      new Date().toISOString(),
+      id,
+    ]);
+    return result.changes > 0;
+  }
+
+  /**
+   * Async wrapper for backwards compatibility
+   */
+  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean> {
+    return this.updateEmbeddingSync(id, embedding);
+  }
+
+  /**
+   * Batch update embeddings within a single atomic transaction
+   */
+  async batchUpdateEmbeddings(
+    updates: Array<{ id: string; embedding: Buffer }>
+  ): Promise<number> {
+    if (updates.length === 0) return 0;
+
+    return this.transaction(() => {
+      let totalUpdated = 0;
+
+      for (const update of updates) {
+        const success = this.updateEmbeddingSync(update.id, update.embedding);
+        if (success) totalUpdated++;
+      }
+
+      return totalUpdated;
+    });
+  }
+
+  async findWithoutEmbeddings(
+    type?: string,
+    limit: number = 100
+  ): Promise<Entity[]> {
+    let whereConditions = ['is_current = 1', 'embedding IS NULL'];
+    let params: any[] = [];
+
+    if (type) {
+      whereConditions.push('type = ?');
+      params.push(type);
+    }
+
+    const sql = `
+      SELECT * FROM entities
+      WHERE ${whereConditions.join(' AND ')}
+      ORDER BY created_at ASC
+      LIMIT ?
+    `;
+
+    params.push(limit);
+    const rows = this.executeQuery<any>(sql, params);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  async countByType(type: string): Promise<number> {
+    return this.count({ type, is_current: 1 });
+  }
+
+  async getEntityTypes(): Promise<string[]> {
+    const sql = `
+      SELECT DISTINCT type FROM entities
+      WHERE is_current = 1
+      ORDER BY type
+    `;
+
+    const rows = this.executeQuery<{ type: string }>(sql);
+    return rows.map((row) => row.type);
+  }
+
+  /**
+   * Validate entity data for create or update operations
+   * Delegates to ValidationHelper for reduced complexity
+   */
+  async validateEntity(
+    data: EntityCreateData | EntityUpdateData
+  ): Promise<{ valid: boolean; errors: string[] }> {
+    return ValidationHelper.validateEntityData(data);
+  }
+
+  /**
+   * Update embedding status for an entity
+   * Part of Phase 1B: Embedding status tracking
+   */
+  async updateEmbeddingStatus(
+    id: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ): Promise<boolean> {
+    return EmbeddingHelper.updateEmbeddingStatus(this.db, id, status);
+  }
+
+  /**
+   * Track embedding generation error
+   * Part of Phase 1B: Error tracking and observability
+   */
+  async trackEmbeddingError(
+    entityId: string,
+    entityType: string,
+    error: { message: string; stack?: string },
+    attemptCount: number = 1
+  ): Promise<void> {
+    EmbeddingHelper.trackEmbeddingError(
+      this.db,
+      entityId,
+      entityType,
+      error,
+      attemptCount
+    );
+  }
+
+  /**
+   * Get embedding metrics for monitoring
+   * Part of Phase 1B: Observability
+   */
+  async getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }> {
+    return EmbeddingHelper.getEmbeddingMetrics(this.db);
+  }
+
+  /**
+   * Get entities with failed embeddings for retry
+   * Part of Phase 1B: Retry mechanism
+   */
+  async getFailedEmbeddings(limit: number = 100): Promise<Entity[]> {
+    return EmbeddingHelper.getFailedEmbeddings(
+      this.db,
+      mapRowToEntity.bind(this),
+      limit
+    );
+  }
+}

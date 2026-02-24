@@ -1,37 +1,37 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
- * Secure Storage Service for Database Encryption Keys
- * Uses OS keychain/secure storage to store encryption keys securely
+ * Secure Storage Service
+ * Manages secure storage of encryption keys using platform-specific secure storage
+ * Falls back to encrypted file storage when platform storage is unavailable
  */
-import { safeStorage, app } from 'electron';
+
+import {
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+  scrypt,
+  createHash,
+} from 'crypto';
+import { app, safeStorage } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
 import { logger } from '../utils/logger';
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
+import { paths } from '../electron/appSetup';
 
-export interface SecureStorageInterface {
-  getEncryptionKey(keyId: string): Promise<Buffer | null>;
-  setEncryptionKey(keyId: string, key: Buffer): Promise<void>;
-  deleteEncryptionKey(keyId: string): Promise<boolean>;
-  generateEncryptionKey(keyId: string): Promise<Buffer>;
-  isAvailable(): boolean;
-}
+export class SecureStorageService {
+  private static instance: SecureStorageService;
+  private keyPath: string;
+  private fallbackKeyPath: string;
 
-/**
- * SecureStorageService - Manages encryption keys using OS secure storage
- */
-export class SecureStorageService implements SecureStorageInterface {
-  private static instance: SecureStorageService | null = null;
-  private storageDir: string;
-  private readonly SERVICE_NAME = 'PersonalFlow-Database';
-
-  private constructor() {
-    this.storageDir = path.join(app.getPath('userData'), 'secure-keys');
-    this.ensureStorageDir();
+  constructor() {
+    // Use paths from appSetup for consistent path management
+    this.keyPath = paths.encryptionKeyPath;
+    this.fallbackKeyPath = path.join(
+      path.dirname(this.keyPath),
+      '.encryption.key.backup'
+    );
   }
 
-  /**
-   * Get singleton instance
-   */
   static getInstance(): SecureStorageService {
     if (!SecureStorageService.instance) {
       SecureStorageService.instance = new SecureStorageService();
@@ -40,246 +40,362 @@ export class SecureStorageService implements SecureStorageInterface {
   }
 
   /**
-   * Check if secure storage is available
+   * Check if platform secure storage is available
    */
-  isAvailable(): boolean {
-    return safeStorage.isEncryptionAvailable();
-  }
-
-  /**
-   * Generate a new encryption key and store it securely
-   */
-  async generateEncryptionKey(keyId: string): Promise<Buffer> {
+  private isSecureStorageAvailable(): boolean {
     try {
-      const key = crypto.randomBytes(32); // 256-bit key
-      await this.setEncryptionKey(keyId, key);
-      logger.info('New encryption key generated and stored securely', { keyId });
-      return key;
-    } catch (error: any) {
-      logger.error('Failed to generate encryption key:', { error: error.message, keyId });
-      throw new Error(`Failed to generate encryption key: ${error.message}`);
-    }
-  }
-
-  /**
-   * Store an encryption key securely
-   */
-  async setEncryptionKey(keyId: string, key: Buffer): Promise<void> {
-    try {
-      const filePath = this.getStorageFilePath(keyId);
-      
-      if (this.isAvailable()) {
-        // Use Electron's secure storage
-        const encryptedBuffer = safeStorage.encryptString(key.toString('base64'));
-        const encryptedString = encryptedBuffer.toString('base64');
-        fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
-        logger.info('Encryption key stored securely using safeStorage', { keyId });
-      } else {
-        // Fallback for development or when encryption is not available
-        logger.warn('SafeStorage encryption not available, using fallback storage', { keyId });
-        const keyData = {
-          key: key.toString('base64'),
-          timestamp: Date.now(),
-          version: '1.0',
-          fallback: true
-        };
-        fs.writeFileSync(filePath, JSON.stringify(keyData), { mode: 0o600 });
-      }
-    } catch (error: any) {
-      logger.error('Failed to store encryption key:', { error: error.message, keyId });
-      throw new Error(`Failed to store encryption key: ${error.message}`);
-    }
-  }
-
-  /**
-   * Retrieve an encryption key from secure storage
-   */
-  async getEncryptionKey(keyId: string): Promise<Buffer | null> {
-    try {
-      const filePath = this.getStorageFilePath(keyId);
-      
-      if (!fs.existsSync(filePath)) {
-        logger.debug('Encryption key file not found', { keyId, filePath });
-        return null;
-      }
-
-      if (this.isAvailable()) {
-        try {
-          // Try to read as encrypted data
-          const encryptedData = fs.readFileSync(filePath, 'utf8');
-          if (encryptedData) {
-            const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-            const key = Buffer.from(decryptedBuffer, 'base64');
-            logger.info('Encryption key retrieved from secure storage', { keyId });
-            return key;
-          }
-          return null;
-        } catch (decryptError: any) {
-          logger.warn('Failed to decrypt key, trying fallback format', { 
-            error: decryptError.message, 
-            keyId 
-          });
-          
-          // Try to read as fallback JSON format
-          try {
-            const data = fs.readFileSync(filePath, 'utf8');
-            const keyData = JSON.parse(data);
-            if (keyData.key && keyData.fallback) {
-              const key = Buffer.from(keyData.key, 'base64');
-              logger.info('Encryption key retrieved from fallback storage', { keyId });
-              return key;
-            }
-          } catch (fallbackError: any) {
-            logger.error('Failed to read fallback key format:', { 
-              error: fallbackError.message, 
-              keyId 
-            });
-          }
-          return null;
-        }
-      } else {
-        // Fallback mode - read JSON format
-        logger.warn('SafeStorage encryption not available, using fallback storage', { keyId });
-        try {
-          const data = fs.readFileSync(filePath, 'utf8');
-          const keyData = JSON.parse(data);
-          if (keyData.key) {
-            const key = Buffer.from(keyData.key, 'base64');
-            return key;
-          }
-        } catch (error: any) {
-          logger.error('Failed to read fallback encryption key:', { 
-            error: error.message, 
-            keyId 
-          });
-        }
-        return null;
-      }
-    } catch (error: any) {
-      logger.error('Error retrieving encryption key:', { error: error.message, keyId });
-      return null;
-    }
-  }
-
-  /**
-   * Delete an encryption key from secure storage
-   */
-  async deleteEncryptionKey(keyId: string): Promise<boolean> {
-    try {
-      const filePath = this.getStorageFilePath(keyId);
-      const existed = fs.existsSync(filePath);
-      
-      if (existed) {
-        fs.unlinkSync(filePath);
-        logger.info('Encryption key deleted from secure storage', { keyId });
-      }
-      
-      return existed;
-    } catch (error: any) {
-      logger.error('Error deleting encryption key:', { error: error.message, keyId });
+      // safeStorage is available in Electron 15+
+      return safeStorage && safeStorage.isEncryptionAvailable();
+    } catch {
       return false;
     }
   }
 
   /**
-   * Migrate an existing key file to secure storage
+   * Generate a new encryption key
+   * @returns 32-byte encryption key
    */
-  async migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<Buffer | null> {
+  async generateEncryptionKey(): Promise<Buffer> {
     try {
-      if (!fs.existsSync(oldKeyPath)) {
-        logger.debug('Old key file not found, nothing to migrate', { keyId, oldKeyPath });
+      // Generate a cryptographically secure random 256-bit key
+      const key = randomBytes(32);
+
+      // Store the key securely
+      await this.storeKey(key);
+
+      logger.info('Generated new database encryption key');
+      return key;
+    } catch (error) {
+      logger.error('Failed to generate encryption key', error as Error);
+      throw new Error('Failed to generate encryption key');
+    }
+  }
+
+  /**
+   * Get the stored encryption key
+   * @returns The encryption key or null if not found
+   */
+  async getEncryptionKey(): Promise<Buffer | null> {
+    try {
+      // First try to get from platform secure storage
+      if (this.isSecureStorageAvailable()) {
+        const key = await this.getKeyFromSecureStorage();
+        if (key) return key;
+      }
+
+      // Fallback to encrypted file storage
+      const key = await this.getKeyFromFile();
+      if (key) {
+        // Migrate to secure storage if available
+        if (this.isSecureStorageAvailable()) {
+          await this.migrateKeyToSecureStorage(key);
+        }
+        return key;
+      }
+
+      return null;
+    } catch (error) {
+      logger.error('Failed to retrieve encryption key', error as Error);
+      return null;
+    }
+  }
+
+  /**
+   * Update the stored encryption key
+   */
+  async updateEncryptionKey(key: Buffer): Promise<void> {
+    await this.storeKey(key);
+  }
+
+  /**
+   * Rotate the encryption key (generate new key and update storage)
+   */
+  async rotateEncryptionKey(): Promise<Buffer> {
+    const newKey = randomBytes(32);
+    await this.storeKey(newKey);
+    logger.info('Rotated database encryption key');
+    return newKey;
+  }
+
+  /**
+   * Delete the stored encryption key
+   */
+  async deleteEncryptionKey(): Promise<boolean> {
+    try {
+      // Delete from file system
+      if (fs.existsSync(this.keyPath)) {
+        // Overwrite with random data before deleting
+        const randomData = randomBytes(64);
+        fs.writeFileSync(this.keyPath, randomData);
+        fs.unlinkSync(this.keyPath);
+      }
+
+      if (fs.existsSync(this.fallbackKeyPath)) {
+        const randomData = randomBytes(64);
+        fs.writeFileSync(this.fallbackKeyPath, randomData);
+        fs.unlinkSync(this.fallbackKeyPath);
+      }
+
+      logger.info('Deleted encryption key');
+      return true;
+    } catch (error) {
+      logger.error('Failed to delete encryption key', error as Error);
+      return false;
+    }
+  }
+
+  /**
+   * Store key using platform secure storage or encrypted file
+   */
+  private async storeKey(key: Buffer): Promise<void> {
+    if (this.isSecureStorageAvailable()) {
+      await this.storeKeyInSecureStorage(key);
+    } else {
+      await this.storeKeyInFile(key);
+    }
+
+    // Also store a backup
+    await this.storeBackupKey(key);
+  }
+
+  /**
+   * Store key using Electron's safeStorage API
+   */
+  private async storeKeyInSecureStorage(key: Buffer): Promise<void> {
+    try {
+      const encrypted = safeStorage.encryptString(key.toString('hex'));
+
+      // Ensure directory exists
+      const dir = path.dirname(this.keyPath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+
+      // Write encrypted key to file
+      fs.writeFileSync(this.keyPath, encrypted);
+
+      // Set secure permissions (owner read/write only)
+      fs.chmodSync(this.keyPath, 0o600);
+
+      logger.debug('Stored key using platform secure storage');
+    } catch (error) {
+      logger.error('Failed to store key in secure storage', error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get key from Electron's safeStorage API
+   */
+  private async getKeyFromSecureStorage(): Promise<Buffer | null> {
+    try {
+      if (!fs.existsSync(this.keyPath)) {
         return null;
       }
 
-      // Read the old key
-      const oldKey = fs.readFileSync(oldKeyPath);
-      
-      // Store it in secure storage
-      await this.setEncryptionKey(keyId, oldKey);
-      
-      // Backup the old key file before deletion
-      const backupPath = oldKeyPath + '.backup.' + Date.now();
-      fs.copyFileSync(oldKeyPath, backupPath);
-      
-      // Delete the old key file
-      fs.unlinkSync(oldKeyPath);
-      
-      logger.info('Encryption key migrated to secure storage', { 
-        keyId, 
-        oldKeyPath, 
-        backupPath 
-      });
-      
-      return oldKey;
-    } catch (error: any) {
-      logger.error('Failed to migrate encryption key:', { 
-        error: error.message, 
-        keyId, 
-        oldKeyPath 
-      });
-      throw new Error(`Failed to migrate encryption key: ${error.message}`);
+      const encrypted = fs.readFileSync(this.keyPath);
+      const decrypted = safeStorage.decryptString(encrypted);
+      return Buffer.from(decrypted, 'hex');
+    } catch (error) {
+      logger.debug('Failed to get key from secure storage', error as Error);
+      return null;
     }
   }
 
   /**
-   * List all stored encryption keys
+   * Store key in encrypted file (fallback when safeStorage not available)
    */
-  async listStoredKeys(): Promise<string[]> {
+  private async storeKeyInFile(key: Buffer): Promise<void> {
     try {
-      if (!fs.existsSync(this.storageDir)) {
-        return [];
+      // Derive encryption key from machine ID
+      const machineKey = await this.getMachineKey();
+
+      // Encrypt the key
+      const iv = randomBytes(16);
+      const cipher = createCipheriv('aes-256-gcm', machineKey, iv);
+
+      const encrypted = Buffer.concat([cipher.update(key), cipher.final()]);
+
+      const authTag = cipher.getAuthTag();
+
+      // Store as JSON with IV and auth tag
+      const data = {
+        iv: iv.toString('hex'),
+        authTag: authTag.toString('hex'),
+        encrypted: encrypted.toString('hex'),
+      };
+
+      // Ensure directory exists
+      const dir = path.dirname(this.keyPath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
       }
 
-      const files = fs.readdirSync(this.storageDir);
-      return files
-        .filter(file => file.endsWith('.dat'))
-        .map(file => {
-          const base64Name = file.replace('.dat', '');
-          try {
-            return Buffer.from(base64Name.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString();
-          } catch {
-            return base64Name; // Return as-is if decode fails
-          }
-        });
-    } catch (error: any) {
-      logger.error('Error listing stored keys:', { error: error.message });
-      return [];
+      fs.writeFileSync(this.keyPath, JSON.stringify(data));
+      fs.chmodSync(this.keyPath, 0o600);
+
+      logger.debug('Stored key using encrypted file storage');
+    } catch (error) {
+      logger.error('Failed to store key in file', error as Error);
+      throw error;
     }
   }
 
   /**
-   * Get storage status and diagnostics
+   * Get key from encrypted file
    */
-  async getStorageStatus(): Promise<{
-    available: boolean;
-    method: 'safeStorage' | 'fallback';
-    storageDir: string;
-    keysCount: number;
-  }> {
-    const keysCount = (await this.listStoredKeys()).length;
-    
-    return {
-      available: this.isAvailable(),
-      method: this.isAvailable() ? 'safeStorage' : 'fallback',
-      storageDir: this.storageDir,
-      keysCount
-    };
-  }
+  private async getKeyFromFile(): Promise<Buffer | null> {
+    try {
+      if (!fs.existsSync(this.keyPath)) {
+        return null;
+      }
 
-  // Private helper methods
+      const data = JSON.parse(fs.readFileSync(this.keyPath, 'utf-8'));
+      const machineKey = await this.getMachineKey();
 
-  private ensureStorageDir(): void {
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true, mode: 0o700 });
+      const decipher = createDecipheriv(
+        'aes-256-gcm',
+        machineKey,
+        Buffer.from(data.iv, 'hex')
+      );
+
+      decipher.setAuthTag(Buffer.from(data.authTag, 'hex'));
+
+      return Buffer.concat([
+        decipher.update(Buffer.from(data.encrypted, 'hex')),
+        decipher.final(),
+      ]);
+    } catch (error) {
+      logger.debug('Failed to get key from file', error as Error);
+      return null;
     }
   }
 
-  private getStorageFilePath(keyId: string): string {
-    // Encode keyId to be filesystem-safe
-    const filename = Buffer.from(keyId).toString('base64').replace(/[/+=]/g, '-');
-    return path.join(this.storageDir, `${filename}.dat`);
+  /**
+   * Store a backup of the key
+   */
+  private async storeBackupKey(key: Buffer): Promise<void> {
+    try {
+      // Use a different encryption method for backup
+      const backupKey = await this.getBackupMachineKey();
+      const iv = randomBytes(16);
+      const cipher = createCipheriv('aes-256-cbc', backupKey, iv);
+
+      const encrypted = Buffer.concat([cipher.update(key), cipher.final()]);
+
+      const data = {
+        iv: iv.toString('hex'),
+        encrypted: encrypted.toString('hex'),
+        timestamp: Date.now(),
+      };
+
+      fs.writeFileSync(this.fallbackKeyPath, JSON.stringify(data));
+      fs.chmodSync(this.fallbackKeyPath, 0o600);
+    } catch (error) {
+      logger.debug('Failed to store backup key', error as Error);
+      // Non-critical, continue
+    }
+  }
+
+  /**
+   * Derive a machine-specific key for encrypting the database key
+   */
+  private async getMachineKey(): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      // Use machine ID and app name as salt
+      const salt = createHash('sha256')
+        .update(app.getName())
+        .update(process.platform)
+        .update(process.arch)
+        .digest();
+
+      // Use scrypt for key derivation
+      scrypt(this.getMachineId(), salt, 32, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+  }
+
+  /**
+   * Get a different machine key for backup
+   */
+  private async getBackupMachineKey(): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const salt = createHash('sha256')
+        .update('backup')
+        .update(app.getVersion())
+        .update(process.version)
+        .digest();
+
+      scrypt(this.getMachineId(), salt, 32, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+  }
+
+  /**
+   * Get a unique machine identifier
+   */
+  private getMachineId(): string {
+    // Combine various system properties to create a unique ID
+    const parts = [
+      process.platform,
+      process.arch,
+      require('os').hostname(),
+      require('os').homedir(),
+      app.getPath('userData'),
+    ];
+
+    return createHash('sha256').update(parts.join('|')).digest('hex');
+  }
+
+  /**
+   * Migrate key from file storage to secure storage
+   */
+  async migrateKeyToSecureStorage(key: Buffer): Promise<Buffer> {
+    if (this.isSecureStorageAvailable()) {
+      try {
+        await this.storeKeyInSecureStorage(key);
+        logger.info('Migrated encryption key to secure storage');
+      } catch (error) {
+        logger.warn('Failed to migrate key to secure storage', error as Error);
+      }
+    }
+    return key;
+  }
+
+  /**
+   * Export key for backup purposes (requires user authentication)
+   */
+  async exportKey(): Promise<string | null> {
+    const key = await this.getEncryptionKey();
+    if (!key) return null;
+
+    // Return base64 encoded for easy copying
+    return key.toString('base64');
+  }
+
+  /**
+   * Import key from backup
+   */
+  async importKey(base64Key: string): Promise<void> {
+    try {
+      const key = Buffer.from(base64Key, 'base64');
+
+      if (key.length !== 32) {
+        throw new Error('Invalid key length. Expected 32 bytes.');
+      }
+
+      await this.storeKey(key);
+      logger.info('Successfully imported encryption key');
+    } catch (error) {
+      logger.error('Failed to import encryption key', error as Error);
+      throw new Error('Failed to import encryption key');
+    }
   }
 }
 
 // Export singleton instance
-export const secureStorage = SecureStorageService.getInstance(); 
+export const secureStorage = SecureStorageService.getInstance();

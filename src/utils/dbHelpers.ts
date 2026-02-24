@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable no-control-regex, no-useless-escape */
 /**
  * Database utility functions for use across the application
@@ -13,29 +14,27 @@ export function sqlEscape(str: string | any): string | any {
   if (typeof str !== 'string') {
     return str;
   }
-  return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, (char: string) => {
-    switch (char) {
-      case '\0':
-        return '\\0';
-      case '\x08':
-        return '\\b';
-      case '\x09':
-        return '\\t';
-      case '\x1a':
-        return '\\z';
-      case '\n':
-        return '\\n';
-      case '\r':
-        return '\\r';
-      case '"':
-      case "'":
-      case '\\':
-      case '%':
-        return '\\' + char; // prepends a backslash to backslash, percent, and double/single quotes
-      default:
-        return char;
-    }
-  });
+  return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, escapeChar);
+}
+
+/**
+ * Escape special characters for SQL
+ */
+function escapeChar(char: string): string {
+  const escapeMap: Record<string, string> = {
+    '\0': '\\0',
+    '\x08': '\\b',
+    '\x09': '\\t',
+    '\x1a': '\\z',
+    '\n': '\\n',
+    '\r': '\\r',
+    '"': '\\"',
+    "'": "\\'",
+    '\\': '\\\\',
+    '%': '\\%',
+  };
+
+  return escapeMap[char] || char;
 }
 
 /**
@@ -220,7 +219,7 @@ export const safeParseJson = <T>(
   if (!jsonString) return defaultValue;
   try {
     return JSON.parse(jsonString) as T;
-  } catch (error) {
+  } catch {
     return defaultValue;
   }
 };

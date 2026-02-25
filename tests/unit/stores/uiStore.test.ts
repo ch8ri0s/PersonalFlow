@@ -21,13 +21,14 @@ import {
   selectDrawer,
   selectGlobalAddModal,
   selectGlobalAddCompanyModal,
+  selectGraphMode,
+  selectViewMode,
   type ConfirmationOptions,
 } from '../../../src/renderer/src/stores/uiStore';
 
 describe('uiStore', () => {
   // Reset store before each test
   beforeEach(() => {
-    const store = useUIStore.getState();
     // Reset to initial state
     useUIStore.setState({
       drawerOpen: false,
@@ -47,6 +48,24 @@ describe('uiStore', () => {
       confirmationOptions: null,
       globalLoading: false,
       loadingMessage: null,
+      graphMode: {
+        centerEntityId: null,
+        selectedNodeId: null,
+        zoom: 1,
+        searchOverlayOpen: false,
+        filterPanelOpen: false,
+        nodeDetailOpen: false,
+        degrees: 2,
+        graphViewMode: 'workRelationships' as const,
+        selectedRelations: [],
+        selectedTags: [],
+        graphStats: {
+          nodeCount: 0,
+          edgeCount: 0,
+          entityTypeCounts: {},
+          availableTags: [],
+        },
+      },
     });
   });
 
@@ -435,7 +454,11 @@ describe('uiStore', () => {
       });
 
       it('should support different variants', () => {
-        const variants: Array<'danger' | 'warning' | 'info'> = ['danger', 'warning', 'info'];
+        const variants: Array<'danger' | 'warning' | 'info'> = [
+          'danger',
+          'warning',
+          'info',
+        ];
 
         variants.forEach((variant) => {
           act(() => {
@@ -444,7 +467,9 @@ describe('uiStore', () => {
               variant,
             });
           });
-          expect(useUIStore.getState().confirmationOptions?.variant).toBe(variant);
+          expect(useUIStore.getState().confirmationOptions?.variant).toBe(
+            variant
+          );
         });
       });
     });
@@ -809,7 +834,9 @@ describe('uiStore', () => {
     describe('selectGlobalAddCompanyModal', () => {
       it('should return open modal state with initial data', () => {
         act(() => {
-          useUIStore.getState().setShowGlobalAddCompanyModal(true, { name: 'Acme' });
+          useUIStore
+            .getState()
+            .setShowGlobalAddCompanyModal(true, { name: 'Acme' });
         });
 
         const modal = selectGlobalAddCompanyModal(useUIStore.getState());
@@ -829,7 +856,9 @@ describe('uiStore', () => {
 
       it('should close company modal and clear initial data', () => {
         act(() => {
-          useUIStore.getState().setShowGlobalAddCompanyModal(true, { name: 'Test' });
+          useUIStore
+            .getState()
+            .setShowGlobalAddCompanyModal(true, { name: 'Test' });
         });
 
         expect(useUIStore.getState().showGlobalAddCompanyModal).toBe(true);
@@ -1013,6 +1042,181 @@ describe('uiStore', () => {
 
       // Width should be preserved
       expect(useUIStore.getState().aiAssistantWidth).toBe(600);
+    });
+  });
+
+  // =========================================================================
+  // Graph Mode Actions
+  // =========================================================================
+
+  describe('graph mode actions', () => {
+    describe('setGraphViewMode', () => {
+      it('sets viewMode to workRelationships', () => {
+        act(() => {
+          useUIStore.getState().setGraphViewMode('workRelationships');
+        });
+        expect(useUIStore.getState().graphMode.graphViewMode).toBe(
+          'workRelationships'
+        );
+      });
+
+      it('sets viewMode to tagLinked', () => {
+        act(() => {
+          useUIStore.getState().setGraphViewMode('tagLinked');
+        });
+        expect(useUIStore.getState().graphMode.graphViewMode).toBe('tagLinked');
+      });
+
+      it('defaults to workRelationships', () => {
+        expect(useUIStore.getState().graphMode.graphViewMode).toBe(
+          'workRelationships'
+        );
+      });
+    });
+
+    describe('setGraphDegrees', () => {
+      it('sets degrees to 1', () => {
+        act(() => {
+          useUIStore.getState().setGraphDegrees(1);
+        });
+        expect(useUIStore.getState().graphMode.degrees).toBe(1);
+      });
+
+      it('sets degrees to 3', () => {
+        act(() => {
+          useUIStore.getState().setGraphDegrees(3);
+        });
+        expect(useUIStore.getState().graphMode.degrees).toBe(3);
+      });
+
+      it('defaults to 2', () => {
+        expect(useUIStore.getState().graphMode.degrees).toBe(2);
+      });
+    });
+
+    describe('setGraphStats', () => {
+      it('updates graph stats', () => {
+        const stats = {
+          nodeCount: 42,
+          edgeCount: 78,
+          entityTypeCounts: { Contact: 25, Company: 12 },
+          availableTags: [{ id: 't1', name: 'VIP' }],
+        };
+
+        act(() => {
+          useUIStore.getState().setGraphStats(stats);
+        });
+
+        const { graphStats } = useUIStore.getState().graphMode;
+        expect(graphStats.nodeCount).toBe(42);
+        expect(graphStats.edgeCount).toBe(78);
+        expect(graphStats.entityTypeCounts.Contact).toBe(25);
+      });
+
+      it('defaults to zero counts', () => {
+        const { graphStats } = useUIStore.getState().graphMode;
+        expect(graphStats.nodeCount).toBe(0);
+        expect(graphStats.edgeCount).toBe(0);
+      });
+    });
+
+    describe('openGraphSearch / closeGraphSearch', () => {
+      it('opens the search overlay', () => {
+        act(() => {
+          useUIStore.getState().openGraphSearch();
+        });
+        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(true);
+      });
+
+      it('closes the search overlay', () => {
+        act(() => {
+          useUIStore.getState().openGraphSearch();
+        });
+        act(() => {
+          useUIStore.getState().closeGraphSearch();
+        });
+        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
+      });
+    });
+
+    describe('openNodeDetail / closeNodeDetail', () => {
+      it('opens node detail with selected node ID', () => {
+        act(() => {
+          useUIStore.getState().openNodeDetail('node-1');
+        });
+        const gm = useUIStore.getState().graphMode;
+        expect(gm.nodeDetailOpen).toBe(true);
+        expect(gm.selectedNodeId).toBe('node-1');
+      });
+
+      it('closes node detail and clears selected node', () => {
+        act(() => {
+          useUIStore.getState().openNodeDetail('node-1');
+        });
+        act(() => {
+          useUIStore.getState().closeNodeDetail();
+        });
+        const gm = useUIStore.getState().graphMode;
+        expect(gm.nodeDetailOpen).toBe(false);
+        expect(gm.selectedNodeId).toBeNull();
+      });
+    });
+
+    describe('setGraphCenterEntity', () => {
+      it('sets center entity ID', () => {
+        act(() => {
+          useUIStore.getState().setGraphCenterEntity('entity-1');
+        });
+        expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
+      });
+
+      it('clears center entity when set to null', () => {
+        act(() => {
+          useUIStore.getState().setGraphCenterEntity('entity-1');
+        });
+        act(() => {
+          useUIStore.getState().setGraphCenterEntity(null);
+        });
+        expect(useUIStore.getState().graphMode.centerEntityId).toBeNull();
+      });
+    });
+
+    describe('closeAllGraphOverlays', () => {
+      it('closes all graph overlays at once', () => {
+        act(() => {
+          useUIStore.getState().openGraphSearch();
+          useUIStore.getState().toggleGraphFilter();
+          useUIStore.getState().openNodeDetail('node-1');
+        });
+
+        act(() => {
+          useUIStore.getState().closeAllGraphOverlays();
+        });
+
+        const gm = useUIStore.getState().graphMode;
+        expect(gm.searchOverlayOpen).toBe(false);
+        expect(gm.filterPanelOpen).toBe(false);
+        expect(gm.nodeDetailOpen).toBe(false);
+      });
+    });
+  });
+
+  // =========================================================================
+  // Graph Mode Selectors
+  // =========================================================================
+
+  describe('graph mode selectors', () => {
+    it('selectGraphMode returns graphMode state', () => {
+      const state = useUIStore.getState();
+      const graphMode = selectGraphMode(state);
+      expect(graphMode).toBe(state.graphMode);
+      expect(graphMode.degrees).toBe(2);
+      expect(graphMode.graphViewMode).toBe('workRelationships');
+    });
+
+    it('selectViewMode returns view mode', () => {
+      const state = useUIStore.getState();
+      expect(selectViewMode(state)).toBe('classic');
     });
   });
 });

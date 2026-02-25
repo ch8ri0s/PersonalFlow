@@ -190,7 +190,7 @@ development_status:
 
   # Epic 16: UX Graph Experience & Enhanced Command Palette (5 stories)
   epic-16: in-progress
-  16-1-graph-data-model-tags-and-employment-visualization: in-progress
+  16-1-graph-data-model-tags-and-employment-visualization: review
   16-2-toolbar-parity-between-classic-and-graph-modes: done
   16-3-graph-mode-sidebar-with-stats-and-controls: done
   16-4-enhanced-command-palette-semantic-search-and-quick-create: done

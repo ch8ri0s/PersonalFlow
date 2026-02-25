@@ -12,6 +12,6 @@ export {
   DEFAULT_DEDUP_CONFIG,
   type DeduplicationConfig,
   type ThresholdConfig,
-  type ContactFieldWeights,
-  type CompanyFieldWeights,
+  type ContactWeightsConfig,
+  type CompanyWeightsConfig,
 } from '../services/kg/workflows/deduplication/config/DeduplicationConfig';

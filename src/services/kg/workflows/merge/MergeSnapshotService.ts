@@ -24,11 +24,11 @@ export interface SnapshotRelation {
 
 /** Minimal interface for entity creation during restore */
 interface EntityServiceLike {
-  createEntity(params: {
-    type: string;
-    properties: Record<string, unknown>;
-    userId: string;
-  }): Promise<ServiceResult<Entity>>;
+  createEntity(
+    type: string,
+    data: Record<string, unknown>,
+    options?: any
+  ): Promise<ServiceResult<Entity>>;
 }
 
 /** Minimal interface for relationship operations during snapshot/restore */
@@ -36,13 +36,13 @@ interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string
   ): Promise<ServiceResult<SnapshotRelation[]>>;
-  createRelation(params: {
-    from: string;
-    to: string;
-    type: string;
-    properties?: Record<string, unknown>;
-    userId: string;
-  }): Promise<ServiceResult<unknown>>;
+  createRelation(
+    from: string,
+    to: string,
+    type: string,
+    properties?: Record<string, unknown>,
+    userId?: string
+  ): Promise<ServiceResult<unknown>>;
 }
 
 export class MergeSnapshotService {
@@ -120,9 +120,8 @@ export class MergeSnapshotService {
     entityId: string
   ): Promise<Record<string, SnapshotRelation[]>> {
     try {
-      const result = await this.relationshipService.getEntityRelations(
-        entityId
-      );
+      const result =
+        await this.relationshipService.getEntityRelations(entityId);
       const relations: SnapshotRelation[] = result?.data || [];
 
       // Group by relation_type
@@ -173,11 +172,11 @@ export class MergeSnapshotService {
     snapshot: ContactSnapshot,
     userId: string
   ): Promise<Entity> {
-    const restoreResult = await this.entityService.createEntity({
-      type: snapshot.entity_type,
-      properties: snapshot.snapshot_data,
-      userId,
-    });
+    const restoreResult = await this.entityService.createEntity(
+      snapshot.entity_type,
+      snapshot.snapshot_data,
+      { userId }
+    );
 
     if (!restoreResult.data) {
       logger.error('Failed to restore entity from snapshot', {
@@ -214,13 +213,13 @@ export class MergeSnapshotService {
     )) {
       for (const relation of relations as SnapshotRelation[]) {
         try {
-          await this.relationshipService.createRelation({
-            from: relation.from_entity_id,
-            to: relation.to_entity_id,
-            type: relation.relation_type,
-            properties: relation.properties,
-            userId,
-          });
+          await this.relationshipService.createRelation(
+            relation.from_entity_id,
+            relation.to_entity_id,
+            relation.relation_type,
+            relation.properties,
+            userId
+          );
         } catch (error) {
           logger.warn('Failed to restore relationship during undo', {
             entityId: snapshot.entity_id,

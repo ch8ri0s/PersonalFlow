@@ -12,6 +12,15 @@ import type { SettingsService } from '../SettingsService';
 import { SecureConfigService } from '../SecureConfigService';
 import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler';
 import keychain from '../../../utils/keychain';
+import {
+  buildLinkedInAuthHeaders,
+  fetchLinkedInProfile,
+  fetchLinkedInEmail,
+  extractNameFromProfile,
+  storeTokensInKeychain,
+  getTokensFromKeychain,
+  getValidAccessToken,
+} from './LinkedInApiHelpers';
 export interface OAuthConfig {
   provider: 'linkedin';
   client_id: string;
@@ -154,7 +163,7 @@ export class LinkedInService {
         stateData.code_verifier
       );
 
-      await this.storeTokensInKeychain(stateData.integration_id, tokens);
+      await storeTokensInKeychain(stateData.integration_id, tokens);
       const userInfo = await this.getUserInfo(tokens.access_token);
 
       await this.entityService.updateEntity(stateData.integration_id, {
@@ -191,7 +200,7 @@ export class LinkedInService {
       if (!integration.success || !integration.data)
         throw new Error('Integration not found');
 
-      const currentTokens = await this.getTokensFromKeychain(integration_id);
+      const currentTokens = await getTokensFromKeychain(integration_id);
       if (!currentTokens) throw new Error('No tokens found in keychain');
 
       if (
@@ -217,17 +226,16 @@ export class LinkedInService {
     integration_id: string
   ): Promise<ServiceResult<Record<string, unknown>>> {
     try {
-      const tokenResult = await this.getValidAccessToken(integration_id);
+      const tokenResult = await getValidAccessToken(integration_id, (id) =>
+        this.entityService.getEntity(id)
+      );
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
 
       const response = await fetch(
         'https://api.linkedin.com/v2/me?projection=(id,firstName,lastName,profilePicture(displayImage~:playableStreams))',
         {
-          headers: {
-            Authorization: `Bearer ${tokenResult.data}`,
-            'X-Restli-Protocol-Version': '2.0.0',
-          },
+          headers: buildLinkedInAuthHeaders(tokenResult.data),
         }
       );
 
@@ -247,7 +255,9 @@ export class LinkedInService {
 
   async getConnections(integration_id: string): Promise<ServiceResult<any[]>> {
     try {
-      const tokenResult = await this.getValidAccessToken(integration_id);
+      const tokenResult = await getValidAccessToken(integration_id, (id) =>
+        this.entityService.getEntity(id)
+      );
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
 
@@ -436,74 +446,10 @@ export class LinkedInService {
     id: string;
     name?: string;
   }> {
-    const profile = await this.fetchLinkedInProfile(accessToken);
-    const email = await this.fetchLinkedInEmail(accessToken);
-    const name = this.extractNameFromProfile(profile);
+    const profile = await fetchLinkedInProfile(accessToken);
+    const email = await fetchLinkedInEmail(accessToken);
+    const name = extractNameFromProfile(profile);
     return { email: email || '', id: profile.id, name: name || undefined };
-  }
-
-  private buildLinkedInAuthHeaders(
-    accessToken: string
-  ): Record<string, string> {
-    return {
-      Authorization: `Bearer ${accessToken}`,
-      'X-Restli-Protocol-Version': '2.0.0',
-    };
-  }
-
-  private async fetchLinkedInProfile(accessToken: string): Promise<any> {
-    const response = await fetch('https://api.linkedin.com/v2/me', {
-      headers: this.buildLinkedInAuthHeaders(accessToken),
-    });
-    if (!response.ok) throw new Error('Failed to get LinkedIn profile');
-    return response.json();
-  }
-
-  private async fetchLinkedInEmail(accessToken: string): Promise<string> {
-    const response = await fetch(
-      'https://api.linkedin.com/v2/emailAddress?q=members&projection=(elements*(handle~))',
-      { headers: this.buildLinkedInAuthHeaders(accessToken) }
-    );
-    if (!response.ok) throw new Error('Failed to get LinkedIn email');
-    const emailData = await response.json();
-    return emailData.elements?.[0]?.['handle~']?.emailAddress || '';
-  }
-
-  private extractNameFromProfile(profile: any): string | undefined {
-    const name =
-      `${profile.firstName?.localized?.en_US || ''} ${profile.lastName?.localized?.en_US || ''}`.trim();
-    return name || undefined;
-  }
-
-  private async storeTokensInKeychain(
-    integration_id: string,
-    tokens: OAuthTokens
-  ): Promise<void> {
-    await keychain.setPassword(
-      'personalflow-linkedin-oauth',
-      integration_id,
-      JSON.stringify(tokens)
-    );
-    logger.info('OAuth tokens stored securely in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
-  }
-
-  private async getTokensFromKeychain(
-    integration_id: string
-  ): Promise<OAuthTokens | null> {
-    const tokenData = await keychain.getPassword(
-      'personalflow-linkedin-oauth',
-      integration_id
-    );
-    if (!tokenData) return null;
-
-    try {
-      return JSON.parse(tokenData) as OAuthTokens;
-    } catch (error) {
-      logger.error('Failed to parse tokens from keychain:', error as Error);
-      return null;
-    }
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {
@@ -534,34 +480,6 @@ export class LinkedInService {
           revoked_at: new Date(),
         });
       }
-    }
-  }
-
-  private async getValidAccessToken(
-    integration_id: string
-  ): Promise<ServiceResult<string>> {
-    try {
-      const integration = await this.entityService.getEntity(integration_id);
-      if (!integration.success || !integration.data)
-        throw new Error('Integration not found');
-
-      const tokens = await this.getTokensFromKeychain(integration_id);
-      if (!tokens) throw new Error('No tokens found in keychain');
-
-      if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {
-        throw new Error(
-          'LinkedIn access token expired. Please reconnect your account.'
-        );
-      }
-
-      return { success: true, data: tokens.access_token };
-    } catch (error) {
-      logger.error('Get valid access token error:', error as any);
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : 'Failed to get access token',
-      };
     }
   }
 }

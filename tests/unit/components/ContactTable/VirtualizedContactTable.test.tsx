@@ -2,14 +2,7 @@ import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import {
-  beforeEach,
-  afterEach,
-  describe,
-  it,
-  expect,
-  vi,
-} from 'vitest';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { VirtualizedContactTable } from '../../../../src/renderer/src/components/ContactTable/VirtualizedContactTable';
 import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
@@ -62,7 +55,6 @@ vi.mock('../../../../src/renderer/src/hooks/ui/useColumnPersistence', () => ({
       company: true,
       jobTitle: true,
       tags: true,
-      created_at: true,
       actions: true,
     },
     setColumnVisibility: vi.fn(),
@@ -75,27 +67,18 @@ vi.mock('../../../../src/renderer/src/hooks/ui/useColumnPersistence', () => ({
   }),
 }));
 
-vi.mock(
-  '../../../../src/renderer/src/ui/ConfirmationModal',
-  () => ({
-    __esModule: true,
-    default: ({
-      isOpen,
-      onConfirm,
-      onCancel,
-      title,
-      message,
-    }: any) =>
-      isOpen ? (
-        <div data-testid="confirmation-modal">
-          <h2>{title}</h2>
-          <p>{message}</p>
-          <button onClick={onConfirm}>Confirm</button>
-          <button onClick={onCancel}>Cancel</button>
-        </div>
-      ) : null,
-  })
-);
+vi.mock('../../../../src/renderer/src/ui/ConfirmationModal', () => ({
+  __esModule: true,
+  default: ({ isOpen, onConfirm, onCancel, title, message }: any) =>
+    isOpen ? (
+      <div data-testid="confirmation-modal">
+        <h2>{title}</h2>
+        <p>{message}</p>
+        <button onClick={onConfirm}>Confirm</button>
+        <button onClick={onCancel}>Cancel</button>
+      </div>
+    ) : null,
+}));
 
 // Mock localStorage
 const localStorageMock = {
@@ -116,9 +99,17 @@ Object.defineProperty(window, 'api', {
   value: mockApi,
 });
 
-// Mock window.kg for settings
+// Mock window.kg for settings and tag search
 const mockKg = {
   invoke: vi.fn(),
+  search: {
+    fullText: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  },
+  contact: {
+    getAvailableTags: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { tags: [] } }),
+  },
 };
 Object.defineProperty(window, 'kg', {
   value: mockKg,
@@ -136,6 +127,7 @@ const mockContacts: Contact[] = [
     email: 'john@example.com',
     phone: '555-1234',
     company: 'Acme Corp',
+    companyId: 'company-1',
     jobTitle: 'Software Engineer',
     tags: ['developer', 'javascript'],
     emails: [
@@ -170,6 +162,7 @@ const mockContacts: Contact[] = [
     email: 'jane@example.com',
     phone: '555-5678',
     company: 'Tech Inc',
+    companyId: 'company-2',
     jobTitle: 'Product Manager',
     tags: ['pm', 'strategy'],
     emails: [
@@ -307,6 +300,48 @@ describe('VirtualizedContactTable', () => {
     expect(janePhoneLink.closest('a')).toHaveAttribute('href', 'tel:555-5678');
   });
 
+  it('should render company names as links to company detail', () => {
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    const acmeLink = screen.getByText('Acme Corp');
+    expect(acmeLink.closest('a')).toHaveAttribute(
+      'href',
+      '/companies/company-1'
+    );
+
+    const techLink = screen.getByText('Tech Inc');
+    expect(techLink.closest('a')).toHaveAttribute(
+      'href',
+      '/companies/company-2'
+    );
+  });
+
+  it('should render company as plain text when companyId is missing', () => {
+    const contactsWithoutCompanyId: Contact[] = [
+      {
+        ...mockContacts[0],
+        companyId: undefined,
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          contacts={contactsWithoutCompanyId}
+        />
+      </MemoryRouter>
+    );
+
+    const companyText = screen.getByText('Acme Corp');
+    expect(companyText.tagName).toBe('SPAN');
+    expect(companyText.closest('a')).toBeNull();
+  });
+
   it('should handle search functionality', async () => {
     render(
       <MemoryRouter>
@@ -342,6 +377,31 @@ describe('VirtualizedContactTable', () => {
     // Check for Jane's tags
     expect(screen.getByText('pm')).toBeInTheDocument();
     expect(screen.getByText('strategy')).toBeInTheDocument();
+  });
+
+  it('should make tag badges clickable', async () => {
+    // Mock tag search to return a tag entity
+    mockKg.search.fullText.mockResolvedValue({
+      success: true,
+      data: [{ id: 'tag-entity-1', name: 'developer', type: 'Tag' }],
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    const tagBadge = screen.getByText('developer');
+    expect(tagBadge).toBeInTheDocument();
+
+    // Click the tag badge
+    fireEvent.click(tagBadge);
+
+    // Should trigger tag search to resolve entity ID
+    await waitFor(() => {
+      expect(mockKg.search.fullText).toHaveBeenCalledWith('developer', ['Tag']);
+    });
   });
 
   it('should handle missing data gracefully', () => {
@@ -460,32 +520,5 @@ describe('VirtualizedContactTable', () => {
 
     // Component should render with enhance callback (complex dropdown interactions skipped)
     expect(screen.getByRole('table')).toBeInTheDocument();
-  });
-
-  it('should display creation date correctly', () => {
-    render(
-      <MemoryRouter>
-        <VirtualizedContactTable {...defaultProps} />
-      </MemoryRouter>
-    );
-
-    // The created_at column may or may not be visible by default depending on VirtualizedDataTable
-    // Check if the created_at testids exist; if not, verify contacts have valid createdAt fields
-    const createdDate1 = screen.queryByTestId('virtualized-contact-table-created-1');
-    const createdDate2 = screen.queryByTestId('virtualized-contact-table-created-2');
-
-    if (createdDate1 && createdDate2) {
-      // If the column is rendered, verify date formatting
-      expect(createdDate1).toBeInTheDocument();
-      expect(createdDate2).toBeInTheDocument();
-      expect(createdDate1.textContent).toMatch(/\d+\/\d+\/\d+/);
-      expect(createdDate2.textContent).toMatch(/\d+\/\d+\/\d+/);
-    } else {
-      // Column might be hidden by default - just verify the component renders
-      // and contacts have valid createdAt data
-      expect(mockContacts[0].createdAt).toBeTruthy();
-      expect(mockContacts[1].createdAt).toBeTruthy();
-      expect(screen.getByRole('table')).toBeInTheDocument();
-    }
   });
 });

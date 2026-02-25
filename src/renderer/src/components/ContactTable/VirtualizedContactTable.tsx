@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { VirtualizedDataTable } from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
@@ -21,6 +21,8 @@ import {
   getDisplayName,
 } from './useContactTableColumns';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
+import { useUIStore } from '../../stores/uiStore';
+import { TagService } from '../../services/domain/TagService';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -56,8 +58,14 @@ export const VirtualizedContactTable: React.FC<
   highlightMap,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, tContacts } = useTranslation();
   const toast = useToast();
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
+  const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
+  const setGraphCenterEntity = useUIStore(
+    (state) => state.setGraphCenterEntity
+  );
   const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
@@ -322,6 +330,30 @@ export const VirtualizedContactTable: React.FC<
     sortDirection: 'asc',
   });
 
+  // Navigate to graph mode centered on a tag entity
+  const handleTagClick = useCallback(
+    async (tagName: string) => {
+      try {
+        const result = await TagService.search(tagName);
+        const tagEntity = result.success
+          ? result.data?.find(
+              (t) => t.name?.toLowerCase() === tagName.toLowerCase()
+            )
+          : undefined;
+
+        setGraphCenterEntity(tagEntity?.id ?? null);
+        setGraphViewMode('tagLinked');
+        switchToGraph(location.pathname);
+      } catch {
+        // Fallback: switch to graph tag view without centering
+        setGraphCenterEntity(null);
+        setGraphViewMode('tagLinked');
+        switchToGraph(location.pathname);
+      }
+    },
+    [switchToGraph, setGraphViewMode, setGraphCenterEntity, location.pathname]
+  );
+
   // Get column definitions from hook
   const columns = useContactTableColumns({
     navigate,
@@ -330,6 +362,7 @@ export const VirtualizedContactTable: React.FC<
     deleteContact: actions.deleteContact,
     trackContactView: analytics.trackContactView,
     trackContactAction: analytics.trackContactAction,
+    onTagClick: handleTagClick,
     highlightMap,
   });
 

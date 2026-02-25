@@ -296,6 +296,19 @@ export const VirtualizedContactTable: React.FC<
     loadSettings();
   }, []);
 
+  // Listen for page size changes from Settings page or other tables
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { key, value } = (e as CustomEvent).detail;
+      if (key === 'contactsPerPage') {
+        setPageSize(value);
+      }
+    };
+    window.addEventListener('personalflow:page-size-changed', handler);
+    return () =>
+      window.removeEventListener('personalflow:page-size-changed', handler);
+  }, []);
+
   // Column persistence
   useColumnPersistence({
     key: 'contact-table',
@@ -333,6 +346,9 @@ export const VirtualizedContactTable: React.FC<
   // Navigate to graph mode centered on a tag entity
   const handleTagClick = useCallback(
     async (tagName: string) => {
+      const UUID_RE =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
       try {
         const result = await TagService.search(tagName);
         const tagEntity = result.success
@@ -341,7 +357,11 @@ export const VirtualizedContactTable: React.FC<
             )
           : undefined;
 
-        setGraphCenterEntity(tagEntity?.id ?? null);
+        // Only center on tag entity if it has a valid UUID
+        const validId =
+          tagEntity?.id && UUID_RE.test(tagEntity.id) ? tagEntity.id : null;
+
+        setGraphCenterEntity(validId);
         setGraphViewMode('tagLinked');
         switchToGraph(location.pathname);
       } catch {
@@ -435,8 +455,17 @@ export const VirtualizedContactTable: React.FC<
               try {
                 await window.kg.invoke('kg:settings:update', {
                   contactsPerPage: settings.pageSize,
+                  companiesPerPage: settings.pageSize,
                 });
                 setPageSize(settings.pageSize);
+                window.dispatchEvent(
+                  new CustomEvent('personalflow:page-size-changed', {
+                    detail: {
+                      key: 'companiesPerPage',
+                      value: settings.pageSize,
+                    },
+                  })
+                );
               } catch {
                 logger.error('Failed to save page size setting');
               }

@@ -260,6 +260,19 @@ export const VirtualizedCompaniesTable = forwardRef<
       loadSettings();
     }, []);
 
+    // Listen for page size changes from Settings page or other tables
+    useEffect(() => {
+      const handler = (e: Event) => {
+        const { key, value } = (e as CustomEvent).detail;
+        if (key === 'companiesPerPage' && mountedRef.current) {
+          setPageSize(value);
+        }
+      };
+      window.addEventListener('personalflow:page-size-changed', handler);
+      return () =>
+        window.removeEventListener('personalflow:page-size-changed', handler);
+    }, []);
+
     // Analytics tracking
     useCompaniesTableAnalytics({
       companies,
@@ -569,8 +582,17 @@ export const VirtualizedCompaniesTable = forwardRef<
                 try {
                   await window.kg.settings.update({
                     companiesPerPage: settings.pageSize,
+                    contactsPerPage: settings.pageSize,
                   });
                   setPageSize(settings.pageSize);
+                  window.dispatchEvent(
+                    new CustomEvent('personalflow:page-size-changed', {
+                      detail: {
+                        key: 'contactsPerPage',
+                        value: settings.pageSize,
+                      },
+                    })
+                  );
                 } catch (error: any) {
                   logger.error(
                     'Failed to save company page size setting:',

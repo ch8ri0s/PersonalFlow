@@ -68,6 +68,7 @@ describe('useSettingsLogic', () => {
       searchQuery: '',
       searchResults: [],
       handleSearch: vi.fn(),
+      activeTabIds: [],
     });
 
     (usePostHogAnalytics as any).mockReturnValue({
@@ -188,6 +189,7 @@ describe('useSettingsLogic', () => {
       searchQuery: 'privacy',
       searchResults: [{ section: 'Privacy', title: 'Data Privacy' }],
       handleSearch: vi.fn(),
+      activeTabIds: ['privacy'],
     });
 
     const { result } = renderHook(() =>
@@ -317,6 +319,7 @@ describe('useSettingsLogic', () => {
       searchQuery: mockSearchQuery,
       searchResults: mockSearchResults,
       handleSearch: vi.fn(),
+      activeTabIds: [],
     });
 
     const { result } = renderHook(() =>

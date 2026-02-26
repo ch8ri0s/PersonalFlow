@@ -57,7 +57,7 @@ describe('Workflow IPC Handlers', () => {
         deleteEntity: vi.fn(),
       },
       kgRelationshipService: {
-        queryRelations: vi.fn(),
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         createRelation: vi.fn(),
       },
     } as any;

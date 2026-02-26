@@ -23,7 +23,7 @@ describe('contactNotesHandlers', () => {
         getEntitiesByIds: vi.fn(),
       } as any,
       kgRelationshipService: {
-        queryRelations: vi.fn(),
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         createRelation: vi.fn(),
       } as any,
     };
@@ -38,8 +38,6 @@ describe('contactNotesHandlers', () => {
 
     // Register handlers
     registerContactNotesHandlers(factory, mockServices as Services);
-
-    vi.clearAllMocks();
   });
 
   describe('contact:getNotes', () => {
@@ -54,15 +52,19 @@ describe('contactNotesHandlers', () => {
     it('should return empty array when no relations found', async () => {
       const handler = registeredHandlers.get('contact:getNotes');
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const result = await handler.handler({ contactId: 'contact-123' });
 
       expect(result).toEqual({ success: true, data: [] });
-      expect(mockServices.kgRelationshipService!.queryRelations).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgRelationshipService!.queryRelations
+      ).toHaveBeenCalledWith({
         from_entity_id: 'contact-123',
         relation_type: 'has_note',
       });
@@ -83,23 +85,27 @@ describe('contactNotesHandlers', () => {
         { id: 'note-3', type: 'Note', properties: { content: 'Note 3' } },
       ];
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockRelations,
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockRelations,
+        });
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockNotes,
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockNotes,
+        });
 
       const result = await handler.handler({ contactId: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(3);
-      expect(mockServices.kgEntityService!.getEntitiesByIds).toHaveBeenCalledWith(
-        ['note-1', 'note-2', 'note-3']
-      );
+      expect(
+        mockServices.kgEntityService!.getEntitiesByIds
+      ).toHaveBeenCalledWith(['note-1', 'note-2', 'note-3']);
       // Ensure getEntity was NOT called (N+1 prevention)
       expect(mockServices.kgEntityService!.getEntity).not.toHaveBeenCalled();
     });
@@ -107,15 +113,19 @@ describe('contactNotesHandlers', () => {
     it('should handle batch fetch failure gracefully', async () => {
       const handler = registeredHandlers.get('contact:getNotes');
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [{ to_entity_id: 'note-1' }],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [{ to_entity_id: 'note-1' }],
+        });
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Database error',
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Database error',
+        });
 
       const result = await handler.handler({ contactId: 'contact-123' });
 
@@ -163,9 +173,11 @@ describe('contactNotesHandlers', () => {
         data: mockNote,
       });
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue({
-        success: true,
-      });
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+        });
 
       const result = await handler.handler({
         contactId: 'contact-123',
@@ -182,11 +194,14 @@ describe('contactNotesHandlers', () => {
         data: {
           content: 'Test note',
           title: 'Title',
+          format: 'markdown',
           created_by: 'user-1',
         },
       });
 
-      expect(mockServices.kgRelationshipService!.createRelation).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgRelationshipService!.createRelation
+      ).toHaveBeenCalledWith({
         from: 'contact-123',
         to: 'note-123',
         type: 'has_note',
@@ -202,9 +217,11 @@ describe('contactNotesHandlers', () => {
         data: { id: 'note-123', type: 'Note' },
       });
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue({
-        success: true,
-      });
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+        });
 
       await handler.handler({
         contactId: 'contact-123',
@@ -278,7 +295,9 @@ describe('contactNotesHandlers', () => {
       const result = await handler.handler({ noteId: 'note-123' });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith('note-123');
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'note-123'
+      );
     });
 
     it('should return error when deletion fails', async () => {

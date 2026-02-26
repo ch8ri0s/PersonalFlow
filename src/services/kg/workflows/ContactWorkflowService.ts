@@ -82,6 +82,8 @@ export interface ContactCreationWorkflowOptions {
   skip_deduplication?: boolean;
   auto_merge?: boolean;
   create_relations?: boolean;
+  /** When true, only run the duplicate check — do NOT create any entities */
+  check_only?: boolean;
   user_id?: string;
 }
 
@@ -91,6 +93,8 @@ export interface ContactCreationResult {
   created_relations: Relation[];
   duplicates_found: Entity[];
   warnings: string[];
+  /** Set to true when check_only found duplicates — caller should confirm before creating */
+  requires_confirmation?: boolean;
 }
 
 export interface ContactUpdateOptions {
@@ -276,6 +280,7 @@ export class ContactWorkflowService extends BaseService {
             skip_deduplication = false,
             auto_merge = false,
             create_relations = true,
+            check_only = false,
             user_id,
           } = options;
 
@@ -446,6 +451,15 @@ export class ContactWorkflowService extends BaseService {
             await this.opikService?.endSpan(dedupSpan!);
           }
 
+          // check_only mode: return results without creating any entities
+          if (check_only) {
+            if (result.duplicates_found.length > 0) {
+              result.requires_confirmation = true;
+            }
+            await this.opikService?.endTrace(traceId!, result);
+            return result;
+          }
+
           // 2. Create new contact
           const createSpan = await this.opikService?.startSpan(
             traceId!,
@@ -555,32 +569,40 @@ export class ContactWorkflowService extends BaseService {
             );
 
             // Run in background - don't block contact creation
-            this.duplicateDetectionService.checkSingleContact({
-              contact_id: result.contact.id,
-              skip_recent_check: true, // Always check new contacts
-              time_window_days: 90, // Check last 90 days of contacts
-            }).then((dupResult) => {
-              if (dupResult.success && dupResult.data && dupResult.data.duplicates_found > 0) {
-                // Subtask 4.4: Event emission for new duplicates
-                logger.info('Background duplicate check found matches', {
+            this.duplicateDetectionService
+              .checkSingleContact({
+                contact_id: result.contact.id,
+                skip_recent_check: true, // Always check new contacts
+                time_window_days: 90, // Check last 90 days of contacts
+              })
+              .then((dupResult) => {
+                if (
+                  dupResult.success &&
+                  dupResult.data &&
+                  dupResult.data.duplicates_found > 0
+                ) {
+                  // Subtask 4.4: Event emission for new duplicates
+                  logger.info('Background duplicate check found matches', {
+                    contactId: result.contact.id,
+                    duplicatesFound: dupResult.data.duplicates_found,
+                  });
+                  // Event system can listen to this log or we can emit an event here
+                  // TODO: Emit event when event system is implemented
+                }
+              })
+              .catch((error: Error) => {
+                // Don't fail contact creation if background check fails
+                // Code Review Fix: Track errors for monitoring
+                logger.error('Background duplicate check failed', {
                   contactId: result.contact.id,
-                  duplicatesFound: dupResult.data.duplicates_found,
+                  error: error.message,
+                  stack: error.stack,
+                  operation: 'background_duplicate_check',
                 });
-                // Event system can listen to this log or we can emit an event here
-                // TODO: Emit event when event system is implemented
-              }
-            }).catch((error: Error) => {
-              // Don't fail contact creation if background check fails
-              // Code Review Fix: Track errors for monitoring
-              logger.error('Background duplicate check failed', {
-                contactId: result.contact.id,
-                error: error.message,
-                stack: error.stack,
-                operation: 'background_duplicate_check',
+              })
+              .finally(async () => {
+                await this.opikService?.endSpan(dupCheckSpan!);
               });
-            }).finally(async () => {
-              await this.opikService?.endSpan(dupCheckSpan!);
-            });
           }
 
           await this.opikService?.endTrace(traceId!, result);

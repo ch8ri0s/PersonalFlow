@@ -38,7 +38,7 @@ describe('Entity Notes IPC Handlers', () => {
         getEntitiesByIds: vi.fn(),
       },
       kgRelationshipService: {
-        queryRelations: vi.fn(),
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         createRelation: vi.fn(),
       },
     } as any;

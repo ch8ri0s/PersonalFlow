@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../app/useToast';
 import { useMergeUndo } from './useMergeUndo';
 import { logger } from '../../utils/logger';
 
@@ -25,24 +25,26 @@ const UNDO_TOAST_DURATION = 30000; // 30 seconds to undo (AC #1)
 
 export const useMergeNotifications = (): UseMergeNotificationsReturn => {
   const { t } = useTranslation();
+  const toastApi = useToast();
   const { undoMerge } = useMergeUndo();
 
   const showUndoSuccess = useCallback(() => {
-    toast.success(t('merge.undo.success', { defaultValue: 'Merge undone successfully' }), {
-      duration: 3000,
-    });
+    toastApi.success(
+      t('merge.undo.success', { defaultValue: 'Merge undone successfully' }),
+      { duration: 3000 }
+    );
     logger.info('Undo success notification shown');
-  }, [t]);
+  }, [t, toastApi]);
 
   const showUndoError = useCallback(
     (error: string) => {
-      toast.error(
+      toastApi.error(
         `${t('merge.undo.error', { defaultValue: 'Failed to undo merge' })}: ${error}`,
         { duration: 5000 }
       );
       logger.error('Undo error notification shown', { error });
     },
-    [t]
+    [t, toastApi]
   );
 
   const showMergeSuccess = useCallback(
@@ -57,47 +59,32 @@ export const useMergeNotifications = (): UseMergeNotificationsReturn => {
         defaultValue: `Successfully merged ${mergedCount} contact${mergedCount !== 1 ? 's' : ''}`,
       });
 
-      toast(
-        (toastInstance) => {
-          const handleUndo = async (): Promise<void> => {
-            toast.dismiss(toastInstance.id);
-            logger.info('User clicked undo on merge notification', {
-              mergeHistoryId: mergeResult.merge_history_id,
-            });
+      toastApi.successWithUndo(
+        message,
+        async () => {
+          logger.info('User clicked undo on merge notification', {
+            mergeHistoryId: mergeResult.merge_history_id,
+          });
 
-            const undoResult = await undoMerge(mergeResult.merge_history_id);
+          const undoResult = await undoMerge(mergeResult.merge_history_id);
 
-            if (undoResult) {
-              showUndoSuccess();
-              const firstRestoredId = undoResult.restored_entities?.[0]?.id;
-              onUndoNavigate?.(firstRestoredId);
-            } else {
-              showUndoError(t('merge.undo.error', { defaultValue: 'Failed to undo merge' }));
-            }
-          };
-
-          return (
-            <span>
-              {message}{' '}
-              <button
-                onClick={handleUndo}
-                style={{
-                  marginLeft: 8,
-                  fontWeight: 600,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  background: 'none',
-                  border: 'none',
-                  color: 'inherit',
-                  padding: 0,
-                }}
-              >
-                {t('merge.success.undo', { defaultValue: 'Undo' })}
-              </button>
-            </span>
-          );
+          if (undoResult) {
+            showUndoSuccess();
+            const firstRestoredId = undoResult.restored_entities?.[0]?.id;
+            onUndoNavigate?.(firstRestoredId);
+          } else {
+            showUndoError(
+              t('merge.undo.error', { defaultValue: 'Failed to undo merge' })
+            );
+          }
         },
-        { duration: UNDO_TOAST_DURATION }
+        {
+          duration: UNDO_TOAST_DURATION,
+          undoLabel: t('merge.success.undo', { defaultValue: 'Undo' }),
+          description: t('merge.success.undoHint', {
+            defaultValue: 'You can undo this merge within 30 seconds',
+          }),
+        }
       );
 
       logger.info('Merge success notification shown', {
@@ -105,18 +92,18 @@ export const useMergeNotifications = (): UseMergeNotificationsReturn => {
         mergedCount,
       });
     },
-    [t, undoMerge, showUndoSuccess, showUndoError]
+    [t, toastApi, undoMerge, showUndoSuccess, showUndoError]
   );
 
   const showMergeError = useCallback(
     (error: string) => {
-      toast.error(
+      toastApi.error(
         `${t('merge.error.message', { defaultValue: 'Merge failed' })}: ${error}`,
         { duration: 5000 }
       );
       logger.error('Merge error notification shown', { error });
     },
-    [t]
+    [t, toastApi]
   );
 
   return {

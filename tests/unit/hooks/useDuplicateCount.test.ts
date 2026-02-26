@@ -21,6 +21,19 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
+// Mock useServiceReadiness to always return ready
+vi.mock('../../../src/renderer/src/hooks/app/useServiceReadiness', () => ({
+  useServiceReadiness: () => ({
+    ready: true,
+    loading: false,
+    error: null,
+    availableServices: [],
+    totalServices: 0,
+    checkServicesReady: vi.fn(),
+    waitForServices: vi.fn(),
+  }),
+}));
+
 describe('useDuplicateCount', () => {
   let mockGetGroups: ReturnType<typeof vi.fn>;
 

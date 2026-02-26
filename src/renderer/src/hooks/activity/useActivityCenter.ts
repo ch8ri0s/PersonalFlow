@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
 import type { StageTimestamp } from '../../components/activity/ActivityStepList';
+import { useServiceReadiness } from '../app/useServiceReadiness';
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
 
@@ -168,6 +169,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const { ready } = useServiceReadiness();
 
   // Debounce: track last update time per activity
   const lastUpdateRef = useRef<Map<string, number>>(new Map());
@@ -218,6 +220,8 @@ export function useActivityCenter(): UseActivityCenterReturn {
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
+
     let mounted = true;
 
     // Fetch initial state from both active and recent
@@ -341,7 +345,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
         timerRef.current = null;
       }
     };
-  }, [flushPending]);
+  }, [ready, flushPending]);
 
   const cancelActivity = useCallback(async (id: string) => {
     await window.kg.activity.cancel({ activityId: id });

@@ -32,7 +32,10 @@ import {
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
-import { stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
+import {
+  stopOAuthCallbackServer,
+  setLinkedinServices,
+} from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
 
 const isDev =
@@ -244,6 +247,29 @@ async function initializeServicesAndHandlers(
       'App security initialized successfully (simplified for single-user desktop app)'
     );
     logger.info('Services are now available to IPC handlers');
+
+    // Wire LinkedIn services for Chrome extension API
+    try {
+      setLinkedinServices({
+        createContact: (options) =>
+          services!.kgContactWorkflowService.createContact(options),
+        searchByLinkedinUrl: async (url: string) => {
+          const result = await services!.kgSearchService.findByProperty(
+            'Contact',
+            'linkedin_url',
+            url
+          );
+          if (result.success && result.data && result.data.length > 0) {
+            return result.data[0];
+          }
+          return null;
+        },
+      });
+    } catch (error) {
+      logger.warn('Failed to wire LinkedIn services (non-critical)', {
+        error: (error as Error).message,
+      });
+    }
 
     // Phase 4: Initialize data connectors
     if (services!.kgEntityService && services!.kgSettingsService) {

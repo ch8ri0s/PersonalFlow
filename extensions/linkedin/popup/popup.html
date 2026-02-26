@@ -1,0 +1,132 @@
+<!-- extensions/linkedin/popup/popup.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PersonalFLOW</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-logo">
+        <img src="../icons/icon-32.png" alt="" aria-hidden="true">
+        <span class="header-title">PersonalFLOW</span>
+      </div>
+      <div id="connection-status" class="status-badge status-checking">
+        <span class="status-dot"></span>
+        <span class="status-text">Checking...</span>
+      </div>
+    </header>
+
+    <!-- States -->
+    <div id="state-not-linkedin" class="state" hidden>
+      <div class="state-icon">&#128279;</div>
+      <p class="state-message">Navigate to a LinkedIn profile to grab contacts.</p>
+    </div>
+
+    <div id="state-offline" class="state" hidden>
+      <div class="state-icon">&#9888;&#65039;</div>
+      <p class="state-message">PersonalFLOW is not running.</p>
+      <button id="btn-launch" class="btn btn-primary">Launch PersonalFLOW</button>
+    </div>
+
+    <div id="state-loading" class="state" hidden>
+      <div class="spinner"></div>
+      <p class="state-message">Extracting contact data...</p>
+    </div>
+
+    <div id="state-error" class="state" hidden>
+      <div class="state-icon">&#10060;</div>
+      <p id="error-message" class="state-message">Something went wrong.</p>
+      <button id="btn-retry" class="btn btn-secondary">Retry</button>
+    </div>
+
+    <!-- Profile Mode -->
+    <div id="state-profile" class="state" hidden>
+      <form id="contact-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="first_name">First name</label>
+            <input type="text" id="first_name" name="first_name" required>
+          </div>
+          <div class="form-group">
+            <label for="last_name">Last name</label>
+            <input type="text" id="last_name" name="last_name" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="job_title">Job title</label>
+          <input type="text" id="job_title" name="job_title">
+        </div>
+        <div class="form-group">
+          <label for="company">Company</label>
+          <input type="text" id="company" name="company">
+        </div>
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email">
+        </div>
+        <div class="form-group">
+          <label for="phone">Phone</label>
+          <input type="tel" id="phone" name="phone">
+        </div>
+        <div class="form-group">
+          <label for="location">Location</label>
+          <input type="text" id="location" name="location">
+        </div>
+        <input type="hidden" id="linkedin_url" name="linkedin_url">
+        <input type="hidden" id="profile_photo_url" name="profile_photo_url">
+
+        <button type="submit" id="btn-save" class="btn btn-primary btn-full">
+          Save to PersonalFLOW
+        </button>
+      </form>
+    </div>
+
+    <!-- Network Mode -->
+    <div id="state-network" class="state" hidden>
+      <div class="network-header">
+        <label class="checkbox-label">
+          <input type="checkbox" id="select-all">
+          <span>Select All</span>
+        </label>
+        <span id="network-count" class="badge">0 contacts</span>
+      </div>
+      <div id="network-list" class="network-list"></div>
+      <button id="btn-save-batch" class="btn btn-primary btn-full" disabled>
+        Save 0 contacts
+      </button>
+    </div>
+
+    <!-- Success State -->
+    <div id="state-success" class="state" hidden>
+      <div class="state-icon">&#9989;</div>
+      <p id="success-message" class="state-message">Contact saved!</p>
+      <button id="btn-done" class="btn btn-secondary">Done</button>
+    </div>
+
+    <!-- Duplicate State -->
+    <div id="state-duplicate" class="state" hidden>
+      <div class="state-icon">&#9888;&#65039;</div>
+      <p class="state-message">Possible duplicate found:</p>
+      <div id="duplicate-info" class="duplicate-card"></div>
+      <div class="btn-group">
+        <button id="btn-merge" class="btn btn-secondary">Merge</button>
+        <button id="btn-save-anyway" class="btn btn-secondary">Save Anyway</button>
+        <button id="btn-skip" class="btn btn-ghost">Skip</button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <a href="#" id="btn-options" class="footer-link">Settings</a>
+      <span id="queue-badge" class="badge badge-small" hidden>0 queued</span>
+    </footer>
+  </div>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

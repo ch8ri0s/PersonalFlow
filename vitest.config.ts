@@ -43,7 +43,7 @@ export default defineConfig({
     forceExit: true,
     passWithNoTests: true,
 
-    // Worker configuration - single worker to prevent OOM crashes
+    // Global pool defaults — happy-dom project overrides for parallelism
     pool: 'forks',
     maxWorkers: 1,
     isolate: false,
@@ -192,6 +192,11 @@ export default defineConfig({
           environment: 'happy-dom',
           globals: true,
           setupFiles: ['./tests/setup/vitest.setup.happydom.ts'],
+          // Parallel: all deps mocked, each file gets isolated module context
+          isolate: true,
+          fileParallelism: true,
+          maxWorkers: 4,
+          sequence: { groupOrder: 1 },
           include: [
             'tests/unit/components/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'tests/unit/pages/**/*.{test,spec}.{js,ts,jsx,tsx}',

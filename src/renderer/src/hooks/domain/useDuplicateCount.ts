@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { useServiceReadiness } from '../app/useServiceReadiness';
 
 interface UseDuplicateCountReturn {
   count: number;
@@ -10,8 +11,10 @@ interface UseDuplicateCountReturn {
 export const useDuplicateCount = (): UseDuplicateCountReturn => {
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const { ready } = useServiceReadiness();
 
   const fetchCount = useCallback(async () => {
+    if (!ready) return;
     setIsLoading(true);
     try {
       const response = await window.kg.duplicate.getGroups({
@@ -31,7 +34,7 @@ export const useDuplicateCount = (): UseDuplicateCountReturn => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [ready]);
 
   useEffect(() => {
     fetchCount();

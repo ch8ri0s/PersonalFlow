@@ -254,11 +254,15 @@ async function initializeServicesAndHandlers(
         createContact: (options) =>
           services!.kgContactWorkflowService.createContact(options),
         searchByLinkedinUrl: async (url: string) => {
-          const results = await services!.kgSearchService.searchEntities(
-            url,
-            { entity_type: 'Contact', limit: 1 }
+          const result = await services!.kgSearchService.findByProperty(
+            'Contact',
+            'linkedin_url',
+            url
           );
-          return results?.[0] || null;
+          if (result.success && result.data && result.data.length > 0) {
+            return result.data[0];
+          }
+          return null;
         },
       });
     } catch (error) {

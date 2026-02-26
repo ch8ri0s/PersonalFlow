@@ -4,11 +4,29 @@
  * and triggers contact creation in PersonalFLOW.
  */
 
+import { z } from 'zod';
 import { logger } from '../utils/logger';
+
+// Zod schema for deep link contact data validation
+const deepLinkContactSchema = z.object({
+  first_name: z.string().min(1),
+  last_name: z.string().min(1),
+  email: z.string().email().optional(),
+  emails: z.array(z.string().email()).optional(),
+  phone: z.string().optional(),
+  phones: z.array(z.string()).optional(),
+  job_title: z.string().optional(),
+  company: z.string().optional(),
+  linkedin_url: z.string().url().optional(),
+  location: z.string().optional(),
+  profile_photo_url: z.string().url().optional(),
+  company_logo_url: z.string().url().optional(),
+  source: z.string().optional(),
+});
 
 /**
  * Parse a LinkedIn import deep link URL.
- * Returns parsed contact data or null if the URL is not a LinkedIn import link.
+ * Returns validated contact data or null if the URL is not a LinkedIn import link.
  */
 export function parseLinkedinImportUrl(
   url: string
@@ -29,19 +47,22 @@ export function parseLinkedinImportUrl(
 
     // Decode base64url → JSON
     const jsonStr = Buffer.from(dataParam, 'base64url').toString('utf-8');
-    const contactData = JSON.parse(jsonStr);
+    const rawData = JSON.parse(jsonStr);
 
-    // Validate minimum required fields
-    if (!contactData.first_name || !contactData.last_name) {
-      logger.warn(
-        'LinkedIn deep link missing required fields (first_name, last_name)'
-      );
+    // Validate with Zod schema
+    const result = deepLinkContactSchema.safeParse(rawData);
+    if (!result.success) {
+      logger.warn('LinkedIn deep link data failed validation', {
+        errors: result.error.flatten().fieldErrors,
+      });
       return null;
     }
 
-    return contactData;
+    return result.data;
   } catch (error) {
-    logger.error('Failed to parse LinkedIn deep link:', error as Error);
+    logger.error('Failed to parse LinkedIn deep link', {
+      error: (error as Error).message,
+    });
     return null;
   }
 }

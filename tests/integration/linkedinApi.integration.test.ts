@@ -272,7 +272,7 @@ describe('LinkedIn API Integration', () => {
       expect(result.body.exists).toBe(false);
     });
 
-    it('returns exists:false on search error', async () => {
+    it('returns 500 on search error', async () => {
       const failingSearch = async () => {
         throw new Error('DB down');
       };
@@ -281,8 +281,9 @@ describe('LinkedIn API Integration', () => {
         'https://www.linkedin.com/in/someone',
         failingSearch
       );
-      expect(result.status).toBe(200);
-      expect(result.body.exists).toBe(false);
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+      expect(result.body.error).toBe('Duplicate check failed');
     });
   });
 });

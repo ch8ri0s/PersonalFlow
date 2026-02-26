@@ -155,13 +155,27 @@ function populateNetworkList(contacts) {
     item.className = 'network-item';
     item.dataset.index = index;
 
-    item.innerHTML = `
-      <input type="checkbox" class="network-checkbox" data-index="${index}" checked>
-      <div class="network-item-info">
-        <div class="network-item-name">${escapeHtml(contact.first_name)} ${escapeHtml(contact.last_name)}</div>
-        <div class="network-item-headline">${escapeHtml(contact.headline || '')}</div>
-      </div>
-    `;
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'network-checkbox';
+    checkbox.dataset.index = index;
+    checkbox.checked = true;
+
+    const info = document.createElement('div');
+    info.className = 'network-item-info';
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'network-item-name';
+    nameDiv.textContent = `${contact.first_name} ${contact.last_name}`;
+
+    const headlineDiv = document.createElement('div');
+    headlineDiv.className = 'network-item-headline';
+    headlineDiv.textContent = contact.headline || '';
+
+    info.appendChild(nameDiv);
+    info.appendChild(headlineDiv);
+    item.appendChild(checkbox);
+    item.appendChild(info);
 
     list.appendChild(item);
   });

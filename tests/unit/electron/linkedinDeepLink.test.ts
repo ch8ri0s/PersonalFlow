@@ -61,4 +61,37 @@ describe('LinkedIn deep link handler', () => {
     const result = parseLinkedinImportUrl(url);
     expect(result).toBeNull();
   });
+
+  it('rejects data with invalid email format', () => {
+    const data = {
+      first_name: 'John',
+      last_name: 'Doe',
+      email: 'not-an-email',
+    };
+    const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
+    const url = `com.personalflow.app://linkedin/import?data=${encoded}`;
+
+    const result = parseLinkedinImportUrl(url);
+    expect(result).toBeNull();
+  });
+
+  it('accepts data with company_logo_url', () => {
+    const data = {
+      first_name: 'Jane',
+      last_name: 'Smith',
+      company_logo_url: 'https://media.linkedin.com/logo.png',
+      profile_photo_url: 'https://media.linkedin.com/photo.jpg',
+    };
+    const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
+    const url = `com.personalflow.app://linkedin/import?data=${encoded}`;
+
+    const result = parseLinkedinImportUrl(url);
+    expect(result).not.toBeNull();
+    expect(result!.company_logo_url).toBe(
+      'https://media.linkedin.com/logo.png'
+    );
+    expect(result!.profile_photo_url).toBe(
+      'https://media.linkedin.com/photo.jpg'
+    );
+  });
 });

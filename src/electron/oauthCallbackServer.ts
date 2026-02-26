@@ -150,10 +150,13 @@ function tryPorts(
 
   server!.once('error', (error: Error & { code?: string }) => {
     if (error.code === 'EADDRINUSE') {
-      logger.warn(`Port ${port} is in use, trying next port...`);
+      logger.warn('Port is in use, trying next port', { port });
       tryPorts(ports, index + 1, resolve, reject);
     } else {
-      logger.error('OAuth callback server error:', error);
+      logger.error('OAuth callback server error', {
+        error: error.message,
+        code: error.code,
+      });
       reject(error);
     }
   });
@@ -283,14 +286,18 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
 
       logger.info('Redirecting Electron window to OAuth callback');
       mainWindow.loadURL(rendererUrl).catch((loadError) => {
-        logger.error('Failed to load OAuth callback URL:', loadError);
+        logger.error('Failed to load OAuth callback URL', {
+          error: (loadError as Error).message,
+        });
       });
       mainWindow.focus();
     } else {
       logger.error('Main window not available for OAuth redirect');
     }
   } catch (error) {
-    logger.error('Error handling OAuth callback:', error as Error);
+    logger.error('Error handling OAuth callback', {
+      error: (error as Error).message,
+    });
     res.writeHead(500, { 'Content-Type': 'text/html' });
     res.end('<html><body><h1>500 Internal Server Error</h1></body></html>');
   }

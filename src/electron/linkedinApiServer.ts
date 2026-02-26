@@ -57,6 +57,7 @@ const contactDataSchema = z.object({
   linkedin_url: z.string().url().optional(),
   location: z.string().optional(),
   profile_photo_url: z.string().url().optional(),
+  company_logo_url: z.string().url().optional(),
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
   source: z.string().optional(),
@@ -187,7 +188,10 @@ export async function handleContactImport(
       },
     };
   } catch (error) {
-    logger.error('LinkedIn contact import error:', error as Error);
+    logger.error('LinkedIn contact import error', {
+      error: (error as Error).message,
+      stack: (error as Error).stack,
+    });
     return {
       status: 500,
       body: { success: false, error: 'Internal server error' },
@@ -315,8 +319,15 @@ export async function handleDuplicateCheck(
       };
     }
     return { status: 200, body: { exists: false } };
-  } catch {
-    return { status: 200, body: { exists: false } };
+  } catch (error) {
+    logger.error('LinkedIn duplicate check error', {
+      error: (error as Error).message,
+      linkedinUrl,
+    });
+    return {
+      status: 500,
+      body: { success: false, error: 'Duplicate check failed' },
+    };
   }
 }
 
@@ -383,9 +394,16 @@ export function routeLinkedinApi(
         res.end(JSON.stringify(result.body));
       })
       .catch((error) => {
-        logger.error('LinkedIn contact route error:', error);
+        logger.error('LinkedIn contact route error', {
+          error: (error as Error).message,
+        });
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: error.message }));
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: (error as Error).message,
+          })
+        );
       });
     return true;
   }
@@ -403,9 +421,16 @@ export function routeLinkedinApi(
         res.end(JSON.stringify(result.body));
       })
       .catch((error) => {
-        logger.error('LinkedIn batch route error:', error);
+        logger.error('LinkedIn batch route error', {
+          error: (error as Error).message,
+        });
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: error.message }));
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: (error as Error).message,
+          })
+        );
       });
     return true;
   }
@@ -418,7 +443,9 @@ export function routeLinkedinApi(
         res.end(JSON.stringify(result.body));
       })
       .catch((error) => {
-        logger.error('LinkedIn check route error:', error);
+        logger.error('LinkedIn check route error', {
+          error: (error as Error).message,
+        });
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({ success: false, error: 'Internal error' })

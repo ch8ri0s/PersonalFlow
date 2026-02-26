@@ -10,6 +10,7 @@ import {
   handleBatchImport,
   handleDuplicateCheck,
   parseJsonBody,
+  routeLinkedinApi,
 } from '../../../src/electron/linkedinApiServer';
 
 describe('linkedinApiServer', () => {
@@ -266,6 +267,145 @@ describe('linkedinApiServer', () => {
       );
       expect(result.status).toBe(200);
       expect(result.body.exists).toBe(false);
+    });
+
+    it('returns 500 when search throws an error', async () => {
+      mockSearchByLinkedinUrl.mockRejectedValue(new Error('DB down'));
+
+      const result = await handleDuplicateCheck(
+        'https://www.linkedin.com/in/someone',
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+      expect(result.body.error).toBe('Duplicate check failed');
+    });
+  });
+
+  describe('routeLinkedinApi', () => {
+    function createMockRes() {
+      const headers: Record<string, string> = {};
+      let statusCode = 0;
+      let body = '';
+      return {
+        setHeader(key: string, value: string) {
+          headers[key] = value;
+        },
+        writeHead(code: number, hdrs?: Record<string, string>) {
+          statusCode = code;
+          if (hdrs) Object.assign(headers, hdrs);
+        },
+        end(data?: string) {
+          body = data || '';
+        },
+        getStatusCode: () => statusCode,
+        getBody: () => body,
+        getHeaders: () => headers,
+      };
+    }
+
+    function createMockIncoming(
+      method: string,
+      urlStr: string,
+      origin?: string
+    ) {
+      return {
+        method,
+        url: urlStr,
+        headers: { origin: origin || '' },
+        on: vi.fn(),
+      };
+    }
+
+    it('returns false for non-linkedin routes', () => {
+      const req = createMockIncoming('GET', '/oauth/callback');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/oauth/callback');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(false);
+    });
+
+    it('handles CORS preflight for linkedin routes', () => {
+      const req = createMockIncoming(
+        'OPTIONS',
+        '/api/linkedin/health',
+        'chrome-extension://abc123'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      expect(res.getStatusCode()).toBe(204);
+      expect(res.getHeaders()['Access-Control-Allow-Origin']).toBe(
+        'chrome-extension://abc123'
+      );
+    });
+
+    it('routes GET /api/linkedin/health correctly', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/health');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      const body = JSON.parse(res.getBody());
+      expect(body.status).toBe('ok');
+      expect(body.version).toBeDefined();
+    });
+
+    it('returns 404 for unknown linkedin routes', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/unknown');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/unknown');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      expect(res.getStatusCode()).toBe(404);
+    });
+
+    it('does not set CORS origin for disallowed origins', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/health',
+        'https://evil.com'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
     });
   });
 });

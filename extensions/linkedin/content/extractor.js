@@ -8,21 +8,21 @@
 /**
  * Detect if current page is a LinkedIn profile
  */
-export function isProfilePage() {
+function isProfilePage() {
   return /linkedin\.com\/in\/[^/]+/.test(window.location.href);
 }
 
 /**
  * Detect if current page is My Network
  */
-export function isNetworkPage() {
+function isNetworkPage() {
   return /linkedin\.com\/mynetwork/.test(window.location.href);
 }
 
 /**
  * Extract contact data from an individual LinkedIn profile page
  */
-export function extractProfileData() {
+function extractProfileData() {
   const data = {
     first_name: '',
     last_name: '',
@@ -32,6 +32,7 @@ export function extractProfileData() {
     location: '',
     linkedin_url: '',
     profile_photo_url: '',
+    company_logo_url: '',
     email: '',
     phone: '',
   };
@@ -88,13 +89,16 @@ export function extractProfileData() {
     data.profile_photo_url = photoEl.src;
   }
 
-  // Experience section — more accurate job title and company
+  // Experience section — more accurate job title, company, and company logo
   const experienceData = extractCurrentExperience();
   if (experienceData.jobTitle && !data.job_title) {
     data.job_title = experienceData.jobTitle;
   }
   if (experienceData.company && !data.company) {
     data.company = experienceData.company;
+  }
+  if (experienceData.companyLogoUrl) {
+    data.company_logo_url = experienceData.companyLogoUrl;
   }
 
   // Contact info (if the section is open/visible)
@@ -108,7 +112,7 @@ export function extractProfileData() {
 /**
  * Extract contacts from My Network page
  */
-export function extractNetworkContacts() {
+function extractNetworkContacts() {
   const contacts = [];
   const cards = document.querySelectorAll(
     '.mn-connection-card, ' +
@@ -201,16 +205,16 @@ function extractCurrentExperience() {
     document.querySelector('#experience') ||
     document.querySelector('section.experience-section');
 
-  if (!expSection) return { jobTitle: '', company: '' };
+  if (!expSection) return { jobTitle: '', company: '', companyLogoUrl: '' };
 
   // Navigate to the experience list
   const parent = expSection.closest('section') || expSection.parentElement;
-  if (!parent) return { jobTitle: '', company: '' };
+  if (!parent) return { jobTitle: '', company: '', companyLogoUrl: '' };
 
   const firstExp = parent.querySelector(
     '.pvs-list__paged-list-item, li.pv-entity__position-group-role-item'
   );
-  if (!firstExp) return { jobTitle: '', company: '' };
+  if (!firstExp) return { jobTitle: '', company: '', companyLogoUrl: '' };
 
   const titleEl = firstExp.querySelector(
     '.t-bold span[aria-hidden="true"], ' +
@@ -221,11 +225,23 @@ function extractCurrentExperience() {
       '.pv-entity__secondary-title'
   );
 
+  // Company logo from experience section
+  const logoEl = firstExp.querySelector(
+    'img.ivm-view-attr__img--centered, ' +
+      'img.EntityPhoto-square-3, ' +
+      'img.pv-entity__logo-img'
+  );
+  let companyLogoUrl = '';
+  if (logoEl && logoEl.src && !logoEl.src.includes('ghost')) {
+    companyLogoUrl = logoEl.src;
+  }
+
   return {
     jobTitle: titleEl ? titleEl.textContent.trim() : '',
     company: companyEl
       ? companyEl.textContent.trim().replace(/^·\s*/, '')
       : '',
+    companyLogoUrl,
   };
 }
 

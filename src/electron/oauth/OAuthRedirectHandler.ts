@@ -276,10 +276,14 @@ export class OAuthRedirectHandler {
           this.unregisterCallback(state);
         })
         .catch((err) => {
-          logger.error('OAuth callback handler error:', err);
+          logger.error('OAuth callback handler error', {
+            error: (err as Error).message,
+          });
         });
     } catch (error) {
-      logger.error('Error parsing custom scheme callback:', error as Error);
+      logger.error('Error parsing custom scheme callback', {
+        error: (error as Error).message,
+      });
     }
   }
 
@@ -370,7 +374,9 @@ export class OAuthRedirectHandler {
           setTimeout(() => this.stopLoopbackServer(), 1000);
         })
         .catch((err) => {
-          logger.error('OAuth loopback callback handler error:', err);
+          logger.error('OAuth loopback callback handler error', {
+            error: (err as Error).message,
+          });
           res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(`
             <html>
@@ -386,7 +392,9 @@ export class OAuthRedirectHandler {
           `);
         });
     } catch (error) {
-      logger.error('Error handling loopback callback:', error as Error);
+      logger.error('Error handling loopback callback', {
+        error: (error as Error).message,
+      });
       res.writeHead(500, { 'Content-Type': 'text/html' });
       res.end('<html><body><h1>Internal Server Error</h1></body></html>');
     }
@@ -410,7 +418,9 @@ export class OAuthRedirectHandler {
       this.pendingLinkedinImports = [];
       for (const data of pending) {
         handler(data).catch((err) => {
-          logger.error('Failed to process pending LinkedIn import:', err);
+          logger.error('Failed to process pending LinkedIn import', {
+            error: (err as Error).message,
+          });
         });
       }
     }
@@ -432,10 +442,9 @@ export class OAuthRedirectHandler {
         this.pendingLinkedinImports.push(contactData);
       }
     } catch (error) {
-      logger.error(
-        'Failed to handle LinkedIn import:',
-        error as Error
-      );
+      logger.error('Failed to handle LinkedIn import', {
+        error: (error as Error).message,
+      });
     }
   }
 

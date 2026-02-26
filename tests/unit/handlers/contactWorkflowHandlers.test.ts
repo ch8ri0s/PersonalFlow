@@ -39,8 +39,16 @@ describe('Contact Workflow IPC Handlers', () => {
         updateContact: vi.fn(),
       },
       kgEntityService: {
-        getEntity: vi.fn(),
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-123',
+            type: 'Contact',
+            properties: { first_name: 'Test', last_name: 'User' },
+          },
+        }),
         createEntity: vi.fn(),
+        updateEntity: vi.fn().mockResolvedValue({ success: true }),
         deleteEntity: vi.fn(),
         queryEntities: vi.fn(),
         getEntitiesByIds: vi.fn(),
@@ -69,8 +77,8 @@ describe('Contact Workflow IPC Handlers', () => {
   describe('Handler Registration (Orchestrator)', () => {
     it('should register all contact workflow handlers via orchestrator', () => {
       // The orchestrator delegates to 4 sub-modules
-      // CRUD: 3 handlers, Notes: 4 handlers (getNotes, addNote, deleteNote, updateNote), Query: 4 handlers, Batch: 4 handlers
-      expect(factory.register).toHaveBeenCalledTimes(15);
+      // CRUD: 3 handlers, Notes: 5 handlers (getNotes, addNote, deleteNote, updateNote, propagateRename), Query: 4 handlers, Batch: 4 handlers
+      expect(factory.register).toHaveBeenCalledTimes(16);
     });
 
     it('should register CRUD handlers', () => {
@@ -290,14 +298,25 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should add note to contact', async () => {
         const mockNoteResult = {
           success: true,
-          data: { id: 'note-123', type: 'Note' },
+          data: { id: 'note-123', type: 'Note', properties: {} },
         };
 
         const mockRelationResult = { success: true, data: {} };
 
+        mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-123',
+            type: 'Contact',
+            properties: { first_name: 'Test', last_name: 'User' },
+          },
+        });
         mockServices.kgEntityService!.createEntity = vi
           .fn()
           .mockResolvedValue(mockNoteResult);
+        mockServices.kgEntityService!.updateEntity = vi
+          .fn()
+          .mockResolvedValue({ success: true });
         mockServices.kgRelationshipService!.createRelation = vi
           .fn()
           .mockResolvedValue(mockRelationResult);

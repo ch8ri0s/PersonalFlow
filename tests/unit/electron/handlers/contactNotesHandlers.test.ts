@@ -17,8 +17,16 @@ describe('contactNotesHandlers', () => {
     // Create mock services
     mockServices = {
       kgEntityService: {
-        getEntity: vi.fn(),
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-123',
+            type: 'Contact',
+            properties: { first_name: 'Test', last_name: 'User' },
+          },
+        }),
         createEntity: vi.fn(),
+        updateEntity: vi.fn().mockResolvedValue({ success: true }),
         deleteEntity: vi.fn(),
         getEntitiesByIds: vi.fn(),
       } as any,
@@ -165,12 +173,16 @@ describe('contactNotesHandlers', () => {
       const mockNote = {
         id: 'note-123',
         type: 'Note',
-        properties: { content: 'Test note', title: 'Title' },
+        properties: { title: 'Title' },
       };
 
       mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
         success: true,
         data: mockNote,
+      });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
       });
 
       mockServices.kgRelationshipService!.createRelation = vi
@@ -187,17 +199,31 @@ describe('contactNotesHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(mockNote);
+      expect(result.data.id).toBe('note-123');
+      expect(result.data.properties.content).toBe('Test note');
 
+      // createEntity should NOT receive content — only metadata
       expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith({
         type: 'Note',
-        data: {
-          content: 'Test note',
+        data: expect.objectContaining({
           title: 'Title',
           format: 'markdown',
+          entity_id: 'contact-123',
+          entity_type: 'Contact',
+          entity_name: 'Test User',
           created_by: 'user-1',
-        },
+        }),
       });
+
+      // Content is stored via updateEntity (fallback when no NoteFileService)
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'note-123',
+          data: expect.objectContaining({
+            content: 'Test note',
+          }),
+        })
+      );
 
       expect(
         mockServices.kgRelationshipService!.createRelation
@@ -214,7 +240,11 @@ describe('contactNotesHandlers', () => {
 
       mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'note-123', type: 'Note' },
+        data: { id: 'note-123', type: 'Note', properties: {} },
+      });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
       });
 
       mockServices.kgRelationshipService!.createRelation = vi

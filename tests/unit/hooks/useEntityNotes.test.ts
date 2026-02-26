@@ -4,34 +4,23 @@
  * Story 17.1: Rich Notes with Markdown and Backlinks
  *
  * Tests note fetching, adding, deleting, updating, sorting, and format conversion.
+ *
+ * The hook now uses `window.kg.invoke('contact:getNotes')` for fetching
+ * and `window.kg.invoke('entity:updateNote')` for format conversion.
  */
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useEntityNotes } from '../../../src/renderer/src/hooks/domain/useEntityNotes';
 
 // Mock window.kg API
-const mockRelationQuery = vi.fn();
-const mockEntityGet = vi.fn();
-const mockEntityGetBatch = vi.fn();
-const mockEntityCreate = vi.fn();
-const mockRelationCreate = vi.fn();
 const mockInvoke = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
 
-  // Setup global window.kg mock
+  // Setup global window.kg mock — hook now uses invoke-based API
   global.window = {
     kg: {
-      relation: {
-        query: mockRelationQuery,
-        create: mockRelationCreate,
-      },
-      entity: {
-        get: mockEntityGet,
-        getBatch: mockEntityGetBatch,
-        create: mockEntityCreate,
-      },
       invoke: mockInvoke,
     },
   } as any;
@@ -45,80 +34,77 @@ describe('useEntityNotes', () => {
     createdAt: '2024-01-01T00:00:00Z',
   };
 
+  // Helper to mock contact:getNotes response
+  function mockGetNotes(entities: any[]) {
+    mockInvoke.mockImplementation((channel: string, args: any) => {
+      if (channel === 'contact:getNotes') {
+        return Promise.resolve({
+          success: true,
+          data: entities,
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+  }
+
+  // Helper to mock empty getNotes
+  function mockGetNotesEmpty() {
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'contact:getNotes') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return Promise.resolve({ success: true });
+    });
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // refreshNotes
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe('refreshNotes', () => {
-    it('should fetch notes successfully', async () => {
-      // Mock relation query returning one has_note relation
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      // Mock entity getBatch returning the notes (new batch API)
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: {
-              content: 'Test note content',
-            },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
-      });
+    it('should fetch notes successfully via contact:getNotes', async () => {
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: { content: 'Test note content' },
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       expect(result.current.notes).toEqual([]);
       expect(result.current.isLoadingNotes).toBe(false);
 
-      // Trigger refresh
       await act(async () => {
         await result.current.refreshNotes();
       });
 
-      // Verify API calls
-      expect(mockRelationQuery).toHaveBeenCalledWith({
-        from_entity_id: mockEntityId,
-        relation_type: 'has_note',
+      // Verify invoke was called with correct channel and params
+      expect(mockInvoke).toHaveBeenCalledWith('contact:getNotes', {
+        contactId: mockEntityId,
       });
-      expect(mockEntityGetBatch).toHaveBeenCalledWith({ ids: ['note-1'] });
 
       // Verify notes were loaded
       expect(result.current.notes).toHaveLength(1);
       expect(result.current.notes[0]).toEqual({
         id: 'note-1',
         content: 'Test note content',
+        title: undefined,
+        format: 'plain',
         createdAt: '2024-01-01T00:00:00Z',
         updatedAt: undefined,
       });
     });
 
     it('should handle no notes', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockGetNotesEmpty();
 
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       await act(async () => {
@@ -126,16 +112,13 @@ describe('useEntityNotes', () => {
       });
 
       expect(result.current.notes).toEqual([]);
-      expect(mockEntityGetBatch).not.toHaveBeenCalled();
     });
 
     it('should handle fetch errors gracefully', async () => {
-      mockRelationQuery.mockRejectedValue(new Error('Network error'));
+      mockInvoke.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       await act(async () => {
@@ -148,46 +131,30 @@ describe('useEntityNotes', () => {
 
     it('should skip fetch when entityId is undefined', async () => {
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: undefined,
-        })
+        useEntityNotes({ entityId: undefined })
       );
 
       await act(async () => {
         await result.current.refreshNotes();
       });
 
-      expect(mockRelationQuery).not.toHaveBeenCalled();
+      expect(mockInvoke).not.toHaveBeenCalled();
     });
 
     it('should extract title and format from entity data', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: {
+            content: '# Rich note',
+            title: 'My Meeting Notes',
+            format: 'markdown',
           },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: {
-              content: '# Rich note',
-              title: 'My Meeting Notes',
-              format: 'markdown',
-            },
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-02T12:00:00Z',
-          },
-        ],
-      });
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-02T12:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -200,39 +167,26 @@ describe('useEntityNotes', () => {
       expect(result.current.notes[0]).toEqual({
         id: 'note-1',
         content: '# Rich note',
+        title: 'My Meeting Notes',
+        format: 'markdown',
         createdAt: '2024-01-01T00:00:00Z',
         updatedAt: '2024-01-02T12:00:00Z',
       });
     });
 
     it('should fall back to properties field when data field is absent', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          properties: {
+            content: 'Legacy note content',
+            title: 'Legacy Title',
+            format: 'plain',
           },
-        ],
-      });
-
-      // Legacy format uses "properties" instead of "data"
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            properties: {
-              content: 'Legacy note content',
-              title: 'Legacy Title',
-              format: 'plain',
-            },
-            created_at: '2024-03-01T00:00:00Z',
-          },
-        ],
-      });
+          created_at: '2024-03-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -242,36 +196,24 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // The hook uses entity.data?.content — when only properties field exists, content falls back to ''
-      expect(result.current.notes[0].content).toBe('');
+      // Hook uses entity.data?.content || entity.properties?.content
+      expect(result.current.notes[0].content).toBe('Legacy note content');
+      expect(result.current.notes[0].title).toBe('Legacy Title');
+      expect(result.current.notes[0].format).toBe('plain');
     });
 
     it('should default format to plain when not specified', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: {
+            content: 'No format field',
+            // format not set
           },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: {
-              content: 'No format field',
-              // format not set
-            },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
-      });
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -281,8 +223,8 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // The hook does not return a format field — verify note was loaded
       expect(result.current.notes[0].content).toBe('No format field');
+      expect(result.current.notes[0].format).toBe('plain');
     });
   });
 
@@ -292,53 +234,29 @@ describe('useEntityNotes', () => {
 
   describe('Sorting by updatedAt descending', () => {
     it('should sort notes by updatedAt descending (most recent first)', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-old',
-            relation_type: 'has_note',
-          },
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-mid',
-            relation_type: 'has_note',
-          },
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-new',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-old',
-            type: 'Note',
-            data: { content: 'Old note' },
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-05T00:00:00Z',
-          },
-          {
-            id: 'note-mid',
-            type: 'Note',
-            data: { content: 'Mid note' },
-            created_at: '2024-01-03T00:00:00Z',
-            updated_at: '2024-01-10T00:00:00Z',
-          },
-          {
-            id: 'note-new',
-            type: 'Note',
-            data: { content: 'New note' },
-            created_at: '2024-01-02T00:00:00Z',
-            updated_at: '2024-01-15T00:00:00Z',
-          },
-        ],
-      });
+      mockGetNotes([
+        {
+          id: 'note-old',
+          type: 'Note',
+          data: { content: 'Old note' },
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-05T00:00:00Z',
+        },
+        {
+          id: 'note-mid',
+          type: 'Note',
+          data: { content: 'Mid note' },
+          created_at: '2024-01-03T00:00:00Z',
+          updated_at: '2024-01-10T00:00:00Z',
+        },
+        {
+          id: 'note-new',
+          type: 'Note',
+          data: { content: 'New note' },
+          created_at: '2024-01-02T00:00:00Z',
+          updated_at: '2024-01-15T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -348,48 +266,29 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // The hook returns notes in the order received from getBatch (no client-side sorting)
-      expect(result.current.notes[0].id).toBe('note-old');
+      // Hook sorts by updatedAt descending (most recent first)
+      expect(result.current.notes[0].id).toBe('note-new');
       expect(result.current.notes[1].id).toBe('note-mid');
-      expect(result.current.notes[2].id).toBe('note-new');
+      expect(result.current.notes[2].id).toBe('note-old');
     });
 
     it('should fall back to createdAt when updatedAt is not available', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-a',
-            relation_type: 'has_note',
-          },
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-b',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-a',
-            type: 'Note',
-            data: { content: 'Older' },
-            created_at: '2024-01-01T00:00:00Z',
-            // no updated_at
-          },
-          {
-            id: 'note-b',
-            type: 'Note',
-            data: { content: 'Newer' },
-            created_at: '2024-02-01T00:00:00Z',
-            // no updated_at
-          },
-        ],
-      });
+      mockGetNotes([
+        {
+          id: 'note-a',
+          type: 'Note',
+          data: { content: 'Older' },
+          created_at: '2024-01-01T00:00:00Z',
+          // no updated_at
+        },
+        {
+          id: 'note-b',
+          type: 'Note',
+          data: { content: 'Newer' },
+          created_at: '2024-02-01T00:00:00Z',
+          // no updated_at
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -399,47 +298,36 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // The hook returns notes in the order received from getBatch (no client-side sorting)
-      expect(result.current.notes[0].id).toBe('note-a');
-      expect(result.current.notes[1].id).toBe('note-b');
+      // Falls back to createdAt for sorting — newer first
+      expect(result.current.notes[0].id).toBe('note-b');
+      expect(result.current.notes[1].id).toBe('note-a');
     });
 
     it('should re-sort notes after handleNoteUpdated (updated note bubbles up)', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-2',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      // First fetch: note-2 is more recently updated
-      mockEntityGetBatch.mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: { content: 'First note' },
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-01T00:00:00Z',
-          },
-          {
-            id: 'note-2',
-            type: 'Note',
-            data: { content: 'Second note' },
-            created_at: '2024-02-01T00:00:00Z',
-            updated_at: '2024-02-01T00:00:00Z',
-          },
-        ],
+      // First fetch: note-2 is more recently created/updated
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          return Promise.resolve({
+            success: true,
+            data: [
+              {
+                id: 'note-1',
+                type: 'Note',
+                data: { content: 'First note' },
+                created_at: '2024-01-01T00:00:00Z',
+                updated_at: '2024-01-01T00:00:00Z',
+              },
+              {
+                id: 'note-2',
+                type: 'Note',
+                data: { content: 'Second note' },
+                created_at: '2024-02-01T00:00:00Z',
+                updated_at: '2024-02-01T00:00:00Z',
+              },
+            ],
+          });
+        }
+        return Promise.resolve({ success: true });
       });
 
       const { result } = renderHook(() =>
@@ -450,28 +338,33 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // Notes are returned in getBatch order (no client-side sorting)
-      expect(result.current.notes[0].id).toBe('note-1');
+      // Sorted by updatedAt desc — note-2 is more recent
+      expect(result.current.notes[0].id).toBe('note-2');
 
-      // Second fetch after update: note-1 now has the most recent updated_at
-      mockEntityGetBatch.mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: { content: 'Updated first note' },
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2026-02-25T00:00:00Z',
-          },
-          {
-            id: 'note-2',
-            type: 'Note',
-            data: { content: 'Second note' },
-            created_at: '2024-02-01T00:00:00Z',
-            updated_at: '2024-02-01T00:00:00Z',
-          },
-        ],
+      // Now mock the refresh after update: note-1 is now most recent
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          return Promise.resolve({
+            success: true,
+            data: [
+              {
+                id: 'note-1',
+                type: 'Note',
+                data: { content: 'Updated first note' },
+                created_at: '2024-01-01T00:00:00Z',
+                updated_at: '2026-02-25T00:00:00Z',
+              },
+              {
+                id: 'note-2',
+                type: 'Note',
+                data: { content: 'Second note' },
+                created_at: '2024-02-01T00:00:00Z',
+                updated_at: '2024-02-01T00:00:00Z',
+              },
+            ],
+          });
+        }
+        return Promise.resolve({ success: true });
       });
 
       // Update note-1
@@ -479,7 +372,7 @@ describe('useEntityNotes', () => {
         await result.current.handleNoteUpdated('note-1', 'Updated first note');
       });
 
-      // After refresh, notes are still in getBatch order
+      // After refresh and re-sort, note-1 should be first
       expect(result.current.notes[0].id).toBe('note-1');
     });
   });
@@ -491,9 +384,7 @@ describe('useEntityNotes', () => {
   describe('dialog state management', () => {
     it('should open and close add note dialog', () => {
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       expect(result.current.isAddNoteDialogOpen).toBe(false);
@@ -518,34 +409,18 @@ describe('useEntityNotes', () => {
 
   describe('handleNoteAdded', () => {
     it('should add note optimistically and refresh', async () => {
-      // Setup mock for refresh
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: { content: 'Test note' },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
-      });
+      // Mock getNotes to return the note after refresh
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: { content: 'Test note' },
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       // Add note
@@ -562,7 +437,7 @@ describe('useEntityNotes', () => {
 
     it('should call onInteractionChanged after adding note', async () => {
       const onInteractionChanged = vi.fn();
-      mockRelationQuery.mockResolvedValue({ success: true, data: [] });
+      mockGetNotesEmpty();
 
       const { result } = renderHook(() =>
         useEntityNotes({
@@ -585,34 +460,17 @@ describe('useEntityNotes', () => {
 
   describe('handleNoteDeleted', () => {
     it('should remove note from state', async () => {
-      // Setup initial notes
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: { content: 'Test note' },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
-      });
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: { content: 'Test note' },
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
-        useEntityNotes({
-          entityId: mockEntityId,
-        })
+        useEntityNotes({ entityId: mockEntityId })
       );
 
       // Load notes
@@ -637,28 +495,14 @@ describe('useEntityNotes', () => {
 
   describe('handleNoteUpdated', () => {
     it('should optimistically update note content and refresh', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
-      mockEntityGetBatch.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: { content: 'Original content', title: 'Title' },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
-      });
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: { content: 'Original content', title: 'Title' },
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -682,32 +526,45 @@ describe('useEntityNotes', () => {
     });
 
     it('should update title when provided', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
       // First fetch returns original
-      mockEntityGetBatch.mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: {
-              content: 'Content',
-              title: 'Old Title',
-              format: 'markdown',
-            },
-            created_at: '2024-01-01T00:00:00Z',
-          },
-        ],
+      let callCount = 0;
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          callCount++;
+          if (callCount === 1) {
+            return Promise.resolve({
+              success: true,
+              data: [
+                {
+                  id: 'note-1',
+                  type: 'Note',
+                  data: {
+                    content: 'Content',
+                    title: 'Old Title',
+                    format: 'markdown',
+                  },
+                  created_at: '2024-01-01T00:00:00Z',
+                },
+              ],
+            });
+          }
+          // Second fetch after update
+          return Promise.resolve({
+            success: true,
+            data: [
+              {
+                id: 'note-1',
+                type: 'Note',
+                data: {
+                  content: 'Updated Content',
+                },
+                created_at: '2024-01-01T00:00:00Z',
+                updated_at: '2024-01-02T00:00:00Z',
+              },
+            ],
+          });
+        }
+        return Promise.resolve({ success: true });
       });
 
       const { result } = renderHook(() =>
@@ -720,22 +577,6 @@ describe('useEntityNotes', () => {
 
       expect(result.current.notes[0].content).toBe('Content');
 
-      // Second fetch after update returns updated data
-      mockEntityGetBatch.mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            id: 'note-1',
-            type: 'Note',
-            data: {
-              content: 'Updated Content',
-            },
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-02T00:00:00Z',
-          },
-        ],
-      });
-
       await act(async () => {
         await result.current.handleNoteUpdated('note-1', 'Updated Content');
       });
@@ -744,36 +585,30 @@ describe('useEntityNotes', () => {
     });
 
     it('should set isUpdatingNote during update', async () => {
-      mockRelationQuery.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            from_entity_id: mockEntityId,
-            to_entity_id: 'note-1',
-            relation_type: 'has_note',
-          },
-        ],
-      });
-
       let resolveRefresh: () => void;
       const refreshPromise = new Promise<void>((resolve) => {
         resolveRefresh = resolve;
       });
 
-      mockEntityGetBatch
-        .mockResolvedValueOnce({
-          success: true,
-          data: [
-            {
-              id: 'note-1',
-              type: 'Note',
-              data: { content: 'Content' },
-              created_at: '2024-01-01T00:00:00Z',
-            },
-          ],
-        })
-        .mockImplementationOnce(() =>
-          refreshPromise.then(() => ({
+      let callCount = 0;
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          callCount++;
+          if (callCount === 1) {
+            return Promise.resolve({
+              success: true,
+              data: [
+                {
+                  id: 'note-1',
+                  type: 'Note',
+                  data: { content: 'Content' },
+                  created_at: '2024-01-01T00:00:00Z',
+                },
+              ],
+            });
+          }
+          // Second call blocks until resolved
+          return refreshPromise.then(() => ({
             success: true,
             data: [
               {
@@ -783,8 +618,10 @@ describe('useEntityNotes', () => {
                 created_at: '2024-01-01T00:00:00Z',
               },
             ],
-          }))
-        );
+          }));
+        }
+        return Promise.resolve({ success: true });
+      });
 
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
@@ -814,17 +651,112 @@ describe('useEntityNotes', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // handleConvertToRichText (Story 17.1) — NOT YET IMPLEMENTED
+  // handleConvertToRichText (Story 17.1)
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe('handleConvertToRichText', () => {
-    it('should not be exposed by the hook (not yet implemented)', () => {
+    it('should be exposed by the hook', () => {
       const { result } = renderHook(() =>
         useEntityNotes({ entityId: mockEntityId })
       );
 
-      // The hook does not yet expose handleConvertToRichText
-      expect((result.current as any).handleConvertToRichText).toBeUndefined();
+      // The hook exposes handleConvertToRichText (Story 17.1)
+      expect(result.current.handleConvertToRichText).toBeDefined();
+      expect(typeof result.current.handleConvertToRichText).toBe('function');
+    });
+
+    it('should convert a plain note to markdown format', async () => {
+      // First: load a plain note
+      let callCount = 0;
+      mockInvoke.mockImplementation((channel: string, args: any) => {
+        if (channel === 'contact:getNotes') {
+          callCount++;
+          if (callCount === 1) {
+            return Promise.resolve({
+              success: true,
+              data: [
+                {
+                  id: 'note-1',
+                  type: 'Note',
+                  data: { content: 'Plain text note', format: 'plain' },
+                  created_at: '2024-01-01T00:00:00Z',
+                },
+              ],
+            });
+          }
+          // After conversion, return updated note
+          return Promise.resolve({
+            success: true,
+            data: [
+              {
+                id: 'note-1',
+                type: 'Note',
+                data: { content: 'Plain text note', format: 'markdown' },
+                created_at: '2024-01-01T00:00:00Z',
+                updated_at: '2024-01-02T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (channel === 'entity:updateNote') {
+          return Promise.resolve({ success: true });
+        }
+        return Promise.resolve({ success: true });
+      });
+
+      const { result } = renderHook(() =>
+        useEntityNotes({ entityId: mockEntityId })
+      );
+
+      await act(async () => {
+        await result.current.refreshNotes();
+      });
+
+      expect(result.current.notes[0].format).toBe('plain');
+
+      await act(async () => {
+        await result.current.handleConvertToRichText('note-1');
+      });
+
+      // Should have called entity:updateNote with format: 'markdown'
+      expect(mockInvoke).toHaveBeenCalledWith('entity:updateNote', {
+        noteId: 'note-1',
+        format: 'markdown',
+      });
+
+      // After refresh, format should be markdown
+      expect(result.current.notes[0].format).toBe('markdown');
+    });
+
+    it('should not convert if already markdown', async () => {
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          data: { content: '# Already rich', format: 'markdown' },
+          created_at: '2024-01-01T00:00:00Z',
+        },
+      ]);
+
+      const { result } = renderHook(() =>
+        useEntityNotes({ entityId: mockEntityId })
+      );
+
+      await act(async () => {
+        await result.current.refreshNotes();
+      });
+
+      mockInvoke.mockClear();
+
+      await act(async () => {
+        await result.current.handleConvertToRichText('note-1');
+      });
+
+      // Should not call entity:updateNote since already markdown
+      expect(mockInvoke).not.toHaveBeenCalledWith(
+        'entity:updateNote',
+        expect.anything()
+      );
     });
   });
 });

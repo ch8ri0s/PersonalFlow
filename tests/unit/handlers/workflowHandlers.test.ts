@@ -52,7 +52,15 @@ describe('Workflow IPC Handlers', () => {
       },
       kgEntityService: {
         createEntity: vi.fn(),
-        getEntity: vi.fn(),
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-123',
+            type: 'Contact',
+            properties: { first_name: 'Test', last_name: 'User' },
+          },
+        }),
+        updateEntity: vi.fn().mockResolvedValue({ success: true }),
         getEntitiesByIds: vi.fn(),
         deleteEntity: vi.fn(),
       },
@@ -251,8 +259,8 @@ describe('Workflow IPC Handlers', () => {
       );
     });
 
-    it('should register all 23 workflow handlers (15 contact + 6 merge + 2 import)', () => {
-      expect(factory.register).toHaveBeenCalledTimes(23);
+    it('should register all 24 workflow handlers (16 contact + 6 merge + 2 import)', () => {
+      expect(factory.register).toHaveBeenCalledTimes(24);
     });
   });
 
@@ -841,7 +849,7 @@ describe('Workflow IPC Handlers', () => {
         data: {
           id: 'note-123',
           type: 'Note',
-          properties: { content: 'New note' },
+          properties: {},
         },
       };
 
@@ -850,9 +858,20 @@ describe('Workflow IPC Handlers', () => {
         data: { id: 'rel-123' },
       };
 
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: 'contact-123',
+          type: 'Contact',
+          properties: { first_name: 'Test', last_name: 'User' },
+        },
+      });
       mockServices.kgEntityService!.createEntity = vi
         .fn()
         .mockResolvedValue(mockNoteResult);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
       mockServices.kgRelationshipService!.createRelation = vi
         .fn()
         .mockResolvedValue(mockRelationResult);
@@ -866,13 +885,23 @@ describe('Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.properties.content).toBe('New note');
+      // createEntity no longer receives content — only metadata
       expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith({
         type: 'Note',
         data: expect.objectContaining({
-          content: 'New note',
+          entity_id: 'contact-123',
           title: 'Test Note',
         }),
       });
+      // Content stored via updateEntity fallback
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'note-123',
+          data: expect.objectContaining({
+            content: 'New note',
+          }),
+        })
+      );
       expect(
         mockServices.kgRelationshipService!.createRelation
       ).toHaveBeenCalled();

@@ -89,8 +89,8 @@ export function startOAuthCallbackServer(
           }
         } catch (error) {
           logger.warn(
-            'LinkedIn API request received but services not ready:',
-            (error as Error).message
+            'LinkedIn API request received but services not ready',
+            { error: (error as Error).message }
           );
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(

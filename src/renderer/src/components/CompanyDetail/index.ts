@@ -1,4 +1,5 @@
 export { CompanyDetailView } from './CompanyDetailView';
-export { AddNoteDialog } from './AddNoteDialog';
+export { NoteEditorDialog, AddNoteDialog } from './AddNoteDialog';
+export type { NoteData } from './AddNoteDialog';
 export { NotesList } from './NotesList';
 export { CompanyInfoTab } from './tabs/CompanyInfoTab';

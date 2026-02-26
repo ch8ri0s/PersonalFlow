@@ -1,19 +1,28 @@
- 
-/* Notes list component with comprehensive note rendering */
+/* Notes list component with title-based display */
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, Trash2, Calendar } from 'lucide-react';
-import { Button, Badge } from '../ui';
-import { Note } from '../../types/entities';
+import { FileText, Pencil, Trash2, Calendar, Plus } from 'lucide-react';
+import { Button } from '../ui';
 import { toast } from 'react-hot-toast';
 import { logger } from '../../utils/logger';
+import { Note } from '../../types/entities';
+import type { NoteData } from './AddNoteDialog';
 
 interface NotesListProps {
   notes: Note[];
   isLoading: boolean;
-  onNoteDeleted?: () => void;
+  onNoteDeleted?: (noteId: string) => void;
   onAddNote?: () => void;
+  onEditNote?: (note: NoteData) => void;
+}
+
+function formatNoteDate(dateString: string): string {
+  return new Date(dateString).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 export const NotesList: React.FC<NotesListProps> = ({
@@ -21,42 +30,42 @@ export const NotesList: React.FC<NotesListProps> = ({
   isLoading,
   onNoteDeleted,
   onAddNote,
+  onEditNote,
 }) => {
   const { t } = useTranslation();
 
-  const handleDeleteNote = async (noteId: string) => {
-    const confirmed = window.confirm(t('companies.notes.confirmDeleteNote'));
-    if (!confirmed) return;
-
-    try {
-      // Delete note entity
-      const result = await window.kg.entity.delete({ id: noteId });
-
-      if (!result.success) {
-        throw new Error(result.error || t('companies.notes.errorDeletingNote'));
-      }
-
-      toast.success(t('companies.notes.noteDeleted'));
-
-      if (onNoteDeleted) {
-        onNoteDeleted();
-      }
-    } catch (err) {
-      const errorObj = err instanceof Error ? err : new Error(String(err));
-      logger.error('Error deleting note', {
-        noteId,
-        error: errorObj.message,
+  const handleEditClick = (note: Note) => {
+    if (onEditNote) {
+      onEditNote({
+        id: note.id,
+        content: note.content,
+        title: note.title,
+        createdAt: note.createdAt,
+        updatedAt: note.updatedAt,
       });
-      toast.error(errorObj.message);
     }
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+  const handleDeleteClick = async (noteId: string) => {
+    const confirmed = globalThis.confirm(
+      t('companies.notes.confirmDeleteNote')
+    );
+    if (!confirmed) return;
+
+    try {
+      const result = await window.kg.invoke('contact:deleteNote', { noteId });
+      if (!result.success) {
+        throw new Error(result.error || t('companies.notes.errorDeletingNote'));
+      }
+      toast.success(t('companies.notes.noteDeleted'));
+      if (onNoteDeleted) {
+        onNoteDeleted(noteId);
+      }
+    } catch (err) {
+      const errorObj = err instanceof Error ? err : new Error(String(err));
+      logger.error('Error deleting note', { noteId, error: errorObj.message });
+      toast.error(errorObj.message);
+    }
   };
 
   if (isLoading) {
@@ -91,9 +100,9 @@ export const NotesList: React.FC<NotesListProps> = ({
             variant="outline"
             size="sm"
             onClick={onAddNote}
-            aria-label="Add your first note"
+            aria-label={t('companies.addNote')}
           >
-            <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
+            <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
             {t('companies.addNote')}
           </Button>
         )}
@@ -102,50 +111,66 @@ export const NotesList: React.FC<NotesListProps> = ({
   }
 
   return (
-    <div className="space-y-3" role="list" aria-label="Notes list">
+    <div className="space-y-1" role="list" aria-label={t('companies.notesTab')}>
       {notes.map((note) => (
         <div
           key={note.id}
           role="listitem"
-          className="group relative p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+          className="group flex items-center justify-between gap-2 px-3 py-2.5 rounded-md hover:bg-accent/50 transition-colors cursor-pointer"
+          onClick={() => handleEditClick(note)}
+          data-testid={`note-item-${note.id}`}
         >
-          {/* Note Header */}
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Calendar className="h-3 w-3" aria-hidden="true" />
-              <time dateTime={note.createdAt}>
-                {formatDate(note.createdAt)}
-              </time>
-              {note.updatedAt && note.updatedAt !== note.createdAt && (
-                <Badge variant="secondary" className="text-xs">
-                  Edited
-                </Badge>
-              )}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <FileText
+              className="h-4 w-4 text-muted-foreground flex-shrink-0"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium truncate">
+                {note.title || t('notes.untitled')}
+              </p>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Calendar className="h-3 w-3" aria-hidden="true" />
+                <time dateTime={note.createdAt}>
+                  {formatNoteDate(note.updatedAt || note.createdAt)}
+                </time>
+                {note.updatedAt && note.updatedAt !== note.createdAt && (
+                  <span className="text-muted-foreground/70">
+                    ({t('notes.edited')})
+                  </span>
+                )}
+              </div>
             </div>
+          </div>
+
+          <div className="flex gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-              onClick={() => handleDeleteNote(note.id)}
-              aria-label={`Delete note created on ${formatDate(note.createdAt)}`}
+              size="sm"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleEditClick(note);
+              }}
+              aria-label={t('notes.editNote')}
+              data-testid={`note-edit-button-${note.id}`}
             >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteClick(note.id);
+              }}
+              aria-label={t('companies.notes.deleteNote')}
+              data-testid={`note-delete-button-${note.id}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
-
-          {/* Note Content */}
-          <div className="text-sm whitespace-pre-wrap break-words">
-            {note.content}
-          </div>
-
-          {/* Note Footer */}
-          {note.source && (
-            <div className="mt-2 pt-2 border-t">
-              <span className="text-xs text-muted-foreground">
-                Source: {note.source}
-              </span>
-            </div>
-          )}
         </div>
       ))}
     </div>

@@ -6,6 +6,7 @@ import type { AISuggestionRepository } from '../repositories/AISuggestionReposit
 import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
+import type { NoteFileService } from '../services/kg/NoteFileService';
 
 /**
  * Interface defining all available services in the application
@@ -61,6 +62,9 @@ export interface Services {
 
   // ACTIVITY REGISTRY SERVICE (Story 15.1)
   activityRegistryService: ActivityRegistryService | null; // ActivityRegistryService - workflow activity tracking
+
+  // NOTE FILE SERVICE (Story 17.1) — notes stored as .md files on disk
+  noteFileService: NoteFileService | null;
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

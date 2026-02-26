@@ -1,6 +1,12 @@
-/* Dialog component with comprehensive form handling */
-
-import React, { useState } from 'react';
+/**
+ * NoteEditorDialog Component
+ *
+ * Large dialog for creating and editing notes with TipTap rich text editor.
+ * Used by both Contact and Company detail views.
+ *
+ * Story 17.1
+ */
+import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Dialog,
@@ -10,88 +16,192 @@ import {
   DialogHeader,
   DialogTitle,
   Button,
-  Textarea,
   Label,
 } from '../ui';
 import { toast } from 'react-hot-toast';
 import { logger } from '../../utils/logger';
+import { NoteEditor } from '../Notes/NoteEditor';
 
-interface Note {
+export interface NoteData {
   id: string;
   content: string;
+  title?: string;
+  format?: 'plain' | 'markdown';
   createdAt: string;
+  updatedAt?: string;
 }
 
-interface AddNoteDialogProps {
+interface NoteEditorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entityId: string;
   entityType: string;
   entityName?: string;
-  onNoteAdded?: (note: Note) => void;
+  /** Note to edit — if provided, dialog opens in edit mode */
+  editNote?: NoteData | null;
+  onNoteAdded?: (note: NoteData) => void;
+  onNoteUpdated?: (noteId: string, content: string, title?: string) => void;
+  'data-testid'?: string;
 }
 
-export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
+/**
+ * Auto-generate a title from the first line of markdown content.
+ * Strips markdown syntax and truncates to 60 chars.
+ */
+function autoGenerateTitle(content: string): string {
+  const firstLine = content.split('\n')[0] || '';
+  const stripped = firstLine.replace(/[#*_~`>[\]]/g, '').trim();
+  if (!stripped) return '';
+  return stripped.length > 60 ? stripped.substring(0, 60) + '...' : stripped;
+}
+
+function getDialogDescription(
+  isEditMode: boolean,
+  entityName: string | undefined,
+  t: (key: string) => string
+): string {
+  const base = isEditMode
+    ? t('notes.editNoteDescription')
+    : t('companies.notes.addNoteDescription');
+  return entityName ? `${base} — ${entityName}` : base;
+}
+
+interface SubmitEditOptions {
+  editNote: NoteData;
+  content: string;
+  noteTitle: string;
+  onOpenChange: (open: boolean) => void;
+  onNoteUpdated?: (noteId: string, content: string, title?: string) => void;
+  t: (key: string) => string;
+}
+
+async function submitEditNote(opts: SubmitEditOptions): Promise<void> {
+  const result = await window.kg.invoke('entity:updateNote', {
+    noteId: opts.editNote.id,
+    content: opts.content.trim(),
+    title: opts.noteTitle,
+    format: 'markdown',
+  });
+
+  if (!result.success) {
+    throw new Error(
+      result.error || opts.t('companies.notes.errorUpdatingNote')
+    );
+  }
+
+  toast.success(opts.t('companies.notes.noteUpdated'));
+  opts.onOpenChange(false);
+  opts.onNoteUpdated?.(opts.editNote.id, opts.content.trim(), opts.noteTitle);
+}
+
+interface SubmitCreateOptions {
+  entityId: string;
+  content: string;
+  noteTitle: string;
+  onOpenChange: (open: boolean) => void;
+  onNoteAdded?: (note: NoteData) => void;
+  resetForm: () => void;
+  t: (key: string) => string;
+}
+
+async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
+  const result = await window.kg.invoke('contact:addNote', {
+    contactId: opts.entityId,
+    content: opts.content.trim(),
+    title: opts.noteTitle,
+    format: 'markdown',
+  });
+
+  if (!result.success) {
+    throw new Error(
+      result.error || opts.t('companies.notes.errorCreatingNote')
+    );
+  }
+
+  toast.success(opts.t('companies.notes.noteCreated'));
+  opts.resetForm();
+  opts.onOpenChange(false);
+
+  if (opts.onNoteAdded) {
+    opts.onNoteAdded({
+      id: result.data.id,
+      content: result.data.properties?.content || opts.content.trim(),
+      title: result.data.properties?.title || opts.noteTitle,
+      format: 'markdown',
+      createdAt: result.data.created_at || new Date().toISOString(),
+    });
+  }
+}
+
+export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
   open,
   onOpenChange,
   entityId,
   entityType,
   entityName,
+  editNote,
   onNoteAdded,
+  onNoteUpdated,
 }) => {
   const { t } = useTranslation();
   const [content, setContent] = useState('');
+  const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isEditMode = !!editNote;
+
+  const resetForm = useCallback(() => {
+    setContent('');
+    setTitle('');
+  }, []);
+
+  useEffect(() => {
+    if (open && editNote) {
+      setTitle(editNote.title || '');
+      setContent(editNote.content || '');
+    } else if (open) {
+      resetForm();
+    }
+  }, [open, editNote, resetForm]);
+
+  const handleContentChange = useCallback((markdown: string) => {
+    setContent(markdown);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
     if (!content.trim()) {
       toast.error(t('forms.fieldRequired'));
       return;
     }
 
+    const noteTitle = title.trim() || autoGenerateTitle(content);
+
     try {
       setIsSubmitting(true);
-
-      // Create note entity in Knowledge Graph
-      const result = await window.kg.entity.create({
-        type: 'Note',
-        data: {
-          content: content.trim(),
-          entity_id: entityId,
-          entity_type: entityType,
-        },
-      });
-
-      if (!result.success) {
-        throw new Error(result.error || t('companies.notes.errorCreatingNote'));
-      }
-
-      // Create relationship between entity and note
-      await window.kg.relation.create({
-        from: entityId,
-        to: result.data.id,
-        type: 'has_note',
-        properties: {},
-      });
-
-      toast.success(t('companies.notes.noteCreated'));
-      setContent('');
-      onOpenChange(false);
-
-      if (onNoteAdded) {
-        // Pass the created note to the callback (transform snake_case → camelCase at boundary)
-        const createdNote: Note = {
-          id: result.data.id,
-          content: content.trim(),
-          createdAt: result.data.created_at || new Date().toISOString(),
-        };
-        onNoteAdded(createdNote);
+      if (isEditMode && editNote) {
+        await submitEditNote({
+          editNote,
+          content,
+          noteTitle,
+          onOpenChange,
+          onNoteUpdated,
+          t,
+        });
+      } else {
+        await submitCreateNote({
+          entityId,
+          content,
+          noteTitle,
+          onOpenChange,
+          onNoteAdded,
+          resetForm,
+          t,
+        });
       }
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
-      logger.error('Error creating note', {
+      logger.error(isEditMode ? 'Error updating note' : 'Error creating note', {
         entityId,
         entityType,
         error: errorObj.message,
@@ -102,38 +212,49 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
     }
   };
 
-  const handleCancel = () => {
-    setContent('');
-    onOpenChange(false);
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[525px]">
+      <DialogContent className="sm:max-w-4xl h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{t('companies.notes.addNoteTitle')}</DialogTitle>
+          <DialogTitle>
+            {isEditMode
+              ? t('notes.editNoteTitle')
+              : t('companies.notes.addNoteTitle')}
+          </DialogTitle>
           <DialogDescription>
-            {entityName
-              ? t('companies.notes.addNoteDescription') + ` - ${entityName}`
-              : t('companies.notes.addNoteDescription')}
+            {getDialogDescription(isEditMode, entityName, t)}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit}>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="note-content">
-                {t('companies.notes.noteContent')}
-              </Label>
-              <Textarea
-                id="note-content"
-                placeholder={t('companies.notes.notePlaceholder')}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={6}
-                className="resize-none"
-                disabled={isSubmitting}
-                aria-required="true"
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col flex-1 min-h-0 gap-4"
+        >
+          <div className="grid gap-2">
+            <Label htmlFor="note-title">{t('notes.noteTitle')}</Label>
+            <input
+              id="note-title"
+              type="text"
+              placeholder={t('notes.noteTitlePlaceholder')}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={isSubmitting}
+              data-testid="note-title-input"
+            />
+          </div>
+
+          <div className="flex flex-col flex-1 min-h-0 gap-2">
+            <Label htmlFor="note-content">
+              {t('companies.notes.noteContent')}
+            </Label>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <NoteEditor
+                content={content}
+                onChange={handleContentChange}
+                autoFocus={!isEditMode}
+                className="h-full [&_.ProseMirror]:min-h-full [&_.ProseMirror]:h-full [&_.ProseMirror]:overflow-y-auto"
+                data-testid="note-content-editor"
               />
             </div>
           </div>
@@ -142,15 +263,16 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
             <Button
               type="button"
               variant="outline"
-              onClick={handleCancel}
+              onClick={() => {
+                resetForm();
+                onOpenChange(false);
+              }}
               disabled={isSubmitting}
             >
-              {t('companies.notes.cancel')}
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isSubmitting || !content.trim()}>
-              {isSubmitting
-                ? t('contacts.saving')
-                : t('companies.notes.saveNote')}
+              {isSubmitting ? t('contacts.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </form>
@@ -158,3 +280,9 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
     </Dialog>
   );
 };
+
+/**
+ * Backward-compatible alias for existing imports.
+ * @deprecated Use NoteEditorDialog instead.
+ */
+export const AddNoteDialog = NoteEditorDialog;

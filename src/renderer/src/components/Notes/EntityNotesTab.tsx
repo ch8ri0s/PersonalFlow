@@ -12,12 +12,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../ui';
-import { FileText, Plus } from 'lucide-react';
-import { NoteCard } from './NoteCard';
+import { FileText, Plus, Pencil, Trash2, Calendar } from 'lucide-react';
+import type { NoteData } from '../CompanyDetail/AddNoteDialog';
 
 interface Note {
   id: string;
   content: string;
+  title?: string;
+  format?: 'plain' | 'markdown';
   createdAt: string;
   updatedAt?: string;
 }
@@ -33,26 +35,97 @@ interface EntityNotesTabProps {
   onCloseAddNoteDialog: () => void;
   onNoteAdded: (note: Note) => void;
   onNoteDeleted: (noteId: string) => void;
-  onNoteUpdated?: (noteId: string, content: string) => void;
+  onNoteUpdated?: (noteId: string, content: string, title?: string) => void;
   onNoteUpdateError?: (error: string) => void;
+  onEditNote?: (note: NoteData) => void;
   t: (key: string) => string;
 }
+
+function formatNoteDate(dateString: string): string {
+  return new Date(dateString).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+/** Single note list item with edit/delete hover buttons */
+const NoteListItem: React.FC<{
+  note: Note;
+  onEdit: (note: Note) => void;
+  onDelete: (note: Note) => void;
+  t: (key: string) => string;
+}> = ({ note, onEdit, onDelete, t }) => (
+  <div
+    role="listitem"
+    className="group flex items-center justify-between gap-2 px-3 py-2.5 rounded-md hover:bg-accent/50 transition-colors cursor-pointer"
+    onClick={() => onEdit(note)}
+    data-testid={`note-item-${note.id}`}
+  >
+    <div className="flex items-center gap-3 min-w-0 flex-1">
+      <FileText
+        className="h-4 w-4 text-muted-foreground flex-shrink-0"
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium truncate">
+          {note.title || t('notes.untitled')}
+        </p>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Calendar className="h-3 w-3" aria-hidden="true" />
+          <time dateTime={note.createdAt}>
+            {formatNoteDate(note.updatedAt || note.createdAt)}
+          </time>
+          {note.updatedAt && note.updatedAt !== note.createdAt && (
+            <span className="text-muted-foreground/70">
+              ({t('notes.edited')})
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+
+    <div className="flex gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit(note);
+        }}
+        aria-label={t('notes.editNote')}
+        data-testid={`note-edit-button-${note.id}`}
+      >
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete(note);
+        }}
+        aria-label={t('contacts.deleteNote')}
+        data-testid={`note-delete-button-${note.id}`}
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+    </div>
+  </div>
+);
 
 export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
   notes,
   isLoadingNotes,
   onOpenAddNoteDialog,
   onNoteDeleted,
-  onNoteUpdated,
-  onNoteUpdateError,
+  onEditNote,
   t,
 }) => {
-  // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
-
-  // Edit state - track which note is being edited
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
 
   const handleDeleteClick = (note: Note) => {
     setNoteToDelete(note);
@@ -67,27 +140,15 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
     setNoteToDelete(null);
   };
 
-  const handleDeleteCancel = () => {
-    setDeleteDialogOpen(false);
-    setNoteToDelete(null);
-  };
-
-  const handleEditSave = async (noteId: string, content: string) => {
-    const result = await window.kg.invoke('entity:updateNote', {
-      noteId,
-      content,
+  const handleEditClick = (note: Note) => {
+    onEditNote?.({
+      id: note.id,
+      content: note.content,
+      title: note.title,
+      format: note.format,
+      createdAt: note.createdAt,
+      updatedAt: note.updatedAt,
     });
-    if (result.success) {
-      if (onNoteUpdated) {
-        onNoteUpdated(noteId, content);
-      }
-    } else {
-      // Notify parent of error so it can show a toast
-      if (onNoteUpdateError) {
-        onNoteUpdateError(result.error || t('notes.editError'));
-      }
-    }
-    setEditingNoteId(null);
   };
 
   if (isLoadingNotes) {
@@ -127,21 +188,18 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
         </Button>
       </div>
 
-      {notes.map((note) => (
-        <NoteCard
-          key={note.id}
-          note={note}
-          isEditing={editingNoteId === note.id}
-          onEditStart={() => setEditingNoteId(note.id)}
-          onEditCancel={() => setEditingNoteId(null)}
-          onEditSave={(content) => handleEditSave(note.id, content)}
-          onDeleteClick={() => handleDeleteClick(note)}
-          editDisabled={editingNoteId !== null}
-          t={t}
-        />
-      ))}
+      <div className="space-y-1" role="list" aria-label={t('contacts.notes')}>
+        {notes.map((note) => (
+          <NoteListItem
+            key={note.id}
+            note={note}
+            onEdit={handleEditClick}
+            onDelete={handleDeleteClick}
+            t={t}
+          />
+        ))}
+      </div>
 
-      {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent data-testid="note-delete-dialog">
           <AlertDialogHeader>
@@ -152,7 +210,10 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel
-              onClick={handleDeleteCancel}
+              onClick={() => {
+                setDeleteDialogOpen(false);
+                setNoteToDelete(null);
+              }}
               data-testid="note-delete-cancel"
             >
               {t('common.cancel')}

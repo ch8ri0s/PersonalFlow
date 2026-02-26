@@ -641,9 +641,16 @@ export const workflowDeleteNoteSchema = z.object({
 
 export const workflowUpdateNoteSchema = z.object({
   noteId: z.string().min(1, 'Note ID is required'),
-  content: z.string().min(1, 'Note content is required'),
+  content: z.string().optional(),
   title: z.string().optional(),
+  format: z.enum(['plain', 'markdown']).optional(),
   userId: z.string().optional(),
+});
+
+export const workflowPropagateRenameSchema = z.object({
+  entityId: z.string().min(1, 'Entity ID is required'),
+  oldName: z.string().min(1, 'Old name is required'),
+  newName: z.string().min(1, 'New name is required'),
 });
 
 // Contact relationships
@@ -756,17 +763,20 @@ export const workflowCheckDuplicatesWithDecisionSchema = z.object({
 
 // ===== SYSTEM OPERATION SCHEMAS =====
 export const systemOpenExternalSchema = z.object({
-  url: z.string().url('Invalid URL provided').refine(
-    (url) => {
-      try {
-        const parsed = new URL(url);
-        return ['https:', 'http:', 'mailto:'].includes(parsed.protocol);
-      } catch {
-        return false;
-      }
-    },
-    { message: 'Only https, http, and mailto URLs are allowed' }
-  ),
+  url: z
+    .string()
+    .url('Invalid URL provided')
+    .refine(
+      (url) => {
+        try {
+          const parsed = new URL(url);
+          return ['https:', 'http:', 'mailto:'].includes(parsed.protocol);
+        } catch {
+          return false;
+        }
+      },
+      { message: 'Only https, http, and mailto URLs are allowed' }
+    ),
 });
 
 // ===== SETTINGS OPERATION SCHEMAS =====
@@ -828,19 +838,21 @@ export const userGetCurrentSchema = z
   .optional();
 
 export const userUpdateSchema = z.object({
-  data: z.object({
-    name: z.string().min(1).max(255).optional(),
-    email: z.string().email().optional(),
-    avatar_url: z.string().url().or(z.literal('')).optional(),
-    bio: z.string().max(5000).optional(),
-    phone: z.string().max(50).optional(),
-    company: z.string().max(255).optional(),
-    job_title: z.string().max(255).optional(),
-    location: z.string().max(500).optional(),
-    linkedin_url: z.string().url().or(z.literal('')).optional(),
-    website: z.string().url().or(z.literal('')).optional(),
-    timezone: z.string().max(100).optional(),
-  }).strict(),
+  data: z
+    .object({
+      name: z.string().min(1).max(255).optional(),
+      email: z.string().email().optional(),
+      avatar_url: z.string().url().or(z.literal('')).optional(),
+      bio: z.string().max(5000).optional(),
+      phone: z.string().max(50).optional(),
+      company: z.string().max(255).optional(),
+      job_title: z.string().max(255).optional(),
+      location: z.string().max(500).optional(),
+      linkedin_url: z.string().url().or(z.literal('')).optional(),
+      website: z.string().url().or(z.literal('')).optional(),
+      timezone: z.string().max(100).optional(),
+    })
+    .strict(),
 });
 
 export const userGetPreferencesSchema = z
@@ -1294,15 +1306,16 @@ export const contactUpdateEmploymentSchema = z.object({
 });
 
 // Change company for a contact (closes previous employment)
-export const contactChangeCompanySchema = z.object({
-  contactId: uuidSchema,
-  companyId: z.string().min(1).optional(),
-  companyName: z.string().max(200).optional(),
-  jobTitle: z.string().max(200).optional(),
-}).refine(
-  (data) => data.companyId || data.companyName,
-  { message: 'Either companyId or companyName is required' }
-);
+export const contactChangeCompanySchema = z
+  .object({
+    contactId: uuidSchema,
+    companyId: z.string().min(1).optional(),
+    companyName: z.string().max(200).optional(),
+    jobTitle: z.string().max(200).optional(),
+  })
+  .refine((data) => data.companyId || data.companyName, {
+    message: 'Either companyId or companyName is required',
+  });
 
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
 export const employmentGetHistorySchema = z.object({
@@ -1904,6 +1917,7 @@ export const schemas = {
     getNotes: workflowGetNotesSchema,
     deleteNote: workflowDeleteNoteSchema,
     updateNote: workflowUpdateNoteSchema,
+    propagateRename: workflowPropagateRenameSchema,
     getRelationships: workflowGetRelationshipsSchema,
     mergeEntities: workflowMergeEntitiesSchema,
     previewMerge: workflowPreviewMergeSchema,

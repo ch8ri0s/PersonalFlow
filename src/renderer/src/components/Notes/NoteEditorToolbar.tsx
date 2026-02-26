@@ -65,7 +65,7 @@ export const NoteEditorToolbar: React.FC<NoteEditorToolbarProps> = ({
       isActive: editor.isActive('heading', { level: 2 }),
       testId: 'toolbar-heading',
     },
-    { type: 'separator' as const },
+    { type: 'separator' as const, id: 'sep-lists' },
     {
       icon: List,
       label: t('notes.toolbar.bulletList'),
@@ -80,7 +80,7 @@ export const NoteEditorToolbar: React.FC<NoteEditorToolbarProps> = ({
       isActive: editor.isActive('orderedList'),
       testId: 'toolbar-ordered-list',
     },
-    { type: 'separator' as const },
+    { type: 'separator' as const, id: 'sep-formatting' },
     {
       icon: Code,
       label: t('notes.toolbar.code'),
@@ -95,7 +95,7 @@ export const NoteEditorToolbar: React.FC<NoteEditorToolbarProps> = ({
       isActive: editor.isActive('blockquote'),
       testId: 'toolbar-blockquote',
     },
-    { type: 'separator' as const },
+    { type: 'separator' as const, id: 'sep-links' },
     {
       icon: Link2,
       label: t('notes.toolbar.link'),
@@ -131,11 +131,11 @@ export const NoteEditorToolbar: React.FC<NoteEditorToolbarProps> = ({
       aria-label={t('notes.toolbar.formattingToolbar')}
       data-testid="note-editor-toolbar"
     >
-      {toolbarItems.map((item, index) => {
+      {toolbarItems.map((item) => {
         if ('type' in item && item.type === 'separator') {
           return (
             <div
-              key={`sep-${index}`}
+              key={item.id}
               className="w-px h-5 bg-border mx-1"
               aria-hidden="true"
             />

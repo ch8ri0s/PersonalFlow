@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { Panel } from '@xyflow/react';
+import { useTranslation } from '../../hooks';
 
 export const ENTITY_COLORS = {
   Contact: '#3b82f6', // blue
@@ -28,9 +29,14 @@ export interface GraphLegendProps {
   className?: string;
 }
 
-export const GraphLegend: React.FC<GraphLegendProps> = ({
-  className = '',
-}) => {
+const LEGEND_I18N_KEYS: Record<string, string> = {
+  Contact: 'legend.contact',
+  Company: 'legend.company',
+  Tag: 'legend.tag',
+};
+
+export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
+  const { tGraphMode } = useTranslation();
   return (
     <Panel
       position="bottom-left"
@@ -46,7 +52,9 @@ export const GraphLegend: React.FC<GraphLegendProps> = ({
                 boxShadow: `0 0 4px ${color}88`,
               }}
             />
-            <span className="text-muted-foreground text-xs">{type}</span>
+            <span className="text-muted-foreground text-xs">
+              {tGraphMode(LEGEND_I18N_KEYS[type] || type)}
+            </span>
           </div>
         ))}
       </div>

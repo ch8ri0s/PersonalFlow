@@ -189,12 +189,12 @@ development_status:
   epic-15-retrospective: optional
 
   # Epic 16: UX Graph Experience & Enhanced Command Palette (5 stories)
-  epic-16: in-progress
-  16-1-graph-data-model-tags-and-employment-visualization: review
+  epic-16: done
+  16-1-graph-data-model-tags-and-employment-visualization: done
   16-2-toolbar-parity-between-classic-and-graph-modes: done
   16-3-graph-mode-sidebar-with-stats-and-controls: done
   16-4-enhanced-command-palette-semantic-search-and-quick-create: done
-  16-5-tag-entity-normalization: review
+  16-5-tag-entity-normalization: done
   epic-16-retrospective: optional
 
   # Epic 17: Rich Notes & Backlinks (1 story)

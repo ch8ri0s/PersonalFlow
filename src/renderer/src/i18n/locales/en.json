@@ -2280,7 +2280,10 @@
     "search": {
       "title": "Search Graph",
       "placeholder": "Search entities...",
-      "noResults": "No entities found"
+      "noResults": "No entities found",
+      "searching": "Searching...",
+      "close": "Close search",
+      "description": "Search for entities in the knowledge graph"
     },
     "nodeDetail": {
       "title": "Entity Details",
@@ -2330,7 +2333,10 @@
       "allTags": "All tags",
       "tagFilterActive": "Tag view active",
       "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "expand": "Expand sidebar",
+      "degree1Label": "Level 1",
+      "degree2Label": "Level 2",
+      "degree3Label": "Level 3"
     },
     "legend": {
       "title": "Entity Types",

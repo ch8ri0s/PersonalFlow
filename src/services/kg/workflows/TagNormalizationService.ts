@@ -41,7 +41,19 @@ export interface TagEntityServiceLike {
 
 /** Minimal interface for RelationshipService dependency */
 export interface TagRelationshipServiceLike {
-  queryRelations(options: Record<string, unknown>): Promise<ServiceResult<Array<{ id: string; from_entity_id: string; to_entity_id: string; relation_type: string; properties?: Record<string, unknown> }>>>;
+  queryRelations(
+    options: Record<string, unknown>
+  ): Promise<
+    ServiceResult<
+      Array<{
+        id: string;
+        from_entity_id: string;
+        to_entity_id: string;
+        relation_type: string;
+        properties?: Record<string, unknown>;
+      }>
+    >
+  >;
   createRelation(options: {
     from: string;
     to: string;
@@ -227,6 +239,7 @@ export class TagNormalizationService extends BaseService {
            AND is_current = 1
            AND json_extract(properties, '$.tags') IS NOT NULL
            AND json_array_length(json_extract(properties, '$.tags')) > 0
+         ORDER BY id
          LIMIT ? OFFSET ?`
       )
       .all(batchSize, offset) as EntityRow[];
@@ -348,16 +361,28 @@ export class TagNormalizationService extends BaseService {
       if (alreadyExists) {
         result.duplicates_skipped++;
       } else {
-        await this.relationshipService.createRelation({
+        const createResult = await this.relationshipService.createRelation({
           from: relation.from_entity_id,
           to: relation.to_entity_id,
           type: 'tagged_with',
           properties: relation.properties || {},
         });
+        if (!createResult.success) {
+          logger.error(
+            'Failed to create tagged_with replacement for has_tag relation',
+            {
+              relationId: relation.id,
+              from: relation.from_entity_id,
+              to: relation.to_entity_id,
+              error: (createResult as any).error,
+            }
+          );
+          continue; // Skip soft-delete — preserve original has_tag relation
+        }
         result.migrated++;
       }
 
-      // Soft-delete the has_tag relation
+      // Soft-delete the has_tag relation only after successful migration
       await this.relationshipService.deleteRelation(relation.id);
     }
 

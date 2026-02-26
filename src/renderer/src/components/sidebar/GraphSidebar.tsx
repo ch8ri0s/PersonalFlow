@@ -40,13 +40,17 @@ const CollapsedGraphSidebar: React.FC<{
     {/* Compact stats */}
     <div className="flex-1 flex flex-col items-center gap-3 pt-4">
       <div className="text-center" data-testid="graph-sidebar-node-count">
-        <div className="text-lg font-bold text-foreground">{graphStats.nodeCount}</div>
+        <div className="text-lg font-bold text-foreground">
+          {graphStats.nodeCount}
+        </div>
         <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
           {tGraphMode('sidebar.nodes')}
         </div>
       </div>
       <div className="text-center" data-testid="graph-sidebar-edge-count">
-        <div className="text-lg font-bold text-foreground">{graphStats.edgeCount}</div>
+        <div className="text-lg font-bold text-foreground">
+          {graphStats.edgeCount}
+        </div>
         <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
           {tGraphMode('sidebar.links')}
         </div>
@@ -150,7 +154,7 @@ const DegreeSelector: React.FC<{
             className="flex-1 h-8 text-xs"
             data-testid={`graph-sidebar-degree-${deg}`}
           >
-            Level {deg}
+            {tGraphMode(`sidebar.degree${deg}Label`)}
           </Button>
         ))}
       </div>
@@ -171,13 +175,27 @@ const NetworkStatsCard: React.FC<{
       {tGraphMode('sidebar.networkStats')}
     </label>
     <div className="grid grid-cols-2 gap-2">
-      <div className="bg-muted/50 rounded-lg px-3 py-2 text-center" data-testid="graph-sidebar-stat-nodes">
-        <div className="text-xl font-bold text-blue-primary">{graphStats.nodeCount}</div>
-        <div className="text-[10px] text-muted-foreground uppercase">{tGraphMode('sidebar.nodes')}</div>
+      <div
+        className="bg-muted/50 rounded-lg px-3 py-2 text-center"
+        data-testid="graph-sidebar-stat-nodes"
+      >
+        <div className="text-xl font-bold text-blue-primary">
+          {graphStats.nodeCount}
+        </div>
+        <div className="text-[10px] text-muted-foreground uppercase">
+          {tGraphMode('sidebar.nodes')}
+        </div>
       </div>
-      <div className="bg-muted/50 rounded-lg px-3 py-2 text-center" data-testid="graph-sidebar-stat-links">
-        <div className="text-xl font-bold text-blue-primary">{graphStats.edgeCount}</div>
-        <div className="text-[10px] text-muted-foreground uppercase">{tGraphMode('sidebar.links')}</div>
+      <div
+        className="bg-muted/50 rounded-lg px-3 py-2 text-center"
+        data-testid="graph-sidebar-stat-links"
+      >
+        <div className="text-xl font-bold text-blue-primary">
+          {graphStats.edgeCount}
+        </div>
+        <div className="text-[10px] text-muted-foreground uppercase">
+          {tGraphMode('sidebar.links')}
+        </div>
       </div>
     </div>
   </div>
@@ -229,7 +247,9 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
           <span className="text-[15px] font-medium text-sidebar-foreground">
             PersonalFLOW
-            {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
+            {isDev && (
+              <span className="text-orange-500 text-xs ml-1">(Dev)</span>
+            )}
           </span>
         </div>
         <button
@@ -264,10 +284,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           setGraphDegrees={setGraphDegrees}
           tGraphMode={tGraphMode}
         />
-        <NetworkStatsCard
-          graphStats={graphStats}
-          tGraphMode={tGraphMode}
-        />
+        <NetworkStatsCard graphStats={graphStats} tGraphMode={tGraphMode} />
       </div>
     </div>
   );

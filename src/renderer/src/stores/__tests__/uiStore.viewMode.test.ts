@@ -28,6 +28,7 @@ describe('uiStore - viewMode', () => {
         filterPanelOpen: false,
         nodeDetailOpen: false,
         degrees: 2,
+        graphViewMode: 'workRelationships',
         selectedRelations: [],
         selectedTags: [],
         graphStats: {
@@ -344,7 +345,10 @@ describe('uiStore - viewMode', () => {
   describe('setGraphRelations', () => {
     it('should update selectedRelations', () => {
       useUIStore.getState().setGraphRelations(['has_email', 'works_at']);
-      expect(getGraphMode().selectedRelations).toEqual(['has_email', 'works_at']);
+      expect(getGraphMode().selectedRelations).toEqual([
+        'has_email',
+        'works_at',
+      ]);
     });
 
     it('should allow setting an empty array', () => {
@@ -556,7 +560,12 @@ describe('uiStore - viewMode', () => {
 
     it('should overwrite previous initialData when reopened with new data', () => {
       useUIStore.getState().setShowGlobalAddModal(true, { firstName: 'Old' });
-      useUIStore.getState().setShowGlobalAddModal(true, { firstName: 'New', email: 'new@test.com' });
+      useUIStore
+        .getState()
+        .setShowGlobalAddModal(true, {
+          firstName: 'New',
+          email: 'new@test.com',
+        });
 
       expect(useUIStore.getState().globalAddModalInitialData).toEqual({
         firstName: 'New',

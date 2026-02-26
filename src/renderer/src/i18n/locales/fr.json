@@ -2278,7 +2278,10 @@
     "search": {
       "title": "Rechercher dans le graphe",
       "placeholder": "Rechercher des entités...",
-      "noResults": "Aucune entité trouvée"
+      "noResults": "Aucune entité trouvée",
+      "searching": "Recherche en cours...",
+      "close": "Fermer la recherche",
+      "description": "Rechercher des entités dans le graphe de connaissances"
     },
     "nodeDetail": {
       "title": "Détails de l'entité",
@@ -2328,7 +2331,10 @@
       "allTags": "Tous les tags",
       "tagFilterActive": "Vue par tag active",
       "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral"
+      "expand": "Développer le panneau latéral",
+      "degree1Label": "Niveau 1",
+      "degree2Label": "Niveau 2",
+      "degree3Label": "Niveau 3"
     },
     "legend": {
       "title": "Types d'entités",

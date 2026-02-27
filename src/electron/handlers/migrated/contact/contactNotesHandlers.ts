@@ -12,142 +12,9 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
-import { stripHtmlTags } from '../../../../services/kg/validators/SanitizationHelpers';
-import type { NoteFileMetadata } from '../../../../services/kg/NoteFileService';
 
-/**
- * Extract [[Display Name]] patterns from note content.
- * Does NOT match inside fenced code blocks or inline code.
- */
-export function extractWikiLinks(content: string): string[] {
-  const names: string[] = [];
-
-  // Remove fenced code blocks
-  const withoutFenced = content.replace(/```[\s\S]*?```/g, '');
-  // Remove inline code
-  const withoutCode = withoutFenced.replace(/`[^`]*`/g, '');
-
-  const regex = /\[\[([^\]]+)\]\]/g;
-  let match;
-  while ((match = regex.exec(withoutCode)) !== null) {
-    const name = match[1].trim();
-    if (name) {
-      names.push(name);
-    }
-  }
-
-  return names;
-}
-
-/**
- * Sync `references` relations for a note entity.
- * Diffs current vs previous backlinks, adds/removes relations atomically.
- */
-async function syncReferencesRelations(
-  services: Services,
-  noteId: string,
-  newContent: string,
-  _oldContent?: string
-): Promise<void> {
-  if (!services.kgRelationshipService || !services.kgEntityService) return;
-
-  const newNames = extractWikiLinks(newContent);
-
-  // Get existing references relations from this note
-  const existingRefs = await services.kgRelationshipService.queryRelations({
-    from_entity_id: noteId,
-    relation_type: 'references',
-  });
-
-  const existingMap = new Map<
-    string,
-    { id: string; display_name: string; to_entity_id: string }
-  >();
-  if (existingRefs.success && existingRefs.data) {
-    for (const rel of existingRefs.data) {
-      const displayName = rel.properties?.display_name || '';
-      existingMap.set(displayName, {
-        id: rel.id,
-        display_name: displayName,
-        to_entity_id: rel.to_entity_id,
-      });
-    }
-  }
-
-  // Determine which names to add and which to remove
-  const newNamesSet = new Set(newNames);
-  const existingNamesSet = new Set(existingMap.keys());
-
-  // Names to add (in new content but not in existing relations)
-  const toAdd = newNames.filter((name) => !existingNamesSet.has(name));
-  // Relations to remove (in existing but not in new content)
-  const toRemove = [...existingMap.entries()].filter(
-    ([name]) => !newNamesSet.has(name)
-  );
-
-  // Resolve new names to entity IDs via search
-  for (const name of toAdd) {
-    try {
-      // Search KG by name to find the entity
-      const searchResult = await services.kgEntityService.searchEntities({
-        query: name,
-        entityTypes: ['Contact', 'Company', 'Note'],
-        limit: 1,
-      });
-
-      if (
-        searchResult.success &&
-        searchResult.data &&
-        searchResult.data.length > 0
-      ) {
-        const entity = searchResult.data[0];
-        await services.kgRelationshipService.createRelation({
-          from_entity_id: noteId,
-          to_entity_id: entity.id,
-          relation_type: 'references',
-          properties: { display_name: name },
-        });
-      }
-    } catch (err) {
-      logger.warn('Failed to resolve backlink for name', { name, error: err });
-    }
-  }
-
-  // Remove stale references relations
-  for (const [, rel] of toRemove) {
-    try {
-      await services.kgRelationshipService.deleteRelation(rel.id);
-    } catch (err) {
-      logger.warn('Failed to remove stale references relation', {
-        relationId: rel.id,
-        error: err,
-      });
-    }
-  }
-}
-
-/**
- * Resolve the display name for a parent entity (Contact or Company).
- * Used for frontmatter entityName and subdirectory naming.
- */
-async function resolveEntityName(
-  services: Services,
-  entityId: string
-): Promise<string> {
-  if (!services.kgEntityService) return 'Unknown';
-  try {
-    const result = await services.kgEntityService.getEntity(entityId);
-    if (!result.success || !result.data) return 'Unknown';
-    const props = result.data.properties || {};
-    // Contact: first_name + last_name; Company: name; fallback to id
-    if (props.first_name || props.last_name) {
-      return [props.first_name, props.last_name].filter(Boolean).join(' ');
-    }
-    return props.name || props.display_name || entityId;
-  } catch {
-    return 'Unknown';
-  }
-}
+// Re-export from shared utility (canonical location: src/utils/wikiLinks.ts)
+export { extractWikiLinks } from '../../../../utils/wikiLinks';
 
 /**
  * Register all contact notes operation handlers
@@ -235,118 +102,17 @@ export function registerContactNotesHandlers(
         hasTitle: !!params.title,
       });
 
-      if (!services.kgEntityService || !services.kgRelationshipService) {
+      if (!services.kgContactWorkflowService) {
         return { success: false, error: 'Required services not available' };
       }
 
-      // Sanitize user-provided strings before persistence
-      const sanitizedContent = stripHtmlTags(params.content);
-      const sanitizedTitle = stripHtmlTags(params.title || '');
-      const format = params.format || 'markdown';
-      const now = new Date().toISOString();
-
-      // Resolve parent entity name for frontmatter and directory
-      const entityName = await resolveEntityName(services, params.contactId);
-
-      // Determine entity type from parent entity
-      let entityType = 'Contact';
-      try {
-        const parentResult = await services.kgEntityService.getEntity(
-          params.contactId
-        );
-        if (parentResult.success && parentResult.data) {
-          entityType = parentResult.data.type || 'Contact';
-        }
-      } catch {
-        /* default to Contact */
-      }
-
-      // Create KG entity first to get the note ID
-      const noteResult = await services.kgEntityService.createEntity({
-        type: 'Note',
-        data: {
-          title: sanitizedTitle,
-          format,
-          entity_id: params.contactId,
-          entity_type: entityType,
-          entity_name: entityName,
-          created_by: params.userId,
-        },
+      return services.kgContactWorkflowService.addNote({
+        contactId: params.contactId,
+        content: params.content,
+        title: params.title,
+        format: params.format,
+        userId: params.userId,
       });
-
-      if (!noteResult.success || !noteResult.data) {
-        return { success: false, error: 'Failed to create note entity' };
-      }
-
-      const noteId = noteResult.data.id;
-
-      // Write .md file to disk if NoteFileService is available
-      let filePath: string | undefined;
-      if (services.noteFileService) {
-        const metadata: NoteFileMetadata = {
-          id: noteId,
-          entityId: params.contactId,
-          entityType,
-          entityName,
-          title: sanitizedTitle,
-          createdAt: now,
-          updatedAt: now,
-          format,
-          tags: [],
-        };
-
-        filePath = await services.noteFileService.writeNote(
-          metadata,
-          sanitizedContent
-        );
-
-        // Update entity with file_path
-        await services.kgEntityService.updateEntity({
-          id: noteId,
-          data: {
-            ...noteResult.data.properties,
-            file_path: filePath,
-          },
-        });
-      } else {
-        // Fallback: store content in DB (legacy mode / NoteFileService not initialized)
-        await services.kgEntityService.updateEntity({
-          id: noteId,
-          data: {
-            ...noteResult.data.properties,
-            content: sanitizedContent,
-          },
-        });
-      }
-
-      // Create has_note relation
-      const relationResult =
-        await services.kgRelationshipService.createRelation({
-          from: params.contactId,
-          to: noteId,
-          type: 'has_note',
-          properties: {},
-        });
-
-      if (!relationResult.success) {
-        logger.error('Failed to create note relation:', relationResult.error);
-      }
-
-      // Sync references relations for backlinks
-      await syncReferencesRelations(services, noteId, sanitizedContent);
-
-      // Return entity with content populated for frontend consumption
-      return {
-        success: true,
-        data: {
-          ...noteResult.data,
-          properties: {
-            ...noteResult.data.properties,
-            content: sanitizedContent,
-            file_path: filePath,
-          },
-        },
-      };
     },
   });
 
@@ -362,29 +128,38 @@ export function registerContactNotesHandlers(
         return { success: false, error: 'Entity service not available' };
       }
 
-      // Read file_path before deleting so we can remove the file
+      // Read file_path before soft-deleting so we can remove the file afterward
+      let filePath: string | undefined;
       if (services.noteFileService) {
         try {
           const noteResult = await services.kgEntityService.getEntity(
             params.noteId
           );
-          const filePath = noteResult?.data?.properties?.file_path;
-          if (filePath) {
-            await services.noteFileService.deleteNote(filePath);
-          }
-        } catch (err) {
-          logger.warn(
-            'Failed to delete note file (continuing with entity delete)',
-            {
-              noteId: params.noteId,
-              error: err,
-            }
-          );
+          filePath = noteResult?.data?.properties?.file_path;
+        } catch {
+          // If we can't read the entity, continue with delete
         }
       }
 
-      // Soft-delete the KG entity (cascade removes references relations)
-      return await services.kgEntityService.deleteEntity(params.noteId);
+      // DB-first: soft-delete the KG entity (cascade removes references relations)
+      const deleteResult = await services.kgEntityService.deleteEntity(
+        params.noteId
+      );
+
+      // File cleanup: delete .md file after successful DB delete
+      if (deleteResult.success && filePath && services.noteFileService) {
+        try {
+          await services.noteFileService.deleteNote(filePath);
+        } catch (err) {
+          logger.warn('Failed to delete note file after entity soft-delete', {
+            noteId: params.noteId,
+            filePath,
+            error: err,
+          });
+        }
+      }
+
+      return deleteResult;
     },
   });
 
@@ -396,105 +171,17 @@ export function registerContactNotesHandlers(
     handler: async (params: any) => {
       logger.debug('Updating note', { noteId: params.noteId });
 
-      if (!services.kgEntityService) {
-        return { success: false, error: 'Entity service not available' };
+      if (!services.kgContactWorkflowService) {
+        return { success: false, error: 'Required services not available' };
       }
 
-      // Verify note exists and is type Note
-      const existing = await services.kgEntityService.getEntity(params.noteId);
-      if (
-        !existing.success ||
-        !existing.data ||
-        existing.data.type !== 'Note'
-      ) {
-        return { success: false, error: 'Note not found' };
-      }
-
-      // Sanitize user-provided strings before persistence
-      const sanitizedContent =
-        params.content !== undefined
-          ? stripHtmlTags(params.content)
-          : undefined;
-      const sanitizedTitle =
-        params.title !== undefined ? stripHtmlTags(params.title) : undefined;
-
-      const existingProps = existing.data.properties || {};
-      const filePath = existingProps.file_path;
-
-      // Read old content for backlink diffing
-      let oldContent = '';
-      if (filePath && services.noteFileService) {
-        try {
-          const noteFile = await services.noteFileService.readNote(filePath);
-          oldContent = noteFile.content;
-        } catch {
-          oldContent = existingProps.content || '';
-        }
-      } else {
-        oldContent = existingProps.content || '';
-      }
-
-      // Update the .md file on disk
-      let newFilePath = filePath;
-      if (services.noteFileService && filePath) {
-        const metaUpdates: Partial<NoteFileMetadata> = {};
-        if (sanitizedTitle !== undefined) metaUpdates.title = sanitizedTitle;
-        if (params.format !== undefined) metaUpdates.format = params.format;
-
-        newFilePath = await services.noteFileService.updateNote(
-          filePath,
-          metaUpdates,
-          sanitizedContent
-        );
-      }
-
-      // Update KG entity properties (file_path ref, title, format — NOT content)
-      const updateData: Record<string, any> = { ...existingProps };
-      if (sanitizedTitle !== undefined) updateData.title = sanitizedTitle;
-      if (params.format !== undefined) updateData.format = params.format;
-      if (newFilePath && newFilePath !== filePath) {
-        updateData.file_path = newFilePath;
-      }
-
-      // If no NoteFileService, fall back to storing content in DB
-      if (!services.noteFileService) {
-        if (sanitizedContent !== undefined)
-          updateData.content = sanitizedContent;
-      }
-
-      const result = await services.kgEntityService.updateEntity({
-        id: params.noteId,
-        data: updateData,
+      return services.kgContactWorkflowService.updateNote({
+        noteId: params.noteId,
+        content: params.content,
+        title: params.title,
+        format: params.format,
         userId: params.userId,
       });
-
-      if (!result.success) {
-        return { success: false, error: 'Failed to update note' };
-      }
-
-      // Sync references relations if content changed
-      const finalContent =
-        sanitizedContent !== undefined ? sanitizedContent : oldContent;
-      if (sanitizedContent !== undefined && sanitizedContent !== oldContent) {
-        await syncReferencesRelations(
-          services,
-          params.noteId,
-          finalContent,
-          oldContent
-        );
-      }
-
-      // Return with content populated for frontend
-      return {
-        success: true,
-        data: {
-          ...result.data,
-          properties: {
-            ...result.data?.properties,
-            content: finalContent,
-          },
-        },
-      };
     },
   });
 

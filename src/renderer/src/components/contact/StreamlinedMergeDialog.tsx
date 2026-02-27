@@ -6,7 +6,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '../../ui';
-import { Button, RadioGroupItem, Checkbox } from '../../ui';
+import { Button, Checkbox } from '../../ui';
 import { cn } from '../../lib/utils';
 import { logger } from '../../utils/logger';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
@@ -49,40 +49,25 @@ interface MergeField {
   type: 'text' | 'array';
 }
 
-// Sanitize HTML to prevent XSS attacks
-const escapeHtml = (unsafe: string): string => {
-  return unsafe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-};
-
-const formatFieldValue = (value: any, type: string): string => {
+/** Format an array value for display, matching FieldValue patterns */
+const formatArrayDisplay = (value: any): string => {
   if (!value || (Array.isArray(value) && value.length === 0)) {
     return '';
   }
-
-  if (type === 'array') {
-    if (Array.isArray(value)) {
-      return value
-        .map((item) => {
-          if (typeof item === 'object') {
-            // Handle both formats: { value: string } and { email/phone: string }
-            const displayValue = item.value || item.email || item.phone || '';
-            const sanitizedValue = escapeHtml(displayValue);
-            const isPrimary = item.isPrimary || item.is_primary;
-            return isPrimary ? `${sanitizedValue} (Primary)` : sanitizedValue;
-          }
-          return escapeHtml(String(item));
-        })
-        .filter(Boolean)
-        .join(', ');
-    }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        if (typeof item === 'object') {
+          const displayValue = item.value || item.email || item.phone || '';
+          const isPrimary = item.isPrimary || item.is_primary;
+          return isPrimary ? `${displayValue} (primary)` : displayValue;
+        }
+        return String(item);
+      })
+      .filter(Boolean)
+      .join(', ');
   }
-
-  return escapeHtml(String(value || ''));
+  return String(value || '');
 };
 
 const areFieldsIdentical = (
@@ -91,15 +76,87 @@ const areFieldsIdentical = (
   type: string
 ): boolean => {
   if (type === 'array') {
-    const primaryStr = formatFieldValue(primaryValue, type);
-    const secondaryStr = formatFieldValue(secondaryValue, type);
-    return primaryStr === secondaryStr;
+    return (
+      formatArrayDisplay(primaryValue) === formatArrayDisplay(secondaryValue)
+    );
   }
   return primaryValue === secondaryValue;
 };
 
 const formatDisplayName = (firstName: string, lastName: string): string => {
   return `${firstName} ${lastName}`.trim();
+};
+
+const isValueEmpty = (value: any): boolean => {
+  if (value === null || value === undefined || value === '') return true;
+  if (typeof value === 'string' && value.trim() === '') return true;
+  if (Array.isArray(value) && value.length === 0) return true;
+  return false;
+};
+
+const getValueCellClass = (
+  isSelected: boolean,
+  side: 'left' | 'right'
+): string => {
+  if (isSelected) {
+    return side === 'left'
+      ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-inset ring-blue-500 dark:ring-blue-400'
+      : 'bg-amber-50 dark:bg-amber-900/20 ring-2 ring-inset ring-amber-500 dark:ring-amber-400';
+  }
+  return 'hover:bg-muted';
+};
+
+/** Render a field value inline, matching FieldValue component patterns */
+const FieldValueDisplay: React.FC<{
+  value: any;
+  type: 'text' | 'array';
+  fieldName: string;
+  isSelected: boolean;
+  isDifferent: boolean;
+}> = ({ value, type, fieldName, isSelected, isDifferent }) => {
+  const displayStr =
+    type === 'array' ? formatArrayDisplay(value) : String(value || '');
+  const empty = isValueEmpty(value) || displayStr.trim() === '';
+
+  if (empty) {
+    return (
+      <span
+        className={cn(
+          'italic text-sm',
+          isSelected ? 'text-muted-foreground/70' : 'text-muted-foreground'
+        )}
+      >
+        (empty)
+      </span>
+    );
+  }
+
+  // Experience field can have newlines (job title + company)
+  if (type === 'text' && fieldName === 'experience') {
+    return (
+      <span
+        className={cn(
+          'text-sm whitespace-pre-line',
+          isDifferent && 'font-medium',
+          isSelected && 'text-primary font-semibold'
+        )}
+      >
+        {displayStr}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        'text-sm',
+        isDifferent && 'font-medium',
+        isSelected && 'text-primary font-semibold'
+      )}
+    >
+      {displayStr}
+    </span>
+  );
 };
 
 export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
@@ -258,20 +315,8 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
     }
     return allFields.filter((field) => {
       // Always show fields that have at least one non-empty value
-      const primaryHasValue =
-        field.primaryValue &&
-        (typeof field.primaryValue === 'string'
-          ? field.primaryValue.trim()
-          : Array.isArray(field.primaryValue)
-            ? field.primaryValue.length > 0
-            : true);
-      const secondaryHasValue =
-        field.secondaryValue &&
-        (typeof field.secondaryValue === 'string'
-          ? field.secondaryValue.trim()
-          : Array.isArray(field.secondaryValue)
-            ? field.secondaryValue.length > 0
-            : true);
+      const primaryHasValue = !isValueEmpty(field.primaryValue);
+      const secondaryHasValue = !isValueEmpty(field.secondaryValue);
       return primaryHasValue || secondaryHasValue;
     });
   }, [allFields, showDifferentOnly]);
@@ -368,7 +413,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
             Merge Contacts
           </DialogTitle>
           <DialogDescription className="text-base">
-            Step 2 of 2- Choose data from the listed fields to combine the
+            Step 2 of 2 - Choose data from the listed fields to combine the
             records into a single master record.
           </DialogDescription>
         </DialogHeader>
@@ -385,7 +430,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
             />
             <label
               htmlFor="showDifferentOnly"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+              className="text-sm text-muted-foreground leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
             >
               See fields with different data (Hide Similar Fields)
             </label>
@@ -399,128 +444,155 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg overflow-hidden">
+            <div className="rounded-lg border bg-card">
               {/* Table Header */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-gray-100 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                  Field Names
+              <div className="grid grid-cols-[200px_1fr_1fr] gap-0 border-b bg-muted/50">
+                <div className="p-4 font-medium text-sm">Field</div>
+                <div className="border-l p-4 font-medium text-sm text-blue-700 dark:text-blue-400">
+                  Existing Contact
                 </div>
-                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                  Primary
-                </div>
-                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                  Secondary
+                <div className="border-l p-4 font-medium text-sm text-amber-700 dark:text-amber-400">
+                  New Contact
                 </div>
               </div>
 
-              {/* Table Rows */}
-              {fieldsToShow.map((field, index) => {
-                const primaryDisplay =
-                  field.type === 'array'
-                    ? formatFieldValue(field.primaryValue, field.type)
-                    : String(field.primaryValue || '');
-                const secondaryDisplay =
-                  field.type === 'array'
-                    ? formatFieldValue(field.secondaryValue, field.type)
-                    : String(field.secondaryValue || '');
+              {/* Table Body */}
+              <div className="divide-y">
+                {fieldsToShow.map((field) => {
+                  const isDifferent = !areFieldsIdentical(
+                    field.primaryValue,
+                    field.secondaryValue,
+                    field.type
+                  );
+                  const isPrimarySelected =
+                    fieldSelections[field.fieldName] === 'primary';
+                  const isSecondarySelected =
+                    fieldSelections[field.fieldName] === 'secondary';
 
-                const isEmpty = (value: string) =>
-                  !value || value.trim() === '';
+                  return (
+                    <div
+                      key={field.fieldName}
+                      className="grid grid-cols-[200px_1fr_1fr] gap-0"
+                      role="radiogroup"
+                      aria-labelledby={`merge-field-label-${field.fieldName}`}
+                    >
+                      {/* Field Name */}
+                      <div className="flex items-center p-4">
+                        <div className="flex items-center gap-2">
+                          <span
+                            id={`merge-field-label-${field.fieldName}`}
+                            className="text-sm font-medium"
+                          >
+                            {field.label}
+                          </span>
+                          {isDifferent && (
+                            <span
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200"
+                              role="img"
+                              aria-label="Values differ"
+                            >
+                              <span
+                                className="text-xs font-bold"
+                                aria-hidden="true"
+                              >
+                                !
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                return (
-                  <div
-                    key={field.fieldName}
-                    className={cn(
-                      'grid grid-cols-12 gap-4 px-6 py-4 border-b border-gray-200 dark:border-gray-700',
-                      index % 2 === 0
-                        ? 'bg-white dark:bg-gray-900'
-                        : 'bg-gray-50 dark:bg-gray-800/50'
-                    )}
-                  >
-                    {/* Field Name */}
-                    <div className="col-span-4 flex items-start">
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                        {field.label}
-                      </span>
-                    </div>
-
-                    {/* Primary Value */}
-                    <div className="col-span-4 flex items-start space-x-3">
-                      <RadioGroupItem
-                        value="primary"
-                        checked={fieldSelections[field.fieldName] === 'primary'}
+                      {/* Primary (Existing) Value */}
+                      <div
                         onClick={() =>
                           handleFieldSelection(field.fieldName, 'primary')
                         }
-                        className="mt-1"
-                      />
-                      <div className="flex-1 min-h-[2.5rem] flex items-start">
-                        {field.type === 'text' &&
-                        field.fieldName === 'experience' ? (
-                          <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line">
-                            {primaryDisplay || (
-                              <span className="text-gray-400 italic">
-                                No value
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <div
-                            className={cn(
-                              'text-sm text-gray-700 dark:text-gray-300',
-                              isEmpty(primaryDisplay) && 'text-gray-400 italic'
-                            )}
-                          >
-                            {primaryDisplay || 'No value'}
-                          </div>
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleFieldSelection(field.fieldName, 'primary');
+                          }
+                        }}
+                        className={cn(
+                          'flex items-center border-l p-4 cursor-pointer transition-colors',
+                          getValueCellClass(isPrimarySelected, 'left')
                         )}
+                        role="radio"
+                        aria-checked={isPrimarySelected}
+                        aria-label={`Select existing contact value for ${field.label}`}
+                        tabIndex={0}
+                      >
+                        <label className="flex items-center gap-3 cursor-pointer flex-1">
+                          <input
+                            type="radio"
+                            name={`merge-field-${field.fieldName}`}
+                            checked={isPrimarySelected}
+                            onChange={() =>
+                              handleFieldSelection(field.fieldName, 'primary')
+                            }
+                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 focus:ring-offset-2 accent-blue-600"
+                            aria-label={`Select existing contact value for ${field.label}`}
+                          />
+                          <FieldValueDisplay
+                            value={field.primaryValue}
+                            type={field.type}
+                            fieldName={field.fieldName}
+                            isSelected={isPrimarySelected}
+                            isDifferent={isDifferent}
+                          />
+                        </label>
                       </div>
-                    </div>
 
-                    {/* Secondary Value */}
-                    <div className="col-span-4 flex items-start space-x-3">
-                      <RadioGroupItem
-                        value="secondary"
-                        checked={
-                          fieldSelections[field.fieldName] === 'secondary'
-                        }
+                      {/* Secondary (New) Value */}
+                      <div
                         onClick={() =>
                           handleFieldSelection(field.fieldName, 'secondary')
                         }
-                        className="mt-1"
-                      />
-                      <div className="flex-1 min-h-[2.5rem] flex items-start">
-                        {field.type === 'text' &&
-                        field.fieldName === 'experience' ? (
-                          <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line">
-                            {secondaryDisplay || (
-                              <span className="text-gray-400 italic">
-                                No value
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <div
-                            className={cn(
-                              'text-sm text-gray-700 dark:text-gray-300',
-                              isEmpty(secondaryDisplay) &&
-                                'text-gray-400 italic'
-                            )}
-                          >
-                            {secondaryDisplay || 'No value'}
-                          </div>
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleFieldSelection(field.fieldName, 'secondary');
+                          }
+                        }}
+                        className={cn(
+                          'flex items-center border-l p-4 cursor-pointer transition-colors',
+                          getValueCellClass(isSecondarySelected, 'right')
                         )}
+                        role="radio"
+                        aria-checked={isSecondarySelected}
+                        aria-label={`Select new contact value for ${field.label}`}
+                        tabIndex={0}
+                      >
+                        <label className="flex items-center gap-3 cursor-pointer flex-1">
+                          <input
+                            type="radio"
+                            name={`merge-field-${field.fieldName}`}
+                            checked={isSecondarySelected}
+                            onChange={() =>
+                              handleFieldSelection(field.fieldName, 'secondary')
+                            }
+                            className="h-4 w-4 text-amber-600 focus:ring-amber-500 focus:ring-offset-2 accent-amber-600"
+                            aria-label={`Select new contact value for ${field.label}`}
+                          />
+                          <FieldValueDisplay
+                            value={field.secondaryValue}
+                            type={field.type}
+                            fieldName={field.fieldName}
+                            isSelected={isSecondarySelected}
+                            isDifferent={isDifferent}
+                          />
+                        </label>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {/* Footer with warning and actions */}
           <div className="space-y-4">
-            <p className="text-sm text-gray-500 dark:text-gray-400 italic">
+            <p className="text-sm text-muted-foreground italic">
               * This action can't be reverted.
             </p>
 
@@ -530,9 +602,9 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                 variant="outline"
                 onClick={handleCancel}
                 disabled={isExecuting}
-                className="px-8"
+                className="px-8 focus:ring-2 focus:ring-primary focus:ring-offset-2"
               >
-                BACK
+                Back
               </Button>
 
               <div className="flex gap-3">
@@ -540,16 +612,16 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                   variant="outline"
                   onClick={handleCreateAnyway}
                   disabled={isExecuting}
-                  className="px-8"
+                  className="px-8 focus:ring-2 focus:ring-primary focus:ring-offset-2"
                 >
-                  CREATE ANYWAY
+                  Create Anyway
                 </Button>
                 <Button
                   onClick={handleMerge}
                   disabled={isExecuting}
-                  className="px-8 bg-blue-primary hover:bg-blue-primary/90 text-white"
+                  className="px-8 bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-2 focus:ring-primary focus:ring-offset-2"
                 >
-                  {isExecuting ? 'MERGING...' : 'MERGE'}
+                  {isExecuting ? 'Merging...' : 'Merge'}
                 </Button>
               </div>
             </div>

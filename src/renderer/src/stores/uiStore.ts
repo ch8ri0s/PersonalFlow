@@ -5,7 +5,7 @@
  * - View mode (classic / graph)
  * - Sidebar states (details, enhancement, AI, AI assistant)
  * - Drawer state (entity detail panel)
- * - AI Assistant panel width
+ * - AI Assistant panel
  * - Global modals (add contact, confirmation)
  * - Global loading state
  */
@@ -67,7 +67,6 @@ interface UIState {
   enhancementSidebarOpen: boolean;
   aiSidebarOpen: boolean;
   aiAssistantOpen: boolean;
-  aiAssistantWidth: number;
 
   // Global Add Contact modal
   showGlobalAddModal: boolean;
@@ -116,18 +115,23 @@ interface UIActions {
   setEnhancementSidebarOpen: (open: boolean) => void;
   setAiSidebarOpen: (open: boolean) => void;
   setAiAssistantOpen: (open: boolean) => void;
-  setAiAssistantWidth: (width: number) => void;
   toggleDetailsSidebar: () => void;
   toggleEnhancementSidebar: () => void;
   toggleAiSidebar: () => void;
   toggleAiAssistant: () => void;
 
   // Global Add Contact modal actions
-  setShowGlobalAddModal: (show: boolean, initialData?: Record<string, any>) => void;
+  setShowGlobalAddModal: (
+    show: boolean,
+    initialData?: Record<string, any>
+  ) => void;
   setSubmittingContact: (submitting: boolean) => void;
 
   // Global Add Company modal actions
-  setShowGlobalAddCompanyModal: (show: boolean, initialData?: Record<string, any>) => void;
+  setShowGlobalAddCompanyModal: (
+    show: boolean,
+    initialData?: Record<string, any>
+  ) => void;
 
   // Confirmation modal actions
   openConfirmation: (options: ConfirmationOptions) => void;
@@ -189,7 +193,6 @@ const initialState: UIState = {
   enhancementSidebarOpen: false,
   aiSidebarOpen: false,
   aiAssistantOpen: false,
-  aiAssistantWidth: 384,
 
   // Global Add Contact modal
   showGlobalAddModal: false,
@@ -422,16 +425,17 @@ export const useUIStore = create<UIStore>()(
         set({ detailsSidebarOpen: open }, false, 'setDetailsSidebarOpen'),
 
       setEnhancementSidebarOpen: (open) =>
-        set({ enhancementSidebarOpen: open }, false, 'setEnhancementSidebarOpen'),
+        set(
+          { enhancementSidebarOpen: open },
+          false,
+          'setEnhancementSidebarOpen'
+        ),
 
       setAiSidebarOpen: (open) =>
         set({ aiSidebarOpen: open }, false, 'setAiSidebarOpen'),
 
       setAiAssistantOpen: (open) =>
         set({ aiAssistantOpen: open }, false, 'setAiAssistantOpen'),
-
-      setAiAssistantWidth: (width) =>
-        set({ aiAssistantWidth: width }, false, 'setAiAssistantWidth'),
 
       toggleDetailsSidebar: () =>
         set(
@@ -442,7 +446,9 @@ export const useUIStore = create<UIStore>()(
 
       toggleEnhancementSidebar: () =>
         set(
-          (state) => ({ enhancementSidebarOpen: !state.enhancementSidebarOpen }),
+          (state) => ({
+            enhancementSidebarOpen: !state.enhancementSidebarOpen,
+          }),
           false,
           'toggleEnhancementSidebar'
         ),
@@ -475,7 +481,10 @@ export const useUIStore = create<UIStore>()(
       // Global Add Company modal actions
       setShowGlobalAddCompanyModal: (show, initialData = {}) =>
         set(
-          { showGlobalAddCompanyModal: show, globalAddCompanyModalInitialData: initialData },
+          {
+            showGlobalAddCompanyModal: show,
+            globalAddCompanyModalInitialData: initialData,
+          },
           false,
           'setShowGlobalAddCompanyModal'
         ),
@@ -508,7 +517,11 @@ export const useUIStore = create<UIStore>()(
       },
 
       setConfirmationLoading: (loading) =>
-        set({ confirmationModalLoading: loading }, false, 'setConfirmationLoading'),
+        set(
+          { confirmationModalLoading: loading },
+          false,
+          'setConfirmationLoading'
+        ),
 
       handleConfirm: async () => {
         const { confirmationOptions } = get();
@@ -528,7 +541,11 @@ export const useUIStore = create<UIStore>()(
           );
         } catch {
           // Keep modal open on error
-          set({ confirmationModalLoading: false }, false, 'handleConfirm:error');
+          set(
+            { confirmationModalLoading: false },
+            false,
+            'handleConfirm:error'
+          );
         }
       },
 

@@ -12,7 +12,6 @@ export interface AppState {
 
   // AI Assistant state
   aiAssistantOpen: boolean;
-  aiAssistantWidth: number;
 
   // Modal states
   showGlobalAddModal: boolean;
@@ -27,7 +26,6 @@ export const useAppState = () => {
     enhancementSidebarOpen: false,
     aiSidebarOpen: false,
     aiAssistantOpen: false,
-    aiAssistantWidth: 384,
     showGlobalAddModal: false,
     submittingContact: false,
   });
@@ -80,10 +78,6 @@ export const useAppState = () => {
     setAppState((prev) => ({ ...prev, aiAssistantOpen: open }));
   };
 
-  const setAiAssistantWidth = (width: number) => {
-    setAppState((prev) => ({ ...prev, aiAssistantWidth: width }));
-  };
-
   // Modal management
   const setShowGlobalAddModal = (show: boolean) => {
     setAppState((prev) => ({ ...prev, showGlobalAddModal: show }));
@@ -110,7 +104,6 @@ export const useAppState = () => {
     // AI Assistant
     toggleAiAssistant,
     setAiAssistantOpen,
-    setAiAssistantWidth,
     // Modals
     setShowGlobalAddModal,
     setSubmittingContact,

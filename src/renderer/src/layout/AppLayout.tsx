@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast';
 // Essential components (loaded synchronously)
 import Sidebar from '../components/sidebar';
 import { Toolbar } from '../components/Toolbar/Toolbar';
+import { AiChatSidebar } from '../components/AiChatSidebar';
 
 // Heavy components (lazy loaded for optimal performance)
 const ContextualDrawer = lazy(() =>
@@ -32,18 +33,6 @@ const CompanyModal = lazy(() =>
   }))
 );
 
-const AIAssistantPanel = lazy(() =>
-  import('../components/AIAssistant').then((m) => ({
-    default: m.AIAssistantPanel,
-  }))
-);
-
-const CompanyIntelligencePanel = lazy(() =>
-  import('../components/AIAssistant').then((m) => ({
-    default: m.CompanyIntelligencePanel,
-  }))
-);
-
 const UpdateNotification = lazy(() =>
   import('../components/UpdateNotification').then((m) => ({
     default: m.UpdateNotification,
@@ -64,7 +53,6 @@ import {
   isContactDetailPage,
   isCompaniesPage,
   getSidebarVariant,
-  getCurrentPage,
   getPageMetadata,
 } from '../utils/routeMetadata';
 import { getToastConfig } from '../config/toastConfig';
@@ -98,7 +86,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     (state) => state.enhancementSidebarOpen
   );
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
-  const aiAssistantWidth = useUIStore((state) => state.aiAssistantWidth);
   const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
   const globalAddModalInitialData = useUIStore(
     (state) => state.globalAddModalInitialData
@@ -113,7 +100,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const closeDrawer = useUIStore((state) => state.closeDrawer);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
-  const setAiAssistantWidth = useUIStore((state) => state.setAiAssistantWidth);
   const setShowGlobalAddModal = useUIStore(
     (state) => state.setShowGlobalAddModal
   );
@@ -134,18 +120,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   // Toast configuration
   const toastConfig = getToastConfig(isDarkMode);
-
-  // Update CSS variable when AI assistant width changes
-  useEffect(() => {
-    if (aiAssistantOpen) {
-      document.documentElement.style.setProperty(
-        '--ai-panel-width',
-        `${aiAssistantWidth}px`
-      );
-    } else {
-      document.documentElement.style.removeProperty('--ai-panel-width');
-    }
-  }, [aiAssistantWidth, aiAssistantOpen]);
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
@@ -236,7 +210,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           : isContactDetail
             ? 'contact-details-page'
             : ''
-      } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}
+      }`}
       style={{ background: 'var(--gradient-background)' }}
     >
       <Sidebar
@@ -247,7 +221,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         density={sidebarDensity}
       />
 
-      <div className="flex flex-1 flex-col overflow-hidden toolbar-container">
+      <div className="flex flex-1 flex-col overflow-hidden toolbar-container min-w-0">
         <Toolbar
           darkMode={isDarkMode}
           themeMode={themeMode}
@@ -289,29 +263,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </Suspense>
       )}
 
-      {/* AI Assistant Panel or Company Intelligence Panel */}
-      {isCompanies ? (
-        <Suspense fallback={<div />}>
-          <CompanyIntelligencePanel
-            isOpen={aiAssistantOpen}
-            onClose={() => setAiAssistantOpen(false)}
-            onWidthChange={setAiAssistantWidth}
-          />
-        </Suspense>
-      ) : (
-        <Suspense fallback={<div />}>
-          <AIAssistantPanel
-            isOpen={aiAssistantOpen}
-            onClose={() => setAiAssistantOpen(false)}
-            currentPage={getCurrentPage(
-              location.pathname,
-              isContactDetail,
-              isCompanies
-            )}
-            selectedData={null}
-            onWidthChange={setAiAssistantWidth}
-          />
-        </Suspense>
+      {/* AI Chat Sidebar — flex child that pushes main content */}
+      {aiAssistantOpen && (
+        <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
       )}
 
       {/* Feedback Widget */}

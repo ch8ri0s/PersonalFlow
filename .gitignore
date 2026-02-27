@@ -228,3 +228,6 @@ Apple/CertificateSigningRequest.certSigningRequest
 Apple/developerID_application (1).cer
 Apple/developerID_application (2).cer
 Apple/developerID_application.cer
+
+# Claude worktrees (embedded git repos)
+.claude/worktrees/

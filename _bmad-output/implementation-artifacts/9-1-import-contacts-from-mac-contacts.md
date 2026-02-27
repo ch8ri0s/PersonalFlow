@@ -1,0 +1,327 @@
+# Story 9.1: Import Contacts from Mac Contacts
+
+Status: ready-for-dev
+
+<!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
+
+## Story
+
+As a user,
+I want to import contacts from my Mac Contacts app,
+so that I can leverage my existing contacts in PersonalFLOW without manual data entry.
+
+## Acceptance Criteria
+
+**AC1: Integration Visibility on macOS**
+
+- **Given** I am on macOS
+- **When** I navigate to integrations and select Mac Contacts
+- **Then** I see an option to import contacts
+- **And** I see what permissions will be requested (read access to names, emails, phones, companies)
+
+**AC2: Permission Request Flow**
+
+- **Given** I click "Import from Mac Contacts"
+- **When** the system requests permission
+- **Then** the macOS permission dialog appears for Contacts access
+- **And** I can grant or deny access
+
+**AC3: Import with Progress Tracking**
+
+- **Given** I grant Contacts permission
+- **When** the import begins
+- **Then** I see progress ("Importing 350 contacts...")
+- **And** contacts are imported with all available fields (name, email, phone, company)
+- **And** the import is tracked in the Activity Center
+
+**AC4: Import Summary and Duplicate Flagging**
+
+- **Given** Mac Contacts import completes
+- **When** contacts are processed
+- **Then** I see a summary of imported contacts (created, updated, skipped, errors)
+- **And** duplicates with existing contacts are flagged for review
+- **And** company relationships are created where company data exists
+
+**AC5: Permission Denied Recovery**
+
+- **Given** I denied permission previously
+- **When** I try to import again
+- **Then** I see instructions to enable permission in System Settings
+- **And** I see a direct link/button to open System Settings > Privacy > Contacts
+
+**AC6: Non-macOS Graceful Degradation**
+
+- **Given** I am NOT on macOS
+- **When** I view integrations
+- **Then** Mac Contacts integration is hidden or shows "macOS only" badge
+- **And** no errors are thrown
+
+## Tasks / Subtasks
+
+- [ ] Task 1: Backend - Implement full import pipeline in AppleContactsSyncService (AC: #3, #4)
+  - [ ] 1.1: Implement `syncFromApple()` to actually fetch all contacts from `MacContactsBridge.getAllContacts()` (currently a placeholder returning empty result)
+  - [ ] 1.2: Iterate over fetched `MacContact[]` and call `mapAppleContact()` for each, collecting results into `SyncResult`
+  - [ ] 1.3: Add batch processing with configurable `batch_size` (default 50) to avoid blocking the main process for large contact lists
+  - [ ] 1.4: For each contact, create Email and Phone entities via `syncContactMethods()` (already partially implemented)
+  - [ ] 1.5: For each contact with `organizationName`, find or create Company entity and create `works_at` relation via RelationshipService
+  - [ ] 1.6: Store `apple_identifier` on each created/updated contact entity for future sync correlation
+  - [ ] 1.7: Create/update `SyncState` record in `apple_sync_state` table for each imported contact
+  - [ ] 1.8: Return comprehensive `SyncResult` with `created`, `updated`, `conflicts`, `errors` counts
+
+- [ ] Task 2: Backend - Integrate Activity Center for progress tracking (AC: #3)
+  - [ ] 2.1: Register import activity via `activityRegistryService.registerActivity()` with `workflow_type: 'mac_contact_sync'` (type already in WorkflowType union)
+  - [ ] 2.2: Emit progress updates during batch processing via `activityRegistryService.updateActivity()` with `items_total` and `items_processed`
+  - [ ] 2.3: Call `completeActivity()` on success, `failActivity()` on error, `cancelActivity()` on user cancellation
+  - [ ] 2.4: Use optional chaining (`this.activityRegistryService?.`) so existing tests pass without registry injected
+
+- [ ] Task 3: Backend - Duplicate detection during import (AC: #4)
+  - [ ] 3.1: Before creating a new contact entity, check for existing duplicates using `SearchService.findDuplicates()` (Epic 4 pattern)
+  - [ ] 3.2: Match by exact email address first (highest confidence), then by name similarity
+  - [ ] 3.3: If exact match found (same email), update existing contact instead of creating new one; set `SyncState.sync_status = 'synced'`
+  - [ ] 3.4: If fuzzy match found (similar name, no email match), flag as potential duplicate; set `SyncState.sync_status = 'conflict'` with `conflict_data` populated
+  - [ ] 3.5: Collect flagged duplicates in import result for post-import review
+
+- [ ] Task 4: Backend - Company relationship creation (AC: #4)
+  - [ ] 4.1: For each imported contact with `organizationName`, search for existing Company entity by name using `SearchService.searchByText()`
+  - [ ] 4.2: If no matching Company found, create new Company entity via `EntityService.createEntity('Company', { name: organizationName })`
+  - [ ] 4.3: Create `works_at` relation between Contact and Company via `RelationshipService.createRelation()` with `job_title` from `jobTitle` field and `is_current: true`
+  - [ ] 4.4: If contact already has a `works_at` relation to the same company, skip (idempotent)
+
+- [ ] Task 5: Backend - Register Mac Contacts in DataSourceConfig registry (AC: #1, #6)
+  - [ ] 5.1: Add `'mac_contacts'` to `DataSourceId` union type in `src/types/dataSource.ts`
+  - [ ] 5.2: Add Mac Contacts config entry to `DATA_SOURCE_CONFIGS` registry with `auth_method: 'none'` (uses macOS native permissions, not app-level auth), `source_context: 'mac_contacts_import'`
+  - [ ] 5.3: Set capabilities: `supports_incremental_scan: true`, `supports_cancel: true`, `has_rate_limits: false`
+
+- [ ] Task 6: Frontend - Enhanced import UI in AppleContactsSyncPanel (AC: #1, #2, #3, #4, #5)
+  - [ ] 6.1: Show "Import from Mac Contacts" button when `status.permission === 'authorized'`
+  - [ ] 6.2: Show permission request button with explanation text when `status.permission === 'notDetermined'`
+  - [ ] 6.3: Show System Settings instructions with "Open System Preferences" button when `status.permission === 'denied'`; use `shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts')` for deep link
+  - [ ] 6.4: During import, show progress bar with contact count from Activity Center events (listen to `activity:progress` IPC events)
+  - [ ] 6.5: On completion, show import summary card with counts (created, updated, duplicates flagged, errors)
+  - [ ] 6.6: If duplicates were flagged, show "Review Duplicates" button linking to duplicates page (Epic 4 UI)
+  - [ ] 6.7: Add i18n keys for all user-facing strings: `settings.integrations.macContacts.importButton`, `settings.integrations.macContacts.importing`, `settings.integrations.macContacts.importComplete`, `settings.integrations.macContacts.permissionDenied`, `settings.integrations.macContacts.permissionExplainer`
+  - [ ] 6.8: Hide Mac Contacts integration card entirely when `status.available === false` (non-macOS)
+
+- [ ] Task 7: Backend - IPC handler enhancements (AC: #3)
+  - [ ] 7.1: Enhance existing `macContacts:import` handler to return progress-aware response (the handler exists but import currently returns placeholder)
+  - [ ] 7.2: Add `macContacts:getImportProgress` handler that queries ActivityRegistryService for current `mac_contact_sync` activity status
+  - [ ] 7.3: Add IPC event forwarding: when ActivityRegistryService emits progress for `mac_contact_sync`, forward to renderer via `webContents.send('macContacts:importProgress', progressData)`
+
+- [ ] Task 8: Testing (AC: All)
+  - [ ] 8.1: Unit test `syncFromApple()` with mocked MacContactsBridge returning sample contacts — verify entities created via EntityService
+  - [ ] 8.2: Unit test duplicate detection during import — exact email match updates existing, fuzzy name match flags conflict
+  - [ ] 8.3: Unit test company relationship creation — verify Company entity created and `works_at` relation established
+  - [ ] 8.4: Unit test batch processing — verify progress updates emitted correctly for batches
+  - [ ] 8.5: Unit test permission states — authorized proceeds, denied returns instructions, notDetermined triggers request
+  - [ ] 8.6: Unit test non-macOS graceful degradation — verify `isMacOS() === false` returns appropriate error
+  - [ ] 8.7: Unit test IPC handlers for import operation
+  - [ ] 8.8: Component test AppleContactsSyncPanel renders correct UI for each permission state
+  - [ ] 8.9: Add all new i18n keys to `tests/setup/vitest.setup.ts`
+
+## Dev Notes
+
+### DO NOT REINVENT - These Already Exist
+
+| What                                            | Location                                                                  | Use Instead Of              |
+| ----------------------------------------------- | ------------------------------------------------------------------------- | --------------------------- |
+| MacContactsBridge (AppleScript-based)           | `src/electron/native/MacContactsBridge.ts`                                | New native bridge           |
+| AppleContactsSyncService                        | `src/services/kg/integrations/AppleContactsSyncService.ts`                | New sync service            |
+| AppleSyncStateRepository                        | `src/repositories/AppleSyncStateRepository.ts`                            | New state storage           |
+| macContacts IPC handlers                        | `src/electron/handlers/migrated/macContactHandlers.ts`                    | New IPC handlers            |
+| AppleContactsSyncPanel                          | `src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx`  | New UI panel                |
+| AppleScriptTemplates                            | `src/electron/native/AppleScriptTemplates.ts`                             | New scripts                 |
+| Sync types (SyncState, SyncResult, SyncOptions) | `src/types/sync.ts`                                                       | New type definitions        |
+| Sync validation schemas                         | `src/validation/sync-schemas.ts`                                          | New validation              |
+| ActivityRegistryService                         | `src/services/kg/orchestration/ActivityRegistryService.ts`                | New progress tracking       |
+| WorkflowType includes `mac_contact_sync`        | `src/services/kg/orchestration/ActivityRegistry.types.ts`                 | Adding new type             |
+| DataSourceConfig registry                       | `src/types/dataSource.ts`                                                 | New registry                |
+| SearchService.findDuplicates()                  | `src/services/kg/SearchServiceFacade.ts`                                  | New dedup logic             |
+| apple_sync_state table + migration              | `src/database/migrations/20251004120000-create-apple-sync-state-table.ts` | New migration               |
+| apple_sync_state indexes                        | `src/database/migrations/20251004192346-add-apple-sync-indexes.ts`        | New indexes                 |
+| Contact-to-Company `works_at` relation pattern  | `src/services/kg/workflows/ContactRelationService.ts`                     | New relation code           |
+| IntegrationsPanel                               | `src/renderer/src/components/settings/panels/IntegrationsPanel.tsx`       | New integrations UI         |
+| IntegrationDetailDialog                         | `src/renderer/src/components/settings/panels/IntegrationDetailDialog.tsx` | New detail dialog           |
+| IPCHandlerFactory pattern                       | `src/electron/handlers/ipcHandlerFactory.ts`                              | Custom handler registration |
+| Zod validation schemas for macContacts          | `src/electron/validation/schemas.ts`                                      | New validation              |
+| PlatformChecker (injectable)                    | `src/utils/PlatformChecker.ts`                                            | Platform detection          |
+
+### CRITICAL: Architecture Decisions Already Made
+
+From `_bmad-output/planning-artifacts/architecture.md`:
+
+- **Native Module**: `node-mac-contacts` was the planned choice, BUT the current implementation uses **AppleScript** via `MacContactsBridge.ts`. The bridge already works for permission checks, fetching contacts, creating/updating/deleting. **Do NOT switch to node-mac-contacts** — continue with the AppleScript approach already implemented.
+- **Authorization States**: Already handled in `MacContactsBridge.getPermissionStatus()` — returns `'authorized' | 'denied' | 'notDetermined' | 'restricted'`
+- **Activity Center Integration**: `WorkflowType` already includes `'mac_contact_sync'` with `'toast'` notification tier (from Story 15.1)
+- **Data Source Scan Adapter**: The generic adapter pattern exists (Story 5.9) but this story does NOT need to implement a `MacContactsScanAdapter`. The current `AppleContactsSyncService` is a simpler direct-import model (not a scan/pagination model). Adapter pattern can be layered in Story 9.2 for delta sync.
+
+### Key Technical Details
+
+**Import Pipeline Flow:**
+
+```
+User clicks "Import" → IPC `macContacts:import`
+  → AppleContactsSyncService.importContacts()
+    → Register Activity (mac_contact_sync)
+    → MacContactsBridge.getAllContacts() (AppleScript, up to 60s timeout)
+    → For each batch of 50 contacts:
+      → Check for duplicate (SearchService)
+      → Create/update Contact entity (EntityService)
+      → Create Email/Phone entities + relations
+      → Find/create Company + works_at relation
+      → Save SyncState (AppleSyncStateRepository)
+      → Emit progress (ActivityRegistryService)
+    → Complete Activity
+    → Return SyncResult
+```
+
+**AppleScript Bridge Considerations:**
+
+- `MacContactsBridge.getAllContacts()` fetches ALL contacts in a single AppleScript call with 60s timeout and 10MB buffer
+- For very large contact lists (1000+), this may need to be chunked in future (not this story)
+- AppleScript output is parsed by `parseAppleScriptContacts()` in `src/electron/native/helpers/contact-parser.ts`
+- The bridge is singleton via `getMacContactsBridge()`
+
+**Naming Conventions (CRITICAL):**
+
+- Backend: `snake_case` — `apple_identifier`, `sync_status`, `organization_name`, `is_current`
+- Frontend: `camelCase` — `appleIdentifier`, `syncStatus`, `organizationName`, `isCurrent`
+- MacContact interface (bridge layer): `camelCase` — `givenName`, `familyName`, `organizationName` (this matches Apple's native API naming)
+
+**ServiceResult Pattern:**
+All service methods return `ServiceResult<T>` — `{ success: boolean, data?: T, error?: string }`. Never throw from service layer.
+
+**Entity Creation Pattern:**
+
+```typescript
+// Create Contact entity (snake_case in backend)
+const contactResult = await this.entityService.createEntity('Contact', {
+  first_name: appleContact.givenName,
+  last_name: appleContact.familyName,
+  company: appleContact.organizationName,
+  title: appleContact.jobTitle,
+  apple_identifier: appleContact.identifier,
+});
+
+// Create Email entity and relation
+const emailResult = await this.entityService.createEntity('Email', {
+  email_address: email.value,
+  label: email.label,
+});
+await this.relationshipService.createRelation(
+  contactResult.data.id,
+  emailResult.data.id,
+  'has_email',
+  { is_primary: idx === 0 }
+);
+
+// Create Company and works_at relation
+const companyResult = await this.entityService.createEntity('Company', {
+  name: appleContact.organizationName,
+});
+await this.relationshipService.createRelation(
+  contactResult.data.id,
+  companyResult.data.id,
+  'works_at',
+  { job_title: appleContact.jobTitle, is_current: true }
+);
+```
+
+**System Settings Deep Link (macOS):**
+
+```typescript
+// Open System Settings to Contacts privacy pane
+import { shell } from 'electron';
+shell.openExternal(
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
+);
+```
+
+### Testing Strategy
+
+- **Mock MacContactsBridge** — Do NOT call actual AppleScript in tests. Mock `getAllContacts()` to return sample `MacContact[]` data
+- **Mock EntityService, RelationshipService, SearchService** — Verify correct calls with correct parameters
+- **Use injectable PlatformChecker** — Already exists in constructor. Pass `{ isDarwin: () => false }` for non-macOS tests
+- **Activity registry is optional** — Pass `null` for tests that don't need progress tracking (optional chaining protects)
+- **Real SQLite for repository tests** — Use in-memory DB for `AppleSyncStateRepository` tests (per project convention). Remember to `vi.unmock('better-sqlite3')` per CLAUDE.md
+- **i18n mock** — Add all new keys to `tests/setup/vitest.setup.ts` resources
+
+### Project Structure Notes
+
+**Files to Modify:**
+
+```
+src/services/kg/integrations/AppleContactsSyncService.ts  # Implement syncFromApple() pipeline
+src/electron/handlers/migrated/macContactHandlers.ts      # Add progress handler
+src/types/dataSource.ts                                    # Add 'mac_contacts' to DataSourceId
+src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx  # Enhanced import UI
+src/renderer/src/i18n/locales/en.json                      # i18n keys
+src/renderer/src/i18n/locales/fr.json                      # i18n keys (French)
+src/electron/validation/schemas.ts                         # Validate new IPC params if needed
+tests/setup/vitest.setup.ts                                # Add i18n mock keys
+```
+
+**Files to Create:**
+
+```
+tests/unit/services/integrations/AppleContactsSyncService.import.test.ts  # Import pipeline tests
+tests/unit/handlers/macContactHandlers.import.test.ts                     # IPC handler tests
+tests/unit/components/AppleContactsSyncPanel.test.tsx                     # Component tests
+```
+
+**No new migrations needed** — `apple_sync_state` table already exists with correct schema.
+
+### NFR Compliance
+
+- **NFR-I3**: Mac Contacts import performs pre-import validation (check permission status before attempting import)
+- **NFR-I4**: All integration errors produce user-readable messages (i18n keys for all error states)
+- **Privacy-first**: All data stays local. No network calls. AppleScript runs in same process as Electron main.
+- **Performance**: Batch processing (50 contacts per batch) prevents UI blocking. Activity Center throttles progress events to max 1/sec.
+
+### Pre-mortem Risk Analysis
+
+| Risk                                                        | Severity | Mitigation                                                                               |
+| ----------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------- |
+| AppleScript timeout for very large contact lists (5000+)    | Medium   | 60s timeout already configured; chunk processing in future story                         |
+| Duplicate detection false positives during mass import      | Medium   | Use conservative matching (exact email first); flag fuzzy matches for manual review      |
+| Company entity proliferation (slightly different names)     | Low      | Normalize company names (trim, lowercase compare) before creating; fuzzy search existing |
+| macOS permission dialog not appearing (automation settings) | Low      | Clear error message with System Settings link; document in troubleshooting               |
+| Existing syncFromApple() placeholder tests may break        | Low      | Current implementation returns empty result; new implementation is strictly additive     |
+
+### References
+
+- [Source: _bmad-output/planning-artifacts/epics.md#Epic 9: Mac Contacts Sync]
+- [Source: _bmad-output/planning-artifacts/architecture.md#Mac Contacts Integration]
+- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#First Import Payoff]
+- [Source: _bmad-output/implementation-artifacts/5-9-data-source-scan-adapter-backend.md] - DataSourceConfig registry pattern
+- [Source: _bmad-output/implementation-artifacts/15-1-activity-registry-and-first-integration.md] - Activity Center integration
+- [Source: _bmad-output/implementation-artifacts/4-1-ai-powered-duplicate-detection.md] - Duplicate detection patterns
+- [FR47: Import Mac Contacts]
+- [NFR-I3: Mac Contacts pre-import validation]
+- [NFR-I4: User-readable integration error messages]
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Claude Opus 4.6 (claude-opus-4-6)
+
+### Debug Log References
+
+_To be filled during implementation_
+
+### Completion Notes List
+
+- Extensive existing infrastructure: MacContactsBridge, AppleContactsSyncService, IPC handlers, UI panel, sync state table all already exist
+- Primary work is implementing the `syncFromApple()` method which is currently a placeholder returning empty result
+- ActivityRegistryService already has `mac_contact_sync` workflow type registered
+- Uses AppleScript bridge (NOT node-mac-contacts native module) per existing implementation
+- Company relationship creation follows existing `works_at` pattern from ContactRelationService
+- Duplicate detection reuses Epic 4 SearchService patterns
+
+### Change Log
+
+_To be filled during implementation_
+
+### File List
+
+_To be filled during implementation_

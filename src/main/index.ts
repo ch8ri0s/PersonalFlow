@@ -344,10 +344,17 @@ function performSilentUpdateCheck(
       }
 
       // Use SimpleVersionCheckService directly from main process
+      // Note: initialize() sets autoDownload=false as a default.
+      // wireAutoUpdateSetting() in updateHandlers may have already set it
+      // from user preference, so we preserve that value across initialize().
       const { SimpleVersionCheckService } =
         await import('../services/update/SimpleVersionCheckService');
+      const { autoUpdater } = (await import('electron-updater')).default;
+      const savedAutoDownload = autoUpdater.autoDownload;
       const checker = new SimpleVersionCheckService();
       await checker.initialize();
+      // Restore autoDownload preference that may have been set by wireAutoUpdateSetting()
+      autoUpdater.autoDownload = savedAutoDownload;
       const result = await checker.checkForUpdates();
 
       if (

@@ -182,6 +182,14 @@ Claude Opus 4.6 (claude-opus-4-6)
 - Silent startup check delays 5 seconds, respects autoUpdate setting, catches all errors
 - All 12,012 tests pass (533 test files, 0 failures)
 
+**Code Review Fixes (post-review):**
+
+- H1: Fixed event channel mismatch — backend now sends `download-progress` (was `update-progress`) matching renderer listeners
+- H2: Fixed missing `update-downloaded` event — backend now sends `update-downloaded` and `update-error` (was `update-status`) matching renderer listeners
+- M1: Fixed duplicate `SimpleVersionCheckService` instantiation overriding `autoDownload` preference — `performSilentUpdateCheck()` now preserves `autoDownload` value across `initialize()`
+- M2: Fixed fire-and-forget `wireAutoUpdateSetting()` — added `.catch()` handler for unhandled promise rejection
+- M3: Updated File List to include `securityConfig.ts` and `updateHandlers.test.ts`
+
 ### Change Log
 
 | File                                                 | Change Type | Description                                                                                                |
@@ -193,6 +201,8 @@ Claude Opus 4.6 (claude-opus-4-6)
 | `src/renderer/src/i18n/locales/fr.json`              | Modified    | Added French translations for new update keys                                                              |
 | `tests/setup/i18n-setup.ts`                          | Modified    | Added `updates.*` and `common.dismiss` translation keys for tests                                          |
 | `tests/unit/components/UpdateNotification.test.tsx`  | Modified    | Updated button name assertions from `/Download/i` to `/Update Now/i` to match i18n                         |
+| `src/electron/handlers/securityConfig.ts`            | Modified    | Added `version:*` channels to IPC whitelist                                                                |
+| `tests/unit/handlers/updateHandlers.test.ts`         | Modified    | Handler test assertions updated for factory pattern                                                        |
 
 ### File List
 
@@ -205,6 +215,8 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `src/renderer/src/i18n/locales/fr.json` — French translations
 - `tests/setup/i18n-setup.ts` — i18n test keys (Gap 5)
 - `tests/unit/components/UpdateNotification.test.tsx` — Updated assertions for i18n (Gap 4)
+- `src/electron/handlers/securityConfig.ts` — Added `version:*` to IPC whitelist
+- `tests/unit/handlers/updateHandlers.test.ts` — Handler test assertions for factory pattern
 
 **Pre-existing files (no changes needed):**
 

@@ -60,12 +60,16 @@ function configureAutoUpdater(): void {
     });
   });
 
-  // Minimal event handlers for download progress
+  // Forward download progress to renderer (channel must match renderer listeners)
   autoUpdater.on('download-progress', (progress) => {
     downloadProgress = progress.percent;
-    sendToAllWindows('update-progress', { percent: progress.percent });
+    sendToAllWindows('download-progress', {
+      percent: progress.percent,
+      bytesPerSecond: progress.bytesPerSecond,
+    });
   });
 
+  // Forward download completion to renderer after optional hash verification
   autoUpdater.on('update-downloaded', async (info) => {
     isDownloading = false;
 
@@ -81,8 +85,8 @@ function configureAutoUpdater(): void {
           );
           if (!isValid) {
             logger.error('Update file hash verification failed');
-            sendToAllWindows('update-status', {
-              status: 'verification-failed',
+            sendToAllWindows('update-error', {
+              error: 'Update file hash verification failed',
             });
             return;
           }
@@ -92,20 +96,26 @@ function configureAutoUpdater(): void {
         logger.error('Hash verification error:', {
           error: error instanceof Error ? error.message : String(error),
         });
-        sendToAllWindows('update-status', { status: 'verification-failed' });
+        sendToAllWindows('update-error', {
+          error: 'Hash verification failed',
+        });
         return;
       }
     }
 
-    sendToAllWindows('update-status', { status: 'ready-to-install' });
+    // Notify renderer that update is downloaded and ready to install
+    sendToAllWindows('update-downloaded', {
+      version: info.version,
+      releaseNotes: info.releaseNotes,
+      releaseDate: info.releaseDate,
+    });
   });
 
   autoUpdater.on('error', (error) => {
     isCheckingUpdate = false;
     isDownloading = false;
     logger.error('Update error:', { error: error.message });
-    sendToAllWindows('update-status', {
-      status: 'error',
+    sendToAllWindows('update-error', {
       error: error.message,
     });
   });
@@ -145,7 +155,14 @@ export function registerUpdateHandlers(
   configureAutoUpdater();
 
   // Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
-  wireAutoUpdateSetting(services);
+  // Intentionally fire-and-forget: wireAutoUpdateSetting reads from KG settings DB
+  // which is async, but we don't want to block handler registration. The setting
+  // will be applied before any user-triggered update check (which is also async).
+  wireAutoUpdateSetting(services).catch((error) => {
+    logger.warn('Failed to wire autoUpdate setting:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   // ===== CHECK FOR UPDATES =====
   factory.register({

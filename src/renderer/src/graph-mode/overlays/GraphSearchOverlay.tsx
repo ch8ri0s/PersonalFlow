@@ -67,7 +67,11 @@ export const GraphSearchOverlay: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={tGraphMode('search.title')}
+        aria-describedby="graph-search-desc"
       >
+        <span id="graph-search-desc" className="sr-only">
+          {tGraphMode('search.description')}
+        </span>
         {/* Search input */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <Search size={16} className="text-muted-foreground shrink-0" />
@@ -84,7 +88,7 @@ export const GraphSearchOverlay: React.FC = () => {
           <button
             onClick={closeGraphSearch}
             className="text-muted-foreground hover:text-foreground"
-            aria-label={tGraphMode('search.title')}
+            aria-label={tGraphMode('search.close')}
           >
             <X size={16} />
           </button>
@@ -95,7 +99,7 @@ export const GraphSearchOverlay: React.FC = () => {
           {isSearching && (
             <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
               <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-primary border-t-transparent mr-2" />
-              {tGraphMode('search.placeholder')}
+              {tGraphMode('search.searching')}
             </div>
           )}
 

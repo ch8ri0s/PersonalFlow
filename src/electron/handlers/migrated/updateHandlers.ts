@@ -3,7 +3,7 @@
  * Handles version checking, downloads, and installation
  * Maintains stateful operations with auto-updater
  */
-import { app, shell, BrowserWindow } from 'electron';
+import { shell, BrowserWindow } from 'electron';
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
@@ -51,12 +51,25 @@ function sendToAllWindows(channel: string, data: any): void {
  * Configure autoUpdater events (minimal)
  */
 function configureAutoUpdater(): void {
-  // Minimal event handlers for download progress
-  autoUpdater.on('download-progress', (progress) => {
-    downloadProgress = progress.percent;
-    sendToAllWindows('update-progress', { percent: progress.percent });
+  // Notify renderer when an update is available (AC2)
+  autoUpdater.on('update-available', (info) => {
+    sendToAllWindows('update-available', {
+      version: info.version,
+      releaseNotes: info.releaseNotes,
+      releaseDate: info.releaseDate,
+    });
   });
 
+  // Forward download progress to renderer (channel must match renderer listeners)
+  autoUpdater.on('download-progress', (progress) => {
+    downloadProgress = progress.percent;
+    sendToAllWindows('download-progress', {
+      percent: progress.percent,
+      bytesPerSecond: progress.bytesPerSecond,
+    });
+  });
+
+  // Forward download completion to renderer after optional hash verification
   autoUpdater.on('update-downloaded', async (info) => {
     isDownloading = false;
 
@@ -72,8 +85,8 @@ function configureAutoUpdater(): void {
           );
           if (!isValid) {
             logger.error('Update file hash verification failed');
-            sendToAllWindows('update-status', {
-              status: 'verification-failed',
+            sendToAllWindows('update-error', {
+              error: 'Update file hash verification failed',
             });
             return;
           }
@@ -83,32 +96,73 @@ function configureAutoUpdater(): void {
         logger.error('Hash verification error:', {
           error: error instanceof Error ? error.message : String(error),
         });
-        sendToAllWindows('update-status', { status: 'verification-failed' });
+        sendToAllWindows('update-error', {
+          error: 'Hash verification failed',
+        });
         return;
       }
     }
 
-    sendToAllWindows('update-status', { status: 'ready-to-install' });
+    // Notify renderer that update is downloaded and ready to install
+    sendToAllWindows('update-downloaded', {
+      version: info.version,
+      releaseNotes: info.releaseNotes,
+      releaseDate: info.releaseDate,
+    });
   });
 
   autoUpdater.on('error', (error) => {
     isCheckingUpdate = false;
     isDownloading = false;
     logger.error('Update error:', { error: error.message });
-    sendToAllWindows('update-status', {
-      status: 'error',
+    sendToAllWindows('update-error', {
       error: error.message,
     });
   });
 }
 
+/**
+ * Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
+ * Reads the user's preference and configures auto-updater accordingly
+ */
+async function wireAutoUpdateSetting(services: Services): Promise<void> {
+  try {
+    const settingsService = services.kgSettingsService;
+    if (!settingsService) return;
+
+    const result = await settingsService.getSetting('app.autoUpdate');
+    if (result.success && result.data !== null) {
+      const autoDownloadEnabled = result.data === true;
+      autoUpdater.autoDownload = autoDownloadEnabled;
+      logger.info(
+        `Auto-download ${autoDownloadEnabled ? 'enabled' : 'disabled'} from settings`
+      );
+    }
+  } catch (error) {
+    // Non-critical - defaults to false (privacy-first)
+    logger.warn('Failed to read autoUpdate setting:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export function registerUpdateHandlers(
   factory: IPCHandlerFactory,
-  _services: Services
+  services: Services
 ): void {
   // Initialize service and configure auto-updater
   initializeService();
   configureAutoUpdater();
+
+  // Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
+  // Intentionally fire-and-forget: wireAutoUpdateSetting reads from KG settings DB
+  // which is async, but we don't want to block handler registration. The setting
+  // will be applied before any user-triggered update check (which is also async).
+  wireAutoUpdateSetting(services).catch((error) => {
+    logger.warn('Failed to wire autoUpdate setting:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   // ===== CHECK FOR UPDATES =====
   factory.register({
@@ -150,48 +204,8 @@ export function registerUpdateHandlers(
     },
   });
 
-  // ===== GET APP INFO =====
-  factory.register({
-    channel: 'version:getInfo',
-    schema: undefined,
-    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async () => {
-      try {
-        const appInfo = {
-          current: app.getVersion(),
-          updateAvailable: false,
-          // Additional system info for AboutModal
-          version: app.getVersion(),
-          platform: process.platform,
-          arch: process.arch,
-          electronVersion: process.versions.electron,
-          nodeVersion: process.versions.node,
-          chromeVersion: process.versions.chrome,
-          isDev: !app.isPackaged,
-          // appPath removed for security (sensitive path exposure)
-        };
-
-        return {
-          success: true,
-          data: appInfo,
-        };
-      } catch (error) {
-        logger.error('Failed to get app info:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return {
-          success: true,
-          data: {
-            current: app.getVersion(),
-            version: app.getVersion(),
-            updateAvailable: false,
-            isDev: !app.isPackaged,
-            platform: process.platform,
-          },
-        };
-      }
-    },
-  });
+  // NOTE: version:getInfo is registered early in src/main/index.ts (before services init)
+  // because it only needs app.getVersion() and must be available immediately on startup.
 
   // ===== OPEN RELEASES PAGE =====
   factory.register({

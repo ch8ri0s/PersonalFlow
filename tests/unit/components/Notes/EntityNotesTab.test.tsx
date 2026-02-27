@@ -125,6 +125,7 @@ const mockT = vi.fn((key: string) => {
       'Are you sure you want to delete this note?',
     'notes.editNote': 'Edit note',
     'notes.edited': 'Edited',
+    'notes.untitled': 'Untitled',
     'common.cancel': 'Cancel',
     'common.delete': 'Delete',
     'common.save': 'Save',
@@ -137,6 +138,8 @@ const mockT = vi.fn((key: string) => {
 interface Note {
   id: string;
   content: string;
+  title?: string;
+  format?: 'plain' | 'markdown';
   createdAt: string;
   updatedAt?: string;
 }
@@ -144,6 +147,7 @@ interface Note {
 const createNote = (overrides: Partial<Note> = {}): Note => ({
   id: `note-${Math.random().toString(36).substr(2, 9)}`,
   content: 'Test note content',
+  title: 'Test Note',
   createdAt: '2026-01-15T10:00:00Z',
   ...overrides,
 });
@@ -211,19 +215,19 @@ describe('EntityNotesTab', () => {
       expect(screen.getByText('Notes (2)')).toBeInTheDocument();
     });
 
-    it('renders each note as a card', () => {
+    it('renders each note as a list item', () => {
       const notes = [
-        createNote({ id: 'note-1', content: 'First note' }),
-        createNote({ id: 'note-2', content: 'Second note' }),
+        createNote({ id: 'note-1', title: 'First note' }),
+        createNote({ id: 'note-2', title: 'Second note' }),
       ];
       renderComponent({ notes });
 
-      expect(screen.getByTestId('note-card-note-1')).toBeInTheDocument();
-      expect(screen.getByTestId('note-card-note-2')).toBeInTheDocument();
+      expect(screen.getByTestId('note-item-note-1')).toBeInTheDocument();
+      expect(screen.getByTestId('note-item-note-2')).toBeInTheDocument();
     });
 
-    it('displays note content', () => {
-      const notes = [createNote({ content: 'My important note' })];
+    it('displays note title', () => {
+      const notes = [createNote({ title: 'My important note' })];
       renderComponent({ notes });
 
       expect(screen.getByText('My important note')).toBeInTheDocument();
@@ -233,8 +237,8 @@ describe('EntityNotesTab', () => {
       const notes = [createNote({ createdAt: '2026-01-15T10:00:00Z' })];
       renderComponent({ notes });
 
-      // Date should be formatted
-      expect(screen.getByText(/1\/15\/2026/)).toBeInTheDocument();
+      // Date should be formatted as "Jan 15, 2026"
+      expect(screen.getByText(/Jan 15, 2026/)).toBeInTheDocument();
     });
   });
 

@@ -20,6 +20,7 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 ## Tech Stack
 
 ### Frontend
+
 - **UI Framework**: React 18 with TypeScript
 - **Desktop Platform**: Electron (cross-platform for Mac & Windows)
 - **Mobile**: React Native for iOS & Android
@@ -28,14 +29,17 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 - **Component Library**: Custom UI components with Storybook
 
 ### Backend & Data
+
 - **Database**: SQLite (local) with AES-256 encryption
 - **ORM**: Better-SQLite3 with custom migration system (Umzug)
-- **Service Architecture**: Hierarchical service architecture with dependency injection
-- **IPC**: Electron IPC with unified handler factory and automatic registration
+- **Architecture**: Knowledge Graph-first with 3 core tables (entities, relations, observations)
+- **Service Architecture**: 7 core services + workflow services with facade pattern
+- **IPC**: Electron IPC with 7 unified handlers and automatic registration
 - **File Processing**: CSV import/export with encoding detection and validation
 - **Migration System**: Umzug-based database migrations with up/down support
 
 ### Development & Testing
+
 - **Build Tool**: Vite with Electron-Vite
 - **Testing Framework**: Vitest with React Testing Library
 - **Test Types**: Unit, Integration, and E2E testing with Playwright
@@ -44,6 +48,7 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 - **Code Formatting**: Prettier
 
 ### AI & Intelligence
+
 - **AI Integration**: Local AI models (via Transformers.js) with optional external APIs (GPT-4/Claude)
 - **Model Support**: ONNX models, WebML acceleration, and memory-efficient processing
 - **Vector Search**: Local embeddings for contact deduplication and similarity search
@@ -51,30 +56,30 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 - **Knowledge Graph**: Relationship intelligence and semantic data organization
 
 ### Security & Privacy
+
 - **Encryption**: AES-256 for local data storage
 - **Authentication**: Biometric authentication support
 - **Credential Storage**: System keychain integration
 - **Data Sanitization**: PII sanitization for logging
 
 ### Services & Integrations
+
 - **Email Integration**: Gmail API with OAuth2 and modular service architecture
-- **Professional Networks**: LinkedIn integration for contact enrichment
-- **Payments**: Stripe for subscription management
-- **Analytics**: Privacy-compliant usage analytics with PostHog integration
-- **LLM Observability**: Opik integration for AI operation monitoring
+- **CSV Import/Export**: Bulk contact import with encoding detection and validation
 - **Performance Monitoring**: Custom performance tracking and health checks
 
 ## Quick Start
 
 ### Prerequisites
 
-- Node.js 18+ (recommended: use Node.js 18.x for Electron development)
+- Node.js 22+
 - macOS 10.15+ or Windows 10+
 - Git
 
 ### Development Setup
 
 1. **Clone and install**:
+
    ```bash
    git clone <repository-url>
    cd PersonalFlow
@@ -82,6 +87,7 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
    ```
 
 2. **Start development**:
+
    ```bash
    npm run dev  # Starts Electron app with hot reload
    ```
@@ -96,11 +102,11 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 
 ## Node.js Version Management
 
-PersonalFLOW automatically handles Node.js version conflicts between Electron (Node.js 18) and your system Node.js version.
+PersonalFLOW automatically handles native module rebuilds for Electron compatibility.
 
 ### Automatic Rebuilding
 
-- **Before development**: Native modules are rebuilt for Electron (Node.js 18)
+- **Before development**: Native modules are rebuilt for Electron
 - **Before tests**: Native modules are rebuilt for your current Node.js version
 - **No manual intervention needed!**
 
@@ -108,37 +114,16 @@ PersonalFLOW automatically handles Node.js version conflicts between Electron (N
 
 ```bash
 # Rebuild for Electron development
-npm run rebuild-electron
+npm run rebuild
 
-# Rebuild for current Node.js (tests)
-npm run rebuild-node
-
-# Rebuild for both environments
-npm run rebuild-all
-
-# Check version status
-npm run check-versions
+# Check native module status
+npm run rebuild:verify
 ```
-
-### Using NVM (Recommended)
-
-If you have NVM installed, you can switch between Node.js versions:
-
-```bash
-# For Electron development
-nvm use 18
-npm run dev
-
-# For testing with latest Node.js
-nvm use node
-npm test
-```
-
-See [docs/node-version-management.md](docs/node-version-management.md) for detailed troubleshooting.
 
 ## Development Commands
 
 ### Building
+
 ```bash
 npm run build              # Build for production
 npm run build:mac         # Build for macOS
@@ -146,6 +131,7 @@ npm run build:win         # Build for Windows
 ```
 
 ### Testing
+
 ```bash
 npm test                  # Run all tests with Vitest
 npm run test:watch        # Run tests in watch mode
@@ -156,6 +142,7 @@ npm run test:fast         # Fast test run (single fork)
 ```
 
 ### Development
+
 ```bash
 npm run dev               # Start Electron development
 npm run typecheck         # Type checking
@@ -168,24 +155,28 @@ npm run format            # Prettier formatting
 ```
 PersonalFlow/
 ├── src/
-│   ├── main/              # Electron main process
-│   ├── renderer/          # Electron renderer (React UI)
-│   ├── services/          # Business logic services
-│   ├── database/          # Database schema and migrations
-│   └── utils/             # Shared utilities
-├── tests/                 # Test files
-├── scripts/               # Build and utility scripts
-└── docs/                  # Documentation
+│   ├── electron/
+│   │   └── handlers/migrated/  # 7 unified IPC handlers
+│   ├── renderer/               # Electron renderer (React UI)
+│   ├── services/kg/            # Core KG services (7 services)
+│   │   └── workflows/          # Workflow services (SOLID)
+│   ├── repositories/           # Repository pattern
+│   ├── database/
+│   │   └── migrations/         # Umzug-based migrations
+│   └── utils/                  # Shared utilities
+├── tests/                      # Unit, integration & E2E tests
+├── scripts/                    # Build and utility scripts
+└── docs/                       # Documentation
 ```
 
 ## Features
 
-- 🔒 **Privacy-First**: AES-256 encrypted local storage
-- 📱 **Cross-Platform**: Electron (macOS/Windows) + React Native (iOS/Android)
-- 🤖 **AI-Powered**: Local AI models + optional GPT-4/Claude integration
-- 📊 **Analytics**: Communication frequency and follow-up tracking
-- 🔄 **Sync**: Optional encrypted cloud synchronization
+- 🔒 **Privacy-First**: AES-256 encrypted local storage, no cloud dependency
+- 🕸️ **Knowledge Graph**: All data as entities and relationships — 3 core tables, infinite flexibility
+- 🤖 **Local AI**: Transformers.js for entity extraction, deduplication, and semantic search
+- 🖥️ **Desktop App**: Electron for macOS and Windows
 - 🌐 **Multi-Language**: English and French support
+- ⚡ **Performance**: 10-100x faster queries with optimized indexes and PRAGMA tuning
 
 ## Contributing
 
@@ -199,7 +190,9 @@ PersonalFlow/
 
 ## License
 
-[MIT License](LICENSE)
+Copyright (c) 2024-2026 PersonalFLOW
+
+Licensed under the [European Union Public Licence v. 1.2](LICENSE) (EUPL-1.2).
 
 ## Database Migrations
 
@@ -288,6 +281,7 @@ PersonalFLOW prioritizes your data privacy:
 ## Support
 
 For issues and questions:
+
 - 📖 Check [docs/](docs/) for detailed documentation
 - 🐛 Report bugs via GitHub Issues
 - 💬 Join discussions in GitHub Discussions

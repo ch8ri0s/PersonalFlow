@@ -127,7 +127,7 @@ development_status:
   7-4-view-graph-statistics: ready-for-dev
   7-5-display-connectivity-status: ready-for-dev
   7-6-monitor-import-progress: done
-  7-7-automatic-updates: in-progress
+  7-7-automatic-updates: review
   epic-7-retrospective: optional
 
   # Epic 8: Onboarding & First-Run Experience (4 stories)
@@ -139,10 +139,10 @@ development_status:
   epic-8-retrospective: optional
 
   # Epic 9: Mac Contacts Sync - Growth (3 stories)
-  epic-9: backlog
-  9-1-import-contacts-from-mac-contacts: backlog
-  9-2-detect-mac-contacts-changes: backlog
-  9-3-bidirectional-sync-with-conflict-resolution: backlog
+  epic-9: in-progress
+  9-1-import-contacts-from-mac-contacts: ready-for-dev
+  9-2-detect-mac-contacts-changes: ready-for-dev
+  9-3-bidirectional-sync-with-conflict-resolution: ready-for-dev
   epic-9-retrospective: optional
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
@@ -189,12 +189,12 @@ development_status:
   epic-15-retrospective: optional
 
   # Epic 16: UX Graph Experience & Enhanced Command Palette (5 stories)
-  epic-16: in-progress
-  16-1-graph-data-model-tags-and-employment-visualization: in-progress
+  epic-16: done
+  16-1-graph-data-model-tags-and-employment-visualization: done
   16-2-toolbar-parity-between-classic-and-graph-modes: done
   16-3-graph-mode-sidebar-with-stats-and-controls: done
   16-4-enhanced-command-palette-semantic-search-and-quick-create: done
-  16-5-tag-entity-normalization: review
+  16-5-tag-entity-normalization: done
   epic-16-retrospective: optional
 
   # Epic 17: Rich Notes & Backlinks (1 story)

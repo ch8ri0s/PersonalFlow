@@ -78,8 +78,8 @@ vi.mock('react-i18next', () => ({
 // Hoisted mocks for hooks
 const {
   mockRefreshNotes,
-  mockOpenAddNoteDialog,
-  mockCloseAddNoteDialog,
+  mockOpenNoteDialog,
+  mockCloseNoteDialog,
   mockHandleDeleteConfirm,
   mockUseContactDelete,
 } = vi.hoisted(() => {
@@ -104,8 +104,8 @@ const {
 
   return {
     mockRefreshNotes: vi.fn(),
-    mockOpenAddNoteDialog: vi.fn(),
-    mockCloseAddNoteDialog: vi.fn(),
+    mockOpenNoteDialog: vi.fn(),
+    mockCloseNoteDialog: vi.fn(),
     mockHandleDeleteConfirm: vi.fn(),
     mockUseContactDelete: useContactDeleteMock,
   };
@@ -125,13 +125,14 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     notes: [],
     isLoadingNotes: false,
     refreshNotes: mockRefreshNotes,
-    // Note: isAddNoteDialogOpen is always false in the mock since we can't track state changes
-    // The AddNoteDialog component is rendered by ContactDetail and controlled by openAddNoteDialog/closeAddNoteDialog
-    isAddNoteDialogOpen: false,
-    openAddNoteDialog: mockOpenAddNoteDialog,
-    closeAddNoteDialog: mockCloseAddNoteDialog,
+    isNoteDialogOpen: false,
+    editingNote: null,
+    openNoteDialog: mockOpenNoteDialog,
+    openEditNoteDialog: vi.fn(),
+    closeNoteDialog: mockCloseNoteDialog,
     handleNoteAdded: vi.fn(),
     handleNoteDeleted: vi.fn(),
+    handleNoteUpdated: vi.fn(),
   }),
   useContactInlineEdit: () => ({
     updateField: vi.fn().mockResolvedValue(undefined),
@@ -249,7 +250,9 @@ vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
         <>
           <h2>Company Details</h2>
           <div data-testid="company-name">{company.name}</div>
-          {company.industry && <div data-testid="company-industry">{company.industry}</div>}
+          {company.industry && (
+            <div data-testid="company-industry">{company.industry}</div>
+          )}
         </>
       ) : (
         <div data-testid="no-company">No company associated</div>
@@ -290,9 +293,9 @@ vi.mock('../../../src/renderer/src/components/Connections', () => ({
   ),
 }));
 
-// Mock AddNoteDialog - this is controlled by isAddNoteDialogOpen from useEntityNotes
+// Mock NoteEditorDialog - this is controlled by isNoteDialogOpen from useEntityNotes
 vi.mock('../../../src/renderer/src/components/CompanyDetail', () => ({
-  AddNoteDialog: ({
+  NoteEditorDialog: ({
     open,
     onOpenChange,
   }: {
@@ -300,7 +303,7 @@ vi.mock('../../../src/renderer/src/components/CompanyDetail', () => ({
     onOpenChange: (open: boolean) => void;
   }) =>
     open ? (
-      <div data-testid="add-note-dialog">
+      <div data-testid="note-editor-dialog">
         <button onClick={() => onOpenChange(false)}>Close Dialog</button>
       </div>
     ) : null,
@@ -688,7 +691,7 @@ describe('ContactDetail Page', () => {
       });
     });
 
-    it('should call openAddNoteDialog when add note button is clicked', async () => {
+    it('should call openNoteDialog when add note button is clicked', async () => {
       renderContactDetail();
 
       await waitFor(() => {
@@ -699,9 +702,9 @@ describe('ContactDetail Page', () => {
 
       await user.click(screen.getByTestId('contact-add-note-button'));
 
-      // Verify the hook's openAddNoteDialog function was called
-      // The actual dialog rendering is controlled by the useEntityNotes hook's isAddNoteDialogOpen state
-      expect(mockOpenAddNoteDialog).toHaveBeenCalled();
+      // Verify the hook's openNoteDialog function was called
+      // The actual dialog rendering is controlled by the useEntityNotes hook's isNoteDialogOpen state
+      expect(mockOpenNoteDialog).toHaveBeenCalled();
     });
 
     it('should call handleDeleteDialogOpenChange when delete button is clicked', async () => {

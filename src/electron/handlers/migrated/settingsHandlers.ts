@@ -10,7 +10,9 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 
-async function exportEncryptedDatabase(services: Services): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
+async function exportEncryptedDatabase(
+  services: Services
+): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
   const dbPath = paths.dbPath;
 
   // Note: @types/electron@1.4.38 types showSaveDialog as returning string;
@@ -30,14 +32,17 @@ async function exportEncryptedDatabase(services: Services): Promise<{ success: b
   try {
     // Checkpoint WAL to ensure consistent backup
     try {
-      const rawDb = typeof (services.db as any)?.getDb === 'function'
-        ? (services.db as any).getDb()
-        : (services.db as any)?.db;
+      const rawDb =
+        typeof (services.db as any)?.getDb === 'function'
+          ? (services.db as any).getDb()
+          : (services.db as any)?.db;
       if (rawDb) {
         rawDb.pragma('wal_checkpoint(TRUNCATE)');
       }
     } catch (walError) {
-      logger.warn('WAL checkpoint failed, proceeding with export', { walError });
+      logger.warn('WAL checkpoint failed, proceeding with export', {
+        walError,
+      });
     }
 
     // Copy database file — encryption is preserved since the file is encrypted at rest
@@ -237,6 +242,69 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async () => exportEncryptedDatabase(services),
+  });
+
+  // Get Notes Storage Path (Story 17.1)
+  factory.register({
+    channel: 'kg:settings:get-notes-path',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      if (!services.noteFileService) {
+        throw new Error('NoteFileService not available');
+      }
+      return {
+        success: true,
+        data: { notes_path: services.noteFileService.getNotesDir() },
+      };
+    },
+  });
+
+  // Change Notes Storage Path (Story 17.1)
+  factory.register({
+    channel: 'kg:settings:change-notes-path',
+    schema: schemas.settings.getAll, // No params needed — dialog is opened server-side
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      const dialogResult = (await (dialog.showOpenDialog as any)({
+        title: 'Select Notes Storage Folder',
+        properties: ['openDirectory', 'createDirectory'],
+      })) as { canceled: boolean; filePaths?: string[] };
+
+      if (dialogResult.canceled || !dialogResult.filePaths?.[0]) {
+        return { success: false, error: 'Selection cancelled by user' };
+      }
+
+      const newPath = dialogResult.filePaths[0];
+
+      // Persist as KG setting
+      await services.kgSettingsService?.setSetting({
+        key: 'storage.notesPath',
+        value: newPath,
+      });
+
+      // Update running service
+      services.noteFileService?.updateNotesDir(newPath);
+
+      logger.info('Notes storage path changed', { notesPath: newPath });
+      return { success: true, data: { notes_path: newPath } };
+    },
+  });
+
+  // Show Notes Folder in System File Manager (Story 17.1)
+  factory.register({
+    channel: 'kg:settings:show-notes-folder',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      if (!services.noteFileService) {
+        throw new Error('NoteFileService not available');
+      }
+      const notesPath = services.noteFileService.getNotesDir();
+      logger.info('Opening notes folder', { notesPath });
+      shell.openPath(notesPath);
+      return { success: true, data: true };
+    },
   });
 
   logger.info('Settings handlers registered with factory');

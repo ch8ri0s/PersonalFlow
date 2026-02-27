@@ -5,34 +5,36 @@
  * Replaces the canvas-based RelationshipGraph with a more powerful and maintainable solution
  */
 
- 
 /* Complex graph visualization component with necessary depth for interactive features */
 
-import React, { useCallback, memo, useState, useEffect } from 'react';
+import React, { useCallback, memo, useState, useEffect, useRef } from 'react';
 import {
   ReactFlow,
-  Node,
+  type Node as FlowNode,
   Background,
   Controls,
   MiniMap,
   ConnectionMode,
   Position,
   Handle,
+  Panel,
   NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { HelpCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import {
   useGraphData,
   useGraphInteractions,
   useGraphNavigation,
+  useTranslation,
   type EntityNodeData,
 } from '../../hooks';
 import { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EntityDetailsModal } from './EntityDetailsModal';
 
-function getNodeInitials(label: string, entityType: string): string {
+export function getNodeInitials(label: string, entityType: string): string {
   if (entityType === 'Tag') return '#';
   if (entityType === 'Company') return (label[0] || '?').toUpperCase();
   // Contact: first letter of first two words
@@ -219,6 +221,58 @@ const EntityNode = memo(
 
 EntityNode.displayName = 'EntityNode';
 
+// Help button component
+const GraphHelpButton: React.FC = () => {
+  const [showHelp, setShowHelp] = useState(false);
+  const helpRef = useRef<HTMLDivElement>(null);
+  const { tGraphMode } = useTranslation();
+
+  // Close on outside click
+  useEffect(() => {
+    if (!showHelp) return;
+    const handleClick = (e: MouseEvent) => {
+      const target = e.target;
+      if (
+        helpRef.current &&
+        target instanceof Node &&
+        !helpRef.current.contains(target)
+      ) {
+        setShowHelp(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [showHelp]);
+
+  return (
+    <Panel position="bottom-right">
+      <div ref={helpRef} className="relative">
+        {showHelp && (
+          <div
+            className="absolute bottom-full right-0 mb-2 w-56 bg-popover text-popover-foreground border rounded-lg shadow-lg p-3 text-xs space-y-1.5"
+            data-testid="graph-help-tooltip"
+          >
+            <p className="font-semibold text-sm mb-2">
+              {tGraphMode('help.title')}
+            </p>
+            <p>{tGraphMode('help.drag')}</p>
+            <p>{tGraphMode('help.zoom')}</p>
+            <p>{tGraphMode('help.click')}</p>
+          </div>
+        )}
+        <button
+          onClick={() => setShowHelp((prev) => !prev)}
+          className="w-8 h-8 rounded-full bg-background/95 backdrop-blur-sm border shadow-lg flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={tGraphMode('help.title')}
+          data-testid="graph-help-button"
+        >
+          <HelpCircle size={16} />
+        </button>
+      </div>
+    </Panel>
+  );
+};
+
 // Node types mapping
 const nodeTypes = {
   entity: EntityNode,
@@ -271,10 +325,10 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Use custom hooks for data transformation and interactions
-  const {
-    nodes: initialNodes,
-    edges: initialEdges,
-  } = useGraphData(data, options);
+  const { nodes: initialNodes, edges: initialEdges } = useGraphData(
+    data,
+    options
+  );
   const {
     nodes,
     edges,
@@ -290,10 +344,9 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     useGraphNavigation();
 
   const handleNodeDoubleClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
+    (_event: React.MouseEvent, node: FlowNode) => {
       if (onNodeDoubleClickProp) {
-        const entityId =
-          (node.data as EntityNodeData).entityId || node.id;
+        const entityId = (node.data as EntityNodeData).entityId || node.id;
         onNodeDoubleClickProp(entityId);
       } else {
         defaultDoubleClick(_event, node);
@@ -332,7 +385,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   }, [contextMenu.node, navigateToEntity, closeContextMenu]);
 
   // Get node color for minimap
-  const getNodeColor = useCallback((node: Node) => {
+  const getNodeColor = useCallback((node: FlowNode) => {
     return (
       ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] ||
       '#64748b'
@@ -381,6 +434,9 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
 
         {/* Legend Panel */}
         <GraphLegend />
+
+        {/* Help Button */}
+        <GraphHelpButton />
       </ReactFlow>
 
       {/* Custom Context Menu */}

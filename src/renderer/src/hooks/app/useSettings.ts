@@ -23,7 +23,6 @@ export interface Settings {
   // Privacy Settings
   debugTraces: boolean;
   opikEnabled: boolean;
-
 }
 
 // Map UI setting keys to backend setting keys (dotted notation)
@@ -201,7 +200,10 @@ export const useSettings = (
 
           if (showToast) {
             toast.success(t('settings.saved', 'Settings saved'), {
-              description: t('settings.savedDescription', 'Your preferences have been updated successfully'),
+              description: t(
+                'settings.savedDescription',
+                'Your preferences have been updated successfully'
+              ),
             });
           }
         } else {
@@ -262,6 +264,15 @@ export const useSettings = (
         });
         return { ...prev, [key]: value };
       });
+
+      // Broadcast pagination changes so tables stay in sync
+      if (key === 'contactsPerPage' || key === 'companiesPerPage') {
+        window.dispatchEvent(
+          new CustomEvent('personalflow:page-size-changed', {
+            detail: { key, value },
+          })
+        );
+      }
     },
     [saveSettings]
   );

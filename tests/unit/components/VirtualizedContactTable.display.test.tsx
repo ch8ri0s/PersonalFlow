@@ -31,14 +31,17 @@ vi.mock('../../../src/renderer/src/hooks/ui/useColumnPersistence', () => ({
   useColumnPersistence: () => ({}),
 }));
 
-vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions', () => ({
-  useContactTableActions: () => ({
-    deleteContact: vi.fn(),
-    setDeleteModalContact: vi.fn(),
-    confirmDeleteContact: vi.fn(),
-    deleteModalContact: null,
-  }),
-}));
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions',
+  () => ({
+    useContactTableActions: () => ({
+      deleteContact: vi.fn(),
+      setDeleteModalContact: vi.fn(),
+      confirmDeleteContact: vi.fn(),
+      deleteModalContact: null,
+    }),
+  })
+);
 
 vi.mock('../../../src/renderer/src/components/ContactTable.analytics', () => ({
   useContactTableAnalytics: () => ({
@@ -148,7 +151,10 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
       await waitFor(() => {
         const nameLink = screen.getByText('John Doe');
         expect(nameLink.tagName).toBe('A');
-        expect(nameLink).toHaveAttribute('href', `/contacts/${mockContactUI.id}`);
+        expect(nameLink).toHaveAttribute(
+          'href',
+          `/contacts/${mockContactUI.id}`
+        );
       });
     });
   });
@@ -183,7 +189,9 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
 
       await waitFor(() => {
         // Primary email should be displayed
-        expect(screen.getByText('jane@techinnovations.com')).toBeInTheDocument();
+        expect(
+          screen.getByText('jane@techinnovations.com')
+        ).toBeInTheDocument();
 
         // Secondary email should NOT be displayed in table
         expect(
@@ -330,6 +338,24 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
       });
     });
 
+    it('should make company name a clickable link to company detail', async () => {
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            contacts={[mockContactUI]}
+            isLoading={false}
+            error={null}
+          />
+        </MemoryRouter>
+      );
+
+      await waitFor(() => {
+        const companyLink = screen.getByText('Acme Corp');
+        expect(companyLink.tagName).toBe('A');
+        expect(companyLink).toHaveAttribute('href', '/companies/company-1');
+      });
+    });
+
     it('should display dash (-) for contacts without company', async () => {
       const contactWithoutCompany = {
         ...mockContactMinimalUI,
@@ -463,7 +489,9 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
       );
 
       await waitFor(() => {
-        expect(screen.queryByText('Loading contacts...')).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('Loading contacts...')
+        ).not.toBeInTheDocument();
       });
     });
   });
@@ -499,7 +527,9 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
 
       // Table should render without crashing
       await waitFor(() => {
-        expect(screen.queryByText('Loading contacts...')).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('Loading contacts...')
+        ).not.toBeInTheDocument();
       });
     });
   });
@@ -548,7 +578,9 @@ describe('VirtualizedContactTable - Data Display Validation', () => {
 
         // Contact with methods array (Jane Smith)
         expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-        expect(screen.getByText('jane@techinnovations.com')).toBeInTheDocument();
+        expect(
+          screen.getByText('jane@techinnovations.com')
+        ).toBeInTheDocument();
 
         // Minimal contact (Bob Johnson)
         expect(screen.getByText('Bob Johnson')).toBeInTheDocument();

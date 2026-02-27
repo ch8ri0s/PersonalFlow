@@ -16,6 +16,7 @@ interface ApplicationPaths {
   exportsPath: string;
   backupsPath: string;
   logsPath: string;
+  notesPath: string;
 }
 
 /**
@@ -50,6 +51,9 @@ export const paths: ApplicationPaths = {
   },
   get logsPath() {
     return join(this.userDataPath, 'logs');
+  },
+  get notesPath() {
+    return join(this.userDataPath, 'notes');
   },
 };
 
@@ -124,6 +128,7 @@ export function ensureDirectories(): boolean {
       paths.exportsPath,
       paths.backupsPath,
       paths.logsPath,
+      paths.notesPath,
     ];
 
     // Create directories if they don't exist

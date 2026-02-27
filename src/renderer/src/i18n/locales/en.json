@@ -61,13 +61,36 @@
   },
   "notes": {
     "editNote": "Edit note",
+    "editNoteTitle": "Edit Note",
+    "editNoteDescription": "Update your note",
+    "untitled": "Untitled",
     "editSuccess": "Note updated successfully",
     "editError": "Failed to update note",
     "edited": "Edited",
     "addSuccess": "Note added successfully",
     "addError": "Failed to add note",
     "deleteSuccess": "Note deleted successfully",
-    "deleteError": "Failed to delete note"
+    "deleteError": "Failed to delete note",
+    "noteTitle": "Title",
+    "noteTitlePlaceholder": "Note title (optional)",
+    "editorPlaceholder": "Start writing your note...",
+    "backlinkSuggestions": "Entity suggestions",
+    "searchingEntities": "Searching entities...",
+    "noEntitiesFound": "No entities found",
+    "toolbar": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "strikethrough": "Strikethrough",
+      "heading": "Heading",
+      "bulletList": "Bullet list",
+      "orderedList": "Ordered list",
+      "code": "Code",
+      "blockquote": "Blockquote",
+      "link": "Link",
+      "linkEntity": "Link entity",
+      "enterUrl": "Enter URL:",
+      "formattingToolbar": "Formatting toolbar"
+    }
   },
   "accessibility": {
     "collapseSidebar": "Collapse sidebar",
@@ -999,6 +1022,13 @@
     "refresh": "Refresh",
     "dismiss": "Dismiss",
     "databaseInfoError": "Failed to load database information",
+    "notesPath": "Notes Storage Location",
+    "notesPathDescription": "Where your markdown notes are stored on disk",
+    "changeFolder": "Change Folder",
+    "notesPathChanged": "Notes storage path updated",
+    "notesPathChangeError": "Failed to change notes path",
+    "notesPathMoveHint": "Changing the folder does not move existing notes. Move your notes manually to the new location.",
+    "notesPathError": "Failed to load notes path",
     "encryption": "Database Encryption",
     "encryptionDescription": "View the encryption status of your local database",
     "encrypted": "Encrypted",
@@ -1158,10 +1188,14 @@
     "available": "Update available: v{{version}}",
     "downloading": "Downloading...",
     "downloadNow": "Update Now",
+    "download": "Download",
     "later": "Later",
     "restartNow": "Restart to Apply",
-    "readyToInstall": "Update downloaded. Restart to apply.",
-    "installing": "Installing..."
+    "installAndRestart": "Install & Restart",
+    "readyToInstall": "Update downloaded successfully. Ready to install.",
+    "installing": "Installing...",
+    "viewRelease": "View Release",
+    "downloadingMessage": "Downloading update... Please don't close the app."
   },
   "forms": {
     "required": "Required",
@@ -2250,7 +2284,10 @@
     "search": {
       "title": "Search Graph",
       "placeholder": "Search entities...",
-      "noResults": "No entities found"
+      "noResults": "No entities found",
+      "searching": "Searching...",
+      "close": "Close search",
+      "description": "Search for entities in the knowledge graph"
     },
     "nodeDetail": {
       "title": "Entity Details",
@@ -2300,7 +2337,10 @@
       "allTags": "All tags",
       "tagFilterActive": "Tag view active",
       "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "expand": "Expand sidebar",
+      "degree1Label": "Level 1",
+      "degree2Label": "Level 2",
+      "degree3Label": "Level 3"
     },
     "legend": {
       "title": "Entity Types",

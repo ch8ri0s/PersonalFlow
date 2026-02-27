@@ -80,7 +80,7 @@ export const loadBackendSettings = async (
 };
 
 /**
- * Update page size in backend settings
+ * Update page size in backend settings (saves both contact and company page size)
  */
 export const updateBackendPageSize = async (
   pageSize: number
@@ -88,6 +88,7 @@ export const updateBackendPageSize = async (
   try {
     await window.kg.invoke('kg:settings:update', {
       contactsPerPage: pageSize,
+      companiesPerPage: pageSize,
     });
   } catch (error) {
     logger.warn(

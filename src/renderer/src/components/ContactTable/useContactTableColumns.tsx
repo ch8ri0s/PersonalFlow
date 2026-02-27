@@ -27,7 +27,6 @@ import {
   DropdownMenuSeparator,
 } from '../ui';
 import { HighlightedText } from '../shared/HighlightedText';
-import { LastInteractionDate } from '../shared/LastInteractionDate';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 
 interface UseContactTableColumnsProps {
@@ -37,6 +36,8 @@ interface UseContactTableColumnsProps {
   deleteContact: (contact: Contact) => void;
   trackContactView: (contactId: string) => void;
   trackContactAction: (action: string, contactId: string) => void;
+  /** Callback when a tag badge is clicked (opens graph mode centered on the tag) */
+  onTagClick?: (tagName: string) => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
   highlightMap?: Map<string, HighlightRanges>;
 }
@@ -90,6 +91,7 @@ export const useContactTableColumns = ({
   deleteContact,
   trackContactView,
   trackContactAction,
+  onTagClick,
   highlightMap,
 }: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
   return useMemo<ColumnDef<Contact>[]>(
@@ -263,22 +265,35 @@ export const useContactTableColumns = ({
           if (!company) {
             return <span className="text-muted-foreground text-sm">-</span>;
           }
+          const companyContent =
+            highlights?.company && highlights.company.length > 0 ? (
+              <HighlightedText
+                text={company}
+                highlightRanges={highlights.company}
+              />
+            ) : (
+              company
+            );
           return (
             <div className="flex items-center gap-2">
               <Building className="h-4 w-4 text-muted-foreground" />
-              <span
-                data-testid={`virtualized-contact-table-company-${contact.id}`}
-                className="text-sm text-foreground"
-              >
-                {highlights?.company && highlights.company.length > 0 ? (
-                  <HighlightedText
-                    text={company}
-                    highlightRanges={highlights.company}
-                  />
-                ) : (
-                  company
-                )}
-              </span>
+              {contact.companyId ? (
+                <Link
+                  data-testid={`virtualized-contact-table-company-${contact.id}`}
+                  to={`/companies/${contact.companyId}`}
+                  className="text-sm text-foreground hover:text-blue-primary transition-colors"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {companyContent}
+                </Link>
+              ) : (
+                <span
+                  data-testid={`virtualized-contact-table-company-${contact.id}`}
+                  className="text-sm text-foreground"
+                >
+                  {companyContent}
+                </span>
+              )}
             </div>
           );
         },
@@ -323,7 +338,19 @@ export const useContactTableColumns = ({
               data-testid={`virtualized-contact-table-tags-${contact.id}`}
             >
               {tags.slice(0, 2).map((tag) => (
-                <Badge key={tag} variant="outline" className="text-xs">
+                <Badge
+                  key={tag}
+                  variant="outline"
+                  className={`text-xs${onTagClick ? ' cursor-pointer hover:bg-accent transition-colors' : ''}`}
+                  onClick={
+                    onTagClick
+                      ? (e) => {
+                          e.stopPropagation();
+                          onTagClick(tag);
+                        }
+                      : undefined
+                  }
+                >
                   {tag}
                 </Badge>
               ))}
@@ -336,41 +363,6 @@ export const useContactTableColumns = ({
           );
         },
         size: 150,
-      },
-      {
-        id: 'lastInteraction',
-        header: 'Last Interaction',
-        accessorKey: 'lastInteraction',
-        cell: ({ row }) => {
-          const contact = row.original;
-          return (
-            <LastInteractionDate
-              lastInteraction={contact.lastInteraction}
-              compact
-              data-testid={`virtualized-contact-table-last-interaction-${contact.id}`}
-            />
-          );
-        },
-        size: 140,
-      },
-      {
-        id: 'created_at',
-        header: 'Created',
-        accessorKey: 'created_at',
-        cell: ({ row, getValue }) => {
-          const contact = row.original;
-          const date = getValue() as string;
-          if (!date) return null;
-          return (
-            <span
-              data-testid={`virtualized-contact-table-created-${contact.id}`}
-              className="text-xs text-muted-foreground"
-            >
-              {new Date(date).toLocaleDateString()}
-            </span>
-          );
-        },
-        size: 100,
       },
       {
         id: 'actions',
@@ -448,6 +440,7 @@ export const useContactTableColumns = ({
       deleteContact,
       trackContactView,
       trackContactAction,
+      onTagClick,
       highlightMap,
     ]
   );

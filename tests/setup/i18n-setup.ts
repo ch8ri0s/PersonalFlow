@@ -30,6 +30,21 @@ i18n.use(initReactI18next).init({
           progress: 'progress',
           refresh: 'Refresh',
           notes: 'Notes',
+          dismiss: 'Dismiss',
+        },
+        updates: {
+          availableTitle: 'Update Available',
+          readyTitle: 'Update Ready',
+          versionAvailable: 'Version {{version}} is now available.',
+          downloading: 'Downloading...',
+          downloadNow: 'Update Now',
+          download: 'Download',
+          installAndRestart: 'Install & Restart',
+          readyToInstall: 'Update downloaded successfully. Ready to install.',
+          installing: 'Installing...',
+          viewRelease: 'View Release',
+          downloadingMessage:
+            "Downloading update... Please don't close the app.",
         },
         contacts: {
           title: 'Contacts',
@@ -120,9 +135,11 @@ i18n.use(initReactI18next).init({
           newRelationship: 'New Relationship',
           unknown: 'Unknown',
           emptyPendingTitle: 'No pending suggestions',
-          emptyPendingDescription: 'AI suggestions will appear here when you import data or extract entities.',
+          emptyPendingDescription:
+            'AI suggestions will appear here when you import data or extract entities.',
           emptyDeferredTitle: 'No snoozed suggestions',
-          emptyDeferredDescription: 'Suggestions you snooze for later review will appear here.',
+          emptyDeferredDescription:
+            'Suggestions you snooze for later review will appear here.',
           emptyApprovedTitle: 'No approved suggestions',
           emptyApprovedDescription: 'Approved suggestions will appear here.',
           emptyDismissedTitle: 'No dismissed suggestions',
@@ -146,10 +163,14 @@ i18n.use(initReactI18next).init({
             matchTypeExact: 'Exact',
             matchTypeSimilar: 'Similar',
             matchTypePossible: 'Possible',
-            foundOneSimilar: 'We found an existing contact that appears to be the same person.',
-            foundManySimilar: 'We found {{count}} existing contacts that may be the same person.',
-            recommendMerge: 'We recommend merging with the existing contact to avoid duplicates.',
-            reviewMatches: 'Please review the matches below and decide how to proceed.',
+            foundOneSimilar:
+              'We found an existing contact that appears to be the same person.',
+            foundManySimilar:
+              'We found {{count}} existing contacts that may be the same person.',
+            recommendMerge:
+              'We recommend merging with the existing contact to avoid duplicates.',
+            reviewMatches:
+              'Please review the matches below and decide how to proceed.',
             similarContacts: 'Similar Contacts ({{count}})',
             selected: 'Selected: {{name}}',
             mergeHint: 'Click "Merge with Existing" to combine these contacts.',
@@ -160,7 +181,8 @@ i18n.use(initReactI18next).init({
           review: {
             title: 'Duplicate Detection Review',
             noDuplicates: 'No Duplicates Detected',
-            contactIsUnique: 'This contact appears to be unique in your database.',
+            contactIsUnique:
+              'This contact appears to be unique in your database.',
             potentialDuplicates: '{{count}} potential duplicate',
             potentialDuplicates_one: '{{count}} potential duplicate',
             potentialDuplicates_other: '{{count}} potential duplicates',
@@ -197,7 +219,8 @@ i18n.use(initReactI18next).init({
           },
           mergeDialog: {
             title: 'Potential Duplicate Contact Detected',
-            description: "We found {{count}} existing contact(s) that might be the same person you're trying to add.",
+            description:
+              "We found {{count}} existing contact(s) that might be the same person you're trying to add.",
             newContact: 'New Contact (To Be Created)',
             existingSimilarContacts: 'Existing Similar Contacts:',
             existingContact: 'Existing Contact #{{number}}',
@@ -221,7 +244,8 @@ i18n.use(initReactI18next).init({
             mergedContactIncludes: 'Merged contact will include:',
             fieldsFromPrimary: '{{count}} field from Entity A (Primary)',
             fieldsFromSecondary: '{{count}} field from Entity B',
-            snapshotNote: 'Entity B will be deleted after merge. A snapshot will be created for undo.',
+            snapshotNote:
+              'Entity B will be deleted after merge. A snapshot will be created for undo.',
             mergedPreview: 'Merged Contact Preview',
             empty: '(empty)',
             cancel: 'Cancel',
@@ -246,12 +270,14 @@ i18n.use(initReactI18next).init({
             entitiesMerged: 'Entities Merged:',
             reasonLabel: 'Reason for undo (optional)',
             reasonPlaceholder: 'Enter a reason for undoing this merge...',
-            reasonDescription: 'Optionally provide a reason for undoing this merge operation.',
+            reasonDescription:
+              'Optionally provide a reason for undoing this merge operation.',
             cancel: 'Cancel',
             undoMerge: 'Undo Merge',
             undoing: 'Undoing...',
             postMergeWarningTitle: 'Post-Merge Changes Detected',
-            postMergeWarningDescription: 'The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.',
+            postMergeWarningDescription:
+              'The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.',
           },
         },
         merge: {
@@ -268,10 +294,12 @@ i18n.use(initReactI18next).init({
             success: 'Merge undone successfully',
             error: 'Failed to undo merge',
             warningTitle: 'Undo Merge - Post-Merge Changes Detected',
-            warningDescription: 'The merged contact has been modified since the merge. {{count}} field(s) were changed after {{lastModified}}.',
+            warningDescription:
+              'The merged contact has been modified since the merge. {{count}} field(s) were changed after {{lastModified}}.',
             warningProceed: 'Undo Anyway',
             warningCancel: 'Keep Merged',
-            warningNote: 'Undoing this merge will discard the post-merge changes and restore the original contacts.',
+            warningNote:
+              'Undoing this merge will discard the post-merge changes and restore the original contacts.',
           },
           history: {
             title: 'Merge History',
@@ -296,7 +324,8 @@ i18n.use(initReactI18next).init({
           systemMode: 'System',
           themeDescription: 'Choose how PersonalFlow appears',
           displayDensity: 'Display Density',
-          displayDensityDescription: 'Adjust spacing between interface elements',
+          displayDensityDescription:
+            'Adjust spacing between interface elements',
           comfortable: 'Comfortable',
           compact: 'Compact',
           tablePagination: 'Table Pagination',
@@ -327,8 +356,10 @@ i18n.use(initReactI18next).init({
         },
         aiSettings: {
           gmailSyncPreview: 'Gmail & Calendar Preview',
-          gmailSyncPreviewDescription: 'Preview recent contact suggestions discovered from your connected Gmail account',
-          gmailNotConnectedHint: 'Connect your Gmail account to preview AI-powered contact suggestions.',
+          gmailSyncPreviewDescription:
+            'Preview recent contact suggestions discovered from your connected Gmail account',
+          gmailNotConnectedHint:
+            'Connect your Gmail account to preview AI-powered contact suggestions.',
           connecting: 'Connecting...',
           loadingPreview: 'Loading suggestions preview...',
           noSuggestionsYet: 'No suggestions available yet',
@@ -365,7 +396,8 @@ i18n.use(initReactI18next).init({
           scanForDuplicates: 'Scan for Duplicates',
           scanning: 'Scanning...',
           loadingDuplicates: 'Loading duplicate companies...',
-          scanningDescription: 'Analyzing companies for potential duplicates...',
+          scanningDescription:
+            'Analyzing companies for potential duplicates...',
           noDuplicatesFound: 'No duplicate companies found',
           foundGroups: '{{count}} groups found',
           confidence: '{{percentage}}% match',
@@ -385,7 +417,8 @@ i18n.use(initReactI18next).init({
             mergeButton: 'Merge duplicate companies in this group',
             skipButton: 'Skip this duplicate group for now',
             dismissButton: 'Dismiss this group as not duplicates',
-            groupCard: 'Duplicate group with {{count}} companies at {{confidence}}% confidence',
+            groupCard:
+              'Duplicate group with {{count}} companies at {{confidence}}% confidence',
           },
         },
         activity: {
@@ -445,7 +478,8 @@ i18n.use(initReactI18next).init({
           title: 'Command Palette',
           description:
             'Search contacts, companies or type / for commands. Use arrow keys to navigate and Enter to select.',
-          searchPlaceholder: 'Search contacts, companies or type / for commands...',
+          searchPlaceholder:
+            'Search contacts, companies or type / for commands...',
           commandPlaceholder: 'Type a command...',
           noCommandsFound: 'No commands found.',
           noContactsFound: 'No contacts found.',

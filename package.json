@@ -104,6 +104,10 @@
     "deploy:staging": "bash scripts/deployment-quality-gate.sh staging",
     "deploy:production": "bash scripts/deployment-quality-gate.sh production",
     "pretest": "node scripts/native-cache-manager.cjs ensure node",
+    "pretest:fast": "node scripts/native-cache-manager.cjs ensure node",
+    "pretest:unit": "node scripts/native-cache-manager.cjs ensure node",
+    "pretest:integration": "node scripts/native-cache-manager.cjs ensure node",
+    "pretest:coverage": "node scripts/native-cache-manager.cjs ensure node",
     "pretest:force": "node scripts/rebuild-native.cjs node",
     "test": "cross-env NODE_ENV=test vitest",
     "test:fast": "NODE_OPTIONS='--max-old-space-size=8192' vitest run --exclude='**/performance-benchmarks.test.ts'",
@@ -231,7 +235,7 @@
     "typescript"
   ],
   "author": "PersonalFLOW Team",
-  "license": "MIT",
+  "license": "EUPL-1.2",
   "homepage": "https://personalflow.com",
   "repository": {
     "type": "git",
@@ -266,6 +270,7 @@
     "@tiptap/pm": "^3.2.0",
     "@tiptap/react": "^3.2.0",
     "@tiptap/starter-kit": "^3.2.0",
+    "tiptap-markdown": "^0.9.0",
     "@types/bcrypt": "^6.0.0",
     "@types/papaparse": "^5.3.16",
     "@types/validator": "^13.15.4",

@@ -50,6 +50,7 @@ import type { AIProcessManager } from '../services/ai/AIProcessManager';
 import { NetworkStatusService } from '../services/NetworkStatusService';
 import { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
+import type { NoteFileService } from '../services/kg/NoteFileService';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -226,6 +227,7 @@ export function createServicesObject(
     networkStatusService: NetworkStatusService;
     offlineQueueService: OfflineQueueService;
     activityRegistryService: ActivityRegistryService;
+    noteFileService: NoteFileService;
   }
 ): Services {
   const {
@@ -257,6 +259,7 @@ export function createServicesObject(
     networkStatusService,
     offlineQueueService,
     activityRegistryService,
+    noteFileService,
   } = services;
   return {
     // Core Infrastructure
@@ -309,5 +312,8 @@ export function createServicesObject(
 
     // ACTIVITY REGISTRY SERVICE (Story 15.1)
     activityRegistryService,
+
+    // NOTE FILE SERVICE (Story 17.1)
+    noteFileService,
   } as Services;
 }

@@ -13,7 +13,6 @@ export { NodeDetailsPanel } from './NodeDetailsPanel';
 export { GraphControls } from './GraphControls';
 export { KnowledgeGraphView } from './KnowledgeGraphView';
 export { ReactFlowGraph } from './ReactFlowGraph';
-export { GraphStatsPanel } from './GraphStatsPanel';
 export { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 export { EntityContextMenu } from './EntityContextMenu';
 export { EntityDetailsModal } from './EntityDetailsModal';

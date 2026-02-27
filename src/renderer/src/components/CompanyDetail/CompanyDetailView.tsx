@@ -47,7 +47,8 @@ import {
 import { EmptyState } from '../ui/EmptyState';
 import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
-import { AddNoteDialog } from './AddNoteDialog';
+import { NoteEditorDialog } from './AddNoteDialog';
+import type { NoteData } from './AddNoteDialog';
 import { NotesList } from './NotesList';
 import { CompanyInfoTab } from './tabs/CompanyInfoTab';
 import { AddTagDialog } from '../ContactDetail/components/AddTagDialog';
@@ -98,7 +99,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('information');
-  const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [isNoteDialogOpen, setIsNoteDialogOpen] = useState(false);
+  const [editingNote, setEditingNote] = useState<NoteData | null>(null);
   const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
@@ -150,10 +152,22 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   };
 
   const handleAddNote = () => {
-    setIsAddNoteDialogOpen(true);
+    setEditingNote(null);
+    setIsNoteDialogOpen(true);
+  };
+
+  const handleEditNote = (note: NoteData) => {
+    setEditingNote(note);
+    setIsNoteDialogOpen(true);
   };
 
   const handleNoteAdded = () => {
+    if (onNotesRefresh) {
+      onNotesRefresh();
+    }
+  };
+
+  const handleNoteUpdated = () => {
     if (onNotesRefresh) {
       onNotesRefresh();
     }
@@ -243,11 +257,17 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                 entityId={company.id}
                 currentTags={company.tags || []}
                 onTagsUpdated={(newTags) => {
-                  setCompany((prev) => prev ? { ...prev, tags: newTags } : prev);
+                  setCompany((prev) =>
+                    prev ? { ...prev, tags: newTags } : prev
+                  );
                 }}
                 t={t}
                 trigger={
-                  <Button variant="outline" size="sm" data-testid="company-add-tag-button">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="company-add-tag-button"
+                  >
                     <TagIcon className="mr-2 h-4 w-4" />
                     {t('contacts.addTag')}
                   </Button>
@@ -577,7 +597,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   isLoading={isLoadingNotes}
                   onNoteDeleted={handleNoteDeleted}
                   onAddNote={handleAddNote}
-                  data-testid="company-notes-list"
+                  onEditNote={handleEditNote}
                 />
               </CardContent>
             </Card>
@@ -585,16 +605,17 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         </Tabs>
       </div>
 
-      {/* Add Note Dialog */}
+      {/* Note Editor Dialog (create + edit) */}
       {company && (
-        <AddNoteDialog
-          open={isAddNoteDialogOpen}
-          onOpenChange={setIsAddNoteDialogOpen}
+        <NoteEditorDialog
+          open={isNoteDialogOpen}
+          onOpenChange={setIsNoteDialogOpen}
           entityId={company.id}
           entityType="Company"
           entityName={company.name}
+          editNote={editingNote}
           onNoteAdded={handleNoteAdded}
-          data-testid="company-add-note-dialog"
+          onNoteUpdated={handleNoteUpdated}
         />
       )}
 

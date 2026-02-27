@@ -80,7 +80,7 @@ export function up(db: Database.Database): void {
 
   // Soft-delete all has_tag relations
   db.exec(`
-    UPDATE relations SET is_current = 0, updated_at = datetime('now')
+    UPDATE relations SET is_current = 0, valid_to = datetime('now'), updated_at = datetime('now')
     WHERE relation_type = 'has_tag' AND is_current = 1;
   `);
 }

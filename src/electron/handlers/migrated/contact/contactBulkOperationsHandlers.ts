@@ -200,13 +200,17 @@ export function registerContactBulkOperationsHandlers(
               newTags = sanitizedInputTags;
               break;
             case 'add':
-              newTags = sanitizeTagList([...currentTags, ...sanitizedInputTags]);
+              newTags = sanitizeTagList([
+                ...currentTags,
+                ...sanitizedInputTags,
+              ]);
               break;
             case 'remove': {
               const tagsToRemove = new Set(
                 sanitizedInputTags.map((t) => t.toLowerCase())
               );
-              newTags = currentTags.filter(
+              const sanitizedCurrentTags = sanitizeTagList(currentTags);
+              newTags = sanitizedCurrentTags.filter(
                 (t) => !tagsToRemove.has(t.toLowerCase())
               );
               break;

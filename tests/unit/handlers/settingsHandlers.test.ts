@@ -44,8 +44,8 @@ describe('Settings IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 9 settings handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(9);
+    it('should register all 12 settings handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(12);
     });
 
     it('should register kg:settings:get handler', () => {
@@ -105,7 +105,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.getSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get');
       const result = await handler.handler({
@@ -129,7 +131,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.getSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get');
       const result = await handler.handler({
@@ -149,7 +153,9 @@ describe('Settings IPC Handlers', () => {
         error: 'Setting not found',
       };
 
-      mockServices.kgSettingsService!.getSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get');
       const result = await handler.handler({
@@ -183,7 +189,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:update');
       const result = await handler.handler({
@@ -209,7 +217,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:update');
       const result = await handler.handler({
@@ -235,7 +245,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.updateSettings = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.updateSettings = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:update');
       const result = await handler.handler({
@@ -245,7 +257,9 @@ describe('Settings IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSettingsService!.updateSettings).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgSettingsService!.updateSettings
+      ).toHaveBeenCalledWith({
         theme: 'dark',
         language: 'en',
         notifications: true,
@@ -267,7 +281,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:update');
       const result = await handler.handler({
@@ -310,7 +326,9 @@ describe('Settings IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockResults);
-      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(3);
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
+        3
+      );
     });
 
     it('should handle partial batch update failure', async () => {
@@ -360,7 +378,9 @@ describe('Settings IPC Handlers', () => {
         data: true,
       };
 
-      mockServices.kgSettingsService!.deleteSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.deleteSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:delete');
       const result = await handler.handler({
@@ -369,10 +389,9 @@ describe('Settings IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSettingsService!.deleteSetting).toHaveBeenCalledWith(
-        'old_setting',
-        'user-123'
-      );
+      expect(
+        mockServices.kgSettingsService!.deleteSetting
+      ).toHaveBeenCalledWith('old_setting', 'user-123');
     });
 
     it('should handle deletion of non-existent setting', async () => {
@@ -381,7 +400,9 @@ describe('Settings IPC Handlers', () => {
         error: 'Setting not found',
       };
 
-      mockServices.kgSettingsService!.deleteSetting = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.deleteSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:delete');
       const result = await handler.handler({
@@ -405,7 +426,9 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.getAllSettings = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getAllSettings = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get-all');
       const result = await handler.handler({
@@ -413,7 +436,9 @@ describe('Settings IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSettingsService!.getAllSettings).toHaveBeenCalledWith('user-123');
+      expect(
+        mockServices.kgSettingsService!.getAllSettings
+      ).toHaveBeenCalledWith('user-123');
     });
 
     it('should get all global settings', async () => {
@@ -425,13 +450,17 @@ describe('Settings IPC Handlers', () => {
         },
       };
 
-      mockServices.kgSettingsService!.getAllSettings = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getAllSettings = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get-all');
       const result = await handler.handler({});
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSettingsService!.getAllSettings).toHaveBeenCalledWith(undefined);
+      expect(
+        mockServices.kgSettingsService!.getAllSettings
+      ).toHaveBeenCalledWith(undefined);
     });
 
     it('should handle empty settings', async () => {
@@ -440,7 +469,9 @@ describe('Settings IPC Handlers', () => {
         data: {},
       };
 
-      mockServices.kgSettingsService!.getAllSettings = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgSettingsService!.getAllSettings = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:settings:get-all');
       const result = await handler.handler({
@@ -459,9 +490,9 @@ describe('Settings IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:settings:get');
 
-      await expect(handler.handler({ key: 'theme', user_id: 'user-123' })).rejects.toThrow(
-        'Database error'
-      );
+      await expect(
+        handler.handler({ key: 'theme', user_id: 'user-123' })
+      ).rejects.toThrow('Database error');
     });
 
     it('should handle service errors in update setting', async () => {
@@ -498,9 +529,9 @@ describe('Settings IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:settings:delete');
 
-      await expect(handler.handler({ key: 'theme', user_id: 'user-123' })).rejects.toThrow(
-        'Delete failed'
-      );
+      await expect(
+        handler.handler({ key: 'theme', user_id: 'user-123' })
+      ).rejects.toThrow('Delete failed');
     });
 
     it('should handle service errors in get all settings', async () => {
@@ -510,7 +541,9 @@ describe('Settings IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:settings:get-all');
 
-      await expect(handler.handler({ user_id: 'user-123' })).rejects.toThrow('Query failed');
+      await expect(handler.handler({ user_id: 'user-123' })).rejects.toThrow(
+        'Query failed'
+      );
     });
   });
 

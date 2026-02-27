@@ -103,9 +103,8 @@ async function initializeEmbeddings(): Promise<void> {
   }
   const entityService = servicesAny.kgEntityService;
   if (entityService && typeof entityService.findByType === 'function') {
-    const { EmbeddingCoordinator } = await import(
-      '../electron/services/EmbeddingCoordinator'
-    );
+    const { EmbeddingCoordinator } =
+      await import('../electron/services/EmbeddingCoordinator');
     // Get all Contact entities from the Knowledge Graph
     const contactsResult = await entityService.findByType('Contact');
     if (contactsResult.success && contactsResult.data) {
@@ -274,9 +273,8 @@ async function initializeServicesAndHandlers(
     // Phase 4: Initialize data connectors
     if (services!.kgEntityService && services!.kgSettingsService) {
       try {
-        const { initializeConnectors } = await import(
-          '../electron/connectorInit'
-        );
+        const { initializeConnectors } =
+          await import('../electron/connectorInit');
         initializeConnectors(
           services!.kgEntityService,
           services!.kgSettingsService,
@@ -344,6 +342,71 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
   logger.info('Main window and services initialization complete');
+
+  // Silent update check after handlers are ready (AC1: silent check on startup)
+  performSilentUpdateCheck(services, window);
+}
+
+/**
+ * Perform a silent update check on startup (AC1)
+ * Non-blocking - failures are logged but never prevent app usage (NFR-R2)
+ */
+function performSilentUpdateCheck(
+  services: Services,
+  window: BrowserWindow
+): void {
+  // Delay to let UI fully render before checking
+  setTimeout(async () => {
+    try {
+      // Read auto-update preference from settings
+      const settingsService = services.kgSettingsService;
+      if (settingsService) {
+        const autoUpdateSetting =
+          await settingsService.getSetting('app.autoUpdate');
+        if (autoUpdateSetting.success && autoUpdateSetting.data === false) {
+          logger.info('Silent update check skipped - auto-update disabled');
+          return;
+        }
+      }
+
+      // Use SimpleVersionCheckService directly from main process
+      // Note: initialize() sets autoDownload=false as a default.
+      // wireAutoUpdateSetting() in updateHandlers may have already set it
+      // from user preference, so we preserve that value across initialize().
+      const { SimpleVersionCheckService } =
+        await import('../services/update/SimpleVersionCheckService');
+      const { autoUpdater } = (await import('electron-updater')).default;
+      const savedAutoDownload = autoUpdater.autoDownload;
+      const checker = new SimpleVersionCheckService();
+      await checker.initialize();
+      // Restore autoDownload preference that may have been set by wireAutoUpdateSetting()
+      autoUpdater.autoDownload = savedAutoDownload;
+      const result = await checker.checkForUpdates();
+
+      if (
+        result.success &&
+        result.data?.updateAvailable &&
+        !window.isDestroyed()
+      ) {
+        logger.info(
+          `Update available: v${result.data.latest} (current: v${result.data.current})`
+        );
+        // Notify renderer about the available update
+        window.webContents.send('update-available', {
+          version: result.data.latest,
+          releaseNotes: result.data.releaseNotes,
+          releaseDate: result.data.releaseDate,
+        });
+      } else {
+        logger.info('No updates available');
+      }
+    } catch (error) {
+      // NFR-R2: update failure must not prevent app use
+      logger.warn('Silent update check failed (non-blocking):', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, 5000);
 }
 
 /**
@@ -381,9 +444,8 @@ app.whenReady().then(async () => {
     // Register system handlers IMMEDIATELY before service initialization
     // This allows frontend to check readiness and send logs
     logger.info('Registering system IPC handlers (non-blocking)...');
-    const { registerSystemHandlersOnly } = await import(
-      '../electron/handlers/registerHandlers'
-    );
+    const { registerSystemHandlersOnly } =
+      await import('../electron/handlers/registerHandlers');
     registerSystemHandlersOnly();
     logger.info(
       'System handlers registered - frontend can now check readiness'
@@ -421,6 +483,25 @@ app.whenReady().then(async () => {
         platform: process.platform,
         electronVersion: process.versions.electron,
         nodeVersion: process.versions.node,
+      };
+    });
+
+    // Version info handler — registered early (no services needed)
+    // so the renderer can display version immediately without waiting for service init
+    ipcMain.handle('version:getInfo', () => {
+      return {
+        success: true,
+        data: {
+          current: app.getVersion(),
+          version: app.getVersion(),
+          updateAvailable: false,
+          platform: process.platform,
+          arch: process.arch,
+          electronVersion: process.versions.electron,
+          nodeVersion: process.versions.node,
+          chromeVersion: process.versions.chrome,
+          isDev: !app.isPackaged,
+        },
       };
     });
 

@@ -1,11 +1,20 @@
 /**
  * Contact Notes IPC Handlers
- * Handles contact note operations (get, add, delete)
+ * Handles contact note operations (get, add, delete, update)
+ * with atomic `references` relation sync for backlinks.
+ *
+ * Notes are stored as individual .md files on disk with Obsidian-compatible
+ * YAML frontmatter. The KG entity stores only a `file_path` reference.
+ *
+ * Story 17.1, Task 3
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+
+// Re-export from shared utility (canonical location: src/utils/wikiLinks.ts)
+export { extractWikiLinks } from '../../../../utils/wikiLinks';
 
 /**
  * Register all contact notes operation handlers
@@ -18,17 +27,14 @@ export function registerContactNotesHandlers(
   factory.register({
     channel: 'contact:getNotes',
     schema: schemas.workflow.getNotes,
-    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Getting notes for contact', {
         contactId: params.contactId,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Required services not available',
-        };
+        return { success: false, error: 'Required services not available' };
       }
 
       // Get all Note entities related to this contact via has_note relations
@@ -41,19 +47,44 @@ export function registerContactNotesHandlers(
         return { success: true, data: [] };
       }
 
-      // Get the actual note entities using batch fetch (eliminates N+1)
-      const noteIds = relations.data.map((rel) => rel.to_entity_id);
-
+      const noteIds = relations.data.map((rel: any) => rel.to_entity_id);
       if (noteIds.length === 0) {
         return { success: true, data: [] };
       }
 
-      // Use batch fetch - single query instead of N queries
+      // Batch fetch note entities
       const notesResult =
         await services.kgEntityService.getEntitiesByIds(noteIds);
 
       if (!notesResult.success || !notesResult.data) {
         return { success: true, data: [] };
+      }
+
+      // Hydrate content from disk files if NoteFileService is available
+      if (services.noteFileService) {
+        for (const note of notesResult.data) {
+          const filePath = note.properties?.file_path;
+          if (filePath) {
+            try {
+              const noteFile =
+                await services.noteFileService.readNote(filePath);
+              note.properties = {
+                ...note.properties,
+                content: noteFile.content,
+              };
+            } catch (err) {
+              logger.warn(
+                'Failed to read note file, returning without content',
+                {
+                  noteId: note.id,
+                  filePath,
+                  error: err,
+                }
+              );
+            }
+          }
+          // If no file_path, content may still be in properties (legacy/migration)
+        }
       }
 
       return { success: true, data: notesResult.data };
@@ -64,54 +95,24 @@ export function registerContactNotesHandlers(
   factory.register({
     channel: 'contact:addNote',
     schema: schemas.workflow.addNote,
-    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Adding note to contact', {
         contactId: params.contactId,
         hasTitle: !!params.title,
       });
 
-      if (!services.kgEntityService || !services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Required services not available',
-        };
+      if (!services.kgContactWorkflowService) {
+        return { success: false, error: 'Required services not available' };
       }
 
-      // Create note entity
-      const noteResult = await services.kgEntityService.createEntity({
-        type: 'Note',
-        data: {
-          content: params.content,
-          title: params.title || '',
-          created_by: params.userId,
-        },
+      return services.kgContactWorkflowService.addNote({
+        contactId: params.contactId,
+        content: params.content,
+        title: params.title,
+        format: params.format,
+        userId: params.userId,
       });
-
-      if (!noteResult.success || !noteResult.data) {
-        return {
-          success: false,
-          error: 'Failed to create note entity',
-        };
-      }
-
-      // Create relation
-      const relationResult =
-        await services.kgRelationshipService.createRelation({
-          from: params.contactId,
-          to: noteResult.data.id,
-          type: 'has_note',
-          properties: {},
-        });
-
-      if (!relationResult.success) {
-        logger.error('Failed to create note relation:', relationResult.error);
-      }
-
-      return {
-        success: true,
-        data: noteResult.data,
-      };
     },
   });
 
@@ -119,20 +120,46 @@ export function registerContactNotesHandlers(
   factory.register({
     channel: 'contact:deleteNote',
     schema: schemas.workflow.deleteNote,
-    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
-      logger.debug('Deleting note', {
-        noteId: params.noteId,
-      });
+      logger.debug('Deleting note', { noteId: params.noteId });
 
       if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-        };
+        return { success: false, error: 'Entity service not available' };
       }
 
-      return await services.kgEntityService.deleteEntity(params.noteId);
+      // Read file_path before soft-deleting so we can remove the file afterward
+      let filePath: string | undefined;
+      if (services.noteFileService) {
+        try {
+          const noteResult = await services.kgEntityService.getEntity(
+            params.noteId
+          );
+          filePath = noteResult?.data?.properties?.file_path;
+        } catch {
+          // If we can't read the entity, continue with delete
+        }
+      }
+
+      // DB-first: soft-delete the KG entity (cascade removes references relations)
+      const deleteResult = await services.kgEntityService.deleteEntity(
+        params.noteId
+      );
+
+      // File cleanup: delete .md file after successful DB delete
+      if (deleteResult.success && filePath && services.noteFileService) {
+        try {
+          await services.noteFileService.deleteNote(filePath);
+        } catch (err) {
+          logger.warn('Failed to delete note file after entity soft-delete', {
+            noteId: params.noteId,
+            filePath,
+            error: err,
+          });
+        }
+      }
+
+      return deleteResult;
     },
   });
 
@@ -140,42 +167,119 @@ export function registerContactNotesHandlers(
   factory.register({
     channel: 'entity:updateNote',
     schema: schemas.workflow.updateNote,
-    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Updating note', { noteId: params.noteId });
 
-      if (!services.kgEntityService) {
-        return { success: false, error: 'Entity service not available' };
+      if (!services.kgContactWorkflowService) {
+        return { success: false, error: 'Required services not available' };
       }
 
-      // Verify note exists and is type Note
-      const existing = await services.kgEntityService.getEntity(params.noteId);
-      if (
-        !existing.success ||
-        !existing.data ||
-        existing.data.type !== 'Note'
-      ) {
-        return { success: false, error: 'Note not found' };
-      }
-
-      // Note entity has properties: { content, title, created_by }
-      const updateData: Record<string, any> = {
-        ...existing.data.properties,
-      };
-      if (params.content !== undefined) updateData.content = params.content;
-      if (params.title !== undefined) updateData.title = params.title;
-
-      const result = await services.kgEntityService.updateEntity({
-        id: params.noteId,
-        data: updateData,
+      return services.kgContactWorkflowService.updateNote({
+        noteId: params.noteId,
+        content: params.content,
+        title: params.title,
+        format: params.format,
         userId: params.userId,
       });
+    },
+  });
 
-      if (!result.success) {
-        return { success: false, error: 'Failed to update note' };
+  // ===== PROPAGATE ENTITY RENAME TO BACKLINKS (Task 3.6) =====
+  factory.register({
+    channel: 'entity:propagateRename',
+    schema: schemas.workflow.propagateRename,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params: any) => {
+      logger.debug('Propagating entity rename to backlinks', {
+        entityId: params.entityId,
+      });
+
+      if (!services.kgRelationshipService || !services.kgEntityService) {
+        return { success: false, error: 'Required services not available' };
       }
 
-      return { success: true, data: result.data };
+      const { entityId, oldName, newName } = params;
+      if (oldName === newName) {
+        return { success: true, data: { updatedNotes: 0 } };
+      }
+
+      // Find all `references` relations pointing TO the renamed entity
+      const refsResult = await services.kgRelationshipService.queryRelations({
+        to_entity_id: entityId,
+        relation_type: 'references',
+      });
+
+      if (
+        !refsResult.success ||
+        !refsResult.data ||
+        refsResult.data.length === 0
+      ) {
+        return { success: true, data: { updatedNotes: 0 } };
+      }
+
+      let updatedNotes = 0;
+      const oldPattern = `[[${oldName}]]`;
+      const newPattern = `[[${newName}]]`;
+
+      for (const rel of refsResult.data) {
+        try {
+          // Update the relation's display_name property
+          await services.kgRelationshipService.updateRelation(rel.id, {
+            properties: {
+              ...rel.properties,
+              display_name: newName,
+            },
+          });
+
+          // Replace [[Old Name]] → [[New Name]] in the note file on disk
+          if (services.noteFileService) {
+            const noteResult = await services.kgEntityService.getEntity(
+              rel.from_entity_id
+            );
+            if (!noteResult.success || !noteResult.data) continue;
+
+            const noteFilePath = noteResult.data.properties?.file_path;
+            if (noteFilePath) {
+              const replaced = await services.noteFileService.replaceInFile(
+                noteFilePath,
+                oldPattern,
+                newPattern
+              );
+              if (replaced) updatedNotes++;
+              continue;
+            }
+          }
+
+          // Fallback: update content in DB entity (legacy notes)
+          const noteResult = await services.kgEntityService.getEntity(
+            rel.from_entity_id
+          );
+          if (!noteResult.success || !noteResult.data) continue;
+
+          const noteContent = noteResult.data.properties?.content || '';
+          if (!noteContent.includes(oldPattern)) continue;
+
+          const updatedContent = noteContent.split(oldPattern).join(newPattern);
+          await services.kgEntityService.updateEntity({
+            id: rel.from_entity_id,
+            data: {
+              ...noteResult.data.properties,
+              content: updatedContent,
+            },
+          });
+
+          updatedNotes++;
+        } catch (err) {
+          logger.warn('Failed to propagate rename to note', {
+            relationId: rel.id,
+            noteId: rel.from_entity_id,
+            error: err,
+          });
+        }
+      }
+
+      return { success: true, data: { updatedNotes } };
     },
   });
 

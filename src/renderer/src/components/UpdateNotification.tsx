@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Download, X, RefreshCw, CheckCircle } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
@@ -15,11 +16,11 @@ interface UpdateNotificationProps {
   'data-testid'?: string;
 }
 
- 
 export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   className = '',
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -71,7 +72,6 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     setDownloadProgress(0);
 
     try {
-      // Trigger download via version service
       const result = await window.kg.version.download();
       if (result && !result.success) {
         setIsDownloading(false);
@@ -86,13 +86,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      // Install and restart via version service
       const result = await window.kg.version.install();
       if (result && !result.success) {
         logger.error('Failed to install update:', { result });
         setIsInstalling(false);
       }
-      // If successful, the app will restart automatically
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -113,7 +111,6 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         'Failed to open releases page:',
         error as Record<string, any>
       );
-      // Fallback to direct URL if available
       if (updateInfo?.version) {
         window.kg.system(
           'openExternal',
@@ -154,6 +151,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
           >
             <Download
               className="h-5 w-5 text-blue-500"
+              aria-hidden="true"
               data-testid={
                 dataTestId ? `${dataTestId}-icon` : 'update-notification-icon'
               }
@@ -164,7 +162,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                 dataTestId ? `${dataTestId}-title` : 'update-notification-title'
               }
             >
-              Update Available
+              {t('updates.availableTitle')}
             </h3>
           </div>
           <Button
@@ -172,6 +170,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             size="sm"
             onClick={handleDismiss}
             className="h-6 w-6 p-0"
+            aria-label={t('common.dismiss')}
             data-testid={
               dataTestId
                 ? `${dataTestId}-dismiss-button`
@@ -201,8 +200,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                   : 'update-notification-version-text'
               }
             >
-              Version <span className="font-medium">{updateInfo.version}</span>{' '}
-              is now available.
+              {t('updates.versionAvailable', { version: updateInfo.version })}
             </p>
             {updateInfo.releaseNotes && (
               <p
@@ -236,7 +234,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                     : 'update-notification-progress-text'
                 }
               >
-                <span>Downloading...</span>
+                <span>{t('updates.downloading')}</span>
                 <span
                   data-testid={
                     dataTestId
@@ -258,6 +256,10 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                 <div
                   className="bg-blue-500 h-2 rounded-full transition-all duration-300"
                   style={{ width: `${downloadProgress}%` }}
+                  role="progressbar"
+                  aria-valuenow={downloadProgress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
                   data-testid={
                     dataTestId
                       ? `${dataTestId}-progress-bar`
@@ -288,8 +290,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                     : 'update-notification-download-button'
                 }
               >
-                <Download className="h-4 w-4" />
-                Download
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {t('updates.downloadNow')}
               </Button>
             )}
 
@@ -304,8 +306,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                     : 'update-notification-install-button'
                 }
               >
-                <RefreshCw className="h-4 w-4" />
-                Install & Restart
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {t('updates.installAndRestart')}
               </Button>
             )}
 
@@ -322,13 +324,14 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
               >
                 <RefreshCw
                   className="h-4 w-4 animate-spin"
+                  aria-hidden="true"
                   data-testid={
                     dataTestId
                       ? `${dataTestId}-installing-spinner`
                       : 'update-notification-installing-spinner'
                   }
                 />
-                Installing...
+                {t('updates.installing')}
               </Button>
             )}
 
@@ -343,7 +346,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                   : 'update-notification-view-release-button'
               }
             >
-              View Release
+              {t('updates.viewRelease')}
             </Button>
           </div>
 
@@ -357,7 +360,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                   : 'update-notification-downloading-message'
               }
             >
-              Downloading update... Please don't close the app.
+              {t('updates.downloadingMessage')}
             </p>
           )}
 
@@ -372,13 +375,14 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             >
               <CheckCircle
                 className="h-4 w-4"
+                aria-hidden="true"
                 data-testid={
                   dataTestId
                     ? `${dataTestId}-success-icon`
                     : 'update-notification-success-icon'
                 }
               />
-              Update downloaded successfully. Ready to install.
+              {t('updates.readyToInstall')}
             </div>
           )}
         </div>

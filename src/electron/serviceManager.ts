@@ -17,6 +17,7 @@ import type { EntityService } from '../services/kg/EntityService.types';
 import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { initializeAIConfig } from '../config/ai.config';
 import { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
+import { NoteFileService } from '../services/kg/NoteFileService';
 
 // Import phase initialization functions from extracted module
 import {
@@ -221,6 +222,24 @@ async function initializeAllServices(): Promise<Services> {
   deduplicationService.setActivityRegistry(activityRegistryService);
   kgIntelligenceService.setActivityRegistry(activityRegistryService);
 
+  // Phase 7.8: Note File Service (Story 17.1) — notes stored as .md files on disk
+  const noteFileService = new NoteFileService(paths.notesPath);
+  logger.info('NoteFileService initialized', { notesDir: paths.notesPath });
+
+  // Wire NoteFileService into ContactWorkflowService for atomic note operations
+  kgContactWorkflowService.setNoteFileService(noteFileService);
+
+  // Check for user-configured notes path override
+  const storedNotesPath =
+    await kgSettingsService?.getSetting('storage.notesPath');
+  if (storedNotesPath?.success && storedNotesPath.data) {
+    const customNotesPath = storedNotesPath.data as string;
+    noteFileService.updateNotesDir(customNotesPath);
+    logger.info('NoteFileService path overridden from settings', {
+      notesDir: customNotesPath,
+    });
+  }
+
   // Phase 8: Create services object
   return createServicesObject(db, {
     kgEntityService,
@@ -251,6 +270,7 @@ async function initializeAllServices(): Promise<Services> {
     networkStatusService,
     offlineQueueService,
     activityRegistryService,
+    noteFileService,
   });
 }
 

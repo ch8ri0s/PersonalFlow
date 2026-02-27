@@ -56,7 +56,9 @@ export function registerContactTagHandlers(
       }
 
       // 1. Fetch current contact
-      const contactResult = await services.kgEntityService.getEntity(params.contactId);
+      const contactResult = await services.kgEntityService.getEntity(
+        params.contactId
+      );
 
       if (!contactResult.success || !contactResult.data) {
         return {
@@ -94,8 +96,13 @@ export function registerContactTagHandlers(
           break;
 
         case 'remove': {
-          const tagsToRemove = new Set(sanitizedInputTags.map(t => t.toLowerCase()));
-          newTags = currentTags.filter(t => !tagsToRemove.has(t.toLowerCase()));
+          const tagsToRemove = new Set(
+            sanitizedInputTags.map((t) => t.toLowerCase())
+          );
+          const sanitizedCurrentTags = sanitizeTagList(currentTags);
+          newTags = sanitizedCurrentTags.filter(
+            (t) => !tagsToRemove.has(t.toLowerCase())
+          );
           break;
         }
 
@@ -226,7 +233,7 @@ export function registerContactTagHandlers(
         const stmt = services.db.db.prepare(sql);
         const rows = stmt.all(...sqlParams) as Array<{ tag: string }>;
 
-        const tags = rows.map(row => row.tag).filter(Boolean);
+        const tags = rows.map((row) => row.tag).filter(Boolean);
 
         // Get total count (without limit)
         const countSql = `
@@ -239,11 +246,13 @@ export function registerContactTagHandlers(
             AND json_valid(entities.properties)
             AND json_type(entities.properties, '$.tags') = 'array'
             AND json_each.value IS NOT NULL
-            ${params.search ? "AND LOWER(json_each.value) LIKE LOWER(?)" : ''}
+            ${params.search ? 'AND LOWER(json_each.value) LIKE LOWER(?)' : ''}
         `;
         const countParams = params.search ? [`%${params.search}%`] : [];
         const countStmt = services.db.db.prepare(countSql);
-        const countResult = countStmt.get(...countParams) as { total: number } | undefined;
+        const countResult = countStmt.get(...countParams) as
+          | { total: number }
+          | undefined;
         const total = countResult?.total || 0;
 
         logger.debug('Available tags fetched', {
@@ -260,7 +269,8 @@ export function registerContactTagHandlers(
           },
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
         logger.error('Failed to get available tags', {
           error: errorMessage,
           search: params.search,

@@ -9,17 +9,14 @@
 import React, { Suspense, lazy, useMemo } from 'react';
 import { KnowledgeGraphView } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { useUIStore, selectGraphMode } from '../stores/uiStore';
+import type { GraphViewMode } from '../stores/uiStore';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 
-const GraphSearchOverlay = lazy(
-  () => import('./overlays/GraphSearchOverlay')
-);
-const NodeDetailOverlay = lazy(
-  () => import('./overlays/NodeDetailOverlay')
-);
+const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
+const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 
 /** Map graphViewMode to the relation types to filter by */
-const VIEW_MODE_RELATIONS: Record<string, string[]> = {
+const VIEW_MODE_RELATIONS: Record<GraphViewMode, string[]> = {
   workRelationships: ['works_at'],
   tagLinked: ['tagged_with'],
 };

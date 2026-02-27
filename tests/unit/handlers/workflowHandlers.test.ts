@@ -41,6 +41,18 @@ describe('Workflow IPC Handlers', () => {
       kgContactWorkflowService: {
         createContact: vi.fn(),
         updateContact: vi.fn(),
+        addNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'note-123',
+            type: 'Note',
+            properties: { content: 'test' },
+          },
+        }),
+        updateNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'note-123', type: 'Note', properties: {} },
+        }),
       },
       kgEntityMergeService: {
         mergeEntities: vi.fn(),
@@ -52,12 +64,20 @@ describe('Workflow IPC Handlers', () => {
       },
       kgEntityService: {
         createEntity: vi.fn(),
-        getEntity: vi.fn(),
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-123',
+            type: 'Contact',
+            properties: { first_name: 'Test', last_name: 'User' },
+          },
+        }),
+        updateEntity: vi.fn().mockResolvedValue({ success: true }),
         getEntitiesByIds: vi.fn(),
         deleteEntity: vi.fn(),
       },
       kgRelationshipService: {
-        queryRelations: vi.fn(),
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         createRelation: vi.fn(),
       },
     } as any;
@@ -251,8 +271,8 @@ describe('Workflow IPC Handlers', () => {
       );
     });
 
-    it('should register all 23 workflow handlers (15 contact + 6 merge + 2 import)', () => {
-      expect(factory.register).toHaveBeenCalledTimes(23);
+    it('should register all 24 workflow handlers (16 contact + 6 merge + 2 import)', () => {
+      expect(factory.register).toHaveBeenCalledTimes(24);
     });
   });
 
@@ -835,28 +855,7 @@ describe('Workflow IPC Handlers', () => {
   });
 
   describe('contact:addNote Handler', () => {
-    it('should add note to contact', async () => {
-      const mockNoteResult = {
-        success: true,
-        data: {
-          id: 'note-123',
-          type: 'Note',
-          properties: { content: 'New note' },
-        },
-      };
-
-      const mockRelationResult = {
-        success: true,
-        data: { id: 'rel-123' },
-      };
-
-      mockServices.kgEntityService!.createEntity = vi
-        .fn()
-        .mockResolvedValue(mockNoteResult);
-      mockServices.kgRelationshipService!.createRelation = vi
-        .fn()
-        .mockResolvedValue(mockRelationResult);
-
+    it('should delegate to kgContactWorkflowService.addNote', async () => {
       const handlerConfig = registeredHandlers.get('contact:addNote');
       const result = await handlerConfig.handler({
         contactId: 'contact-123',
@@ -865,23 +864,26 @@ describe('Workflow IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.properties.content).toBe('New note');
-      expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith({
-        type: 'Note',
-        data: expect.objectContaining({
-          content: 'New note',
-          title: 'Test Note',
-        }),
-      });
+      expect(result.data.id).toBe('note-123');
       expect(
-        mockServices.kgRelationshipService!.createRelation
-      ).toHaveBeenCalled();
+        mockServices.kgContactWorkflowService!.addNote
+      ).toHaveBeenCalledWith({
+        contactId: 'contact-123',
+        content: 'New note',
+        title: 'Test Note',
+        format: undefined,
+        userId: undefined,
+      });
     });
 
     it('should return error when note creation fails', async () => {
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
+      (
+        mockServices.kgContactWorkflowService!.addNote as ReturnType<
+          typeof vi.fn
+        >
+      ).mockResolvedValue({
         success: false,
-        error: 'Failed to create note',
+        error: 'Failed to create note entity: Creation failed',
       });
 
       const handlerConfig = registeredHandlers.get('contact:addNote');

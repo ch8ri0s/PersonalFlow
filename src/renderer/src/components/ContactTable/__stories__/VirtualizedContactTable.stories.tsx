@@ -28,7 +28,6 @@ const mockContacts = [
     emails: [{ email: 'ava@example.com', is_primary: true }],
     phones: [{ phone: '+1 555-0101', is_primary: true }],
     tags: ['vip', 'beta'],
-    created_at: new Date().toISOString(),
   },
   {
     id: 'c2',
@@ -41,7 +40,6 @@ const mockContacts = [
     emails: [{ email: 'liam@stripe.dev', is_primary: true }],
     phones: [],
     tags: ['internal'],
-    created_at: new Date(Date.now() - 86400000).toISOString(),
   },
   {
     id: 'c3',
@@ -54,7 +52,6 @@ const mockContacts = [
     emails: [],
     phones: [{ phone: '+33 1 23 45 67 89', is_primary: true }],
     tags: [],
-    created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
   },
 ];
 

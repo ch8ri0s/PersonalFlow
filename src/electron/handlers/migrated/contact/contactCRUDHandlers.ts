@@ -149,8 +149,8 @@ export function registerContactCRUDHandlers(
         hasEmails: !!streamlined.emails?.length,
         hasPhones: !!streamlined.phones?.length,
         hasCompany: !!streamlined.company,
-        emailSample: streamlined.emails?.[0],
-        phoneSample: streamlined.phones?.[0],
+        emailCount: streamlined.emails?.length ?? 0,
+        phoneCount: streamlined.phones?.length ?? 0,
       });
 
       const contactData = {
@@ -163,16 +163,80 @@ export function registerContactCRUDHandlers(
       // Sanitize input to prevent XSS
       sanitizeStrings(contactData);
 
+      const skipDuplicateCheck = params.workflowOptions.skipDuplicateCheck;
+
+      // Phase 1: If duplicate check is enabled, run check_only first
+      // to give the user a chance to review before creating
+      if (!skipDuplicateCheck) {
+        const checkResult =
+          await services.kgContactWorkflowService.createContact({
+            contact_data: contactData,
+            auto_deduplicate: true,
+            skip_deduplication: false,
+            check_only: true,
+            create_relations: false,
+          });
+
+        // If duplicates found, return confirmation request to frontend
+        if (
+          checkResult.success &&
+          checkResult.data?.requires_confirmation &&
+          checkResult.data.duplicates_found.length > 0
+        ) {
+          const duplicates = checkResult.data.duplicates_found.map(
+            (entity: any) => {
+              const props = entity.properties || {};
+              return {
+                id: entity.id,
+                name:
+                  entity.name ||
+                  `${props.first_name || ''} ${props.last_name || ''}`.trim(),
+                firstName: props.first_name || '',
+                lastName: props.last_name || '',
+                email: props.email || '',
+                phone: props.phone || '',
+                company: props.company || '',
+                jobTitle: props.job_title || props.title || '',
+                confidence: entity.confidence ?? 0.8,
+                matchReasons: checkResult.data!.warnings || [],
+              };
+            }
+          );
+
+          logger.info(
+            'Duplicate check found matches, requesting confirmation',
+            {
+              duplicateCount: duplicates.length,
+            }
+          );
+
+          return {
+            success: true,
+            requiresConfirmation: true,
+            confirmationData: {
+              duplicates,
+              message: `Found ${duplicates.length} potential duplicate(s)`,
+            },
+          };
+        }
+        // If check failed, fall through to create anyway (don't block on check errors)
+        if (!checkResult.success) {
+          logger.warn('Duplicate check failed, proceeding with creation', {
+            error: checkResult.error,
+          });
+        }
+      }
+
+      // Phase 2: Create the contact (no duplicate check needed)
       const workflowOptions = {
         contact_data: contactData,
-        auto_deduplicate: !params.workflowOptions.skipDuplicateCheck,
-        skip_deduplication: params.workflowOptions.skipDuplicateCheck,
+        auto_deduplicate: false,
+        skip_deduplication: true,
         create_relations: true,
         skip_company_extraction: params.workflowOptions.skipCompanyExtraction,
         background_mode: params.workflowOptions.backgroundMode,
       };
 
-      // Call the atomic contact creation handler
       const result =
         await services.kgContactWorkflowService.createContact(workflowOptions);
 

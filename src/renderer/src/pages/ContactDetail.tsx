@@ -56,7 +56,7 @@ import { ErrorState } from '../components/ErrorState';
 import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
 import { AddTagDialog } from '../components/ContactDetail/components/AddTagDialog';
 import { EntityNotesTab } from '../components/Notes';
-import { AddNoteDialog } from '../components/CompanyDetail';
+import { NoteEditorDialog } from '../components/CompanyDetail';
 import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
@@ -247,11 +247,7 @@ const ContactDetail: React.FC = () => {
     if (!response.success || !response.data) {
       throw new Error('Contact not found');
     }
-    const {
-      contact: c,
-      employment: emp,
-      lastInteraction: li,
-    } = response.data;
+    const { contact: c, employment: emp, lastInteraction: li } = response.data;
     setContact(c as Contact);
     if (emp?.length) {
       setEmploymentHistory(emp as EmploymentData[]);
@@ -272,11 +268,14 @@ const ContactDetail: React.FC = () => {
     notes,
     isLoadingNotes,
     refreshNotes,
-    isAddNoteDialogOpen,
-    openAddNoteDialog,
-    closeAddNoteDialog,
+    isNoteDialogOpen,
+    editingNote,
+    openNoteDialog,
+    openEditNoteDialog,
+    closeNoteDialog,
     handleNoteAdded,
     handleNoteDeleted,
+    handleNoteUpdated,
   } = useEntityNotes({
     entityId: id,
     // Story 3-4, Task 5: Refresh last interaction when note is added
@@ -296,7 +295,8 @@ const ContactDetail: React.FC = () => {
   const { trackVisit } = useTrackNavigation();
   useEffect(() => {
     if (contact?.id && contact?.firstName) {
-      const displayName = `${contact.firstName} ${contact.lastName || ''}`.trim();
+      const displayName =
+        `${contact.firstName} ${contact.lastName || ''}`.trim();
       trackVisit(contact.id, 'Contact', displayName);
     }
   }, [contact?.id, contact?.firstName, contact?.lastName, trackVisit]);
@@ -441,7 +441,7 @@ const ContactDetail: React.FC = () => {
             {
               label: t('contacts.addNote'),
               icon: <FileText className="mr-2 h-4 w-4" />,
-              onClick: openAddNoteDialog,
+              onClick: openNoteDialog,
               'data-testid': 'contact-add-note-button',
             },
             {
@@ -579,11 +579,12 @@ const ContactDetail: React.FC = () => {
                 entityName={getDisplayName(contact)}
                 notes={notes}
                 isLoadingNotes={isLoadingNotes}
-                isAddNoteDialogOpen={isAddNoteDialogOpen}
-                onOpenAddNoteDialog={openAddNoteDialog}
-                onCloseAddNoteDialog={closeAddNoteDialog}
+                isAddNoteDialogOpen={isNoteDialogOpen}
+                onOpenAddNoteDialog={openNoteDialog}
+                onCloseAddNoteDialog={closeNoteDialog}
                 onNoteAdded={handleNoteAdded}
                 onNoteDeleted={handleNoteDeleted}
+                onEditNote={openEditNoteDialog}
                 t={t}
                 data-testid="contact-entity-notes"
               />
@@ -671,7 +672,12 @@ const ContactDetail: React.FC = () => {
               companyName: contact.company || company?.name || undefined,
               notes: contact.notes || undefined,
               emails: contact.emails?.map(
-                (e: { id?: string; email: string; isPrimary: boolean; type?: string }) => ({
+                (e: {
+                  id?: string;
+                  email: string;
+                  isPrimary: boolean;
+                  type?: string;
+                }) => ({
                   id: e.id,
                   value: e.email,
                   isPrimary: e.isPrimary,
@@ -679,7 +685,12 @@ const ContactDetail: React.FC = () => {
                 })
               ),
               phones: contact.phones?.map(
-                (p: { id?: string; phone: string; isPrimary: boolean; type?: string }) => ({
+                (p: {
+                  id?: string;
+                  phone: string;
+                  isPrimary: boolean;
+                  type?: string;
+                }) => ({
                   id: p.id,
                   value: p.phone,
                   isPrimary: p.isPrimary,
@@ -691,14 +702,16 @@ const ContactDetail: React.FC = () => {
           />
         )}
 
-        {/* Add Note Dialog */}
-        <AddNoteDialog
-          open={isAddNoteDialogOpen}
-          onOpenChange={closeAddNoteDialog}
+        {/* Note Editor Dialog (create + edit) */}
+        <NoteEditorDialog
+          open={isNoteDialogOpen}
+          onOpenChange={closeNoteDialog}
           entityId={id || ''}
           entityType="Contact"
           entityName={contact ? getDisplayName(contact) : undefined}
+          editNote={editingNote}
           onNoteAdded={handleNoteAdded}
+          onNoteUpdated={handleNoteUpdated}
         />
 
         {/* Add Tag is handled inline via Popover in the header actions */}

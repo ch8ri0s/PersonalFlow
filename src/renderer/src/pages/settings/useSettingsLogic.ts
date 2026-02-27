@@ -27,6 +27,151 @@ export interface SettingsTab {
   searchTerms: string[];
 }
 
+/**
+ * Static registry of searchable settings items.
+ * Each item maps to a tab so the search can auto-navigate.
+ */
+const SETTINGS_ITEMS = [
+  // General tab
+  {
+    id: 'theme',
+    title: 'Theme',
+    description: 'Light, dark, or system theme',
+    keywords: ['appearance', 'dark mode', 'light mode', 'color'],
+    tabId: 'general',
+  },
+  {
+    id: 'language',
+    title: 'Language',
+    description: 'Display language',
+    keywords: ['locale', 'english', 'french', 'français'],
+    tabId: 'general',
+  },
+  {
+    id: 'display-density',
+    title: 'Display Density',
+    description: 'Spacing between interface elements',
+    keywords: ['compact', 'comfortable', 'spacing'],
+    tabId: 'general',
+  },
+  {
+    id: 'pagination',
+    title: 'Table Pagination',
+    description: 'Items per page in tables',
+    keywords: ['page size', 'rows', 'contacts per page'],
+    tabId: 'general',
+  },
+  {
+    id: 'auto-update',
+    title: 'Auto Update',
+    description: 'Automatic application updates',
+    keywords: ['update', 'version'],
+    tabId: 'general',
+  },
+  // Profile tab
+  {
+    id: 'profile-name',
+    title: 'Display Name',
+    description: 'Your profile name',
+    keywords: ['name', 'user', 'identity'],
+    tabId: 'profile',
+  },
+  {
+    id: 'profile-email',
+    title: 'Email',
+    description: 'Your profile email',
+    keywords: ['email', 'address'],
+    tabId: 'profile',
+  },
+  {
+    id: 'profile-avatar',
+    title: 'Avatar',
+    description: 'Profile picture',
+    keywords: ['photo', 'image', 'picture'],
+    tabId: 'profile',
+  },
+  // Privacy tab
+  {
+    id: 'data-storage',
+    title: 'Data Storage',
+    description: 'Local data storage settings',
+    keywords: ['database', 'local', 'storage'],
+    tabId: 'privacy',
+  },
+  {
+    id: 'consent',
+    title: 'Consent Management',
+    description: 'Integration consent controls',
+    keywords: ['permission', 'access', 'integration consent'],
+    tabId: 'privacy',
+  },
+  {
+    id: 'telemetry',
+    title: 'Telemetry',
+    description: 'Analytics and telemetry settings',
+    keywords: ['analytics', 'tracking', 'usage data'],
+    tabId: 'privacy',
+  },
+  {
+    id: 'audit-log',
+    title: 'Audit Log',
+    description: 'Activity audit log',
+    keywords: ['log', 'history', 'activity'],
+    tabId: 'privacy',
+  },
+  // Integrations tab
+  {
+    id: 'gmail',
+    title: 'Gmail',
+    description: 'Gmail integration',
+    keywords: ['email', 'google', 'mail'],
+    tabId: 'integrations',
+  },
+  {
+    id: 'linkedin',
+    title: 'LinkedIn',
+    description: 'LinkedIn integration',
+    keywords: ['social', 'professional', 'network'],
+    tabId: 'integrations',
+  },
+  {
+    id: 'apple-contacts',
+    title: 'Apple Contacts',
+    description: 'macOS Contacts sync',
+    keywords: ['mac', 'contacts', 'sync', 'import'],
+    tabId: 'integrations',
+  },
+  // AI tab
+  {
+    id: 'ai-model',
+    title: 'AI Model',
+    description: 'AI model selection',
+    keywords: ['model', 'provider', 'openai', 'local', 'embedded'],
+    tabId: 'ai',
+  },
+  {
+    id: 'api-key',
+    title: 'API Key',
+    description: 'OpenAI API key configuration',
+    keywords: ['key', 'openai', 'authentication'],
+    tabId: 'ai',
+  },
+  {
+    id: 'prompts',
+    title: 'Prompt Management',
+    description: 'AI prompt templates',
+    keywords: ['prompt', 'template', 'customize'],
+    tabId: 'ai',
+  },
+  {
+    id: 'deduplication',
+    title: 'Deduplication',
+    description: 'Duplicate detection thresholds',
+    keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
+    tabId: 'ai',
+  },
+];
+
 // Default AI prompts configuration
 const DEFAULT_PROMPTS: PromptCategory[] = [
   {
@@ -156,7 +301,6 @@ export interface UseSettingsLogicReturn {
   handleResetPrompts: () => Promise<void>;
 }
 
- 
 export function useSettingsLogic(
   themeMode: 'light' | 'dark' | 'system',
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void
@@ -180,7 +324,8 @@ export function useSettingsLogic(
     loadAllStatuses,
   } = useIntegrationStatus();
 
-  const { searchQuery, searchResults, handleSearch } = useSettingsSearch();
+  const { searchQuery, searchResults, handleSearch, activeTabIds } =
+    useSettingsSearch(SETTINGS_ITEMS);
   const { trackEvent } = usePostHogAnalytics();
 
   // Local state
@@ -204,22 +349,12 @@ export function useSettingsLogic(
     }
   }, [activeTab, trackEvent]);
 
-  // Handle search navigation
+  // Handle search navigation — switch to the first matching tab
   useEffect(() => {
-    if (searchResults.length > 0 && (searchResults[0] as any)?.section) {
-      const tabMapping: Record<string, string> = {
-        General: 'general',
-        Privacy: 'privacy',
-        Integrations: 'integrations',
-        'AI Assistant': 'ai',
-        Sync: 'sync',
-      };
-      const targetTab = tabMapping[(searchResults[0] as any).section];
-      if (targetTab && targetTab !== activeTab) {
-        setActiveTab(targetTab);
-      }
+    if (activeTabIds.length > 0 && !activeTabIds.includes(activeTab)) {
+      setActiveTab(activeTabIds[0]);
     }
-  }, [searchResults, activeTab]);
+  }, [activeTabIds, activeTab]);
 
   // Integration services configuration
   const integrationServices = createIntegrationServices(

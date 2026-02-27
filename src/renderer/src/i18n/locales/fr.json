@@ -894,10 +894,14 @@
     "available": "Mise à jour disponible : v{{version}}",
     "downloading": "Téléchargement...",
     "downloadNow": "Mettre à jour",
+    "download": "Télécharger",
     "later": "Plus tard",
     "restartNow": "Redémarrer pour appliquer",
-    "readyToInstall": "Mise à jour téléchargée. Redémarrez pour appliquer.",
-    "installing": "Installation..."
+    "installAndRestart": "Installer et redémarrer",
+    "readyToInstall": "Mise à jour téléchargée. Prête à installer.",
+    "installing": "Installation...",
+    "viewRelease": "Voir la version",
+    "downloadingMessage": "Téléchargement de la mise à jour... Ne fermez pas l'application."
   },
   "forms": {
     "required": "Requis",

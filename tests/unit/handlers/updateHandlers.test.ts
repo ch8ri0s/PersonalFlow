@@ -86,8 +86,9 @@ describe('Update IPC Handlers', () => {
       registerUpdateHandlers(factory, mockServices);
     });
 
-    it('should register all 6 update handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(6);
+    it('should register all 5 update handlers', () => {
+      // version:getInfo is registered early in index.ts, not via factory
+      expect(factory.register).toHaveBeenCalledTimes(5);
     });
 
     it('should register version:check handler', () => {
@@ -95,15 +96,6 @@ describe('Update IPC Handlers', () => {
       const handler = registeredHandlers.get('version:check');
       expect(handler.rateLimit).toEqual({
         maxRequests: 5,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register version:getInfo handler', () => {
-      expect(registeredHandlers.has('version:getInfo')).toBe(true);
-      const handler = registeredHandlers.get('version:getInfo');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
         windowMs: 60000,
       });
     });
@@ -145,25 +137,7 @@ describe('Update IPC Handlers', () => {
     });
   });
 
-  describe('version:getInfo Handler', () => {
-    beforeEach(async () => {
-      const { registerUpdateHandlers } =
-        await import('../../../src/electron/handlers/migrated/updateHandlers');
-      registerUpdateHandlers(factory, mockServices);
-    });
-
-    it('should return app info', async () => {
-      const handler = registeredHandlers.get('version:getInfo');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(true);
-      expect(result.data.current).toBe('1.0.0');
-      expect(result.data.version).toBe('1.0.0');
-      expect(result.data.isDev).toBe(true);
-      expect(result.data.platform).toBe(process.platform);
-      expect(result.data.arch).toBe(process.arch);
-    });
-  });
+  // version:getInfo is now registered early in src/main/index.ts (not via factory)
 
   describe('version:openReleases Handler', () => {
     beforeEach(async () => {
@@ -330,10 +304,9 @@ describe('Update IPC Handlers', () => {
     });
 
     it('should have higher limits for read-only operations', () => {
-      const getInfoHandler = registeredHandlers.get('version:getInfo');
+      // version:getInfo is now registered early in index.ts, not via factory
       const getStatusHandler = registeredHandlers.get('version:getStatus');
 
-      expect(getInfoHandler.rateLimit.maxRequests).toBe(30);
       expect(getStatusHandler.rateLimit.maxRequests).toBe(60);
     });
   });

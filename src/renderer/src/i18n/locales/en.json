@@ -1188,10 +1188,14 @@
     "available": "Update available: v{{version}}",
     "downloading": "Downloading...",
     "downloadNow": "Update Now",
+    "download": "Download",
     "later": "Later",
     "restartNow": "Restart to Apply",
-    "readyToInstall": "Update downloaded. Restart to apply.",
-    "installing": "Installing..."
+    "installAndRestart": "Install & Restart",
+    "readyToInstall": "Update downloaded successfully. Ready to install.",
+    "installing": "Installing...",
+    "viewRelease": "View Release",
+    "downloadingMessage": "Downloading update... Please don't close the app."
   },
   "forms": {
     "required": "Required",

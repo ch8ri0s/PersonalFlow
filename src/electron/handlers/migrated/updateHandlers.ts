@@ -3,7 +3,7 @@
  * Handles version checking, downloads, and installation
  * Maintains stateful operations with auto-updater
  */
-import { app, shell, BrowserWindow } from 'electron';
+import { shell, BrowserWindow } from 'electron';
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
@@ -51,6 +51,15 @@ function sendToAllWindows(channel: string, data: any): void {
  * Configure autoUpdater events (minimal)
  */
 function configureAutoUpdater(): void {
+  // Notify renderer when an update is available (AC2)
+  autoUpdater.on('update-available', (info) => {
+    sendToAllWindows('update-available', {
+      version: info.version,
+      releaseNotes: info.releaseNotes,
+      releaseDate: info.releaseDate,
+    });
+  });
+
   // Minimal event handlers for download progress
   autoUpdater.on('download-progress', (progress) => {
     downloadProgress = progress.percent;
@@ -102,13 +111,41 @@ function configureAutoUpdater(): void {
   });
 }
 
+/**
+ * Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
+ * Reads the user's preference and configures auto-updater accordingly
+ */
+async function wireAutoUpdateSetting(services: Services): Promise<void> {
+  try {
+    const settingsService = services.kgSettingsService;
+    if (!settingsService) return;
+
+    const result = await settingsService.getSetting('app.autoUpdate');
+    if (result.success && result.data !== null) {
+      const autoDownloadEnabled = result.data === true;
+      autoUpdater.autoDownload = autoDownloadEnabled;
+      logger.info(
+        `Auto-download ${autoDownloadEnabled ? 'enabled' : 'disabled'} from settings`
+      );
+    }
+  } catch (error) {
+    // Non-critical - defaults to false (privacy-first)
+    logger.warn('Failed to read autoUpdate setting:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export function registerUpdateHandlers(
   factory: IPCHandlerFactory,
-  _services: Services
+  services: Services
 ): void {
   // Initialize service and configure auto-updater
   initializeService();
   configureAutoUpdater();
+
+  // Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
+  wireAutoUpdateSetting(services);
 
   // ===== CHECK FOR UPDATES =====
   factory.register({
@@ -150,48 +187,8 @@ export function registerUpdateHandlers(
     },
   });
 
-  // ===== GET APP INFO =====
-  factory.register({
-    channel: 'version:getInfo',
-    schema: undefined,
-    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async () => {
-      try {
-        const appInfo = {
-          current: app.getVersion(),
-          updateAvailable: false,
-          // Additional system info for AboutModal
-          version: app.getVersion(),
-          platform: process.platform,
-          arch: process.arch,
-          electronVersion: process.versions.electron,
-          nodeVersion: process.versions.node,
-          chromeVersion: process.versions.chrome,
-          isDev: !app.isPackaged,
-          // appPath removed for security (sensitive path exposure)
-        };
-
-        return {
-          success: true,
-          data: appInfo,
-        };
-      } catch (error) {
-        logger.error('Failed to get app info:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return {
-          success: true,
-          data: {
-            current: app.getVersion(),
-            version: app.getVersion(),
-            updateAvailable: false,
-            isDev: !app.isPackaged,
-            platform: process.platform,
-          },
-        };
-      }
-    },
-  });
+  // NOTE: version:getInfo is registered early in src/main/index.ts (before services init)
+  // because it only needs app.getVersion() and must be available immediately on startup.
 
   // ===== OPEN RELEASES PAGE =====
   factory.register({

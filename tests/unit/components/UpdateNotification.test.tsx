@@ -193,7 +193,9 @@ describe('UpdateNotification', () => {
 
     it('should call download when download button clicked', async () => {
       const user = userEvent.setup();
-      const downloadButton = screen.getByRole('button', { name: /Download/i });
+      const downloadButton = screen.getByRole('button', {
+        name: /Update Now/i,
+      });
 
       await user.click(downloadButton);
 
@@ -205,7 +207,7 @@ describe('UpdateNotification', () => {
     it('should show download progress', async () => {
       const user = userEvent.setup();
 
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       act(() => {
         triggerEvent('download-progress', { percent: 50 });
@@ -222,7 +224,7 @@ describe('UpdateNotification', () => {
     it('should handle download completion', async () => {
       const user = userEvent.setup();
 
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       act(() => {
         triggerEvent('update-downloaded', { version: '1.1.0' });
@@ -242,11 +244,13 @@ describe('UpdateNotification', () => {
       });
 
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       // Download button should be re-enabled after error
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Download/i })).toBeEnabled();
+        expect(
+          screen.getByRole('button', { name: /Update Now/i })
+        ).toBeEnabled();
       });
     });
   });
@@ -260,7 +264,7 @@ describe('UpdateNotification', () => {
       });
 
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       act(() => {
         triggerEvent('update-downloaded', { version: '1.1.0' });
@@ -393,7 +397,9 @@ describe('UpdateNotification', () => {
         triggerEvent('update-available', { version: '1.1.0' });
       });
 
-      const downloadButton = screen.getByRole('button', { name: /Download/i });
+      const downloadButton = screen.getByRole('button', {
+        name: /Update Now/i,
+      });
       const icon = downloadButton.querySelector('svg');
 
       expect(icon).toBeInTheDocument();
@@ -429,7 +435,7 @@ describe('UpdateNotification', () => {
       });
 
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       act(() => {
         triggerEvent('download-progress', { percent: 75 });
@@ -456,7 +462,7 @@ describe('UpdateNotification', () => {
       });
 
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       await waitFor(() => {
         expect(logger.error).toHaveBeenCalledWith(
@@ -477,7 +483,7 @@ describe('UpdateNotification', () => {
       mockVersionDownload.mockRejectedValueOnce(new Error('Network error'));
 
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       // Wait for error to be handled
       await waitFor(() => {
@@ -489,10 +495,12 @@ describe('UpdateNotification', () => {
 
       // Button should be re-enabled
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Download/i })).toBeEnabled();
+        expect(
+          screen.getByRole('button', { name: /Update Now/i })
+        ).toBeEnabled();
       });
 
-      await user.click(screen.getByRole('button', { name: /Download/i }));
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
 
       await waitFor(() => {
         expect(mockVersionDownload).toHaveBeenCalledTimes(2);

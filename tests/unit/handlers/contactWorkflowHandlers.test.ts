@@ -37,6 +37,18 @@ describe('Contact Workflow IPC Handlers', () => {
       kgContactWorkflowService: {
         createContact: vi.fn(),
         updateContact: vi.fn(),
+        addNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'note-123',
+            type: 'Note',
+            properties: { content: 'test' },
+          },
+        }),
+        updateNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'note-123', type: 'Note', properties: {} },
+        }),
       },
       kgEntityService: {
         getEntity: vi.fn().mockResolvedValue({
@@ -295,32 +307,7 @@ describe('Contact Workflow IPC Handlers', () => {
     });
 
     describe('contact:addNote Handler', () => {
-      it('should add note to contact', async () => {
-        const mockNoteResult = {
-          success: true,
-          data: { id: 'note-123', type: 'Note', properties: {} },
-        };
-
-        const mockRelationResult = { success: true, data: {} };
-
-        mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            id: 'contact-123',
-            type: 'Contact',
-            properties: { first_name: 'Test', last_name: 'User' },
-          },
-        });
-        mockServices.kgEntityService!.createEntity = vi
-          .fn()
-          .mockResolvedValue(mockNoteResult);
-        mockServices.kgEntityService!.updateEntity = vi
-          .fn()
-          .mockResolvedValue({ success: true });
-        mockServices.kgRelationshipService!.createRelation = vi
-          .fn()
-          .mockResolvedValue(mockRelationResult);
-
+      it('should delegate to kgContactWorkflowService.addNote', async () => {
         const handler = registeredHandlers.get('contact:addNote');
         const result = await handler.handler({
           contactId: 'contact-123',
@@ -331,6 +318,15 @@ describe('Contact Workflow IPC Handlers', () => {
 
         expect(result.success).toBe(true);
         expect(result.data.id).toBe('note-123');
+        expect(
+          mockServices.kgContactWorkflowService!.addNote
+        ).toHaveBeenCalledWith({
+          contactId: 'contact-123',
+          content: 'This is a note',
+          title: 'My Note',
+          format: undefined,
+          userId: 'user-123',
+        });
       });
     });
 

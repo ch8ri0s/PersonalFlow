@@ -226,6 +226,9 @@ async function initializeAllServices(): Promise<Services> {
   const noteFileService = new NoteFileService(paths.notesPath);
   logger.info('NoteFileService initialized', { notesDir: paths.notesPath });
 
+  // Wire NoteFileService into ContactWorkflowService for atomic note operations
+  kgContactWorkflowService.setNoteFileService(noteFileService);
+
   // Check for user-configured notes path override
   const storedNotesPath =
     await kgSettingsService?.getSetting('storage.notesPath');

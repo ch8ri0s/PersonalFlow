@@ -1,15 +1,17 @@
 /**
  * Entity Notes IPC Handlers Unit Tests
  * Tests for entity:updateNote handler - Story 1.10
+ *
+ * Note: updateNote now delegates to ContactWorkflowService.updateNote().
+ * Service-level tests are in ContactWorkflowService.notes.test.ts.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerContactNotesHandlers } from '../../../src/electron/handlers/migrated/contact/contactNotesHandlers';
-import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 
 describe('Entity Notes IPC Handlers', () => {
-  let factory: IPCHandlerFactory;
+  let factory: any;
   let mockServices: Services;
   let registeredHandlers: Map<string, any>;
 
@@ -18,7 +20,7 @@ describe('Entity Notes IPC Handlers', () => {
     registeredHandlers = new Map();
 
     factory = {
-      register: vi.fn((config) => {
+      register: vi.fn((config: any) => {
         registeredHandlers.set(config.channel, config);
       }),
       handle: vi.fn(),
@@ -41,6 +43,24 @@ describe('Entity Notes IPC Handlers', () => {
         queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         createRelation: vi.fn(),
       },
+      kgContactWorkflowService: {
+        addNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'note-new', type: 'Note', properties: {} },
+        }),
+        updateNote: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'note-123',
+            type: 'Note',
+            properties: {
+              content: 'Updated content',
+              title: '',
+              created_by: 'user-1',
+            },
+          },
+        }),
+      },
     } as any;
 
     // Register handlers
@@ -61,38 +81,7 @@ describe('Entity Notes IPC Handlers', () => {
   });
 
   describe('entity:updateNote Handler', () => {
-    it('should update note content successfully', async () => {
-      const existingNote = {
-        id: 'note-123',
-        type: 'Note',
-        properties: {
-          content: 'Old content',
-          title: '',
-          created_by: 'user-1',
-        },
-      };
-
-      const updatedNote = {
-        id: 'note-123',
-        type: 'Note',
-        properties: {
-          content: 'Updated content',
-          title: '',
-          created_by: 'user-1',
-        },
-        updated_at: '2026-02-07T12:00:00Z',
-      };
-
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: existingNote,
-      });
-
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: updatedNote,
-      });
-
+    it('should delegate to kgContactWorkflowService.updateNote', async () => {
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
         noteId: 'note-123',
@@ -100,23 +89,25 @@ describe('Entity Notes IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(updatedNote);
-      expect(mockServices.kgEntityService!.getEntity).toHaveBeenCalledWith(
-        'note-123'
-      );
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith({
-        id: 'note-123',
-        data: expect.objectContaining({
-          content: 'Updated content',
-        }),
+      expect(
+        mockServices.kgContactWorkflowService!.updateNote
+      ).toHaveBeenCalledWith({
+        noteId: 'note-123',
+        content: 'Updated content',
+        title: undefined,
+        format: undefined,
         userId: undefined,
       });
     });
 
     it('should return error when note does not exist', async () => {
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+      (
+        mockServices.kgContactWorkflowService!.updateNote as ReturnType<
+          typeof vi.fn
+        >
+      ).mockResolvedValue({
         success: false,
-        error: 'Entity not found',
+        error: 'Note not found',
       });
 
       const handler = registeredHandlers.get('entity:updateNote');
@@ -127,21 +118,16 @@ describe('Entity Notes IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Note not found');
-      expect(mockServices.kgEntityService!.updateEntity).not.toHaveBeenCalled();
     });
 
     it('should return error when entity is not a Note type', async () => {
-      const nonNoteEntity = {
-        id: 'entity-123',
-        type: 'Contact', // Not a Note
-        properties: {
-          first_name: 'John',
-        },
-      };
-
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: nonNoteEntity,
+      (
+        mockServices.kgContactWorkflowService!.updateNote as ReturnType<
+          typeof vi.fn
+        >
+      ).mockResolvedValue({
+        success: false,
+        error: 'Note not found',
       });
 
       const handler = registeredHandlers.get('entity:updateNote');
@@ -152,12 +138,11 @@ describe('Entity Notes IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Note not found');
-      expect(mockServices.kgEntityService!.updateEntity).not.toHaveBeenCalled();
     });
 
-    it('should return error when entity service is not available', async () => {
-      const servicesWithoutEntity = {} as Services;
-      registerContactNotesHandlers(factory, servicesWithoutEntity);
+    it('should return error when kgContactWorkflowService is not available', async () => {
+      const servicesWithoutWorkflow = {} as Services;
+      registerContactNotesHandlers(factory, servicesWithoutWorkflow);
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
@@ -166,103 +151,38 @@ describe('Entity Notes IPC Handlers', () => {
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity service not available');
+      expect(result.error).toBe('Required services not available');
     });
 
-    it('should preserve existing properties when updating content', async () => {
-      const existingNote = {
-        id: 'note-123',
-        type: 'Note',
-        properties: {
-          content: 'Old content',
-          title: 'My Note',
-          created_by: 'user-1',
-        },
-      };
-
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: existingNote,
-      });
-
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          ...existingNote,
-          properties: {
-            ...existingNote.properties,
-            content: 'Updated content',
-          },
-        },
-      });
-
+    it('should pass all params including userId', async () => {
       const handler = registeredHandlers.get('entity:updateNote');
       await handler.handler({
         noteId: 'note-123',
         content: 'Updated content',
-      });
-
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith({
-        id: 'note-123',
-        data: {
-          content: 'Updated content',
-          title: 'My Note',
-          created_by: 'user-1',
-        },
-        userId: undefined,
-      });
-    });
-
-    it('should pass userId when provided', async () => {
-      const existingNote = {
-        id: 'note-123',
-        type: 'Note',
-        properties: {
-          content: 'Old content',
-        },
-      };
-
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: existingNote,
-      });
-
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: existingNote,
-      });
-
-      const handler = registeredHandlers.get('entity:updateNote');
-      await handler.handler({
-        noteId: 'note-123',
-        content: 'Updated content',
+        title: 'New Title',
+        format: 'markdown',
         userId: 'user-456',
       });
 
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith({
-        id: 'note-123',
-        data: expect.any(Object),
+      expect(
+        mockServices.kgContactWorkflowService!.updateNote
+      ).toHaveBeenCalledWith({
+        noteId: 'note-123',
+        content: 'Updated content',
+        title: 'New Title',
+        format: 'markdown',
         userId: 'user-456',
       });
     });
 
     it('should return error when update fails', async () => {
-      const existingNote = {
-        id: 'note-123',
-        type: 'Note',
-        properties: {
-          content: 'Old content',
-        },
-      };
-
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: existingNote,
-      });
-
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+      (
+        mockServices.kgContactWorkflowService!.updateNote as ReturnType<
+          typeof vi.fn
+        >
+      ).mockResolvedValue({
         success: false,
-        error: 'Database error',
+        error: 'Failed to update note: Database error',
       });
 
       const handler = registeredHandlers.get('entity:updateNote');
@@ -272,7 +192,7 @@ describe('Entity Notes IPC Handlers', () => {
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to update note');
+      expect(result.error).toContain('Failed to update note');
     });
   });
 

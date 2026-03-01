@@ -9,8 +9,8 @@
  * Uses native React state management pattern (matching project conventions).
  */
 import { useState, useEffect, useCallback } from 'react';
-import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../app/useToast';
 import type { ContactNote } from '../../types/domain/contact';
 import { logger } from '../../utils/logger';
 
@@ -71,7 +71,10 @@ function transformNote(note: Record<string, unknown>): ContactNote {
     contactId: (note.contact_id as string) || (note.contactId as string) || '',
     content: (props.content as string) || (note.content as string) || '',
     title: (props.title as string) || (note.title as string) || undefined,
-    createdAt: (note.created_at as string) || (note.createdAt as string) || new Date().toISOString(),
+    createdAt:
+      (note.created_at as string) ||
+      (note.createdAt as string) ||
+      new Date().toISOString(),
     updatedAt: (note.updated_at as string) || (note.updatedAt as string),
   };
 }
@@ -97,6 +100,7 @@ export function useContactNotes(
   options: UseContactNotesOptions = {}
 ): UseContactNotesResult {
   const { t } = useTranslation();
+  const toast = useToast();
   const { enabled = true } = options;
 
   // State
@@ -130,7 +134,9 @@ export function useContactNotes(
 
       // Transform and sort by created date (newest first)
       const transformedNotes = rawNotes
-        .map((note) => transformNote(note as unknown as Record<string, unknown>))
+        .map((note) =>
+          transformNote(note as unknown as Record<string, unknown>)
+        )
         .sort((a, b) => {
           const dateA = new Date(a.createdAt).getTime();
           const dateB = new Date(b.createdAt).getTime();
@@ -187,13 +193,15 @@ export function useContactNotes(
           contactId,
           error: errorObj.message,
         });
-        toast.error(errorObj.message || t('notes.addError', 'Failed to add note'));
+        toast.error(
+          errorObj.message || t('notes.addError', 'Failed to add note')
+        );
         throw errorObj;
       } finally {
         setIsAddingNote(false);
       }
     },
-    [contactId, loadNotes, t]
+    [contactId, loadNotes, t, toast]
   );
 
   /**
@@ -223,13 +231,15 @@ export function useContactNotes(
           noteId,
           error: errorObj.message,
         });
-        toast.error(errorObj.message || t('notes.deleteError', 'Failed to delete note'));
+        toast.error(
+          errorObj.message || t('notes.deleteError', 'Failed to delete note')
+        );
         throw errorObj;
       } finally {
         setIsDeletingNote(false);
       }
     },
-    [t]
+    [t, toast]
   );
 
   // Load notes on mount and when contactId changes

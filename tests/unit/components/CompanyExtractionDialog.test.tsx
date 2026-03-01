@@ -56,13 +56,16 @@ vi.mock('lucide-react', () => ({
 }));
 
 // Mock react-hot-toast
-vi.mock('react-hot-toast', () => ({
-  toast: {
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
     loading: vi.fn(),
-  },
-}));
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast };
+});
 
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
@@ -152,7 +155,9 @@ describe('CompanyExtractionDialog', () => {
 
     // Test that the API is called correctly
     await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith('company:extractCompaniesForReview');
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'company:extractCompaniesForReview'
+      );
     });
 
     expect(screen.getByText('Test Company')).toBeInTheDocument();

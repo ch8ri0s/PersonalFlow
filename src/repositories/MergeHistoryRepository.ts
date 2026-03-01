@@ -16,6 +16,7 @@
 
 import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
+import { truncateId } from '../utils/formatId';
 import { BaseRepository } from './BaseRepository';
 
 /**
@@ -48,6 +49,10 @@ export interface MergeHistory {
 
   // Audit trail
   duplicate_group_id: string | null;
+
+  // Human-readable names (resolved at query time, not stored)
+  source_entity_names?: string[];
+  target_entity_name?: string;
 }
 
 /**
@@ -124,6 +129,68 @@ export class MergeHistoryRepository extends BaseRepository<
       undo_reason: row.undo_reason,
       duplicate_group_id: row.duplicate_group_id,
     };
+  }
+
+  /**
+   * Resolve human-readable names for entity IDs by querying the entities table.
+   * Returns a map of entity ID → display name.
+   */
+  resolveEntityNames(entityIds: string[]): Map<string, string> {
+    if (entityIds.length === 0) return new Map();
+
+    const placeholders = entityIds.map(() => '?').join(', ');
+    const sql = `
+      SELECT id,
+        COALESCE(
+          TRIM(
+            COALESCE(json_extract(properties, '$.first_name'), '') || ' ' ||
+            COALESCE(json_extract(properties, '$.last_name'), '')
+          ),
+          json_extract(properties, '$.name'),
+          type || ' ' || SUBSTR(id, 1, 8)
+        ) AS display_name
+      FROM entities
+      WHERE id IN (${placeholders})
+    `;
+
+    const rows = this.executeQuery<{ id: string; display_name: string }>(
+      sql,
+      entityIds
+    );
+    const nameMap = new Map<string, string>();
+    for (const row of rows) {
+      const name = row.display_name || truncateId(row.id);
+      nameMap.set(row.id, name);
+    }
+    return nameMap;
+  }
+
+  /**
+   * Enrich merge history records with human-readable entity names
+   */
+  enrichWithEntityNames(records: MergeHistory[]): MergeHistory[] {
+    if (records.length === 0) return records;
+
+    // Collect all unique entity IDs
+    const allIds = new Set<string>();
+    for (const record of records) {
+      for (const id of record.source_entity_ids) {
+        allIds.add(id);
+      }
+      allIds.add(record.target_entity_id);
+    }
+
+    const nameMap = this.resolveEntityNames([...allIds]);
+
+    return records.map((record) => ({
+      ...record,
+      source_entity_names: record.source_entity_ids.map(
+        (id) => nameMap.get(id) || truncateId(id)
+      ),
+      target_entity_name:
+        nameMap.get(record.target_entity_id) ||
+        truncateId(record.target_entity_id),
+    }));
   }
 
   /**

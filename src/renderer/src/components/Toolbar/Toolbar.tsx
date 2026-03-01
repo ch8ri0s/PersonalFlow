@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Sun,
-  Moon,
-  Settings,
-  Menu,
-  Plus,
-  Brain,
-  Search,
-} from 'lucide-react';
+import { Sun, Moon, Settings, Menu, Sparkles, Search } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import {
   DropdownMenu,
@@ -39,7 +31,6 @@ export interface ToolbarProps {
   onLogoutClick?: () => void;
   showSidebarOpenIcon?: boolean;
   onSidebarOpen?: () => void;
-  onNewContact?: () => void;
   onToggleAiAssistant?: () => void;
   aiAssistantOpen?: boolean;
   viewMode?: ViewMode;
@@ -61,7 +52,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onLogoutClick: _onLogoutClick,
   showSidebarOpenIcon = false,
   onSidebarOpen,
-  onNewContact,
   onToggleAiAssistant,
   aiAssistantOpen = false,
   viewMode = 'classic',
@@ -91,7 +81,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* Gradient bottom border */}
         <div
           className="absolute bottom-0 left-0 right-0 h-px"
-          style={{ background: 'var(--gradient-toolbar-border, var(--border))' }}
+          style={{
+            background: 'var(--gradient-toolbar-border, var(--border))',
+          }}
           aria-hidden="true"
         />
 
@@ -114,7 +106,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* Center zone — fixed to screen center regardless of sidebar width */}
         <div className="flex-1" />
         {onViewModeChange && (
-          <div className="fixed left-1/2 -translate-x-1/2 z-10 pointer-events-auto flex items-center gap-2" style={{ top: '10px' }}>
+          <div
+            className="fixed left-1/2 -translate-x-1/2 z-10 pointer-events-auto flex items-center gap-2"
+            style={{ top: '10px' }}
+          >
             <ViewModeToggle
               viewMode={viewMode}
               onViewModeChange={onViewModeChange}
@@ -127,7 +122,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 aria-label={tAccessibility('openCommandPalette')}
               >
                 <Search size={14} aria-hidden="true" />
-                <span className="hidden sm:inline">{tAccessibility('searchOrCreate')}</span>
+                <span className="hidden sm:inline">
+                  {tAccessibility('searchOrCreate')}
+                </span>
                 <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border ml-1">
                   <span className="text-[11px]">&#8984;</span>K
                 </kbd>
@@ -138,25 +135,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         {/* Right zone */}
         <div className="w-[200px] flex items-center justify-end gap-1">
-          {/* Create (+ icon) */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onNewContact}
-                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-                data-testid="toolbar-create-button"
-                aria-label={tAccessibility('addContact')}
-              >
-                <Plus size={16} aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tAccessibility('addContact')}</p>
-            </TooltipContent>
-          </Tooltip>
-
           {/* Theme toggle */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -220,7 +198,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   aria-label={tAccessibility('toggleAiAssistant')}
                   data-testid="toolbar-ai-toggle-button"
                 >
-                  <Brain size={16} aria-hidden="true" />
+                  <Sparkles size={16} aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>

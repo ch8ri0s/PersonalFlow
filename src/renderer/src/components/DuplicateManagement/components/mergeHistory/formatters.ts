@@ -65,18 +65,21 @@ export const getStrategyBadgeConfig = (
 };
 
 /**
- * Format entity IDs for display with ellipsis for long lists
+ * Format a list of strings for display with ellipsis for long lists
  */
-export const formatEntityIds = (
-  ids: string[],
+export const formatListWithEllipsis = (
+  items: string[],
   maxDisplay: number = 3
 ): string => {
-  const displayIds = ids.slice(0, maxDisplay).join(', ');
-  const remaining = ids.length - maxDisplay;
+  const displayed = items.slice(0, maxDisplay).join(', ');
+  const remaining = items.length - maxDisplay;
 
   if (remaining > 0) {
-    return `${displayIds} +${remaining} more`;
+    return `${displayed} +${remaining} more`;
   }
 
-  return displayIds;
+  return displayed;
 };
+
+/** @deprecated Use formatListWithEllipsis */
+export const formatEntityNames = formatListWithEllipsis;

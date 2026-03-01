@@ -268,6 +268,7 @@ i18n.use(initReactI18next).init({
             unknown: 'Unknown',
             strategy: 'Strategy:',
             entitiesMerged: 'Entities Merged:',
+            mergedInto: 'Merged Into:',
             reasonLabel: 'Reason for undo (optional)',
             reasonPlaceholder: 'Enter a reason for undoing this merge...',
             reasonDescription:

@@ -231,7 +231,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           infoTooltip={infoTooltip}
           showSidebarOpenIcon={sidebarCollapsed}
           onSidebarOpen={toggleSidebar}
-          onNewContact={() => setShowGlobalAddModal(true)}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           viewMode={viewMode}

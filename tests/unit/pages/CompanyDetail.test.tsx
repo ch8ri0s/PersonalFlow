@@ -25,14 +25,16 @@ vi.mock('react-router-dom', async () => {
 });
 
 // Mock react-hot-toast
-vi.mock('react-hot-toast', () => ({
-  toast: {
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
     loading: vi.fn(),
-  },
-  Toaster: () => null,
-}));
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast, Toaster: () => null };
+});
 
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
@@ -74,15 +76,12 @@ vi.mock('../../../src/renderer/src/components/ErrorState', () => ({
 }));
 
 // Mock ContactModals
-vi.mock(
-  '../../../src/renderer/src/pages/contacts/ContactModals',
-  () => ({
-    ContactModals: ({ showAddModal }: any) =>
-      showAddModal ? (
-        <div data-testid="add-contact-modal">Add Contact Modal</div>
-      ) : null,
-  })
-);
+vi.mock('../../../src/renderer/src/pages/contacts/ContactModals', () => ({
+  ContactModals: ({ showAddModal }: any) =>
+    showAddModal ? (
+      <div data-testid="add-contact-modal">Add Contact Modal</div>
+    ) : null,
+}));
 
 // Mock CompanyDetailView
 vi.mock(

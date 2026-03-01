@@ -8,7 +8,11 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import type { PathEntity, PathRelation } from '../../components/shared/ConnectionPath';
+import type {
+  PathEntity,
+  PathRelation,
+} from '../../components/shared/ConnectionPath';
+import { truncateId } from '../../utils/formatId';
 
 /**
  * Single path with entities and relations
@@ -108,7 +112,7 @@ const resolveEntities = async (entityIds: string[]): Promise<PathEntity[]> => {
       } else if (entity.entity_type === 'Company') {
         name = props.name || 'Unknown Company';
       } else {
-        name = props.name || props.title || entity.id.substring(0, 8);
+        name = props.name || props.title || truncateId(entity.id);
       }
 
       entityMap.set(entity.id, {
@@ -166,9 +170,9 @@ export const useAllPaths = (
   const [found, setFound] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resolvedEntities, setResolvedEntities] = useState<Map<number, PathEntity[]>>(
-    new Map()
-  );
+  const [resolvedEntities, setResolvedEntities] = useState<
+    Map<number, PathEntity[]>
+  >(new Map());
 
   /**
    * Search for all paths between two entities
@@ -252,7 +256,9 @@ export const useAllPaths = (
             type: 'Unknown',
             name: 'Unknown',
           }));
-          setResolvedEntities((prev) => new Map(prev).set(index, placeholderEntities));
+          setResolvedEntities((prev) =>
+            new Map(prev).set(index, placeholderEntities)
+          );
         }
       }
     },

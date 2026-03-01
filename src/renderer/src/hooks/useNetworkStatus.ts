@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { toast } from 'react-hot-toast';
+import { useToast } from './app/useToast';
 import { useTranslation } from './app/useTranslation';
 
 export interface UseNetworkStatusReturn {
@@ -18,6 +18,7 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
   const [isOnline, setIsOnline] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const { tOffline } = useTranslation();
+  const toast = useToast();
   const wasOfflineRef = useRef(false);
 
   const fetchStatus = useCallback(async () => {
@@ -64,7 +65,7 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
         unsubscribe();
       }
     };
-  }, [tOffline]);
+  }, [tOffline, toast]);
 
   return { isOnline, isLoading };
 }

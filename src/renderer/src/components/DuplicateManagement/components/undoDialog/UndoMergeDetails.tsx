@@ -43,6 +43,17 @@ export const UndoMergeDetails: React.FC<UndoMergeDetailsProps> = ({
         >
           {merge.source_entity_type}
         </dd>
+        {merge.target_entity_name && (
+          <>
+            <dt>{tDuplicates('undo.mergedInto')}</dt>
+            <dd
+              className="font-medium text-foreground"
+              data-testid="undo-merge-target-name"
+            >
+              {merge.target_entity_name}
+            </dd>
+          </>
+        )}
         <dt>{tDuplicates('undo.mergedAt')}</dt>
         <dd
           className="font-medium text-foreground"

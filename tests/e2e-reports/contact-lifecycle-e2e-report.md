@@ -260,7 +260,7 @@ npx playwright test tests/e2e/contact-lifecycle-e2e.electron.test.ts
 | Element                   | Selector                                                          |
 | ------------------------- | ----------------------------------------------------------------- |
 | Contacts nav link         | `[data-testid*="nav-link-contacts"]`                              |
-| Create button             | `[data-testid="toolbar-create-button"]`                           |
+| Create button             | `[data-testid="page-contacts-create-button"]`                     |
 | Contact modal             | `[data-testid="contact-modal-dialog"]`                            |
 | First name input          | `#firstName`                                                      |
 | Last name input           | `#lastName`                                                       |

@@ -13,7 +13,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../app/useToast';
 
 import type { SavedPathSummary, SavedPath } from '../../types/domain/savedPath';
 
@@ -51,7 +51,10 @@ interface UseSavedPathsReturn {
   /** Error message */
   error: string | null;
   /** Save a path as bookmark */
-  savePath: (path: string[], options?: SavePathOptions) => Promise<SavedPathResult | null>;
+  savePath: (
+    path: string[],
+    options?: SavePathOptions
+  ) => Promise<SavedPathResult | null>;
   /** Delete a saved path */
   deletePath: (pathId: string) => Promise<boolean>;
   /** Validate a saved path */
@@ -74,6 +77,7 @@ interface UseSavedPathsReturn {
  */
 export function useSavedPaths(): UseSavedPathsReturn {
   const { t } = useTranslation();
+  const toast = useToast();
   const [savedPaths, setSavedPaths] = useState<SavedPathResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -106,7 +110,10 @@ export function useSavedPaths(): UseSavedPathsReturn {
    * Save a path as bookmark
    */
   const savePath = useCallback(
-    async (path: string[], options?: SavePathOptions): Promise<SavedPathResult | null> => {
+    async (
+      path: string[],
+      options?: SavePathOptions
+    ): Promise<SavedPathResult | null> => {
       if (path.length < 2) {
         toast.error(t('savedPaths.errors.pathTooShort'));
         return null;
@@ -151,7 +158,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
         setIsSaving(false);
       }
     },
-    [t]
+    [t, toast]
   );
 
   /**
@@ -175,7 +182,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
         return false;
       }
     },
-    [t]
+    [t, toast]
   );
 
   /**
@@ -233,7 +240,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
         return null;
       }
     },
-    [t]
+    [t, toast]
   );
 
   /**

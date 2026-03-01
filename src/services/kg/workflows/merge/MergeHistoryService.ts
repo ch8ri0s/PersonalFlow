@@ -96,17 +96,14 @@ export class MergeHistoryService {
   /**
    * Check if a merge can be undone
    */
-  async canUndoMerge(
-    mergeHistoryId: string
-  ): Promise<{
+  async canUndoMerge(mergeHistoryId: string): Promise<{
     can_undo: boolean;
     reason?: string;
     expires_at?: string;
     has_modifications?: boolean;
     modified_fields?: string[];
   }> {
-    const mergeHistory =
-      await this.mergeHistoryRepo.findById(mergeHistoryId);
+    const mergeHistory = await this.mergeHistoryRepo.findById(mergeHistoryId);
     if (!mergeHistory) {
       return { can_undo: false, reason: 'Merge history not found' };
     }
@@ -140,7 +137,12 @@ export class MergeHistoryService {
     const { has_modifications, modified_fields } =
       await this.detectPostMergeModifications(mergeHistory, snapshots);
 
-    return { can_undo: true, expires_at: earliestExpiry, has_modifications, modified_fields };
+    return {
+      can_undo: true,
+      expires_at: earliestExpiry,
+      has_modifications,
+      modified_fields,
+    };
   }
 
   /**
@@ -192,7 +194,13 @@ export class MergeHistoryService {
     snapshot: { snapshot_data: unknown }
   ): { has_modifications: boolean; modified_fields?: string[] } {
     const snapshotData = snapshot.snapshot_data as Record<string, unknown>;
-    const fieldsToCheck = ['first_name', 'last_name', 'job_title', 'bio', 'linkedin_url'];
+    const fieldsToCheck = [
+      'first_name',
+      'last_name',
+      'job_title',
+      'bio',
+      'linkedin_url',
+    ];
     const props = (currentEntity.properties as Record<string, unknown>) ?? {};
 
     const changed = fieldsToCheck.filter(
@@ -247,14 +255,20 @@ export class MergeHistoryService {
 
     const total_count = allHistory.length;
     const paginated = allHistory.slice(offset, offset + limit);
+    const enriched = this.mergeHistoryRepo.enrichWithEntityNames(paginated);
 
-    return { history: paginated, total_count, has_more: offset + limit < total_count };
+    return {
+      history: enriched,
+      total_count,
+      has_more: offset + limit < total_count,
+    };
   }
 
   /**
    * Get recent merge operations (not undone)
    */
   async getRecentMerges(limit: number = 10): Promise<MergeHistory[]> {
-    return this.mergeHistoryRepo.findRecent(limit);
+    const results = await this.mergeHistoryRepo.findRecent(limit);
+    return this.mergeHistoryRepo.enrichWithEntityNames(results);
   }
 }

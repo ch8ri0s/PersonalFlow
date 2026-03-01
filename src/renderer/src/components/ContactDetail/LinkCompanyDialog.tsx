@@ -5,19 +5,14 @@
  */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import {
-  Building2,
-  Loader2,
-  Plus,
-  Search,
-} from 'lucide-react';
+import { Building2, Loader2, Plus, Search } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from '../../ui';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../../hooks/app/useToast';
 import { logger } from '../../utils/logger';
 import { searchCompanies } from '../../utils/companyAutocomplete';
 import type { CompanyOption } from '../../../../types/company.types';
@@ -82,9 +77,15 @@ const CompanyResultItem: React.FC<{
     data-testid={`link-company-option-${index}`}
   >
     {company.isNew ? (
-      <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Plus
+        className="h-4 w-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     ) : (
-      <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Building2
+        className="h-4 w-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     )}
     <div className="flex-1 min-w-0">
       <div className="text-sm font-medium text-foreground truncate">
@@ -117,7 +118,16 @@ const ResultsList: React.FC<{
   createLabel: string;
   onSelect: (c: CompanyOption) => void;
   t: (key: string, options?: Record<string, unknown>) => string;
-}> = ({ query, results, selectedIndex, isSearching, isLinking, createLabel, onSelect, t }) => (
+}> = ({
+  query,
+  results,
+  selectedIndex,
+  isSearching,
+  isLinking,
+  createLabel,
+  onSelect,
+  t,
+}) => (
   <div className="max-h-[300px] overflow-y-auto overflow-x-hidden">
     {query.trim().length < 2 && (
       <div className="py-6 text-center text-sm text-muted-foreground">
@@ -177,6 +187,7 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
   onLinked,
   t,
 }) => {
+  const toast = useToast();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CompanyOption[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -213,7 +224,11 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
         (c) => c.name.toLowerCase() === query.trim().toLowerCase()
       );
       if (!hasExact && query.trim().length >= 2) {
-        items.push({ id: `new-${Date.now()}`, name: query.trim(), isNew: true });
+        items.push({
+          id: `new-${Date.now()}`,
+          name: query.trim(),
+          isNew: true,
+        });
       }
 
       setResults(items);
@@ -248,7 +263,7 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
         setIsLinking(false);
       }
     },
-    [contactId, t, onOpenChange, onLinked]
+    [contactId, t, onOpenChange, onLinked, toast]
   );
 
   const handleKeyDown = useCallback(
@@ -290,7 +305,10 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
 
         {/* Search input — command palette style */}
         <div className="flex items-center border-b px-3">
-          <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
+          <Search
+            className="mr-2 h-4 w-4 shrink-0 opacity-50"
+            aria-hidden="true"
+          />
           <input
             ref={inputRef}
             type="text"
@@ -303,7 +321,10 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
             data-testid="link-company-search-input"
           />
           {isSearching && (
-            <Loader2 className="ml-2 h-4 w-4 animate-spin opacity-50" aria-hidden="true" />
+            <Loader2
+              className="ml-2 h-4 w-4 animate-spin opacity-50"
+              aria-hidden="true"
+            />
           )}
         </div>
 

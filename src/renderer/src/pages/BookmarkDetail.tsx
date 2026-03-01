@@ -22,7 +22,7 @@ import {
   AlertTriangle,
   Loader2,
 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../hooks/app/useToast';
 import { Button } from '../ui/shadcn/button';
 import {
   Tooltip,
@@ -32,7 +32,10 @@ import {
 } from '../ui/Tooltip';
 import { ConnectionPath } from '../components/shared/ConnectionPath';
 import { BrokenPathIndicator } from '../components/Bookmarks';
-import type { PathEntity, PathRelation } from '../components/shared/ConnectionPath';
+import type {
+  PathEntity,
+  PathRelation,
+} from '../components/shared/ConnectionPath';
 
 /**
  * Saved path detail from API
@@ -63,6 +66,7 @@ interface SavedPathDetail {
  */
 const BookmarkDetail: React.FC = () => {
   const { t } = useTranslation();
+  const toast = useToast();
   const navigate = useNavigate();
   const { id: pathId } = useParams<{ id: string }>();
 
@@ -141,7 +145,9 @@ const BookmarkDetail: React.FC = () => {
             })
             .then((relResult) => {
               if (relResult.success && relResult.data) {
-                const relArray = Array.isArray(relResult.data) ? relResult.data : [];
+                const relArray = Array.isArray(relResult.data)
+                  ? relResult.data
+                  : [];
                 const matchingRel = relArray.find(
                   (r: { from_entity_id: string; to_entity_id: string }) =>
                     (r.from_entity_id === fromId && r.to_entity_id === toId) ||
@@ -165,7 +171,9 @@ const BookmarkDetail: React.FC = () => {
       }
 
       const relationResults = await Promise.all(relationPromises);
-      const relations = relationResults.filter((r): r is PathRelation => r !== null);
+      const relations = relationResults.filter(
+        (r): r is PathRelation => r !== null
+      );
 
       setPathEntities(entities);
       setPathRelations(relations);
@@ -223,9 +231,10 @@ const BookmarkDetail: React.FC = () => {
   // Handle entity click in path
   const handleEntityClick = useCallback(
     (entity: PathEntity) => {
-      const route = entity.type.toLowerCase() === 'contact'
-        ? `/contacts/${entity.id}`
-        : `/companies/${entity.id}`;
+      const route =
+        entity.type.toLowerCase() === 'contact'
+          ? `/contacts/${entity.id}`
+          : `/companies/${entity.id}`;
       navigate(route);
     },
     [navigate]

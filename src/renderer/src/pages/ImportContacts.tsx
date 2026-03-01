@@ -5,10 +5,9 @@
  * Feature: 001-csv-bulk-import (T033-T036)
  */
 
- 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../hooks/app/useToast';
 import {
   ArrowLeft,
   FileText,
@@ -86,6 +85,7 @@ interface ImportResult {
 
 const ImportContacts: React.FC = () => {
   const navigate = useNavigate();
+  const toast = useToast();
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<ImportSession | null>(null);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);

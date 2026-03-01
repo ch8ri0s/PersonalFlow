@@ -21,14 +21,14 @@ interface TabsListProps {
   className?: string;
 }
 
-interface TabsTriggerProps {
+interface TabsTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
   value: string;
   className?: string;
   disabled?: boolean;
 }
 
-interface TabsContentProps {
+interface TabsContentProps extends React.HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   value: string;
   className?: string;
@@ -78,6 +78,7 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
   value,
   className,
   disabled = false,
+  ...rest
 }) => {
   const context = useContext(TabsContext);
 
@@ -103,6 +104,7 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
           : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         className
       )}
+      {...rest}
     >
       <span className="relative">
         {children}
@@ -118,6 +120,7 @@ export const TabsContent: React.FC<TabsContentProps> = ({
   children,
   value,
   className,
+  ...rest
 }) => {
   const context = useContext(TabsContext);
 
@@ -138,6 +141,7 @@ export const TabsContent: React.FC<TabsContentProps> = ({
       id={`tabpanel-${value}`}
       aria-labelledby={`tab-${value}`}
       className={cn('mt-2', className)}
+      {...rest}
     >
       {children}
     </div>

@@ -18,7 +18,7 @@ import {
   Button,
   Label,
 } from '../ui';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../../hooks/app/useToast';
 import { logger } from '../../utils/logger';
 import { NoteEditor } from '../Notes/NoteEditor';
 
@@ -66,6 +66,11 @@ function getDialogDescription(
   return entityName ? `${base} — ${entityName}` : base;
 }
 
+interface ToastApi {
+  success: (message: string) => void;
+  error: (message: string) => void;
+}
+
 interface SubmitEditOptions {
   editNote: NoteData;
   content: string;
@@ -73,6 +78,7 @@ interface SubmitEditOptions {
   onOpenChange: (open: boolean) => void;
   onNoteUpdated?: (noteId: string, content: string, title?: string) => void;
   t: (key: string) => string;
+  toast: ToastApi;
 }
 
 async function submitEditNote(opts: SubmitEditOptions): Promise<void> {
@@ -89,7 +95,7 @@ async function submitEditNote(opts: SubmitEditOptions): Promise<void> {
     );
   }
 
-  toast.success(opts.t('companies.notes.noteUpdated'));
+  opts.toast.success(opts.t('companies.notes.noteUpdated'));
   opts.onOpenChange(false);
   opts.onNoteUpdated?.(opts.editNote.id, opts.content.trim(), opts.noteTitle);
 }
@@ -102,6 +108,7 @@ interface SubmitCreateOptions {
   onNoteAdded?: (note: NoteData) => void;
   resetForm: () => void;
   t: (key: string) => string;
+  toast: ToastApi;
 }
 
 async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
@@ -118,7 +125,7 @@ async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
     );
   }
 
-  toast.success(opts.t('companies.notes.noteCreated'));
+  opts.toast.success(opts.t('companies.notes.noteCreated'));
   opts.resetForm();
   opts.onOpenChange(false);
 
@@ -144,6 +151,7 @@ export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
   onNoteUpdated,
 }) => {
   const { t } = useTranslation();
+  const toast = useToast();
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -187,6 +195,7 @@ export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
           onOpenChange,
           onNoteUpdated,
           t,
+          toast,
         });
       } else {
         await submitCreateNote({
@@ -197,6 +206,7 @@ export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
           onNoteAdded,
           resetForm,
           t,
+          toast,
         });
       }
     } catch (err) {

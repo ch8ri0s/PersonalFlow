@@ -55,6 +55,9 @@ export class MergeOperationsService {
 
   /**
    * Merge properties from multiple entities based on strategy
+   *
+   * When customProperties is a FieldSelections map (field name → entity ID),
+   * the values are resolved to actual property values from the matching entity.
    */
   mergeProperties(
     primary: Entity,
@@ -64,9 +67,23 @@ export class MergeOperationsService {
   ): Record<string, any> {
     let merged = { ...(primary.properties || {}) };
 
-    // Apply custom properties first (highest priority)
+    // Apply custom properties (highest priority)
+    // customProperties may be a FieldSelections map where values are entity IDs
+    // indicating which entity's value to use for each field.
     if (customProperties) {
-      merged = { ...merged, ...customProperties };
+      const allEntities = [primary, ...duplicates];
+      const entityMap = new Map(allEntities.map((e) => [e.id, e]));
+
+      for (const [field, value] of Object.entries(customProperties)) {
+        // Check if the value is an entity ID (resolve to actual property value)
+        const sourceEntity = entityMap.get(value as string);
+        if (sourceEntity) {
+          merged[field] = sourceEntity.properties?.[field] ?? merged[field];
+        } else {
+          // Not an entity ID — use as a literal value
+          merged[field] = value;
+        }
+      }
     }
 
     for (const duplicate of duplicates) {
@@ -335,7 +352,13 @@ export class MergeOperationsService {
     const isSelected = selectedIds.includes(toEntityId);
 
     if (isSelected) {
-      await this.transferRelation(relation, representativeId, isEmail, existingSets, result);
+      await this.transferRelation(
+        relation,
+        representativeId,
+        isEmail,
+        existingSets,
+        result
+      );
     } else {
       await this.deleteUnselectedRelation(relation, isEmail, result);
     }
@@ -351,7 +374,12 @@ export class MergeOperationsService {
     existingSets: ExistingRelationSets,
     result: RelationMergeResult
   ): Promise<void> {
-    const { id, to_entity_id: toEntityId, relation_type, properties } = relation;
+    const {
+      id,
+      to_entity_id: toEntityId,
+      relation_type,
+      properties,
+    } = relation;
     const existingSet = isEmail ? existingSets.emailIds : existingSets.phoneIds;
     const alreadyExists = existingSet.has(toEntityId);
 

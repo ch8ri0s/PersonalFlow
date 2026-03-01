@@ -73,6 +73,10 @@ export const MergeHistorySchema = z.object({
 
   // Audit
   duplicate_group_id: z.string().optional(),
+
+  // Human-readable names (resolved at query time, not stored)
+  source_entity_names: z.array(z.string()).optional(),
+  target_entity_name: z.string().optional(),
 });
 
 /**

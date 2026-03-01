@@ -20,7 +20,8 @@ const getMergeAriaLabel = (merge: MergeHistory): string => {
   const date = new Date(merge.merged_at).toLocaleDateString();
   const status = merge.is_undone ? 'undone' : 'completed';
   const entityCount = merge.source_entity_ids?.length || 0;
-  return `Merge from ${date}, status: ${status}, ${entityCount} entities merged. Press Enter to view details.`;
+  const targetName = merge.target_entity_name || 'unknown entity';
+  return `Merge into ${targetName} from ${date}, status: ${status}, ${entityCount} entities merged. Press Enter to view details.`;
 };
 
 export const MergeHistoryItem: React.FC<MergeHistoryItemProps> = ({

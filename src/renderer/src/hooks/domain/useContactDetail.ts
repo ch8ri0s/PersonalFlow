@@ -9,8 +9,8 @@
  * Uses native React state management pattern (matching project conventions).
  */
 import { useState, useEffect, useCallback } from 'react';
-import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../app/useToast';
 import type {
   Contact,
   Employment,
@@ -94,7 +94,12 @@ export function useContactDetail(
   options: UseContactDetailOptions = {}
 ): UseContactDetailResult {
   const { t } = useTranslation();
-  const { includeEmployment = true, includeNotes = false, enabled = true } = options;
+  const toast = useToast();
+  const {
+    includeEmployment = true,
+    includeNotes = false,
+    enabled = true,
+  } = options;
 
   // State
   const [contact, setContact] = useState<Contact | null>(null);
@@ -150,7 +155,7 @@ export function useContactDetail(
     } finally {
       setIsLoading(false);
     }
-  }, [contactId, enabled, includeEmployment, includeNotes]);
+  }, [contactId, enabled, includeEmployment, includeNotes, toast]);
 
   /**
    * Load notes separately (lazy loading)
@@ -204,15 +209,23 @@ export function useContactDetail(
       try {
         // Transform camelCase to snake_case for backend
         const backendUpdates: Record<string, unknown> = {};
-        if (updates.firstName !== undefined) backendUpdates.first_name = updates.firstName;
-        if (updates.lastName !== undefined) backendUpdates.last_name = updates.lastName;
-        if (updates.jobTitle !== undefined) backendUpdates.job_title = updates.jobTitle;
+        if (updates.firstName !== undefined)
+          backendUpdates.first_name = updates.firstName;
+        if (updates.lastName !== undefined)
+          backendUpdates.last_name = updates.lastName;
+        if (updates.jobTitle !== undefined)
+          backendUpdates.job_title = updates.jobTitle;
         if (updates.bio !== undefined) backendUpdates.bio = updates.bio;
-        if (updates.linkedin !== undefined) backendUpdates.linkedin_url = updates.linkedin;
-        if (updates.twitter !== undefined) backendUpdates.twitter_handle = updates.twitter;
-        if (updates.github !== undefined) backendUpdates.github = updates.github;
-        if (updates.website !== undefined) backendUpdates.website = updates.website;
-        if (updates.location !== undefined) backendUpdates.location = updates.location;
+        if (updates.linkedin !== undefined)
+          backendUpdates.linkedin_url = updates.linkedin;
+        if (updates.twitter !== undefined)
+          backendUpdates.twitter_handle = updates.twitter;
+        if (updates.github !== undefined)
+          backendUpdates.github = updates.github;
+        if (updates.website !== undefined)
+          backendUpdates.website = updates.website;
+        if (updates.location !== undefined)
+          backendUpdates.location = updates.location;
         if (updates.notes !== undefined) backendUpdates.notes = updates.notes;
         if (updates.tags !== undefined) backendUpdates.tags = updates.tags;
 
@@ -228,21 +241,29 @@ export function useContactDetail(
         // Refetch to get updated data
         await loadContactDetail();
 
-        toast.success(t('contacts.updateSuccess', 'Contact updated successfully'));
-        logger.debug('Contact updated', { contactId, updates: Object.keys(backendUpdates) });
+        toast.success(
+          t('contacts.updateSuccess', 'Contact updated successfully')
+        );
+        logger.debug('Contact updated', {
+          contactId,
+          updates: Object.keys(backendUpdates),
+        });
       } catch (err) {
         const errorObj = err instanceof Error ? err : new Error(String(err));
         logger.error('Failed to update contact', {
           contactId,
           error: errorObj.message,
         });
-        toast.error(errorObj.message || t('contacts.updateError', 'Failed to update contact'));
+        toast.error(
+          errorObj.message ||
+            t('contacts.updateError', 'Failed to update contact')
+        );
         throw errorObj;
       } finally {
         setIsUpdating(false);
       }
     },
-    [contactId, loadContactDetail, t]
+    [contactId, loadContactDetail, t, toast]
   );
 
   /**
@@ -262,7 +283,9 @@ export function useContactDetail(
         throw new Error(result.error || 'Failed to delete contact');
       }
 
-      toast.success(t('contacts.deleteSuccess', 'Contact deleted successfully'));
+      toast.success(
+        t('contacts.deleteSuccess', 'Contact deleted successfully')
+      );
       logger.debug('Contact deleted', { contactId });
 
       // Clear local state
@@ -275,12 +298,15 @@ export function useContactDetail(
         contactId,
         error: errorObj.message,
       });
-      toast.error(errorObj.message || t('contacts.deleteError', 'Failed to delete contact'));
+      toast.error(
+        errorObj.message ||
+          t('contacts.deleteError', 'Failed to delete contact')
+      );
       throw errorObj;
     } finally {
       setIsDeleting(false);
     }
-  }, [contactId, t]);
+  }, [contactId, t, toast]);
 
   // Load contact detail on mount and when contactId changes
   useEffect(() => {

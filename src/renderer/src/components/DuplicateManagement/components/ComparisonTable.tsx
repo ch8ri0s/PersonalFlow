@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FieldComparisonRow, FieldComparison } from './FieldComparisonRow';
 import type { FieldSelections } from '../../../../../contracts/dedup/merge-operations.contract';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Contact } from '../types';
 import { ContactModal, type ContactSubmissionData } from './ContactModal';

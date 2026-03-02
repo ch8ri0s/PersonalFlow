@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ExtractionQueue - Request queue management for entity extraction
  *

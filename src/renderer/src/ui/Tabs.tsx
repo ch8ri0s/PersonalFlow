@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { cn } from '../utils/cn';
 

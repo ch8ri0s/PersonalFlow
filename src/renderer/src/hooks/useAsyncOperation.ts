@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Reusable React state hooks
  * Reduces duplication across 450+ useState patterns

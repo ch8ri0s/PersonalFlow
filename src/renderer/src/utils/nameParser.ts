@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Name parsing utility for search-to-create flow.
  * Parses a search term into first and last name components.

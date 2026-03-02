@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation Results Content Component
  * Main content display after validation completes

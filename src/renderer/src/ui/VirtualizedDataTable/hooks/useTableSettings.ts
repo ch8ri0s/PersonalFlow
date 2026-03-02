@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
 import { VisibilityState, SortingState } from '@tanstack/react-table';
 import {

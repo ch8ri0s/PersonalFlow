@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PageHeader } from '../PageHeader';
 import { Button } from '../../../ui';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Bookmark IPC Handlers using Factory Pattern
  * Story 3-9: Save Relationship Paths

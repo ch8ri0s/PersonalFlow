@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import type { CompanyOption } from '../../../../../types/company.types';

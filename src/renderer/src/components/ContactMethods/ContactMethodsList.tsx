@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Mail, Phone, Video, MessageCircle, Star } from 'lucide-react';
 import { Badge } from '../../ui';

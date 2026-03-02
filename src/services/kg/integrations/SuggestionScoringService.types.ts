@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Types for SuggestionScoringService
  * Story 5.7: Smart Gmail Contact Suggestion Intelligence

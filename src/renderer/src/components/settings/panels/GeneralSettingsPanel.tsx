@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { FC, useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Sanitization Utilities
  * Security functions for sanitizing error messages before displaying to users

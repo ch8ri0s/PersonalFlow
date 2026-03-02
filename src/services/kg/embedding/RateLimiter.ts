@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Token bucket rate limiter
  * Ensures embedding generation doesn't overwhelm TransformersService

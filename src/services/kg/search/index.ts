@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Search Services Export Module
  * Provides specialized search functionality for the Knowledge Graph

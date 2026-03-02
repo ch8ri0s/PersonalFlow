@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * App setup and initialization module
  * Handles directory creation, permission management, and environment setup

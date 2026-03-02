@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EmptyState Component
  * Provides a consistent, visually appealing empty state UI

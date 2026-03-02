@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { type ReactElement, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Input } from '../../ui';

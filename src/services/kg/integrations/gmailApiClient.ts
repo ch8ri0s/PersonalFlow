@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Gmail API Client
  * Story 5.2: Discover Contacts from Gmail

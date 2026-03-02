@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { DataSourcePanel } from './DataSourcePanel';
 export { DataSourcePanelHeader } from './components/DataSourcePanelHeader';
 export { DataSourceConnectionStatus } from './components/DataSourceConnectionStatus';

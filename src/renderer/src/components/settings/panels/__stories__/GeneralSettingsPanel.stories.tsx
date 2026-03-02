@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import GeneralSettingsPanel from '../GeneralSettingsPanel';
 import type { GeneralSettings } from '../GeneralSettingsPanel';

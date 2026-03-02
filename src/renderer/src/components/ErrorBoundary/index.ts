@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Boundary Components
  * Comprehensive error handling system for React applications

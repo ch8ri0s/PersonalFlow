@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GmailScanProgress Component
  * Story 5.2: Discover Contacts from Gmail

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactsCRUD - CRUD operations for contacts
  * Extracted from useContactsLogic to reduce complexity

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphLayoutSelector - Layout algorithm selector for graph visualization
  * @module components/RelationshipGraph/GraphLayoutSelector

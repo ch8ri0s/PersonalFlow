@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { Contact, ContactUpdateResponse } from '../../../types/contacts';
 import { logger } from '../../../utils/logger';

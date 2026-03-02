@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Workflow Services Module
  * Exports all workflow-related services following Single Responsibility Principle

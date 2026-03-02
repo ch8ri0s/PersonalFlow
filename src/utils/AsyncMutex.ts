@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AsyncMutex - Asynchronous Mutual Exclusion Lock
  * Prevents concurrent execution of critical sections identified by keys

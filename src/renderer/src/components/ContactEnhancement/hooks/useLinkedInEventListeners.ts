@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useEffect } from 'react';
 import { logger } from '../../../utils/logger';
 import type { ProfileCandidate, ScrapingProgress } from './useLinkedInSearch';

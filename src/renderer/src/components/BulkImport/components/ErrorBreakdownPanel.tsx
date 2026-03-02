@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Breakdown Panel Component
  * Displays errors by type with filtering

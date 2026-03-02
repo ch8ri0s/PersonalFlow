@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Logger implementation using electron-log (industry standard)
  * This file now serves as a compatibility layer to the new electronLogger

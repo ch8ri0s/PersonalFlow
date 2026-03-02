@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* Notes list component with title-based display */
 
 import React, { useState } from 'react';

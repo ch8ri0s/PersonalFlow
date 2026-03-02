@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { useBatchReviewState } from './useBatchReviewState';
 export { useBatchKeyboardShortcuts } from './useBatchKeyboardShortcuts';
 export { useDuplicateListState } from './useDuplicateListState';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI Worker Process Entry Point
  * Runs in Electron utilityProcess for isolated AI operations

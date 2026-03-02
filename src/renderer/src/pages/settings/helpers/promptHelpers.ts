@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { PromptCategory } from '../../../components/settings/modals/PromptManagementModal';
 
 export function updatePromptInCategory(

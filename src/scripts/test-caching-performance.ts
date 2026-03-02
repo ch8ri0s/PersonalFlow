@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Performance benchmark script for Phase 1, Task 1.1 validation
  * Tests prepared statement caching performance improvements

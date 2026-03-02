@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * OfflineIndicator
  * Subtle badge shown in the sidebar footer when the app is offline.

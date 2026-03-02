@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DeduplicationOrchestrator - Phase 6: Pipeline Coordination
  *

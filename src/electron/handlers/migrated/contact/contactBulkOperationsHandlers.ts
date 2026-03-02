@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Bulk Operations IPC Handlers
  * Handles bulk delete, bulk tag, and bulk export operations for contacts

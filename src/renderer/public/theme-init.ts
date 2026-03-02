@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Theme initialization script
 // Immediately set initial theme to prevent flash of wrong theme
 (function(): void {

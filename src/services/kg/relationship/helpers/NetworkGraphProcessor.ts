@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NetworkGraphProcessor - Processes query results into network graph structure
  * Extracted from RelationshipNetworkService to reduce complexity

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useIntegrationManifest - Hook for fetching integration data access manifests
  * Story 6-5: View Integration Data Access Descriptions

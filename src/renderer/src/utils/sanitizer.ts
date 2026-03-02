@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * HTML Sanitization Utility
  * Prevents XSS attacks by sanitizing user-generated content

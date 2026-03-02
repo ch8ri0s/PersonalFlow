@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // src/renderer/components/LinkedInDebugInterface.tsx
 /* eslint-disable max-lines-per-function, max-lines, complexity */
 import React, { useState, useCallback, useEffect } from 'react';

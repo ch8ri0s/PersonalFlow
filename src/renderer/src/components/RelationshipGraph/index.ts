@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Export types from separate file to avoid circular dependencies
 export type {
   GraphNodeData,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add dismissed_email_blocklist table
  *

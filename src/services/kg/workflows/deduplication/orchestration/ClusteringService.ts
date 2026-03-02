@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { ServiceResult } from '../../../../../types/services';
 import type { NormalizedEntity } from '../interfaces';
 import type { MatchResult } from './MatchingService';

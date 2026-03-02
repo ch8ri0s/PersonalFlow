@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Entity } from '../../../../../types/kg/entity.types';
 import type { DuplicateGroupMember } from '../../../../../contracts/dedup/duplicate-detection.contract';
 import type { FieldSelections } from '../../../../../contracts/dedup/merge-operations.contract';

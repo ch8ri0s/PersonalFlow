@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration Script: Legacy DEV Database → Pure KG Architecture
  *

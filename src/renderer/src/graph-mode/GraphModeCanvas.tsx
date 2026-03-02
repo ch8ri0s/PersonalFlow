@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GraphModeCanvas - Full-screen graph host with overlay compositor
  *

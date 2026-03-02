@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* Hook orchestrates duplicate list workflow with filter state management */
 
 /**

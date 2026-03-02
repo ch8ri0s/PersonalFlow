@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TypeScript definitions for Knowledge Graph system
  * These types correspond to the knowledge graph database schema

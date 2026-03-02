@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Generic Data Source IPC Handlers
  * Story 5.10: Provides a factory function that registers standard scan/disconnect

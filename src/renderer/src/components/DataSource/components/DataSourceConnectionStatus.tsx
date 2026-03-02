@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceConnectionStatus - Generic connection status for any data source
  * Story 5.10 Task 4.3: Shows connection state, scan/refresh controls.

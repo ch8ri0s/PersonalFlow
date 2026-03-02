@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useCompaniesLogic - Business logic hook for Companies page
  * Manages company state, AI processing, and data operations

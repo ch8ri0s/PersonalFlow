@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useState, useCallback } from 'react';
 import { VirtualizedCompaniesTable } from '../components/CompaniesTable';
 import { Button } from '../ui';

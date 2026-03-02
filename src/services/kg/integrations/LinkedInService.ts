@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * LinkedIn Integration Service for Knowledge Graph
  * Handles OAuth2 authentication and LinkedIn API interactions

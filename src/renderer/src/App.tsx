@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect } from 'react';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';

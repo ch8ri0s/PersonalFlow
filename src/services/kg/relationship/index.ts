@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Specialized relationship services for the Knowledge Graph
  * These services are used internally by the RelationshipServiceFacade

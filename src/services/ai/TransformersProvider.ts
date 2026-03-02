@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Transformers.js AI Provider
  * Wraps TransformersService to implement AIProvider interface

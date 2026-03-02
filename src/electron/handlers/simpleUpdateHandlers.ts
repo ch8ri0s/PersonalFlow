@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Simple Update Handlers - Standalone handlers for backwards compatibility
  *

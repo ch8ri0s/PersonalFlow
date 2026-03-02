@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Relation } from '../../RelationshipService.types';
 
 /**

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useRef, useEffect, type ReactElement } from 'react';
 import { Loader2, Pencil } from 'lucide-react';
 import { Input, Textarea } from '../../ui';

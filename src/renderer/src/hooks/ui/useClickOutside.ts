@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Click Outside Hook
  * Detects clicks outside of a specified element

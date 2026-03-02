@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function */
 import { useCallback, useEffect } from 'react';
 import { usePostHogAnalytics } from '../../../hooks';

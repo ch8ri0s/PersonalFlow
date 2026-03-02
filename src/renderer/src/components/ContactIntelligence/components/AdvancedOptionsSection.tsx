@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Calendar, Merge } from 'lucide-react';
 import { Card, CardContent, Badge, Separator } from '../../../ui';

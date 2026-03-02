@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DuplicationIntelligenceService - Specialized service for duplicate detection and merging
  *

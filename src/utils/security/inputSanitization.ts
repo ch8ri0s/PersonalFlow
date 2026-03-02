@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Input Sanitization Utilities
  * Security functions for sanitizing user input and preventing common attacks

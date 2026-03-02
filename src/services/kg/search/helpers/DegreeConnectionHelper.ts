@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DegreeConnectionHelper - SQL queries and transformation for connection degrees
  *

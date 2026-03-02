@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Intersection Observer Hook
  * Detects when an element enters or exits the viewport

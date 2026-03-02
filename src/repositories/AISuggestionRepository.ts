@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines -- Suggestion repository requires comprehensive CRUD, audit, and blocklist operations */
 /**
  * AISuggestionRepository

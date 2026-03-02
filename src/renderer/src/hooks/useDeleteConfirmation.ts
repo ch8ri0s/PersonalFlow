@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useCallback } from 'react';
 import { useConfirmationModal } from '../contexts/ConfirmationModalContext';
 

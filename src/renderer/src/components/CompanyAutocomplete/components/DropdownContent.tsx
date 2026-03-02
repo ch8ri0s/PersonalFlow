@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { CompanyOption } from '../../../../../types/company.types';

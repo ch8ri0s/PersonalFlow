@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Metrics IPC Handlers using Factory Pattern
  * Expose metrics via IPC for monitoring and debugging

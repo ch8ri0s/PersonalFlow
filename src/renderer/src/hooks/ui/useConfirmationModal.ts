@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useConfirmationModal - Hook for confirmation modal using Zustand store
  *

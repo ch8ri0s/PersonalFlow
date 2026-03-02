@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
@@ -273,9 +274,10 @@ async function initializeServicesAndHandlers(
     // Phase 4: Initialize data connectors
     if (services!.kgEntityService && services!.kgSettingsService) {
       try {
-        const { initializeConnectors } =
-          await import('../electron/connectorInit');
-        initializeConnectors(
+        const { initializeConnectors } = await import(
+          '../electron/connectorInit'
+        );
+        await initializeConnectors(
           services!.kgEntityService,
           services!.kgSettingsService,
           services!.appleSyncService // Pass Apple Sync Service for macOS

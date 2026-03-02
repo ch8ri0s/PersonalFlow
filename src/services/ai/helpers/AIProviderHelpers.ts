@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AIProviderManager Helper Functions
  * Extracted to reduce AIProviderManager.ts file size and complexity

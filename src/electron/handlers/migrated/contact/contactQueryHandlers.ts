@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Query IPC Handlers
  * Handles contact queries (relationships, validation, duplicate checking)

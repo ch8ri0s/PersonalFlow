@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Structured Output Validator for PersonalFlow CRM
  * Provides Zod schemas and validation for LLM outputs

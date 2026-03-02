@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from '../RelationshipGraph';
 import type { GraphNode, GraphEdge } from '../RelationshipGraph';

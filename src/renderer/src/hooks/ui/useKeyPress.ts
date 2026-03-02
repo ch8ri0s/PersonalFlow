@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Key Press Hook
  * Detects keyboard shortcuts and key presses

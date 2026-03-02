@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
  
 /* Keyboard handler uses switch statement which inherently increases cyclomatic complexity */
 

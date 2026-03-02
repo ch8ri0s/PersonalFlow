@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // App-Level Hooks - Application-wide functionality
 
 // Core App State

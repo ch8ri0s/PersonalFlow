@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Base Data Connector
  * Abstract base class providing common functionality for all connectors

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ViewModeToggle - Pill/segmented control for switching between Classic and Graph views
  *

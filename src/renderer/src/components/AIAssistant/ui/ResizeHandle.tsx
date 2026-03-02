@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useRef, useEffect } from 'react';
 import { GripVertical } from 'lucide-react';
 

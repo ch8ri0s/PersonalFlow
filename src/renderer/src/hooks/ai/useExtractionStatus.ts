@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useExtractionStatus - Hook for entity extraction queue status
  *

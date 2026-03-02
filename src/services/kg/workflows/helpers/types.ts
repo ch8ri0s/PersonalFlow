@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared types for BulkImport helpers
  * Extracted to avoid circular dependencies

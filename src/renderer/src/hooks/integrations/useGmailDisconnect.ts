@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useGmailDisconnect - Thin wrapper around useDataSourceDisconnect('gmail')
  * Story 5.10 Task 3.6: Gmail disconnect hook delegating to generic hook.

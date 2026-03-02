@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphEmptyState - Empty state for graph with no data
  * @module components/RelationshipGraph/GraphEmptyState

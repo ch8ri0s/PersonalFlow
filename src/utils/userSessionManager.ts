@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { logger } from './logger';
 import type { UserService } from '../services/kg/UserService';
 

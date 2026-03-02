@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useCompanyAutocompleteState } from './CompanyAutocomplete/hooks/useCompanyAutocompleteState';
 import { CompanyInput } from './CompanyAutocomplete/components/CompanyInput';

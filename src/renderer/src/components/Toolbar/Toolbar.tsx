@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Sun, Moon, Settings, Menu, Sparkles, Search } from 'lucide-react';
 import { useTranslation } from '../../hooks';

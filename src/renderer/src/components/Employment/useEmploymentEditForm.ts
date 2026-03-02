@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useEmploymentEditForm - Custom hook for employment edit form state
  * Story 1.8: Record Employment History with Dates (AC #2)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * PrivacyCommitments - Privacy commitment statements and network allowlist
  * Story 6-11: No Third-Party Data Transmission

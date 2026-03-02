@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation Prompt Component
  * Initial prompt to start validation

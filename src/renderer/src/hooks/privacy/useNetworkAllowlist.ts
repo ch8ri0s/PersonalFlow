@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useNetworkAllowlist - Hook for fetching network allowlist data
  * Story 6-11: No Third-Party Data Transmission

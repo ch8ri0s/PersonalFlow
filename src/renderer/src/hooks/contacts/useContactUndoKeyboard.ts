@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactUndoKeyboard Hook
  * Listens for Cmd+Z (Mac) / Ctrl+Z (Windows) keyboard shortcut

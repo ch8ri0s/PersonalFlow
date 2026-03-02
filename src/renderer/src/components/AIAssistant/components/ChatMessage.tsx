@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Bot, User, Lightbulb } from 'lucide-react';
 

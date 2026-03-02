@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Bulk Import IPC Handlers (Factory Pattern)
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Users, Building2, TrendingUp } from 'lucide-react';
 

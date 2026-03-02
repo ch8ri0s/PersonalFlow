@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Modern Error Handling Utilities
  * Provides easy migration from legacy error patterns to ServiceResult patterns

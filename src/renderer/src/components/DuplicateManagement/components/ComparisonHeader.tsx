@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FaArrowLeft, FaLink, FaEnvelope, FaPhone } from 'react-icons/fa';
 import type { DedupeMatchType } from '../../../../../contracts/dedup/duplicate-detection.contract';

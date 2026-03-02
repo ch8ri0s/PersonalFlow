@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Helper class for string similarity calculations
  * Extracted from DuplicateSearchService to reduce file size

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Field extraction utilities for suggestion data conversion
  * Extracted to reduce complexity in suggestionDataConverter.ts

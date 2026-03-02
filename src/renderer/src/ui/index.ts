@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { Button } from './shadcn/button';
 export { Input } from './shadcn/input';
 export {

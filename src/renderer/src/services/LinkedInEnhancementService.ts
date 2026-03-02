@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // LinkedInEnhancementService.ts
 /// <reference types="../types/window" />
 import { Contact } from '../../../types/database';

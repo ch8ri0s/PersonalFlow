@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useGraphModeKeyboard - Keyboard shortcuts for graph mode
  *

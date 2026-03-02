@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Loader2, Globe } from 'lucide-react';
 import type { ProfileCandidate } from '../hooks/useLinkedInSearch';

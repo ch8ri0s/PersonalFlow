@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/cognitive-complexity, max-depth, max-params */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';

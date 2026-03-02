@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export { DuplicateListView } from './DuplicateListView';
 export { SideBySideComparisonView } from './SideBySideComparisonView';
 export { BatchReviewQueue } from './BatchReviewQueue';

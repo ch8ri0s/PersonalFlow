@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { User } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../ui';

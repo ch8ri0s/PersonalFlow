@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Route Error Boundary
  * Specialized error boundary for route-level errors

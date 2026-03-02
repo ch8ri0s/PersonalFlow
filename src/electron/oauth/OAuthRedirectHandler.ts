@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * OAuth Redirect Handler for Native Apps (RFC 8252 Compliant)
  *

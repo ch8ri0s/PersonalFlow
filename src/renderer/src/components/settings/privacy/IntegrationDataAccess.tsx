@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IntegrationDataAccess - Displays what an integration accesses/doesn't access
  * Story 6-5: View Integration Data Access Descriptions (AC #1, #2, #3, #4)

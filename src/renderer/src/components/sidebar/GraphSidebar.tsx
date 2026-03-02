@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GraphSidebar - Collapsible sidebar for graph mode with view mode selector,
  * degree controls, and network statistics.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity Text Utilities
  * Shared utilities for converting entities to searchable text

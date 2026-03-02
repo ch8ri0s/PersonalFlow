@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphSizeWarning - Warning banner for large graphs
  * @module components/RelationshipGraph/GraphSizeWarning

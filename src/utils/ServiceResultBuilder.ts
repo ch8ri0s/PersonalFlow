@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Service result type (defined inline to avoid circular dependency)
  */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact method conversion utilities
  * Handles emails and phones extraction from suggestion data

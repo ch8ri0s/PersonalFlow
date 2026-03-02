@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Migration shim: re-export design-system atoms from src/renderer/src/ui
 // Gradually switch imports to this file or directly to ../../ui/*
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Prompt templates for entity extraction using Flan-T5
  *

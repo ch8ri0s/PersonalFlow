@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TelemetryService - Manages telemetry opt-in/out in the Knowledge Graph
  *

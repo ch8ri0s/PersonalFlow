@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Mapping Summary Component
  * Displays statistics about column mappings

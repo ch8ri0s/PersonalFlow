@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityTransformer - Converts database rows to entity objects
  * Extracted from RelationshipNetworkService to reduce complexity

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CompanyExtractionService - LEGACY STUB FOR TEST COMPATIBILITY
  *

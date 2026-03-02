@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export interface CompanyInsight {
   type: 'opportunity' | 'risk' | 'trend' | 'recommendation';
   title: string;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { Services } from '../../../types/services';
 import { logger } from '../../../utils/logger';

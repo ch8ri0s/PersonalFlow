@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Workflow Execution Service
  * Handles generic workflow execution with step-by-step processing and conditional logic

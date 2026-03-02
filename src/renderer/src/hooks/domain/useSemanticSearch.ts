@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useSemanticSearch - Hook for semantic search across Knowledge Graph
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useNetworkStatus hook
  * Tracks network connectivity via IPC events from the main process.

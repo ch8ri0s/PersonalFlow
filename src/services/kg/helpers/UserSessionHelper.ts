@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * UserSessionHelper - Helper functions for user session management
  * Extracted from UserService to reduce file size

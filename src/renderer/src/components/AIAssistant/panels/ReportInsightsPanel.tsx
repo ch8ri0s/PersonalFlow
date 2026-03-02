@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // @ts-nocheck
 import React from 'react';
 import { BarChart3, RefreshCw, Calendar } from 'lucide-react';

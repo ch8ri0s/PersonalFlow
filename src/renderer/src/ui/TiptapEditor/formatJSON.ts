@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * JSON formatting utilities for TiptapEditor
  * Extracted to reduce file complexity

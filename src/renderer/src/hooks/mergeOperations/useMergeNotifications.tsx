@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';

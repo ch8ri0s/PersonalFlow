@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * BulkImport Sub-components Index
  * Centralized exports for all extracted components

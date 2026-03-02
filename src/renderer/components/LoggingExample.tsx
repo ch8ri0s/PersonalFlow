@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useEffect } from 'react';
 import { frontendLogger } from '../services/FrontendLogger';
 import './LoggingExample.css'; // Assume we'll create this CSS file separately

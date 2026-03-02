@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * SettingsHeader - Header component for Settings page
  * Updated to use toast notifications instead of inline alerts

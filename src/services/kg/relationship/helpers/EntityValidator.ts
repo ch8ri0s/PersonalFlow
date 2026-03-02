@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityValidator - Validates entities and network traversal parameters
  * Extracted from RelationshipNetworkService to reduce complexity

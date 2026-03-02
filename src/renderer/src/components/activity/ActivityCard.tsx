@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivityCard - Individual activity display card with expand/collapse
  * Story 15.2 Task 2 + Story 15.4 Task 4: Shows running/completed/failed/cancelled

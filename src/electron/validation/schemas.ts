@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines -- Validation schemas for all IPC handlers require comprehensive definitions */
 /**
  * Zod Validation Schemas for IPC Handlers

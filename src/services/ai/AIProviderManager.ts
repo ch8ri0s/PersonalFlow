@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI Provider Manager
  * Manages multiple AI providers (Transformers.js, Ollama) with automatic fallback

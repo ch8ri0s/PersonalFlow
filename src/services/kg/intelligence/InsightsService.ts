@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * InsightsService - Specialized service for generating and storing entity insights
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Form Validation Utilities
  * Provides comprehensive validation for all contact form fields

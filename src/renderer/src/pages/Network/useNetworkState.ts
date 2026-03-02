@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useMemo } from 'react';
 
 export function useNetworkState(tNetwork: (key: string) => string) {

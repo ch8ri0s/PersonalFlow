@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {

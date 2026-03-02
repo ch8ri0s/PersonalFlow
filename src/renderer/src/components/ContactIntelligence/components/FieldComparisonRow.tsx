@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Badge } from '../../../ui';
 import { getFieldIcon, getFieldValue } from '../utils/duplicateMergeHelpers';

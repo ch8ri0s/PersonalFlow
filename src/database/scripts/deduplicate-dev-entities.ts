@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Deduplication Script: Remove Duplicate Entities in DEV Database
  *

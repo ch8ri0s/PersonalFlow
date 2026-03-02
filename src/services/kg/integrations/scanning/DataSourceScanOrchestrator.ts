@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourceScanOrchestrator - Generic scan orchestration engine
  * Story 5.9 Task 2: Drives the full scan lifecycle using a pluggable adapter.

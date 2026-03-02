@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AuditLogService - Manages audit log entries in the Knowledge Graph
  *

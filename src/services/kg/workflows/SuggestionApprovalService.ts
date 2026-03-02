@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines -- Approval service requires comprehensive approval, blocklist, and company extraction logic */
 /**
  * SuggestionApprovalService

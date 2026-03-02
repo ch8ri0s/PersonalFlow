@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Companies Page Component Test Suite
  * Tests the Companies page with data management, AI processing, and page tracking

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Utility functions for Contact Intelligence Panel
  * Shared helper functions for formatting, validation, and data processing

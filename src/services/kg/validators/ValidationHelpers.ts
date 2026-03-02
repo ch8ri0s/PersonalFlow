@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation helper methods for StructuredOutputValidator
  * Extracted to reduce file size and improve maintainability

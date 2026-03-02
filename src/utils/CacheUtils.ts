@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Global cache utilities for the application
  * Provides a simple in-memory cache with TTL support

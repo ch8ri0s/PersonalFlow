@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * OfflineQueueService
  * Queues operations that require network connectivity and processes them

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Platform Secure Storage Service for PersonalFlow CRM
  * Uses Electron's safeStorage API (via keychain utility) for storing

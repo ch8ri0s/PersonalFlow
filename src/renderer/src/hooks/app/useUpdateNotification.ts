@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useUpdateNotification - Hook for managing update lifecycle state and IPC events
  * Handles update-available, download-progress, and update-downloaded events

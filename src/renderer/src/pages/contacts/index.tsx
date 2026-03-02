@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contacts Page - Refactored version
  * Main container for contact management

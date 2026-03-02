@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AddTagDialog - Popover for adding tags to any entity (Contact or Company).
  * Used by header "Add Tag" buttons.

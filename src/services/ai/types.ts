@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI Provider Types
  * Defines the interface for AI providers (Transformers.js, Ollama, etc.)

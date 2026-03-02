@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Relationship IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation

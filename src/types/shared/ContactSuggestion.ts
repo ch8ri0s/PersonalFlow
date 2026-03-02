@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared ContactSuggestion interface - Single source of truth
  * Consolidates all ContactSuggestion definitions across the codebase

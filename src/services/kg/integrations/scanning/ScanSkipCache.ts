@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ScanSkipCache - Generalized duplicate detection cache for all data sources
  * Story 5.9 Task 3: Generalized from GmailScanSkipCache

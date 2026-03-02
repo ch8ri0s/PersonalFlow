@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Ollama AI Provider
  * Integrates with local Ollama installation for advanced AI features

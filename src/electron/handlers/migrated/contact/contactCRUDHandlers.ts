@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact CRUD IPC Handlers
  * Handles contact creation, updating, and streamlined workflows

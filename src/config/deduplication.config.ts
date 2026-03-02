@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Centralized configuration for contact deduplication
  * All threshold values and settings in one place for easy tuning

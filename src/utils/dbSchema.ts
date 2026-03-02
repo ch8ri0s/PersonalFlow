@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Database schema definition for PersonalFlow CRM
  * Following Attio-style data model with relationships

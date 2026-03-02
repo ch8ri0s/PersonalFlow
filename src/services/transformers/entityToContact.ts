@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity to Contact Transformer
  * Converts backend snake_case entities to frontend camelCase contacts

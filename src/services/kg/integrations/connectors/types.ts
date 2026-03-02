@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Data Connector Types
  * Defines the pluggable connector architecture for external data sources

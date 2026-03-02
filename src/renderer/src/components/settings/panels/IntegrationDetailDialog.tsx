@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IntegrationDetailDialog - Story 7.2 AC4: Integration Detail View
  *

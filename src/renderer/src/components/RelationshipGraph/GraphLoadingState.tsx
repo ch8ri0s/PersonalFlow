@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphLoadingState - Loading state for graph data
  * @module components/RelationshipGraph/GraphLoadingState

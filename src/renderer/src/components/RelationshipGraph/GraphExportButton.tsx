@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphExportButton - Export graph to various formats
  * @module components/RelationshipGraph/GraphExportButton

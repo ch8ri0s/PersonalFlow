@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IntegrationManifest - Static typed manifest of integration data access
  * Story 6-5: View Integration Data Access Descriptions

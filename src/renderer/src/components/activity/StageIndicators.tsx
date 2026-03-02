@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * StageIndicators - Visual pipeline stage progress
  * Story 15.2 Task 3: Shows workflow stages as filled/spinning/empty circles.

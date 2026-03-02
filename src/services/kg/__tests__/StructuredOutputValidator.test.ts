@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Test suite for StructuredOutputValidator
  * Tests Zod schema validation for entities, relationships, and structured outputs

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Test Seed Script: Create Fresh KG-first TEST Database
  *

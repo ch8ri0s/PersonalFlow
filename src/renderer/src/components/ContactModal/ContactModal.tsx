@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactModal - Unified contact creation/editing modal
  *

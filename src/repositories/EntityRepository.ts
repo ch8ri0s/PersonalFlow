@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Entity Repository Implementation
  * Handles all database operations for Knowledge Graph entities

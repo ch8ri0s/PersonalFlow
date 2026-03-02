@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Tag Utilities
  * Shared utility functions for tag operations across the KG service layer.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * BulkRemoveTagsDialog Component
  * Story 1.13: Bulk Operations on Contacts (AC #2 - Separate Remove Tag action)

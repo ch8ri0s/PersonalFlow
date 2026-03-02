@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AlertDialog Component
  * Modal dialog for important confirmations and warnings

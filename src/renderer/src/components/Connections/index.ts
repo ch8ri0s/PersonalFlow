@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Connections Components
  * Story 3.6: Explore 2nd and 3rd Degree Connections

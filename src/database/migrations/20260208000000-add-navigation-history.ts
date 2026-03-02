@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add navigation history table
  * Story 3.8: Recent and Frequent Navigation

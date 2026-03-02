@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Overlap Detection Utility
  * Story 1.9: View Career History Timeline

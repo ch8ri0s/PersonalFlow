@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Repository Manager
  * Provides centralized access to all repositories with dependency injection

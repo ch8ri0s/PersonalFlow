@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Rate Limiter Manager for handling multiple rate limiters
  */

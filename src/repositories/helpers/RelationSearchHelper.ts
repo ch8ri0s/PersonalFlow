@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * RelationSearchHelper - Search operations for RelationRepository
  * Extracted to reduce RelationRepository.ts file size

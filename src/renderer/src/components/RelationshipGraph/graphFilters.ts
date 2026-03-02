@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Graph filtering utilities for KnowledgeGraphView.
  *

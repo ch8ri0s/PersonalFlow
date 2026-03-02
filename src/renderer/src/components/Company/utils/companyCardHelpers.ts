@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export const getFinancialHealthColor = (health?: string): string => {
   switch (health) {
     case 'strong':

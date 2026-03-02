@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NetworkGraphBuilder - Builds NetworkGraph results from query data
  * Extracted from RelationshipNetworkService to reduce complexity

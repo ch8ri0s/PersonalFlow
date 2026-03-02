@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AppleScript Command Builders
  * Helper functions to build AppleScript commands for contact operations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Skeleton Component
  * Loading placeholder with shimmer animation

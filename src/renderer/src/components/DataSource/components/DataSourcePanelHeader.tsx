@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourcePanelHeader - Generic panel header for any data source
  * Story 5.10 Task 4.2: Displays source icon, display name, and count badge.

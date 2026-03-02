@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Migration: Add oauth_tokens table for tracking integration authentication
  *

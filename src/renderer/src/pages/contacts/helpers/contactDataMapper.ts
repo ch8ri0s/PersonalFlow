@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { Contact } from '../../../types';
 
 export function mapContactToModalData(editingContact: Contact) {

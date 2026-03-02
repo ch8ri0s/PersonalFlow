@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Progress Circle Component
  * Circular progress indicator with percentage display

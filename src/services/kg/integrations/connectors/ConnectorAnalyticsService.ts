@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Connector Analytics Service
  * Tracks connector usage, performance, and errors for monitoring dashboard

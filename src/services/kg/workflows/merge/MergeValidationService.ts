@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge Validation Service
  * Handles validation logic for merge operations

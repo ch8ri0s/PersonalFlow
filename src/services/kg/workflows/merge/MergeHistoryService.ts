@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge History Service
  * Handles merge history record creation, querying, and management

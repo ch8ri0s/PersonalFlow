@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { ExternalLink, Copy, Download, Monitor, XCircle } from 'lucide-react';
 import { Button } from '../../../ui';

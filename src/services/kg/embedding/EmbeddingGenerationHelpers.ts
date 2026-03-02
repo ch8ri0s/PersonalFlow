@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Embedding generation helper functions
  * Extracted to reduce EntityEmbeddingService file size

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Secure Configuration Service for PersonalFlow CRM
  * Handles secure storage of sensitive configuration like OAuth credentials

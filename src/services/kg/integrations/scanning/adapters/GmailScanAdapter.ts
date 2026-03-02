@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * GmailScanAdapter - Gmail implementation of DataSourceScanAdapter
  * Story 5.9 Task 5: Wraps existing Gmail API client functions

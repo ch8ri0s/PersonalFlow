@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback } from 'react';
 import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 import type {

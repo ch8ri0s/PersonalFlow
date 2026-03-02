@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Window management module
  * Handles window creation, management, and UI-related functionality

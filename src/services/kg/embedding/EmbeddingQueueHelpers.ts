@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Embedding queue helper functions
  * Extracted to reduce file size and complexity

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DuplicateDecisionEngine - Decision logic for duplicate handling
  *

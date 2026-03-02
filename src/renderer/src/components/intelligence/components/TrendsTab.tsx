@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { BarChart3, TrendingUp, TrendingDown, Activity } from 'lucide-react';
 import {

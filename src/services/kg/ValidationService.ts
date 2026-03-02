@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation Service for Knowledge Graph entities
  * Validates entity data based on type-specific rules with Zod schemas

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Connector IPC Handlers using Factory Pattern
  * Handles IPC communication for data connector operations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Pagination Hook
  * Handles pagination logic with page size, navigation, and data slicing

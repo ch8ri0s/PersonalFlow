@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Parser Helper
  * Parses AppleScript contact output into MacContact objects

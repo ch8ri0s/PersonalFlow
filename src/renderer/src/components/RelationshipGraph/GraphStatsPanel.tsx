@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * @fileoverview GraphStatsPanel - Real-time graph visualization statistics
  * @module components/RelationshipGraph/GraphStatsPanel

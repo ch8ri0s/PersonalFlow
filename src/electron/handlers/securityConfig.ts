@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * IPC Security Configuration
  * Defines security policies for IPC communication

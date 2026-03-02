@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { CollapsedSidebar } from './Collapsed';
 import { ExpandedSidebar } from './Expanded';

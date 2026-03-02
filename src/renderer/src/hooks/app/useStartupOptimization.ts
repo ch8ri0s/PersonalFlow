@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useEffect, useRef } from 'react';
 import { logger } from '../../utils/logger';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useDataSourceDisconnect - Generic data source disconnect hook
  * Story 5.10 Task 3.3: Provides disconnect dialog state and actions for any data source.

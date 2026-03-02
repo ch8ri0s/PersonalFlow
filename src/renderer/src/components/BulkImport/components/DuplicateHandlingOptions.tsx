@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Duplicate Handling Options Component
  * Radio group for duplicate handling strategies

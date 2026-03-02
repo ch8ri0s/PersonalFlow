@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * JSON parsing helper functions for StructuredOutputValidator
  * Extracted to reduce complexity and improve maintainability

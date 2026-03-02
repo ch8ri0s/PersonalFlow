@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useMemo } from 'react';
 import { Row } from '@tanstack/react-table';
 

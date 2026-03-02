@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NavigationTrackingService
  * Story 3.8: Recent and Frequent Navigation

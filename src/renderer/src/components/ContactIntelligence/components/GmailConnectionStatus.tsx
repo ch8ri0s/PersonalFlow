@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Plug, CheckCircle2, Unplug, RefreshCw } from 'lucide-react';

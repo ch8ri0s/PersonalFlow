@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Plus, X } from 'lucide-react';
 import {

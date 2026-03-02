@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Mapping Table Row Component
  * Single row in the column mapping table with inline editing

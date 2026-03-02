@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Building2, Loader2 } from 'lucide-react';
 import CompanyCard from './CompanyCard';

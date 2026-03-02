@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Intelligence IPC Handlers using Factory Pattern
  * Handles contact-specific AI/ML operations like auto-tagging and enhancement

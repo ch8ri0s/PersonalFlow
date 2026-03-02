@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AI and Machine Learning IPC Handlers using Factory Pattern
  * Migrated from aiHandlers.ts with Zod validation and rate limiting

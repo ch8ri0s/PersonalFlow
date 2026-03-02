@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivityCompletionSummary - Summary row for completed activities
  * Story 15.4 Task 3: Shows total duration, items processed count, and result context.

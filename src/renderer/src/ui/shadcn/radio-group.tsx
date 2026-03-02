@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import * as React from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';

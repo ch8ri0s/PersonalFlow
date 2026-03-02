@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Connectors Hook
  * Provides unified interface for managing all data connectors

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useContactsLogic - Business logic hook for Contacts page
  * Manages contact state, CRUD operations, and modal handling

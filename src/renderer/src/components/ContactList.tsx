@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function, complexity */
 import React from 'react';
 import { Link } from 'react-router-dom';

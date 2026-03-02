@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useImportExecution Hook
  * Handles import execution and state management

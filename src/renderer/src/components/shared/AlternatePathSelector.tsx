@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AlternatePathSelector - UI for selecting between multiple connection paths
  *

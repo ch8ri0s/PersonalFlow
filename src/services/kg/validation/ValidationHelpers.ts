@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Validation helper utilities
  * Contains common validation functions for URLs, UUIDs, phones, and text sanitization

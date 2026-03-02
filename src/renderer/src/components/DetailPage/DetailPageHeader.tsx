@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared header component for Contact and Company detail pages
  * Matches UI spec with back button, entity card, actions, and navigation

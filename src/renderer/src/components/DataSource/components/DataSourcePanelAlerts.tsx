@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * DataSourcePanelAlerts - Generic alert display for data source panels
  * Story 5.10 Task 4.5: Shows error, success, and undo alerts.

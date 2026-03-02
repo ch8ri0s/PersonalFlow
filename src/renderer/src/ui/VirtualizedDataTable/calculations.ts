@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Calculation functions for table footer statistics
  * Extracted to reduce file complexity

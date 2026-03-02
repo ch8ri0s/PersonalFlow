@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Export the main component
 export { default as ContactTable } from '../ContactTable';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { DatabaseService, OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';

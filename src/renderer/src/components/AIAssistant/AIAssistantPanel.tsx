@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines, max-lines-per-function */
 import React from 'react';
 import {

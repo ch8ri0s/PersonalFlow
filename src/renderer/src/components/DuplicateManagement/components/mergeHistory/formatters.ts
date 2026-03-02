@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { FaUndo, FaCheck } from 'react-icons/fa';
 import type { MergeHistory } from '../../../../../../contracts/dedup/merge-operations.contract';

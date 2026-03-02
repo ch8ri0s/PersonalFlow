@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * BulkExportDialog Component
  * Story 1.13: Bulk Operations on Contacts

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Separator, Alert, AlertDescription, Button } from '../../../ui';

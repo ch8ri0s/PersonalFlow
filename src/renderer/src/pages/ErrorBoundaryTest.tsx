@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Boundary Test Page
  * Test page to verify error boundary functionality

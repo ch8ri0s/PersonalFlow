@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * HTML parsing helper functions
  * Extracted to reduce complexity and improve maintainability

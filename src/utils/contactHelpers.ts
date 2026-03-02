@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Contact Helper Utilities
  * Provides helper functions for contact data manipulation and formatting

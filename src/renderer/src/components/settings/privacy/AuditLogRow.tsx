@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * AuditLogRow - Single expandable row in the audit log
  * Story 6-6: View Audit Log

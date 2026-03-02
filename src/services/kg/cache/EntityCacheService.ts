@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { DatabaseService as BaseDatabaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';

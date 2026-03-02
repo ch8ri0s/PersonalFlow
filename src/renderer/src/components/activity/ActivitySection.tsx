@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivitySection - Sidebar activity panel
  * Story 15.2 Task 4: Shows up to 3 activity cards with header badge.

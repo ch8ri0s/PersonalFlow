@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Test utilities for PersonalFlow components
 import React from 'react';
 import { render, RenderOptions } from '@testing-library/react';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState } from 'react';
 import { Dialog, DialogContent } from '../../ui';
 import { useTranslation } from '../../hooks';

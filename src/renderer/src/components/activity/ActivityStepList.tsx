@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivityStepList - Vertical step-by-step progress list
  * Story 15.4 Task 2: Shows each workflow stage as a vertical ordered list

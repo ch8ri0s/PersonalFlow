@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import type { MergeHistory } from '../../../../contracts/dedup/merge-operations.contract';
 import {

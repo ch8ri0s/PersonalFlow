@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * NetworkAllowlistService - Static allowlist of permitted outbound network domains
  *

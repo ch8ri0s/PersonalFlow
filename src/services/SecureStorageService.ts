@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Secure Storage Service
  * Manages secure storage of encryption keys using platform-specific secure storage

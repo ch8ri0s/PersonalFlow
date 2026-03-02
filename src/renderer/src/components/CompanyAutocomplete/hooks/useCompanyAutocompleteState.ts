@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useCompanySearch } from './useCompanySearch';
 import { useDropdownVisibility } from './useDropdownVisibility';
 import { useCompanyInput } from './useCompanyInput';

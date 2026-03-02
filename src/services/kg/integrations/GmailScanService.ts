@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
 import type { ServiceResult, DatabaseService } from '../../../types/services';

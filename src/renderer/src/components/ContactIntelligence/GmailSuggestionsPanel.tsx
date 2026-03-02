@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent } from '../../ui';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';

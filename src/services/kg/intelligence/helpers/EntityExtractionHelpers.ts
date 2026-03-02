@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityExtractionHelpers - Helper functions for entity extraction
  * Extracted from EntityExtractionService to reduce file size

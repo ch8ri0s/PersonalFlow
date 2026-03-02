@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Local Storage Hook
  * Persists state in localStorage with TypeScript support

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 import type { Entity } from '../../../../types/kg';
 import type {
   DeduplicationStrategy,

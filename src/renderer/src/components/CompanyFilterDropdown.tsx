@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * CompanyFilterDropdown - Filter contacts by company
  * Uses Popover with CompanyAutocomplete for company selection

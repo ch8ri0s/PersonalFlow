@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * useDataSourceStatus - Generic data source status hook
  * Story 5.10 Task 3.2: Provides scan status polling for any data source.

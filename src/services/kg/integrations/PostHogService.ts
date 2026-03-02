@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * PostHog Analytics Service for Knowledge Graph
  * Privacy-compliant analytics integrated with KG architecture

@@ -16,34 +16,36 @@ from typing import Dict, List, Optional
 
 # Skill/Agent activation patterns
 SKILL_PATTERNS = {
-    "project-catalog-developer": {
+    "personalflow-frontend": {
         "keywords": [
-            "layout", "grid", "data grid", "table", "column", "row",
-            "catalog", "project catalog", "virtualized", "pagination",
-            "sorting", "filtering", "tanstack", "react-table"
+            "component", "react", "ui", "layout", "grid", "table", "column",
+            "modal", "form", "dialog", "shadcn", "tailwind", "ipc hook",
+            "renderer", "sorting", "filtering", "pagination"
         ],
         "contexts": [
             "how does the layout system work",
-            "catalog implementation",
-            "grid architecture",
-            "table structure"
+            "ui component",
+            "frontend implementation",
+            "react component"
         ],
-        "description": "Complex data grid feature (TanStack Table, virtualization, pagination)",
+        "description": "PersonalFLOW frontend (React components, Electron renderer, shadcn/ui, Tailwind)",
         "priority": "high"
     },
-    "knowledge-graph-expert": {
+    "personalflow-architect": {
         "keywords": [
             "entity", "relationship", "knowledge graph", "kg", "traverse",
             "entity service", "relation service", "graph", "network",
-            "semantic search", "embeddings"
+            "semantic search", "embeddings", "architecture", "service design",
+            "solid", "facade", "repository pattern"
         ],
         "contexts": [
             "knowledge graph architecture",
             "entity relationships",
             "graph traversal",
-            "semantic queries"
+            "semantic queries",
+            "architectural decision"
         ],
-        "description": "Knowledge Graph architecture (entities, relations, observations)",
+        "description": "PersonalFLOW KG architecture (entities, relations, service design, SOLID patterns)",
         "priority": "high"
     },
     "database-optimizer": {

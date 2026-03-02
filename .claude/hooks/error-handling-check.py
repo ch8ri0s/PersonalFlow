@@ -244,7 +244,7 @@ def generate_reminder(analysis_results: List[Dict]) -> Optional[str]:
     lines.append("  • Database: Use EntityRepository/RelationRepository, handle DatabaseError")
     lines.append("  • Logging: Log errors with full context before rethrowing")
     lines.append("")
-    lines.append("See CLAUDE.md:160-308 for complete error handling patterns")
+    lines.append("See project error handling standards above")
 
     return "\n".join(lines)
 

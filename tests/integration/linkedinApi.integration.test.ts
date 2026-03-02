@@ -82,11 +82,7 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(
-        body,
-        capturingCreate,
-        mockSearchByLinkedinUrl
-      );
+      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
 
       expect(capturedOptions.contact_data.emails).toEqual([
         { address: 'test@example.com', is_primary: false },
@@ -110,11 +106,7 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(
-        body,
-        capturingCreate,
-        mockSearchByLinkedinUrl
-      );
+      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
 
       expect(capturedOptions.contact_data.phones).toEqual([
         { number: '+1-555-0100', is_primary: false },
@@ -133,11 +125,7 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(
-        body,
-        capturingCreate,
-        mockSearchByLinkedinUrl
-      );
+      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
 
       expect(capturedOptions.auto_deduplicate).toBe(true);
       expect(capturedOptions.skip_deduplication).toBe(false);
@@ -155,11 +143,7 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'create_anyway',
       };
 
-      await handleContactImport(
-        body,
-        capturingCreate,
-        mockSearchByLinkedinUrl
-      );
+      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
 
       expect(capturedOptions.auto_deduplicate).toBe(false);
       expect(capturedOptions.skip_deduplication).toBe(true);

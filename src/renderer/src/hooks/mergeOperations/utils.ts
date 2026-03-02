@@ -52,6 +52,6 @@ export const extractRecentMergesData = (data: unknown): unknown[] => {
   if (Array.isArray(data)) {
     return data;
   }
-  const typedData = data as { history?: unknown[] };
-  return typedData.history ?? [];
+  const typedData = data as { merges?: unknown[]; history?: unknown[] };
+  return typedData.merges ?? typedData.history ?? [];
 };

@@ -30,6 +30,7 @@ PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Grap
 ### Branding: "PersonalFLOW" (not "PersonalFlow")
 
 The product name is **PersonalFLOW** (capital FLOW). Use this casing in all user-facing text (UI, docs, error messages, window titles). What stays lowercase:
+
 - npm package name: `personalflow` (npm convention)
 - `appId`: `com.personalflow.crm` (changing breaks updates)
 - GitHub repo name in URLs: `PersonalFlow`
@@ -53,21 +54,11 @@ PersonalFLOW enforces strict naming convention separation:
 - Writing React components or frontend hooks? → Use `camelCase`
 - Writing transformers? → Convert between the two
 
-## 🏗️ Recent Architectural Improvements
+## 🏗️ Architectural Improvements (Completed)
 
-### Service Migrations (January 2025) ✅
-
-Four monolithic services successfully migrated to facade pattern:
-
-| Service             | Before          | After           | Specialized Services |
-| ------------------- | --------------- | --------------- | -------------------- |
-| EntityService       | 2,087 lines     | 303 lines       | 6 services           |
-| RelationshipService | 2,338 lines     | 362 lines       | 4 services           |
-| SearchService       | 1,424 lines     | 318 lines       | 5 services           |
-| IntelligenceService | 1,033 lines     | 269 lines       | 5 services           |
-| **Total**           | **6,882 lines** | **1,252 lines** | **20 services**      |
-
-→ **Complete Details**: See [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md)
+- **Service facade pattern**: 4 monolithic services → 20 specialized services behind facades. See [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md)
+- **Database performance**: 11 indexes + 5 PRAGMAs + N+1 fixes → 10-100x faster. See [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md)
+- **Test infrastructure**: 10,000+ tests with real in-memory SQLite, AIProviderManager integration (Ollama → Transformers fallback)
 
 **Import Patterns:**
 
@@ -78,30 +69,6 @@ import type { Entity, EntityType } from '../services/kg/EntityService.types';
 // ✅ Tests - Import facade
 import { EntityService } from '../services/kg/EntityServiceFacade';
 ```
-
-### Performance Optimizations (January 2025) ✅
-
-- **11 critical database indexes**: 10-100x faster queries
-- **5 PRAGMA optimizations**: 3-5x faster overall performance
-- **N+1 query fixes**: 10-100x reduction in query count
-
-→ **Complete Details**: See [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md)
-
-**Performance Improvements:**
-
-| Operation               | Before | After | Improvement |
-| ----------------------- | ------ | ----- | ----------- |
-| Entity validation       | 100ms  | 10ms  | 10x faster  |
-| Relationship statistics | 500ms  | 10ms  | 50x faster  |
-| Network traversal       | 200ms  | 15ms  | 13x faster  |
-| Existence checks        | 50ms   | <1ms  | 100x faster |
-
-### Test Infrastructure (January 2025) ✅
-
-- **17 test files, 765+ tests, ~6,500 LOC**
-- **TDD score**: 15/100 → 85/100
-- **Real SQLite**: All tests use real in-memory databases
-- **AIProviderManager integration**: Ollama → Transformers fallback
 
 ## ⚡ Knowledge Graph Development Patterns
 
@@ -441,6 +408,27 @@ npm run migration:create <name>   # Create new migration
 npm run migration:up              # Run pending migrations
 npm run migration:down            # Revert last migration
 ```
+
+### Branching Strategy (Git Flow)
+
+**Protected branches** (no direct push, no force push):
+
+- `main` — production releases
+- `develop` — integration branch
+
+**Branch types:**
+
+- `feature/<name>` — new features, branched from `develop`
+- `release/<version>` — release prep, branched from `develop`
+- `hotfix/<name>` — emergency fixes, branched from `main`
+
+**Available commands:**
+
+- `/feature <name>` — create feature branch
+- `/release <version>` — create release branch
+- `/hotfix <name>` — create hotfix branch
+- `/finish` — merge and close current branch
+- `/flow-status` — show Git Flow status
 
 ## 📁 Temporary Planning Documents
 

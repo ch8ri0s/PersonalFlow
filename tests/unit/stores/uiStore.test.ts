@@ -37,7 +37,6 @@ describe('uiStore', () => {
       enhancementSidebarOpen: false,
       aiSidebarOpen: false,
       aiAssistantOpen: false,
-      aiAssistantWidth: 384,
       showGlobalAddModal: false,
       globalAddModalInitialData: {},
       submittingContact: false,
@@ -85,7 +84,6 @@ describe('uiStore', () => {
       expect(state.enhancementSidebarOpen).toBe(false);
       expect(state.aiSidebarOpen).toBe(false);
       expect(state.aiAssistantOpen).toBe(false);
-      expect(state.aiAssistantWidth).toBe(384);
     });
 
     it('should have correct initial modal states', () => {
@@ -258,29 +256,6 @@ describe('uiStore', () => {
           useUIStore.getState().setAiAssistantOpen(false);
         });
         expect(useUIStore.getState().aiAssistantOpen).toBe(false);
-      });
-    });
-
-    describe('setAiAssistantWidth', () => {
-      it('should update AI assistant width', () => {
-        act(() => {
-          useUIStore.getState().setAiAssistantWidth(500);
-        });
-        expect(useUIStore.getState().aiAssistantWidth).toBe(500);
-      });
-
-      it('should handle minimum width', () => {
-        act(() => {
-          useUIStore.getState().setAiAssistantWidth(200);
-        });
-        expect(useUIStore.getState().aiAssistantWidth).toBe(200);
-      });
-
-      it('should handle maximum width', () => {
-        act(() => {
-          useUIStore.getState().setAiAssistantWidth(1000);
-        });
-        expect(useUIStore.getState().aiAssistantWidth).toBe(1000);
       });
     });
 
@@ -946,13 +921,7 @@ describe('uiStore', () => {
       });
       expect(useUIStore.getState().aiAssistantOpen).toBe(true);
 
-      // 4. User resizes AI assistant
-      act(() => {
-        useUIStore.getState().setAiAssistantWidth(500);
-      });
-      expect(useUIStore.getState().aiAssistantWidth).toBe(500);
-
-      // 5. User closes everything
+      // 4. User closes everything
       act(() => {
         useUIStore.getState().closeDrawer();
         useUIStore.getState().setDetailsSidebarOpen(false);
@@ -1025,23 +994,6 @@ describe('uiStore', () => {
 
       // Second confirmation should replace first
       expect(useUIStore.getState().confirmationOptions?.title).toBe('Second');
-    });
-
-    it('should preserve AI assistant width when toggling', () => {
-      act(() => {
-        useUIStore.getState().setAiAssistantWidth(600);
-      });
-
-      act(() => {
-        useUIStore.getState().toggleAiAssistant(); // open
-      });
-
-      act(() => {
-        useUIStore.getState().toggleAiAssistant(); // close
-      });
-
-      // Width should be preserved
-      expect(useUIStore.getState().aiAssistantWidth).toBe(600);
     });
   });
 

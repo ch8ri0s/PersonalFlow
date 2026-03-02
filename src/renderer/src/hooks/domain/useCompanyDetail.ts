@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
@@ -49,6 +49,7 @@ export function useCompanyDetail(
   companyId: string | undefined
 ): UseCompanyDetailResult {
   const { t } = useTranslation();
+  const toast = useToast();
   const [company, setCompany] = useState<Company | null>(null);
   const [contacts, setContacts] = useState<ContactWithEmployment[]>([]);
   const [totalCurrent, setTotalCurrent] = useState(0);
@@ -123,7 +124,7 @@ export function useCompanyDetail(
     } finally {
       setIsLoading(false);
     }
-  }, [companyId, t]);
+  }, [companyId, t, toast]);
 
   const loadNotes = useCallback(async () => {
     if (!companyId) return;
@@ -172,12 +173,12 @@ export function useCompanyDetail(
   const handleEdit = useCallback(() => {
     // TODO: Implement edit functionality
     toast.success(t('companies.editFunctionalityComingSoon'));
-  }, [t]);
+  }, [t, toast]);
 
   const handleDelete = useCallback(async () => {
     // TODO: Implement delete functionality with confirmation
     toast.error(t('companies.deleteFunctionalityComingSoon'));
-  }, [t]);
+  }, [t, toast]);
 
   const handleAddContact = useCallback(() => {
     setShowAddContactModal(true);

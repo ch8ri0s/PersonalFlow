@@ -66,29 +66,42 @@ class NativeModuleCache {
   }
 
   detectCurrentTarget() {
-    // Check if better-sqlite3 is built and what target it's built for
-    const configPath = path.join('node_modules', 'better-sqlite3', 'build', 'config.gypi');
-    if (fs.existsSync(configPath)) {
-      try {
-        const config = fs.readFileSync(configPath, 'utf8');
-        const abiMatch = config.match(/"node_module_version":\s*(\d+)/);
-        if (abiMatch) {
-          const abi = parseInt(abiMatch[1]);
-          // Electron ABIs are >= 131 (Electron 33+), system Node ABI is process.versions.modules
-          if (abi >= 131 && abi !== parseInt(process.versions.modules)) return 'electron';
-          if (abi === parseInt(process.versions.modules)) return 'node';
-        }
-      } catch (e) {
-        // Ignore and continue
+    // Try to actually load each module — this is the most reliable detection.
+    // If all modules load in Node.js, they're built for 'node'.
+    // If any fails with ABI mismatch, they're built for 'electron' (or mixed).
+    let allLoadInNode = true;
+    let anyInstalled = false;
+
+    for (const module of this.modules) {
+      const modulePath = path.join('node_modules', module);
+      if (!fs.existsSync(modulePath)) continue;
+      // Check if module has a build directory (native module was compiled)
+      const buildPath = path.join(modulePath, 'build');
+      if (!fs.existsSync(buildPath)) continue;
+
+      anyInstalled = true;
+      if (!this.verifyModuleLoads(module)) {
+        allLoadInNode = false;
       }
     }
-    return null;
+
+    if (!anyInstalled) return null;
+    return allLoadInNode ? 'node' : 'electron';
   }
 
   async saveToCache(module, target) {
     const cacheKey = this.getCacheKey(module, target);
     if (!cacheKey) {
       console.log(`Skipping cache for ${module} (not installed)`);
+      return false;
+    }
+
+    // For 'node' target, verify the module actually loads before caching.
+    // This prevents caching Electron binaries as 'node' builds (the root cause
+    // of stale cache bugs). For 'electron', we can't load the binary in Node.js,
+    // so we trust the rebuild output.
+    if (target === 'node' && !this.verifyModuleABI(module, target)) {
+      console.warn(`⚠ Refusing to cache ${module} for ${target} — module doesn't load in Node.js`);
       return false;
     }
 
@@ -159,6 +172,70 @@ class NativeModuleCache {
     return false;
   }
 
+  /**
+   * Verify a module's build actually loads in the current Node.js process.
+   * This is the most reliable check — it catches ABI mismatches, missing
+   * binaries, and stale config.gypi files from prebuild installs.
+   */
+  verifyModuleLoads(module) {
+    try {
+      // Clear require cache to force fresh load
+      const modulePath = require.resolve(module);
+      delete require.cache[modulePath];
+      const mod = require(module);
+      // For sqlite modules, try a quick operation to be sure
+      if (module.includes('sqlite')) {
+        const db = new mod(':memory:');
+        db.close();
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
+   * Verify a module's build matches the expected ABI for the target.
+   * For 'node' target: actually try to require() the module (most reliable).
+   * For 'electron' target: check config.gypi since we can't load Electron binaries in Node.
+   */
+  verifyModuleABI(module, target) {
+    if (target === 'node') {
+      return this.verifyModuleLoads(module);
+    }
+
+    // For electron target, fall back to config.gypi check
+    const configPath = path.join('node_modules', module, 'build', 'config.gypi');
+    if (!fs.existsSync(configPath)) return false;
+
+    try {
+      const config = fs.readFileSync(configPath, 'utf8');
+      const abiMatch = config.match(/"node_module_version":\s*(\d+)/);
+      if (!abiMatch) return false;
+
+      const builtABI = parseInt(abiMatch[1]);
+      const expectedABI = parseInt(this.getElectronABI() || '0');
+
+      if (builtABI !== expectedABI) {
+        console.warn(`⚠ ${module}: ABI mismatch — built for ${builtABI}, expected ${expectedABI} (${target})`);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  getElectronABI() {
+    const electronABIMap = {
+      '40': '143', '39': '140', '38': '139', '37': '137',
+      '36': '135', '35': '133', '34': '131', '33': '129', '32': '127',
+    };
+    const electronVersion = this.getElectronVersion();
+    const majorVersion = electronVersion.split('.')[0];
+    return electronABIMap[majorVersion] || null;
+  }
+
   async switchTarget(target) {
     console.log(`\nSwitching native modules to ${target} target...`);
 
@@ -184,9 +261,19 @@ class NativeModuleCache {
       }
 
       const wasRestored = await this.restoreFromCache(module, target);
-      if (wasRestored) {
+      // Verify the restored build has the correct ABI
+      if (wasRestored && this.verifyModuleABI(module, target)) {
         restored.push(module);
       } else {
+        if (wasRestored) {
+          // Cache was stale/corrupt — invalidate it
+          console.warn(`⚠ ${module}: cached build has wrong ABI, needs rebuild`);
+          const cacheKey = this.getCacheKey(module, target);
+          if (cacheKey) {
+            const cachePath = path.join(this.cacheDir, `${cacheKey}.tar`);
+            try { fs.unlinkSync(cachePath); } catch {}
+          }
+        }
         rebuilt.push(module);
       }
     }

@@ -8,7 +8,7 @@ import {
   Relationship,
 } from '../../../types/database';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
-import { toast } from 'react-hot-toast';
+import { showProgressToast } from '../hooks/app/useToast';
 import { logger } from './logger';
 
 // Define types for enhancement result
@@ -154,7 +154,8 @@ async function tryLinkedInEnhancement(
     const credentialsSet = await LinkedInEnhancementService.areCredentialsSet();
 
     if (!credentialsSet) {
-      toast.error(
+      showProgressToast(
+        'error',
         'LinkedIn credentials not set. Using basic enhancement only.'
       );
       return null;

@@ -233,10 +233,7 @@ describe('linkedinApiServer', () => {
 
   describe('handleDuplicateCheck', () => {
     it('returns error for empty linkedin_url', async () => {
-      const result = await handleDuplicateCheck(
-        '',
-        mockSearchByLinkedinUrl
-      );
+      const result = await handleDuplicateCheck('', mockSearchByLinkedinUrl);
       expect(result.status).toBe(400);
     });
 

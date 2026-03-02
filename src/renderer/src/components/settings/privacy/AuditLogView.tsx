@@ -7,7 +7,6 @@
  */
 import React, { useState } from 'react';
 
-
 import {
   Card,
   CardContent,
@@ -17,13 +16,14 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { useAuditLog } from '../../../hooks/privacy/useAuditLog';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../../../hooks/app/useToast';
 import { logger } from '../../../utils/logger';
 import AuditLogRow from './AuditLogRow';
 import AuditLogFilterBar from './AuditLogFilterBar';
 
 export const AuditLogView: React.FC = () => {
   const { tSettings } = useTranslation();
+  const toast = useToast();
   const {
     entries,
     total,
@@ -40,7 +40,10 @@ export const AuditLogView: React.FC = () => {
   const [isExporting, setIsExporting] = useState(false);
 
   const hasFilters =
-    filters.eventType || filters.integration || filters.dateFrom || filters.dateTo;
+    filters.eventType ||
+    filters.integration ||
+    filters.dateFrom ||
+    filters.dateTo;
 
   const handleExport = async (format: 'csv' | 'json') => {
     setIsExporting(true);
@@ -61,10 +64,17 @@ export const AuditLogView: React.FC = () => {
           URL.revokeObjectURL(url);
 
           // Accessibility: Announce successful export
-          toast.success(tSettings('auditLog.exportSuccess', { format: format.toUpperCase() }));
+          toast.success(
+            tSettings('auditLog.exportSuccess', {
+              format: format.toUpperCase(),
+            })
+          );
         } catch (blobError) {
           toast.error(tSettings('auditLog.exportError'));
-          logger.error('Blob creation error:', blobError as Record<string, any>);
+          logger.error(
+            'Blob creation error:',
+            blobError as Record<string, any>
+          );
         }
       } else {
         toast.error(tSettings('auditLog.exportError'));
@@ -120,10 +130,7 @@ export const AuditLogView: React.FC = () => {
 
         {!isLoading && !error && entries.length > 0 && (
           <>
-            <div
-              className="border rounded-md"
-              data-testid="audit-log-entries"
-            >
+            <div className="border rounded-md" data-testid="audit-log-entries">
               {entries.map((entry) => (
                 <AuditLogRow key={entry.id} entry={entry} />
               ))}

@@ -2,11 +2,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Use vi.hoisted to define mocks before hoisting
-const { mockToast, mockLogger, mockT } = vi.hoisted(() => ({
-  mockToast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
+const { mockLogger, mockT, mockToastApi } = vi.hoisted(() => ({
   mockLogger: {
     error: vi.fn(),
     warn: vi.fn(),
@@ -15,6 +11,17 @@ const { mockToast, mockLogger, mockT } = vi.hoisted(() => ({
   },
   // Stable t function reference to prevent infinite re-renders
   mockT: (key: string) => key,
+  mockToastApi: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+    promise: vi.fn(),
+    custom: vi.fn(),
+    successWithUndo: vi.fn(),
+  },
 }));
 
 // Mock react-i18next - must return stable t reference
@@ -24,14 +31,14 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-// Mock react-hot-toast
-vi.mock('react-hot-toast', () => ({
-  toast: mockToast,
-}));
-
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: mockLogger,
+}));
+
+// Mock useToast with local mock to avoid cross-test contamination
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => mockToastApi,
 }));
 
 import { useCompanyDetail } from '../../../src/renderer/src/hooks/domain/useCompanyDetail';
@@ -233,7 +240,7 @@ describe('useCompanyDetail', () => {
       renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
-        expect(mockToast.error).toHaveBeenCalledWith('Network error');
+        expect(mockToastApi.error).toHaveBeenCalledWith('Network error');
       });
     });
 
@@ -568,7 +575,7 @@ describe('useCompanyDetail', () => {
         result.current.handleEdit();
       });
 
-      expect(mockToast.success).toHaveBeenCalledWith(
+      expect(mockToastApi.success).toHaveBeenCalledWith(
         'companies.editFunctionalityComingSoon'
       );
     });
@@ -586,7 +593,7 @@ describe('useCompanyDetail', () => {
         await result.current.handleDelete();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith(
+      expect(mockToastApi.error).toHaveBeenCalledWith(
         'companies.deleteFunctionalityComingSoon'
       );
     });

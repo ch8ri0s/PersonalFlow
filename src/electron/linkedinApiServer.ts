@@ -447,9 +447,7 @@ export function routeLinkedinApi(
           error: (error as Error).message,
         });
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ success: false, error: 'Internal error' })
-        );
+        res.end(JSON.stringify({ success: false, error: 'Internal error' }));
       });
     return true;
   }

@@ -88,10 +88,9 @@ export function startOAuthCallbackServer(
             return;
           }
         } catch (error) {
-          logger.warn(
-            'LinkedIn API request received but services not ready',
-            { error: (error as Error).message }
-          );
+          logger.warn('LinkedIn API request received but services not ready', {
+            error: (error as Error).message,
+          });
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
@@ -207,14 +206,20 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
     if (!state) {
       logger.error('OAuth callback rejected: missing state parameter');
       res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
-      res.end('<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>');
+      res.end(
+        '<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>'
+      );
       return;
     }
 
     if (!code && !error) {
-      logger.error('OAuth callback rejected: missing both code and error parameters');
+      logger.error(
+        'OAuth callback rejected: missing both code and error parameters'
+      );
       res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
-      res.end('<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>');
+      res.end(
+        '<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>'
+      );
       return;
     }
 

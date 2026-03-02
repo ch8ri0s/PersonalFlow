@@ -43,12 +43,20 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock('react-hot-toast', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast };
+});
 
 vi.mock('lucide-react', () => ({
-  ClipboardList: (props: any) => <span data-testid="icon-clipboard" {...props} />,
+  ClipboardList: (props: any) => (
+    <span data-testid="icon-clipboard" {...props} />
+  ),
 }));
 
 vi.mock(
@@ -79,15 +87,29 @@ vi.mock(
 );
 
 vi.mock('../../../../src/renderer/src/ui', () => ({
-  Card: ({ children, ...props }: any) => <div data-testid={props['data-testid']} {...props}>{children}</div>,
+  Card: ({ children, ...props }: any) => (
+    <div data-testid={props['data-testid']} {...props}>
+      {children}
+    </div>
+  ),
   CardContent: ({ children }: any) => <div>{children}</div>,
   CardDescription: ({ children }: any) => <div>{children}</div>,
   CardHeader: ({ children }: any) => <div>{children}</div>,
   CardTitle: ({ children }: any) => <div>{children}</div>,
   Button: ({ children, onClick, disabled, ...props }: any) => (
-    <button data-testid={props['data-testid']} onClick={onClick} disabled={disabled}>{children}</button>
+    <button
+      data-testid={props['data-testid']}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
   ),
-  Alert: ({ children, ...props }: any) => <div data-testid={props['data-testid']} {...props}>{children}</div>,
+  Alert: ({ children, ...props }: any) => (
+    <div data-testid={props['data-testid']} {...props}>
+      {children}
+    </div>
+  ),
   AlertDescription: ({ children }: any) => <div>{children}</div>,
 }));
 
@@ -147,7 +169,9 @@ describe('AuditLogView', () => {
   });
 
   it('should show pagination when multiple pages', () => {
-    mockEntries = [{ id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' }];
+    mockEntries = [
+      { id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' },
+    ];
     mockTotal = 100;
     mockTotalPages = 2;
     render(<AuditLogView />);
@@ -157,7 +181,9 @@ describe('AuditLogView', () => {
   });
 
   it('should navigate to next page', () => {
-    mockEntries = [{ id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' }];
+    mockEntries = [
+      { id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' },
+    ];
     mockTotalPages = 3;
     mockPage = 1;
     render(<AuditLogView />);
@@ -166,7 +192,9 @@ describe('AuditLogView', () => {
   });
 
   it('should navigate to previous page', () => {
-    mockEntries = [{ id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' }];
+    mockEntries = [
+      { id: '1', eventType: 'import', timestamp: '2026-02-15T10:00:00.000Z' },
+    ];
     mockTotalPages = 3;
     mockPage = 1;
     render(<AuditLogView />);

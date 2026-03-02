@@ -86,9 +86,10 @@ async function navigateToDuplicates(page: Page): Promise<void> {
   }
 }
 
-/** Open the Add Contact modal via the toolbar create button */
+/** Open the Add Contact modal via the contacts page create button */
 async function openAddContactModal(page: Page): Promise<void> {
-  const createBtn = page.locator('[data-testid="toolbar-create-button"]');
+  await navigateToContacts(page);
+  const createBtn = page.locator('[data-testid="page-contacts-create-button"]');
   await expect(createBtn).toBeVisible({ timeout: 5000 });
   await createBtn.click();
   await expect(

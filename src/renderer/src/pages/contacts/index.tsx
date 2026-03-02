@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
@@ -15,6 +16,7 @@ import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import { useContactsLogic } from './useContactsLogic';
 import { useTranslation } from '../../hooks';
+import { Button } from '../../ui';
 import { Contact } from '../../types';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 
@@ -24,7 +26,7 @@ import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
  * Business logic extracted to useContactsLogic hook
  */
 export const ContactsPage: React.FC = () => {
-  const { tContacts, t } = useTranslation();
+  const { tContacts, tCommon, t } = useTranslation();
   const contactsLogic = useContactsLogic();
   const {
     contacts,
@@ -35,6 +37,7 @@ export const ContactsPage: React.FC = () => {
     companyFilter,
     companyFilterName,
     handleCompanyFilterChange,
+    handleAddContact,
     handleEditContact,
     handleDeleteContact,
     handleExport,
@@ -159,10 +162,15 @@ export const ContactsPage: React.FC = () => {
               }
               data-testid="contacts-company-filter"
             />
-            <ContactActions
-              onExport={handleExport}
-              disabled={submitting}
-            />
+            <Button
+              onClick={handleAddContact}
+              className="h-9 px-4"
+              data-testid="page-contacts-create-button"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              {tCommon('create')}
+            </Button>
+            <ContactActions onExport={handleExport} disabled={submitting} />
           </div>
         }
         data-testid="page-contacts-header"

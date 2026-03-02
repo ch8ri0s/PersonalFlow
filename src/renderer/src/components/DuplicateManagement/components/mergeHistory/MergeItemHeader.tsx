@@ -10,9 +10,13 @@ export const MergeItemHeader: React.FC<MergeItemHeaderProps> = ({ merge }) => {
   const statusConfig = getStatusBadgeConfig(merge);
   const strategyConfig = getStrategyBadgeConfig(merge.merge_strategy);
 
+  const title = merge.target_entity_name
+    ? `${merge.source_entity_type} Merge: ${merge.target_entity_name}`
+    : `${merge.source_entity_type} Merge`;
+
   return (
     <div className="flex items-center gap-3 mb-2">
-      <h3 className="text-lg font-medium">{merge.source_entity_type} Merge</h3>
+      <h3 className="text-lg font-medium">{title}</h3>
       <span className={statusConfig.className}>
         <statusConfig.Icon className="mr-1 h-3 w-3" />
         {statusConfig.label}

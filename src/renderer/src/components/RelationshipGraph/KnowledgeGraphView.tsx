@@ -20,46 +20,8 @@ import {
   applyGraphFiltersWithCenter,
   removeOrphanedNodes,
 } from './graphFilters';
+import { getMockGraphData } from './knowledgeGraphHelpers';
 import type { GraphNode, GraphEdge } from './types';
-
-interface GraphLegendProps {
-  nodeTypes: { type: string; label: string; color: string }[];
-  edgeTypes: { type: string; label: string; color: string }[];
-}
-
-const GraphLegend: React.FC<GraphLegendProps> = ({ nodeTypes, edgeTypes }) => {
-  return (
-    <div className="legend">
-      <div className="legend-title">Legend</div>
-      <div className="legend-items">
-        {nodeTypes.map((type) => (
-          <div key={`node-${type.type}`} className="legend-item">
-            <div
-              className="legend-color"
-              style={{ backgroundColor: type.color }}
-            ></div>
-            <div className="legend-label">{type.label}</div>
-          </div>
-        ))}
-
-        {edgeTypes.map((type) => (
-          <div key={`edge-${type.type}`} className="legend-item">
-            <div
-              className="legend-color"
-              style={{
-                backgroundColor: type.color,
-                width: '14px',
-                height: '3px',
-                borderRadius: '0',
-              }}
-            ></div>
-            <div className="legend-label">{type.label}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
 
 interface KnowledgeGraphViewProps {
   contactId?: string;
@@ -657,27 +619,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     setGraphOptions((prev) => ({ ...prev, showLabels: !prev.showLabels }));
   const handleNodeClick = (nodeId: string) => setSelectedNodeId(nodeId);
 
-  // Generate legend data
-  const getLegendData = () => {
-    const nodeTypes = Array.from(
-      new Set(graphData.nodes.map((node) => node.type).filter(Boolean))
-    ).map((type) => {
-      const config = getNodeTypeConfig(type);
-      return { type, label: config.label, color: config.color };
-    });
-
-    const edgeTypes = Array.from(
-      new Set(graphData.edges.map((edge) => edge.type).filter(Boolean))
-    ).map((type) => {
-      const config = getEdgeTypeConfig(type);
-      return { type, label: config.label, color: config.color };
-    });
-
-    return { nodeTypes, edgeTypes };
-  };
-
-  const { nodeTypes, edgeTypes } = getLegendData();
-
   // Loading state
   if (loading) {
     return (
@@ -736,105 +677,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           onClose={() => setSelectedNodeId(null)}
         />
       )}
-
-      {/* Legend */}
-      <GraphLegend nodeTypes={nodeTypes} edgeTypes={edgeTypes} />
     </div>
   );
 };
-
-// Helper functions
-// Note: formatRelationLabel is imported from relationshipTransformers
-
-const NODE_TYPE_CONFIGS: Record<string, { label: string; color: string }> = {
-  person: { label: 'Person', color: '#4f46e5' },
-  company: { label: 'Company', color: '#9333ea' },
-  skill: { label: 'Skill', color: '#059669' },
-  topic: { label: 'Topic', color: '#dc2626' },
-  event: { label: 'Event', color: '#ea580c' },
-  project: { label: 'Project', color: '#7c3aed' },
-  location: { label: 'Location', color: '#0891b2' },
-};
-
-function getNodeTypeConfig(type: string): { label: string; color: string } {
-  if (!type) return { label: 'Unknown', color: '#64748b' };
-  return (
-    NODE_TYPE_CONFIGS[type] || {
-      label: type.charAt(0).toUpperCase() + type.slice(1),
-      color: '#64748b',
-    }
-  );
-}
-
-const EDGE_TYPE_CONFIGS: Record<string, { label: string; color: string }> = {
-  employee_of: { label: 'Employment', color: 'rgba(79, 70, 229, 0.6)' },
-  former_employee_of: {
-    label: 'Former employment',
-    color: 'rgba(79, 70, 229, 0.3)',
-  },
-  colleagues: { label: 'Colleagues', color: 'rgba(37, 99, 235, 0.6)' },
-  former_colleagues: {
-    label: 'Former colleagues',
-    color: 'rgba(37, 99, 235, 0.3)',
-  },
-  manager_of: { label: 'Management', color: 'rgba(220, 38, 38, 0.6)' },
-  reports_to: { label: 'Reports to', color: 'rgba(220, 38, 38, 0.3)' },
-  expert_in: { label: 'Expertise', color: 'rgba(5, 150, 105, 0.6)' },
-  interested_in: { label: 'Interest', color: 'rgba(5, 150, 105, 0.4)' },
-  works_with: { label: 'Collaboration', color: 'rgba(147, 51, 234, 0.6)' },
-  partner_with: { label: 'Partnership', color: 'rgba(234, 88, 12, 0.6)' },
-};
-
-function getEdgeTypeConfig(type: string): { label: string; color: string } {
-  if (!type) return { label: 'Unknown', color: 'rgba(100, 116, 139, 0.5)' };
-  return (
-    EDGE_TYPE_CONFIGS[type] || {
-      label: formatRelationLabel(type),
-      color: 'rgba(100, 116, 139, 0.5)',
-    }
-  );
-}
-
-// Mock data fallback for development
-function getMockGraphData(): GraphData {
-  return {
-    nodes: [
-      {
-        id: 'person1',
-        label: 'John Doe',
-        type: 'person',
-        data: {
-          contact: {
-            id: 'person1',
-            first_name: 'John',
-            last_name: 'Doe',
-            email: 'john@example.com',
-          },
-          metadata: { position: 'CEO' },
-        },
-      },
-      {
-        id: 'company1',
-        label: 'Example Inc.',
-        type: 'company',
-        data: {
-          company: {
-            id: 'company1',
-            name: 'Example Inc.',
-            industry: 'Technology',
-          },
-        },
-        size: 25,
-      },
-    ],
-    edges: [
-      {
-        id: 'edge1',
-        source: 'person1',
-        target: 'company1',
-        type: 'employee_of',
-        label: 'Works at',
-      },
-    ],
-  };
-}

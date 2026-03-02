@@ -10,8 +10,8 @@
  * Uses native React state management pattern (matching project conventions).
  */
 import { useState, useEffect, useCallback } from 'react';
-import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
 
 /**
@@ -92,8 +92,11 @@ export const contactTagsKeys = {
  * };
  * ```
  */
-export function useContactTags(options: UseContactTagsOptions = {}): UseContactTagsResult {
+export function useContactTags(
+  options: UseContactTagsOptions = {}
+): UseContactTagsResult {
   const { t } = useTranslation();
+  const toast = useToast();
   const { enabled = true } = options;
 
   // State
@@ -201,13 +204,15 @@ export function useContactTags(options: UseContactTagsOptions = {}): UseContactT
           operation,
           error: errorObj.message,
         });
-        toast.error(errorObj.message || t('tags.updateError', 'Failed to update tags'));
+        toast.error(
+          errorObj.message || t('tags.updateError', 'Failed to update tags')
+        );
         throw errorObj;
       } finally {
         setIsUpdating(false);
       }
     },
-    [loadAvailableTags, t]
+    [loadAvailableTags, t, toast]
   );
 
   /**

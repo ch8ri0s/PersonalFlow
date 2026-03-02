@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../app/useToast';
 import type { StageTimestamp } from '../../components/activity/ActivityStepList';
 import { useServiceReadiness } from '../app/useServiceReadiness';
 
@@ -166,6 +166,7 @@ const DEBOUNCE_MS = 1000;
 // ── Hook ────────────────────────────────────────────────────────────────────
 
 export function useActivityCenter(): UseActivityCenterReturn {
+  const toast = useToast();
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
@@ -195,8 +196,15 @@ export function useActivityCenter(): UseActivityCenterReturn {
           const prevActivity = updated[idx];
           if (item.completedStages > prevActivity.completedStages) {
             const timestamps = stageTimestampsRef.current.get(id) || [];
-            for (let s = prevActivity.completedStages; s < item.completedStages; s++) {
-              timestamps.push({ stageIndex: s, completedAt: new Date().toISOString() });
+            for (
+              let s = prevActivity.completedStages;
+              s < item.completedStages;
+              s++
+            ) {
+              timestamps.push({
+                stageIndex: s,
+                completedAt: new Date().toISOString(),
+              });
             }
             stageTimestampsRef.current.set(id, timestamps);
           }
@@ -228,42 +236,49 @@ export function useActivityCenter(): UseActivityCenterReturn {
     Promise.all([
       window.kg.activity.getActive(),
       window.kg.activity.getRecent({ limit: 10 }),
-    ]).then(([activeResult, recentResult]) => {
-      if (!mounted) return;
+    ])
+      .then(([activeResult, recentResult]) => {
+        if (!mounted) return;
 
-      const items: ActivityItem[] = [];
-      const seen = new Set<string>();
+        const items: ActivityItem[] = [];
+        const seen = new Set<string>();
 
-      if (activeResult.success && activeResult.data) {
-        for (const raw of activeResult.data) {
-          const item = transformSummary(raw as unknown as BackendActivitySummary);
-          if (!seen.has(item.id)) {
-            seen.add(item.id);
-            items.push(item);
+        if (activeResult.success && activeResult.data) {
+          for (const raw of activeResult.data) {
+            const item = transformSummary(
+              raw as unknown as BackendActivitySummary
+            );
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              items.push(item);
+            }
           }
         }
-      }
 
-      if (recentResult.success && recentResult.data) {
-        for (const raw of recentResult.data) {
-          const item = transformSummary(raw as unknown as BackendActivitySummary);
-          if (!seen.has(item.id)) {
-            seen.add(item.id);
-            items.push(item);
+        if (recentResult.success && recentResult.data) {
+          for (const raw of recentResult.data) {
+            const item = transformSummary(
+              raw as unknown as BackendActivitySummary
+            );
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              items.push(item);
+            }
           }
         }
-      }
 
-      const sorted = sortActivities(items);
-      activitiesRef.current = sorted;
-      setActivities(sorted);
-    }).catch((err) => {
-      if (!mounted) return;
-      // eslint-disable-next-line no-console -- fallback logging in cleanup-safe catch
-      console.error('Failed to load activities:', err);
-    }).finally(() => {
-      if (mounted) setIsLoading(false);
-    });
+        const sorted = sortActivities(items);
+        activitiesRef.current = sorted;
+        setActivities(sorted);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        // eslint-disable-next-line no-console -- fallback logging in cleanup-safe catch
+        console.error('Failed to load activities:', err);
+      })
+      .finally(() => {
+        if (mounted) setIsLoading(false);
+      });
 
     // Subscribe to progress events
     const unsub = window.kg.activity.onProgress((event) => {
@@ -272,13 +287,17 @@ export function useActivityCenter(): UseActivityCenterReturn {
       const activityId = (event as unknown as BackendProgressEvent).activityId;
       if (!activityId) return;
 
-      const normalizedItem = transformProgressEvent(event as unknown as BackendProgressEvent);
+      const normalizedItem = transformProgressEvent(
+        event as unknown as BackendProgressEvent
+      );
 
       const now = Date.now();
       const lastUpdate = lastUpdateRef.current.get(activityId) || 0;
 
       // Terminal states always flush immediately
-      const isTerminal = ['completed', 'failed', 'cancelled'].includes(normalizedItem.status);
+      const isTerminal = ['completed', 'failed', 'cancelled'].includes(
+        normalizedItem.status
+      );
 
       // Emit toast for toast-tier activities on terminal state
       if (isTerminal && normalizedItem.notificationTier === 'toast') {
@@ -291,11 +310,23 @@ export function useActivityCenter(): UseActivityCenterReturn {
 
       if (isTerminal || now - lastUpdate >= DEBOUNCE_MS) {
         // Record client-observed stage timestamp if completedStages incremented
-        const previousActivity = activitiesRef.current.find((a) => a.id === activityId);
-        if (previousActivity && normalizedItem.completedStages > previousActivity.completedStages) {
+        const previousActivity = activitiesRef.current.find(
+          (a) => a.id === activityId
+        );
+        if (
+          previousActivity &&
+          normalizedItem.completedStages > previousActivity.completedStages
+        ) {
           const timestamps = stageTimestampsRef.current.get(activityId) || [];
-          for (let s = previousActivity.completedStages; s < normalizedItem.completedStages; s++) {
-            timestamps.push({ stageIndex: s, completedAt: new Date().toISOString() });
+          for (
+            let s = previousActivity.completedStages;
+            s < normalizedItem.completedStages;
+            s++
+          ) {
+            timestamps.push({
+              stageIndex: s,
+              completedAt: new Date().toISOString(),
+            });
           }
           stageTimestampsRef.current.set(activityId, timestamps);
         }
@@ -312,7 +343,8 @@ export function useActivityCenter(): UseActivityCenterReturn {
             const merged = {
               ...normalizedItem,
               startedAt: normalizedItem.startedAt || updated[idx].startedAt,
-              completedAt: normalizedItem.completedAt || updated[idx].completedAt,
+              completedAt:
+                normalizedItem.completedAt || updated[idx].completedAt,
               context: normalizedItem.context || updated[idx].context,
               retryCount: normalizedItem.retryCount || updated[idx].retryCount,
             };
@@ -329,10 +361,13 @@ export function useActivityCenter(): UseActivityCenterReturn {
         pendingRef.current.set(activityId, normalizedItem);
 
         if (!timerRef.current) {
-          timerRef.current = setTimeout(() => {
-            timerRef.current = null;
-            flushPending();
-          }, DEBOUNCE_MS - (now - lastUpdate));
+          timerRef.current = setTimeout(
+            () => {
+              timerRef.current = null;
+              flushPending();
+            },
+            DEBOUNCE_MS - (now - lastUpdate)
+          );
         }
       }
     });
@@ -345,45 +380,68 @@ export function useActivityCenter(): UseActivityCenterReturn {
         timerRef.current = null;
       }
     };
-  }, [ready, flushPending]);
+  }, [ready, flushPending, toast]);
 
   const cancelActivity = useCallback(async (id: string) => {
     await window.kg.activity.cancel({ activityId: id });
   }, []);
 
-  const retryActivity = useCallback(async (id: string) => {
-    try {
-      const result = await window.kg.activity.retry({ activityId: id });
-      if (result.success && result.data) {
-        const newItem = transformSummary(result.data as unknown as BackendActivitySummary);
-        setActivities((prev) => {
-          const updated = [...prev, newItem];
-          const sorted = sortActivities(updated);
-          activitiesRef.current = sorted;
-          return sorted;
-        });
-      } else {
-        toast.error(result.error || 'Retry failed');
+  const retryActivity = useCallback(
+    async (id: string) => {
+      try {
+        const result = await window.kg.activity.retry({ activityId: id });
+        if (result.success && result.data) {
+          const newItem = transformSummary(
+            result.data as unknown as BackendActivitySummary
+          );
+          setActivities((prev) => {
+            const updated = [...prev, newItem];
+            const sorted = sortActivities(updated);
+            activitiesRef.current = sorted;
+            return sorted;
+          });
+        } else {
+          toast.error(result.error || 'Retry failed');
+        }
+      } catch {
+        toast.error('Retry failed');
       }
-    } catch {
-      toast.error('Retry failed');
-    }
-  }, []);
+    },
+    [toast]
+  );
 
   const dismissActivity = useCallback((id: string) => {
     setDismissedIds((prev) => new Set(prev).add(id));
   }, []);
 
-  const getStageTimestamps = useCallback((activityId: string): StageTimestamp[] => {
-    return stageTimestampsRef.current.get(activityId) || [];
-  }, []);
+  const getStageTimestamps = useCallback(
+    (activityId: string): StageTimestamp[] => {
+      return stageTimestampsRef.current.get(activityId) || [];
+    },
+    []
+  );
 
   const visibleActivities = useMemo(
     () => activities.filter((a) => !dismissedIds.has(a.id)),
-    [activities, dismissedIds],
+    [activities, dismissedIds]
   );
-  const activeCount = useMemo(() => visibleActivities.filter(isActive).length, [visibleActivities]);
-  const recentActivities = useMemo(() => visibleActivities.filter((a) => !isActive(a)), [visibleActivities]);
+  const activeCount = useMemo(
+    () => visibleActivities.filter(isActive).length,
+    [visibleActivities]
+  );
+  const recentActivities = useMemo(
+    () => visibleActivities.filter((a) => !isActive(a)),
+    [visibleActivities]
+  );
 
-  return { activities: visibleActivities, activeCount, recentActivities, cancelActivity, retryActivity, dismissActivity, getStageTimestamps, isLoading };
+  return {
+    activities: visibleActivities,
+    activeCount,
+    recentActivities,
+    cancelActivity,
+    retryActivity,
+    dismissActivity,
+    getStageTimestamps,
+    isLoading,
+  };
 }

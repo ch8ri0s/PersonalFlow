@@ -20,7 +20,7 @@ import {
   User,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
-import { toast } from 'react-hot-toast';
+import { useToast } from '../../hooks/app/useToast';
 
 interface ExtractedCompany {
   id: string;
@@ -56,6 +56,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
   onExtractionComplete,
   'data-testid': dataTestId,
 }) => {
+  const toast = useToast();
   const [isExtracting, setIsExtracting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [extractedCompanies, setExtractedCompanies] = useState<
@@ -128,7 +129,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
     } finally {
       setIsExtracting(false);
     }
-  }, []);
+  }, [toast]);
 
   const handleToggleCompany = useCallback((companyId: string) => {
     setSelectedCompanies((prev) => {
@@ -208,7 +209,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
     } finally {
       setIsCreating(false);
     }
-  }, [selectedCompanies, extractedCompanies, onExtractionComplete]);
+  }, [selectedCompanies, extractedCompanies, onExtractionComplete, toast]);
 
   const getConfidenceColor = (score?: number) => {
     if (!score) return 'bg-gray-500';

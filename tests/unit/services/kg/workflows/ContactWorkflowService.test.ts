@@ -696,6 +696,218 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(tagRelation).toBeDefined();
       expect(tagRelation!.to_entity_id).toBe(existingTag.data!.id);
     });
+
+    it('should store tags in contact properties AND as Tag entities with relations (dual storage)', async () => {
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Marie',
+          last_name: 'Curie',
+          emails: [{ address: 'marie@science.com', is_primary: true }],
+          tags: ['Nobel', 'Physics'],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+
+      expect(result.success).toBe(true);
+      const contactId = result.data!.contact.id;
+
+      // 1. Verify tags stored in contact entity properties
+      const contactRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(contactId) as any;
+      const contactProps = JSON.parse(contactRow.properties);
+      expect(contactProps.tags).toEqual(['Nobel', 'Physics']);
+
+      // 2. Verify Tag entities exist in database
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(2);
+      const tagNames = tagRows.map((t: any) => t.properties.name).sort();
+      expect(tagNames).toEqual(['Nobel', 'Physics']);
+
+      // 3. Verify each Tag entity has a color
+      for (const tag of tagRows) {
+        expect(tag.properties.color).toBeDefined();
+        expect(tag.properties.color).toMatch(/^#/);
+      }
+
+      // 4. Verify tagged_with relations in database
+      const relationRows = db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = 'tagged_with' AND is_current = 1"
+        )
+        .all(contactId) as any[];
+      expect(relationRows.length).toBe(2);
+
+      // 5. Verify relation targets match Tag entity IDs
+      const tagIds = tagRows.map((t: any) => t.id).sort();
+      const relationTargets = relationRows
+        .map((r: any) => r.to_entity_id)
+        .sort();
+      expect(relationTargets).toEqual(tagIds);
+    });
+
+    it('should reuse existing Tag with case-insensitive matching', async () => {
+      // Create tag with specific casing
+      const existingTag = await entityService.createEntity({
+        type: 'Tag',
+        data: { name: 'VIP', color: '#GOLD' },
+      });
+      expect(existingTag.success).toBe(true);
+
+      // Create contact with different casing
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Sam',
+          last_name: 'Wilson',
+          emails: [{ address: 'sam@avengers.com', is_primary: true }],
+          tags: ['vip'],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+
+      expect(result.success).toBe(true);
+
+      // Only one Tag entity should exist (reused)
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(1);
+      expect(tagRows[0].properties.name).toBe('VIP');
+
+      // Relation should point to existing tag
+      const tagRelation = result.data!.created_relations.find(
+        (r) => r.relation_type === 'tagged_with'
+      );
+      expect(tagRelation).toBeDefined();
+      expect(tagRelation!.to_entity_id).toBe(existingTag.data!.id);
+    });
+
+    it('should allow multiple contacts to share the same tag', async () => {
+      // Create first contact with tag
+      const contact1 = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Alice',
+          last_name: 'One',
+          emails: [{ address: 'alice1@example.com', is_primary: true }],
+          tags: ['conference'],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+      expect(contact1.success).toBe(true);
+
+      // Create second contact with same tag
+      const contact2 = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Bob',
+          last_name: 'Two',
+          emails: [{ address: 'bob2@example.com', is_primary: true }],
+          tags: ['conference'],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+      expect(contact2.success).toBe(true);
+
+      // Only one Tag entity should exist
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(1);
+      expect(tagRows[0].properties.name).toBe('conference');
+
+      // Both contacts should have tagged_with relations to the same tag
+      const relations = db
+        .prepare(
+          "SELECT * FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1"
+        )
+        .all() as any[];
+      expect(relations.length).toBe(2);
+      expect(relations[0].to_entity_id).toBe(relations[1].to_entity_id);
+
+      // Relations come from different contacts
+      const fromIds = relations.map((r: any) => r.from_entity_id).sort();
+      const expectedIds = [
+        contact1.data!.contact.id,
+        contact2.data!.contact.id,
+      ].sort();
+      expect(fromIds).toEqual(expectedIds);
+    });
+
+    it('should store tags in properties but not create Tag entities when create_relations is false', async () => {
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'No',
+          last_name: 'Relations',
+          emails: [{ address: 'norel@example.com', is_primary: true }],
+          tags: ['orphan-tag'],
+        },
+        skip_deduplication: true,
+        create_relations: false,
+      });
+
+      expect(result.success).toBe(true);
+
+      // Tags should be in contact properties
+      const contactRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.contact.id) as any;
+      const props = JSON.parse(contactRow.properties);
+      expect(props.tags).toEqual(['orphan-tag']);
+
+      // No Tag entities should exist
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(0);
+
+      // No tagged_with relations should exist
+      const relations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'tagged_with'")
+        .all();
+      expect(relations.length).toBe(0);
+    });
+
+    it('should handle empty tags array without creating Tag entities', async () => {
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Empty',
+          last_name: 'Tags',
+          emails: [{ address: 'empty@example.com', is_primary: true }],
+          tags: [],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+
+      expect(result.success).toBe(true);
+
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(0);
+
+      const relations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'tagged_with'")
+        .all();
+      expect(relations.length).toBe(0);
+    });
+
+    it('should handle contact creation without tags field', async () => {
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'No',
+          last_name: 'TagField',
+          emails: [{ address: 'notag@example.com', is_primary: true }],
+        },
+        skip_deduplication: true,
+        create_relations: true,
+      });
+
+      expect(result.success).toBe(true);
+
+      const tagRows = getEntitiesByType('Tag');
+      expect(tagRows.length).toBe(0);
+
+      const relations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'tagged_with'")
+        .all();
+      expect(relations.length).toBe(0);
+    });
   });
 
   describe.sequential('Deduplication and Auto-Merge', () => {

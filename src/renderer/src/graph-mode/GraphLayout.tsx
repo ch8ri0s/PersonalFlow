@@ -108,7 +108,6 @@ export const GraphLayout: React.FC = () => {
           title="Knowledge Graph"
           showSidebarOpenIcon={sidebarCollapsed}
           onSidebarOpen={toggleSidebar}
-          onNewContact={() => setShowGlobalAddModal(true)}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           viewMode={viewMode}

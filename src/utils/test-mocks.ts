@@ -245,15 +245,19 @@ export const setupRouterMocks = (params: Record<string, string> = {}) => {
 
 // ===== MOCK TOAST NOTIFICATIONS =====
 
-export const mockToast = {
+export const mockToast = Object.assign(vi.fn(), {
   success: vi.fn(),
   error: vi.fn(),
   warning: vi.fn(),
   info: vi.fn(),
-};
+  loading: vi.fn(),
+  custom: vi.fn(),
+  dismiss: vi.fn(),
+});
 
 export const setupToastMocks = () => {
   vi.mock('react-hot-toast', () => ({
+    default: mockToast,
     toast: mockToast,
     Toaster: () => null,
   }));

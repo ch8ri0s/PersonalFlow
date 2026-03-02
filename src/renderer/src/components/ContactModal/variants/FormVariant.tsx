@@ -11,8 +11,14 @@ import { DialogHeader, DialogTitle, DialogDescription, Button } from '../../ui';
 import StreamlinedContactForm from '../../contact/StreamlinedContactForm';
 import StreamlinedContactAdvanced from '../../contact/StreamlinedContactAdvanced';
 import { FormVariantDialogs } from './FormVariantDialogs';
-import { useFormVariantState, useConfirmationAutoProceeed } from './useFormVariantState';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../types/streamlinedContact';
+import {
+  useFormVariantState,
+  useConfirmationAutoProceeed,
+} from './useFormVariantState';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../../../types/streamlinedContact';
 
 // =============================================================================
 // Types
@@ -23,7 +29,10 @@ export interface FormVariantProps {
   displayMode?: 'simple' | 'background' | 'full';
   initialData?: Partial<StreamlinedContactData>;
   contactId?: string;
-  onSubmit: (data: StreamlinedContactData, options: WorkflowOptions) => void | Promise<void>;
+  onSubmit: (
+    data: StreamlinedContactData,
+    options: WorkflowOptions
+  ) => void | Promise<void>;
   onCancel: () => void;
   isSubmitting?: boolean;
 }
@@ -96,7 +105,10 @@ interface FormVariantContentProps {
   contactId?: string;
   initialData?: Partial<StreamlinedContactData>;
   submitting: boolean;
-  onSubmit: (data: StreamlinedContactData, options: WorkflowOptions) => void | Promise<void>;
+  onSubmit: (
+    data: StreamlinedContactData,
+    options: WorkflowOptions
+  ) => void | Promise<void>;
   onCancel: () => void;
   onDialogSuccess: () => void;
   onDialogError: (error: string) => void;
@@ -124,7 +136,10 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
     return result;
   }, [workflowHook, formHook, onSubmit]);
 
-  useConfirmationAutoProceeed(workflowHook.confirmationTimer, handleConfirmationProceed);
+  useConfirmationAutoProceeed(
+    workflowHook.confirmationTimer,
+    handleConfirmationProceed
+  );
 
   const handleSubmit = useFormSubmitHandler({
     formHook,
@@ -149,31 +164,38 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
     [formHook]
   );
 
-  const showAdvancedSection = displayMode === 'full' || formHook.showAdvanced || !editMode;
+  const showAdvancedSection =
+    displayMode === 'full' || formHook.showAdvanced || !editMode;
   const submitText = getSubmitText(editMode, displayMode, submitting);
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="flex-shrink-0">
         <DialogTitle>{getModalTitle(editMode, displayMode)}</DialogTitle>
         <DialogDescription className="sr-only">
-          {editMode ? 'Edit contact details' : 'Fill in contact information to create a new contact'}
+          {editMode
+            ? 'Edit contact details'
+            : 'Fill in contact information to create a new contact'}
         </DialogDescription>
       </DialogHeader>
 
       <form
         onSubmit={handleFormSubmit}
-        className="space-y-6"
+        className="flex flex-col min-h-0 flex-1"
       >
-        <StreamlinedContactForm formHook={formHook} />
-        {showAdvancedSection && <StreamlinedContactAdvanced formHook={formHook} />}
-        {displayMode !== 'full' && (
-          <AdvancedToggle
-            showAdvanced={formHook.showAdvanced}
-            onToggle={handleAdvancedToggle}
-          />
-        )}
-        <SubmitError error={formHook.validationErrors.submit} />
+        <div className="flex-1 overflow-y-auto space-y-6 pr-1">
+          <StreamlinedContactForm formHook={formHook} />
+          {showAdvancedSection && (
+            <StreamlinedContactAdvanced formHook={formHook} />
+          )}
+          {displayMode !== 'full' && (
+            <AdvancedToggle
+              showAdvanced={formHook.showAdvanced}
+              onToggle={handleAdvancedToggle}
+            />
+          )}
+          <SubmitError error={formHook.validationErrors.submit} />
+        </div>
         <FormActions
           onCancel={onCancel}
           isSubmitting={submitting}
@@ -203,7 +225,10 @@ interface UseFormSubmitHandlerParams {
   editMode: boolean;
   contactId?: string;
   initialData?: Partial<StreamlinedContactData>;
-  onSubmit: (data: StreamlinedContactData, options: WorkflowOptions) => void | Promise<void>;
+  onSubmit: (
+    data: StreamlinedContactData,
+    options: WorkflowOptions
+  ) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -221,8 +246,16 @@ function useFormSubmitHandler({
 
     const result =
       editMode && contactId
-        ? await workflowHook.updateContact(contactId, formHook.formData, formHook.workflowOptions, initialData)
-        : await workflowHook.createContact(formHook.formData, formHook.workflowOptions);
+        ? await workflowHook.updateContact(
+            contactId,
+            formHook.formData,
+            formHook.workflowOptions,
+            initialData
+          )
+        : await workflowHook.createContact(
+            formHook.formData,
+            formHook.workflowOptions
+          );
 
     if (result.success && !result.requiresConfirmation) {
       onSubmit(formHook.formData, formHook.workflowOptions);
@@ -230,7 +263,15 @@ function useFormSubmitHandler({
     } else if (!result.success && result.error) {
       formHook.clearValidationError('submit');
     }
-  }, [formHook, workflowHook, onSubmit, onCancel, editMode, contactId, initialData]);
+  }, [
+    formHook,
+    workflowHook,
+    onSubmit,
+    onCancel,
+    editMode,
+    contactId,
+    initialData,
+  ]);
 }
 
 // =============================================================================
@@ -242,7 +283,10 @@ interface AdvancedToggleProps {
   onToggle: () => void;
 }
 
-const AdvancedToggle: React.FC<AdvancedToggleProps> = ({ showAdvanced, onToggle }) => (
+const AdvancedToggle: React.FC<AdvancedToggleProps> = ({
+  showAdvanced,
+  onToggle,
+}) => (
   <Button
     type="button"
     variant="ghost"
@@ -273,8 +317,12 @@ interface FormActionsProps {
   submitText: string;
 }
 
-const FormActions: React.FC<FormActionsProps> = ({ onCancel, isSubmitting, submitText }) => (
-  <div className="flex gap-2 justify-end">
+const FormActions: React.FC<FormActionsProps> = ({
+  onCancel,
+  isSubmitting,
+  submitText,
+}) => (
+  <div className="flex-shrink-0 flex gap-2 justify-end pt-4 mt-4 border-t">
     <Button type="button" variant="outline" onClick={onCancel}>
       Cancel
     </Button>
@@ -303,7 +351,11 @@ function getModalTitle(editMode: boolean, displayMode: string): string {
   }
 }
 
-function getSubmitText(editMode: boolean, displayMode: string, isSubmitting: boolean): string {
+function getSubmitText(
+  editMode: boolean,
+  displayMode: string,
+  isSubmitting: boolean
+): string {
   if (isSubmitting) return editMode ? 'Updating...' : 'Creating...';
   if (editMode) return 'Update Contact';
   return displayMode === 'background' ? 'Quick Add' : 'Create Contact';

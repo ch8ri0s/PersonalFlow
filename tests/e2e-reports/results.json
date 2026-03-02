@@ -14,6 +14,27 @@
       "actualWorkers": 1
     },
     "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "electron",
+        "name": "electron",
+        "testDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e",
+        "testIgnore": [
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/dist-electron/**"
+        ],
+        "testMatch": ["/.*\\.electron\\.(spec|test)\\.ts/"],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
     "reporter": [
       [
         "html",
@@ -33,62 +54,88 @@
           "outputFile": "tests/e2e-reports/junit.xml"
         }
       ],
-      [
-        "list",
-        null
-      ]
+      ["list", null]
     ],
     "reportSlowTests": {
       "max": 5,
       "threshold": 300000
     },
-    "quiet": false,
-    "projects": [
-      {
-        "outputDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results",
-        "repeatEach": 1,
-        "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
-        "id": "electron",
-        "name": "electron",
-        "testDir": "/Users/olivier/Projects/PersonalFlow/tests/e2e",
-        "testIgnore": [
-          "**/node_modules/**",
-          "**/dist/**",
-          "**/dist-electron/**"
-        ],
-        "testMatch": [
-          "/.*\\.electron\\.(spec|test)\\.ts/"
-        ],
-        "timeout": 60000
-      }
-    ],
+    "runAgents": "none",
     "shard": null,
+    "tags": [],
     "updateSnapshots": "missing",
     "updateSourceMethod": "patch",
-    "version": "1.56.1",
+    "version": "1.58.2",
     "workers": 1,
     "webServer": null
   },
   "suites": [
     {
-      "title": "00-contact-creation-bootstrap.electron.test.ts",
-      "file": "00-contact-creation-bootstrap.electron.test.ts",
+      "title": "duplicate-merge-comprehensive.electron.test.ts",
+      "file": "duplicate-merge-comprehensive.electron.test.ts",
       "column": 0,
       "line": 0,
       "specs": [],
       "suites": [
         {
-          "title": "Contact Creation Bootstrap - Knowledge Graph Validation",
-          "file": "00-contact-creation-bootstrap.electron.test.ts",
-          "line": 576,
+          "title": "Duplicate Merge Comprehensive E2E Tests",
+          "file": "duplicate-merge-comprehensive.electron.test.ts",
+          "line": 417,
           "column": 6,
           "specs": [
             {
-              "title": "should create 3 complete contacts with full Knowledge Graph validation",
-              "ok": false,
+              "title": "S1: should create two identical contacts",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 24698,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "App launched and ready for tests\n"
+                        },
+                        {
+                          "text": "  Created contact: MrgA1772205895401 Mergewell\n"
+                        },
+                        {
+                          "text": "  Toggled \"Skip duplicate check\" ON\n"
+                        },
+                        {
+                          "text": "  Created contact: MrgA1772205895401 Mergewell\n"
+                        },
+                        {
+                          "text": "  Found 2 contact(s) matching \"MrgA1772205895401 Mergewell\" out of 10 table rows\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:24:55.422Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-01656440b7d398e9944f",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 462,
+              "column": 3
+            },
+            {
+              "title": "S1: should find duplicate group after scanning",
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -101,220 +148,37 @@
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "timedOut",
-                      "duration": 60003,
-                      "error": {
-                        "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
-                        "stack": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
-                        },
-                        {
-                          "location": {
-                            "file": "/Users/olivier/Projects/PersonalFlow/tests/e2e/00-contact-creation-bootstrap.electron.test.ts",
-                            "column": 40,
-                            "line": 682
-                          },
-                          "message": "Error: expect.toBeVisible: Target page, context or browser has been closed\n\n  680 |         .locator(`text=${contact.firstName} ${contact.lastName}`)\n  681 |         .first();\n> 682 |       await expect(contactNameLocator).toBeVisible({ timeout: 10000 });\n      |                                        ^\n  683 |\n  684 |       console.log(`[UI] Contact visible in list`);\n  685 |\n    at /Users/olivier/Projects/PersonalFlow/tests/e2e/00-contact-creation-bootstrap.electron.test.ts:682:40"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 7687,
+                      "errors": [],
                       "stdout": [
                         {
-                          "text": "\n[E2E Bootstrap] Launching Electron app...\n"
+                          "text": "  Confidence threshold set to 20%\n"
                         },
                         {
-                          "text": "[E2E Bootstrap] App ready\n"
+                          "text": "  Scanning for duplicates...\n"
                         },
                         {
-                          "text": "[E2E Bootstrap] Database connection opened\n"
-                        },
-                        {
-                          "text": "\n========================================\n"
-                        },
-                        {
-                          "text": "Creating 3 contacts with full KG validation\n"
-                        },
-                        {
-                          "text": "========================================\n"
-                        },
-                        {
-                          "text": "\nInitial entity counts:\n"
-                        },
-                        {
-                          "text": "  - Contacts: 46\n"
-                        },
-                        {
-                          "text": "  - Emails: 10\n"
-                        },
-                        {
-                          "text": "  - Phones: 18\n"
-                        },
-                        {
-                          "text": "  - Companies: 6\n"
-                        },
-                        {
-                          "text": "\n--- Creating Contact 1/3: Alice Thompson ---\n"
-                        },
-                        {
-                          "text": "[Form] Filling firstName: Alice\n"
-                        },
-                        {
-                          "text": "[Form] Filling lastName: Thompson\n"
-                        },
-                        {
-                          "text": "[Form] Input values after fill: firstName=\"Alice\", lastName=\"Thompson\"\n"
-                        },
-                        {
-                          "text": "[Form] Filling companyName: TechCorp Industries\n"
-                        },
-                        {
-                          "text": "[Form] Company field value after fill: TechCorp Industries\n"
-                        },
-                        {
-                          "text": "[Form filled] Alice Thompson\n"
-                        },
-                        {
-                          "text": "[Submit] Step 1: Clicking wizard-submit-button to proceed to Step 2\n"
-                        },
-                        {
-                          "text": "[Submit] Step 2: Clicking wizard-submit-button to proceed to Step 3\n"
-                        },
-                        {
-                          "text": "[Submit] Step 3: Clicking wizard-submit-button to create contact\n"
-                        },
-                        {
-                          "text": "[DEBUG] Button state transition was fast\n"
-                        },
-                        {
-                          "text": "[Submit] Modal already closed\n"
-                        },
-                        {
-                          "text": "[UI] Contact visible in list\n"
-                        },
-                        {
-                          "text": "\n[Validating] Alice Thompson...\n"
-                        },
-                        {
-                          "text": "  ✓ Contact entity: beb7aa2b-16c1-430d-b502-1d10e991d56a\n"
-                        },
-                        {
-                          "text": "  ✓ Email entity: 2f8d0cdf-93bf-4857-9f27-110034758cb8 (alice.thompson@techcorp.com)\n"
-                        },
-                        {
-                          "text": "  ✓ has_email relation: 53788d27-b452-4cf7-9972-742a2b66bddb\n"
-                        },
-                        {
-                          "text": "    - is_primary: true, type: work\n"
-                        },
-                        {
-                          "text": "  ✓ Email entity: dce1405d-d926-479b-a20c-889a018c71fb (alice.t@gmail.com)\n"
-                        },
-                        {
-                          "text": "  ✓ has_email relation: c2e21acf-cf2b-4d4e-97af-e4f70eb1f456\n"
-                        },
-                        {
-                          "text": "    - is_primary: false, type: work\n"
-                        },
-                        {
-                          "text": "  ✓ Phone entity: 13b38091-ce8d-4225-909e-b05d940e30f1 (+1-555-100-0001)\n"
-                        },
-                        {
-                          "text": "  ✓ has_phone relation: db4cf10a-a0a5-4e96-811d-1eca745e72f6\n"
-                        },
-                        {
-                          "text": "    - is_primary: true, type: mobile\n"
-                        },
-                        {
-                          "text": "  ✓ Phone entity: 9b613538-ba1d-49c0-8d79-1f900a68b5ef (+1-555-100-0002)\n"
-                        },
-                        {
-                          "text": "  ✓ has_phone relation: 6895aaa6-cb01-47fb-9114-3528dbf39219\n"
-                        },
-                        {
-                          "text": "    - is_primary: false, type: mobile\n"
-                        },
-                        {
-                          "text": "  ✓ Company entity: 7cd703d7-9489-4143-bf6b-3825c5c99d2a (TechCorp Industries)\n"
-                        },
-                        {
-                          "text": "  ✓ works_at relation: 3b6c21ce-7b85-414b-9f34-d8c260a35e1e\n"
-                        },
-                        {
-                          "text": "    - title: Senior Software Engineer\n"
-                        },
-                        {
-                          "text": "  ✓✓ Validated: 2 emails, 2 phones, 1 company\n"
-                        },
-                        {
-                          "text": "\n--- Creating Contact 2/3: Bob Martinez ---\n"
-                        },
-                        {
-                          "text": "[Form] Filling firstName: Bob\n"
-                        },
-                        {
-                          "text": "[Form] Filling lastName: Martinez\n"
-                        },
-                        {
-                          "text": "[Form] Input values after fill: firstName=\"Bob\", lastName=\"Martinez\"\n"
-                        },
-                        {
-                          "text": "[Form] Filling companyName: StartupIO\n"
-                        },
-                        {
-                          "text": "[Form] Company field value after fill: StartupIO\n"
-                        },
-                        {
-                          "text": "[Form filled] Bob Martinez\n"
-                        },
-                        {
-                          "text": "[Submit] Step 1: Clicking wizard-submit-button to proceed to Step 2\n"
-                        },
-                        {
-                          "text": "[Submit] Step 2: Clicking wizard-submit-button to proceed to Step 3\n"
-                        },
-                        {
-                          "text": "[Submit] Step 3: Clicking wizard-submit-button to create contact\n"
-                        },
-                        {
-                          "text": "[DEBUG] Button state transition was fast\n"
-                        },
-                        {
-                          "text": "[Submit] Modal already closed\n"
-                        },
-                        {
-                          "text": "[Submit] Modal close detection completed (may have been fast)\n"
+                          "text": "  Found 38 duplicate group(s)\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2025-12-19T12:55:19.285Z",
+                      "startTime": "2026-02-27T15:25:30.816Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results/00-contact-creation-bootst-8dc6e--Knowledge-Graph-validation-electron/test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/Users/olivier/Projects/PersonalFlow/tests/e2e-results/00-contact-creation-bootst-8dc6e--Knowledge-Graph-validation-electron/error-context.md"
-                        }
-                      ]
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
-              "id": "114bdd30ea44e9ca769d-e330efd749e4d397b7ec",
-              "file": "00-contact-creation-bootstrap.electron.test.ts",
-              "line": 638,
-              "column": 7
+              "id": "8ede0381e90be69b6573-5e8e614dea47e595f160",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 503,
+              "column": 3
             },
             {
-              "title": "should verify hydrated contacts have emails and phones accessible",
+              "title": "S1: should display comparison view when group is clicked",
               "ok": true,
               "tags": [],
               "tests": [
@@ -326,31 +190,15 @@
                   "projectName": "electron",
                   "results": [
                     {
-                      "workerIndex": 1,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 200,
+                      "duration": 1049,
                       "errors": [],
-                      "stdout": [
-                        {
-                          "text": "\n[E2E Bootstrap] Launching Electron app...\n"
-                        },
-                        {
-                          "text": "[E2E Bootstrap] App ready\n"
-                        },
-                        {
-                          "text": "[E2E Bootstrap] Database connection opened\n"
-                        },
-                        {
-                          "text": "\n[Hydration Test] Verifying contacts can be hydrated...\n"
-                        },
-                        {
-                          "text": "\n✓ Hydration verification complete\n\n"
-                        }
-                      ],
+                      "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2025-12-19T12:56:32.291Z",
+                      "startTime": "2026-02-27T15:25:38.516Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -358,10 +206,605 @@
                   "status": "expected"
                 }
               ],
-              "id": "114bdd30ea44e9ca769d-2b67ccb48f3db5c02524",
-              "file": "00-contact-creation-bootstrap.electron.test.ts",
-              "line": 758,
-              "column": 7
+              "id": "8ede0381e90be69b6573-a8bdf00c10a239aebaf8",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 524,
+              "column": 3
+            },
+            {
+              "title": "S1: should show merge preview and confirm merge",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1138,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Merge confirmed and completed\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:25:39.571Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-02ba05b84e5d4e2d6869",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 550,
+              "column": 3
+            },
+            {
+              "title": "S1: should have one fewer contact after merge",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12743,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  After merge: 1 contact(s) with run-specific emails out of 9 rows\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:25:40.716Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-b84bbc3ee958da753882",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 595,
+              "column": 3
+            },
+            {
+              "title": "S1: should not show the merged group as pending after re-scan",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7674,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Confidence threshold set to 20%\n"
+                        },
+                        {
+                          "text": "  Scanning for duplicates...\n"
+                        },
+                        {
+                          "text": "  Found 38 duplicate group(s)\n"
+                        },
+                        {
+                          "text": "  Group card text: ReviewedMrgA1772205895401 Mergewell270% match confidenceDetected 2/27/2026Review\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:25:53.469Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-b9d90edb950665286d0a",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 622,
+              "column": 3
+            },
+            {
+              "title": "S2: should create two identical contacts for undo scenario",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 24492,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Created contact: MrgB1772205895401 Undoable\n"
+                        },
+                        {
+                          "text": "  Toggled \"Skip duplicate check\" ON\n"
+                        },
+                        {
+                          "text": "  Created contact: MrgB1772205895401 Undoable\n"
+                        },
+                        {
+                          "text": "  Found 2 contact(s) matching \"MrgB1772205895401 Undoable\" out of 11 table rows\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:26:01.149Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-7d2211e2888f970e158d",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 655,
+              "column": 3
+            },
+            {
+              "title": "S2: should find and merge the duplicate group",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10296,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Confidence threshold set to 20%\n"
+                        },
+                        {
+                          "text": "  Scanning for duplicates...\n"
+                        },
+                        {
+                          "text": "  Found 42 duplicate group(s)\n"
+                        },
+                        {
+                          "text": "  Merge completed for undo scenario\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:26:25.648Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-87100d0805e5f0129f0f",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 691,
+              "column": 3
+            },
+            {
+              "title": "S2: should undo the merge via history tab",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 23201,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Clicked Refresh on merge history\n"
+                        },
+                        {
+                          "text": "  Found 8 merge history item(s)\n"
+                        },
+                        {
+                          "text": "  Undo dialog may have already closed\n"
+                        },
+                        {
+                          "text": "  Undo confirmed\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:26:35.958Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-5b1aef2be0da0f5c0d10",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 746,
+              "column": 3
+            },
+            {
+              "title": "S2: should restore at least one duplicate after undo",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 14779,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Found 1 contact(s) matching \"MrgB1772205895401 Undoable\" out of 10 table rows\n"
+                        },
+                        {
+                          "text": "  After undo: 1 contact(s) restored\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:26:59.168Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-ef1bb7e62d737b583070",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 832,
+              "column": 3
+            },
+            {
+              "title": "S2: should show the undo was recorded in merge history",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6654,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Merge history has 8 item(s) after undo\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:13.960Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-535030bee67d692c1820",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 853,
+              "column": 3
+            },
+            {
+              "title": "S3: should create two contacts with different names but same email",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 15217,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Created contact: DmsA1772205895401 Dismisser\n"
+                        },
+                        {
+                          "text": "  Toggled \"Skip duplicate check\" ON\n"
+                        },
+                        {
+                          "text": "  Created contact: DmsB1772205895401 Dismisser\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:20.630Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-a767b5477457c1938fb6",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 893,
+              "column": 3
+            },
+            {
+              "title": "S3: should find the duplicate group and open comparison",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9198,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Confidence threshold set to 20%\n"
+                        },
+                        {
+                          "text": "  Scanning for duplicates...\n"
+                        },
+                        {
+                          "text": "  Found 47 duplicate group(s)\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:35.868Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-610efdb3c75550973198",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 919,
+              "column": 3
+            },
+            {
+              "title": "S3: should dismiss the group as not duplicates",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 33,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Dismissed duplicate group\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:45.073Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-fee3e789d988539aa3a3",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 953,
+              "column": 3
+            },
+            {
+              "title": "S3: dismiss action should return to list view",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  47 duplicate group(s) visible after dismiss\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:45.113Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-2baf6e683461c9081ab8",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 971,
+              "column": 3
+            },
+            {
+              "title": "S3: contacts still appear as duplicates after re-scan (new group)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5646,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Confidence threshold set to 20%\n"
+                        },
+                        {
+                          "text": "  Scanning for duplicates...\n"
+                        },
+                        {
+                          "text": "  Found 52 duplicate group(s)\n"
+                        },
+                        {
+                          "text": "  Contacts re-detected as duplicates (new group) — expected behavior\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:45.128Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-b8b005cb9f6880444d94",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 986,
+              "column": 3
+            },
+            {
+              "title": "S3: both contacts should still exist after dismiss",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "electron",
+                  "projectName": "electron",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7614,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  Found 1 contact(s) matching \"DmsA1772205895401 Dismisser\" out of 12 table rows\n"
+                        },
+                        {
+                          "text": "  Found 1 contact(s) matching \"DmsB1772205895401 Dismisser\" out of 12 table rows\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-02-27T15:27:50.781Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "8ede0381e90be69b6573-9826854e74f2782f17c6",
+              "file": "duplicate-merge-comprehensive.electron.test.ts",
+              "line": 1007,
+              "column": 3
             }
           ]
         }
@@ -370,11 +813,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2025-12-19T12:55:18.529Z",
-    "duration": 84030.50300000001,
-    "expected": 1,
+    "startTime": "2026-02-27T15:24:54.464Z",
+    "duration": 184430.96500000003,
+    "expected": 17,
     "skipped": 0,
-    "unexpected": 1,
+    "unexpected": 0,
     "flaky": 0
   }
 }

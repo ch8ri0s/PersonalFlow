@@ -41,6 +41,9 @@ describe('MergeHistoryService', () => {
       findUndoable: vi.fn().mockResolvedValue([]),
       update: vi.fn(),
       markAsUndone: vi.fn(),
+      enrichWithEntityNames: vi
+        .fn()
+        .mockImplementation((records: any[]) => records),
     };
 
     mockSnapshotRepo = {
@@ -88,9 +91,7 @@ describe('MergeHistoryService', () => {
       const result = await historyService.canUndoMerge('merge-1');
 
       expect(result.can_undo).toBe(false);
-      expect(result.reason).toBe(
-        'Snapshots have expired or are unavailable'
-      );
+      expect(result.reason).toBe('Snapshots have expired or are unavailable');
     });
 
     it('should return can_undo: true when snapshots exist', async () => {
@@ -150,7 +151,11 @@ describe('MergeHistoryService', () => {
     it('should detect post-merge modifications (AC #4)', async () => {
       mockHistoryRepo.findById.mockResolvedValue(baseMergeHistory);
       mockSnapshotRepo.findByMergeHistory.mockResolvedValue([
-        { id: 'snap-1', entity_id: 'contact-a', expires_at: '2026-05-10T10:00:00Z' },
+        {
+          id: 'snap-1',
+          entity_id: 'contact-a',
+          expires_at: '2026-05-10T10:00:00Z',
+        },
       ]);
       // Entity was updated AFTER the merge
       mockEntityService.getEntity.mockResolvedValue({
@@ -170,7 +175,11 @@ describe('MergeHistoryService', () => {
     it('should return has_modifications: false when entity not modified after merge', async () => {
       mockHistoryRepo.findById.mockResolvedValue(baseMergeHistory);
       mockSnapshotRepo.findByMergeHistory.mockResolvedValue([
-        { id: 'snap-1', entity_id: 'contact-a', expires_at: '2026-05-10T10:00:00Z' },
+        {
+          id: 'snap-1',
+          entity_id: 'contact-a',
+          expires_at: '2026-05-10T10:00:00Z',
+        },
       ]);
       // Entity updated_at matches merge time (no post-merge edits)
       mockEntityService.getEntity.mockResolvedValue({
@@ -190,7 +199,11 @@ describe('MergeHistoryService', () => {
     it('should handle entity service failure gracefully for modification check', async () => {
       mockHistoryRepo.findById.mockResolvedValue(baseMergeHistory);
       mockSnapshotRepo.findByMergeHistory.mockResolvedValue([
-        { id: 'snap-1', entity_id: 'contact-a', expires_at: '2026-05-10T10:00:00Z' },
+        {
+          id: 'snap-1',
+          entity_id: 'contact-a',
+          expires_at: '2026-05-10T10:00:00Z',
+        },
       ]);
       mockEntityService.getEntity.mockRejectedValue(new Error('DB error'));
 
@@ -204,7 +217,10 @@ describe('MergeHistoryService', () => {
 
   describe('getMergeHistory', () => {
     it('should return all history when no entityId is provided', async () => {
-      const allHistory = [baseMergeHistory, { ...baseMergeHistory, id: 'merge-2' }];
+      const allHistory = [
+        baseMergeHistory,
+        { ...baseMergeHistory, id: 'merge-2' },
+      ];
       mockHistoryRepo.find.mockResolvedValue(allHistory);
 
       const result = await historyService.getMergeHistory();
@@ -239,7 +255,9 @@ describe('MergeHistoryService', () => {
       // contact-a is in source_entity_ids, should be found via findBySourceEntity
       expect(result.history).toHaveLength(1);
       expect(result.history[0].id).toBe('merge-1');
-      expect(mockHistoryRepo.findBySourceEntity).toHaveBeenCalledWith('contact-a');
+      expect(mockHistoryRepo.findBySourceEntity).toHaveBeenCalledWith(
+        'contact-a'
+      );
     });
 
     it('should deduplicate results', async () => {

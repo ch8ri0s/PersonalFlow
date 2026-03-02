@@ -31,6 +31,10 @@ vi.mock('react-hot-toast', () => {
   return { default: mockToast, toast: mockToast };
 });
 
+// Use the REAL useToast (overrides the global mock in vitest.setup.happydom.ts)
+// because this integration test validates showProgressToast → toast.custom() flow
+vi.unmock('../../src/renderer/src/hooks/app/useToast');
+
 // Mock ToastWithProgress component
 vi.mock('../../src/renderer/src/components/ui/ToastWithProgress', () => ({
   ToastWithProgress: (props: Record<string, unknown>) => props,

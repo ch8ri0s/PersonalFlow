@@ -9,6 +9,58 @@ import './i18n-setup';
 // ── Phase 3: DOM Mocks (122 lines — skipped by node project) ─────────────────
 import './dom-mocks';
 
+// ── Phase 3.5: react-hot-toast Global Mock ───────────────────────────────────
+// useToast hook imports `toast` (default export) from react-hot-toast.
+// This global mock ensures all frontend tests have a working default export.
+// Individual test files can override with their own vi.mock() if needed.
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    loading: vi.fn(),
+    warning: vi.fn(),
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast, Toaster: () => null };
+});
+
+// ── Phase 3.6: useToast Global Mock ─────────────────────────────────────────
+// useToast wraps react-hot-toast via showProgressToast → toast.custom().
+// Tests that assert on toast.success/error need a direct mock of useToast
+// so calls go straight to vi.fn() instead of through showProgressToast.
+// The mock API is exposed on window.__mockToastApi for test assertions.
+vi.mock('../../src/renderer/src/hooks/app/useToast', () => {
+  const mockToastApi = {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+    promise: vi.fn(),
+    custom: vi.fn(),
+    successWithUndo: vi.fn(),
+  };
+  // Expose globally so tests can access the mock for assertions
+  if (typeof globalThis !== 'undefined') {
+    (globalThis as any).__mockToastApi = mockToastApi;
+  }
+  return {
+    useToast: () => mockToastApi,
+    showProgressToast: vi.fn(),
+    sanitizeContent: (s: string) => s,
+    getSafeErrorMessage: () => 'An unexpected error occurred',
+    truncate: (s: string) => s,
+    rawToast: Object.assign(vi.fn(), {
+      success: vi.fn(),
+      error: vi.fn(),
+      custom: vi.fn(),
+      dismiss: vi.fn(),
+    }),
+  };
+});
+
 // ── Phase 4: Frontend Logger Mock ─────────────────────────────────────────────
 const createLoggerMock = () => ({
   debug: vi.fn(),
@@ -159,7 +211,12 @@ if (typeof window !== 'undefined') {
       version: {
         getInfo: vi.fn().mockResolvedValue({
           success: true,
-          data: { version: '1.0.0', current: '1.0.0', isDev: true, platform: 'darwin' },
+          data: {
+            version: '1.0.0',
+            current: '1.0.0',
+            isDev: true,
+            platform: 'darwin',
+          },
         }),
         check: vi.fn().mockResolvedValue({
           success: true,
@@ -185,18 +242,33 @@ if (typeof window !== 'undefined') {
       activity: {
         getActive: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getRecent: vi.fn().mockResolvedValue({ success: true, data: [] }),
-        cancel: vi.fn().mockResolvedValue({ success: true, data: { cancelled: true } }),
+        cancel: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { cancelled: true } }),
         retry: vi.fn().mockResolvedValue({ success: true, data: null }),
         onProgress: vi.fn().mockReturnValue(() => {}),
       },
 
       // Duplicate detection operations (Story 16.1)
       duplicate: {
-        findAll: vi.fn().mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
-        findForEntity: vi.fn().mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
-        getGroups: vi.fn().mockResolvedValue({ success: true, data: { groups: [], total_count: 0, has_more: false } }),
-        markReviewed: vi.fn().mockResolvedValue({ success: true, data: { updated: true } }),
-        dismiss: vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } }),
+        findAll: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
+        findForEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
+        getGroups: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { groups: [], total_count: 0, has_more: false },
+          }),
+        markReviewed: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { updated: true } }),
+        dismiss: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { dismissed: true } }),
       },
 
       // Events - KG event system only

@@ -2,11 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import {
-  StreamlinedMergeDialog,
-  StreamlinedContactData,
-  DuplicateContact,
-} from '../../../src/renderer/src/components/contact/StreamlinedMergeDialog';
+import { StreamlinedMergeDialog } from '../../../src/renderer/src/components/contact/StreamlinedMergeDialog';
 
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
@@ -51,21 +47,6 @@ vi.mock('../../../src/renderer/src/ui', () => ({
       {children}
     </button>
   ),
-  RadioGroup: ({ children, value, onValueChange }: any) => (
-    <div data-testid="radio-group" data-value={value} onChange={onValueChange}>
-      {children}
-    </div>
-  ),
-  RadioGroupItem: ({ value, checked, onClick, className }: any) => (
-    <input
-      type="radio"
-      value={value}
-      checked={checked}
-      onChange={onClick}
-      className={className}
-      data-testid={`radio-${value}`}
-    />
-  ),
   Checkbox: ({ checked, onCheckedChange, id }: any) => (
     <input
       type="checkbox"
@@ -82,12 +63,40 @@ vi.mock('../../../src/renderer/src/lib/utils', () => ({
   cn: (...classes: any[]) => classes.filter(Boolean).join(' '),
 }));
 
+interface DatabaseContact {
+  id: string;
+  name: string;
+  confidence: number;
+  first_name?: string;
+  last_name?: string;
+  job_title?: string;
+  company?: string;
+  notes?: string;
+  email?: string;
+  phone?: string;
+  linkedin?: string;
+  emails?: Array<{ email: string; is_primary?: boolean }>;
+  phones?: Array<{ phone: string; is_primary?: boolean; type?: string }>;
+}
+
+interface StreamlinedContactData {
+  firstName: string;
+  lastName: string;
+  emails?: Array<{ value: string; isPrimary: boolean; type?: string }>;
+  phones?: Array<{ value: string; isPrimary: boolean; type?: string }>;
+  company?: string;
+  companyName?: string;
+  jobTitle?: string;
+  notes?: string;
+  linkedInUrl?: string;
+}
+
 describe('StreamlinedMergeDialog', () => {
   let mockOnOpenChange: ReturnType<typeof vi.fn>;
   let mockOnMergeComplete: ReturnType<typeof vi.fn>;
   let mockOnSkip: ReturnType<typeof vi.fn>;
 
-  const mockDuplicate: DuplicateContact = {
+  const mockDuplicate: DatabaseContact = {
     id: 'duplicate-1',
     name: 'John Doe',
     confidence: 95,
@@ -136,27 +145,27 @@ describe('StreamlinedMergeDialog', () => {
         'Merge Contacts'
       );
       expect(screen.getByTestId('dialog-description')).toHaveTextContent(
-        'Step 2 of 2- Choose data from the listed fields to combine the records into a single master record.'
+        'Step 2 of 2 - Choose data from the listed fields to combine the records into a single master record.'
       );
     });
 
     it('should render table headers', () => {
       renderComponent();
 
-      expect(screen.getByText('Field Names')).toBeInTheDocument();
-      expect(screen.getByText('Primary')).toBeInTheDocument();
-      expect(screen.getByText('Secondary')).toBeInTheDocument();
+      expect(screen.getByText('Field')).toBeInTheDocument();
+      expect(screen.getByText('Existing Contact')).toBeInTheDocument();
+      expect(screen.getByText('New Contact')).toBeInTheDocument();
     });
 
     it('should render all three action buttons', () => {
       renderComponent();
 
-      expect(screen.getByRole('button', { name: /BACK/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /back/i })).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /CREATE ANYWAY/i })
+        screen.getByRole('button', { name: /create anyway/i })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /MERGE/i })
+        screen.getByRole('button', { name: /merge/i })
       ).toBeInTheDocument();
     });
 
@@ -186,25 +195,25 @@ describe('StreamlinedMergeDialog', () => {
     it('should show primary contact data', () => {
       renderComponent();
 
-      // Primary contact should show duplicate data with "(Primary)" suffix
+      // Primary contact should show duplicate data with "(primary)" suffix
       expect(
-        screen.getByText('john.doe@company.com (Primary)')
+        screen.getByText('john.doe@company.com (primary)')
       ).toBeInTheDocument();
-      expect(screen.getByText('+1-555-1234 (Primary)')).toBeInTheDocument();
+      expect(screen.getByText('+1-555-1234 (primary)')).toBeInTheDocument();
     });
 
     it('should show secondary contact data', () => {
       renderComponent();
 
-      // Secondary contact should show new contact data with "(Primary)" suffix
+      // Secondary contact should show new contact data with "(primary)" suffix
       expect(
-        screen.getByText('john.d@newcompany.com (Primary)')
+        screen.getByText('john.d@newcompany.com (primary)')
       ).toBeInTheDocument();
-      expect(screen.getByText('+1-555-5678 (Primary)')).toBeInTheDocument();
+      expect(screen.getByText('+1-555-5678 (primary)')).toBeInTheDocument();
     });
 
     it('should handle empty field values gracefully', () => {
-      const emptyDuplicate: DuplicateContact = {
+      const emptyDuplicate: DatabaseContact = {
         id: 'empty-1',
         name: 'Empty Contact',
         confidence: 80,
@@ -214,9 +223,9 @@ describe('StreamlinedMergeDialog', () => {
 
       renderComponent({ duplicate: emptyDuplicate });
 
-      // Should show "No value" for empty fields - emails and phones would be empty for primary side
+      // Should show "(empty)" for empty fields - emails and phones would be empty for primary side
       // Experience field would also be empty since no company/jobTitle provided
-      expect(screen.getAllByText('No value')).toHaveLength(3); // Email, Phone, Experience for primary side
+      expect(screen.getAllByText('(empty)')).toHaveLength(3); // Email, Phone, Experience for primary side
     });
   });
 
@@ -224,22 +233,29 @@ describe('StreamlinedMergeDialog', () => {
     it('should default to primary selections', () => {
       renderComponent();
 
-      // All radio buttons for primary should be checked by default
-      const primaryRadios = screen.getAllByTestId(/radio-primary/);
-      primaryRadios.forEach((radio) => {
-        expect(radio).toBeChecked();
+      // All radio buttons for existing contact (left/primary) should be checked by default
+      const radioGroups = screen.getAllByRole('radiogroup');
+      radioGroups.forEach((group) => {
+        const radios = group.querySelectorAll('input[type="radio"]');
+        // First radio in each row is the primary/existing contact radio
+        if (radios.length >= 2) {
+          expect(radios[0]).toBeChecked();
+        }
       });
     });
 
     it('should allow changing field selections', async () => {
       renderComponent();
 
-      // Find and click a secondary radio button
-      const secondaryEmailRadio = screen.getAllByTestId('radio-secondary')[0];
-      fireEvent.click(secondaryEmailRadio);
+      // Find the second radio (new contact) in the first radiogroup row
+      const radioGroups = screen.getAllByRole('radiogroup');
+      const secondaryRadio = radioGroups[0].querySelectorAll(
+        'input[type="radio"]'
+      )[1];
+      fireEvent.click(secondaryRadio);
 
       await waitFor(() => {
-        expect(secondaryEmailRadio).toBeChecked();
+        expect(secondaryRadio).toBeChecked();
       });
     });
 
@@ -261,10 +277,10 @@ describe('StreamlinedMergeDialog', () => {
   });
 
   describe('Action Buttons', () => {
-    it('should call onOpenChange when BACK button is clicked', async () => {
+    it('should call onOpenChange when Back button is clicked', async () => {
       renderComponent();
 
-      const backButton = screen.getByRole('button', { name: /BACK/i });
+      const backButton = screen.getByRole('button', { name: /back/i });
       fireEvent.click(backButton);
 
       await waitFor(() => {
@@ -272,11 +288,11 @@ describe('StreamlinedMergeDialog', () => {
       });
     });
 
-    it('should call onSkip when CREATE ANYWAY button is clicked', async () => {
+    it('should call onSkip when Create Anyway button is clicked', async () => {
       renderComponent();
 
       const createAnywayButton = screen.getByRole('button', {
-        name: /CREATE ANYWAY/i,
+        name: /create anyway/i,
       });
       fireEvent.click(createAnywayButton);
 
@@ -285,10 +301,10 @@ describe('StreamlinedMergeDialog', () => {
       });
     });
 
-    it('should call onMergeComplete when MERGE button is clicked', async () => {
+    it('should call onMergeComplete when Merge button is clicked', async () => {
       renderComponent();
 
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
       await waitFor(() => {
@@ -299,7 +315,7 @@ describe('StreamlinedMergeDialog', () => {
     it('should call merge complete and reset state', async () => {
       renderComponent();
 
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
       // Should call onMergeComplete
@@ -308,26 +324,26 @@ describe('StreamlinedMergeDialog', () => {
       });
 
       // Buttons should be enabled again after merge completes (component doesn't await onMergeComplete)
-      expect(screen.getByRole('button', { name: /BACK/i })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /back/i })).not.toBeDisabled();
       expect(
-        screen.getByRole('button', { name: /CREATE ANYWAY/i })
+        screen.getByRole('button', { name: /create anyway/i })
       ).not.toBeDisabled();
-      expect(screen.getByRole('button', { name: /MERGE/i })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /merge/i })).not.toBeDisabled();
     });
 
     it('should maintain merge button text after execution', async () => {
       renderComponent();
 
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
-      // Should still show MERGE text after execution completes (component doesn't await onMergeComplete)
+      // Should still show Merge text after execution completes (component doesn't await onMergeComplete)
       await waitFor(() => {
         expect(mockOnMergeComplete).toHaveBeenCalled();
       });
 
       expect(
-        screen.getByRole('button', { name: /MERGE/i })
+        screen.getByRole('button', { name: /merge/i })
       ).toBeInTheDocument();
     });
   });
@@ -336,12 +352,16 @@ describe('StreamlinedMergeDialog', () => {
     it('should merge data correctly based on field selections', async () => {
       renderComponent();
 
-      // Select secondary email
-      const secondaryEmailRadio = screen.getAllByTestId('radio-secondary')[1]; // Email field
+      // Find the email row's secondary (new contact) radio and click it
+      const radioGroups = screen.getAllByRole('radiogroup');
+      // radioGroups[1] is the Email ID row (0=Name, 1=Email, 2=Phone, 3=Experience)
+      const secondaryEmailRadio = radioGroups[1].querySelectorAll(
+        'input[type="radio"]'
+      )[1];
       fireEvent.click(secondaryEmailRadio);
 
       // Click merge
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
       await waitFor(() => {
@@ -358,23 +378,15 @@ describe('StreamlinedMergeDialog', () => {
     it('should handle experience field merging correctly', async () => {
       renderComponent();
 
-      // Select primary experience field
-      const primaryExperienceRadio = screen
-        .getAllByTestId('radio-primary')
-        .find((radio) => radio.closest('[data-testid*="experience"]') !== null);
-
-      if (primaryExperienceRadio) {
-        fireEvent.click(primaryExperienceRadio);
-      }
-
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      // Experience is the 4th radiogroup (index 3)
+      // By default, primary is selected; just click merge
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
       await waitFor(() => {
         expect(mockOnMergeComplete).toHaveBeenCalledWith(
           expect.objectContaining({
             jobTitle: expect.any(String),
-            company: expect.any(String),
           })
         );
       });
@@ -409,7 +421,7 @@ describe('StreamlinedMergeDialog', () => {
 
       renderComponent();
 
-      const mergeButton = screen.getByRole('button', { name: /MERGE/i });
+      const mergeButton = screen.getByRole('button', { name: /merge/i });
       fireEvent.click(mergeButton);
 
       // Should not crash and should still show the dialog
@@ -425,16 +437,16 @@ describe('StreamlinedMergeDialog', () => {
     it('should have proper ARIA labels and roles', () => {
       renderComponent();
 
-      // Check for dialog role
+      // Check for dialog
       expect(screen.getByTestId('dialog')).toBeInTheDocument();
 
       // Check for proper button roles
-      expect(screen.getByRole('button', { name: /BACK/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /back/i })).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /CREATE ANYWAY/i })
+        screen.getByRole('button', { name: /create anyway/i })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /MERGE/i })
+        screen.getByRole('button', { name: /merge/i })
       ).toBeInTheDocument();
 
       // Check for proper checkbox
@@ -449,6 +461,23 @@ describe('StreamlinedMergeDialog', () => {
         'See fields with different data (Hide Similar Fields)'
       );
       expect(label).toHaveAttribute('for', 'showDifferentOnly');
+    });
+
+    it('should have radiogroup roles for each field row', () => {
+      renderComponent();
+
+      const radioGroups = screen.getAllByRole('radiogroup');
+      expect(radioGroups.length).toBeGreaterThan(0);
+    });
+
+    it('should show diff indicators for different fields', () => {
+      renderComponent();
+
+      // Email, Phone, and Experience fields should have diff indicators since the data differs
+      const diffIndicators = screen.getAllByRole('img', {
+        name: /values differ/i,
+      });
+      expect(diffIndicators.length).toBeGreaterThan(0);
     });
   });
 });

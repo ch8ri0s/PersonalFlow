@@ -96,7 +96,10 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
     : undefined;
 
   const handleFormSubmit = useCallback(
-    async (data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => {
+    async (
+      data: StreamlinedContactData,
+      options: StreamlinedWorkflowOptions
+    ) => {
       if (onSubmit.length === 2) {
         await (
           onSubmit as (
@@ -122,7 +125,7 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         data-testid="contact-modal-dialog"
-        className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-background! border border-border/50 shadow-2xl"
+        className="max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl bg-background! border border-border/50 shadow-2xl"
         overlayClassName="bg-black/20 backdrop-blur-[2px]"
       >
         <FormVariant

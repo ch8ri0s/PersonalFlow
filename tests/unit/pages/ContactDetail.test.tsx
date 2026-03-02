@@ -27,14 +27,16 @@ vi.mock('react-router-dom', async () => {
 });
 
 // Mock react-hot-toast
-vi.mock('react-hot-toast', () => ({
-  toast: {
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
     loading: vi.fn(),
-  },
-  Toaster: () => null,
-}));
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast, Toaster: () => null };
+});
 
 // Mock i18next
 vi.mock('react-i18next', () => ({

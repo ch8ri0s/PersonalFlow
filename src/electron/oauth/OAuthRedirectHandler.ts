@@ -436,9 +436,7 @@ export class OAuthRedirectHandler {
       if (this.linkedinImportHandler) {
         await this.linkedinImportHandler(contactData);
       } else {
-        logger.warn(
-          'LinkedIn import handler not registered, queueing contact'
-        );
+        logger.warn('LinkedIn import handler not registered, queueing contact');
         this.pendingLinkedinImports.push(contactData);
       }
     } catch (error) {

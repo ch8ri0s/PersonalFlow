@@ -7,26 +7,32 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 
-// Use vi.hoisted to define mocks before hoisting
-const { mockToast, mockT } = vi.hoisted(() => ({
-  mockToast: {
+// Use vi.hoisted for stable references that prevent infinite re-renders
+const { mockT, mockToastApi } = vi.hoisted(() => ({
+  mockT: (key: string) => key,
+  mockToastApi: {
     success: vi.fn(),
     error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+    promise: vi.fn(),
+    custom: vi.fn(),
+    successWithUndo: vi.fn(),
   },
-  mockT: (key: string) => key,
 }));
 
-// Mock react-i18next
+// Mock react-i18next — must return stable t reference
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: mockT,
   }),
 }));
 
-// Mock react-hot-toast
-vi.mock('react-hot-toast', () => ({
-  default: mockToast,
-  toast: mockToast,
+// Mock useToast with local mock to avoid cross-test contamination
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => mockToastApi,
 }));
 
 import { useSavedPaths } from '../../../src/renderer/src/hooks/domain/useSavedPaths';
@@ -152,12 +158,14 @@ describe('useSavedPaths', () => {
 
       let savedPath: any;
       await act(async () => {
-        savedPath = await result.current.savePath(['id1', 'id2'], { name: 'New Path' });
+        savedPath = await result.current.savePath(['id1', 'id2'], {
+          name: 'New Path',
+        });
       });
 
       expect(savedPath).toEqual(expectedSummary);
       expect(result.current.savedPaths).toContainEqual(expectedSummary);
-      expect(mockToast.success).toHaveBeenCalledWith('savedPaths.saved');
+      expect(mockToastApi.success).toHaveBeenCalledWith('savedPaths.saved');
     });
 
     it('should not save a path with less than 2 entities', async () => {
@@ -173,7 +181,9 @@ describe('useSavedPaths', () => {
       });
 
       expect(savedPath).toBeNull();
-      expect(mockToast.error).toHaveBeenCalledWith('savedPaths.errors.pathTooShort');
+      expect(mockToastApi.error).toHaveBeenCalledWith(
+        'savedPaths.errors.pathTooShort'
+      );
       expect(mockBookmarkAPI.savePath).not.toHaveBeenCalled();
     });
 
@@ -195,7 +205,7 @@ describe('useSavedPaths', () => {
       });
 
       expect(savedPath).toBeNull();
-      expect(mockToast.error).toHaveBeenCalledWith('Save failed');
+      expect(mockToastApi.error).toHaveBeenCalledWith('Save failed');
     });
   });
 
@@ -236,7 +246,7 @@ describe('useSavedPaths', () => {
 
       expect(deleted!).toBe(true);
       expect(result.current.savedPaths).toHaveLength(0);
-      expect(mockToast.success).toHaveBeenCalledWith('savedPaths.deleted');
+      expect(mockToastApi.success).toHaveBeenCalledWith('savedPaths.deleted');
     });
 
     it('should show error toast on delete failure', async () => {
@@ -257,7 +267,7 @@ describe('useSavedPaths', () => {
       });
 
       expect(deleted!).toBe(false);
-      expect(mockToast.error).toHaveBeenCalledWith('Delete failed');
+      expect(mockToastApi.error).toHaveBeenCalledWith('Delete failed');
     });
   });
 
@@ -303,7 +313,9 @@ describe('useSavedPaths', () => {
     });
 
     it('should return false on validation error', async () => {
-      mockBookmarkAPI.validatePath.mockRejectedValue(new Error('Network error'));
+      mockBookmarkAPI.validatePath.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const { result } = renderHook(() => useSavedPaths());
 
@@ -387,7 +399,7 @@ describe('useSavedPaths', () => {
 
       expect(updated).toEqual(expectedSummary);
       expect(result.current.savedPaths[0].name).toBe('New Name');
-      expect(mockToast.success).toHaveBeenCalledWith('savedPaths.updated');
+      expect(mockToastApi.success).toHaveBeenCalledWith('savedPaths.updated');
     });
   });
 
@@ -487,7 +499,9 @@ describe('useSavedPaths', () => {
         await result.current.refresh();
       });
 
-      expect(mockBookmarkAPI.getPaths.mock.calls.length).toBeGreaterThan(initialCallCount);
+      expect(mockBookmarkAPI.getPaths.mock.calls.length).toBeGreaterThan(
+        initialCallCount
+      );
       expect(result.current.savedPaths).toEqual(newPaths);
     });
   });

@@ -38,10 +38,23 @@ targets_protected = (
     current_branch in ["main", "develop"]
 )
 
-# Block direct push to main/develop (unless force push which is already dangerous)
-if targets_protected and not is_force_push:
+# Block any push (including force push) to main/develop
+if targets_protected:
     if current_branch in ["main", "develop"] or "origin main" in push_cmd or "origin develop" in push_cmd:
-        reason = f"""❌ Direct push to main/develop is not allowed!
+        if is_force_push:
+            reason = f"""🚨 FORCE PUSH to main/develop is STRICTLY FORBIDDEN!
+
+Force pushing to protected branches can destroy commit history for the entire team.
+
+Protected branches:
+  - main (production)
+  - develop (integration)
+
+Current branch: {current_branch}
+
+💡 Use feature/release/hotfix branches instead."""
+        else:
+            reason = f"""❌ Direct push to main/develop is not allowed!
 
 Protected branches:
   - main (production)

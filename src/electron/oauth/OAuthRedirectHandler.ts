@@ -14,6 +14,7 @@ import { app } from 'electron';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { logger } from '../../utils/logger';
+import { parseLinkedinImportUrl } from '../linkedinDeepLinkHandler';
 
 export interface OAuthCallbackData {
   code: string;
@@ -47,6 +48,10 @@ export class OAuthRedirectHandler {
   private loopbackServer: http.Server | null = null;
   private currentPort: number | null = null;
   private serverTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  private linkedinImportHandler:
+    | ((contactData: Record<string, any>) => Promise<void>)
+    | null = null;
+  private pendingLinkedinImports: Record<string, any>[] = [];
 
   private constructor() {
     this.registerCustomScheme();
@@ -230,6 +235,14 @@ export class OAuthRedirectHandler {
         url: url.substring(0, 50) + '...',
       });
 
+      // Check for LinkedIn import deep link before OAuth processing
+      const linkedinData = parseLinkedinImportUrl(url);
+      if (linkedinData) {
+        logger.info('Received LinkedIn import deep link');
+        this.handleLinkedinImport(linkedinData);
+        return;
+      }
+
       const parsedUrl = new URL(url);
       const code = parsedUrl.searchParams.get('code');
       const state = parsedUrl.searchParams.get('state');
@@ -263,10 +276,14 @@ export class OAuthRedirectHandler {
           this.unregisterCallback(state);
         })
         .catch((err) => {
-          logger.error('OAuth callback handler error:', err);
+          logger.error('OAuth callback handler error', {
+            error: (err as Error).message,
+          });
         });
     } catch (error) {
-      logger.error('Error parsing custom scheme callback:', error as Error);
+      logger.error('Error parsing custom scheme callback', {
+        error: (error as Error).message,
+      });
     }
   }
 
@@ -357,7 +374,9 @@ export class OAuthRedirectHandler {
           setTimeout(() => this.stopLoopbackServer(), 1000);
         })
         .catch((err) => {
-          logger.error('OAuth loopback callback handler error:', err);
+          logger.error('OAuth loopback callback handler error', {
+            error: (err as Error).message,
+          });
           res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(`
             <html>
@@ -373,9 +392,57 @@ export class OAuthRedirectHandler {
           `);
         });
     } catch (error) {
-      logger.error('Error handling loopback callback:', error as Error);
+      logger.error('Error handling loopback callback', {
+        error: (error as Error).message,
+      });
       res.writeHead(500, { 'Content-Type': 'text/html' });
       res.end('<html><body><h1>Internal Server Error</h1></body></html>');
+    }
+  }
+
+  /**
+   * Register a handler for LinkedIn contact imports via deep link
+   */
+  registerLinkedinImportHandler(
+    handler: (contactData: Record<string, any>) => Promise<void>
+  ): void {
+    this.linkedinImportHandler = handler;
+    logger.info('LinkedIn import handler registered');
+
+    // Process any pending imports that arrived before the handler was ready
+    if (this.pendingLinkedinImports.length > 0) {
+      logger.info(
+        `Processing ${this.pendingLinkedinImports.length} pending LinkedIn imports`
+      );
+      const pending = [...this.pendingLinkedinImports];
+      this.pendingLinkedinImports = [];
+      for (const data of pending) {
+        handler(data).catch((err) => {
+          logger.error('Failed to process pending LinkedIn import', {
+            error: (err as Error).message,
+          });
+        });
+      }
+    }
+  }
+
+  /**
+   * Handle LinkedIn contact import from deep link
+   */
+  private async handleLinkedinImport(
+    contactData: Record<string, any>
+  ): Promise<void> {
+    try {
+      if (this.linkedinImportHandler) {
+        await this.linkedinImportHandler(contactData);
+      } else {
+        logger.warn('LinkedIn import handler not registered, queueing contact');
+        this.pendingLinkedinImports.push(contactData);
+      }
+    } catch (error) {
+      logger.error('Failed to handle LinkedIn import', {
+        error: (error as Error).message,
+      });
     }
   }
 
@@ -385,5 +452,7 @@ export class OAuthRedirectHandler {
   cleanup(): void {
     this.stopLoopbackServer();
     this.callbackHandlers.clear();
+    this.linkedinImportHandler = null;
+    this.pendingLinkedinImports = [];
   }
 }

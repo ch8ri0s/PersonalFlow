@@ -1,0 +1,426 @@
+// tests/unit/electron/linkedinApiServer.test.ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const mockCreateContact = vi.fn();
+const mockSearchByLinkedinUrl = vi.fn();
+
+import {
+  handleHealthCheck,
+  handleContactImport,
+  handleBatchImport,
+  handleDuplicateCheck,
+  parseJsonBody,
+  routeLinkedinApi,
+} from '../../../src/electron/linkedinApiServer';
+
+describe('linkedinApiServer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('handleHealthCheck', () => {
+    it('returns status ok with version', () => {
+      const result = handleHealthCheck();
+      expect(result).toEqual({
+        status: 'ok',
+        version: expect.any(String),
+      });
+    });
+  });
+
+  describe('parseJsonBody', () => {
+    it('parses valid JSON from request chunks', async () => {
+      const chunks = [Buffer.from('{"first_name"'), Buffer.from(':"John"}')];
+      const result = await parseJsonBody(createMockReq(chunks));
+      expect(result).toEqual({ first_name: 'John' });
+    });
+
+    it('rejects invalid JSON', async () => {
+      const chunks = [Buffer.from('not json')];
+      await expect(parseJsonBody(createMockReq(chunks))).rejects.toThrow();
+    });
+
+    it('rejects body over 1MB', async () => {
+      const bigChunk = Buffer.alloc(1024 * 1024 + 1, 'a');
+      await expect(parseJsonBody(createMockReq([bigChunk]))).rejects.toThrow(
+        'too large'
+      );
+    });
+  });
+
+  describe('handleContactImport', () => {
+    it('validates required fields', async () => {
+      const result = await handleContactImport(
+        {},
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('calls createContact with valid data', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-1', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: {
+          first_name: 'John',
+          last_name: 'Doe',
+          linkedin_url: 'https://www.linkedin.com/in/johndoe',
+          job_title: 'Engineer',
+          company: 'Acme',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+      expect(result.body.data.is_new).toBe(true);
+      expect(mockCreateContact).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contact_data: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+          }),
+        })
+      );
+    });
+
+    it('returns 500 when createContact fails', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: false,
+        error: 'Database error',
+      });
+
+      const body = {
+        contact_data: {
+          first_name: 'John',
+          last_name: 'Doe',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('normalizes email strings to objects', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-2', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          emails: ['jane@example.com'],
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(mockCreateContact).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contact_data: expect.objectContaining({
+            emails: [{ address: 'jane@example.com', is_primary: false }],
+          }),
+        })
+      );
+    });
+  });
+
+  describe('handleBatchImport', () => {
+    it('validates required fields', async () => {
+      const result = await handleBatchImport(
+        {},
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(400);
+    });
+
+    it('imports multiple contacts', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-batch', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contacts: [
+          { first_name: 'Alice', last_name: 'A' },
+          { first_name: 'Bob', last_name: 'B' },
+        ],
+        duplicate_handling: 'skip',
+      };
+
+      const result = await handleBatchImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.data.imported).toBe(2);
+      expect(result.body.data.results).toHaveLength(2);
+    });
+
+    it('handles individual contact failures gracefully', async () => {
+      mockCreateContact
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            contact: { id: 'uuid-ok', entity_type: 'Contact' },
+            was_merged: false,
+            duplicates_found: [],
+          },
+        })
+        .mockRejectedValueOnce(new Error('DB error'));
+
+      const body = {
+        contacts: [
+          { first_name: 'Alice', last_name: 'A' },
+          { first_name: 'Bob', last_name: 'B' },
+        ],
+        duplicate_handling: 'skip',
+      };
+
+      const result = await handleBatchImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.data.imported).toBe(1);
+      expect(result.body.data.skipped).toBe(1);
+    });
+  });
+
+  describe('handleDuplicateCheck', () => {
+    it('returns error for empty linkedin_url', async () => {
+      const result = await handleDuplicateCheck('', mockSearchByLinkedinUrl);
+      expect(result.status).toBe(400);
+    });
+
+    it('returns exists:true when contact found', async () => {
+      mockSearchByLinkedinUrl.mockResolvedValue({
+        id: 'uuid-existing',
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+        },
+      });
+
+      const result = await handleDuplicateCheck(
+        'https://www.linkedin.com/in/johndoe',
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.exists).toBe(true);
+      expect(result.body.contact.id).toBe('uuid-existing');
+    });
+
+    it('returns exists:false when no contact found', async () => {
+      mockSearchByLinkedinUrl.mockResolvedValue(null);
+
+      const result = await handleDuplicateCheck(
+        'https://www.linkedin.com/in/nobody',
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.exists).toBe(false);
+    });
+
+    it('returns 500 when search throws an error', async () => {
+      mockSearchByLinkedinUrl.mockRejectedValue(new Error('DB down'));
+
+      const result = await handleDuplicateCheck(
+        'https://www.linkedin.com/in/someone',
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+      expect(result.body.error).toBe('Duplicate check failed');
+    });
+  });
+
+  describe('routeLinkedinApi', () => {
+    function createMockRes() {
+      const headers: Record<string, string> = {};
+      let statusCode = 0;
+      let body = '';
+      return {
+        setHeader(key: string, value: string) {
+          headers[key] = value;
+        },
+        writeHead(code: number, hdrs?: Record<string, string>) {
+          statusCode = code;
+          if (hdrs) Object.assign(headers, hdrs);
+        },
+        end(data?: string) {
+          body = data || '';
+        },
+        getStatusCode: () => statusCode,
+        getBody: () => body,
+        getHeaders: () => headers,
+      };
+    }
+
+    function createMockIncoming(
+      method: string,
+      urlStr: string,
+      origin?: string
+    ) {
+      return {
+        method,
+        url: urlStr,
+        headers: { origin: origin || '' },
+        on: vi.fn(),
+      };
+    }
+
+    it('returns false for non-linkedin routes', () => {
+      const req = createMockIncoming('GET', '/oauth/callback');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/oauth/callback');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(false);
+    });
+
+    it('handles CORS preflight for linkedin routes', () => {
+      const req = createMockIncoming(
+        'OPTIONS',
+        '/api/linkedin/health',
+        'chrome-extension://abc123'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      expect(res.getStatusCode()).toBe(204);
+      expect(res.getHeaders()['Access-Control-Allow-Origin']).toBe(
+        'chrome-extension://abc123'
+      );
+    });
+
+    it('routes GET /api/linkedin/health correctly', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/health');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      const body = JSON.parse(res.getBody());
+      expect(body.status).toBe('ok');
+      expect(body.version).toBeDefined();
+    });
+
+    it('returns 404 for unknown linkedin routes', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/unknown');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/unknown');
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(handled).toBe(true);
+      expect(res.getStatusCode()).toBe(404);
+    });
+
+    it('does not set CORS origin for disallowed origins', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/health',
+        'https://evil.com'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        mockCreateContact,
+        mockSearchByLinkedinUrl
+      );
+      expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
+    });
+  });
+});
+
+// Helper to create mock IncomingMessage-like object
+function createMockReq(chunks: Buffer[]) {
+  return {
+    on(event: string, cb: (...args: any[]) => void) {
+      if (event === 'data') {
+        chunks.forEach((chunk) => cb(chunk));
+      }
+      if (event === 'end') {
+        cb();
+      }
+      if (event === 'error') {
+        // no-op
+      }
+      return this;
+    },
+  };
+}

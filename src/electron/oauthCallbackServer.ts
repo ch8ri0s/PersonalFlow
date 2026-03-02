@@ -12,10 +12,36 @@ import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { URL } from 'url';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
+import { routeLinkedinApi } from './linkedinApiServer';
 
 let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let assignedPort: number = 0;
+
+// LinkedIn service callbacks (set after service initialization)
+let linkedinServices: {
+  createContact: (options: any) => Promise<any>;
+  searchByLinkedinUrl: (url: string) => Promise<any>;
+} | null = null;
+
+/**
+ * Set LinkedIn service callbacks for the API routes.
+ * Must be called after services are initialized.
+ */
+export function setLinkedinServices(services: {
+  createContact: (options: any) => Promise<any>;
+  searchByLinkedinUrl: (url: string) => Promise<any>;
+}): void {
+  linkedinServices = services;
+  logger.info('LinkedIn services registered with OAuth callback server');
+}
+
+function getLinkedinServices() {
+  if (!linkedinServices) {
+    throw new Error('LinkedIn services not initialized');
+  }
+  return linkedinServices;
+}
 
 // OAuth ports to try (in order)
 const OAUTH_PORTS = [
@@ -44,14 +70,44 @@ export function startOAuthCallbackServer(
     }
 
     server = createServer((req: IncomingMessage, res: ServerResponse) => {
-      // Only accept GET requests (RFC 8252: auth code delivered via GET redirect)
+      const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
+
+      // Route LinkedIn API requests (GET, POST, OPTIONS)
+      if (url.pathname.startsWith('/api/linkedin/')) {
+        try {
+          const services = getLinkedinServices();
+          if (
+            routeLinkedinApi(
+              req,
+              res,
+              url,
+              services.createContact,
+              services.searchByLinkedinUrl
+            )
+          ) {
+            return;
+          }
+        } catch (error) {
+          logger.warn('LinkedIn API request received but services not ready', {
+            error: (error as Error).message,
+          });
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: 'PersonalFLOW services not yet initialized',
+            })
+          );
+          return;
+        }
+      }
+
+      // Existing OAuth routes — only accept GET
       if (req.method !== 'GET') {
-        res.writeHead(405, { 'Content-Type': 'text/html', 'Allow': 'GET' });
+        res.writeHead(405, { 'Content-Type': 'text/html', Allow: 'GET' });
         res.end('<html><body><h1>405 Method Not Allowed</h1></body></html>');
         return;
       }
-
-      const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
 
       // Handle both /oauth/callback and /auth/google/callback paths
       if (
@@ -93,10 +149,13 @@ function tryPorts(
 
   server!.once('error', (error: Error & { code?: string }) => {
     if (error.code === 'EADDRINUSE') {
-      logger.warn(`Port ${port} is in use, trying next port...`);
+      logger.warn('Port is in use, trying next port', { port });
       tryPorts(ports, index + 1, resolve, reject);
     } else {
-      logger.error('OAuth callback server error:', error);
+      logger.error('OAuth callback server error', {
+        error: error.message,
+        code: error.code,
+      });
       reject(error);
     }
   });
@@ -147,14 +206,20 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
     if (!state) {
       logger.error('OAuth callback rejected: missing state parameter');
       res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
-      res.end('<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>');
+      res.end(
+        '<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>'
+      );
       return;
     }
 
     if (!code && !error) {
-      logger.error('OAuth callback rejected: missing both code and error parameters');
+      logger.error(
+        'OAuth callback rejected: missing both code and error parameters'
+      );
       res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
-      res.end('<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>');
+      res.end(
+        '<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>'
+      );
       return;
     }
 
@@ -226,14 +291,18 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
 
       logger.info('Redirecting Electron window to OAuth callback');
       mainWindow.loadURL(rendererUrl).catch((loadError) => {
-        logger.error('Failed to load OAuth callback URL:', loadError);
+        logger.error('Failed to load OAuth callback URL', {
+          error: (loadError as Error).message,
+        });
       });
       mainWindow.focus();
     } else {
       logger.error('Main window not available for OAuth redirect');
     }
   } catch (error) {
-    logger.error('Error handling OAuth callback:', error as Error);
+    logger.error('Error handling OAuth callback', {
+      error: (error as Error).message,
+    });
     res.writeHead(500, { 'Content-Type': 'text/html' });
     res.end('<html><body><h1>500 Internal Server Error</h1></body></html>');
   }

@@ -38,19 +38,27 @@ export function useOnboarding() {
   }, [fetchStatus]);
 
   const completeOnboarding = useCallback(async () => {
-    const result = await window.kg.user.updateOnboarding(
-      state.currentStep,
-      true
-    );
-    if (result.success) {
-      setState((prev) => ({ ...prev, isCompleted: true }));
+    try {
+      const result = await window.kg.user.updateOnboarding(
+        state.currentStep,
+        true
+      );
+      if (result.success) {
+        setState((prev) => ({ ...prev, isCompleted: true }));
+      }
+    } catch {
+      // Best-effort — callers handle navigation regardless
     }
   }, [state.currentStep]);
 
   const updateStep = useCallback(async (step: number) => {
-    const result = await window.kg.user.updateOnboarding(step, false);
-    if (result.success) {
-      setState((prev) => ({ ...prev, currentStep: step }));
+    try {
+      const result = await window.kg.user.updateOnboarding(step, false);
+      if (result.success) {
+        setState((prev) => ({ ...prev, currentStep: step }));
+      }
+    } catch {
+      // Best-effort — step tracking is non-critical
     }
   }, []);
 

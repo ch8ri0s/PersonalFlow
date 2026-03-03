@@ -8,6 +8,7 @@ import '@testing-library/jest-dom';
 
 const mockNavigate = vi.fn();
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
+const mockSetLanguage = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
@@ -23,6 +24,32 @@ vi.mock('../../../src/renderer/src/hooks/app/useOnboarding', () => ({
   }),
 }));
 
+vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
+  useTranslation: () => ({
+    t: (key: string) => {
+      const translations: Record<string, string> = {
+        'onboarding.welcome.subtitle':
+          "Your private, local-first CRM. Choose how you'd like to get started.",
+        'onboarding.welcome.gmailPath.title': 'Connect Gmail',
+        'onboarding.welcome.gmailPath.description':
+          'Automatically discover your contacts from your email history',
+        'onboarding.welcome.manualPath.title': 'Add Your First Contact',
+        'onboarding.welcome.manualPath.description':
+          'Get started by manually entering your key contacts',
+        'onboarding.welcome.skip': 'Skip for now',
+        'onboarding.welcome.skipAriaLabel':
+          'Skip onboarding and go to dashboard',
+        'onboarding.welcome.languageSelector': 'Select language',
+      };
+      return translations[key] || key;
+    },
+    setLanguage: mockSetLanguage,
+    currentLanguage: 'en',
+    supportedLanguages: { en: 'English', fr: 'Français' },
+    isReady: true,
+  }),
+}));
+
 // Import after mocks are set up
 const { Welcome } = await import('../../../src/renderer/src/pages/Welcome');
 
@@ -34,7 +61,8 @@ describe('Welcome page', () => {
   describe('AC1: Welcome Screen Rendering', () => {
     it('renders the PersonalFLOW title', () => {
       render(<Welcome />);
-      expect(screen.getByText(/PersonalFLOW/i)).toBeInTheDocument();
+      expect(screen.getByText('Personal')).toBeInTheDocument();
+      expect(screen.getByText('FLOW')).toBeInTheDocument();
     });
 
     it('renders the subtitle/value proposition', () => {
@@ -82,6 +110,20 @@ describe('Welcome page', () => {
       });
       expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
+
+    it('navigates to dashboard even if completeOnboarding fails', async () => {
+      mockCompleteOnboarding.mockRejectedValueOnce(
+        new Error('Backend unavailable')
+      );
+      render(<Welcome />);
+
+      const skipLink = screen.getByText(/skip for now/i);
+      fireEvent.click(skipLink);
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      });
+    });
   });
 
   describe('AC5: Path Navigation', () => {
@@ -105,6 +147,42 @@ describe('Welcome page', () => {
       fireEvent.click(manualButton);
 
       expect(mockNavigate).toHaveBeenCalledWith('/onboarding/manual');
+    });
+  });
+
+  describe('Language Selector', () => {
+    it('renders the language selector button', () => {
+      render(<Welcome />);
+      expect(screen.getByTestId('language-selector')).toBeInTheDocument();
+    });
+
+    it('defaults to System when no explicit language choice in localStorage', () => {
+      render(<Welcome />);
+      const selector = screen.getByTestId('language-selector');
+      expect(selector).toHaveTextContent('System');
+    });
+
+    it('opens dropdown when clicked and shows all options', () => {
+      render(<Welcome />);
+      const selector = screen.getByTestId('language-selector');
+      fireEvent.click(selector);
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+      const options = screen.getAllByRole('option');
+      expect(options).toHaveLength(3); // System, English, Français
+    });
+
+    it('calls setLanguage when a language is selected', async () => {
+      render(<Welcome />);
+      const selector = screen.getByTestId('language-selector');
+      fireEvent.click(selector);
+
+      const frOption = screen.getByRole('option', { name: /Français/i });
+      fireEvent.click(frOption);
+
+      await waitFor(() => {
+        expect(mockSetLanguage).toHaveBeenCalledWith('fr');
+      });
     });
   });
 });

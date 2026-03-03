@@ -32,6 +32,21 @@ const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 const Welcome = lazy(() =>
   import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
 );
+const GmailOnboarding = lazy(() =>
+  import('../pages/onboarding/GmailOnboarding').then((m) => ({
+    default: m.GmailOnboarding,
+  }))
+);
+const ManualOnboarding = lazy(() =>
+  import('../pages/onboarding/ManualOnboarding').then((m) => ({
+    default: m.ManualOnboarding,
+  }))
+);
+const OnboardingComplete = lazy(() =>
+  import('../pages/onboarding/OnboardingComplete').then((m) => ({
+    default: m.OnboardingComplete,
+  }))
+);
 
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
@@ -69,41 +84,24 @@ export const AppRoutes: React.FC = () => {
     return <PageLoading />;
   }
 
+  // Shared element for / and /dashboard — avoids duplication
+  const dashboardOrWelcome = isCompleted ? (
+    <AppLayout>
+      <RouteErrorBoundary routeName="Dashboard">
+        <Suspense fallback={<PageLoading />}>
+          <Dashboard />
+        </Suspense>
+      </RouteErrorBoundary>
+    </AppLayout>
+  ) : (
+    <Navigate to="/welcome" replace />
+  );
+
   return (
     <Routes>
       {/* Onboarding gate: redirect / and /dashboard to /welcome for new users */}
-      <Route
-        path="/"
-        element={
-          isCompleted ? (
-            <AppLayout>
-              <RouteErrorBoundary routeName="Dashboard">
-                <Suspense fallback={<PageLoading />}>
-                  <Dashboard />
-                </Suspense>
-              </RouteErrorBoundary>
-            </AppLayout>
-          ) : (
-            <Navigate to="/welcome" replace />
-          )
-        }
-      />
-      <Route
-        path="/dashboard"
-        element={
-          isCompleted ? (
-            <AppLayout>
-              <RouteErrorBoundary routeName="Dashboard">
-                <Suspense fallback={<PageLoading />}>
-                  <Dashboard />
-                </Suspense>
-              </RouteErrorBoundary>
-            </AppLayout>
-          ) : (
-            <Navigate to="/welcome" replace />
-          )
-        }
-      />
+      <Route path="/" element={dashboardOrWelcome} />
+      <Route path="/dashboard" element={dashboardOrWelcome} />
       {/* Welcome route — rendered outside AppLayout, no sidebar */}
       <Route
         path="/welcome"
@@ -119,14 +117,49 @@ export const AppRoutes: React.FC = () => {
           )
         }
       />
-      {/* Onboarding flow routes (placeholder — implemented in Stories 8.2 and 8.3) */}
+      {/* Gmail onboarding flow — rendered outside AppLayout (Story 8-2) */}
       <Route
         path="/onboarding/gmail"
-        element={<Navigate to="/dashboard" replace />}
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Gmail Onboarding">
+              <Suspense fallback={<PageLoading />}>
+                <GmailOnboarding />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
+        }
       />
       <Route
         path="/onboarding/manual"
-        element={<Navigate to="/dashboard" replace />}
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Manual Onboarding">
+              <Suspense fallback={<PageLoading />}>
+                <ManualOnboarding />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
+        }
+      />
+      {/* Onboarding completion — rendered outside AppLayout (Story 8-4) */}
+      <Route
+        path="/onboarding/complete"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Onboarding Complete">
+              <Suspense fallback={<PageLoading />}>
+                <OnboardingComplete />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
+        }
       />
       <Route
         path="/contacts"

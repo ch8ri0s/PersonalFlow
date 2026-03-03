@@ -9,6 +9,7 @@ export { useUserProfile } from './useUserProfile';
 export type { UserProfile } from './useUserProfile';
 export { useOnboarding } from './useOnboarding';
 export type { OnboardingState } from './useOnboarding';
+export { useContextualTips } from './useContextualTips';
 
 // App Lifecycle & Performance
 export { useServiceReadiness } from './useServiceReadiness';

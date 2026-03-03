@@ -236,18 +236,39 @@ if (typeof window !== 'undefined') {
         setPreference: vi
           .fn()
           .mockResolvedValue({ success: true, data: undefined }),
-        getOnboarding: vi
+        getOnboarding: vi.fn().mockResolvedValue({
+          success: true,
+          data: { completed: true, step: 0 },
+        }),
+        updateOnboarding: vi.fn().mockResolvedValue({
+          success: true,
+          data: { completed: true, step: 0 },
+        }),
+      },
+
+      // Gmail scan operations (Story 5.2, used by Gmail onboarding Story 8-2)
+      gmailScan: {
+        start: vi.fn().mockResolvedValue({ success: true }),
+        getProgress: vi.fn().mockResolvedValue({
+          success: true,
+          data: { status: 'idle', discoveredContacts: 0, scannedEmails: 0 },
+        }),
+        cancel: vi.fn().mockResolvedValue({ success: true }),
+        getStatus: vi.fn().mockResolvedValue({
+          success: true,
+          data: { status: 'idle' },
+        }),
+        createSuggestions: vi.fn().mockResolvedValue({
+          success: true,
+          data: { total_discovered: 0, suggestions_created: 0 },
+        }),
+        getContactSuggestions: vi
           .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { completed: true, step: 0 },
-          }),
-        updateOnboarding: vi
+          .mockResolvedValue({ success: true, data: [] }),
+        rejectSuggestion: vi
           .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { completed: true, step: 0 },
-          }),
+          .mockResolvedValue({ success: true, data: { rejected: true } }),
+        onProgress: vi.fn().mockReturnValue(() => {}),
       },
 
       // Activity operations (Story 15.1, 15.3)

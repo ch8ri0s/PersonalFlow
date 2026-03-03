@@ -765,13 +765,16 @@ export class UserService extends BaseService {
     );
   }
 
+  /** The final onboarding step number (manual or gmail path) */
+  static readonly ONBOARDING_FINAL_STEP = 2;
+
   /**
    * Mark onboarding as fully completed
    */
   async completeOnboarding(): Promise<
     ServiceResult<{ completed: boolean; step: number }>
   > {
-    return this.updateOnboardingStatus(2, true);
+    return this.updateOnboardingStatus(UserService.ONBOARDING_FINAL_STEP, true);
   }
 
   /**

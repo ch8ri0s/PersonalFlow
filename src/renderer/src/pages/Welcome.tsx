@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, UserPlus, Globe, ChevronDown } from 'lucide-react';
 import { useTranslation } from '../hooks/app/useTranslation';
@@ -42,6 +42,16 @@ export const Welcome: React.FC = () => {
   const { t, setLanguage, currentLanguage } = useTranslation();
   const { completeOnboarding } = useOnboarding();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  // Close dropdown on Escape key
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [dropdownOpen]);
 
   // Determine if user has explicitly chosen a language (stored in localStorage)
   // If not, they're on "system" mode

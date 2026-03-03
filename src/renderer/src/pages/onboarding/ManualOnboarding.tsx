@@ -97,10 +97,9 @@ export const ManualOnboarding: React.FC = () => {
     await submitContact();
   }, [validate, submitContact]);
 
-  const handleRetry = useCallback(async () => {
+  const handleRetry = useCallback(() => {
     setFormState('form');
-    await submitContact();
-  }, [submitContact]);
+  }, []);
 
   const handleAddAnother = useCallback(() => {
     setFormData(INITIAL_FORM_DATA);

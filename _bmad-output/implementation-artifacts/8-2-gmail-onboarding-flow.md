@@ -1,6 +1,6 @@
 # Story 8.2: Gmail Onboarding Flow
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,6 +13,7 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 ## Acceptance Criteria
 
 **AC1: Gmail Explanation Screen**
+
 - **Given** I selected "Connect Gmail" on the welcome screen (Story 8.1)
 - **When** the Gmail onboarding flow starts
 - **Then** I see a brief explanation of what Gmail access provides
@@ -20,6 +21,7 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 - **And** I see a privacy reassurance ("All processing happens locally on your device")
 
 **AC2: OAuth Connection**
+
 - **Given** I am in the Gmail onboarding flow
 - **When** I click "Connect Gmail"
 - **Then** the OAuth flow begins (reuses Epic 5 Story 5.1 infrastructure)
@@ -27,6 +29,7 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 - **And** I can cancel and go back to the welcome screen
 
 **AC3: Contact Discovery Progress**
+
 - **Given** Gmail connects successfully during onboarding
 - **When** the connection completes
 - **Then** contact discovery begins automatically (reuses Epic 5 Story 5.2 infrastructure)
@@ -34,6 +37,7 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 - **And** I see a count of contacts discovered so far
 
 **AC4: Discovery Completion**
+
 - **Given** contact discovery completes during onboarding
 - **When** contacts are found
 - **Then** I see a summary screen ("Found 247 contacts!")
@@ -41,6 +45,7 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 - **And** I see a "Continue" button to proceed to the completion screen (Story 8.4)
 
 **AC5: Error Handling**
+
 - **Given** I am in the Gmail onboarding flow
 - **When** OAuth fails or discovery encounters an error
 - **Then** I see a clear error message with recovery options
@@ -97,49 +102,55 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 
 **This story depends on Epic 5 (Gmail Integration) being completed first.** Specifically:
 
-| Dependency | Epic 5 Story | Status | What It Provides |
-|-----------|--------------|--------|-----------------|
-| Gmail OAuth | 5.1: Connect Gmail via OAuth | in-progress | OAuth flow, token management, IPC handlers |
+| Dependency        | Epic 5 Story                      | Status        | What It Provides                                    |
+| ----------------- | --------------------------------- | ------------- | --------------------------------------------------- |
+| Gmail OAuth       | 5.1: Connect Gmail via OAuth      | in-progress   | OAuth flow, token management, IPC handlers          |
 | Contact Discovery | 5.2: Discover Contacts from Gmail | ready-for-dev | Email scanning, contact extraction, progress events |
 
 **Implementation Strategy:**
+
 - If Epic 5 is complete: reuse OAuth and discovery infrastructure directly
 - If Epic 5 is NOT complete: create the onboarding UI shell with placeholder integration points, wire up later
 - The UI/UX flow, routing, and onboarding state management can be built independently
 
 ### Existing Infrastructure
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `useOnboarding` hook | `src/renderer/src/hooks/app/useOnboarding.ts` | From Story 8.1 — manages onboarding state |
-| `OAuthCallback` page | `src/renderer/src/pages/OAuthCallback.tsx` | Existing OAuth callback handler |
-| `AppRoutes` | `src/renderer/src/layout/AppRoutes.tsx` | Routing — needs `/onboarding/gmail` route added |
-| Gmail IPC channels | `src/types/ipc.ts` | OAuth and discovery IPC channel type definitions |
+| Component            | Path                                          | Purpose                                          |
+| -------------------- | --------------------------------------------- | ------------------------------------------------ |
+| `useOnboarding` hook | `src/renderer/src/hooks/app/useOnboarding.ts` | From Story 8.1 — manages onboarding state        |
+| `OAuthCallback` page | `src/renderer/src/pages/OAuthCallback.tsx`    | Existing OAuth callback handler                  |
+| `AppRoutes`          | `src/renderer/src/layout/AppRoutes.tsx`       | Routing — needs `/onboarding/gmail` route added  |
+| Gmail IPC channels   | `src/types/ipc.ts`                            | OAuth and discovery IPC channel type definitions |
 
 ### Key Architecture Decisions
 
 **Page Layout:**
+
 - Gmail onboarding renders OUTSIDE of `AppLayout` (no sidebar) — same as Welcome page
 - Full-screen centered layout with step-by-step wizard feel
 - Steps are managed with local component state (not URL-based routing)
 
 **Integration Points:**
+
 - OAuth: `window.kg.invoke('gmail:auth:start')` or similar (depends on Epic 5 implementation)
 - Discovery: `window.kg.invoke('gmail:discover')` or similar
 - Progress: Either polling or IPC event listeners for real-time updates
 
 **Onboarding Step Tracking:**
+
 - Update `onboarding_step` to `1` when user enters Gmail flow
 - Update to `2` when discovery completes (ready for completion screen)
 - `onboarding_completed` set to `1` only in Story 8.4
 
 **Naming Conventions (CRITICAL):**
+
 - Backend/Database: `snake_case`
 - Frontend: `camelCase`
 
 ### Testing Standards
 
 **Unit tests required (>80% coverage):**
+
 - Use Vitest with happy-dom (renderer tests)
 - Mock `window.kg.invoke` for all IPC calls (OAuth, discovery, onboarding status)
 - Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
@@ -177,4 +188,9 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-_To be filled during implementation_
+- src/renderer/src/pages/onboarding/GmailOnboarding.tsx (new)
+- src/renderer/src/AppRoutes.tsx (modified — added /onboarding/gmail route)
+- src/renderer/src/i18n/locales/en.json (modified — added onboarding.gmail.\* keys)
+- src/renderer/src/i18n/locales/fr.json (modified — added onboarding.gmail.\* keys)
+- tests/setup/vitest.setup.ts (modified — added gmail onboarding mock translations)
+- tests/unit/pages/GmailOnboarding.test.tsx (new)

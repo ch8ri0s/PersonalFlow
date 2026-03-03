@@ -32,10 +32,14 @@ export const ContextualTip: React.FC<ContextualTipProps> = ({
     onDismiss(tipId);
   }, [onDismiss, tipId]);
 
-  // Handle Escape key to dismiss
+  // Handle Escape key to dismiss (only if this tip has focus)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (
+        event.key === 'Escape' &&
+        tipRef.current &&
+        tipRef.current.contains(document.activeElement)
+      ) {
         handleDismiss();
       }
     };

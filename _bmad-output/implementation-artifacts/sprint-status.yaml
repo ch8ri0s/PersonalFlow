@@ -132,10 +132,10 @@ development_status:
 
   # Epic 8: Onboarding & First-Run Experience (5 stories)
   epic-8: in-progress
-  8-1-first-run-welcome-and-path-selection: review
-  8-2-gmail-onboarding-flow: ready-for-dev
-  8-3-manual-contact-onboarding-flow: ready-for-dev
-  8-4-onboarding-completion-and-value-demonstration: ready-for-dev
+  8-1-first-run-welcome-and-path-selection: done
+  8-2-gmail-onboarding-flow: done
+  8-3-manual-contact-onboarding-flow: done
+  8-4-onboarding-completion-and-value-demonstration: done
   8-5-linkedin-extension-onboarding: ready-for-dev
   epic-8-retrospective: optional
 

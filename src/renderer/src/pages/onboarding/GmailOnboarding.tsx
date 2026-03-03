@@ -89,7 +89,11 @@ export const GmailOnboarding: React.FC = () => {
       if (!mountedRef.current) return;
 
       if (!authResult?.success) {
-        setError(authResult?.error || t('onboarding.gmail.error.message'));
+        setError(
+          typeof authResult?.error === 'string'
+            ? authResult.error
+            : t('onboarding.gmail.error.message')
+        );
         return;
       }
 
@@ -110,7 +114,11 @@ export const GmailOnboarding: React.FC = () => {
             }
             if (mountedRef.current) {
               setStep('discovery');
-              startDiscovery();
+              startDiscovery().catch(() => {
+                if (mountedRef.current) {
+                  setError(t('onboarding.gmail.error.message'));
+                }
+              });
             }
           }
         } catch {
@@ -393,7 +401,7 @@ export const GmailOnboarding: React.FC = () => {
           </p>
 
           {/* Real-time counters */}
-          <div className="flex justify-center gap-8 mb-4">
+          <div className="flex justify-center gap-8 mb-4" aria-live="polite">
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" aria-hidden="true" />
               <span className="text-lg font-medium text-foreground">

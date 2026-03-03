@@ -1,6 +1,6 @@
 # Story 8.4: Onboarding Completion and Value Demonstration
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,6 +13,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 ## Acceptance Criteria
 
 **AC1: Gmail Completion Stats**
+
 - **Given** I completed Gmail onboarding with contacts imported (Story 8.2)
 - **When** I arrive at the completion screen
 - **Then** I see a "Getting Started Complete" celebration (confetti animation or checkmark)
@@ -20,6 +21,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 - **And** I see a "Go to Dashboard" button to enter the main app
 
 **AC2: Manual Completion Stats**
+
 - **Given** I completed manual contact onboarding (Story 8.3)
 - **When** I arrive at the completion screen
 - **Then** I see a success message with count of contacts added
@@ -27,6 +29,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 - **And** I see tips for discovering the app's features
 
 **AC3: Contextual Tips**
+
 - **Given** onboarding is complete
 - **When** I enter the main app for the first time
 - **Then** I see contextual tip highlights on key features (e.g., "Press Cmd+K to search", "Use the sidebar to navigate")
@@ -34,6 +37,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 - **And** tips can be dismissed individually and don't reappear after dismissal
 
 **AC4: Connection Revelation**
+
 - **Given** I have multiple contacts after onboarding (Gmail path)
 - **When** any relationships are detected (same company, shared connections)
 - **Then** I see a "Connection Revelation" highlight on the completion screen
@@ -41,6 +45,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 - **And** the revelation is explained clearly (not a black-box magic moment)
 
 **AC5: Onboarding Marked Complete**
+
 - **Given** I am on the completion screen
 - **When** I click "Go to Dashboard" or "Start Exploring"
 - **Then** `onboarding_completed` is set to `1` on the User record
@@ -99,28 +104,31 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 
 ### Existing Infrastructure
 
-| Component | Path | Purpose |
-|-----------|------|---------|
+| Component            | Path                                          | Purpose                                                                 |
+| -------------------- | --------------------------------------------- | ----------------------------------------------------------------------- |
 | `useOnboarding` hook | `src/renderer/src/hooks/app/useOnboarding.ts` | From Story 8.1 — `completeOnboarding()` sets `onboarding_completed = 1` |
-| `useSettings` hook | `src/renderer/src/hooks/app/useSettings.ts` | For persisting dismissed tips via `app.dismissedTips` setting |
-| `SettingsService` | `src/services/kg/SettingsService.ts` | Backend settings CRUD for tips persistence |
-| Network search | `src/services/kg/SearchService.ts` | Relationship/network queries for connection revelation |
-| Dashboard | `src/renderer/src/pages/Dashboard.tsx` | Target page after onboarding — tips render here |
-| `AppRoutes` | `src/renderer/src/layout/AppRoutes.tsx` | Routing — needs `/onboarding/complete` route |
+| `useSettings` hook   | `src/renderer/src/hooks/app/useSettings.ts`   | For persisting dismissed tips via `app.dismissedTips` setting           |
+| `SettingsService`    | `src/services/kg/SettingsService.ts`          | Backend settings CRUD for tips persistence                              |
+| Network search       | `src/services/kg/SearchService.ts`            | Relationship/network queries for connection revelation                  |
+| Dashboard            | `src/renderer/src/pages/Dashboard.tsx`        | Target page after onboarding — tips render here                         |
+| `AppRoutes`          | `src/renderer/src/layout/AppRoutes.tsx`       | Routing — needs `/onboarding/complete` route                            |
 
 ### Key Architecture Decisions
 
 **Page Layout:**
+
 - Completion screen renders OUTSIDE of `AppLayout` (no sidebar) — same as all onboarding pages
 - Full-screen centered layout with celebration/success feel
 - After clicking "Go to Dashboard", user enters AppLayout for the first time
 
 **Completion Screen Variants:**
+
 - Gmail path: focus on import stats (contacts, companies, relationships), connection revelation
 - Manual path: focus on next steps and feature discovery, encourage Gmail connection
 - Determine variant from URL query param (`?path=gmail` or `?path=manual`) or onboarding state
 
 **Contextual Tips System:**
+
 - Tips are stored as dismissed IDs in KG Settings (`app.dismissedTips` = JSON stringified array)
 - Tips only appear ONCE after onboarding completion
 - Each tip has: `id`, `message`, `targetSelector` (CSS selector for positioning)
@@ -128,12 +136,14 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 - Tips render on the Dashboard page only (not on every page)
 
 **Connection Revelation:**
+
 - Query entity statistics after Gmail import: `entity:get` with type `Company`, filter for companies linked to multiple contacts
 - Simple query: find companies with >1 `works_at` relation
 - Show top revelation only (most shared company) to keep it focused
 - If no shared connections, skip revelation entirely
 
 **Naming Conventions (CRITICAL):**
+
 - Backend/Database: `snake_case` (`onboarding_completed`, `dismissed_tips`)
 - Frontend: `camelCase` (`onboardingCompleted`, `dismissedTips`)
 - Settings key: `app.dismissedTips` (stored as string in KG)
@@ -141,6 +151,7 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 ### Testing Standards
 
 **Unit tests required (>80% coverage):**
+
 - Use Vitest with happy-dom (renderer tests)
 - Mock `window.kg.invoke` for IPC calls (user, settings, search)
 - Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
@@ -182,4 +193,13 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-_To be filled during implementation_
+- src/renderer/src/pages/onboarding/OnboardingComplete.tsx (new)
+- src/renderer/src/hooks/app/useContextualTips.ts (new)
+- src/renderer/src/components/onboarding/ContextualTip.tsx (new)
+- src/renderer/src/AppRoutes.tsx (modified — added /onboarding/complete route)
+- src/renderer/src/i18n/locales/en.json (modified — added onboarding.complete._ and onboarding.tips._ keys)
+- src/renderer/src/i18n/locales/fr.json (modified — added onboarding.complete._ and onboarding.tips._ keys)
+- tests/setup/vitest.setup.ts (modified — added completion/tips mock translations)
+- tests/unit/pages/OnboardingComplete.test.tsx (new)
+- tests/unit/hooks/useContextualTips.test.ts (new)
+- tests/unit/components/onboarding/ContextualTip.test.tsx (new)

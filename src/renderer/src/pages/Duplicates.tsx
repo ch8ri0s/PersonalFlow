@@ -14,7 +14,12 @@ import type {
   FieldSelections,
   RelationshipHandling,
 } from '../../../contracts/dedup/merge-operations.contract';
-import { useDuplicateDetection, useMergeOperations, useTranslation } from '../hooks';
+import {
+  useDuplicateDetection,
+  useMergeOperations,
+  useTranslation,
+} from '../hooks';
+import { logger } from '../utils/logger';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
@@ -32,10 +37,22 @@ interface MergeContext {
 }
 
 /** Handle successful merge result */
-async function handleMergeSuccess(ctx: MergeContext, duplicateEntityIds: string[], mergeHistoryId: string): Promise<void> {
-  await ctx.markReviewed(ctx.selectedGroup!.id, 'merge', `Merged entities: ${duplicateEntityIds.join(', ')}`);
+async function handleMergeSuccess(
+  ctx: MergeContext,
+  duplicateEntityIds: string[],
+  mergeHistoryId: string
+): Promise<void> {
+  await ctx.markReviewed(
+    ctx.selectedGroup!.id,
+    'merge',
+    `Merged entities: ${duplicateEntityIds.join(', ')}`
+  );
   ctx.notifications.dismissNotification('merge-loading');
-  ctx.notifications.showMergeSuccess({ mergedCount: duplicateEntityIds.length + 1, canUndo: true, mergeHistoryId });
+  ctx.notifications.showMergeSuccess({
+    mergedCount: duplicateEntityIds.length + 1,
+    canUndo: true,
+    mergeHistoryId,
+  });
   ctx.setSelectedGroup(null);
   ctx.setRefreshKey((prev) => prev + 1);
 }
@@ -43,7 +60,10 @@ async function handleMergeSuccess(ctx: MergeContext, duplicateEntityIds: string[
 /** Handle merge failure */
 function handleMergeFailure(ctx: MergeContext, errorMessage?: string): void {
   ctx.notifications.dismissNotification('merge-loading');
-  ctx.notifications.showMergeError({ operation: 'merge', errorMessage: errorMessage || ctx.mergeError || 'Failed to merge records' });
+  ctx.notifications.showMergeError({
+    operation: 'merge',
+    errorMessage: errorMessage || ctx.mergeError || 'Failed to merge records',
+  });
 }
 
 type TabValue = 'duplicates' | 'history';
@@ -55,18 +75,27 @@ const Duplicates: React.FC = () => {
   const initialTab = (searchParams.get('tab') as TabValue) || 'duplicates';
 
   const [activeTab, setActiveTab] = useState<TabValue>(initialTab);
-  const [selectedGroup, setSelectedGroup] = useState<DuplicateGroup | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<DuplicateGroup | null>(
+    null
+  );
   const [refreshKey, setRefreshKey] = useState(0);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   // Merge history state
-  const [selectedMerge, setSelectedMerge] = useState<MergeHistoryType | null>(null);
+  const [selectedMerge, setSelectedMerge] = useState<MergeHistoryType | null>(
+    null
+  );
   const [showUndoDialog, setShowUndoDialog] = useState(false);
   const [modifiedFields, setModifiedFields] = useState<string[] | undefined>();
   const [hasModifications, setHasModifications] = useState(false);
 
   const { dismiss, markReviewed } = useDuplicateDetection();
-  const { executeMerge, undoMerge, validationResult, isLoading: isMerging } = useMergeOperations();
+  const {
+    executeMerge,
+    undoMerge,
+    validationResult,
+    isLoading: isMerging,
+  } = useMergeOperations();
   const { canUndoMerge } = useMergeUndo();
   const notifications = useMergeNotifications();
   const mergeError = validationResult?.errors?.[0] || null;
@@ -74,25 +103,38 @@ const Duplicates: React.FC = () => {
   // Check for post-merge modifications when dialog opens
   useEffect(() => {
     if (showUndoDialog && selectedMerge) {
-      canUndoMerge(selectedMerge.id).then((result) => {
-        if (result) {
-          setHasModifications(result.has_modifications || false);
-          setModifiedFields(result.modified_fields);
-        }
-      });
+      canUndoMerge(selectedMerge.id)
+        .then((result) => {
+          if (result) {
+            setHasModifications(result.has_modifications || false);
+            setModifiedFields(result.modified_fields);
+          }
+        })
+        .catch((err) => {
+          logger.error(
+            'Failed to check undo status:',
+            err instanceof Error ? { message: err.message } : { error: err }
+          );
+        });
     } else {
       setHasModifications(false);
       setModifiedFields(undefined);
     }
   }, [showUndoDialog, selectedMerge, canUndoMerge]);
 
-  const handleTabChange = useCallback((value: string) => {
-    const tab = value as TabValue;
-    setActiveTab(tab);
-    setSearchParams({ tab });
-  }, [setSearchParams]);
+  const handleTabChange = useCallback(
+    (value: string) => {
+      const tab = value as TabValue;
+      setActiveTab(tab);
+      setSearchParams({ tab });
+    },
+    [setSearchParams]
+  );
 
-  const handleSelectGroup = useCallback((group: DuplicateGroup) => setSelectedGroup(group), []);
+  const handleSelectGroup = useCallback(
+    (group: DuplicateGroup) => setSelectedGroup(group),
+    []
+  );
   const handleBack = useCallback(() => setSelectedGroup(null), []);
 
   const handleDismiss = useCallback(async () => {
@@ -102,23 +144,52 @@ const Duplicates: React.FC = () => {
       notifications.showDismissSuccess();
       setSelectedGroup(null);
       setRefreshKey((prev) => prev + 1);
-    } catch { notifications.showDismissError(); }
+    } catch {
+      notifications.showDismissError();
+    }
   }, [selectedGroup, dismiss, notifications]);
 
   const handleMerge = useCallback(
-    async (primaryEntityId: string, duplicateEntityIds: string[], fieldSelections: FieldSelections, relationshipHandling: RelationshipHandling) => {
+    async (
+      primaryEntityId: string,
+      duplicateEntityIds: string[],
+      fieldSelections: FieldSelections,
+      relationshipHandling: RelationshipHandling
+    ) => {
       if (!selectedGroup) return;
-      const ctx: MergeContext = { selectedGroup, executeMerge, markReviewed, notifications, mergeError, setSelectedGroup, setRefreshKey };
+      const ctx: MergeContext = {
+        selectedGroup,
+        executeMerge,
+        markReviewed,
+        notifications,
+        mergeError,
+        setSelectedGroup,
+        setRefreshKey,
+      };
       notifications.showMergeLoading('Merging records...');
       try {
-        const result = await executeMerge({ primaryEntityId, duplicateEntityIds, fieldSelections, relationshipHandling, createSnapshot: true });
+        const result = await executeMerge({
+          primaryEntityId,
+          duplicateEntityIds,
+          fieldSelections,
+          relationshipHandling,
+          createSnapshot: true,
+        });
         if (result) {
-          await handleMergeSuccess(ctx, duplicateEntityIds, result.merge_history_id);
+          await handleMergeSuccess(
+            ctx,
+            duplicateEntityIds,
+            result.merge_history_id
+          );
           // Also refresh history tab
           setHistoryRefreshKey((prev) => prev + 1);
-        }
-        else handleMergeFailure(ctx);
-      } catch (err) { handleMergeFailure(ctx, err instanceof Error ? err.message : 'Unknown error'); }
+        } else handleMergeFailure(ctx);
+      } catch (err) {
+        handleMergeFailure(
+          ctx,
+          err instanceof Error ? err.message : 'Unknown error'
+        );
+      }
     },
     [selectedGroup, executeMerge, markReviewed, notifications, mergeError]
   );
@@ -177,16 +248,19 @@ const Duplicates: React.FC = () => {
   }, []);
 
   // Handle successful N-way merge
-  const handleNWayMergeComplete = useCallback((mergedEntityId: string) => {
-    notifications.showMergeSuccess({
-      mergedCount: selectedGroup?.members?.length || 2,
-      canUndo: true,
-      mergeHistoryId: mergedEntityId,
-    });
-    setSelectedGroup(null);
-    setRefreshKey((prev) => prev + 1);
-    setHistoryRefreshKey((prev) => prev + 1);
-  }, [selectedGroup, notifications]);
+  const handleNWayMergeComplete = useCallback(
+    (mergedEntityId: string) => {
+      notifications.showMergeSuccess({
+        mergedCount: selectedGroup?.members?.length || 2,
+        canUndo: true,
+        mergeHistoryId: mergedEntityId,
+      });
+      setSelectedGroup(null);
+      setRefreshKey((prev) => prev + 1);
+      setHistoryRefreshKey((prev) => prev + 1);
+    },
+    [selectedGroup, notifications]
+  );
 
   // If a group is selected, show comparison view
   // Use N-Way merge view for groups with 3+ entities
@@ -196,7 +270,10 @@ const Duplicates: React.FC = () => {
 
     if (useNWayMerge) {
       return (
-        <div className="p-6 max-w-7xl mx-auto" data-testid="duplicates-page-container">
+        <div
+          className="p-6 max-w-7xl mx-auto"
+          data-testid="duplicates-page-container"
+        >
           <NWayMergeView
             duplicateGroupId={selectedGroup.id}
             onBack={handleBack}
@@ -207,7 +284,10 @@ const Duplicates: React.FC = () => {
     }
 
     return (
-      <div className="p-6 max-w-7xl mx-auto" data-testid="duplicates-page-container">
+      <div
+        className="p-6 max-w-7xl mx-auto"
+        data-testid="duplicates-page-container"
+      >
         <SideBySideComparisonView
           group={selectedGroup}
           onBack={handleBack}
@@ -222,8 +302,15 @@ const Duplicates: React.FC = () => {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto" data-testid="duplicates-page-container">
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+    <div
+      className="p-6 max-w-7xl mx-auto"
+      data-testid="duplicates-page-container"
+    >
+      <Tabs
+        value={activeTab}
+        onValueChange={handleTabChange}
+        className="w-full"
+      >
         <TabsList className="grid w-full max-w-md grid-cols-2 mb-6">
           <TabsTrigger
             value="duplicates"
@@ -244,7 +331,10 @@ const Duplicates: React.FC = () => {
         </TabsList>
 
         <TabsContent value="duplicates" data-testid="duplicates-tab-content">
-          <DuplicateListView key={refreshKey} onSelectGroup={handleSelectGroup} />
+          <DuplicateListView
+            key={refreshKey}
+            onSelectGroup={handleSelectGroup}
+          />
         </TabsContent>
 
         <TabsContent value="history" data-testid="history-tab-content">

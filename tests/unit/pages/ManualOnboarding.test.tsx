@@ -341,7 +341,7 @@ describe('ManualOnboarding page', () => {
       });
     });
 
-    it('retries contact creation from error state', async () => {
+    it('returns to form on retry so user can edit and resubmit', async () => {
       (window.kg.workflow.createContact as ReturnType<typeof vi.fn>)
         .mockResolvedValueOnce({
           success: false,
@@ -363,8 +363,17 @@ describe('ManualOnboarding page', () => {
         expect(screen.getByText('Something Went Wrong')).toBeInTheDocument();
       });
 
-      // Click retry
+      // Click retry — returns to form
       await user.click(screen.getByRole('button', { name: /Try Again/i }));
+
+      await waitFor(() => {
+        expect(getField('First Name')).toBeInTheDocument();
+      });
+
+      // Form still has the data, user can edit and resubmit
+      expect(getField('First Name')).toHaveValue('John');
+
+      await user.click(screen.getByRole('button', { name: /Save Contact/i }));
 
       await waitFor(() => {
         expect(screen.getByText('Contact Created!')).toBeInTheDocument();

@@ -135,9 +135,9 @@ const ConnectionRevelationCard: React.FC<ConnectionRevelationCardProps> = ({
         {t('onboarding.complete.revelation.title')}
       </h3>
       <div className="space-y-2">
-        {connections.map((connection) => (
+        {connections.map((connection, idx) => (
           <div
-            key={connection.company}
+            key={`${connection.company}-${idx}`}
             className="flex items-center gap-3 p-3 rounded-lg border border-white/20"
             style={{ background: 'rgba(255, 255, 255, 0.08)' }}
           >

@@ -1,5 +1,10 @@
 ---
-stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics']
+stepsCompleted:
+  [
+    'step-01-validate-prerequisites',
+    'step-02-design-epics',
+    'step-03-create-stories',
+  ]
 workflowType: 'epics'
 inputDocuments:
   - docs/plans/2026-03-03-network-effect-blind-matchmaker-design.md
@@ -349,3 +354,359 @@ So that I have fine-grained privacy control over who can find me and how permiss
 **When** toggled
 **Then** the corresponding Setting entities are updated in local KG immediately
 **And** the Convex user record's `is_discoverable` field is updated via mutation
+
+---
+
+## Epic 20: Contact Discovery
+
+### Story 20.1: Bloom Filter Server-Side Generation
+
+As a developer,
+I want Convex to build and store a bloom filter from all discoverable users' identifier hashes on a 6-hour schedule,
+So that clients can download a single compact data structure for privacy-preserving local contact checking.
+
+**Acceptance Criteria:**
+
+**Given** the Convex schema includes a `bloom_filters` table with `generation`, `data`, `salt`, `created_at` fields
+**When** the `rebuildBloomFilter` scheduled action runs
+**Then** it queries all identifier_hashes from discoverable users (where user `is_discoverable = true`)
+**And** builds a bloom filter using the `bloom-filters` (Callidon) library with optimal parameters for the current user count (~1% false positive rate)
+**And** generates a new per-generation salt used for hash computation
+**And** stores the serialized filter as a new generation record (FR19)
+
+**Given** the `rebuildBloomFilter` action
+**When** it completes
+**Then** the previous generation's filter remains available until the next rebuild (no gap in availability)
+
+**Given** the Convex project
+**When** a developer inspects the scheduled jobs
+**Then** `rebuildBloomFilter` is configured to run every 6 hours (NFR4 — generation rotation)
+
+**Given** users with `is_discoverable = false`
+**When** the bloom filter is rebuilt
+**Then** their identifier hashes are excluded from the filter (FR6 enforcement)
+
+---
+
+### Story 20.2: Download Bloom Filter & Local Contact Check
+
+As a network member,
+I want my app to download the latest bloom filter and check my local contacts against it entirely on my device,
+So that I can discover which contacts are on the network without exposing my contact list to the cloud (zero-knowledge).
+
+**Acceptance Criteria:**
+
+**Given** the user is on the network and has not downloaded a bloom filter in the last hour
+**When** the `network:discover` IPC handler is invoked
+**Then** the system downloads the latest bloom filter from Convex via the `INetworkBackend.getBloomFilter()` method (FR7)
+**And** the download requires Clerk authentication (NFR3)
+
+**Given** the bloom filter has been downloaded
+**When** the system runs the local check
+**Then** it iterates all local Contact entities' email identifiers, hashes each with the current generation salt, and checks against the bloom filter locally (FR7)
+**And** phone identifiers are hashed and checked locally against the bloom filter but are NOT sent to the server individually (NFR5)
+**And** the Convex cloud learns nothing about which contacts were checked (NFR1)
+
+**Given** the local bloom filter check produces candidate matches
+**When** the check completes
+**Then** candidates (bloom filter positives, ~1% of contacts) are stored temporarily for Phase 2 confirmation
+
+**Given** the user has downloaded a bloom filter within the last hour
+**When** the `network:discover` handler is invoked again
+**Then** the system uses the cached filter instead of re-downloading (NFR3 — rate limit 1/hour)
+
+---
+
+### Story 20.3: Phase 2 Hash Confirmation
+
+As a network member,
+I want the system to confirm bloom filter candidates with the server using only the candidate hashes,
+So that false positives are eliminated while exposing only ~1% of my hashed contacts to the cloud.
+
+**Acceptance Criteria:**
+
+**Given** Phase 1 (local bloom filter check) has produced a list of candidate hashes
+**When** Phase 2 runs
+**Then** the system sends ONLY the candidate hashes (not the full contact list) to Convex via `INetworkBackend.confirmMatches()` (FR8)
+**And** the server returns confirmed matches with associated user IDs
+
+**Given** the server receives candidate hashes
+**When** it processes them
+**Then** it checks each hash against the `identifier_hashes` table, excluding the requester's own hashes
+**And** returns only true matches (eliminating bloom filter false positives)
+
+**Given** confirmed matches are returned
+**When** the system processes them
+**Then** it stores the confirmed network contacts locally (associated with the local Contact entity where possible)
+**And** the UI updates to show the discovery results
+
+**Given** the confirmation request
+**When** sent to Convex
+**Then** the requester is authenticated and the request is rate-limited to prevent enumeration (NFR4)
+
+---
+
+### Story 20.4: Discovery Results Display
+
+As a network member,
+I want to see how many of my contacts are on the network after discovery completes,
+So that I understand the value of the network and can initiate introductions.
+
+**Acceptance Criteria:**
+
+**Given** Phase 2 confirmation has completed successfully
+**When** the discovery results are displayed
+**Then** the Settings/Profile network card shows "X contacts found on network" with the confirmed match count (FR9)
+
+**Given** discovery results exist
+**When** the user views the network section
+**Then** they can see a list of their confirmed network contacts (names resolved locally from their KG, never from the cloud)
+**And** each network contact shows a badge or indicator on their contact profile
+
+**Given** the discovery flow
+**When** it runs end-to-end (Phase 1 + Phase 2)
+**Then** NetworkService returns a `ServiceResult<DiscoveryResult>` containing: `totalChecked`, `candidateCount`, `confirmedCount`, `contacts` array
+**And** all user-facing strings use translation keys via `useTranslation()`
+
+**Given** no contacts are found on the network
+**When** discovery completes
+**Then** the UI shows an encouraging message like "No contacts found yet — the network is growing!" (not an error state)
+
+**Given** the discovery flow fails at any step (download, local check, confirmation)
+**When** the error occurs
+**Then** the user sees an actionable error message and can retry
+
+---
+
+## Epic 21: N+2 Introductions & Permissions
+
+### Story 21.1: Request N+2 Introduction
+
+As a network member,
+I want to request an introduction to a contact-of-contact (N+2) through our mutual connection (N+1),
+So that I can expand my professional network with consent-gated introductions.
+
+**Acceptance Criteria:**
+
+**Given** the user has a confirmed network contact (N+1 intermediary)
+**When** they select "Request Introduction" for that contact
+**Then** the system sends a permission request to Convex via `INetworkBackend.requestPermission()` with the intermediary's user ID and a mutual contact hash (FR10)
+**And** the request status is set to "pending" with a 7-day expiry timestamp (FR15)
+
+**Given** the user already has 10 pending outbound permission requests
+**When** they attempt to request another introduction
+**Then** the system blocks the request and shows a message explaining the limit (FR16, NFR13)
+
+**Given** the user previously had a request denied by the same intermediary within the last 30 days
+**When** they attempt to re-request
+**Then** the system blocks the request and shows the cooldown remaining time (FR13, NFR14)
+
+**Given** the request is submitted
+**When** it succeeds
+**Then** the `network:request-intro` IPC handler returns a ServiceResult with the request ID
+**And** the request appears in the user's outbound requests list
+
+---
+
+### Story 21.2: Intermediary Permission Request Notification
+
+As an N+1 intermediary on the network,
+I want to receive an in-app notification when someone requests an introduction through me,
+So that I can review and respond to the request with full consent.
+
+**Acceptance Criteria:**
+
+**Given** the intermediary's client has an active Convex reactive subscription via `INetworkBackend.subscribePendingRequests()`
+**When** a new permission request is created targeting the intermediary
+**Then** the subscription fires and the intermediary's client receives the pending request data in real-time (FR11)
+
+**Given** a pending permission request arrives
+**When** the intermediary's client processes it
+**Then** it resolves the `mutual_contact_hash` locally against the intermediary's own contacts in the KG to display the actual contact name (FR21)
+**And** the notification shows: "[Requester name] wants to connect with [resolved contact name]"
+
+**Given** the notification
+**When** displayed
+**Then** it uses in-app notification only — no email, no push notification (NFR10)
+**And** the notification badge appears on the network section in Settings/Profile
+
+**Given** the intermediary cannot resolve the mutual contact hash locally
+**When** the request is displayed
+**Then** it shows the request with a generic label like "one of your contacts" instead of failing
+
+---
+
+### Story 21.3: Grant Permission & Encrypted Card Delivery
+
+As an N+1 intermediary,
+I want to grant a permission request by building and encrypting my contact's shared card for the requester,
+So that the introduction is delivered securely with end-to-end encryption.
+
+**Acceptance Criteria:**
+
+**Given** the intermediary reviews a pending permission request
+**When** they click "Grant" / "Approve"
+**Then** the intermediary's client builds a SharedContactCard for the N+2 contact using the intermediary's configured card fields (FR12)
+**And** the card includes only the configured fields: name (always), company (default on), optionally job title, city, LinkedIn URL — never email or phone (FR22)
+
+**Given** the shared card is built
+**When** the grant flow continues
+**Then** the client retrieves the requester's public key from Convex
+**And** encrypts the card using E2EEncryptionService: X25519 + HKDF-SHA256 + AES-256-GCM with an ephemeral key pair for forward secrecy (NFR2)
+**And** uploads the encrypted card payload to Convex via `INetworkBackend.grantPermission()` (FR12)
+
+**Given** the encrypted card is uploaded
+**When** the Convex mutation completes
+**Then** the permission request status is updated to "granted"
+**And** the encrypted card is stored in the `introduction_cards` table
+**And** the requester's reactive subscription fires with the new card
+
+**Given** the grant operation
+**When** it returns
+**Then** the `network:grant` IPC handler returns a ServiceResult confirming success
+**And** the permission request is removed from the intermediary's pending list
+
+---
+
+### Story 21.4: Deny Permission with Cooldown
+
+As an N+1 intermediary,
+I want to deny a permission request with a 30-day cooldown preventing re-requests,
+So that I can control introductions without being repeatedly asked.
+
+**Acceptance Criteria:**
+
+**Given** the intermediary reviews a pending permission request
+**When** they click "Deny" / "Decline"
+**Then** the system calls `INetworkBackend.denyPermission()` with the request ID (FR13)
+**And** the permission request status is updated to "denied"
+**And** the denied timestamp is recorded for cooldown enforcement
+
+**Given** a request has been denied
+**When** the same requester attempts to request an introduction through the same intermediary for the same mutual contact
+**Then** the system enforces a 30-day cooldown and blocks the request (FR13, NFR14)
+
+**Given** the deny operation
+**When** it completes
+**Then** the `network:deny` IPC handler returns a ServiceResult confirming success
+**And** the request is removed from the intermediary's pending list
+**And** the requester is NOT notified of the denial reason (privacy of the intermediary's decision)
+
+---
+
+### Story 21.5: Receive & Decrypt Introduction Card
+
+As a network member who requested an introduction,
+I want to receive and decrypt the encrypted introduction card when the intermediary grants permission,
+So that I can see the N+2 contact's shared information securely.
+
+**Acceptance Criteria:**
+
+**Given** the requester's client has an active Convex reactive subscription via `INetworkBackend.subscribeIntroductions()`
+**When** the intermediary grants a permission request and uploads an encrypted card
+**Then** the subscription fires and the requester's client receives the encrypted card payload (FR14)
+
+**Given** the encrypted card payload is received
+**When** the client processes it
+**Then** it retrieves the user's private key from Keychain via SecureStorageService
+**And** decrypts the card using E2EEncryptionService: reconstruct shared secret from ephemeral public key + private key, derive AES key via HKDF, decrypt via AES-256-GCM (FR14, NFR2)
+**And** the decrypted SharedContactCard is displayed to the user
+
+**Given** the decrypted card
+**When** displayed
+**Then** it shows only the fields the intermediary configured: name (always), and optionally company, job title, city, LinkedIn URL (FR22)
+**And** no email, phone, or other private identifiers are ever present
+**And** the card clearly indicates this is an introduction (not a direct contact)
+
+**Given** the user views the introduction card
+**When** they want to connect with the N+2 contact
+**Then** the UI indicates they should ask the intermediary to make a proper out-of-band introduction — no direct messaging capability is provided (NFR9 — strict N+2 boundary)
+
+---
+
+### Story 21.6: Permission Request Expiry
+
+As a system administrator,
+I want permission requests to automatically expire after 7 days if unanswered,
+So that stale requests don't accumulate and users aren't indefinitely waiting.
+
+**Acceptance Criteria:**
+
+**Given** a permission request with status "pending" and an `expires_at` timestamp 7 days from creation
+**When** the current time exceeds `expires_at`
+**Then** a Convex scheduled action (`cleanupExpired`) sets the request status to "expired" (FR15)
+
+**Given** a permission request has expired
+**When** the requester checks their outbound requests
+**Then** the request shows as "Expired" and the requester can submit a new request (no cooldown for expiry, only for denials)
+
+**Given** a permission request has expired
+**When** the intermediary checks their pending requests
+**Then** the expired request is no longer shown in their pending list
+
+**Given** the `cleanupExpired` action
+**When** it runs on its schedule
+**Then** it processes all requests where `expires_at < now()` and `status = "pending"`, setting them to "expired"
+
+---
+
+### Story 21.7: Auto-Accept from Trusted Contacts
+
+As a network member with auto-accept enabled,
+I want permission requests from my starred (trusted) contacts to be automatically granted,
+So that trusted contacts can get introductions without manual approval.
+
+**Acceptance Criteria:**
+
+**Given** the intermediary has "Auto-accept from trusted contacts" enabled (FR20, configured in Story 19.6)
+**When** a permission request arrives from a requester who is starred in the intermediary's local KG
+**Then** the system automatically grants the request: builds the shared card, encrypts it, and uploads it — without requiring manual review
+
+**Given** auto-accept triggers
+**When** the grant flow executes
+**Then** it follows the exact same encryption and card-building logic as manual grant (Story 21.3)
+**And** the auto-granted request is logged so the intermediary can review it later
+
+**Given** auto-accept is disabled (default)
+**When** any permission request arrives
+**Then** it remains pending until manual review — no automatic granting occurs
+
+**Given** a request from a non-starred contact
+**When** auto-accept is enabled
+**Then** the request still requires manual review (auto-accept only applies to starred contacts)
+
+---
+
+## Epic 22: Introduction Inbox & Network Management
+
+### Story 22.1: Introduction Inbox UI
+
+As a network member,
+I want to view all my received introduction cards in an organized inbox-style interface,
+So that I have a persistent, browseable view of my N+2 connections from the network.
+
+**Acceptance Criteria:**
+
+**Given** the user has received one or more introduction cards
+**When** they navigate to the Network Introductions section (accessible from Settings/Profile or a dedicated tab)
+**Then** they see an inbox-style list of all received introduction cards, sorted by most recent first (FR17)
+**And** each card shows: the introduced contact's name, company (if shared), the intermediary who granted it, and the date received
+
+**Given** the user clicks on an introduction card in the inbox
+**When** the card detail view opens
+**Then** it displays all shared fields from the decrypted SharedContactCard: name, company, job title, city, LinkedIn URL (as configured by the intermediary — FR22)
+**And** a clear notice states "Introduced by [intermediary name]"
+**And** no email or phone is ever shown
+
+**Given** the inbox is empty (no introductions received)
+**When** the user views it
+**Then** they see an empty state with guidance: "No introductions yet — discover contacts on the network and request introductions"
+
+**Given** the inbox UI
+**When** rendered
+**Then** it uses semantic HTML for the list, keyboard navigation works for all items, and all user-facing strings use translation keys via `useTranslation()`
+**And** the inbox is accessible: proper ARIA roles, focus management, WCAG AA contrast ratios
+
+**Given** the inbox
+**When** new introduction cards arrive via reactive subscription
+**Then** the inbox updates in real-time without requiring a page refresh

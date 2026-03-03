@@ -28,6 +28,11 @@ const Suggestions = lazy(() => import('../pages/Suggestions'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
+// Onboarding pages (rendered outside AppLayout)
+const Welcome = lazy(() =>
+  import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
+);
+
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
 
@@ -36,6 +41,7 @@ import { AppLayout } from './AppLayout';
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
+import { useOnboarding } from '../hooks/app/useOnboarding';
 
 // Lightweight loading component for faster initial render
 const PageLoading = () => (
@@ -47,6 +53,7 @@ const PageLoading = () => (
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
   const viewMode = useUIStore(selectViewMode);
+  const { isCompleted, loading: onboardingLoading } = useOnboarding();
 
   // Graph mode completely bypasses React Router page routing
   if (viewMode === 'graph') {
@@ -57,31 +64,69 @@ export const AppRoutes: React.FC = () => {
     );
   }
 
+  // Show loading spinner while onboarding status is being fetched
+  if (onboardingLoading) {
+    return <PageLoading />;
+  }
+
   return (
     <Routes>
+      {/* Onboarding gate: redirect / and /dashboard to /welcome for new users */}
       <Route
         path="/"
         element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Dashboard">
-              <Suspense fallback={<PageLoading />}>
-                <Dashboard />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
+          isCompleted ? (
+            <AppLayout>
+              <RouteErrorBoundary routeName="Dashboard">
+                <Suspense fallback={<PageLoading />}>
+                  <Dashboard />
+                </Suspense>
+              </RouteErrorBoundary>
+            </AppLayout>
+          ) : (
+            <Navigate to="/welcome" replace />
+          )
         }
       />
       <Route
         path="/dashboard"
         element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Dashboard">
+          isCompleted ? (
+            <AppLayout>
+              <RouteErrorBoundary routeName="Dashboard">
+                <Suspense fallback={<PageLoading />}>
+                  <Dashboard />
+                </Suspense>
+              </RouteErrorBoundary>
+            </AppLayout>
+          ) : (
+            <Navigate to="/welcome" replace />
+          )
+        }
+      />
+      {/* Welcome route — rendered outside AppLayout, no sidebar */}
+      <Route
+        path="/welcome"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Welcome">
               <Suspense fallback={<PageLoading />}>
-                <Dashboard />
+                <Welcome />
               </Suspense>
             </RouteErrorBoundary>
-          </AppLayout>
+          )
         }
+      />
+      {/* Onboarding flow routes (placeholder — implemented in Stories 8.2 and 8.3) */}
+      <Route
+        path="/onboarding/gmail"
+        element={<Navigate to="/dashboard" replace />}
+      />
+      <Route
+        path="/onboarding/manual"
+        element={<Navigate to="/dashboard" replace />}
       />
       <Route
         path="/contacts"

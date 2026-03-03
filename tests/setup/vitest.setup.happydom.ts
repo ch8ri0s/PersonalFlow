@@ -236,6 +236,18 @@ if (typeof window !== 'undefined') {
         setPreference: vi
           .fn()
           .mockResolvedValue({ success: true, data: undefined }),
+        getOnboarding: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { completed: true, step: 0 },
+          }),
+        updateOnboarding: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { completed: true, step: 0 },
+          }),
       },
 
       // Activity operations (Story 15.1, 15.3)
@@ -257,12 +269,10 @@ if (typeof window !== 'undefined') {
         findForEntity: vi
           .fn()
           .mockResolvedValue({ success: true, data: { duplicate_groups: [] } }),
-        getGroups: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { groups: [], total_count: 0, has_more: false },
-          }),
+        getGroups: vi.fn().mockResolvedValue({
+          success: true,
+          data: { groups: [], total_count: 0, has_more: false },
+        }),
         markReviewed: vi
           .fn()
           .mockResolvedValue({ success: true, data: { updated: true } }),

@@ -284,10 +284,20 @@ const workflowAPI = {
       is_primary?: boolean;
     }>;
     remove_emails?: string[];
-    update_emails?: Array<{ id: string; address?: string; is_primary?: boolean; type?: string }>;
+    update_emails?: Array<{
+      id: string;
+      address?: string;
+      is_primary?: boolean;
+      type?: string;
+    }>;
     add_phones?: Array<{ number: string; type?: string; is_primary?: boolean }>;
     remove_phones?: string[];
-    update_phones?: Array<{ id: string; number?: string; is_primary?: boolean; type?: string }>;
+    update_phones?: Array<{
+      id: string;
+      number?: string;
+      is_primary?: boolean;
+      type?: string;
+    }>;
     user_id?: string;
   }) => ipcRenderer.invoke('kg:workflow:updateContact', params),
   mergeEntities: (params: {
@@ -353,6 +363,9 @@ const userAPI = {
   getPreferences: () => ipcRenderer.invoke('kg:user:getPreferences'),
   setPreference: (key: string, value: any) =>
     ipcRenderer.invoke('kg:user:setPreference', { key, value }),
+  getOnboarding: () => ipcRenderer.invoke('kg:user:getOnboarding'),
+  updateOnboarding: (step: number, completed: boolean) =>
+    ipcRenderer.invoke('kg:user:updateOnboarding', { step, completed }),
 };
 
 // Duplicate detection API (Feature: 002-dedup-merge-optimization)
@@ -583,8 +596,10 @@ const navigationAPI = {
     entityType: 'Contact' | 'Company';
     entityName?: string;
   }) => ipcRenderer.invoke('navigation:trackVisit', params),
-  getRecent: (params?: { limit?: number; entityType?: 'Contact' | 'Company' }) =>
-    ipcRenderer.invoke('navigation:getRecent', params || {}),
+  getRecent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => ipcRenderer.invoke('navigation:getRecent', params || {}),
   getFrequent: (params?: {
     limit?: number;
     entityType?: 'Contact' | 'Company';

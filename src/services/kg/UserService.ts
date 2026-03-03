@@ -632,6 +632,149 @@ export class UserService extends BaseService {
   }
 
   /**
+   * Get the current (default admin) user
+   */
+  async getCurrentUser(): Promise<ServiceResult<UserEntity | null>> {
+    return safeExecute(
+      async () => {
+        const result = await this.findUserByUsername('admin');
+        return result.data ?? null;
+      },
+      {
+        service: this.serviceName,
+        operation: 'getCurrentUser',
+      }
+    );
+  }
+
+  /**
+   * Get user preferences as a flat record
+   */
+  async getUserPreferences(): Promise<ServiceResult<Record<string, any>>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          return {};
+        }
+        return await getUserPreferences(
+          userResult.data.id,
+          this.settingsService
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'getUserPreferences',
+      }
+    );
+  }
+
+  /**
+   * Set a single user preference
+   */
+  async setUserPreference(
+    key: string,
+    value: any
+  ): Promise<ServiceResult<void>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          throw new Error('No current user found');
+        }
+        await this.settingsService.setPreferences({
+          category: 'user',
+          preferences: { [key]: value },
+          user_id: userResult.data.id,
+        });
+      },
+      {
+        service: this.serviceName,
+        operation: 'setUserPreference',
+      }
+    );
+  }
+
+  /**
+   * Get onboarding status for the current user
+   */
+  async getOnboardingStatus(): Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  > {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          return { completed: false, step: 0 };
+        }
+
+        const props = userResult.data.properties as Record<string, any>;
+        const completed =
+          props.onboarding_completed === 1 ||
+          props.onboarding_completed === true;
+        const step =
+          typeof props.onboarding_step === 'number' ? props.onboarding_step : 0;
+
+        return { completed, step };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getOnboardingStatus',
+      }
+    );
+  }
+
+  /**
+   * Update onboarding step and/or mark as completed
+   */
+  async updateOnboardingStatus(
+    step: number,
+    completed: boolean
+  ): Promise<ServiceResult<{ completed: boolean; step: number }>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          throw new Error('No current user found');
+        }
+
+        const user = userResult.data;
+        const existingProps = user.properties as Record<string, any>;
+
+        const updateResult = await this.entityService.updateEntity({
+          id: user.id,
+          data: {
+            ...existingProps,
+            onboarding_step: step,
+            onboarding_completed: completed ? 1 : 0,
+            updated_at: new Date().toISOString(),
+          },
+          userId: user.id,
+        });
+
+        if (!updateResult.data) {
+          throw new Error('Failed to update onboarding status');
+        }
+
+        return { completed, step };
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateOnboardingStatus',
+      }
+    );
+  }
+
+  /**
+   * Mark onboarding as fully completed
+   */
+  async completeOnboarding(): Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  > {
+    return this.updateOnboardingStatus(2, true);
+  }
+
+  /**
    * Query users with filters
    */
   async queryUsers(

@@ -7,6 +7,8 @@ export { useSettings } from './useSettings';
 export { useSidebar } from './useSidebar';
 export { useUserProfile } from './useUserProfile';
 export type { UserProfile } from './useUserProfile';
+export { useOnboarding } from './useOnboarding';
+export type { OnboardingState } from './useOnboarding';
 
 // App Lifecycle & Performance
 export { useServiceReadiness } from './useServiceReadiness';

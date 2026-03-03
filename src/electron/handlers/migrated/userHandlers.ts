@@ -81,5 +81,43 @@ export function registerUserHandlers(
     },
   });
 
+  // ===== GET ONBOARDING STATUS =====
+  factory.register({
+    channel: 'kg:user:getOnboarding',
+    schema: schemas.user.getOnboarding,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    handler: async () => {
+      logger.debug('User: Getting onboarding status');
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.getOnboardingStatus();
+    },
+  });
+
+  // ===== UPDATE ONBOARDING STATUS =====
+  factory.register({
+    channel: 'kg:user:updateOnboarding',
+    schema: schemas.user.updateOnboarding,
+    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
+    handler: async (params) => {
+      logger.debug('User: Updating onboarding status', {
+        step: params.step,
+        completed: params.completed,
+      });
+
+      if (!services.kgUserService) {
+        throw new Error('User service not available');
+      }
+
+      return await services.kgUserService.updateOnboardingStatus(
+        params.step,
+        params.completed
+      );
+    },
+  });
+
   logger.info('✅ User handlers registered with factory pattern');
 }

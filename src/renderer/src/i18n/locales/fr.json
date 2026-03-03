@@ -2354,5 +2354,21 @@
       "zoom": "Défilez pour zoomer",
       "click": "Cliquez sur un nœud pour voir les détails"
     }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Bienvenue dans PersonalFLOW",
+      "subtitle": "Votre CRM privé et local. Choisissez comment vous souhaitez commencer.",
+      "gmailPath": {
+        "title": "Connecter Gmail",
+        "description": "Découvrez automatiquement vos contacts à partir de votre historique d'e-mails"
+      },
+      "manualPath": {
+        "title": "Ajouter votre premier contact",
+        "description": "Commencez en saisissant manuellement vos contacts principaux"
+      },
+      "skip": "Passer pour l'instant",
+      "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord"
+    }
   }
 }

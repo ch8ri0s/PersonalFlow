@@ -558,6 +558,24 @@ i18n.use(initReactI18next).init({
             expand: 'Expand sidebar',
           },
         },
+        onboarding: {
+          welcome: {
+            title: 'Welcome to PersonalFLOW',
+            subtitle:
+              "Your private, local-first CRM. Choose how you'd like to get started.",
+            gmailPath: {
+              title: 'Connect Gmail',
+              description:
+                'Automatically discover your contacts from your email history',
+            },
+            manualPath: {
+              title: 'Add Your First Contact',
+              description: 'Get started by manually entering your key contacts',
+            },
+            skip: 'Skip for now',
+            skipAriaLabel: 'Skip onboarding and go to dashboard',
+          },
+        },
       },
     },
   },

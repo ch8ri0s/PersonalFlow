@@ -872,6 +872,17 @@ export const userUpdatePreferencesSchema = z.object({
   preferences: z.record(z.string(), z.any()),
 });
 
+export const userGetOnboardingSchema = z
+  .object({
+    // No parameters needed
+  })
+  .optional();
+
+export const userUpdateOnboardingSchema = z.object({
+  step: z.number().int().min(0),
+  completed: z.boolean(),
+});
+
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
   prompt: z.string().min(1),
@@ -1949,6 +1960,8 @@ export const schemas = {
     getPreferences: userGetPreferencesSchema,
     setPreference: userSetPreferenceSchema,
     updatePreferences: userUpdatePreferencesSchema,
+    getOnboarding: userGetOnboardingSchema,
+    updateOnboarding: userUpdateOnboardingSchema,
   },
   intelligence: {
     generateText: intelligenceGenerateTextSchema,

@@ -135,9 +135,9 @@ const ConnectionRevelationCard: React.FC<ConnectionRevelationCardProps> = ({
         {t('onboarding.complete.revelation.title')}
       </h3>
       <div className="space-y-2">
-        {connections.map((connection, idx) => (
+        {connections.map((connection) => (
           <div
-            key={`${connection.company}-${idx}`}
+            key={connection.company}
             className="flex items-center gap-3 p-3 rounded-lg border border-white/20"
             style={{ background: 'rgba(255, 255, 255, 0.08)' }}
           >
@@ -236,7 +236,15 @@ export const OnboardingComplete: React.FC = () => {
     const raw = searchParams.get('connections');
     if (!raw) return [];
     try {
-      return JSON.parse(raw) as ConnectionRevelation[];
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item: unknown): item is ConnectionRevelation =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as Record<string, unknown>).company === 'string' &&
+          typeof (item as Record<string, unknown>).count === 'number'
+      );
     } catch {
       return [];
     }

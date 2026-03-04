@@ -92,20 +92,20 @@ export function useContextualTips() {
   // Whether tips should be shown
   const shouldShowTips = !loading && !hasDismissedAll;
 
-  // Dismiss a single tip (functional update to avoid race conditions)
-  const dismissTip = useCallback(async (tipId: string) => {
-    setDismissedIds((prev) => {
-      if (prev.includes(tipId)) return prev;
-      const updated = [...prev, tipId];
-      // Persist asynchronously — fire-and-forget
-      window.kg.settings
-        .set(SETTINGS_KEY, JSON.stringify(updated))
-        .catch(() => {
-          // Silently fail — tip remains dismissed in memory
-        });
-      return updated;
-    });
-  }, []);
+  // Dismiss a single tip
+  const dismissTip = useCallback(
+    async (tipId: string) => {
+      if (dismissedIds.includes(tipId)) return;
+      const updated = [...dismissedIds, tipId];
+      setDismissedIds(updated);
+      try {
+        await window.kg.settings.set(SETTINGS_KEY, JSON.stringify(updated));
+      } catch {
+        // Silently fail — tip remains dismissed in memory
+      }
+    },
+    [dismissedIds]
+  );
 
   return {
     activeTips,

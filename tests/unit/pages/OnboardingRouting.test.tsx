@@ -44,6 +44,14 @@ vi.mock('../../../src/renderer/src/pages/Welcome', () => ({
 }));
 
 describe('Onboarding routing gating', () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    // Reset the module-level cache in useOnboarding
+    const { _resetOnboardingCache } =
+      await import('../../../src/renderer/src/hooks/app/useOnboarding');
+    _resetOnboardingCache();
+  });
+
   describe('AC4: Returning user bypass', () => {
     it('shows dashboard when onboarding is completed', async () => {
       // Returning user: completed=true

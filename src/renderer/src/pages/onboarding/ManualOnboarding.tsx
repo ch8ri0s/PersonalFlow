@@ -46,10 +46,11 @@ export const ManualOnboarding: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [contactsCreated, setContactsCreated] = useState(0);
 
-  // Track onboarding step
+  // Track onboarding step — fire once on mount only
   useEffect(() => {
     updateStep(1);
-  }, [updateStep]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const validate = useCallback((): boolean => {
     const newErrors: FormErrors = {};

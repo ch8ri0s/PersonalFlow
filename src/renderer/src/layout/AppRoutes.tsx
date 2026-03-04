@@ -2,7 +2,7 @@
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -70,6 +70,23 @@ export const AppRoutes: React.FC = () => {
   const viewMode = useUIStore(selectViewMode);
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
 
+  // Shared element for / and /dashboard — avoids duplication
+  const dashboardOrWelcome = useMemo(
+    () =>
+      isCompleted ? (
+        <AppLayout>
+          <RouteErrorBoundary routeName="Dashboard">
+            <Suspense fallback={<PageLoading />}>
+              <Dashboard />
+            </Suspense>
+          </RouteErrorBoundary>
+        </AppLayout>
+      ) : (
+        <Navigate to="/welcome" replace />
+      ),
+    [isCompleted]
+  );
+
   // Graph mode completely bypasses React Router page routing
   if (viewMode === 'graph') {
     return (
@@ -83,19 +100,6 @@ export const AppRoutes: React.FC = () => {
   if (onboardingLoading) {
     return <PageLoading />;
   }
-
-  // Shared element for / and /dashboard — avoids duplication
-  const dashboardOrWelcome = isCompleted ? (
-    <AppLayout>
-      <RouteErrorBoundary routeName="Dashboard">
-        <Suspense fallback={<PageLoading />}>
-          <Dashboard />
-        </Suspense>
-      </RouteErrorBoundary>
-    </AppLayout>
-  ) : (
-    <Navigate to="/welcome" replace />
-  );
 
   return (
     <Routes>

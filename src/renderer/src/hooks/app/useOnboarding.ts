@@ -13,23 +13,39 @@ const DEFAULT_STATE: OnboardingState = {
   loading: true,
 };
 
+/** Module-level cache so the IPC call only fires once per session */
+let cachedStatus: { isCompleted: boolean; currentStep: number } | null = null;
+
+/** Reset the module-level cache (for tests only) */
+export function _resetOnboardingCache(): void {
+  cachedStatus = null;
+}
+
 export function useOnboarding() {
-  const [state, setState] = useState<OnboardingState>(DEFAULT_STATE);
+  const [state, setState] = useState<OnboardingState>(
+    cachedStatus ? { ...cachedStatus, loading: false } : DEFAULT_STATE
+  );
 
   const fetchStatus = useCallback(async () => {
+    if (cachedStatus) {
+      setState({ ...cachedStatus, loading: false });
+      return;
+    }
     try {
       const result = await window.kg.user.getOnboarding();
       if (result.success && result.data) {
-        setState({
+        cachedStatus = {
           isCompleted: result.data.completed,
           currentStep: result.data.step,
-          loading: false,
-        });
+        };
+        setState({ ...cachedStatus, loading: false });
       } else {
-        setState({ isCompleted: false, currentStep: 0, loading: false });
+        cachedStatus = { isCompleted: false, currentStep: 0 };
+        setState({ ...cachedStatus, loading: false });
       }
     } catch {
-      setState({ isCompleted: false, currentStep: 0, loading: false });
+      cachedStatus = { isCompleted: false, currentStep: 0 };
+      setState({ ...cachedStatus, loading: false });
     }
   }, []);
 
@@ -44,6 +60,7 @@ export function useOnboarding() {
         true
       );
       if (result.success) {
+        cachedStatus = { isCompleted: true, currentStep: state.currentStep };
         setState((prev) => ({ ...prev, isCompleted: true }));
       }
     } catch {
@@ -55,11 +72,13 @@ export function useOnboarding() {
     try {
       const result = await window.kg.user.updateOnboarding(step, false);
       if (result.success) {
+        cachedStatus = { isCompleted: state.isCompleted, currentStep: step };
         setState((prev) => ({ ...prev, currentStep: step }));
       }
     } catch {
       // Best-effort — step tracking is non-critical
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

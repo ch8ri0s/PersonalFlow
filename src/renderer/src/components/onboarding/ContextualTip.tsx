@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
@@ -57,42 +57,45 @@ export const ContextualTip: React.FC<ContextualTipProps> = ({
     }
   }, []);
 
-  // Calculate position based on target element
-  const targetElement = document.querySelector(targetSelector);
+  // Calculate position based on target element (memoized to avoid DOM queries on every render)
+  const positionStyles = useMemo<React.CSSProperties | null>(() => {
+    const targetElement = document.querySelector(targetSelector);
+    if (!targetElement) return null;
 
-  // If no target element found, render inline (fallback)
-  if (!targetElement) {
+    const rect = targetElement.getBoundingClientRect();
+    const styles: React.CSSProperties = {
+      position: 'fixed',
+      zIndex: 9999,
+    };
+
+    switch (position) {
+      case 'top':
+        styles.bottom = window.innerHeight - rect.top + 8;
+        styles.left = rect.left + rect.width / 2;
+        styles.transform = 'translateX(-50%)';
+        break;
+      case 'bottom':
+        styles.top = rect.bottom + 8;
+        styles.left = rect.left + rect.width / 2;
+        styles.transform = 'translateX(-50%)';
+        break;
+      case 'left':
+        styles.top = rect.top + rect.height / 2;
+        styles.right = window.innerWidth - rect.left + 8;
+        styles.transform = 'translateY(-50%)';
+        break;
+      case 'right':
+        styles.top = rect.top + rect.height / 2;
+        styles.left = rect.right + 8;
+        styles.transform = 'translateY(-50%)';
+        break;
+    }
+
+    return styles;
+  }, [targetSelector, position]);
+
+  if (!positionStyles) {
     return null;
-  }
-
-  const rect = targetElement.getBoundingClientRect();
-
-  const positionStyles: React.CSSProperties = {
-    position: 'fixed',
-    zIndex: 9999,
-  };
-
-  switch (position) {
-    case 'top':
-      positionStyles.bottom = window.innerHeight - rect.top + 8;
-      positionStyles.left = rect.left + rect.width / 2;
-      positionStyles.transform = 'translateX(-50%)';
-      break;
-    case 'bottom':
-      positionStyles.top = rect.bottom + 8;
-      positionStyles.left = rect.left + rect.width / 2;
-      positionStyles.transform = 'translateX(-50%)';
-      break;
-    case 'left':
-      positionStyles.top = rect.top + rect.height / 2;
-      positionStyles.right = window.innerWidth - rect.left + 8;
-      positionStyles.transform = 'translateY(-50%)';
-      break;
-    case 'right':
-      positionStyles.top = rect.top + rect.height / 2;
-      positionStyles.left = rect.right + 8;
-      positionStyles.transform = 'translateY(-50%)';
-      break;
   }
 
   const tipContent = (

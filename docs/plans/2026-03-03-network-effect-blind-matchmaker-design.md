@@ -580,10 +580,90 @@ Settings > Privacy > Network
 
 ## 10. Implementation Plan
 
+### Phase 0: Convex Project Setup (1 day)
+
+The Convex backend lives **inside the PersonalFlow repo** — no separate project needed. Convex provides a CLI bundled with the `convex` npm package.
+
+#### Step 1: Install dependencies
+
+```bash
+npm install convex @clerk/clerk-react
+npm install tweetnacl bloom-filters
+```
+
+#### Step 2: Initialize Convex
+
+```bash
+npx convex dev
+```
+
+This single command:
+1. Opens browser for Convex authentication (one-time)
+2. Creates the cloud project
+3. Creates the `convex/` directory in the repo root
+4. Generates `convex/_generated/` with TypeScript types
+5. Writes `CONVEX_DEPLOYMENT=dev:<project-name>` to `.env.local`
+6. Starts watching for file changes (hot-deploy to dev)
+
+#### Step 3: Configure Clerk integration
+
+Create `convex/auth.config.ts` to wire Clerk as the auth provider.
+
+#### Project structure after setup
+
+```
+PersonalFlow/
+├── convex/                        # Convex backend (cloud functions)
+│   ├── schema.ts                  # 5 tables: users, identifier_hashes, etc.
+│   ├── auth.config.ts             # Clerk integration
+│   ├── network/
+│   │   ├── register.ts            # registerUser, publishHashes, leaveNetwork
+│   │   ├── discovery.ts           # getBloomFilter, confirmMatches
+│   │   ├── permissions.ts         # requestPermission, grant, deny
+│   │   └── actions.ts             # rebuildBloomFilter, cleanupExpired
+│   └── _generated/                # Auto-generated types (commit this)
+├── src/                           # Existing Electron app (unchanged)
+│   ├── services/kg/               # Existing KG services
+│   └── services/network/          # NEW: client-side network services
+│       ├── INetworkBackend.ts     # Abstract interface for portability
+│       ├── ConvexNetworkBackend.ts # Convex implementation
+│       ├── NetworkService.ts      # Orchestrator (hash, discover, intro)
+│       └── E2EEncryptionService.ts # X25519 + AES-256-GCM
+├── convex.json                    # Optional: custom convex/ path config
+├── .env.local                     # Auto-created: CONVEX_DEPLOYMENT=...
+└── package.json                   # convex, @clerk/clerk-react added
+```
+
+#### Key CLI commands
+
+| Command | Purpose |
+|---------|---------|
+| `npx convex dev` | Start dev server (watches + auto-deploys) |
+| `npx convex deploy` | Deploy to production |
+| `npx convex run <function>` | Run a server function manually |
+| `npx convex logs` | View server-side logs |
+| `npx convex dashboard` | Open web dashboard |
+| `npx convex env set KEY VALUE` | Set environment variables |
+| `npx convex import` / `export` | Data import/export |
+
+#### Files to add to `.gitignore`
+
+```
+.env.local
+```
+
+#### Files to commit
+
+```
+convex/_generated/   # Required for TypeScript type checking
+convex.json          # If custom config used
+```
+
 ### Phase 1: Foundation (5-7 days)
 
-- [ ] Convex project setup + schema definition
-- [ ] Clerk integration with Convex (`ConvexProviderWithClerk`)
+- [ ] Create `convex/schema.ts` with 5-table schema definition
+- [ ] Create `convex/auth.config.ts` for Clerk integration
+- [ ] Wire `ConvexProviderWithClerk` in renderer's React tree
 - [ ] `E2EEncryptionService` — key generation, encryption, decryption
 - [ ] `NetworkService` — registration flow (join/leave)
 - [ ] Network settings UI in Settings/Profile
@@ -591,9 +671,9 @@ Settings > Privacy > Network
 
 ### Phase 2: Discovery (4-5 days)
 
-- [ ] Bloom filter generation (Convex action)
+- [ ] Bloom filter generation (Convex scheduled action)
 - [ ] Bloom filter download and local checking
-- [ ] Hash confirmation endpoint
+- [ ] Hash confirmation mutation
 - [ ] `identifier_hashes` table population on join
 - [ ] Discovery UI: "X contacts found on network"
 - [ ] Integration tests for discovery flow
@@ -616,14 +696,23 @@ Settings > Privacy > Network
 - [ ] Error handling and offline resilience
 - [ ] Security review
 
-### Total Estimate: 16-21 days
+### Total Estimate: 17-22 days
 
 ### Dependencies
 
-- `convex` npm package
-- `@clerk/clerk-react` + `convex/react-clerk` integration
-- `tweetnacl` or `@noble/curves` for X25519
-- `bloom-filters` npm package (Callidon) for client-side bloom filter
+| Package | Purpose |
+|---------|---------|
+| `convex` | Backend-as-a-service (includes CLI) |
+| `@clerk/clerk-react` | Authentication (email/phone verification, JWT) |
+| `tweetnacl` | X25519 key exchange + NaCl crypto primitives |
+| `bloom-filters` | Client-side Bloom filter checking (Callidon) |
+
+### External Services
+
+| Service | Free Tier | Paid Tier (~50K users) |
+|---------|-----------|----------------------|
+| Convex | 1K monthly active users | ~$55/month |
+| Clerk | 10K monthly active users | ~$25/month |
 
 ### No Changes Required To
 

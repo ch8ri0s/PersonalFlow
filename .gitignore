@@ -231,4 +231,7 @@ Apple/developerID_application.cer
 
 # Claude worktrees (embedded git repos)
 .claude/worktrees/
+.claude/hooks/__pycache__/
+.claude/skills/get-api-docs/
 .gitnexus
+plans/

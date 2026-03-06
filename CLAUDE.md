@@ -1,474 +1,157 @@
-# CLAUDE.md - Knowledge Graph Architecture
+# CLAUDE.md - PersonalFLOW Knowledge Graph CRM
 
-This file provides guidance to Claude Code (claude.ai/code) when working with the PersonalFLOW Knowledge Graph architecture.
+This file provides guidance to Claude Code when working with PersonalFLOW.
 
-## 🎯 Product Vision
+## Product Overview
 
-PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
+PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure (3 core tables: entities, relations, observations).
 
-**Core Architecture**: Knowledge Graph with everything as entities + 7 service facades + factory-pattern IPC handlers
+**Stack**: Electron 40 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
 
-**Target Users**: Privacy-conscious professionals, sales professionals, founders, regulated industry professionals
+**Architecture**: 7 service facades + factory-pattern IPC handlers (44 files) + repository pattern
 
-→ **Complete Product Vision**: See [`/docs/00-vision/`](/docs/00-vision/) and [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 
-## 📚 Knowledge Graph Architecture
-
-### System Architecture
-
-- **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
-- **3 core tables only**: entities, relations, observations
-- **Core service facades**: EntityServiceFacade, RelationshipServiceFacade, SearchServiceFacade, IntelligenceServiceFacade, SettingsService, UserService, WorkflowService
-- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService, ColumnMappingService, CSVParserService, DuplicateDetectionService, DuplicateReviewService, DuplicateScanService, SuggestionApprovalService, TagNormalizationService, ValidationService + deduplication/ and merge/ subdirectories
-- **Repository pattern**: EntityRepository, RelationRepository, AISuggestionRepository, AppleSyncStateRepository, ContactSnapshotRepository, DuplicateGroupRepository, MergeHistoryRepository with IRepository interface + helpers/, interfaces/, vector/ subdirectories
-- **IPC handlers**: Factory pattern via `IPCHandlerFactory`, 34 handler files + contact/ subdirectory (8 more)
-
-→ **KG Architecture**: See [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
-→ **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)
-→ **Data Architecture**: See [`/docs/04-specification/02-data-architecture.md`](/docs/04-specification/02-data-architecture.md)
-
-### Branding: "PersonalFLOW" (not "PersonalFlow")
-
-The product name is **PersonalFLOW** (capital FLOW). Use this casing in all user-facing text (UI, docs, error messages, window titles). What stays lowercase:
-
-- npm package name: `personalflow` (npm convention)
-- `appId`: `com.personalflow.crm` (changing breaks updates)
-- GitHub repo name in URLs: `PersonalFlow`
-- Code identifiers: `PersonalFlowField`, `PersonalFlowMCPServer`, etc.
+## Critical Rules
 
 ### Naming Conventions
 
-**CRITICAL ARCHITECTURAL RULE: Backend uses snake_case, Frontend uses camelCase**
+**Backend uses `snake_case`, Frontend uses `camelCase`** — this is non-negotiable.
 
-PersonalFLOW enforces strict naming convention separation:
+- SQL/services/handlers: `first_name`, `is_current`, `linkedin_url`
+- React/hooks/components: `firstName`, `isCurrent`, `linkedinUrl`
+- Transformer layer converts between the two
 
-- **Database/Backend**: `snake_case` (first_name, last_name, is_current)
-- **Frontend**: `camelCase` (firstName, lastName, isCurrent)
-- **Transformer Layer**: Converts between the two
+> Complete guide: [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
 
-→ **Complete Guide**: See [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
+### Branding
 
-**Quick Rule of Thumb:**
+Product name is **PersonalFLOW** (capital FLOW) in all user-facing text. Exceptions: npm package `personalflow`, appId `com.personalflow.crm`, GitHub repo `PersonalFlow`, code identifiers like `PersonalFlowField`.
 
-- Writing SQL queries or backend services? → Use `snake_case`
-- Writing React components or frontend hooks? → Use `camelCase`
-- Writing transformers? → Convert between the two
+### i18n
 
-## 🏗️ Architectural Improvements (Completed)
+ALL user-facing strings must use translation keys via `useTranslation()`. No hardcoded text.
 
-- **Service facade pattern**: 4 monolithic services → 20 specialized services behind facades. See [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md)
-- **Database performance**: 11 indexes + 5 PRAGMAs + N+1 fixes → 10-100x faster. See [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md)
-- **Test infrastructure**: 10,000+ tests with real in-memory SQLite, AIProviderManager integration (Ollama → Transformers fallback)
+### React Keys
 
-**Import Patterns:**
+ALWAYS use stable IDs (`item.id`, `emp.relationId`), NEVER array indices.
 
-```typescript
-// ✅ Production code - Type-only imports
-import type { Entity, EntityType } from '../services/kg/EntityService.types';
+### Accessibility
 
-// ✅ Tests - Import facade
-import { EntityService } from '../services/kg/EntityServiceFacade';
-```
+ALWAYS include `DialogDescription` in modals (use `sr-only` class if visually hidden). Icon-only buttons need `aria-label`. See full checklist in the Patterns section below.
 
-## ⚡ Knowledge Graph Development Patterns
-
-### Entity Creation
+### Import Patterns
 
 ```typescript
-const contact = await entityService.createEntity('Contact', {
-  first_name: 'John',
-  last_name: 'Doe',
-  bio: 'Software engineer',
-});
-```
-
-### Relationship Creation
-
-```typescript
-await relationshipService.createRelation(contact.id, email.id, 'has_email', {
-  is_primary: true,
-});
-```
-
-→ **Complete Guide**: See [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md)
-
-### Modal Data Flow Pattern
-
-**CRITICAL**: Multi-step modals MUST follow the data collection pattern to ensure step data is captured.
-
-**The Pattern**:
-
-1. Step maintains data in local state
-2. Step's `handleNext()` packages data into stepData object
-3. Step calls `onNext(stepData)` to pass data to modal
-4. Modal's `handleNext()` merges stepData into contactData
-5. Modal calls `handleSubmit()` when on last step
-
-**Common Bug - Footer Button Bypass**:
-
-```typescript
-// ❌ WRONG - Bypasses step data collection
-<Button onClick={() => {
-  if (isLastStep) {
-    handleSubmit();  // Step data never collected!
-  } else {
-    handleNext();
-  }
-}}>
-
-// ✅ CORRECT - Always goes through data collection flow
-<Button onClick={() => {
-  if (mode === 'update') {
-    handleSubmit();  // Update mode can submit directly
-  } else {
-    handleNext();    // handleNext() calls handleSubmit() on last step
-  }
-}}>
-```
-
-**Why This Matters**:
-
-- Steps maintain data in local state that must be explicitly flushed
-- The `handleNext()` flow is the ONLY way to capture this data
-- Calling `handleSubmit()` directly skips data collection → data loss
-- Example: CompanyStep's company name would never reach the backend
-
-**See Also**: Bug fix for contact creation company issue (January 2025)
-
-### React Key Best Practices
-
-**CRITICAL**: Always use stable, unique identifiers for React keys. Never use array indices.
-
-```typescript
-// ❌ WRONG - Array index as key (causes bugs on reorder/delete)
-{items.map((item, index) => (
-  <Component key={index} data={item} />
-))}
-
-// ❌ WRONG - Composite key with index
-{items.map((item, index) => (
-  <Component key={`${item.id}-${index}`} data={item} />
-))}
-
-// ✅ CORRECT - Use stable ID from data
-{items.map((item) => (
-  <Component key={item.id} data={item} />
-))}
-
-// ✅ CORRECT - For relations, use relationId
-{employment.map((emp) => (
-  <EmploymentCard key={emp.relationId} employment={emp} />
-))}
-```
-
-**Why This Matters**:
-
-- Index-based keys break when items are reordered, inserted, or deleted
-- React uses keys to determine which components to re-render
-- Wrong keys cause state to persist incorrectly between items
-- This was a recurring issue found in Epic 1 code reviews
-
-### Accessibility Checklist
-
-**REQUIRED for all UI components:**
-
-1. **Dialogs/Modals**:
-   - ✅ Include `DialogDescription` (even if visually hidden with `sr-only`)
-   - ✅ Set `aria-labelledby` to dialog title
-   - ✅ Trap focus within modal when open
-   - ✅ Close on Escape key
-
-2. **Interactive Elements**:
-   - ✅ All buttons have accessible names (text content or `aria-label`)
-   - ✅ Icon-only buttons have `aria-label`
-   - ✅ Decorative icons have `aria-hidden="true"`
-
-3. **Lists and Collections**:
-   - ✅ Use semantic HTML (`<ul>`, `<ol>`, `<table>`)
-   - ✅ Current/active items use `aria-current`
-   - ✅ Expandable sections use `aria-expanded`
-
-4. **Color and Contrast**:
-   - ✅ Never use color as the only indicator (add text/icon)
-   - ✅ Meet WCAG AA contrast ratios (4.5:1 for text)
-
-5. **Keyboard Navigation**:
-   - ✅ All interactive elements focusable via Tab
-   - ✅ Visible focus indicators
-   - ✅ Tooltips accessible via keyboard (not just hover)
-
-```typescript
-// ❌ WRONG - Missing DialogDescription
-<Dialog>
-  <DialogContent>
-    <DialogHeader>
-      <DialogTitle>Edit Employment</DialogTitle>
-    </DialogHeader>
-    {/* content */}
-  </DialogContent>
-</Dialog>
-
-// ✅ CORRECT - With DialogDescription
-<Dialog>
-  <DialogContent>
-    <DialogHeader>
-      <DialogTitle>Edit Employment</DialogTitle>
-      <DialogDescription className="sr-only">
-        Edit employment details including job title and dates
-      </DialogDescription>
-    </DialogHeader>
-    {/* content */}
-  </DialogContent>
-</Dialog>
-```
-
-### Soft Delete Pattern
-
-PersonalFLOW uses soft delete for entities and relations to enable undo functionality:
-
-```typescript
-// Soft delete pattern (is_current flag)
-UPDATE entities SET is_current = 0, valid_to = NOW() WHERE id = ?
-UPDATE relations SET is_current = 0, valid_to = NOW()
-  WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
-
-// Restore pattern (within undo window)
-UPDATE entities SET is_current = 1, valid_to = NULL WHERE id = ?
-UPDATE relations SET is_current = 1, valid_to = NULL
-  WHERE deleted_at >= ? AND (from_entity_id = ? OR to_entity_id = ?)
-```
-
-**Key Points**:
-
-- Entities and relations have `is_current` flag (1 = active, 0 = deleted)
-- `valid_to` timestamp marks when soft-deleted
-- Observations are immutable audit records (no soft delete, use ON DELETE CASCADE)
-- Undo window is 10-30 seconds depending on operation
-
-### Undo Architecture
-
-```typescript
-// useUndoStack hook with TTL
-const { pushUndo, popUndo } = useUndoStack({ ttlMs: 10000 });
-
-// Push before destructive action
-pushUndo({
-  type: 'delete_contact',
-  payload: { entity, relations },
-  restore: async () => {
-    await entityService.restore(entity.id);
-  }
-});
-
-// Toast with undo action
-rawToast.custom((t) => (
-  <ToastWithUndo
-    message="Contact deleted"
-    onUndo={() => {
-      popUndo()?.restore();
-      toast.dismiss(t.id);
-    }}
-    duration={10000}
-  />
-));
+import type { Entity } from '../services/kg/EntityService.types'; // Production: type-only
+import { EntityService } from '../services/kg/EntityServiceFacade'; // Tests: import facade
 ```
 
 ### Options Object Pattern
 
-When a function has more than 4 parameters, use an options object:
+Functions with >4 parameters must use an options object (ESLint `max-params` rule, max 5).
 
-```typescript
-// ❌ WRONG - Too many positional parameters
-async createWorksAtRelation(
-  contact: Entity,
-  company: Entity,
-  jobTitle?: string,
-  startDate?: string,
-  endDate?: string,
-  isCurrent?: boolean,
-  userId?: string
-): Promise<Relation>
+## Architecture
 
-// ✅ CORRECT - Options object pattern
-async createWorksAtRelation(
-  contact: Entity,
-  company: Entity,
-  options?: {
-    jobTitle?: string;
-    startDate?: string;
-    endDate?: string;
-    isCurrent?: boolean;
-    userId?: string;
-  }
-): Promise<Relation>
-```
-
-**Benefits**:
-
-- Complies with ESLint max-params rule (max 5)
-- Self-documenting at call sites
-- Easy to add new optional parameters
-- No positional confusion with optional params
-
-## 🤖 AI/LLM System
-
-PersonalFLOW uses **local-first AI** with Transformers.js for privacy:
-
-- **Text Generation**: `Xenova/flan-t5-base` (580M params)
-- **Embeddings**: `Xenova/all-MiniLM-L6-v2` (384 dimensions)
-- **Storage**: Embeddings stored directly in SQLite as BLOBs
-- **Provider**: AIProviderManager with Ollama → Transformers fallback
-
-## 🗂️ Project Structure
+### Service Layer
 
 ```
-/src/services/kg/                    # Core KG service facades + decomposed services
-├── EntityServiceFacade.ts           # Facade over crud/, query/, batch/, etc.
-├── RelationshipServiceFacade.ts     # Facade over relationship/
-├── SearchServiceFacade.ts           # Facade over search/
-├── IntelligenceServiceFacade.ts     # Facade over intelligence/
-├── SettingsService.ts
-├── UserService.ts
-├── WorkflowService.ts
-├── crud/                            # Entity CRUD operations
-├── query/                           # Entity query building
-├── search/                          # Search services (duplicate, semantic, FTS)
-├── relationship/                    # Relationship CRUD, network, query
-├── workflows/                       # Workflow services + deduplication/, merge/
-├── embedding/                       # Embedding generation
-├── integrations/                    # LinkedIn, Gmail, Apple Contacts
-├── privacy/                         # Audit, consent, telemetry
-├── validation/                      # Entity validation
-├── events/                          # Event handlers, rate limiting
-└── helpers/                         # User service helpers
-
-/src/repositories/                   # Repository pattern
-├── BaseRepository.ts
-├── EntityRepository.ts
-├── RelationRepository.ts
-├── AISuggestionRepository.ts
-├── DuplicateGroupRepository.ts
-├── MergeHistoryRepository.ts
-├── RepositoryManager.ts
-├── helpers/                         # Query helpers
-├── interfaces/                      # IRepository, IEntityRepository, etc.
-└── vector/                          # SqliteVecRepository
-
-/src/electron/handlers/migrated/     # IPC handlers (factory pattern)
-├── entityHandlers.ts                # kg:entity:* channels
-├── relationHandlers.ts              # kg:relation:* channels
-├── searchHandlers.ts                # kg:search:* channels
-├── settingsHandlers.ts              # kg:settings:* channels
-├── userHandlers.ts                  # kg:user:* channels
-├── intelligenceHandlers.ts          # kg:intelligence:* channels
-├── contactWorkflowHandlers.ts       # kg:workflow:* channels
-├── duplicateHandlers.ts             # kg:duplicate:* channels
-├── mergeHandlers.ts                 # kg:merge:* channels
-├── gmailHandlers.ts                 # kg:gmail:* channels
-├── linkedinHandlers.ts              # kg:linkedin:* channels
-├── ... (34 total + contact/ subdir)
-└── contact/                         # Contact-specific handlers (8 files)
-
-/src/database/
-├── migrations/                      # 29 migration files
-├── migrationCli.ts
-├── migrationConfig.ts
-├── migrationHelpers.ts
-├── sqliteLoader.ts
-└── types.ts
+/src/services/kg/
+  EntityServiceFacade.ts          # CRUD, query, batch
+  RelationshipServiceFacade.ts    # Relationships, network
+  SearchServiceFacade.ts          # FTS, semantic, duplicate search
+  IntelligenceServiceFacade.ts    # AI suggestions
+  SettingsService.ts / UserService.ts / WorkflowService.ts
+  workflows/                      # 14 workflow services + deduplication/ + merge/
+  integrations/                   # LinkedIn, Gmail, Apple Contacts
 ```
 
-## 🎓 Quick Reference
+### Repository Layer
 
-**IPC Channels:**
+```
+/src/repositories/
+  BaseRepository.ts → EntityRepository, RelationRepository,
+  AISuggestionRepository, AppleSyncStateRepository, ContactSnapshotRepository,
+  DuplicateGroupRepository, MergeHistoryRepository, RepositoryManager
+  + helpers/, interfaces/, vector/
+```
 
-- Entity: `kg:entity:create`, `kg:entity:get`, `kg:entity:update`, `kg:entity:delete`
-- Relation: `kg:relation:create`, `kg:relation:traverse`, `kg:relation:network`
-- Search: `kg:search:semantic`, `kg:search:by-email`, `kg:search:duplicates`
-- Workflow: `kg:workflow:create-contact`, `kg:workflow:merge`, `kg:workflow:import`
-- Settings: `kg:settings:get`, `kg:settings:update`, `kg:settings:consent`
-- Plus: `kg:duplicate:*`, `kg:merge:*`, `kg:gmail:*`, `kg:linkedin:*`, `kg:system:*`, etc.
+### IPC Handlers (Factory Pattern)
 
-**Key Benefits:**
+```
+/src/electron/handlers/migrated/   # 36 files + contact/ (8 files)
+  entityHandlers, relationHandlers, searchHandlers, settingsHandlers,
+  userHandlers, intelligenceHandlers, contactWorkflowHandlers,
+  duplicateHandlers, mergeHandlers, gmailHandlers, linkedinHandlers,
+  bulkImportHandlers, systemHandlers, ...
+```
 
-1. **Simplicity**: 7 service facades (decomposed internally), 42+ handler files using factory pattern
-2. **Flexibility**: Add new entity types without code changes
-3. **No Duplication**: Single source of truth for all data
-4. **Performance**: 10-100x faster with optimizations
+Channels: `kg:entity:*`, `kg:relation:*`, `kg:search:*`, `kg:workflow:*`, `kg:settings:*`, `kg:duplicate:*`, `kg:merge:*`, `kg:gmail:*`, `kg:linkedin:*`, `kg:system:*`
 
-## 📋 Development Workflow
+### LinkedIn Chrome Extension
 
-### Code Quality (Mandatory)
+```
+/extensions/linkedin/             # Chrome extension for LinkedIn contact capture
+  utils/api-client.js             # HTTP client with session token auth (X-PF-Token)
+  utils/constants.js              # Ports, storage keys, timeouts
+```
 
-**All changes MUST pass TypeScript and ESLint checks before commit.**
+The extension communicates with a local HTTP server in `src/electron/linkedinApiServer.ts` via `/api/linkedin/*` routes. Auth uses a per-session token fetched from `/api/linkedin/auth` (restricted to `chrome-extension://` origins).
+
+### Database
+
+```
+/src/database/migrations/          # 29 migration files
+```
+
+### AI/LLM (Local-First)
+
+- Text Generation: `Xenova/flan-t5-base` (580M params)
+- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs)
+- Provider: AIProviderManager with Ollama -> Transformers.js fallback
+
+## Key Patterns
+
+### Modal Data Flow
+
+Multi-step modals MUST follow: Step local state -> `handleNext()` packages stepData -> `onNext(stepData)` -> modal merges into contactData -> `handleSubmit()` on last step. NEVER call `handleSubmit()` directly — it bypasses step data collection.
+
+### Soft Delete
+
+Entities/relations use `is_current` flag (1=active, 0=deleted) + `valid_to` timestamp. Observations are immutable (CASCADE delete). Undo window: 10-30s.
+
+### Accessibility Checklist
+
+Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators.
+
+> Full patterns: [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md) | [`/docs/04-specification/patterns/component-patterns.md`](/docs/04-specification/patterns/component-patterns.md)
+
+## Development Workflow
+
+### Commands
 
 ```bash
-npm run typecheck              # TypeScript type checking
-npm run lint                   # ESLint with --max-warnings=0
-npm run format                 # Prettier formatting
+npm run dev                        # Start Electron development
+npm run typecheck                  # TypeScript (must pass before commit)
+npm run lint                       # ESLint --max-warnings=0 (must pass)
+npm run format                     # Prettier
+npm test                           # All 12,300+ tests
+npm run test:unit                  # Unit tests only
+npm run test:integration           # Integration tests
+npm run migration:create <name>    # New migration
+npm run migration:up / down        # Run/revert migrations
 ```
 
-### Testing
+### Git Flow
 
-```bash
-npm test                       # Run all tests
-npm run test:unit              # Unit tests only
-npm run test:integration       # Integration tests only
-npm run test:coverage          # Generate coverage report
-```
+Protected branches: `main` (production), `develop` (integration) — no direct push.
 
-### Development
+- `feature/<name>` from `develop` | `release/<version>` from `develop` | `hotfix/<name>` from `main`
+- Commands: `/feature`, `/release`, `/hotfix`, `/finish`, `/flow-status`
 
-```bash
-npm run dev                    # Start Electron development
-npm run dev:debug              # Debug mode
-```
+### Planning Documents
 
-### Database Migrations
-
-```bash
-npm run migration:create <name>   # Create new migration
-npm run migration:up              # Run pending migrations
-npm run migration:down            # Revert last migration
-```
-
-### Branching Strategy (Git Flow)
-
-**Protected branches** (no direct push, no force push):
-
-- `main` — production releases
-- `develop` — integration branch
-
-**Branch types:**
-
-- `feature/<name>` — new features, branched from `develop`
-- `release/<version>` — release prep, branched from `develop`
-- `hotfix/<name>` — emergency fixes, branched from `main`
-
-**Available commands:**
-
-- `/feature <name>` — create feature branch
-- `/release <version>` — create release branch
-- `/hotfix <name>` — create hotfix branch
-- `/finish` — merge and close current branch
-- `/flow-status` — show Git Flow status
-
-## 📁 Temporary Planning Documents
-
-**Location**: `/.scratch/` (git-ignored)
-
-**Lifecycle**:
-
-1. **Create** planning/analysis documents in `.scratch/` during active development
-2. **Implement** the feature following the plan
-3. **Document** completed work in `/docs/04-specification/` or `/docs/05-implementation/`
-4. **DELETE** the planning document from `.scratch/`
-
-**Source of Truth**:
-
-- ✅ `/docs/04-specification/` - Technical specifications
-- ✅ `/docs/05-implementation/` - Implementation details
-- ❌ `.scratch/` - Temporary only, delete after completion
+Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-specification/` or `/docs/05-implementation/` when done. Delete from `.scratch/`.
 
 ## Important Reminders
 
@@ -476,26 +159,11 @@ npm run migration:down            # Revert last migration
 - NEVER create files unless absolutely necessary
 - ALWAYS prefer editing existing files over creating new ones
 - NEVER proactively create documentation files unless explicitly requested
-- Backend: `snake_case`, Frontend: `camelCase`, Transformers: convert
-- React keys: ALWAYS use stable IDs (entityId, relationId), NEVER array indices
-- Accessibility: ALWAYS include DialogDescription in modals (use `sr-only` if needed)
-- i18n: ALL user-facing strings must use translation keys via `useTranslation()`
-
-## Active Technologies
-
-- TypeScript 5.x (Node.js 18 for Electron main, browser runtime for renderer)
-- SQLite (Knowledge Graph: entities, relations, observations)
-- Electron (Desktop application framework)
-- React (Frontend UI framework)
+- All changes MUST pass TypeScript and ESLint checks before commit
 
 ---
 
-**For comprehensive documentation, reference `/docs/` directory:**
-
-- [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md) - Naming conventions
-- [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md) - Development patterns
-- [`/docs/05-implementation/service-facade-migrations.md`](/docs/05-implementation/service-facade-migrations.md) - Service migrations
-- [`/docs/05-implementation/database-performance-optimizations.md`](/docs/05-implementation/database-performance-optimizations.md) - Performance optimizations
+> Documentation: [`/docs/04-specification/`](/docs/04-specification/) (specs) | [`/docs/05-implementation/`](/docs/05-implementation/) (impl details)
 
 <!-- gitnexus:start -->
 

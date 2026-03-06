@@ -218,17 +218,6 @@ describe('[Service]SyncStateRepository', () => {
 }
 ```
 
-**Indexes:**
-- `idx_gmail_sync_message_id` ON `gmail_message_id` (UNIQUE)
-- `idx_gmail_sync_thread_id` ON `gmail_thread_id`
-- `idx_gmail_sync_history_id` ON `history_id`
-- `idx_gmail_sync_entity` ON `entity_id`
-
-**Use cases:**
-- Track which Gmail messages have been synced to avoid duplicates
-- Store History ID for efficient incremental sync
-- Link Gmail messages to Contact entities
-
 ### LinkedIn Sync State Repository
 
 **Purpose:** Track LinkedIn profile sync, connections, and API rate limits.
@@ -241,106 +230,16 @@ describe('[Service]SyncStateRepository', () => {
   id: string;
   entity_id?: string; // FK to Contact or Company entity
   linkedin_urn: string; // LinkedIn URN (e.g., urn:li:person:12345)
-  linkedin_public_id?: string; // LinkedIn public profile ID
+  linkedin_public_id?: string;
   last_synced: Date;
   sync_status: 'pending' | 'synced' | 'stale' | 'error';
-  rate_limit_reset?: Date; // When API rate limit resets
+  rate_limit_reset?: Date;
   metadata: {
     profile_url?: string;
     headline?: string;
     connection_degree?: number;
-    last_updated_at?: string; // LinkedIn's lastModified timestamp
+    last_updated_at?: string;
   }
-}
-```
-
-**Indexes:**
-- `idx_linkedin_sync_urn` ON `linkedin_urn` (UNIQUE)
-- `idx_linkedin_sync_public_id` ON `linkedin_public_id`
-- `idx_linkedin_sync_entity` ON `entity_id`
-- `idx_linkedin_sync_rate_limit` ON `rate_limit_reset`
-
-**Use cases:**
-- Track which LinkedIn profiles have been synced
-- Respect API rate limits
-- Detect stale data that needs re-sync
-- Link LinkedIn profiles to Contact/Company entities
-
----
-
-## Common Patterns
-
-### Pattern 1: OAuth Token Management
-
-**DO NOT store tokens in sync state table. Use dedicated OAuth repository.**
-
-```typescript
-// src/repositories/OAuthTokenRepository.ts
-
-export interface OAuthToken {
-  id: string;
-  service: 'gmail' | 'linkedin' | 'apple';
-  user_id: string;
-  access_token: string; // Encrypted
-  refresh_token?: string; // Encrypted
-  expires_at: Date;
-  scopes: string[];
-}
-
-export class OAuthTokenRepository {
-  async saveToken(token: OAuthToken): Promise<void> {
-    // Encrypt tokens before storing
-  }
-
-  async getToken(service: string, userId: string): Promise<OAuthToken | null> {
-    // Decrypt tokens after retrieval
-  }
-
-  async refreshToken(tokenId: string): Promise<OAuthToken> {
-    // Refresh expired token
-  }
-}
-```
-
-**Separate table for security:** `oauth_tokens`
-
-### Pattern 2: Rate Limiting State
-
-```typescript
-export interface RateLimitState {
-  id: string;
-  service: string;
-  endpoint: string;
-  requests_remaining: number;
-  requests_limit: number;
-  reset_at: Date;
-}
-
-export class RateLimitRepository {
-  async getRateLimit(service: string, endpoint: string): Promise<RateLimitState | null>;
-  async updateRateLimit(state: RateLimitState): Promise<void>;
-  async isRateLimited(service: string, endpoint: string): Promise<boolean>;
-}
-```
-
-### Pattern 3: Webhook Subscriptions
-
-```typescript
-export interface WebhookSubscription {
-  id: string;
-  service: string;
-  webhook_id: string; // External service's webhook ID
-  callback_url: string;
-  events: string[];
-  status: 'active' | 'paused' | 'expired';
-  expires_at?: Date;
-  last_delivery_at?: Date;
-}
-
-export class WebhookRepository {
-  async saveSubscription(subscription: WebhookSubscription): Promise<void>;
-  async getActiveSubscriptions(service: string): Promise<WebhookSubscription[]>;
-  async renewSubscription(id: string, expiresAt: Date): Promise<void>;
 }
 ```
 
@@ -360,97 +259,23 @@ Is this data needed for integration sync?
 
 ---
 
-## Testing Strategy
-
-### Unit Tests (Per Repository)
-- ✅ CRUD operations
-- ✅ Zod validation
-- ✅ Unique constraints
-- ✅ Foreign key behavior
-- ✅ Performance benchmarks
-
-### Integration Tests (Full Sync Flow)
-- ✅ Create entity → Create sync state → Verify linkage
-- ✅ Update entity → Update sync state → Verify consistency
-- ✅ Delete entity → Handle orphaned sync state
-- ✅ Conflict detection and resolution
-- ✅ Batch operations
-
-### Performance Tests
-- ✅ Query performance at scale (1K, 10K, 100K records)
-- ✅ Index effectiveness
-- ✅ Memory usage
-- ✅ Concurrent operation handling
-
----
-
-## Migration Checklist
-
-When migrating an existing integration service to repository pattern:
-
-- [ ] Create repository class with Zod validation
-- [ ] Create database migration for sync state table
-- [ ] Add appropriate indexes for query patterns
-- [ ] Update service to inject repository
-- [ ] Refactor direct SQL calls to use repository
-- [ ] Write unit tests for repository
-- [ ] Write integration tests for sync flow
-- [ ] Create performance benchmarks
-- [ ] Document architectural decision (ADR)
-- [ ] Update service documentation
-
----
-
 ## Best Practices
 
 ### DO:
-✅ Use Zod validation in repository layer
-✅ Create indexes for common query patterns
-✅ Log sync operations for debugging
-✅ Handle orphaned sync states gracefully
-✅ Provide statistics/monitoring methods
-✅ Document why dedicated table is justified
+- Use Zod validation in repository layer
+- Create indexes for common query patterns
+- Log sync operations for debugging
+- Handle orphaned sync states gracefully
+- Provide statistics/monitoring methods
+- Document why dedicated table is justified
 
 ### DON'T:
-❌ Store business entities in sync tables
-❌ Store unencrypted sensitive data (tokens, credentials)
-❌ Skip validation to improve performance
-❌ Create unnecessary sync tables (check if KG is appropriate first)
-❌ Mix business logic with sync state logic
-❌ Forget to add foreign keys for data integrity
-
----
-
-## Future Enhancements
-
-### 1. Generic Sync State Repository
-
-```typescript
-export class GenericSyncStateRepository<T extends SyncState> {
-  constructor(
-    private db: DatabaseService,
-    private tableName: string,
-    private schema: z.ZodSchema<T>
-  ) {}
-
-  // Generic CRUD methods
-}
-```
-
-**Benefit:** Reduce code duplication across integration services
-
-### 2. Sync State Monitoring Dashboard
-
-- Real-time sync statistics
-- Conflict resolution queue
-- Rate limit visualization
-- Error tracking and retry management
-
-### 3. Sync State Garbage Collection
-
-- Automatic cleanup of old sync states
-- Configurable retention policies
-- Soft delete with recovery window
+- Store business entities in sync tables
+- Store unencrypted sensitive data (tokens, credentials)
+- Skip validation to improve performance
+- Create unnecessary sync tables (check if KG is appropriate first)
+- Mix business logic with sync state logic
+- Forget to add foreign keys for data integrity
 
 ---
 
@@ -460,8 +285,3 @@ export class GenericSyncStateRepository<T extends SyncState> {
 - **ADR-004:** Contact Methods Query Optimization
 - **Repository Pattern:** Martin Fowler, "Patterns of Enterprise Application Architecture"
 - **OAuth Best Practices:** IETF RFC 6749, RFC 8252
-
----
-
-**Last Updated:** 2025-10-09
-**Status:** Active Pattern

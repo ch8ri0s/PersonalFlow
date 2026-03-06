@@ -349,9 +349,7 @@ describe('VirtualizedContactTable', () => {
       </MemoryRouter>
     );
 
-    const searchInput = screen.getByPlaceholderText(
-      'Search contacts by name, email, company...'
-    );
+    const searchInput = screen.getByPlaceholderText('Search contacts...');
     expect(searchInput).toBeInTheDocument();
 
     // Search for John

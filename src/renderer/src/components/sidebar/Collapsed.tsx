@@ -30,7 +30,7 @@ export const CollapsedSidebar: React.FC<
 
   return (
     <div
-      className="w-16 bg-sidebar h-screen flex flex-col"
+      className="w-16 bg-sidebar h-full flex flex-col"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       <div

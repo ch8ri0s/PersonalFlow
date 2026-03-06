@@ -134,7 +134,7 @@ export function registerSystemHandlers(
   // ===== GET ENTITIES BY TYPE =====
   factory.register({
     channel: 'kg:entity:getByType',
-    schema: undefined,
+    schema: schemas.system.entityGetByType,
 
     handler: async (params: any) => {
       try {
@@ -224,13 +224,13 @@ export function registerSystemHandlers(
   // ===== SYSTEM OPERATION =====
   factory.register({
     channel: 'kg:system:operation',
-    schema: undefined,
+    schema: schemas.system.operation,
     handler: async (params: any) => {
       try {
-        if (params.operation === 'log') {
+        if (params.action === 'log') {
           logger.info('Frontend log:', params.data);
         }
-        return { success: true, data: { operation: params.operation } };
+        return { success: true, data: { action: params.action } };
       } catch (error: any) {
         logger.error('kg:system:operation error:', error);
         return { success: false, error: error.message };

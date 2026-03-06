@@ -13,10 +13,28 @@
  */
 
 import * as fs from 'node:fs/promises';
+import * as fsSync from 'node:fs';
+import * as path from 'node:path';
+import { app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { logger } from '../../../utils/logger';
 import type { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
+
+/**
+ * Validates that a file path is within the user's home directory.
+ * Uses realpathSync to resolve symlinks before checking (prevents symlink attacks).
+ * Defence-in-depth: complements the Zod schema refine in schemas.ts.
+ * Note: realpathSync throws if the file does not exist, which is a desirable fail-safe.
+ */
+function assertPathWithinHome(file_path: string): string {
+  const resolved = fsSync.realpathSync(file_path);
+  const home_path = app.getPath('home');
+  if (!resolved.startsWith(home_path + path.sep) && resolved !== home_path) {
+    throw new Error('File path must be within user home directory');
+  }
+  return resolved;
+}
 
 export function registerBulkImportHandlers(
   factory: IPCHandlerFactory,
@@ -48,6 +66,12 @@ export function registerBulkImportHandlers(
         throw new Error('Bulk Import service not available');
       }
 
+      // Validate file path is within home directory (defence-in-depth)
+      let safe_file_path: string | undefined;
+      if (params.file_path) {
+        safe_file_path = assertPathWithinHome(params.file_path);
+      }
+
       // 1. Parse CSV - either from file path or content
       let parseResult;
       if (params.file_content && params.file_name) {
@@ -57,10 +81,10 @@ export function registerBulkImportHandlers(
           params.file_name,
           params.max_preview_rows || 5
         );
-      } else if (params.file_path) {
+      } else if (safe_file_path) {
         // Parse from file path (traditional)
         parseResult = await services.csvParserService.parseCSVFile({
-          file_path: params.file_path,
+          file_path: safe_file_path,
           max_preview_rows: params.max_preview_rows || 5,
           detect_encoding: true,
           detect_delimiter: true,
@@ -78,8 +102,8 @@ export function registerBulkImportHandlers(
       // 2. Create ImportSession (store CSV content for later validation)
       const csvContentForSession =
         params.file_content ??
-        (params.file_path
-          ? await fs.readFile(params.file_path, 'utf8')
+        (safe_file_path
+          ? await fs.readFile(safe_file_path, 'utf8')
           : undefined);
 
       const sessionResult =
@@ -118,12 +142,15 @@ export function registerBulkImportHandlers(
         file_path: params.file_path,
       });
 
+      // Validate file path is within home directory (defence-in-depth)
+      const safe_preview_path = assertPathWithinHome(params.file_path);
+
       if (!services.csvParserService) {
         throw new Error('CSV Parser service not available');
       }
 
       const result = await services.csvParserService.generatePreview(
-        params.file_path,
+        safe_preview_path,
         params.max_rows || 5
       );
 
@@ -351,9 +378,15 @@ export function registerBulkImportHandlers(
         throw new Error('Validation service not available');
       }
 
+      // Validate output_path is within home directory (defence-in-depth)
+      let safe_output_path: string | undefined;
+      if (params.output_path) {
+        safe_output_path = assertPathWithinHome(params.output_path);
+      }
+
       const result = await services.validationService.generateErrorReport(
         params.validation_result,
-        params.output_path
+        safe_output_path
       );
 
       if (!result.success) {

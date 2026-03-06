@@ -4,19 +4,32 @@
  * Extracted to reduce DatabaseEncryptionService complexity
  */
 
+import { SecurityValidator } from '../../../../utils/securityValidation';
+
 /**
  * Get non-generated column names for a table.
  * Generated columns (GENERATED ALWAYS AS) cannot be inserted into.
  * pragma_table_xinfo 'hidden' field: 0=normal, 1=hidden, 2=generated stored, 3=generated virtual
  */
 function getInsertableColumns(db: any, tableName: string): string[] {
+  SecurityValidator.validateTableName(tableName);
+  const quotedName = SecurityValidator.quoteIdentifier(tableName);
   const columns = db
-    .prepare(`SELECT name, hidden FROM pragma_table_xinfo('${tableName}')`)
+    .prepare(`SELECT name, hidden FROM pragma_table_xinfo(${quotedName})`)
     .all() as Array<{ name: string; hidden: number }>;
+
+  if (columns.length === 0) {
+    throw new Error(
+      `No columns found for table "${tableName}" - pragma_table_xinfo returned empty`
+    );
+  }
 
   return columns
     .filter((col) => col.hidden === 0 || col.hidden === 1)
-    .map((col) => col.name);
+    .map((col) => {
+      SecurityValidator.validateColumnName(col.name);
+      return col.name;
+    });
 }
 
 /**
@@ -47,14 +60,20 @@ export function copyTables(
       targetDb.exec(createStmt.sql);
 
       // Get insertable columns (exclude generated columns)
+      // Column names are validated inside getInsertableColumns
       const columns = getInsertableColumns(sourceDb, tableName);
 
       // Copy data using only insertable columns
+      // tableName and columns are validated above
+      const quotedTable = SecurityValidator.quoteIdentifier(tableName);
+      const quotedColumns = columns.map((c) =>
+        SecurityValidator.quoteIdentifier(c)
+      );
       const rows = sourceDb
-        .prepare(`SELECT ${columns.join(',')} FROM ${tableName}`)
+        .prepare(`SELECT ${quotedColumns.join(',')} FROM ${quotedTable}`)
         .all();
       if (rows.length > 0) {
-        copyTableData(targetDb, tableName, rows, columns);
+        copyTableData(targetDb, quotedTable, rows, columns, quotedColumns);
       }
     }
 
@@ -67,13 +86,14 @@ export function copyTables(
  */
 function copyTableData(
   targetDb: any,
-  tableName: string,
+  quotedTable: string,
   rows: any[],
-  columns: string[]
+  columns: string[],
+  quotedColumns: string[]
 ): void {
   const placeholders = columns.map(() => '?').join(',');
   const insertStmt = targetDb.prepare(
-    `INSERT INTO ${tableName} (${columns.join(',')}) VALUES (${placeholders})`
+    `INSERT INTO ${quotedTable} (${quotedColumns.join(',')}) VALUES (${placeholders})`
   );
 
   const insertMany = targetDb.transaction((rows: any[]) => {

@@ -4,10 +4,29 @@
  * Zod Validation Schemas for IPC Handlers
  * Provides type-safe validation for all handler inputs
  */
+import * as path from 'node:path';
 import { z } from 'zod';
 
 // ===== COMMON SCHEMAS =====
 export const uuidSchema = z.string().uuid();
+
+/**
+ * Safe file path schema — blocks path traversal sequences.
+ * Server-side handler should additionally verify the resolved path
+ * is within the user's home directory using app.getPath('home').
+ */
+export const safeFilePathSchema = z
+  .string()
+  .min(1)
+  .refine(
+    (val) => {
+      // Block null bytes and path traversal sequences.
+      // Symlink resolution happens at the handler level via fs.realpathSync.
+      if (val.includes('\0')) return false;
+      return !val.includes('..') && path.isAbsolute(val);
+    },
+    { message: 'Invalid file path: path traversal is not allowed' }
+  );
 export const emailSchema = z.string().email();
 export const dateSchema = z.union([z.string().datetime(), z.date()]);
 
@@ -763,6 +782,29 @@ export const workflowCheckDuplicatesWithDecisionSchema = z.object({
 });
 
 // ===== SYSTEM OPERATION SCHEMAS =====
+export const systemOperationSchema = z.object({
+  action: z.enum(['log']),
+  data: z.unknown().optional(),
+});
+
+export const entityGetByTypeSchema = z.object({
+  type: z.string().min(1),
+  filters: z.record(z.string(), z.unknown()).optional(),
+  sort: z
+    .array(
+      z.object({
+        field: z
+          .string()
+          .min(1)
+          .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, 'Invalid column name'),
+        direction: z.enum(['asc', 'desc']).optional(),
+      })
+    )
+    .optional(),
+  limit: z.number().int().positive().optional(),
+  offset: z.number().int().min(0).optional(),
+});
+
 export const systemOpenExternalSchema = z.object({
   url: z
     .string()
@@ -771,12 +813,23 @@ export const systemOpenExternalSchema = z.object({
       (url) => {
         try {
           const parsed = new URL(url);
-          return ['https:', 'http:', 'mailto:'].includes(parsed.protocol);
+          if (!['https:', 'http:', 'mailto:'].includes(parsed.protocol)) {
+            return false;
+          }
+          // Reject mailto: URIs with query parameters (cc, bcc, subject, body
+          // can be abused for email header injection)
+          if (parsed.protocol === 'mailto:' && url.includes('?')) {
+            return false;
+          }
+          return true;
         } catch {
           return false;
         }
       },
-      { message: 'Only https, http, and mailto URLs are allowed' }
+      {
+        message:
+          'Only https, http, and mailto URLs are allowed. mailto: URIs must not contain query parameters.',
+      }
     ),
 });
 
@@ -1798,14 +1851,14 @@ const columnMappingSchema = z.object({
 });
 
 export const bulkImportUploadCsvSchema = z.object({
-  file_path: z.string().optional(),
+  file_path: safeFilePathSchema.optional(),
   file_name: z.string().optional(),
   file_content: z.string().optional(),
   max_preview_rows: z.number().int().positive().max(100).optional(),
 });
 
 export const bulkImportGetPreviewSchema = z.object({
-  file_path: z.string().min(1),
+  file_path: safeFilePathSchema,
   max_rows: z.number().int().positive().max(100).optional(),
 });
 
@@ -1826,7 +1879,7 @@ export const bulkImportValidateSchema = z.object({
 
 export const bulkImportGenerateErrorReportSchema = z.object({
   validation_result: z.record(z.string(), z.any()),
-  output_path: z.string().optional(),
+  output_path: safeFilePathSchema.optional(),
 });
 
 export const bulkImportExecuteSchema = z.object({
@@ -2067,6 +2120,8 @@ export const schemas = {
   },
   system: {
     openExternal: systemOpenExternalSchema,
+    operation: systemOperationSchema,
+    entityGetByType: entityGetByTypeSchema,
   },
   update: {
     check: updateCheckSchema,

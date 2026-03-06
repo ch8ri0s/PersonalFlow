@@ -1,41 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable no-control-regex, no-useless-escape */
 /**
  * Database utility functions for use across the application
  */
 import { logger } from './logger';
-
-/**
- * Escape SQL string to prevent SQL injection
- * @param str - String to escape
- * @returns Escaped string
- */
-export function sqlEscape(str: string | any): string | any {
-  if (typeof str !== 'string') {
-    return str;
-  }
-  return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, escapeChar);
-}
-
-/**
- * Escape special characters for SQL
- */
-function escapeChar(char: string): string {
-  const escapeMap: Record<string, string> = {
-    '\0': '\\0',
-    '\x08': '\\b',
-    '\x09': '\\t',
-    '\x1a': '\\z',
-    '\n': '\\n',
-    '\r': '\\r',
-    '"': '\\"',
-    "'": "\\'",
-    '\\': '\\\\',
-    '%': '\\%',
-  };
-
-  return escapeMap[char] || char;
-}
 
 /**
  * Serialize data for storage in database
@@ -73,78 +40,6 @@ export function deserializeFromStorage<T>(
     logger.error('Error deserializing data from storage:', { error });
     return null;
   }
-}
-
-/**
- * Types for SQL value conversion
- */
-type SqlValue = string | number | boolean | null | undefined | object;
-type SqlValueResult = string | number | 'NULL';
-
-/**
- * Convert a value to a SQL-safe format
- * @param value - Value to convert
- * @returns SQL-safe value
- */
-export function toSqlValue(value: SqlValue): SqlValueResult {
-  if (value === null || value === undefined) {
-    return 'NULL';
-  }
-
-  if (typeof value === 'number') {
-    return value;
-  }
-
-  if (typeof value === 'boolean') {
-    return value ? 1 : 0;
-  }
-
-  if (typeof value === 'object') {
-    return `'${sqlEscape(JSON.stringify(value))}'`;
-  }
-
-  return `'${sqlEscape(String(value))}'`;
-}
-
-/**
- * Generate a WHERE clause from an object of conditions
- * @param conditions - Object of field:value pairs
- * @returns WHERE clause
- */
-export function generateWhereClause(
-  conditions: Record<string, SqlValue> | null | undefined
-): string {
-  if (!conditions || Object.keys(conditions).length === 0) {
-    return '';
-  }
-
-  const clauses = Object.entries(conditions).map(([field, value]) => {
-    if (value === null) {
-      return `${field} IS NULL`;
-    }
-    return `${field} = ${toSqlValue(value)}`;
-  });
-
-  return `WHERE ${clauses.join(' AND ')}`;
-}
-
-/**
- * Generate SET clause for UPDATE statements
- * @param data - Object of field:value pairs
- * @returns SET clause
- */
-export function generateSetClause(
-  data: Record<string, SqlValue> | null | undefined
-): string {
-  if (!data || Object.keys(data).length === 0) {
-    return '';
-  }
-
-  const sets = Object.entries(data).map(([field, value]) => {
-    return `${field} = ${toSqlValue(value)}`;
-  });
-
-  return `SET ${sets.join(', ')}`;
 }
 
 /**

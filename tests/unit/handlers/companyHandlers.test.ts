@@ -89,7 +89,7 @@ describe('Company IPC Handlers', () => {
       expect(factory.register).toHaveBeenCalledWith(
         expect.objectContaining({
           channel: 'company:bulkEnrichment',
-          schema: undefined,
+          schema: expect.any(Object),
           rateLimit: expect.objectContaining({
             maxRequests: 5,
             windowMs: 60000,
@@ -1315,9 +1315,10 @@ describe('Company IPC Handlers', () => {
       expect(config.schema).toHaveProperty('parse');
     });
 
-    it('should have no schema for company:bulkEnrichment', () => {
+    it('should have Zod schema for company:bulkEnrichment', () => {
       const config = registeredHandlers.get('company:bulkEnrichment');
-      expect(config.schema).toBeUndefined();
+      expect(config.schema).toBeDefined();
+      expect(config.schema).toHaveProperty('parse');
     });
   });
 

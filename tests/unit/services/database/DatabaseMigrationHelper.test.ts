@@ -40,7 +40,10 @@ describe('DatabaseMigrationHelper', () => {
           all: vi.fn().mockReturnValue([
             { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
             { name: 'relations', sql: 'CREATE TABLE relations (id TEXT)' },
-            { name: 'observations', sql: 'CREATE TABLE observations (id TEXT)' },
+            {
+              name: 'observations',
+              sql: 'CREATE TABLE observations (id TEXT)',
+            },
           ]),
         };
       });
@@ -62,9 +65,18 @@ describe('DatabaseMigrationHelper', () => {
         return {
           all: vi.fn().mockReturnValue([
             { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
-            { name: 'entities_fts', sql: 'CREATE VIRTUAL TABLE entities_fts USING fts5(...)' },
-            { name: 'entities_fts_data', sql: 'CREATE TABLE entities_fts_data (id INTEGER)' },
-            { name: 'entities_fts_idx', sql: 'CREATE TABLE entities_fts_idx (segid INTEGER)' },
+            {
+              name: 'entities_fts',
+              sql: 'CREATE VIRTUAL TABLE entities_fts USING fts5(...)',
+            },
+            {
+              name: 'entities_fts_data',
+              sql: 'CREATE TABLE entities_fts_data (id INTEGER)',
+            },
+            {
+              name: 'entities_fts_idx',
+              sql: 'CREATE TABLE entities_fts_idx (segid INTEGER)',
+            },
           ]),
         };
       });
@@ -94,7 +106,16 @@ describe('DatabaseMigrationHelper', () => {
   });
 
   describe('copyTables', () => {
-    function mockSourceWithSchema(schemas: Record<string, { sql: string; columns: Array<{ name: string; hidden: number }>; rows: any[] }>) {
+    function mockSourceWithSchema(
+      schemas: Record<
+        string,
+        {
+          sql: string;
+          columns: Array<{ name: string; hidden: number }>;
+          rows: any[];
+        }
+      >
+    ) {
       mockSourceDb.prepare.mockImplementation((sql: string) => {
         if (sql.includes('sqlite_master')) {
           return {
@@ -105,11 +126,16 @@ describe('DatabaseMigrationHelper', () => {
           };
         }
         if (sql.includes('pragma_table_xinfo')) {
-          const tableName = sql.match(/'(\w+)'/)?.[1] || '';
-          return { all: vi.fn().mockReturnValue(schemas[tableName]?.columns || []) };
+          // Uses validated quoted identifier: pragma_table_xinfo("tableName")
+          const pragmaMatch = sql.match(/pragma_table_xinfo\("(\w+)"\)/);
+          const pragmaTable = pragmaMatch?.[1] || '';
+          return {
+            all: vi.fn().mockReturnValue(schemas[pragmaTable]?.columns || []),
+          };
         }
-        // SELECT columns FROM table
-        const tableName = sql.replace(/^SELECT .+ FROM /, '');
+        // SELECT columns FROM "table" (quoted identifiers)
+        const tableMatch = sql.match(/FROM "(\w+)"/);
+        const tableName = tableMatch?.[1] || '';
         return { all: vi.fn().mockReturnValue(schemas[tableName]?.rows || []) };
       });
     }
@@ -120,8 +146,14 @@ describe('DatabaseMigrationHelper', () => {
       mockSourceWithSchema({
         entities: {
           sql: 'CREATE TABLE entities (id TEXT, name TEXT)',
-          columns: [{ name: 'id', hidden: 0 }, { name: 'name', hidden: 0 }],
-          rows: [{ id: '1', name: 'John' }, { id: '2', name: 'Jane' }],
+          columns: [
+            { name: 'id', hidden: 0 },
+            { name: 'name', hidden: 0 },
+          ],
+          rows: [
+            { id: '1', name: 'John' },
+            { id: '2', name: 'Jane' },
+          ],
         },
       });
 
@@ -162,9 +194,9 @@ describe('DatabaseMigrationHelper', () => {
 
       MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables);
 
-      // Should use only non-generated columns in INSERT
+      // Should use only non-generated columns in INSERT (with quoted identifiers)
       expect(mockTargetDb.prepare).toHaveBeenCalledWith(
-        'INSERT INTO entities (id,name) VALUES (?,?)'
+        'INSERT INTO "entities" ("id","name") VALUES (?,?)'
       );
     });
 
@@ -181,7 +213,9 @@ describe('DatabaseMigrationHelper', () => {
 
       MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables);
 
-      expect(mockTargetDb.exec).toHaveBeenCalledWith('CREATE TABLE empty_table (id TEXT)');
+      expect(mockTargetDb.exec).toHaveBeenCalledWith(
+        'CREATE TABLE empty_table (id TEXT)'
+      );
       expect(mockTargetDb.transaction).not.toHaveBeenCalled();
     });
 
@@ -202,7 +236,12 @@ describe('DatabaseMigrationHelper', () => {
         },
       });
 
-      MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables, progressCallback);
+      MigrationHelper.copyTables(
+        mockSourceDb,
+        mockTargetDb,
+        tables,
+        progressCallback
+      );
 
       expect(progressCallback).toHaveBeenCalled();
       const progressCalls = progressCallback.mock.calls;
@@ -213,10 +252,14 @@ describe('DatabaseMigrationHelper', () => {
   describe('copyIndexes', () => {
     it('should copy all indexes from source to target', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          { sql: 'CREATE INDEX idx_entity_type ON entities (entity_type)' },
-          { sql: 'CREATE INDEX idx_relation_from ON relations (from_entity_id)' },
-        ]),
+        all: vi
+          .fn()
+          .mockReturnValue([
+            { sql: 'CREATE INDEX idx_entity_type ON entities (entity_type)' },
+            {
+              sql: 'CREATE INDEX idx_relation_from ON relations (from_entity_id)',
+            },
+          ]),
       });
 
       MigrationHelper.copyIndexes(mockSourceDb, mockTargetDb);
@@ -241,9 +284,13 @@ describe('DatabaseMigrationHelper', () => {
   describe('copyTriggers', () => {
     it('should copy all triggers from source to target', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          { sql: 'CREATE TRIGGER update_timestamp AFTER UPDATE ON entities BEGIN UPDATE entities SET updated_at = datetime(); END' },
-        ]),
+        all: vi
+          .fn()
+          .mockReturnValue([
+            {
+              sql: 'CREATE TRIGGER update_timestamp AFTER UPDATE ON entities BEGIN UPDATE entities SET updated_at = datetime(); END',
+            },
+          ]),
       });
 
       MigrationHelper.copyTriggers(mockSourceDb, mockTargetDb);
@@ -253,10 +300,14 @@ describe('DatabaseMigrationHelper', () => {
 
     it('should skip null SQL triggers', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          { sql: null },
-          { sql: 'CREATE TRIGGER valid_trigger AFTER INSERT ON entities BEGIN END' },
-        ]),
+        all: vi
+          .fn()
+          .mockReturnValue([
+            { sql: null },
+            {
+              sql: 'CREATE TRIGGER valid_trigger AFTER INSERT ON entities BEGIN END',
+            },
+          ]),
       });
 
       MigrationHelper.copyTriggers(mockSourceDb, mockTargetDb);
@@ -269,15 +320,19 @@ describe('DatabaseMigrationHelper', () => {
     it('should pass when integrity check returns ok', () => {
       mockTargetDb.pragma.mockReturnValue([{ integrity_check: 'ok' }]);
 
-      expect(() => MigrationHelper.verifyDatabaseIntegrity(mockTargetDb)).not.toThrow();
+      expect(() =>
+        MigrationHelper.verifyDatabaseIntegrity(mockTargetDb)
+      ).not.toThrow();
     });
 
     it('should throw when integrity check fails', () => {
-      mockTargetDb.pragma.mockReturnValue([{ integrity_check: 'FAILED: some error' }]);
+      mockTargetDb.pragma.mockReturnValue([
+        { integrity_check: 'FAILED: some error' },
+      ]);
 
-      expect(() => MigrationHelper.verifyDatabaseIntegrity(mockTargetDb)).toThrow(
-        'Integrity check failed'
-      );
+      expect(() =>
+        MigrationHelper.verifyDatabaseIntegrity(mockTargetDb)
+      ).toThrow('Integrity check failed');
     });
   });
 });

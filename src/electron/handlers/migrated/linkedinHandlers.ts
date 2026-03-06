@@ -435,7 +435,12 @@ export function registerLinkedInHandlers(
     schema: schemas.linkedIn.getExtensionPath,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async () => {
-      return { success: true, data: { path: getLinkedInExtensionPath() } };
+      return {
+        success: true,
+        data: {
+          path: getLinkedInExtensionPath(),
+        },
+      };
     },
   });
 

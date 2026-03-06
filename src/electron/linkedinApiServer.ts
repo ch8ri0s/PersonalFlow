@@ -12,6 +12,7 @@
 
 import { IncomingMessage, ServerResponse } from 'http';
 import { URL } from 'url';
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { logger } from '../utils/logger';
 
@@ -20,6 +21,25 @@ const MAX_BODY_SIZE = 1024 * 1024;
 
 // App version (read at startup)
 const APP_VERSION = process.env.npm_package_version || '0.0.0';
+
+// Session auth token — generated once per app launch.
+// The Chrome extension must present this token via the X-PF-Token header.
+let sessionToken: string = randomUUID();
+
+/**
+ * Get the current session auth token.
+ * Exposed via IPC so the renderer/extension can retrieve it.
+ */
+export function getLinkedinApiToken(): string {
+  return sessionToken;
+}
+
+/**
+ * Reset the session token (primarily for testing).
+ */
+export function resetLinkedinApiToken(): void {
+  sessionToken = randomUUID();
+}
 
 // Zod schemas for request validation
 const contactDataSchema = z.object({
@@ -88,10 +108,14 @@ export async function parseJsonBody(req: any): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let destroyed = false;
 
     req.on('data', (chunk: Buffer) => {
+      if (destroyed) return;
       size += chunk.length;
       if (size > MAX_BODY_SIZE) {
+        destroyed = true;
+        req.destroy();
         reject(new Error('Request body too large'));
         return;
       }
@@ -335,17 +359,22 @@ export async function handleDuplicateCheck(
  * CORS headers for Chrome extension
  */
 function setCorsHeaders(res: ServerResponse, origin?: string): void {
-  // Only allow Chrome extension and localhost origins
-  if (
-    origin &&
-    (origin.startsWith('chrome-extension://') ||
-      origin.startsWith('http://localhost'))
-  ) {
+  // Only allow Chrome extension origins (no http://localhost — too broad)
+  if (origin && origin.startsWith('chrome-extension://')) {
     res.setHeader('Access-Control-Allow-Origin', origin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-PF-Token');
   res.setHeader('Access-Control-Max-Age', '86400');
+}
+
+/**
+ * Validate the X-PF-Token header on an incoming request.
+ * Returns true if the token is valid.
+ */
+function validateAuthToken(req: IncomingMessage): boolean {
+  const token = req.headers['x-pf-token'];
+  return typeof token === 'string' && token === sessionToken;
 }
 
 /**
@@ -358,6 +387,57 @@ export interface LinkedinApiHandlers {
   onContactImported?: (data: any) => void;
 }
 
+/**
+ * Handle unauthenticated routes (health, auth, preflight).
+ * Returns true if the request was handled, false if it should continue to authenticated routes.
+ */
+function handleUnauthenticatedRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  origin: string
+): boolean {
+  // Handle CORS preflight
+  if (req.method === 'OPTIONS') {
+    setCorsHeaders(res, origin);
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+
+  setCorsHeaders(res, origin);
+
+  // Health check — no auth required (used for connectivity probing)
+  if (req.method === 'GET' && url.pathname === '/api/linkedin/health') {
+    const result = handleHealthCheck();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(result));
+    return true;
+  }
+
+  // Auth endpoint — returns session token (used by extension popup).
+  // SECURITY NOTE: Origin header is browser-enforced only. Local processes can
+  // spoof it to obtain the token. Acceptable risk for a localhost-only server;
+  // the token still prevents drive-by browser attacks (CSRF). (SEC-OWASP-004)
+  if (req.method === 'GET' && url.pathname === '/api/linkedin/auth') {
+    if (!origin || !origin.startsWith('chrome-extension://')) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden: only Chrome extensions may request auth tokens',
+        })
+      );
+      return true;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ token: sessionToken }));
+    return true;
+  }
+
+  return false;
+}
+
 export function routeLinkedinApi(
   req: IncomingMessage,
   res: ServerResponse,
@@ -366,26 +446,25 @@ export function routeLinkedinApi(
 ): boolean {
   const origin = req.headers.origin || '';
 
-  // Handle CORS preflight
-  if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/linkedin/')) {
-    setCorsHeaders(res, origin);
-    res.writeHead(204);
-    res.end();
-    return true;
-  }
-
   // Only handle /api/linkedin/* routes
   if (!url.pathname.startsWith('/api/linkedin/')) {
     return false;
   }
 
-  setCorsHeaders(res, origin);
+  // Try unauthenticated routes first (health, auth, preflight)
+  if (handleUnauthenticatedRoute(req, res, url, origin)) {
+    return true;
+  }
 
-  // Route to appropriate handler
-  if (req.method === 'GET' && url.pathname === '/api/linkedin/health') {
-    const result = handleHealthCheck();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(result));
+  // All remaining routes require a valid X-PF-Token header
+  if (!validateAuthToken(req)) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: 'Unauthorized: missing or invalid X-PF-Token header',
+      })
+    );
     return true;
   }
 

@@ -63,6 +63,7 @@ function setupCSP(): void {
         "font-src 'self' data:",
         `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
         "worker-src 'self' blob:",
+        'upgrade-insecure-requests',
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -146,7 +147,9 @@ export function createWindow(): BrowserWindow {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
-        // SECURITY: Disabled in dev for Vite HMR/local file access. Enabled in production.
+        // SECURITY: webSecurity=false in dev disables same-origin policy, required for
+        // Vite HMR cross-origin requests. Always true in production builds. Accepted risk
+        // because dev mode is localhost-only and never shipped. (SEC-OWASP-007)
         webSecurity: !isDev,
         preload: resolvePreloadPath(),
       },

@@ -206,7 +206,8 @@ export class EntityQueryBuilder extends BaseServiceDB {
       return 'ORDER BY created_at DESC';
     }
 
-    const direction = options.order_direction ?? 'DESC';
+    const dir = (options.order_direction ?? 'DESC').toUpperCase();
+    const direction = dir === 'ASC' ? 'ASC' : 'DESC';
     return `ORDER BY ${options.order_by} ${direction}`;
   }
 

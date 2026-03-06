@@ -11,6 +11,8 @@ import {
   handleDuplicateCheck,
   parseJsonBody,
   routeLinkedinApi,
+  getLinkedinApiToken,
+  resetLinkedinApiToken,
 } from '../../../src/electron/linkedinApiServer';
 
 describe('linkedinApiServer', () => {
@@ -304,12 +306,13 @@ describe('linkedinApiServer', () => {
     function createMockIncoming(
       method: string,
       urlStr: string,
-      origin?: string
+      origin?: string,
+      extraHeaders?: Record<string, string>
     ) {
       return {
         method,
         url: urlStr,
-        headers: { origin: origin || '' },
+        headers: { origin: origin || '', ...extraHeaders },
         on: vi.fn(),
       };
     }
@@ -361,8 +364,14 @@ describe('linkedinApiServer', () => {
       expect(body.version).toBeDefined();
     });
 
-    it('returns 404 for unknown linkedin routes', () => {
-      const req = createMockIncoming('GET', '/api/linkedin/unknown');
+    it('returns 404 for unknown linkedin routes (with valid token)', () => {
+      const token = getLinkedinApiToken();
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/unknown',
+        'chrome-extension://abc',
+        { 'x-pf-token': token }
+      );
       const res = createMockRes();
       const url = new URL('http://localhost:8080/api/linkedin/unknown');
 
@@ -372,6 +381,19 @@ describe('linkedinApiServer', () => {
       });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(404);
+    });
+
+    it('returns 401 for unknown linkedin routes without token', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/unknown');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/unknown');
+
+      const handled = routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(handled).toBe(true);
+      expect(res.getStatusCode()).toBe(401);
     });
 
     it('does not set CORS origin for disallowed origins', () => {
@@ -388,6 +410,134 @@ describe('linkedinApiServer', () => {
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
       });
       expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
+    });
+
+    it('does not set CORS origin for http://localhost origins', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/health',
+        'http://localhost:3000'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
+    });
+
+    it('returns 401 for authenticated routes without X-PF-Token', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/check?linkedin_url=https://linkedin.com/in/test'
+      );
+      const res = createMockRes();
+      const url = new URL(
+        'http://localhost:8080/api/linkedin/check?linkedin_url=https://linkedin.com/in/test'
+      );
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(401);
+      const body = JSON.parse(res.getBody());
+      expect(body.success).toBe(false);
+      expect(body.error).toContain('Unauthorized');
+    });
+
+    it('returns 401 for authenticated routes with wrong X-PF-Token', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/check?linkedin_url=https://linkedin.com/in/test',
+        'chrome-extension://abc',
+        { 'x-pf-token': 'wrong-token' }
+      );
+      const res = createMockRes();
+      const url = new URL(
+        'http://localhost:8080/api/linkedin/check?linkedin_url=https://linkedin.com/in/test'
+      );
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(401);
+    });
+
+    it('allows health check without auth token', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/health');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/health');
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(200);
+    });
+
+    it('returns auth token from /api/linkedin/auth for chrome-extension origin', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/auth',
+        'chrome-extension://abc123'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(200);
+      const body = JSON.parse(res.getBody());
+      expect(body.token).toBe(getLinkedinApiToken());
+    });
+
+    it('rejects /api/linkedin/auth for non-extension origins', () => {
+      const req = createMockIncoming(
+        'GET',
+        '/api/linkedin/auth',
+        'https://evil.com'
+      );
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(403);
+    });
+
+    it('rejects /api/linkedin/auth with no origin', () => {
+      const req = createMockIncoming('GET', '/api/linkedin/auth');
+      const res = createMockRes();
+      const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
+      expect(res.getStatusCode()).toBe(403);
+    });
+  });
+
+  describe('getLinkedinApiToken', () => {
+    it('returns a non-empty string', () => {
+      const token = getLinkedinApiToken();
+      expect(typeof token).toBe('string');
+      expect(token.length).toBeGreaterThan(0);
+    });
+
+    it('returns a new token after reset', () => {
+      const oldToken = getLinkedinApiToken();
+      resetLinkedinApiToken();
+      const newToken = getLinkedinApiToken();
+      expect(newToken).not.toBe(oldToken);
     });
   });
 });
@@ -406,6 +556,9 @@ function createMockReq(chunks: Buffer[]) {
         // no-op
       }
       return this;
+    },
+    destroy() {
+      // no-op — mirrors IncomingMessage.destroy()
     },
   };
 }

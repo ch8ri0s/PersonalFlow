@@ -47,7 +47,6 @@ const mockDatabaseService = {
       }
       return data.replace('encrypted:', '');
     }),
-    sqlEscape: jest.fn((str) => str?.replace(/'/g, "''")),
   }
 };
 

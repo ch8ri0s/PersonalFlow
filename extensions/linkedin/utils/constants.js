@@ -11,4 +11,5 @@ export const STORAGE_KEYS = {
   QUEUE: 'pf_offline_queue',
   AUTO_TAG: 'pf_auto_tag',
   DEFAULT_TAG: 'pf_default_tag',
+  AUTH_TOKEN: 'pf_auth_token',
 };

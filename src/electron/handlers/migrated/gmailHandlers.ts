@@ -12,8 +12,14 @@ import {
   stopOAuthCallbackServer,
 } from '../../oauthCallbackServer';
 import { getMainWindow } from '../../windowManager';
-import { registerGmailScanHandlers, createSuggestionsFromScan } from './gmailScanSuggestions';
-import { fetchRecentEmails, fetchUpcomingEvents } from '../../../services/kg/integrations/gmailApiClient';
+import {
+  registerGmailScanHandlers,
+  createSuggestionsFromScan,
+} from './gmailScanSuggestions';
+import {
+  fetchRecentEmails,
+  fetchUpcomingEvents,
+} from '../../../services/kg/integrations/gmailApiClient';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 
 interface GmailStatusData {
@@ -23,6 +29,7 @@ interface GmailStatusData {
   integration_id?: string;
   configured_at?: string;
   email?: string;
+  lastSync?: string | null;
 }
 
 interface GmailDisconnectData {
@@ -63,7 +70,8 @@ export function registerGmailHandlers(
       });
 
       const hasIntegration =
-        integrationResult?.success && integrationResult.data?.entities?.length > 0;
+        integrationResult?.success &&
+        integrationResult.data?.entities?.length > 0;
 
       if (!hasIntegration) {
         return {
@@ -76,21 +84,45 @@ export function registerGmailHandlers(
         };
       }
 
-      // Check OAuth tokens validity, auto-refresh if expired
+      // Check OAuth tokens and last scan timestamp in parallel
       const integration = integrationResult.data.entities[0];
-      let isAuthenticated = await gmailService.isAuthenticated(integration.id);
 
-      if (!isAuthenticated && gmailService.refreshTokens) {
-        try {
-          const refreshResult = await gmailService.refreshTokens(integration.id);
-          if (refreshResult.success) {
-            isAuthenticated = true;
-            logger.info('Gmail tokens auto-refreshed during status check');
+      const [authResult, scanTimestampResult] = await Promise.all([
+        (async () => {
+          let isAuth = await gmailService.isAuthenticated(integration.id);
+          if (!isAuth && gmailService.refreshTokens) {
+            try {
+              const refreshResult = await gmailService.refreshTokens(
+                integration.id
+              );
+              if (refreshResult.success) {
+                isAuth = true;
+                logger.info('Gmail tokens auto-refreshed during status check');
+              }
+            } catch (error) {
+              logger.warn('Gmail token auto-refresh failed:', error as Error);
+            }
           }
-        } catch (error) {
-          logger.warn('Gmail token auto-refresh failed:', error as Error);
-        }
-      }
+          return isAuth;
+        })(),
+        (async () => {
+          try {
+            const result = await services.kgEntityService?.queryEntities({
+              type: 'Setting',
+              properties: { key: 'gmail_last_scan_at' },
+            });
+            if (result?.success && result.data?.entities?.length > 0) {
+              return result.data.entities[0].properties?.value || null;
+            }
+          } catch (error) {
+            logger.debug('Failed to get last scan timestamp:', error as Error);
+          }
+          return null;
+        })(),
+      ]);
+
+      const isAuthenticated = authResult;
+      const lastSync: string | null = scanTimestampResult;
 
       return {
         success: true,
@@ -100,6 +132,7 @@ export function registerGmailHandlers(
           integration_id: integration.id,
           configured_at: integration.created_at,
           email: integration.properties?.user_email,
+          lastSync,
         },
       };
     },
@@ -124,7 +157,9 @@ export function registerGmailHandlers(
       const mainWindow = getMainWindow();
       if (mainWindow) {
         startOAuthCallbackServer(mainWindow);
-        logger.info('OAuth callback server started (dynamic port via OAuthRedirectHandler)');
+        logger.info(
+          'OAuth callback server started (dynamic port via OAuthRedirectHandler)'
+        );
       } else {
         logger.warn(
           'Main window not available, OAuth callback server not started'
@@ -207,21 +242,38 @@ export function registerGmailHandlers(
                 mainWindow.webContents.send('gmail:scan:progress', progress);
               }
               // Auto-create suggestions when scan completes (with guard against duplicates)
-              if (progress.status === 'completed' && services.suggestionRepository && !suggestionsCreatedForScan) {
+              if (
+                progress.status === 'completed' &&
+                services.suggestionRepository &&
+                !suggestionsCreatedForScan
+              ) {
                 suggestionsCreatedForScan = true;
-                createSuggestionsFromScan(services.gmailScanService!, services.suggestionRepository)
+                createSuggestionsFromScan(
+                  services.gmailScanService!,
+                  services.suggestionRepository
+                )
                   .then((sugResult) => {
                     if (sugResult.success && !mainWindow.isDestroyed()) {
-                      mainWindow.webContents.send('gmail:scan:suggestionsCreated', sugResult.data);
+                      mainWindow.webContents.send(
+                        'gmail:scan:suggestionsCreated',
+                        sugResult.data
+                      );
                     }
                   })
-                  .catch((err) => logger.warn('Auto-create suggestions after OAuth scan failed:', err));
+                  .catch((err) =>
+                    logger.warn(
+                      'Auto-create suggestions after OAuth scan failed:',
+                      err
+                    )
+                  );
               }
             });
           }
-          services.gmailScanService.startScan({ incremental: false }).catch((err) => {
-            logger.warn('Auto-scan after OAuth failed:', err);
-          });
+          services.gmailScanService
+            .startScan({ incremental: false })
+            .catch((err) => {
+              logger.warn('Auto-scan after OAuth failed:', err);
+            });
         }
 
         return {
@@ -246,7 +298,10 @@ export function registerGmailHandlers(
     channel: 'gmail:disconnect',
     schema: schemas.gmail.disconnect,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
-    handler: async (): Promise<{ success: boolean; data: GmailDisconnectData }> => {
+    handler: async (): Promise<{
+      success: boolean;
+      data: GmailDisconnectData;
+    }> => {
       const gmailService = services.gmailService;
       const gmailScanService = services.gmailScanService;
       const suggestionRepo = services.suggestionRepository;
@@ -257,7 +312,10 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: true,
           data: { disconnected: false, reason: 'No integration found' },
@@ -278,17 +336,26 @@ export function registerGmailHandlers(
             logger.info('Active Gmail scan cancelled during disconnect');
           }
         } catch (error) {
-          logger.warn('Failed to cancel scan during disconnect, proceeding:', error as Error);
+          logger.warn(
+            'Failed to cancel scan during disconnect, proceeding:',
+            error as Error
+          );
         }
       }
 
       // 2. Clear pending Gmail suggestions
       if (suggestionRepo) {
         try {
-          suggestions_cleared = await suggestionRepo.clearBySource('gmail_scan');
-          logger.info(`Cleared ${suggestions_cleared} pending Gmail suggestions`);
+          suggestions_cleared =
+            await suggestionRepo.clearBySource('gmail_scan');
+          logger.info(
+            `Cleared ${suggestions_cleared} pending Gmail suggestions`
+          );
         } catch (error) {
-          logger.warn('Failed to clear suggestions during disconnect:', error as Error);
+          logger.warn(
+            'Failed to clear suggestions during disconnect:',
+            error as Error
+          );
         }
       }
 
@@ -298,7 +365,10 @@ export function registerGmailHandlers(
           await gmailService.disconnect(integration.id);
           logger.info('Gmail OAuth tokens deleted and consent revoked');
         } catch (error) {
-          logger.warn('GmailService disconnect failed, proceeding with manual cleanup:', error as Error);
+          logger.warn(
+            'GmailService disconnect failed, proceeding with manual cleanup:',
+            error as Error
+          );
           // Fallback: update integration status directly
           await services.kgEntityService?.updateEntity(integration.id, {
             status: 'disconnected',
@@ -358,7 +428,10 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: false,
           error: 'No Gmail integration found',
@@ -400,7 +473,10 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: false,
           error: 'No Gmail integration found',
@@ -449,7 +525,10 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: false,
           error: 'No Gmail integration found',
@@ -575,12 +654,17 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return { success: false, error: 'No Gmail integration found' };
       }
 
       const integration = integrationResult.data.entities[0];
-      const tokenResult = await gmailService.getValidAccessToken(integration.id);
+      const tokenResult = await gmailService.getValidAccessToken(
+        integration.id
+      );
 
       if (!tokenResult.success || !tokenResult.data) {
         return { success: false, error: 'Failed to get access token' };
@@ -590,10 +674,15 @@ export function registerGmailHandlers(
         const emails = await fetchRecentEmails(tokenResult.data, params.limit);
         return { success: true, data: emails };
       } catch (error) {
-        logger.error('Failed to fetch recent emails:', { error: String(error) });
+        logger.error('Failed to fetch recent emails:', {
+          error: String(error),
+        });
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Failed to fetch recent emails',
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to fetch recent emails',
         };
       }
     },
@@ -617,25 +706,38 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return { success: false, error: 'No Gmail integration found' };
       }
 
       const integration = integrationResult.data.entities[0];
-      const tokenResult = await gmailService.getValidAccessToken(integration.id);
+      const tokenResult = await gmailService.getValidAccessToken(
+        integration.id
+      );
 
       if (!tokenResult.success || !tokenResult.data) {
         return { success: false, error: 'Failed to get access token' };
       }
 
       try {
-        const events = await fetchUpcomingEvents(tokenResult.data, params.limit);
+        const events = await fetchUpcomingEvents(
+          tokenResult.data,
+          params.limit
+        );
         return { success: true, data: events };
       } catch (error) {
-        logger.error('Failed to fetch upcoming events:', { error: String(error) });
+        logger.error('Failed to fetch upcoming events:', {
+          error: String(error),
+        });
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Failed to fetch calendar events',
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to fetch calendar events',
         };
       }
     },

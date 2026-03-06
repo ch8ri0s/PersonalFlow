@@ -7,6 +7,9 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { getOAuthCallbackPort } from '../../oauthCallbackServer';
+import { app, shell } from 'electron';
+import path from 'path';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
@@ -379,9 +382,76 @@ export function registerLinkedInHandlers(
     },
   });
 
+  // LinkedIn: Get API Port (for Chrome extension health checks)
+  factory.register({
+    channel: 'linkedin:getApiPort',
+    schema: schemas.linkedIn.getApiPort,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => ({
+      success: true,
+      data: { port: getOAuthCallbackPort() },
+    }),
+  });
+
+  // LinkedIn: Health Check — pings the local HTTP server from main process
+  // (renderer is sandboxed and cannot fetch http://127.0.0.1 directly)
+  factory.register({
+    channel: 'linkedin:healthCheck',
+    schema: schemas.linkedIn.healthCheck,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const serverPort = getOAuthCallbackPort();
+      if (!serverPort) {
+        return { success: false, error: 'API server not running' };
+      }
+      try {
+        const response = await fetch(
+          `http://127.0.0.1:${serverPort}/api/linkedin/health`,
+          { signal: AbortSignal.timeout(1500) }
+        );
+        if (response.ok) {
+          const data = await response.json();
+          return { success: true, data };
+        }
+        return {
+          success: false,
+          error: `Health check returned ${response.status}`,
+        };
+      } catch {
+        return { success: false, error: 'Health check failed' };
+      }
+    },
+  });
+
+  /** Resolve the bundled LinkedIn extension directory */
+  const getLinkedInExtensionPath = () =>
+    app.isPackaged
+      ? path.join(process.resourcesPath, 'extensions', 'linkedin')
+      : path.join(app.getAppPath(), 'extensions', 'linkedin');
+
+  // LinkedIn: Get Extension Path (path to bundled extension for sideloading)
+  factory.register({
+    channel: 'linkedin:getExtensionPath',
+    schema: schemas.linkedIn.getExtensionPath,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async () => {
+      return { success: true, data: { path: getLinkedInExtensionPath() } };
+    },
+  });
+
+  // LinkedIn: Open Extension Folder in file manager
+  factory.register({
+    channel: 'linkedin:openExtensionFolder',
+    schema: schemas.linkedIn.openExtensionFolder,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      await shell.openPath(getLinkedInExtensionPath());
+      return { success: true, data: true };
+    },
+  });
+
   logger.info('LinkedIn handlers registered with factory');
 }
-
 
 /**
  * Check if OAuth tokens are valid

@@ -561,12 +561,10 @@ describe('uiStore - viewMode', () => {
 
     it('should overwrite previous initialData when reopened with new data', () => {
       useUIStore.getState().setShowGlobalAddModal(true, { firstName: 'Old' });
-      useUIStore
-        .getState()
-        .setShowGlobalAddModal(true, {
-          firstName: 'New',
-          email: 'new@test.com',
-        });
+      useUIStore.getState().setShowGlobalAddModal(true, {
+        firstName: 'New',
+        email: 'new@test.com',
+      });
 
       expect(useUIStore.getState().globalAddModalInitialData).toEqual({
         firstName: 'New',

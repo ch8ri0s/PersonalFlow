@@ -13,12 +13,27 @@ import type {
   ScanPage,
   ScanErrorCategory,
 } from '../DataSourceScanAdapter';
-import type { DiscoveredContact, GmailMessageMetadata } from '../../GmailScanService.types';
+import type {
+  DiscoveredContact,
+  GmailMessageMetadata,
+} from '../../GmailScanService.types';
 import { GMAIL_SCAN_CONFIG } from '../../GmailScanService.types';
-import { fetchMessageList, fetchBatchMetadata, isRateLimitError, isAuthError } from '../../gmailApiClient';
-import { parseEmailHeader, isHumanEmail, normalizeEmail } from '../../emailParser';
+import {
+  fetchMessageList,
+  fetchBatchMetadata,
+  isRateLimitError,
+  isAuthError,
+} from '../../gmailApiClient';
+import {
+  parseEmailHeader,
+  isHumanEmail,
+  normalizeEmail,
+} from '../../emailParser';
 import { CompanyExtractionService } from '../../CompanyExtractionService';
-import { getLastScanTimestamp, storeLastScanTimestamp } from '../../GmailScanHelpers';
+import {
+  getLastScanTimestamp,
+  storeLastScanTimestamp,
+} from '../../GmailScanHelpers';
 
 export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetadata> {
   readonly source_id = 'gmail';
@@ -44,7 +59,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
 
       if (result.success && result.data && result.data.entities.length > 0) {
         this.integrationId = result.data.entities[0].id;
-        this.userEmail = result.data.entities[0].properties?.user_email?.toLowerCase() || null;
+        this.userEmail =
+          result.data.entities[0].properties?.user_email?.toLowerCase() || null;
         return true;
       }
       return false;
@@ -59,7 +75,7 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
 
   async fetchPage(
     page_token?: string,
-    after_timestamp?: string,
+    after_timestamp?: string
   ): Promise<ScanPage<GmailMessageMetadata>> {
     if (!this.integrationId) {
       throw new Error('Gmail adapter not ready — call isReady() first');
@@ -83,7 +99,7 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
     const metadata = await fetchBatchMetadata(
       accessToken,
       listResult.messages.map((m) => m.id),
-      () => false, // cancellation handled by orchestrator
+      () => false // cancellation handled by orchestrator
     );
 
     return {
@@ -105,7 +121,7 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
 
   private extractFromMessage(
     metadata: GmailMessageMetadata,
-    contactMap: Map<string, DiscoveredContact>,
+    contactMap: Map<string, DiscoveredContact>
   ): void {
     const contactHeaders = ['From', 'To', 'Cc'];
     const messageDate = metadata.internal_date
@@ -121,7 +137,7 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   private processHeader(
     value: string,
     messageDate: string,
-    contactMap: Map<string, DiscoveredContact>,
+    contactMap: Map<string, DiscoveredContact>
   ): void {
     const parsed = parseEmailHeader(value);
     for (const { email, name } of parsed) {
@@ -132,12 +148,19 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
       if (existing) {
         this.updateContact(existing, name, messageDate);
       } else {
-        contactMap.set(normalized, this.createContact(normalized, name, messageDate));
+        contactMap.set(
+          normalized,
+          this.createContact(normalized, name, messageDate)
+        );
       }
     }
   }
 
-  private updateContact(existing: DiscoveredContact, name: string | undefined, messageDate: string): void {
+  private updateContact(
+    existing: DiscoveredContact,
+    name: string | undefined,
+    messageDate: string
+  ): void {
     existing.occurrence_count++;
     if (messageDate > existing.last_seen_at) {
       existing.last_seen_at = messageDate;
@@ -148,8 +171,13 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
     }
   }
 
-  private createContact(email: string, name: string | undefined, messageDate: string): DiscoveredContact {
-    const companyExtraction = this.companyExtractionService.extractCompanyFromEmail(email);
+  private createContact(
+    email: string,
+    name: string | undefined,
+    messageDate: string
+  ): DiscoveredContact {
+    const companyExtraction =
+      this.companyExtractionService.extractCompanyFromEmail(email);
     return {
       email,
       name: name || undefined,
@@ -198,7 +226,9 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
     if (!this.integrationId) {
       throw new Error('Gmail adapter not ready');
     }
-    const tokenResult = await this.gmailService.getValidAccessToken(this.integrationId);
+    const tokenResult = await this.gmailService.getValidAccessToken(
+      this.integrationId
+    );
     if (!tokenResult.success || !tokenResult.data) {
       throw new Error('Failed to get access token for Gmail API');
     }

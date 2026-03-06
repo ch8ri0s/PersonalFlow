@@ -572,6 +572,12 @@ i18n.use(initReactI18next).init({
               title: 'Add Your First Contact',
               description: 'Get started by manually entering your key contacts',
             },
+            linkedinPath: {
+              title: 'Connect LinkedIn Extension',
+              description:
+                'Capture LinkedIn profiles with our Chrome extension',
+              compatibility: 'Works with Chrome, Edge, Brave, and Arc',
+            },
             skip: 'Skip for now',
             skipAriaLabel: 'Skip onboarding and go to dashboard',
             languageSelector: 'Select language',
@@ -649,6 +655,46 @@ i18n.use(initReactI18next).init({
               skip: 'Skip',
             },
           },
+          linkedin: {
+            install: {
+              title: 'Install the Chrome Extension',
+              description:
+                'The PersonalFLOW extension lets you capture LinkedIn profiles with one click.',
+              openFolder: 'Open Extension Folder',
+              openFolderDescription:
+                'Opens the folder containing the extension files',
+              sideloadStep1:
+                'Click "Open Extension Folder" to reveal the extension files',
+              sideloadStep2:
+                'Go to chrome://extensions in your browser and enable Developer Mode',
+              sideloadStep3:
+                'Click "Load unpacked" and select the opened folder',
+              alreadyInstalled: 'I already have it installed',
+            },
+            connect: {
+              waiting: 'Waiting for extension to connect...',
+              success: 'Extension connected!',
+              timeout:
+                "Could not detect the extension. Make sure it's installed and your browser is open.",
+              retry: 'Retry',
+            },
+            capture: {
+              title: 'Capture Your First Contact',
+              instruction:
+                'Visit a LinkedIn profile and click the PersonalFLOW icon in your browser toolbar.',
+              openLinkedIn: 'Open LinkedIn',
+              success: 'Contact captured: {{name}}',
+              continue: 'Continue to App',
+            },
+            tryDifferent: 'Try a different method',
+            skipForNow: 'Skip for now',
+            step: 'Step {{current}} of {{total}}',
+            offline: {
+              title: "You're Offline",
+              description:
+                'The LinkedIn extension requires an internet connection. Please check your connection and try again.',
+            },
+          },
           complete: {
             title: "You're All Set!",
             subtitle: 'PersonalFLOW is ready to help you manage your network.',
@@ -663,6 +709,15 @@ i18n.use(initReactI18next).init({
               title: 'Great Start!',
               contacts: '{{count}} contact created',
               contactsPlural: '{{count}} contacts created',
+            },
+            linkedinStats: {
+              title: 'LinkedIn Extension Active',
+              contacts: '{{count}} contacts captured',
+              companies: '{{count}} companies detected',
+            },
+            linkedinNextSteps: {
+              keepBrowsing: 'Keep browsing LinkedIn to grow your network',
+              tryGmail: 'Try Gmail import too',
             },
             nextSteps: {
               title: "What's Next?",

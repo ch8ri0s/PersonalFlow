@@ -47,14 +47,14 @@
   /* Radius */
   --radius: 0.625rem;
 
-  /* Sidebar Colors */
-  --sidebar: #F4F6F8;
+  /* Sidebar Colors — distinct from --background (#fefefe) */
+  --sidebar: #E6EAF0;
   --sidebar-foreground: #1E3D59;
   --sidebar-primary: #1E3D59;
-  --sidebar-primary-foreground: #F4F6F8;
-  --sidebar-accent: #DEEEFE;
+  --sidebar-primary-foreground: #E6EAF0;
+  --sidebar-accent: color-mix(in oklab, var(--blue-primary) 8%, transparent);
   --sidebar-accent-foreground: #1E3D59;
-  --sidebar-border: #E8EBEF;
+  --sidebar-border: #C8D0DA;
   --sidebar-ring: #48749E;
 
   /* Action Colors (Orange CTA) */
@@ -161,12 +161,12 @@
   /* Gradient accents */
   --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-200), transparent);
   --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-100) 8%, var(--background)), var(--background));
-  --gradient-background: linear-gradient(145deg, var(--background) 0%, color-mix(in oklab, var(--color-brand-100) 6%, var(--background)) 50%, var(--background) 100%);
-  --gradient-hero: radial-gradient(ellipse at top left, #FA9819, #FBC275, #FFF8EE);
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--color-brand-200) 35%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #C6DFF0 0%, #DEEEFE 30%, #EAF2FB 55%, #F4F8FE 80%, #fefefe 100%);
   --gradient-atmosphere: linear-gradient(135deg, #B6C9CF, #C6EBF7 50%, #DEEEFE);
   --gradient-ocean: linear-gradient(135deg, #10B981, #48749E 50%, #1E3D59);
   --gradient-sky: linear-gradient(135deg, #1E3D59, #48749E 50%, #DEEEFE);
-  --gradient-sidebar: linear-gradient(180deg, #F4F6F8, color-mix(in oklab, #DEEEFE 15%, #F4F6F8));
+  --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 92%, var(--color-brand-100)), var(--background));
 
   /* Hover and interaction states */
   --hover-bg: rgba(30, 61, 89, 0.08);
@@ -214,7 +214,7 @@
   --sidebar-foreground: #E8EBEF;
   --sidebar-primary: #E88A0F;
   --sidebar-primary-foreground: #E8EBEF;
-  --sidebar-accent: #1A2A3D;
+  --sidebar-accent: color-mix(in oklab, var(--blue-primary) 10%, transparent);
   --sidebar-accent-foreground: #E8EBEF;
   --sidebar-border: #1E3D59;
   --sidebar-ring: #48749E;
@@ -253,12 +253,12 @@
   /* Gradient accents - Dark */
   --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-800), transparent);
   --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-900) 12%, var(--background)), var(--background));
-  --gradient-background: linear-gradient(145deg, var(--background) 0%, color-mix(in oklab, var(--color-brand-900) 8%, var(--background)) 50%, var(--background) 100%);
-  --gradient-hero: radial-gradient(ellipse at top left, #E88A0F, #7A4A0A, #0C1420);
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--color-brand-400) 12%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #1A2A3D 0%, #162233 30%, #121D2B 55%, #0E1822 80%, #0C1420 100%);
   --gradient-atmosphere: linear-gradient(135deg, #1A2A3D, #111D2E 50%, #0C1420);
   --gradient-ocean: linear-gradient(135deg, #064E3B, #1E3D59 50%, #0C1420);
   --gradient-sky: linear-gradient(135deg, #0C1420, #1E3D59 50%, #1A2A3D);
-  --gradient-sidebar: linear-gradient(180deg, #111D2E, color-mix(in oklab, #1E3D59 10%, #111D2E));
+  --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 88%, var(--color-brand-400)), var(--background));
 
   /* Hover and interaction states - Dark */
   --hover-bg: rgba(127, 160, 187, 0.1);

@@ -261,7 +261,7 @@ export const GmailOnboarding: React.FC = () => {
   return (
     <div
       className="min-h-screen flex flex-col items-center justify-center p-6"
-      style={{ background: 'var(--gradient-atmosphere)' }}
+      style={{ background: 'var(--gradient-hero)' }}
       data-testid="gmail-onboarding"
     >
       {/* Error overlay — shown on any step */}

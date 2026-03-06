@@ -72,7 +72,10 @@ export const submitSuggestionFeedback = async (
       true
     );
   } catch (feedbackError: unknown) {
-    logger.warn('Failed to submit feedback:', feedbackError as Record<string, unknown>);
+    logger.warn(
+      'Failed to submit feedback:',
+      feedbackError as Record<string, unknown>
+    );
   }
 };
 

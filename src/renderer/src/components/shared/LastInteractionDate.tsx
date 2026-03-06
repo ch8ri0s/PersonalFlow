@@ -17,7 +17,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../../ui/Tooltip';
-import { formatRelativeTime, formatShortDate } from '../../utils/dateFormatters';
+import {
+  formatRelativeTime,
+  formatShortDate,
+} from '../../utils/dateFormatters';
 import type { LastInteraction } from '../../hooks/domain/useLastInteraction';
 
 export interface LastInteractionDateProps {
@@ -159,10 +162,7 @@ export const LastInteractionDate = ({
           >
             {showIcon && (
               <Icon
-                className={cn(
-                  'flex-shrink-0',
-                  compact ? 'h-3 w-3' : 'h-4 w-4'
-                )}
+                className={cn('flex-shrink-0', compact ? 'h-3 w-3' : 'h-4 w-4')}
                 aria-hidden="true"
               />
             )}

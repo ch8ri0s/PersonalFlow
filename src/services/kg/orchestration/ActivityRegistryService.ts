@@ -9,9 +9,7 @@
 
 import { logger } from '../../../utils/logger';
 import type Database from 'better-sqlite3';
-import {
-  WORKFLOW_NOTIFICATION_TIERS,
-} from './ActivityRegistry.types';
+import { WORKFLOW_NOTIFICATION_TIERS } from './ActivityRegistry.types';
 import type {
   WorkflowType,
   ActivityStatus,
@@ -95,7 +93,10 @@ export class ActivityRegistryService {
     const id = globalThis.crypto.randomUUID();
     const now = new Date().toISOString();
     const status = options.status ?? 'running';
-    const notification_tier = options.notification_tier ?? WORKFLOW_NOTIFICATION_TIERS[options.workflow_type] ?? 'toast';
+    const notification_tier =
+      options.notification_tier ??
+      WORKFLOW_NOTIFICATION_TIERS[options.workflow_type] ??
+      'toast';
 
     const activity: WorkflowActivity = {
       id,
@@ -137,8 +138,11 @@ export class ActivityRegistryService {
     const activity = this.activities.get(activityId);
     if (!activity) return;
 
-    const hadStatusChange = data.status !== undefined && data.status !== activity.status;
-    const hadStageChange = data.current_stage !== undefined && data.current_stage !== activity.current_stage;
+    const hadStatusChange =
+      data.status !== undefined && data.status !== activity.status;
+    const hadStageChange =
+      data.current_stage !== undefined &&
+      data.current_stage !== activity.current_stage;
     const isStateTransition = hadStatusChange || hadStageChange;
 
     this.applyUpdateFields(activity, data);
@@ -167,7 +171,9 @@ export class ActivityRegistryService {
     this.activities.delete(activityId);
     this.lastEmitTime.delete(activityId);
 
-    logger.info('ActivityRegistryService: activity completed', { id: activityId });
+    logger.info('ActivityRegistryService: activity completed', {
+      id: activityId,
+    });
   }
 
   /** Mark activity as failed. Overrides notification_tier to 'persistent'. */
@@ -186,7 +192,10 @@ export class ActivityRegistryService {
     this.activities.delete(activityId);
     this.lastEmitTime.delete(activityId);
 
-    logger.info('ActivityRegistryService: activity failed', { id: activityId, error: errorMessage });
+    logger.info('ActivityRegistryService: activity failed', {
+      id: activityId,
+      error: errorMessage,
+    });
   }
 
   /** Mark activity as cancelled. Returns true if the activity was found and cancelled. */
@@ -203,7 +212,9 @@ export class ActivityRegistryService {
     this.activities.delete(activityId);
     this.lastEmitTime.delete(activityId);
 
-    logger.info('ActivityRegistryService: activity cancelled', { id: activityId });
+    logger.info('ActivityRegistryService: activity cancelled', {
+      id: activityId,
+    });
     return true;
   }
 
@@ -221,10 +232,13 @@ export class ActivityRegistryService {
       if (!row) return null;
       activity = this.rowToActivity(row);
     } catch (error) {
-      logger.error('ActivityRegistryService: failed to look up activity for retry', {
-        id: activityId,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error(
+        'ActivityRegistryService: failed to look up activity for retry',
+        {
+          id: activityId,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
       return null;
     }
 
@@ -234,7 +248,8 @@ export class ActivityRegistryService {
       workflow_type: activity.workflow_type,
       title: activity.title,
       status: 'pending',
-      notification_tier: WORKFLOW_NOTIFICATION_TIERS[activity.workflow_type] ?? 'toast',
+      notification_tier:
+        WORKFLOW_NOTIFICATION_TIERS[activity.workflow_type] ?? 'toast',
       total_stages: activity.total_stages,
       context: activity.context ?? undefined,
     });
@@ -314,16 +329,26 @@ export class ActivityRegistryService {
   // ── Private helpers ──────────────────────────────────────────────────
 
   /** Apply partial update fields to an in-memory activity */
-  private applyUpdateFields(activity: WorkflowActivity, data: UpdateActivityData): void {
+  private applyUpdateFields(
+    activity: WorkflowActivity,
+    data: UpdateActivityData
+  ): void {
     if (data.status !== undefined) activity.status = data.status;
-    if (data.current_stage !== undefined) activity.current_stage = data.current_stage;
-    if (data.total_stages !== undefined) activity.total_stages = data.total_stages;
-    if (data.completed_stages !== undefined) activity.completed_stages = data.completed_stages;
-    if (data.progress_percent !== undefined) activity.progress_percent = data.progress_percent;
+    if (data.current_stage !== undefined)
+      activity.current_stage = data.current_stage;
+    if (data.total_stages !== undefined)
+      activity.total_stages = data.total_stages;
+    if (data.completed_stages !== undefined)
+      activity.completed_stages = data.completed_stages;
+    if (data.progress_percent !== undefined)
+      activity.progress_percent = data.progress_percent;
     if (data.items_total !== undefined) activity.items_total = data.items_total;
-    if (data.items_processed !== undefined) activity.items_processed = data.items_processed;
-    if (data.estimated_remaining_seconds !== undefined) activity.estimated_remaining_seconds = data.estimated_remaining_seconds;
-    if (data.error_message !== undefined) activity.error_message = data.error_message;
+    if (data.items_processed !== undefined)
+      activity.items_processed = data.items_processed;
+    if (data.estimated_remaining_seconds !== undefined)
+      activity.estimated_remaining_seconds = data.estimated_remaining_seconds;
+    if (data.error_message !== undefined)
+      activity.error_message = data.error_message;
     if (data.context !== undefined) activity.context = data.context;
     activity.updated_at = new Date().toISOString();
   }
@@ -399,7 +424,7 @@ export class ActivityRegistryService {
           activity.retry_count,
           activity.context ? JSON.stringify(activity.context) : null,
           activity.created_at,
-          activity.updated_at,
+          activity.updated_at
         );
     } catch (error) {
       logger.error('ActivityRegistryService: failed to persist activity', {
@@ -439,7 +464,7 @@ export class ActivityRegistryService {
           activity.retry_count,
           activity.context ? JSON.stringify(activity.context) : null,
           activity.updated_at,
-          activity.id,
+          activity.id
         );
     } catch (error) {
       logger.error('ActivityRegistryService: failed to update activity', {
@@ -454,7 +479,9 @@ export class ActivityRegistryService {
     try {
       return JSON.parse(json);
     } catch {
-      logger.warn('ActivityRegistryService: malformed JSON in context column', { json });
+      logger.warn('ActivityRegistryService: malformed JSON in context column', {
+        json,
+      });
       return null;
     }
   }
@@ -489,7 +516,9 @@ export class ActivityRegistryService {
     if (!this.db) return;
 
     try {
-      const fiveMinAgo = new Date(Date.now() - STALE_THRESHOLD_MS).toISOString();
+      const fiveMinAgo = new Date(
+        Date.now() - STALE_THRESHOLD_MS
+      ).toISOString();
       const result = this.db
         .prepare(
           `UPDATE workflow_activities

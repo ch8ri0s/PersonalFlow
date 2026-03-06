@@ -54,7 +54,7 @@ function extractProfileData() {
     data.last_name = parts.last;
   }
 
-  // Headline
+  // Headline (stored as-is, NOT used for job_title/company)
   const headlineEl =
     document.querySelector('.text-body-medium.break-words') ||
     document.querySelector('.pv-top-card--list .text-body-medium') ||
@@ -62,9 +62,6 @@ function extractProfileData() {
 
   if (headlineEl) {
     data.headline = headlineEl.textContent.trim();
-    const parsed = parseHeadline(data.headline);
-    data.job_title = parsed.jobTitle;
-    data.company = parsed.company;
   }
 
   // Location
@@ -79,26 +76,37 @@ function extractProfileData() {
     data.location = locationEl.textContent.trim();
   }
 
-  // Profile photo
+  // Profile photo — multiple selectors for current and legacy LinkedIn DOM
   const photoEl =
     document.querySelector('.pv-top-card-profile-picture__image--show') ||
     document.querySelector('.pv-top-card__photo') ||
-    document.querySelector('img.profile-photo-edit__preview');
+    document.querySelector('img.profile-photo-edit__preview') ||
+    document.querySelector('.pv-top-card-profile-picture__container img') ||
+    document.querySelector('img.evi-image.lazy-image[alt*="photo"]') ||
+    document.querySelector('.profile-photo-edit img') ||
+    document.querySelector('img[data-anonymize="headshot-photo"]');
 
   if (photoEl && photoEl.src && !photoEl.src.includes('ghost')) {
     data.profile_photo_url = photoEl.src;
   }
 
-  // Experience section — more accurate job title, company, and company logo
+  // Experience section — primary source for job_title, company, and company logo
   const experienceData = extractCurrentExperience();
-  if (experienceData.jobTitle && !data.job_title) {
+  if (experienceData.jobTitle) {
     data.job_title = experienceData.jobTitle;
   }
-  if (experienceData.company && !data.company) {
+  if (experienceData.company) {
     data.company = experienceData.company;
   }
   if (experienceData.companyLogoUrl) {
     data.company_logo_url = experienceData.companyLogoUrl;
+  }
+
+  // Fallback: parse headline only if experience section didn't yield results
+  if (!data.job_title && !data.company && data.headline) {
+    const parsed = parseHeadline(data.headline);
+    data.job_title = parsed.jobTitle;
+    data.company = parsed.company;
   }
 
   // Contact info (if the section is open/visible)
@@ -197,52 +205,104 @@ function parseHeadline(headline) {
 }
 
 /**
- * Extract current job from Experience section
+ * Extract current job from Experience section.
+ *
+ * LinkedIn uses two layouts for experience entries:
+ *  1. Single-role: company name + job title directly in the entry
+ *  2. Multi-role (grouped): company name in a parent group, roles listed below
+ *
+ * We handle both by first finding the experience section, then inspecting
+ * the first list item for grouped vs single layout.
  */
 function extractCurrentExperience() {
-  // Look for the first experience entry (most recent)
-  const expSection =
+  const empty = { jobTitle: '', company: '', companyLogoUrl: '' };
+
+  // Find the experience section anchor
+  const expAnchor =
     document.querySelector('#experience') ||
     document.querySelector('section.experience-section');
+  if (!expAnchor) return empty;
 
-  if (!expSection) return { jobTitle: '', company: '', companyLogoUrl: '' };
+  // Navigate to the containing <section>
+  const section = expAnchor.closest('section') || expAnchor.parentElement;
+  if (!section) return empty;
 
-  // Navigate to the experience list
-  const parent = expSection.closest('section') || expSection.parentElement;
-  if (!parent) return { jobTitle: '', company: '', companyLogoUrl: '' };
-
-  const firstExp = parent.querySelector(
+  // Get the first experience list item
+  const firstExp = section.querySelector(
     '.pvs-list__paged-list-item, li.pv-entity__position-group-role-item'
   );
-  if (!firstExp) return { jobTitle: '', company: '', companyLogoUrl: '' };
+  if (!firstExp) return empty;
 
-  const titleEl = firstExp.querySelector(
-    '.t-bold span[aria-hidden="true"], ' +
-      '.pv-entity__summary-info h3'
-  );
-  const companyEl = firstExp.querySelector(
-    '.t-14.t-normal span[aria-hidden="true"], ' +
-      '.pv-entity__secondary-title'
-  );
+  let jobTitle = '';
+  let company = '';
+  let companyLogoUrl = '';
 
-  // Company logo from experience section
+  // Company logo — try multiple selectors
   const logoEl = firstExp.querySelector(
     'img.ivm-view-attr__img--centered, ' +
       'img.EntityPhoto-square-3, ' +
       'img.pv-entity__logo-img'
   );
-  let companyLogoUrl = '';
   if (logoEl && logoEl.src && !logoEl.src.includes('ghost')) {
     companyLogoUrl = logoEl.src;
   }
 
-  return {
-    jobTitle: titleEl ? titleEl.textContent.trim() : '',
-    company: companyEl
-      ? companyEl.textContent.trim().replace(/^·\s*/, '')
-      : '',
-    companyLogoUrl,
-  };
+  // Collect all visible text spans (aria-hidden="true" holds the visible text)
+  const visibleSpans = firstExp.querySelectorAll('span[aria-hidden="true"]');
+  const texts = Array.from(visibleSpans)
+    .map((s) => s.textContent.trim())
+    .filter(Boolean);
+
+  // Check for grouped layout: the entry contains a nested list of roles
+  const nestedList = firstExp.querySelector('.pvs-list__paged-list-item');
+  const isGrouped = nestedList !== null;
+
+  if (isGrouped) {
+    // Grouped layout: first text is company, nested role's first text is job title
+    // Pattern: [Company Name, Duration, Role Title, Role Subtitle, Role Duration, ...]
+    // The company is at the top-level, roles are nested
+    const topSpans = [];
+    const topContainer =
+      firstExp.querySelector('.pvs-entity--with-path') ||
+      firstExp.querySelector('.pvs-entity');
+    if (topContainer) {
+      topContainer.querySelectorAll(':scope > div span[aria-hidden="true"]')
+        .forEach((s) => {
+          const t = s.textContent.trim();
+          if (t) topSpans.push(t);
+        });
+    }
+    company = topSpans[0] || (texts.length > 0 ? texts[0] : '');
+
+    // First nested role's title
+    const nestedSpans = nestedList.querySelectorAll('span[aria-hidden="true"]');
+    if (nestedSpans.length > 0) {
+      jobTitle = nestedSpans[0].textContent.trim();
+    }
+  } else {
+    // Single-role layout: texts are typically [Title, "Company · Type", Duration, ...]
+    if (texts.length >= 1) jobTitle = texts[0];
+    if (texts.length >= 2) {
+      // Company text often includes " · Full-time" or similar suffix
+      company = texts[1].split('·')[0].trim();
+    }
+  }
+
+  // Legacy fallback selectors
+  if (!jobTitle) {
+    const titleEl = firstExp.querySelector(
+      '.t-bold span[aria-hidden="true"], .pv-entity__summary-info h3'
+    );
+    if (titleEl) jobTitle = titleEl.textContent.trim();
+  }
+  if (!company) {
+    const companyEl = firstExp.querySelector(
+      '.t-14.t-normal span[aria-hidden="true"], .pv-entity__secondary-title'
+    );
+    if (companyEl) company = companyEl.textContent.trim().replace(/^·\s*/, '');
+  }
+
+  return { jobTitle, company, companyLogoUrl };
 }
 
 /**
@@ -285,4 +345,19 @@ function cleanLinkedInUrl(url) {
   } catch {
     return url;
   }
+}
+
+// --- Self-executing extraction ---
+// Store result on window so the service worker can read it
+// via a follow-up executeScript({ func }) in the same ISOLATED world.
+try {
+  if (isProfilePage()) {
+    window.__personalflow_extraction_result = { type: 'profile', data: extractProfileData() };
+  } else if (isNetworkPage()) {
+    window.__personalflow_extraction_result = { type: 'network', data: extractNetworkContacts() };
+  } else {
+    window.__personalflow_extraction_result = { type: 'unsupported', data: null };
+  }
+} catch (err) {
+  window.__personalflow_extraction_result = { type: 'error', data: null, error: err.message };
 }

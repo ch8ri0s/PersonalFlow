@@ -36,7 +36,7 @@ export const ContactsPage: React.FC = () => {
     submitting,
     localError,
     companyFilter,
-    companyFilterName,
+    companyFilterName: _companyFilterName,
     handleCompanyFilterChange,
     handleAddContact,
     handleEditContact,
@@ -134,25 +134,10 @@ export const ContactsPage: React.FC = () => {
     );
   }
 
-  // Build description with search/filter context
-  const getDescription = () => {
-    const parts = [tContacts('subtitle')];
-    if (companyFilterName) {
-      parts.push(`Showing contacts at ${companyFilterName}`);
-    }
-    if (searchQuery && hasSearched) {
-      parts.push(
-        `${displayContacts.length} result${displayContacts.length !== 1 ? 's' : ''} for "${searchQuery}"`
-      );
-    }
-    return parts.join(' • ');
-  };
-
   return (
-    <div className="flex h-full flex-col" data-testid="page-contacts">
+    <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
       <PageHeader
-        title={tContacts('title')}
-        description={getDescription()}
+        title={`${tContacts('title')} · ${displayContacts?.length ?? 0}`}
         actions={
           <div className="flex items-center gap-4">
             <CompanyFilterDropdown
@@ -165,7 +150,7 @@ export const ContactsPage: React.FC = () => {
             />
             <Button
               onClick={handleAddContact}
-              className="h-9 px-4"
+              className="h-9 px-4 btn-blue"
               data-testid="page-contacts-create-button"
             >
               <Plus className="h-4 w-4 mr-2" />
@@ -177,13 +162,10 @@ export const ContactsPage: React.FC = () => {
         data-testid="page-contacts-header"
       />
       <div
-        className="flex-1 overflow-hidden p-6"
+        className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"
       >
-        <TableCard
-          title={`${tContacts('allContacts')} (${displayContacts?.length ?? 0})`}
-          data-testid="page-contacts-table-card"
-        >
+        <TableCard title="" data-testid="page-contacts-table-card">
           {showSearchEmptyState ? (
             <SearchEmptyState
               searchQuery={searchQuery}

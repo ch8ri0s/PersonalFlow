@@ -29,7 +29,9 @@ export const DataSourcePanelHeader: React.FC<DataSourcePanelHeaderProps> = ({
 }) => {
   const { t } = useTranslation();
   const Icon = SOURCE_ICONS[sourceId] ?? Mail;
-  const displayName = t(`datasource.${sourceId}.displayName`, { defaultValue: sourceId });
+  const displayName = t(`datasource.${sourceId}.displayName`, {
+    defaultValue: sourceId,
+  });
 
   return (
     <CardHeader
@@ -45,7 +47,8 @@ export const DataSourcePanelHeader: React.FC<DataSourcePanelHeaderProps> = ({
             className="ml-2"
             data-testid={`datasource-${sourceId}-count-badge`}
           >
-            {suggestionsCount} {t('datasource.common.scanButton', { defaultValue: 'suggestions' })}
+            {suggestionsCount}{' '}
+            {t('datasource.common.scanButton', { defaultValue: 'suggestions' })}
           </Badge>
         )}
       </CardTitle>
@@ -56,7 +59,9 @@ export const DataSourcePanelHeader: React.FC<DataSourcePanelHeaderProps> = ({
           size="sm"
           variant="outline"
           data-testid={`datasource-${sourceId}-refresh-button`}
-          aria-label={t(`datasource.${sourceId}.refreshButton`, { defaultValue: 'Refresh' })}
+          aria-label={t(`datasource.${sourceId}.refreshButton`, {
+            defaultValue: 'Refresh',
+          })}
         >
           {isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -28,7 +28,10 @@ const CommitmentItem: FC<{ title: string; description: string }> = ({
   description,
 }) => (
   <div className="flex items-start gap-3 py-2">
-    <ShieldCheck className="h-5 w-5 text-green-600 mt-0.5 shrink-0" aria-hidden="true" />
+    <ShieldCheck
+      className="h-5 w-5 text-green-600 mt-0.5 shrink-0"
+      aria-hidden="true"
+    />
     <div>
       <p className="text-sm font-medium">{title}</p>
       <p className="text-sm text-muted-foreground">{description}</p>
@@ -64,7 +67,10 @@ const AllowedDomainRow: FC<{ entry: AllowedDomainFrontend }> = ({ entry }) => {
       data-testid={`allowlist-domain-${entry.domain}`}
     >
       <div className="flex items-center gap-2">
-        <Globe className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+        <Globe
+          className="h-4 w-4 text-muted-foreground shrink-0"
+          aria-hidden="true"
+        />
         <div>
           <code className="text-sm font-mono">{entry.domain}</code>
           <p className="text-xs text-muted-foreground">
@@ -102,10 +108,7 @@ const PrivacyCommitments: FC = () => {
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Commitment statements */}
-        <div
-          className="space-y-1"
-          data-testid="privacy-commitment-statements"
-        >
+        <div className="space-y-1" data-testid="privacy-commitment-statements">
           <CommitmentItem
             title={tSettings('privacy.commitments.noDataSold')}
             description={tSettings('privacy.commitments.noDataSoldDesc')}
@@ -137,9 +140,14 @@ const PrivacyCommitments: FC = () => {
           </p>
 
           {loading ? (
-            <p className="text-sm text-muted-foreground">{tSettings('privacy.commitments.loading')}</p>
+            <p className="text-sm text-muted-foreground">
+              {tSettings('privacy.commitments.loading')}
+            </p>
           ) : (
-            <div className="border rounded-md p-3" data-testid="network-allowlist">
+            <div
+              className="border rounded-md p-3"
+              data-testid="network-allowlist"
+            >
               {domains.map((entry) => (
                 <AllowedDomainRow key={entry.domain} entry={entry} />
               ))}

@@ -28,7 +28,9 @@ export interface DataSourceScanProgress {
 /**
  * Transform backend snake_case progress to frontend camelCase
  */
-function transformProgress(raw: Record<string, unknown>): DataSourceScanProgress {
+function transformProgress(
+  raw: Record<string, unknown>
+): DataSourceScanProgress {
   return {
     status: (raw.status as DataSourceScanProgress['status']) || 'idle',
     totalEmails: (raw.total_emails as number) || 0,
@@ -36,11 +38,15 @@ function transformProgress(raw: Record<string, unknown>): DataSourceScanProgress
     discoveredContacts: (raw.discovered_contacts as number) || 0,
     duplicatesSkipped: (raw.duplicates_skipped as number) || 0,
     startedAt: (raw.started_at as string) || '',
-    estimatedRemainingSeconds: raw.estimated_remaining_seconds as number | undefined,
+    estimatedRemainingSeconds: raw.estimated_remaining_seconds as
+      | number
+      | undefined,
     errorMessage: raw.error_message as string | undefined,
     scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
     rateLimited: raw.rate_limited as boolean | undefined,
-    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as number | undefined,
+    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as
+      | number
+      | undefined,
     suggestionsCreated: raw.suggestions_created as number | undefined,
     noiseFiltered: raw.noise_filtered as number | undefined,
   };
@@ -65,12 +71,16 @@ export interface UseDataSourceScanReturn {
     maxEmails?: number;
   }) => Promise<void>;
   cancelScan: () => Promise<void>;
-  refreshScan: (options?: { maxEmails?: number; force?: boolean }) => Promise<void>;
+  refreshScan: (options?: {
+    maxEmails?: number;
+    force?: boolean;
+  }) => Promise<void>;
   error: string | null;
 }
 
 export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
-  const [progress, setProgress] = useState<DataSourceScanProgress>(IDLE_PROGRESS);
+  const [progress, setProgress] =
+    useState<DataSourceScanProgress>(IDLE_PROGRESS);
   const [error, setError] = useState<string | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
@@ -80,7 +90,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
       `datasource:${sourceId}:scan:progress`,
       (rawProgress: any) => {
         setProgress(transformProgress(rawProgress as Record<string, unknown>));
-      },
+      }
     );
 
     return () => {
@@ -100,10 +110,13 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         startedAt: new Date().toISOString(),
       });
 
-      const result = await window.kg.invoke(`datasource:${sourceId}:scan:start`, {
-        incremental: options?.incremental,
-        max_emails: options?.maxEmails,
-      });
+      const result = await window.kg.invoke(
+        `datasource:${sourceId}:scan:start`,
+        {
+          incremental: options?.incremental,
+          max_emails: options?.maxEmails,
+        }
+      );
 
       if (!result.success) {
         setError(result.error || 'Failed to start scan');
@@ -114,11 +127,14 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         }));
       }
     },
-    [sourceId],
+    [sourceId]
   );
 
   const cancelScan = useCallback(async () => {
-    const result = await window.kg.invoke(`datasource:${sourceId}:scan:cancel`, {});
+    const result = await window.kg.invoke(
+      `datasource:${sourceId}:scan:cancel`,
+      {}
+    );
     if (!result.success) {
       setError(result.error || 'Failed to cancel scan');
     }
@@ -134,10 +150,13 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
       });
 
       try {
-        const result = await window.kg.invoke(`datasource:${sourceId}:refresh`, {
-          max_emails: options?.maxEmails,
-          force: options?.force,
-        });
+        const result = await window.kg.invoke(
+          `datasource:${sourceId}:refresh`,
+          {
+            max_emails: options?.maxEmails,
+            force: options?.force,
+          }
+        );
 
         if (!result.success) {
           setError(result.error || 'Failed to start refresh scan');
@@ -156,7 +175,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         }));
       }
     },
-    [sourceId],
+    [sourceId]
   );
 
   return {

@@ -68,9 +68,7 @@ export const AlternatePathSelector = ({
       {/* Path count indicator */}
       <Badge variant="secondary" className="flex items-center gap-1">
         <Route className="h-3 w-3" />
-        <span>
-          {t('alternatePaths.pathCount', { count: totalPaths })}
-        </span>
+        <span>{t('alternatePaths.pathCount', { count: totalPaths })}</span>
       </Badge>
 
       {/* Path selector dropdown */}

@@ -24,11 +24,21 @@ interface EmptyStateProps {
   isScanning?: boolean;
 }
 
-export const EmptyState: React.FC<EmptyStateProps> = ({ userEmail, onScanNow, isScanning = false }) => {
+export const EmptyState: React.FC<EmptyStateProps> = ({
+  userEmail,
+  onScanNow,
+  isScanning = false,
+}) => {
   const { t } = useTranslation();
   return (
-    <div className="text-center py-8" data-testid="gmail-suggestions-panel-empty">
-      <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
+    <div
+      className="text-center py-8"
+      data-testid="gmail-suggestions-panel-empty"
+    >
+      <Mail
+        className="h-8 w-8 text-muted-foreground mx-auto mb-2"
+        aria-hidden="true"
+      />
       <p className="text-sm text-muted-foreground">
         {isScanning
           ? t('intelligence.gmailScanning', 'Scanning Gmail for contacts...')

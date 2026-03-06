@@ -73,7 +73,10 @@ export const GmailScanProgress = ({
         </span>
       </div>
 
-      <Progress value={percentComplete} aria-label={t('gmail.scan.progress', { defaultValue: 'Scan progress' })} />
+      <Progress
+        value={percentComplete}
+        aria-label={t('gmail.scan.progress', { defaultValue: 'Scan progress' })}
+      />
 
       <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
         <div className="flex gap-4">
@@ -110,7 +113,11 @@ export const GmailScanProgress = ({
                 })}
               </span>
             )}
-          <Button variant="ghost" size="sm" onClick={() => setShowCancelConfirm(true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowCancelConfirm(true)}
+          >
             {t('gmail.scan.cancel', { defaultValue: 'Cancel' })}
           </Button>
         </div>
@@ -120,11 +127,14 @@ export const GmailScanProgress = ({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('gmail.scan.cancelConfirmTitle', { defaultValue: 'Cancel scan?' })}
+              {t('gmail.scan.cancelConfirmTitle', {
+                defaultValue: 'Cancel scan?',
+              })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('gmail.scan.cancelConfirmDescription', {
-                defaultValue: 'The scan is still in progress. Cancelling will discard any contacts discovered so far.',
+                defaultValue:
+                  'The scan is still in progress. Cancelling will discard any contacts discovered so far.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -24,13 +24,17 @@ export const CollapsedSidebar: React.FC<
   const { activeCount } = useActivityCenter();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
-  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount }, {
-    onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
-  });
+  const navItems = buildNavItems(
+    tNavigation,
+    { duplicates: duplicateCount },
+    {
+      onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
+    }
+  );
 
   return (
     <div
-      className="w-16 bg-sidebar h-screen flex flex-col"
+      className="w-16 h-screen flex flex-col"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       <div
@@ -76,9 +80,16 @@ export const CollapsedSidebar: React.FC<
 
       {/* Activity indicator above settings */}
       {activeCount > 0 && (
-        <div className="flex justify-center py-2" title={t('activity.activeWorkflows', { count: activeCount })}>
+        <div
+          className="flex justify-center py-2"
+          title={t('activity.activeWorkflows', { count: activeCount })}
+        >
           <div className="relative p-2">
-            <Activity size={18} className="text-muted-foreground" aria-hidden="true" />
+            <Activity
+              size={18}
+              className="text-muted-foreground"
+              aria-hidden="true"
+            />
             <span
               className="absolute top-1 right-1 h-2 w-2 rounded-full bg-blue-500"
               aria-label={t('activity.activeWorkflows', { count: activeCount })}

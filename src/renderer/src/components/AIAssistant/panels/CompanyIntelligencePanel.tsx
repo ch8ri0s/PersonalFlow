@@ -111,8 +111,10 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
 
       const matchesSearch =
         !searchTerm ||
-        (company.name && company.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (company.domain && company.domain.toLowerCase().includes(searchTerm.toLowerCase()));
+        (company.name &&
+          company.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (company.domain &&
+          company.domain.toLowerCase().includes(searchTerm.toLowerCase()));
 
       const matchesIndustry =
         selectedIndustry === 'all' || company.industry === selectedIndustry;
@@ -123,7 +125,9 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
 
   const industries = useMemo(() => {
     if (!Array.isArray(companies)) return [];
-    return [...new Set(companies.map((c) => c?.industry).filter(Boolean) as string[])];
+    return [
+      ...new Set(companies.map((c) => c?.industry).filter(Boolean) as string[]),
+    ];
   }, [companies]);
 
   const handleMergeDuplicates = (duplicate: any) => {

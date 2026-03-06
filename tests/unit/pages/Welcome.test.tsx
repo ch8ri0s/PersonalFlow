@@ -33,6 +33,11 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
         'onboarding.welcome.gmailPath.title': 'Connect Gmail',
         'onboarding.welcome.gmailPath.description':
           'Automatically discover your contacts from your email history',
+        'onboarding.welcome.linkedinPath.title': 'Connect LinkedIn Extension',
+        'onboarding.welcome.linkedinPath.description':
+          'Capture LinkedIn profiles while browsing with our Chrome extension',
+        'onboarding.welcome.linkedinPath.compatibility':
+          'Chrome, Edge, Brave, Arc',
         'onboarding.welcome.manualPath.title': 'Add Your First Contact',
         'onboarding.welcome.manualPath.description':
           'Get started by manually entering your key contacts',
@@ -75,6 +80,13 @@ describe('Welcome page', () => {
       expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
     });
 
+    it('renders the LinkedIn Extension path', () => {
+      render(<Welcome />);
+      expect(
+        screen.getByText('Connect LinkedIn Extension')
+      ).toBeInTheDocument();
+    });
+
     it('renders the Add Your First Contact path', () => {
       render(<Welcome />);
       expect(screen.getByText('Add Your First Contact')).toBeInTheDocument();
@@ -90,6 +102,11 @@ describe('Welcome page', () => {
     it('shows Gmail path description about discovering contacts', () => {
       render(<Welcome />);
       expect(screen.getByText(/discover.*contacts/i)).toBeInTheDocument();
+    });
+
+    it('shows LinkedIn path description about Chrome extension', () => {
+      render(<Welcome />);
+      expect(screen.getByText(/Chrome extension/i)).toBeInTheDocument();
     });
 
     it('shows manual path description about manual entry', () => {
@@ -147,6 +164,17 @@ describe('Welcome page', () => {
       fireEvent.click(manualButton);
 
       expect(mockNavigate).toHaveBeenCalledWith('/onboarding/manual');
+    });
+
+    it('navigates to LinkedIn onboarding when LinkedIn Extension is clicked', () => {
+      render(<Welcome />);
+
+      const linkedinButton = screen.getByRole('button', {
+        name: /connect linkedin extension/i,
+      });
+      fireEvent.click(linkedinButton);
+
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/linkedin');
     });
   });
 

@@ -43,10 +43,9 @@ export interface RelationCreateData extends Omit<RelationData, 'id'> {
   // All fields from RelationData except id
 }
 
-export interface RelationUpdateData
-  extends Partial<
-    Omit<RelationData, 'id' | 'from_entity_id' | 'to_entity_id'>
-  > {
+export interface RelationUpdateData extends Partial<
+  Omit<RelationData, 'id' | 'from_entity_id' | 'to_entity_id'>
+> {
   // Partial update data, cannot change id or entity IDs
 }
 
@@ -60,8 +59,11 @@ export interface EntityWithRelations {
   related_entity_properties: Record<string, any>;
 }
 
-export interface IRelationRepository
-  extends IRepository<Relation, RelationCreateData, RelationUpdateData> {
+export interface IRelationRepository extends IRepository<
+  Relation,
+  RelationCreateData,
+  RelationUpdateData
+> {
   /**
    * Find relations by entity ID (from or to)
    */

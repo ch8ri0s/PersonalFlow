@@ -10,7 +10,14 @@
  */
 
 import React, { FC, useState, useEffect, useCallback } from 'react';
-import { CheckCircle2, XCircle, ArrowRight, RefreshCw, Clock, AlertTriangle } from 'lucide-react';
+import {
+  CheckCircle2,
+  XCircle,
+  ArrowRight,
+  RefreshCw,
+  Clock,
+  AlertTriangle,
+} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -88,9 +95,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
 
   if (!service) return null;
 
-  const consent = consents.find(
-    (c) => c.integrationType === integrationType
-  );
+  const consent = consents.find((c) => c.integrationType === integrationType);
 
   const syncDirectionIcon =
     manifest?.syncDirection === 'read_write' ? (
@@ -133,9 +138,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                     className={
                       service.status.connected ? 'btn-blue' : undefined
                     }
-                    variant={
-                      service.status.connected ? undefined : 'secondary'
-                    }
+                    variant={service.status.connected ? undefined : 'secondary'}
                     data-testid="integration-detail-status-badge"
                   >
                     {service.status.connected
@@ -171,23 +174,26 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                 >
                   {service.status.lastSync
                     ? service.status.lastSync.toLocaleString()
-                    : tCompanies('never')}
+                    : syncHistory.length > 0
+                      ? new Date(syncHistory[0].endTime).toLocaleString()
+                      : tCompanies('never')}
                 </dd>
               </div>
 
-              {consent?.grantedAt && (
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">
-                    {tCompanies('consentGranted')}
-                  </dt>
-                  <dd
-                    className="text-foreground"
-                    data-testid="integration-detail-consent-date"
-                  >
-                    {new Date(consent.grantedAt).toLocaleDateString()}
-                  </dd>
-                </div>
-              )}
+              {consent?.grantedAt &&
+                !isNaN(new Date(consent.grantedAt).getTime()) && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">
+                      {tCompanies('consentGranted')}
+                    </dt>
+                    <dd
+                      className="text-foreground"
+                      data-testid="integration-detail-consent-date"
+                    >
+                      {new Date(consent.grantedAt).toLocaleDateString()}
+                    </dd>
+                  </div>
+                )}
             </dl>
           </div>
 
@@ -205,7 +211,9 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   {syncDirectionIcon}
                   <span>
                     {tCompanies('syncDirection')}:{' '}
-                    {t(manifest.syncDirectionKey)}
+                    {t(`companies.${manifest.syncDirectionKey}`, {
+                      keySeparator: false,
+                    })}
                   </span>
                 </div>
 
@@ -224,7 +232,9 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                             className="h-3.5 w-3.5 text-green-500 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(field.labelKey)}
+                          {t(`companies.${field.labelKey}`, {
+                            keySeparator: false,
+                          })}
                         </li>
                       ))}
                     </ul>
@@ -246,7 +256,9 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                             className="h-3.5 w-3.5 text-red-400 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(field.labelKey)}
+                          {t(`companies.${field.labelKey}`, {
+                            keySeparator: false,
+                          })}
                         </li>
                       ))}
                     </ul>

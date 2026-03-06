@@ -5,7 +5,6 @@
  * Seeds a clean Knowledge Graph database with test data for unit/integration tests.
  * Includes duplicate scenarios for testing deduplication logic.
  */
- 
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';
@@ -244,7 +243,6 @@ function seedEmails(db: any): number {
  * Seed phones for contacts
  */
 function seedPhones(db: any): number {
-
   console.log('📋 Step 6: Seeding test phones...');
 
   const testPhones: Array<{

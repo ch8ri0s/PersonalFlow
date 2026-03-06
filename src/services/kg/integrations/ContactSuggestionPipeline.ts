@@ -55,7 +55,7 @@ export class ContactSuggestionPipeline {
   async processDiscoveredContacts(
     contacts: DiscoveredContact[],
     suggestionRepo: AISuggestionRepository,
-    sourceContext: string,
+    sourceContext: string
   ): Promise<SuggestionCreationResult> {
     logger.info('ContactSuggestionPipeline: starting', {
       contactCount: contacts.length,
@@ -70,15 +70,22 @@ export class ContactSuggestionPipeline {
     const activityId = this.registerPipelineActivity(contacts.length);
 
     try {
-      const existingPending = await this.loadExistingPending(suggestionRepo, sourceContext);
-      const counters: Counters = { created: 0, skipped_duplicates: 0, noise_filtered: 0 };
+      const existingPending = await this.loadExistingPending(
+        suggestionRepo,
+        sourceContext
+      );
+      const counters: Counters = {
+        created: 0,
+        skipped_duplicates: 0,
+        noise_filtered: 0,
+      };
       let itemsProcessed = 0;
 
       for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
         const batch = this.deduplicateBatch(
           contacts.slice(i, i + BATCH_SIZE),
           existingPending,
-          counters,
+          counters
         );
         if (batch.length === 0) {
           itemsProcessed += Math.min(BATCH_SIZE, contacts.length - i);
@@ -88,12 +95,19 @@ export class ContactSuggestionPipeline {
         await this.processBatch(batch, suggestionRepo, sourceContext, counters);
         itemsProcessed += Math.min(BATCH_SIZE, contacts.length - i);
 
-        this.updatePipelineProgress(activityId, itemsProcessed, contacts.length);
+        this.updatePipelineProgress(
+          activityId,
+          itemsProcessed,
+          contacts.length
+        );
       }
 
       logger.info(
         `Created ${counters.created} contact suggestions from ${sourceContext}`,
-        { skipped_duplicates: counters.skipped_duplicates, noise_filtered: counters.noise_filtered }
+        {
+          skipped_duplicates: counters.skipped_duplicates,
+          noise_filtered: counters.noise_filtered,
+        }
       );
 
       this.completePipelineActivity(activityId, counters.created);
@@ -111,7 +125,7 @@ export class ContactSuggestionPipeline {
       if (this.activityRegistryService && activityId) {
         this.activityRegistryService.failActivity(
           activityId,
-          error instanceof Error ? error.message : 'Pipeline failed',
+          error instanceof Error ? error.message : 'Pipeline failed'
         );
       }
       throw error;
@@ -129,12 +143,18 @@ export class ContactSuggestionPipeline {
       items_total: itemCount,
       notification_tier: 'silent',
     });
-    this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Classify' });
+    this.activityRegistryService.updateActivity(activity.id, {
+      current_stage: 'Classify',
+    });
     return activity.id;
   }
 
   /** Forward batch progress to ActivityRegistry. */
-  private updatePipelineProgress(activityId: string | null, itemsProcessed: number, total: number): void {
+  private updatePipelineProgress(
+    activityId: string | null,
+    itemsProcessed: number,
+    total: number
+  ): void {
     if (!this.activityRegistryService || !activityId) return;
     const percent = Math.round((itemsProcessed / total) * 100);
     const stage = itemsProcessed < total / 2 ? 'Score' : 'Create';
@@ -148,7 +168,10 @@ export class ContactSuggestionPipeline {
   }
 
   /** Complete the pipeline activity in registry. */
-  private completePipelineActivity(activityId: string | null, suggestionsCreated: number): void {
+  private completePipelineActivity(
+    activityId: string | null,
+    suggestionsCreated: number
+  ): void {
     if (!this.activityRegistryService || !activityId) return;
     this.activityRegistryService.updateActivity(activityId, {
       current_stage: 'Create',
@@ -161,7 +184,7 @@ export class ContactSuggestionPipeline {
   /** Build dedup set from existing pending suggestions for this source. */
   private async loadExistingPending(
     suggestionRepo: AISuggestionRepository,
-    sourceContext: string,
+    sourceContext: string
   ): Promise<Set<string>> {
     const existingPending = new Set<string>();
     try {
@@ -187,7 +210,7 @@ export class ContactSuggestionPipeline {
   private deduplicateBatch(
     batch: DiscoveredContact[],
     existingPending: Set<string>,
-    counters: Counters,
+    counters: Counters
   ): DiscoveredContact[] {
     return batch.filter((c) => {
       if (existingPending.has(c.email.toLowerCase())) {
@@ -203,11 +226,14 @@ export class ContactSuggestionPipeline {
     batch: DiscoveredContact[],
     suggestionRepo: AISuggestionRepository,
     sourceContext: string,
-    counters: Counters,
+    counters: Counters
   ): Promise<void> {
     const enriched = batch
       .map((contact) => {
-        const classification = this.classifier.classify(contact.email, contact.name);
+        const classification = this.classifier.classify(
+          contact.email,
+          contact.name
+        );
         if (!classification.should_create_suggestion) {
           counters.noise_filtered++;
           return null;
@@ -261,16 +287,17 @@ export class ContactSuggestionPipeline {
   private countResults(
     results: Array<{ status: string; reason?: unknown }>,
     enriched: Array<{ contact: DiscoveredContact }>,
-    counters: Counters,
+    counters: Counters
   ): void {
     for (let j = 0; j < results.length; j++) {
       if (results[j].status === 'fulfilled') {
         counters.created++;
       } else {
         const rejected = results[j] as { status: 'rejected'; reason: unknown };
-        const errorMessage = rejected.reason instanceof Error
-          ? rejected.reason.message
-          : String(rejected.reason);
+        const errorMessage =
+          rejected.reason instanceof Error
+            ? rejected.reason.message
+            : String(rejected.reason);
         logger.debug('Failed to create suggestion for contact:', {
           email: enriched[j].contact.email,
           error: errorMessage,

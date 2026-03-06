@@ -13,7 +13,10 @@ interface ComparisonHeaderProps {
 /**
  * Gets the match type badge based on detection method
  */
-const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: string) => string) => {
+const getMatchTypeBadge = (
+  matchType: DedupeMatchType | undefined,
+  t: (key: string) => string
+) => {
   if (!matchType) return null;
 
   const badgeClasses =

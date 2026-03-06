@@ -105,7 +105,9 @@ export const BookmarksSection = ({
       <div className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-2">
           <Bookmark className="h-5 w-5 text-muted-foreground" />
-          <h3 className="text-sm font-medium">{t('savedPaths.sectionTitle')}</h3>
+          <h3 className="text-sm font-medium">
+            {t('savedPaths.sectionTitle')}
+          </h3>
         </div>
         {hasMore && (
           <button

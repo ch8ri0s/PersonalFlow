@@ -58,7 +58,9 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
   // This callback is called AFTER the workflow succeeds — just refresh and close
   const handleCreateSubmit = useCallback(
     async (_data: ContactSubmissionData) => {
-      logger.debug('ContactModals: Contact created by workflow hook, refreshing list');
+      logger.debug(
+        'ContactModals: Contact created by workflow hook, refreshing list'
+      );
       refetch?.();
       onCloseModals();
     },

@@ -67,7 +67,9 @@ export const COMMANDS: CommandItem[] = [
  * - Contains a space → firstName + lastName
  * - Otherwise → firstName
  */
-export function parseSearchQueryToContactData(query: string): Record<string, any> {
+export function parseSearchQueryToContactData(
+  query: string
+): Record<string, any> {
   const trimmed = query.trim();
   if (!trimmed) return {};
 
@@ -125,7 +127,9 @@ export const useCommandPaletteLogic = (
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [inputValue, setInputValue] = React.useState('');
-  const [semanticResults, setSemanticResults] = React.useState<ContactSearchResult[]>([]);
+  const [semanticResults, setSemanticResults] = React.useState<
+    ContactSearchResult[]
+  >([]);
   const [isSemanticSearching, setIsSemanticSearching] = React.useState(false);
   const { results, isSearching, setSearchQuery, clearSearch, hasSearched } =
     useContactTextSearch({ debounceMs: 100, limit: 10 });
@@ -194,7 +198,9 @@ export const useCommandPaletteLogic = (
         }
       })();
 
-      return () => { cancelled = true; };
+      return () => {
+        cancelled = true;
+      };
     } else {
       setSemanticResults([]);
       setIsSemanticSearching(false);
@@ -268,7 +274,9 @@ export const useCommandPaletteLogic = (
   const handleCreateCompanyFromSearch = React.useCallback(() => {
     onOpenChange(false);
     const trimmed = inputValue.trim();
-    useUIStore.getState().setShowGlobalAddCompanyModal(true, trimmed ? { name: trimmed } : {});
+    useUIStore
+      .getState()
+      .setShowGlobalAddCompanyModal(true, trimmed ? { name: trimmed } : {});
   }, [onOpenChange, inputValue]);
 
   // Determine if we should show recent entries (empty input, not command mode)

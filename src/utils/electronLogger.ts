@@ -150,7 +150,7 @@ class ElectronLoggerWrapper implements Logger {
   }
 
   // Configuration methods
-   
+
   setOptions(options: LogOptions): void {
     this.options = {
       ...this.options,

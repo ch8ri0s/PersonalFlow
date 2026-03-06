@@ -148,7 +148,7 @@ export class MacContactsBridge {
    * Request permission to access Contacts
    * Uses AppleScript to trigger macOS Contacts access which prompts for permission
    */
-   
+
   async requestPermission(): Promise<boolean> {
     if (process.platform !== 'darwin') {
       return false;

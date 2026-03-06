@@ -75,7 +75,9 @@ export interface UseIntegrationManifestsReturn {
 export function useIntegrationManifest(
   integrationType: string
 ): UseIntegrationManifestReturn {
-  const [manifest, setManifest] = useState<IntegrationManifestFrontend | null>(null);
+  const [manifest, setManifest] = useState<IntegrationManifestFrontend | null>(
+    null
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,16 +85,23 @@ export function useIntegrationManifest(
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:privacy:getIntegrationManifest', {
-        integration_type: integrationType,
-      });
+      const result = await window.kg.invoke(
+        'kg:privacy:getIntegrationManifest',
+        {
+          integration_type: integrationType,
+        }
+      );
       if (result?.success && result.data) {
         setManifest(transformManifest(result.data));
       } else {
         setError(result?.error || 'Failed to load integration manifest');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load integration manifest');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load integration manifest'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -117,14 +126,20 @@ export function useIntegrationManifests(): UseIntegrationManifestsReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:privacy:getIntegrationManifests');
+      const result = await window.kg.invoke(
+        'kg:privacy:getIntegrationManifests'
+      );
       if (result?.success && result.data) {
         setManifests(result.data.map(transformManifest));
       } else {
         setError(result?.error || 'Failed to load integration manifests');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load integration manifests');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load integration manifests'
+      );
     } finally {
       setIsLoading(false);
     }

@@ -72,7 +72,10 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
         setError(result.error || tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
+      const message =
+        err instanceof Error
+          ? err.message
+          : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
@@ -97,7 +100,10 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
         setError(result.error || tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
+      const message =
+        err instanceof Error
+          ? err.message
+          : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
@@ -127,7 +133,10 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
         setError(tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
+      const message =
+        err instanceof Error
+          ? err.message
+          : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
@@ -138,7 +147,11 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
    * Track a visit to an entity
    */
   const trackVisit = useCallback(
-    async (entityId: string, entityType: 'Contact' | 'Company', entityName?: string) => {
+    async (
+      entityId: string,
+      entityType: 'Contact' | 'Company',
+      entityName?: string
+    ) => {
       try {
         const result = await window.kg.navigation.trackVisit({
           entityId,
@@ -148,11 +161,15 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
 
         if (!result.success) {
           // Silently fail - tracking shouldn't interrupt user flow
-          logger.warn('Failed to track navigation visit', { error: result.error });
+          logger.warn('Failed to track navigation visit', {
+            error: result.error,
+          });
         }
       } catch (_err) {
         // Silently fail - tracking shouldn't interrupt user flow
-        logger.warn('Failed to track navigation visit', { error: String(_err) });
+        logger.warn('Failed to track navigation visit', {
+          error: String(_err),
+        });
       }
     },
     []
@@ -180,24 +197,23 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
   /**
    * Remove a specific entry from navigation history
    */
-  const removeEntry = useCallback(
-    async (entityId: string) => {
-      try {
-        const result = await window.kg.navigation.removeEntry({ entityId });
+  const removeEntry = useCallback(async (entityId: string) => {
+    try {
+      const result = await window.kg.navigation.removeEntry({ entityId });
 
-        if (result.success) {
-          // Update local state
-          setRecentEntries((prev) => prev.filter((e) => e.entityId !== entityId));
-          setFrequentEntries((prev) => prev.filter((e) => e.entityId !== entityId));
-        } else {
-          toastRef.current.error(tRef.current('navigation.errors.removeFailed'));
-        }
-      } catch (_err) {
+      if (result.success) {
+        // Update local state
+        setRecentEntries((prev) => prev.filter((e) => e.entityId !== entityId));
+        setFrequentEntries((prev) =>
+          prev.filter((e) => e.entityId !== entityId)
+        );
+      } else {
         toastRef.current.error(tRef.current('navigation.errors.removeFailed'));
       }
-    },
-    []
-  );
+    } catch (_err) {
+      toastRef.current.error(tRef.current('navigation.errors.removeFailed'));
+    }
+  }, []);
 
   // Auto-fetch on mount if enabled
   useEffect(() => {
@@ -243,7 +259,11 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
  */
 export function useTrackNavigation() {
   const trackVisit = useCallback(
-    async (entityId: string, entityType: 'Contact' | 'Company', entityName?: string) => {
+    async (
+      entityId: string,
+      entityType: 'Contact' | 'Company',
+      entityName?: string
+    ) => {
       try {
         await window.kg.navigation.trackVisit({
           entityId,
@@ -252,7 +272,9 @@ export function useTrackNavigation() {
         });
       } catch (_err) {
         // Silently fail - tracking shouldn't interrupt user flow
-        logger.warn('Failed to track navigation visit', { error: String(_err) });
+        logger.warn('Failed to track navigation visit', {
+          error: String(_err),
+        });
       }
     },
     []

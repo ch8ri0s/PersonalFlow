@@ -42,18 +42,24 @@ export async function up(db: Database.Database): Promise<void> {
 
   // Migrate existing gmail_scan_state data if it exists
   try {
-    const hasGmailState = db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='gmail_scan_state'"
-    ).get();
+    const hasGmailState = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='gmail_scan_state'"
+      )
+      .get();
 
     if (hasGmailState) {
-      const gmailState = db.prepare('SELECT * FROM gmail_scan_state WHERE id = 1').get() as any;
+      const gmailState = db
+        .prepare('SELECT * FROM gmail_scan_state WHERE id = 1')
+        .get() as any;
       if (gmailState) {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT OR REPLACE INTO data_source_scan_state
             (source_id, status, started_at, last_page_token, items_scanned, contacts_found, last_error, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           'gmail',
           gmailState.status || 'idle',
           gmailState.started_at || null,
@@ -61,7 +67,7 @@ export async function up(db: Database.Database): Promise<void> {
           gmailState.emails_scanned || 0,
           gmailState.contacts_found || 0,
           gmailState.last_error || null,
-          gmailState.updated_at || new Date().toISOString(),
+          gmailState.updated_at || new Date().toISOString()
         );
       }
     }
@@ -71,18 +77,22 @@ export async function up(db: Database.Database): Promise<void> {
 
   // Migrate existing gmail_scan_history data if it exists
   try {
-    const hasGmailHistory = db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='gmail_scan_history'"
-    ).get();
+    const hasGmailHistory = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='gmail_scan_history'"
+      )
+      .get();
 
     if (hasGmailHistory) {
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO data_source_scan_history
           (source_id, started_at, completed_at, items_scanned, contacts_discovered, contacts_skipped_duplicate, status)
         SELECT
           'gmail', started_at, completed_at, emails_scanned, contacts_discovered, contacts_skipped_duplicate, status
         FROM gmail_scan_history
-      `).run();
+      `
+      ).run();
     }
   } catch {
     // Fresh install — no gmail_scan_history to migrate

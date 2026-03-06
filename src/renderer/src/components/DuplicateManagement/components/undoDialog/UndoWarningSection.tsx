@@ -29,7 +29,9 @@ export const UndoWarningSection: React.FC<UndoWarningSectionProps> = ({
         aria-label={tAccessibility('undoConsequences')}
         data-testid="undo-warning-list"
       >
-        <li>{tDuplicates('undo.restoreEntities', { count: sourceEntityCount })}</li>
+        <li>
+          {tDuplicates('undo.restoreEntities', { count: sourceEntityCount })}
+        </li>
         <li>{tDuplicates('undo.deleteMergedEntity')}</li>
         <li>{tDuplicates('undo.restoreRelationships')}</li>
       </ul>

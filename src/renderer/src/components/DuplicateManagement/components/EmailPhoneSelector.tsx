@@ -47,17 +47,18 @@ export const EmailPhoneSelector: React.FC<EmailPhoneSelectorProps> = ({
   const noneSelected = selectedCount === 0;
 
   return (
-    <div
-      className="space-y-3"
-      data-testid={`${type}-selector-panel`}
-    >
+    <div className="space-y-3" data-testid={`${type}-selector-panel`}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-muted-foreground" />
           <Label className="text-sm font-medium">{label}</Label>
-          <Badge variant={selectedCount > 0 ? 'default' : 'secondary'} className="text-xs">
-            {selectedCount}/{totalCount} {t('duplicates.fieldSelection.selected', 'selected')}
+          <Badge
+            variant={selectedCount > 0 ? 'default' : 'secondary'}
+            className="text-xs"
+          >
+            {selectedCount}/{totalCount}{' '}
+            {t('duplicates.fieldSelection.selected', 'selected')}
           </Badge>
         </div>
 
@@ -107,7 +108,10 @@ export const EmailPhoneSelector: React.FC<EmailPhoneSelectorProps> = ({
       ) : (
         <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
           {isEmail
-            ? t('duplicates.fieldSelection.noEmails', 'No email addresses found')
+            ? t(
+                'duplicates.fieldSelection.noEmails',
+                'No email addresses found'
+              )
             : t('duplicates.fieldSelection.noPhones', 'No phone numbers found')}
         </div>
       )}
@@ -116,8 +120,14 @@ export const EmailPhoneSelector: React.FC<EmailPhoneSelectorProps> = ({
       {totalCount > 0 && (
         <p className="text-xs text-muted-foreground">
           {isEmail
-            ? t('duplicates.fieldSelection.emailHelp', 'Selected emails will be kept on the merged contact. Unselected emails will be deleted.')
-            : t('duplicates.fieldSelection.phoneHelp', 'Selected phones will be kept on the merged contact. Unselected phones will be deleted.')}
+            ? t(
+                'duplicates.fieldSelection.emailHelp',
+                'Selected emails will be kept on the merged contact. Unselected emails will be deleted.'
+              )
+            : t(
+                'duplicates.fieldSelection.phoneHelp',
+                'Selected phones will be kept on the merged contact. Unselected phones will be deleted.'
+              )}
         </p>
       )}
     </div>

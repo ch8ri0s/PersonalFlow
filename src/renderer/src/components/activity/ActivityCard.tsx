@@ -6,9 +6,19 @@
  */
 
 import React, { useState } from 'react';
-import { Loader2, CheckCircle2, XCircle, MinusCircle, ChevronRight } from 'lucide-react';
+import {
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  MinusCircle,
+  ChevronRight,
+} from 'lucide-react';
 import { useTranslation } from '../../hooks';
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '../../ui/shadcn/collapsible';
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from '../../ui/shadcn/collapsible';
 import { StageIndicators } from './StageIndicators';
 import { ActivityDetailPanel } from './ActivityDetailPanel';
 import { cn } from '../../lib/utils';
@@ -17,19 +27,35 @@ import type { StageTimestamp } from './ActivityStepList';
 
 // ── Artifact link mapping ───────────────────────────────────────────────────
 
-function getArtifactLink(activity: ActivityItem): { count: number; i18nKey: string; path: string } | null {
+function getArtifactLink(
+  activity: ActivityItem
+): { count: number; i18nKey: string; path: string } | null {
   const ctx = activity.context;
   if (!ctx) return null;
 
-  if (activity.workflowType === 'gmail_scan' || activity.workflowType === 'suggestion_pipeline') {
-    const count = (ctx.suggestionsCreated ?? ctx.suggestions_created) as number | undefined;
+  if (
+    activity.workflowType === 'gmail_scan' ||
+    activity.workflowType === 'suggestion_pipeline'
+  ) {
+    const count = (ctx.suggestionsCreated ?? ctx.suggestions_created) as
+      | number
+      | undefined;
     if (count != null && count > 0) {
-      return { count, i18nKey: 'activity.createdSuggestions', path: '/suggestions' };
+      return {
+        count,
+        i18nKey: 'activity.createdSuggestions',
+        path: '/suggestions',
+      };
     }
   }
 
-  if (activity.workflowType === 'bulk_import' || activity.workflowType === 'data_source_scan') {
-    const count = (ctx.contactsCreated ?? ctx.contacts_created) as number | undefined;
+  if (
+    activity.workflowType === 'bulk_import' ||
+    activity.workflowType === 'data_source_scan'
+  ) {
+    const count = (ctx.contactsCreated ?? ctx.contacts_created) as
+      | number
+      | undefined;
     if (count != null && count > 0) {
       return { count, i18nKey: 'activity.createdContacts', path: '/contacts' };
     }
@@ -50,17 +76,43 @@ function formatTime(isoString: string | null): string {
 
 // ── Status icon ─────────────────────────────────────────────────────────────
 
-const StatusIcon: React.FC<{ status: ActivityItem['status'] }> = ({ status }) => {
+const StatusIcon: React.FC<{ status: ActivityItem['status'] }> = ({
+  status,
+}) => {
   switch (status) {
     case 'running':
     case 'pending':
-      return <Loader2 size={14} className="animate-spin text-blue-500 shrink-0" aria-hidden="true" />;
+      return (
+        <Loader2
+          size={14}
+          className="animate-spin text-blue-500 shrink-0"
+          aria-hidden="true"
+        />
+      );
     case 'completed':
-      return <CheckCircle2 size={14} className="text-green-500 shrink-0" aria-hidden="true" />;
+      return (
+        <CheckCircle2
+          size={14}
+          className="text-green-500 shrink-0"
+          aria-hidden="true"
+        />
+      );
     case 'failed':
-      return <XCircle size={14} className="text-red-500 shrink-0" aria-hidden="true" />;
+      return (
+        <XCircle
+          size={14}
+          className="text-red-500 shrink-0"
+          aria-hidden="true"
+        />
+      );
     case 'cancelled':
-      return <MinusCircle size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />;
+      return (
+        <MinusCircle
+          size={14}
+          className="text-muted-foreground shrink-0"
+          aria-hidden="true"
+        />
+      );
   }
 };
 
@@ -81,16 +133,17 @@ const RunningDetails: React.FC<{
           })}
         </span>
       )}
-      {activity.estimatedRemainingSeconds != null && activity.estimatedRemainingSeconds > 0 && (
-        <>
-          {activity.itemsTotal > 0 && <span className="mx-1">&middot;</span>}
-          <span>
-            {t('activity.timeRemaining', {
-              minutes: Math.ceil(activity.estimatedRemainingSeconds / 60),
-            })}
-          </span>
-        </>
-      )}
+      {activity.estimatedRemainingSeconds != null &&
+        activity.estimatedRemainingSeconds > 0 && (
+          <>
+            {activity.itemsTotal > 0 && <span className="mx-1">&middot;</span>}
+            <span>
+              {t('activity.timeRemaining', {
+                minutes: Math.ceil(activity.estimatedRemainingSeconds / 60),
+              })}
+            </span>
+          </>
+        )}
     </span>
     <button
       onClick={(e) => {
@@ -125,11 +178,13 @@ const CompletedDetails: React.FC<{
           className="text-xs text-blue-500 hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded"
           aria-label={`${t('activity.view')} ${activity.title}`}
         >
-          {t(artifact.i18nKey, { count: artifact.count })}
-          {' '}&rarr; {t('activity.view')}
+          {t(artifact.i18nKey, { count: artifact.count })} &rarr;{' '}
+          {t('activity.view')}
         </button>
       ) : (
-        <span className="text-xs text-muted-foreground">{t('activity.completed')}</span>
+        <span className="text-xs text-muted-foreground">
+          {t('activity.completed')}
+        </span>
       )}
     </div>
   );
@@ -145,9 +200,14 @@ const StatusDetails: React.FC<{
   onNavigate?: (path: string) => void;
   t: (key: string, params?: Record<string, unknown>) => string;
 }> = ({ activity, onCancel, onRetry, onDismiss, onNavigate, t }) => {
-  const isRunning = activity.status === 'running' || activity.status === 'pending';
-  if (isRunning) return <RunningDetails activity={activity} onCancel={onCancel} t={t} />;
-  if (activity.status === 'completed') return <CompletedDetails activity={activity} onNavigate={onNavigate} t={t} />;
+  const isRunning =
+    activity.status === 'running' || activity.status === 'pending';
+  if (isRunning)
+    return <RunningDetails activity={activity} onCancel={onCancel} t={t} />;
+  if (activity.status === 'completed')
+    return (
+      <CompletedDetails activity={activity} onNavigate={onNavigate} t={t} />
+    );
   if (activity.status === 'failed') {
     return (
       <div className="flex items-center justify-between w-full">
@@ -184,7 +244,9 @@ const StatusDetails: React.FC<{
   if (activity.status === 'cancelled') {
     return (
       <div className="flex items-center justify-between w-full">
-        <span className="text-xs text-muted-foreground">{t('activity.cancelled')}</span>
+        <span className="text-xs text-muted-foreground">
+          {t('activity.cancelled')}
+        </span>
         {onDismiss && (
           <button
             onClick={(e) => {
@@ -225,16 +287,22 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const isRunning = activity.status === 'running' || activity.status === 'pending';
-  const showTime = (activity.status === 'completed' || activity.status === 'failed') && activity.completedAt;
+  const isRunning =
+    activity.status === 'running' || activity.status === 'pending';
+  const showTime =
+    (activity.status === 'completed' || activity.status === 'failed') &&
+    activity.completedAt;
 
   return (
-    <li className={cn(
-      'rounded-md border bg-card px-3 py-2 text-sm',
-      activity.notificationTier === 'persistent' || activity.status === 'failed'
-        ? 'border-red-500/50'
-        : 'border-border',
-    )}>
+    <li
+      className={cn(
+        'rounded-md border bg-card px-3 py-2 text-sm',
+        activity.notificationTier === 'persistent' ||
+          activity.status === 'failed'
+          ? 'border-red-500/50'
+          : 'border-border'
+      )}
+    >
       <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
         {/* Row 1: Icon + Title + Chevron + Time */}
         <CollapsibleTrigger asChild>
@@ -243,7 +311,9 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
             aria-label={`${activity.title} — ${isExpanded ? t('activity.collapse') : t('activity.expand')}`}
           >
             <StatusIcon status={activity.status} />
-            <span className="font-medium truncate flex-1">{activity.title}</span>
+            <span className="font-medium truncate flex-1">
+              {activity.title}
+            </span>
             {showTime && (
               <span className="text-xs text-muted-foreground shrink-0">
                 {formatTime(activity.completedAt)}
@@ -253,7 +323,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
               size={14}
               className={cn(
                 'shrink-0 text-muted-foreground transition-transform duration-200',
-                isExpanded && 'rotate-90',
+                isExpanded && 'rotate-90'
               )}
               aria-hidden="true"
             />
@@ -286,7 +356,10 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
 
         {/* Expanded detail section */}
         <CollapsibleContent>
-          <ActivityDetailPanel activity={activity} stageTimestamps={stageTimestamps} />
+          <ActivityDetailPanel
+            activity={activity}
+            stageTimestamps={stageTimestamps}
+          />
         </CollapsibleContent>
       </Collapsible>
     </li>

@@ -68,7 +68,11 @@ export class DuplicateScanService extends BaseService {
         const contacts = await this.getAllContacts(entity_types);
         const blocks = this.createBlocks(contacts);
         const suggestions = await this.processBlocks(
-          blocks, strategies, similarity_threshold, startTime, timeout_ms
+          blocks,
+          strategies,
+          similarity_threshold,
+          startTime,
+          timeout_ms
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -113,7 +117,11 @@ export class DuplicateScanService extends BaseService {
       }
 
       await this.processBlockPairs(
-        blockContacts, strategies, similarityThreshold, processedPairs, suggestions
+        blockContacts,
+        strategies,
+        similarityThreshold,
+        processedPairs,
+        suggestions
       );
     }
 
@@ -139,14 +147,24 @@ export class DuplicateScanService extends BaseService {
         if (processedPairs.has(pairKey)) continue;
         processedPairs.add(pairKey);
 
-        const matchReasons = await this.findMatchReasons(contact1, contact2, strategies);
+        const matchReasons = await this.findMatchReasons(
+          contact1,
+          contact2,
+          strategies
+        );
 
         if (matchReasons.length > 0) {
-          const confidence = this.calculateMultiStrategyConfidence(matchReasons);
+          const confidence =
+            this.calculateMultiStrategyConfidence(matchReasons);
 
           if (confidence >= similarityThreshold) {
             suggestions.push(
-              this.createDuplicateSuggestion(contact1.id, contact2.id, confidence, matchReasons)
+              this.createDuplicateSuggestion(
+                contact1.id,
+                contact2.id,
+                confidence,
+                matchReasons
+              )
             );
           }
         }
@@ -176,7 +194,9 @@ export class DuplicateScanService extends BaseService {
     `;
 
     const contacts = await (this.db as any).all(query, sanitizedTypes);
-    return contacts.map((contact: Entity) => this.parseEntityProperties(contact));
+    return contacts.map((contact: Entity) =>
+      this.parseEntityProperties(contact)
+    );
   }
 
   /**
@@ -226,10 +246,12 @@ export class DuplicateScanService extends BaseService {
     return match ? match[1].toLowerCase() : null;
   }
 
-  private addToBlock(blocks: Map<string, Entity[]>, key: string, contact: Entity): void {
-    if (!blocks.has(key)) {
-      blocks.set(key, []);
-    }
+  private addToBlock(
+    blocks: Map<string, Entity[]>,
+    key: string,
+    contact: Entity
+  ): void {
+    if (!blocks.has(key)) blocks.set(key, []);
     blocks.get(key)!.push(contact);
   }
 
@@ -384,7 +406,9 @@ export class DuplicateScanService extends BaseService {
     matchReasons: MatchReason[]
   ): DuplicateSuggestion {
     const [id1, id2] =
-      contact1Id < contact2Id ? [contact1Id, contact2Id] : [contact2Id, contact1Id];
+      contact1Id < contact2Id
+        ? [contact1Id, contact2Id]
+        : [contact2Id, contact1Id];
 
     return {
       id: uuidv4(),
@@ -500,9 +524,15 @@ export class DuplicateScanService extends BaseService {
           }
         }
 
-        const otherContacts = await this.getRecentContacts(contact_id, time_window_days);
+        const otherContacts = await this.getRecentContacts(
+          contact_id,
+          time_window_days
+        );
         const suggestions = await this.compareAgainstContacts(
-          parsedContact, otherContacts, strategies, similarity_threshold
+          parsedContact,
+          otherContacts,
+          strategies,
+          similarity_threshold
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -566,14 +596,23 @@ export class DuplicateScanService extends BaseService {
 
     for (const other of otherContacts) {
       const parsedOther = this.parseEntityProperties(other);
-      const matchReasons = await this.findMatchReasons(parsedContact, parsedOther, strategies);
+      const matchReasons = await this.findMatchReasons(
+        parsedContact,
+        parsedOther,
+        strategies
+      );
 
       if (matchReasons.length > 0) {
         const confidence = this.calculateMultiStrategyConfidence(matchReasons);
 
         if (confidence >= similarityThreshold) {
           suggestions.push(
-            this.createDuplicateSuggestion(parsedContact.id, parsedOther.id, confidence, matchReasons)
+            this.createDuplicateSuggestion(
+              parsedContact.id,
+              parsedOther.id,
+              confidence,
+              matchReasons
+            )
           );
         }
       }

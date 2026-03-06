@@ -72,8 +72,7 @@ export class OfflineQueueService {
             logger.error(
               'OfflineQueueService: processQueue failed on network restore',
               {
-                error:
-                  error instanceof Error ? error.message : String(error),
+                error: error instanceof Error ? error.message : String(error),
                 queueLength: this.queue.length,
               }
             );

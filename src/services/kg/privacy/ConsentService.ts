@@ -92,13 +92,16 @@ export class ConsentService extends BaseService {
           }
         } else {
           // Create new consent entity
-          const createResult = await this.entityService.createEntity('Consent', {
-            integration_type: integrationType,
-            granted: true,
-            scopes: resolvedScopes,
-            granted_at: now,
-            revoked_at: null,
-          });
+          const createResult = await this.entityService.createEntity(
+            'Consent',
+            {
+              integration_type: integrationType,
+              granted: true,
+              scopes: resolvedScopes,
+              granted_at: now,
+              revoked_at: null,
+            }
+          );
           if (!createResult.success) {
             throw new Error(createResult.error || 'Failed to create consent');
           }
@@ -201,12 +204,23 @@ export class ConsentService extends BaseService {
           };
         }
 
+        // Validate date strings — stored values may be corrupt from earlier versions
+        const grantedAt = existing.properties?.granted_at;
+        const revokedAt = existing.properties?.revoked_at;
+
         return {
-          integration_type: existing.properties?.integration_type || integrationType,
+          integration_type:
+            existing.properties?.integration_type || integrationType,
           granted: existing.properties?.granted === true,
           scopes: existing.properties?.scopes || [],
-          granted_at: existing.properties?.granted_at || null,
-          revoked_at: existing.properties?.revoked_at || null,
+          granted_at:
+            typeof grantedAt === 'string' && !isNaN(Date.parse(grantedAt))
+              ? grantedAt
+              : null,
+          revoked_at:
+            typeof revokedAt === 'string' && !isNaN(Date.parse(revokedAt))
+              ? revokedAt
+              : null,
         };
       },
       {
@@ -358,5 +372,4 @@ export class ConsentService extends BaseService {
       });
     }
   }
-
 }

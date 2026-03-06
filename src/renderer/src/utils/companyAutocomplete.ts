@@ -91,7 +91,14 @@ export function extractCompanyFromDomain(email: string): string {
     // e.g. "softcom.pro" → "softcom", "company.co.uk" → "company"
     const parts = domain.split('.');
     // Remove known compound TLDs first (co.uk, com.au, etc.), then single TLD
-    const compoundTlds = ['co.uk', 'com.au', 'co.nz', 'co.jp', 'com.br', 'co.in'];
+    const compoundTlds = [
+      'co.uk',
+      'com.au',
+      'co.nz',
+      'co.jp',
+      'com.br',
+      'co.in',
+    ];
     let nameParts: string[];
     const lastTwo = parts.slice(-2).join('.');
     if (parts.length > 2 && compoundTlds.includes(lastTwo)) {

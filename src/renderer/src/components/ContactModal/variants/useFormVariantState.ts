@@ -7,7 +7,10 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { useStreamlinedContactForm, useStreamlinedWorkflow } from '../../../hooks';
+import {
+  useStreamlinedContactForm,
+  useStreamlinedWorkflow,
+} from '../../../hooks';
 import type { UseStreamlinedContactFormReturn } from '../../../hooks/domain/useStreamlinedContactForm';
 import type { UseStreamlinedWorkflowReturn } from '../../../hooks/domain/useStreamlinedWorkflow';
 import type { StreamlinedContactData } from '../../../types/streamlinedContact';

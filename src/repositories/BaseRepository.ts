@@ -18,8 +18,7 @@ export abstract class BaseRepository<
   T,
   TCreateData = Partial<T>,
   TUpdateData = Partial<T>,
-> implements IRepository<T, TCreateData, TUpdateData>
-{
+> implements IRepository<T, TCreateData, TUpdateData> {
   protected db: DatabaseService;
   protected tableName: string;
   protected stmtCache: LRUCache<string, any>;

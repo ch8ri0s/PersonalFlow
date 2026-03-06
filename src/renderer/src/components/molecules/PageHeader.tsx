@@ -42,7 +42,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     >
       <div className="flex items-start justify-between gap-[var(--spacing-3)]">
         <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-medium text-foreground">
+          <h1
+            className="truncate text-[15px] font-medium text-foreground"
+            style={{
+              fontVariantLigatures: 'no-contextual',
+              fontFeatureSettings: '"calt" 0',
+            }}
+          >
             {title}
           </h1>
           {description ? (

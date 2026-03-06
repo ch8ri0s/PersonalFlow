@@ -8,13 +8,33 @@ interface GradientCardProps {
   usage: string;
 }
 
-const GradientCard: React.FC<GradientCardProps> = ({ name, cssVar, gradient, usage }) => (
-  <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+const GradientCard: React.FC<GradientCardProps> = ({
+  name,
+  cssVar,
+  gradient,
+  usage,
+}) => (
+  <div
+    className="rounded-xl overflow-hidden"
+    style={{ border: '1px solid var(--border)' }}
+  >
     <div style={{ background: gradient, height: '10rem' }} />
     <div className="p-4 space-y-1" style={{ background: 'var(--card)' }}>
-      <p className="font-semibold text-sm" style={{ color: 'var(--foreground)' }}>{name}</p>
-      <p className="font-mono text-[11px]" style={{ color: 'var(--muted-foreground)' }}>{cssVar}</p>
-      <p className="text-xs mt-2" style={{ color: 'var(--muted-foreground)' }}>{usage}</p>
+      <p
+        className="font-semibold text-sm"
+        style={{ color: 'var(--foreground)' }}
+      >
+        {name}
+      </p>
+      <p
+        className="font-mono text-[11px]"
+        style={{ color: 'var(--muted-foreground)' }}
+      >
+        {cssVar}
+      </p>
+      <p className="text-xs mt-2" style={{ color: 'var(--muted-foreground)' }}>
+        {usage}
+      </p>
     </div>
   </div>
 );
@@ -22,7 +42,10 @@ const GradientCard: React.FC<GradientCardProps> = ({ name, cssVar, gradient, usa
 export const GradientShowcase: React.FC = () => (
   <div className="p-8 max-w-5xl mx-auto space-y-12">
     <div className="space-y-2">
-      <p className="text-sm font-semibold uppercase tracking-wider" style={{ color: '#FA9819' }}>
+      <p
+        className="text-sm font-semibold uppercase tracking-wider"
+        style={{ color: '#FA9819' }}
+      >
         Section 03
       </p>
       <h1 className="text-4xl font-bold" style={{ color: 'var(--foreground)' }}>
@@ -71,7 +94,10 @@ export const GradientShowcase: React.FC = () => (
 
     {/* Applied examples */}
     <div className="space-y-4">
-      <h3 className="text-lg font-semibold" style={{ color: 'var(--foreground)' }}>
+      <h3
+        className="text-lg font-semibold"
+        style={{ color: 'var(--foreground)' }}
+      >
         Applied Examples
       </h3>
 
@@ -85,11 +111,22 @@ export const GradientShowcase: React.FC = () => (
             height: 300,
           }}
         >
-          <div className="flex items-center gap-2 px-2 pb-3" style={{ borderBottom: '1px solid var(--border)' }}>
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: '#FA9819' }}>
+          <div
+            className="flex items-center gap-2 px-2 pb-3"
+            style={{ borderBottom: '1px solid var(--border)' }}
+          >
+            <div
+              className="w-7 h-7 rounded-lg flex items-center justify-center"
+              style={{ background: '#FA9819' }}
+            >
               <span className="text-xs font-bold text-white">P</span>
             </div>
-            <span className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>PersonalFLOW</span>
+            <span
+              className="text-sm font-medium"
+              style={{ color: 'var(--foreground)' }}
+            >
+              PersonalFLOW
+            </span>
           </div>
           {['Contacts', 'Companies', 'Pipeline', 'Network'].map((item) => (
             <div
@@ -97,7 +134,8 @@ export const GradientShowcase: React.FC = () => (
               className="px-3 py-2 rounded-md text-sm"
               style={{
                 color: 'var(--foreground)',
-                background: item === 'Contacts' ? 'var(--accent)' : 'transparent',
+                background:
+                  item === 'Contacts' ? 'var(--accent)' : 'transparent',
               }}
             >
               {item}
@@ -106,14 +144,39 @@ export const GradientShowcase: React.FC = () => (
         </div>
 
         {/* Toolbar border example */}
-        <div className="flex-1 rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+        <div
+          className="flex-1 rounded-xl overflow-hidden"
+          style={{ border: '1px solid var(--border)' }}
+        >
           <div className="p-4" style={{ background: 'var(--card)' }}>
-            <div className="flex items-center justify-between pb-3" style={{ borderBottom: '2px solid transparent', borderImage: 'var(--gradient-toolbar-border) 1' }}>
-              <span className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Toolbar with gradient border</span>
-              <div className="px-3 py-1 rounded-md text-xs text-white" style={{ background: '#FA9819' }}>Action</div>
+            <div
+              className="flex items-center justify-between pb-3"
+              style={{
+                borderBottom: '2px solid transparent',
+                borderImage: 'var(--gradient-toolbar-border) 1',
+              }}
+            >
+              <span
+                className="text-sm font-medium"
+                style={{ color: 'var(--foreground)' }}
+              >
+                Toolbar with gradient border
+              </span>
+              <div
+                className="px-3 py-1 rounded-md text-xs text-white"
+                style={{ background: '#FA9819' }}
+              >
+                Action
+              </div>
             </div>
-            <div className="mt-4 p-8 rounded-lg" style={{ background: 'var(--gradient-graph-canvas)' }}>
-              <p className="text-sm text-center" style={{ color: 'var(--muted-foreground)' }}>
+            <div
+              className="mt-4 p-8 rounded-lg"
+              style={{ background: 'var(--gradient-graph-canvas)' }}
+            >
+              <p
+                className="text-sm text-center"
+                style={{ color: 'var(--muted-foreground)' }}
+              >
                 Graph canvas with radial gradient
               </p>
             </div>

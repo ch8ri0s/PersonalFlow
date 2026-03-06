@@ -70,7 +70,9 @@ export class MergeFieldSelectionService {
       value,
       source_entity_ids: sourceIds,
       display_label:
-        sourceIds.length > 1 ? `${value} (${sourceIds.length} contacts)` : value,
+        sourceIds.length > 1
+          ? `${value} (${sourceIds.length} contacts)`
+          : value,
       is_auto_selected: allSameValue,
     }));
   }
@@ -295,9 +297,21 @@ export class MergeFieldSelectionService {
       first_name_options: this.generateFieldOptions(candidates, 'first_name'),
       last_name_options: this.generateFieldOptions(candidates, 'last_name'),
       company_options: this.generateFieldOptions(candidates, 'company_id'),
-      email_options: this.generateRelationOptions(candidates, relations, 'email'),
-      phone_options: this.generateRelationOptions(candidates, relations, 'phone'),
-      meeting_options: this.generateRelationOptions(candidates, relations, 'meeting'),
+      email_options: this.generateRelationOptions(
+        candidates,
+        relations,
+        'email'
+      ),
+      phone_options: this.generateRelationOptions(
+        candidates,
+        relations,
+        'phone'
+      ),
+      meeting_options: this.generateRelationOptions(
+        candidates,
+        relations,
+        'meeting'
+      ),
     };
   }
 }

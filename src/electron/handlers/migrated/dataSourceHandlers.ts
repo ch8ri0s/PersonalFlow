@@ -11,12 +11,8 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { z } from 'zod';
-import type {
-  DataSourceScanOrchestrator,
-} from '../../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
-import {
-  ContactSuggestionPipeline,
-} from '../../../services/kg/integrations/ContactSuggestionPipeline';
+import type { DataSourceScanOrchestrator } from '../../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
+import { ContactSuggestionPipeline } from '../../../services/kg/integrations/ContactSuggestionPipeline';
 import { getMainWindow } from '../../windowManager';
 import type { ScanProgress } from '../../../services/kg/integrations/GmailScanService.types';
 
@@ -45,7 +41,7 @@ const pipeline = new ContactSuggestionPipeline();
 function setupDataSourceProgressListener(
   orchestrator: DataSourceScanOrchestrator,
   sourceId: string,
-  services: Services,
+  services: Services
 ): void {
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -56,7 +52,10 @@ function setupDataSourceProgressListener(
     if (mainWindow.isDestroyed()) return;
 
     // Emit on both generic and source-specific channels
-    mainWindow.webContents.send(`datasource:${sourceId}:scan:progress`, progress);
+    mainWindow.webContents.send(
+      `datasource:${sourceId}:scan:progress`,
+      progress
+    );
 
     // Auto-create suggestions when scan completes
     if (
@@ -71,18 +70,18 @@ function setupDataSourceProgressListener(
           .processDiscoveredContacts(
             contactsResult.data,
             services.suggestionRepository,
-            `${sourceId}_scan`,
+            `${sourceId}_scan`
           )
           .then((result) => {
             if (result.success && result.data && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send(
                 `datasource:${sourceId}:scan:suggestionsCreated`,
-                result.data,
+                result.data
               );
             }
           })
           .catch((err) =>
-            logger.warn(`Auto-create suggestions failed for ${sourceId}:`, err),
+            logger.warn(`Auto-create suggestions failed for ${sourceId}:`, err)
           );
       }
     }
@@ -108,7 +107,7 @@ export function registerDataSourceHandlers(
   factory: IPCHandlerFactory,
   services: Services,
   sourceId: string,
-  orchestrator: DataSourceScanOrchestrator,
+  orchestrator: DataSourceScanOrchestrator
 ): void {
   // Story 15.3: Wire activity registry into suggestion pipeline
   if (services.activityRegistryService) {
@@ -182,7 +181,10 @@ export function registerDataSourceHandlers(
     handler: async () => {
       // Cancel any active scan
       const progressResult = orchestrator.getProgress();
-      if (progressResult.success && progressResult.data?.status === 'scanning') {
+      if (
+        progressResult.success &&
+        progressResult.data?.status === 'scanning'
+      ) {
         await orchestrator.cancelScan();
         logger.info(`Active scan cancelled during ${sourceId} disconnect`);
       }
@@ -191,16 +193,17 @@ export function registerDataSourceHandlers(
       let suggestionsCleared = 0;
       if (services.suggestionRepository) {
         try {
-          suggestionsCleared = await services.suggestionRepository.clearBySource(
-            `${sourceId}_scan`,
-          );
+          suggestionsCleared =
+            await services.suggestionRepository.clearBySource(
+              `${sourceId}_scan`
+            );
           logger.info(
-            `Cleared ${suggestionsCleared} pending suggestions for ${sourceId}`,
+            `Cleared ${suggestionsCleared} pending suggestions for ${sourceId}`
           );
         } catch (error) {
           logger.warn(
             `Failed to clear suggestions during ${sourceId} disconnect:`,
-            error as Error,
+            error as Error
           );
         }
       }

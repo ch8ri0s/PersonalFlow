@@ -28,7 +28,9 @@ function getPathBookmarkService(services: Services): PathBookmarkService {
     const relationshipService = services.kgRelationshipService;
 
     if (!entityService || !relationshipService) {
-      throw new Error('Required services not available for PathBookmarkService');
+      throw new Error(
+        'Required services not available for PathBookmarkService'
+      );
     }
 
     pathBookmarkService = new PathBookmarkService(

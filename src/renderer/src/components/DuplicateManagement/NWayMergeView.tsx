@@ -11,14 +11,24 @@
  */
 import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/shadcn/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../../ui/shadcn/card';
 import { Button } from '../../ui/shadcn/button';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/shadcn/alert';
 import { Separator } from '../../ui/shadcn/separator';
 import { Badge } from '../../ui/shadcn/badge';
 import { ArrowLeft, AlertCircle, Loader2, Users, Merge } from 'lucide-react';
 import { useMergeFieldSelection } from './hooks/useMergeFieldSelection';
-import { FieldSelectionPanel, EmailPhoneSelector, MeetingSelector } from './components';
+import {
+  FieldSelectionPanel,
+  EmailPhoneSelector,
+  MeetingSelector,
+} from './components';
 import { NWayMergePreview } from './NWayMergePreview';
 import { useMergeNotifications } from '../../hooks/mergeOperations';
 
@@ -86,7 +96,11 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         field_selections: selections,
       });
 
-      if (response.success && response.merged_entity_id && response.merge_history_id) {
+      if (
+        response.success &&
+        response.merged_entity_id &&
+        response.merge_history_id
+      ) {
         // Show success notification with undo button
         // Note: onNavigate is for undo restore navigation (different from merge complete)
         showMergeSuccess({
@@ -105,7 +119,10 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         showMergeError(errorMsg);
       }
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : t('duplicates.fieldSelection.error');
+      const errorMsg =
+        err instanceof Error
+          ? err.message
+          : t('duplicates.fieldSelection.error');
       setMergeError(errorMsg);
       showMergeError(errorMsg);
     } finally {
@@ -148,8 +165,12 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
   }
 
   // Get validation errors for specific fields
-  const firstNameError = validationErrors.find((e) => e.field === 'first_name')?.message;
-  const lastNameError = validationErrors.find((e) => e.field === 'last_name')?.message;
+  const firstNameError = validationErrors.find(
+    (e) => e.field === 'first_name'
+  )?.message;
+  const lastNameError = validationErrors.find(
+    (e) => e.field === 'last_name'
+  )?.message;
 
   return (
     <div className="space-y-6" data-testid="nway-merge-view">
@@ -179,7 +200,9 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         </div>
         <Badge variant="outline" className="flex items-center gap-1">
           <Users className="h-3 w-3" />
-          {t('duplicates.fieldSelection.candidatesLabel', { count: candidates.length })}
+          {t('duplicates.fieldSelection.candidatesLabel', {
+            count: candidates.length,
+          })}
         </Badge>
       </div>
 
@@ -213,7 +236,11 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
                 selectedValue={selections.first_name}
                 onSelect={selectFirstName}
                 required
-                error={!selections.first_name && firstNameError ? firstNameError : undefined}
+                error={
+                  !selections.first_name && firstNameError
+                    ? firstNameError
+                    : undefined
+                }
                 disabled={isMerging}
               />
 
@@ -226,7 +253,11 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
                 selectedValue={selections.last_name}
                 onSelect={selectLastName}
                 required
-                error={!selections.last_name && lastNameError ? lastNameError : undefined}
+                error={
+                  !selections.last_name && lastNameError
+                    ? lastNameError
+                    : undefined
+                }
                 disabled={isMerging}
               />
 

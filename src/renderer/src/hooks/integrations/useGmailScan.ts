@@ -30,7 +30,10 @@ export interface UseGmailScanReturn {
     suggestionsCreated: number;
   } | null>;
   /** Story 5.6: Start a refresh scan. Pass force=true for full rescan. */
-  refreshScan: (options?: { maxEmails?: number; force?: boolean }) => Promise<void>;
+  refreshScan: (options?: {
+    maxEmails?: number;
+    force?: boolean;
+  }) => Promise<void>;
   /** Story 5.6: Get last scan timestamp */
   getLastScanTimestamp: () => Promise<string | null>;
   error: string | null;

@@ -24,7 +24,12 @@ export function registerExportHandlers(
   let exportService: ExportService | null = null;
 
   function getExportService(): ExportService {
-    if (!exportService && services.db && services.kgEntityService && services.kgRelationshipService) {
+    if (
+      !exportService &&
+      services.db &&
+      services.kgEntityService &&
+      services.kgRelationshipService
+    ) {
       exportService = new ExportService(
         services.db,
         services.kgEntityService,
@@ -32,7 +37,9 @@ export function registerExportHandlers(
       );
     }
     if (!exportService) {
-      throw new Error('ExportService not available: required services not initialized');
+      throw new Error(
+        'ExportService not available: required services not initialized'
+      );
     }
     return exportService;
   }
@@ -143,14 +150,26 @@ export function registerExportHandlers(
   /**
    * Log export event to audit log
    */
-  async function logExportEvent(format: string, count: number, filePath: string): Promise<void> {
+  async function logExportEvent(
+    format: string,
+    count: number,
+    filePath: string
+  ): Promise<void> {
     if (!getAuditLogService) return;
     try {
       const audit = getAuditLogService();
-      await audit.logEvent('export', `Exported ${count} contacts to ${format.toUpperCase()}`, {
-        processed_locally: true,
-        metadata_json: JSON.stringify({ format, count, filename: path.basename(filePath) }),
-      });
+      await audit.logEvent(
+        'export',
+        `Exported ${count} contacts to ${format.toUpperCase()}`,
+        {
+          processed_locally: true,
+          metadata_json: JSON.stringify({
+            format,
+            count,
+            filename: path.basename(filePath),
+          }),
+        }
+      );
     } catch (error) {
       logger.warn('Failed to log export audit event', { error });
     }

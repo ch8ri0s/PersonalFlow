@@ -72,7 +72,9 @@ const getCompanyDomain = (member: DuplicateGroupMember): string | null => {
   const entity = member.entity as Record<string, unknown> | undefined;
   if (!entity) return null;
   const properties = entity.properties as Record<string, unknown> | undefined;
-  return (properties?.domain as string) || (properties?.website as string) || null;
+  return (
+    (properties?.domain as string) || (properties?.website as string) || null
+  );
 };
 
 // ============================================================================
@@ -87,24 +89,38 @@ const PanelError: React.FC<{ error: string }> = ({ error }) => (
 );
 
 const PanelLoading: React.FC<{ t: TranslationFn }> = ({ t }) => (
-  <div className="flex items-center justify-center py-8" data-testid="company-duplicate-loading">
+  <div
+    className="flex items-center justify-center py-8"
+    data-testid="company-duplicate-loading"
+  >
     <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
     <span className="text-muted-foreground">{t('loadingDuplicates')}</span>
   </div>
 );
 
 const PanelScanning: React.FC<{ t: TranslationFn }> = ({ t }) => (
-  <div className="flex items-center justify-center py-8" data-testid="company-duplicate-scanning">
+  <div
+    className="flex items-center justify-center py-8"
+    data-testid="company-duplicate-scanning"
+  >
     <div className="text-center">
-      <Search className="h-8 w-8 animate-pulse mx-auto mb-2" aria-hidden="true" />
-      <p className="text-sm text-muted-foreground">{t('scanningDescription')}</p>
+      <Search
+        className="h-8 w-8 animate-pulse mx-auto mb-2"
+        aria-hidden="true"
+      />
+      <p className="text-sm text-muted-foreground">
+        {t('scanningDescription')}
+      </p>
     </div>
   </div>
 );
 
 const PanelEmpty: React.FC<{ t: TranslationFn }> = ({ t }) => (
   <div className="text-center py-8" data-testid="company-duplicate-empty">
-    <CheckCircle className="h-8 w-8 text-green-600 mx-auto mb-2" aria-hidden="true" />
+    <CheckCircle
+      className="h-8 w-8 text-green-600 mx-auto mb-2"
+      aria-hidden="true"
+    />
     <p className="text-sm text-muted-foreground">{t('noDuplicatesFound')}</p>
   </div>
 );
@@ -133,7 +149,11 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({
       <Building2 className="h-4 w-4 mr-2" aria-hidden="true" />
       {t('panelTitle')}
       {duplicateCount > 0 && (
-        <Badge variant="outline" className="ml-2" data-testid="company-duplicate-count">
+        <Badge
+          variant="outline"
+          className="ml-2"
+          data-testid="company-duplicate-count"
+        >
           {t('foundGroups', { count: duplicateCount })}
         </Badge>
       )}
@@ -160,10 +180,10 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({
 // Member Row
 // ============================================================================
 
-const MemberRow: React.FC<{ member: DuplicateGroupMember; t: TranslationFn }> = ({
-  member,
-  t,
-}) => {
+const MemberRow: React.FC<{
+  member: DuplicateGroupMember;
+  t: TranslationFn;
+}> = ({ member, t }) => {
   const name = getCompanyName(member);
   const domain = getCompanyDomain(member);
 
@@ -172,7 +192,10 @@ const MemberRow: React.FC<{ member: DuplicateGroupMember; t: TranslationFn }> = 
       className="flex items-center gap-2 text-sm"
       data-testid={`company-duplicate-member-${member.id}`}
     >
-      <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+      <Building2
+        className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+        aria-hidden="true"
+      />
       <span className="font-medium truncate">{name}</span>
       {domain ? (
         <span className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
@@ -180,7 +203,9 @@ const MemberRow: React.FC<{ member: DuplicateGroupMember; t: TranslationFn }> = 
           {domain}
         </span>
       ) : (
-        <span className="text-xs text-muted-foreground italic">{t('noDomain')}</span>
+        <span className="text-xs text-muted-foreground italic">
+          {t('noDomain')}
+        </span>
       )}
     </div>
   );
@@ -213,7 +238,10 @@ const CompanyDuplicateGroupCard: React.FC<GroupCardProps> = ({
       role="listitem"
       className="border border-border rounded-lg p-4 hover:bg-muted/30 transition-colors"
       data-testid={`company-duplicate-group-${group.id}`}
-      aria-label={t('aria.groupCard', { count: members.length, confidence: confidencePercent })}
+      aria-label={t('aria.groupCard', {
+        count: members.length,
+        confidence: confidencePercent,
+      })}
     >
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
@@ -297,7 +325,8 @@ const PanelContent: React.FC<PanelContentProps> = ({
   onMarkReviewed,
   onDismiss,
 }) => {
-  const showEmpty = !isLoading && !isScanning && duplicates.length === 0 && !error;
+  const showEmpty =
+    !isLoading && !isScanning && duplicates.length === 0 && !error;
   const showList = !isLoading && !isScanning && duplicates.length > 0;
 
   return (
@@ -347,7 +376,10 @@ const CompanyDuplicatePanel: React.FC<CompanyDuplicatePanelProps> = ({
   }
 
   return (
-    <Card data-testid="company-duplicate-panel" aria-label={t('aria.duplicatePanel')}>
+    <Card
+      data-testid="company-duplicate-panel"
+      aria-label={t('aria.duplicatePanel')}
+    >
       <PanelHeader
         t={t}
         duplicateCount={duplicates.length}

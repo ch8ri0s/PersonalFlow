@@ -141,7 +141,7 @@ export const ManualOnboarding: React.FC = () => {
     return (
       <div
         className="min-h-screen flex flex-col items-center justify-center p-6"
-        style={{ background: 'var(--gradient-atmosphere)' }}
+        style={{ background: 'var(--gradient-hero)' }}
       >
         <div className="w-full max-w-md text-center">
           <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
@@ -172,7 +172,7 @@ export const ManualOnboarding: React.FC = () => {
     return (
       <div
         className="min-h-screen flex flex-col items-center justify-center p-6"
-        style={{ background: 'var(--gradient-atmosphere)' }}
+        style={{ background: 'var(--gradient-hero)' }}
       >
         <div className="w-full max-w-md text-center">
           <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center mx-auto mb-6">
@@ -217,7 +217,7 @@ export const ManualOnboarding: React.FC = () => {
   return (
     <div
       className="min-h-screen flex flex-col items-center justify-center p-6"
-      style={{ background: 'var(--gradient-atmosphere)' }}
+      style={{ background: 'var(--gradient-hero)' }}
     >
       <div
         className="w-full max-w-md rounded-2xl border border-white/40 backdrop-blur-sm p-8"

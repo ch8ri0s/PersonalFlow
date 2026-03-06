@@ -20,7 +20,7 @@ export class GmailScanSkipCache {
   async build(
     entityService: EntityService,
     suggestionRepository: AISuggestionRepository | null,
-    dbService: DatabaseService | null,
+    dbService: DatabaseService | null
   ): Promise<void> {
     this.cache.clear();
 
@@ -51,7 +51,7 @@ export class GmailScanSkipCache {
    */
   private async loadKgEmails(
     entityService: EntityService,
-    dbService: DatabaseService | null,
+    dbService: DatabaseService | null
   ): Promise<void> {
     // Prefer direct SQL to avoid N+1 queries
     if (dbService && this.loadKgEmailsViaSql(dbService)) return;
@@ -63,7 +63,9 @@ export class GmailScanSkipCache {
   /** Load contact-linked emails using a direct SQL query. Returns true on success. */
   private loadKgEmailsViaSql(dbService: DatabaseService): boolean {
     try {
-      const rows = dbService.prepare(`
+      const rows = dbService
+        .prepare(
+          `
         SELECT DISTINCT json_extract(e.properties, '$.address') AS address
         FROM entities e
         JOIN relations r ON e.id = r.to_entity_id
@@ -74,18 +76,25 @@ export class GmailScanSkipCache {
           AND c.type = 'Contact'
           AND c.is_current = 1
           AND e.is_current = 1
-      `).all() as Array<{ address: string | null }>;
+      `
+        )
+        .all() as Array<{ address: string | null }>;
       for (const row of rows) {
         if (row.address && typeof row.address === 'string') {
           this.cache.set(row.address.toLowerCase(), 'kg_contact');
         }
       }
-      logger.info('GmailScanSkipCache: loaded KG emails via SQL', { count: rows.length });
+      logger.info('GmailScanSkipCache: loaded KG emails via SQL', {
+        count: rows.length,
+      });
       return true;
     } catch (error) {
-      logger.debug('Direct SQL KG email load failed, falling back to entity query:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.debug(
+        'Direct SQL KG email load failed, falling back to entity query:',
+        {
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
       return false;
     }
   }
@@ -95,7 +104,9 @@ export class GmailScanSkipCache {
    * Queries all Email entities — a conservative approach that may suppress suggestions
    * for orphaned emails, but avoids surfacing contacts that already exist in the KG.
    */
-  private async loadKgEmailsViaEntityService(entityService: EntityService): Promise<void> {
+  private async loadKgEmailsViaEntityService(
+    entityService: EntityService
+  ): Promise<void> {
     try {
       const result = await entityService.queryEntities({ type: 'Email' });
       if (result.success && result.data?.entities) {
@@ -107,15 +118,18 @@ export class GmailScanSkipCache {
         }
       }
     } catch (error) {
-      logger.warn('GmailScanSkipCache: entityService fallback failed, skipping KG email dedup.', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.warn(
+        'GmailScanSkipCache: entityService fallback failed, skipping KG email dedup.',
+        {
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
     }
   }
 
   /** Load pending gmail suggestions */
   private async loadPendingSuggestions(
-    repo: AISuggestionRepository | null,
+    repo: AISuggestionRepository | null
   ): Promise<void> {
     if (!repo) return;
     try {
@@ -131,7 +145,9 @@ export class GmailScanSkipCache {
           this.cache.set(email.toLowerCase(), 'pending_suggestion');
         }
       }
-    logger.info('GmailScanSkipCache: loaded pending suggestions', { count: pending.length });
+      logger.info('GmailScanSkipCache: loaded pending suggestions', {
+        count: pending.length,
+      });
     } catch (error) {
       logger.debug('Could not load pending suggestions for duplicate check:', {
         error: error instanceof Error ? error.message : String(error),
@@ -143,13 +159,15 @@ export class GmailScanSkipCache {
   private loadBlocklist(dbService: DatabaseService | null): void {
     if (!dbService) return;
     try {
-      const rows = dbService.prepare(
-        'SELECT email FROM dismissed_email_blocklist',
-      ).all() as Array<{ email: string }>;
+      const rows = dbService
+        .prepare('SELECT email FROM dismissed_email_blocklist')
+        .all() as Array<{ email: string }>;
       for (const row of rows) {
         this.cache.set(row.email.toLowerCase(), 'blocklist');
       }
-    logger.info('GmailScanSkipCache: loaded blocklist', { count: rows.length });
+      logger.info('GmailScanSkipCache: loaded blocklist', {
+        count: rows.length,
+      });
     } catch (error) {
       logger.debug('Could not load blocklist for duplicate check:', {
         error: error instanceof Error ? error.message : String(error),

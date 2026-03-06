@@ -84,19 +84,15 @@ export class BulkImportService extends BaseService {
     this.activityRegistryService = registry;
   }
 
-  /** Register a progress callback */
   onProgress(callback: (progress: BulkImportProgress) => void): void {
     this.progressCallbacks.push(callback);
   }
 
-  /** Remove a progress callback */
   removeProgressCallback(
     callback: (progress: BulkImportProgress) => void
   ): void {
     const index = this.progressCallbacks.indexOf(callback);
-    if (index > -1) {
-      this.progressCallbacks.splice(index, 1);
-    }
+    if (index > -1) this.progressCallbacks.splice(index, 1);
   }
 
   /** Execute bulk import with batching and progress tracking */
@@ -131,13 +127,18 @@ export class BulkImportService extends BaseService {
             notification_tier: 'toast',
           });
           this.activityId = activity.id;
-          this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Validate' });
+          this.activityRegistryService.updateActivity(activity.id, {
+            current_stage: 'Validate',
+          });
         }
 
         if (!importData || importData.length === 0) {
           // Story 15.3: Fail activity if no data
           if (this.activityRegistryService && this.activityId) {
-            this.activityRegistryService.failActivity(this.activityId, 'No data provided');
+            this.activityRegistryService.failActivity(
+              this.activityId,
+              'No data provided'
+            );
             this.activityId = null;
           }
           throw new ValidationError(
@@ -312,7 +313,9 @@ export class BulkImportService extends BaseService {
 
             // Story 15.3: Forward batch progress to ActivityRegistry
             if (this.activityRegistryService && this.activityId) {
-              const percent = Math.round((result.total_processed / importData.length) * 100);
+              const percent = Math.round(
+                (result.total_processed / importData.length) * 100
+              );
               this.activityRegistryService.updateActivity(this.activityId, {
                 current_stage: 'Import',
                 completed_stages: 1,
@@ -326,7 +329,7 @@ export class BulkImportService extends BaseService {
               if (this.activityRegistryService && this.activityId) {
                 this.activityRegistryService.failActivity(
                   this.activityId,
-                  error instanceof Error ? error.message : 'Batch failed',
+                  error instanceof Error ? error.message : 'Batch failed'
                 );
                 this.activityId = null;
               }
@@ -397,7 +400,10 @@ export class BulkImportService extends BaseService {
   /**
    * Create relations for an entity (simplified)
    */
-  private async createEntityRelations(entity: Entity, _userId?: string): Promise<ServiceResult<number>> {
+  private async createEntityRelations(
+    entity: Entity,
+    _userId?: string
+  ): Promise<ServiceResult<number>> {
     try {
       let relationsCreated = 0;
       if (entity.type === 'Contact') {
@@ -422,7 +428,10 @@ export class BulkImportService extends BaseService {
   }
 
   /** Log an audit event for bulk import operations */
-  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+  private async logAuditEvent(
+    description: string,
+    metadata?: Record<string, unknown>
+  ): Promise<void> {
     if (!this.auditLogService) return;
     try {
       await this.auditLogService.logEvent('import', description, {

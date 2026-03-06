@@ -36,8 +36,9 @@ const FIXED_SCHEMA = `
 `;
 
 export function up(db: Database.Database): void {
-  const cols = (db.pragma('table_info("ai_suggestions")') as Array<{ name: string }>)
-    .map((r) => r.name);
+  const cols = (
+    db.pragma('table_info("ai_suggestions")') as Array<{ name: string }>
+  ).map((r) => r.name);
 
   // Already correct — nothing to do
   if (cols.includes('payload') && cols.includes('reviewed_at')) {
@@ -68,8 +69,15 @@ export function up(db: Database.Database): void {
   } else if (cols.length > 0) {
     // Some other partial schema — copy what we can
     const common = cols.filter((c) =>
-      ['id', 'suggestion_type', 'confidence', 'status',
-       'source_context', 'created_at', 'updated_at'].includes(c)
+      [
+        'id',
+        'suggestion_type',
+        'confidence',
+        'status',
+        'source_context',
+        'created_at',
+        'updated_at',
+      ].includes(c)
     );
     if (common.length > 0) {
       const colList = common.map((c) => `"${c}"`).join(', ');

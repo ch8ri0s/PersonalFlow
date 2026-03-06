@@ -76,42 +76,37 @@ export function useUserProfile() {
     };
   }, [loadProfile]);
 
-  const updateProfile = useCallback(
-    async (updates: Partial<UserProfile>) => {
-      try {
-        setSaving(true);
-        setError(null);
+  const updateProfile = useCallback(async (updates: Partial<UserProfile>) => {
+    try {
+      setSaving(true);
+      setError(null);
 
-        const backendData: Record<string, string> = {};
-        if (updates.name !== undefined) backendData.full_name = updates.name;
-        if (updates.email !== undefined) backendData.email = updates.email;
-        if (updates.avatarPath !== undefined)
-          backendData.avatar_path = updates.avatarPath;
+      const backendData: Record<string, string> = {};
+      if (updates.name !== undefined) backendData.full_name = updates.name;
+      if (updates.email !== undefined) backendData.email = updates.email;
+      if (updates.avatarPath !== undefined)
+        backendData.avatar_path = updates.avatarPath;
 
-        // IPC schema expects { data: {...} } wrapper
-        const result = await window.kg.user.update({ data: backendData });
-        if (result.success) {
-          setProfile((prev) => {
-            const newProfile = { ...prev, ...updates };
-            // Notify all other hook instances to update
-            window.dispatchEvent(
-              new CustomEvent(PROFILE_UPDATED_EVENT, { detail: newProfile })
-            );
-            return newProfile;
-          });
-        } else {
-          setError(result.error || 'Failed to update profile');
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'Failed to update profile'
-        );
-      } finally {
-        setSaving(false);
+      // IPC schema expects { data: {...} } wrapper
+      const result = await window.kg.user.update({ data: backendData });
+      if (result.success) {
+        setProfile((prev) => {
+          const newProfile = { ...prev, ...updates };
+          // Notify all other hook instances to update
+          window.dispatchEvent(
+            new CustomEvent(PROFILE_UPDATED_EVENT, { detail: newProfile })
+          );
+          return newProfile;
+        });
+      } else {
+        setError(result.error || 'Failed to update profile');
       }
-    },
-    []
-  );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
+  }, []);
 
   return {
     profile,

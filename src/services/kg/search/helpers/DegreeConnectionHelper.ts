@@ -66,7 +66,9 @@ export class DegreeConnectionHelper {
       SELECT COUNT(DISTINCT CASE WHEN from_entity_id = ? THEN to_entity_id ELSE from_entity_id END) as count
       FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
     `;
-    const result = this.db.db.prepare(sql).get(entityId, entityId, entityId) as { count: number } | undefined;
+    const result = this.db.db.prepare(sql).get(entityId, entityId, entityId) as
+      | { count: number }
+      | undefined;
     return result?.count ?? 0;
   }
 
@@ -90,7 +92,11 @@ export class DegreeConnectionHelper {
   }
 
   /** Get 2nd degree connections with pagination */
-  getSecondDegreeConnections(entityId: string, limit: number, offset: number): DegreeConnectionResult {
+  getSecondDegreeConnections(
+    entityId: string,
+    limit: number,
+    offset: number
+  ): DegreeConnectionResult {
     const total = this.getSecondDegreeConnectionsCount(entityId);
     const rows = this.getSecondDegreeRows(entityId, limit, offset);
     const connections = this.transformSecondDegreeRows(rows);
@@ -98,7 +104,11 @@ export class DegreeConnectionHelper {
   }
 
   /** Get 3rd degree connections with pagination */
-  getThirdDegreeConnections(entityId: string, limit: number, offset: number): DegreeConnectionResult {
+  getThirdDegreeConnections(
+    entityId: string,
+    limit: number,
+    offset: number
+  ): DegreeConnectionResult {
     const total = this.getThirdDegreeConnectionsCount(entityId);
     const rows = this.getThirdDegreeRows(entityId, limit, offset);
     const connections = this.transformThirdDegreeRows(rows);
@@ -118,11 +128,19 @@ export class DegreeConnectionHelper {
       )
       SELECT COUNT(DISTINCT target_id) as total FROM second_degree_targets
     `;
-    const result = this.db.db.prepare(sql).get(entityId, entityId, entityId, entityId) as { total: number } | undefined;
+    const result = this.db.db
+      .prepare(sql)
+      .get(entityId, entityId, entityId, entityId) as
+      | { total: number }
+      | undefined;
     return result?.total ?? 0;
   }
 
-  private getSecondDegreeRows(entityId: string, limit: number, offset: number): any[] {
+  private getSecondDegreeRows(
+    entityId: string,
+    limit: number,
+    offset: number
+  ): any[] {
     const sql = `
       WITH ${DegreeConnectionHelper.FIRST_DEGREE_CTE},
       second_degree AS (
@@ -143,18 +161,26 @@ export class DegreeConnectionHelper {
       JOIN entities e_via ON e_via.id = sd.via_id AND e_via.is_current = 1
       GROUP BY sd.target_id LIMIT ? OFFSET ?
     `;
-    return this.db.db.prepare(sql).all(entityId, entityId, entityId, entityId, limit, offset) as any[];
+    return this.db.db
+      .prepare(sql)
+      .all(entityId, entityId, entityId, entityId, limit, offset) as any[];
   }
 
   private transformSecondDegreeRows(rows: any[]): DegreeConnection[] {
     return rows.map((row) => ({
       entity: RowTransformers.rowToEntity({
-        id: row.target_id, entity_type: row.target_type, properties: row.target_properties, is_current: 1,
+        id: row.target_id,
+        entity_type: row.target_type,
+        properties: row.target_properties,
+        is_current: 1,
       }),
       degree: 2 as const,
       viaEntities: [
         RowTransformers.rowToEntity({
-          id: row.via_id, entity_type: row.via_type, properties: row.via_properties, is_current: 1,
+          id: row.via_id,
+          entity_type: row.via_type,
+          properties: row.via_properties,
+          is_current: 1,
         }),
       ],
       viaRelations: [row.via_relation],
@@ -176,11 +202,19 @@ export class DegreeConnectionHelper {
       )
       SELECT COUNT(DISTINCT target_id) as total FROM third_degree
     `;
-    const result = this.db.db.prepare(sql).get(entityId, entityId, entityId, entityId, entityId) as { total: number } | undefined;
+    const result = this.db.db
+      .prepare(sql)
+      .get(entityId, entityId, entityId, entityId, entityId) as
+      | { total: number }
+      | undefined;
     return result?.total ?? 0;
   }
 
-  private getThirdDegreeRows(entityId: string, limit: number, offset: number): any[] {
+  private getThirdDegreeRows(
+    entityId: string,
+    limit: number,
+    offset: number
+  ): any[] {
     // Third degree rows need via_id and relation_type columns, so use extended second_degree CTE
     const sql = `
       WITH ${DegreeConnectionHelper.FIRST_DEGREE_CTE},
@@ -215,21 +249,40 @@ export class DegreeConnectionHelper {
       JOIN entities e_via2 ON e_via2.id = td.via2_id AND e_via2.is_current = 1
       GROUP BY td.target_id LIMIT ? OFFSET ?
     `;
-    return this.db.db.prepare(sql).all(entityId, entityId, entityId, entityId, entityId, limit, offset) as any[];
+    return this.db.db
+      .prepare(sql)
+      .all(
+        entityId,
+        entityId,
+        entityId,
+        entityId,
+        entityId,
+        limit,
+        offset
+      ) as any[];
   }
 
   private transformThirdDegreeRows(rows: any[]): DegreeConnection[] {
     return rows.map((row) => ({
       entity: RowTransformers.rowToEntity({
-        id: row.target_id, entity_type: row.target_type, properties: row.target_properties, is_current: 1,
+        id: row.target_id,
+        entity_type: row.target_type,
+        properties: row.target_properties,
+        is_current: 1,
       }),
       degree: 3 as const,
       viaEntities: [
         RowTransformers.rowToEntity({
-          id: row.via1_id, entity_type: row.via1_type, properties: row.via1_properties, is_current: 1,
+          id: row.via1_id,
+          entity_type: row.via1_type,
+          properties: row.via1_properties,
+          is_current: 1,
         }),
         RowTransformers.rowToEntity({
-          id: row.via2_id, entity_type: row.via2_type, properties: row.via2_properties, is_current: 1,
+          id: row.via2_id,
+          entity_type: row.via2_type,
+          properties: row.via2_properties,
+          is_current: 1,
         }),
       ],
       viaRelations: [row.rel1_type, row.rel2_type],

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, UserPlus, Globe, ChevronDown } from 'lucide-react';
+import { Mail, UserPlus, Globe, ChevronDown, Linkedin } from 'lucide-react';
 import { useTranslation } from '../hooks/app/useTranslation';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 import type { SupportedLanguage } from '../i18n';
@@ -86,6 +86,10 @@ export const Welcome: React.FC = () => {
     navigate('/onboarding/gmail');
   }, [navigate]);
 
+  const handleLinkedIn = useCallback(() => {
+    navigate('/onboarding/linkedin');
+  }, [navigate]);
+
   const handleManual = useCallback(() => {
     navigate('/onboarding/manual');
   }, [navigate]);
@@ -102,7 +106,7 @@ export const Welcome: React.FC = () => {
   return (
     <div
       className="min-h-screen flex flex-col items-center justify-center p-6 relative"
-      style={{ background: 'var(--gradient-sky)' }}
+      style={{ background: 'var(--gradient-hero)' }}
     >
       {/* Language Selector — top-right corner */}
       <div className="absolute top-4 right-4">
@@ -112,8 +116,12 @@ export const Welcome: React.FC = () => {
             aria-label={t('onboarding.welcome.languageSelector')}
             aria-expanded={dropdownOpen}
             aria-haspopup="listbox"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/20 text-sm text-white/80 hover:text-white hover:border-white/40 transition-colors focus:outline-none focus:ring-2 focus:ring-white/50 backdrop-blur-sm"
-            style={{ background: 'rgba(255, 255, 255, 0.1)' }}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
+            style={{
+              background: 'rgba(255, 255, 255, 0.5)',
+              borderColor: 'rgba(30, 61, 89, 0.12)',
+              color: '#1E3D59',
+            }}
             data-testid="language-selector"
           >
             <Globe className="w-4 h-4" aria-hidden="true" />
@@ -135,8 +143,11 @@ export const Welcome: React.FC = () => {
               <ul
                 role="listbox"
                 aria-label={t('onboarding.welcome.languageSelector')}
-                className="absolute right-0 mt-1 z-20 rounded-lg border border-white/20 backdrop-blur-md overflow-hidden min-w-[140px]"
-                style={{ background: 'rgba(30, 61, 89, 0.9)' }}
+                className="absolute right-0 mt-1 z-20 rounded-lg border backdrop-blur-md overflow-hidden min-w-[140px] shadow-lg"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.9)',
+                  borderColor: 'rgba(30, 61, 89, 0.12)',
+                }}
               >
                 {(Object.keys(LANGUAGE_LABELS) as LanguageOption[]).map(
                   (option) => (
@@ -146,19 +157,18 @@ export const Welcome: React.FC = () => {
                       aria-selected={selectedOption === option}
                       onClick={() => handleLanguageChange(option)}
                       className={`px-4 py-2 text-sm cursor-pointer transition-colors ${
-                        selectedOption === option
-                          ? 'text-white font-medium'
-                          : 'text-white/70 hover:text-white'
+                        selectedOption === option ? 'font-medium' : ''
                       }`}
-                      style={
-                        selectedOption === option
-                          ? { background: 'rgba(250, 152, 25, 0.2)' }
-                          : undefined
-                      }
+                      style={{
+                        color: '#1E3D59',
+                        ...(selectedOption === option
+                          ? { background: 'rgba(250, 152, 25, 0.15)' }
+                          : undefined),
+                      }}
                       onMouseEnter={(e) => {
                         if (selectedOption !== option) {
                           e.currentTarget.style.background =
-                            'rgba(255, 255, 255, 0.1)';
+                            'rgba(30, 61, 89, 0.06)';
                         }
                       }}
                       onMouseLeave={(e) => {
@@ -169,7 +179,10 @@ export const Welcome: React.FC = () => {
                     >
                       {getLangLabel(option)}
                       {option === 'system' && (
-                        <span className="text-white/40 ml-1 text-xs">
+                        <span
+                          className="ml-1 text-xs"
+                          style={{ color: 'rgba(30, 61, 89, 0.4)' }}
+                        >
                           ({getLangLabel(getSystemLanguage())})
                         </span>
                       )}
@@ -185,35 +198,88 @@ export const Welcome: React.FC = () => {
       {/* Branding */}
       <div className="mb-12 text-center">
         <h1 className="text-4xl font-bold tracking-tight mb-3">
-          <span className="text-white">Personal</span>
+          <span style={{ color: '#1E3D59' }}>Personal</span>
           <span style={{ color: '#FA9819' }}>FLOW</span>
         </h1>
-        <p className="text-white/70 text-lg max-w-md">
+        <p
+          className="text-lg max-w-md"
+          style={{ color: 'rgba(30, 61, 89, 0.7)' }}
+        >
           {t('onboarding.welcome.subtitle')}
         </p>
       </div>
 
       {/* Path Cards */}
-      <div className="flex flex-col sm:flex-row gap-4 w-full max-w-2xl">
+      <div className="flex flex-col sm:flex-row flex-wrap justify-center gap-4 w-full max-w-3xl">
         {/* Gmail Path */}
         <button
           onClick={handleGmail}
           aria-label={t('onboarding.welcome.gmailPath.title')}
-          className="flex-1 flex flex-col items-center gap-4 p-8 rounded-xl border border-white/20 backdrop-blur-sm hover:border-white/40 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-2 focus:ring-offset-transparent"
-          style={{ background: 'rgba(255, 255, 255, 0.1)' }}
+          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
+          style={{
+            background: 'rgba(255, 255, 255, 0.65)',
+            borderColor: 'rgba(30, 61, 89, 0.12)',
+          }}
         >
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(250, 152, 25, 0.2)' }}
+            style={{ background: 'rgba(250, 152, 25, 0.15)' }}
           >
-            <Mail className="w-7 h-7 text-white" aria-hidden="true" />
+            <Mail
+              className="w-7 h-7"
+              style={{ color: '#FA9819' }}
+              aria-hidden="true"
+            />
           </div>
           <div className="text-center">
-            <h2 className="text-lg font-semibold text-white mb-1">
+            <h2
+              className="text-lg font-semibold mb-1"
+              style={{ color: '#1E3D59' }}
+            >
               {t('onboarding.welcome.gmailPath.title')}
             </h2>
-            <p className="text-sm text-white/70">
+            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
               {t('onboarding.welcome.gmailPath.description')}
+            </p>
+          </div>
+        </button>
+
+        {/* LinkedIn Extension Path */}
+        <button
+          onClick={handleLinkedIn}
+          aria-label={t('onboarding.welcome.linkedinPath.title')}
+          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
+          style={{
+            background: 'rgba(255, 255, 255, 0.65)',
+            borderColor: 'rgba(30, 61, 89, 0.12)',
+          }}
+          data-testid="linkedin-path-card"
+        >
+          <div
+            className="w-14 h-14 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(250, 152, 25, 0.15)' }}
+          >
+            <Linkedin
+              className="w-7 h-7"
+              style={{ color: '#FA9819' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="text-center">
+            <h2
+              className="text-lg font-semibold mb-1"
+              style={{ color: '#1E3D59' }}
+            >
+              {t('onboarding.welcome.linkedinPath.title')}
+            </h2>
+            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
+              {t('onboarding.welcome.linkedinPath.description')}
+            </p>
+            <p
+              className="text-xs mt-1"
+              style={{ color: 'rgba(30, 61, 89, 0.4)' }}
+            >
+              {t('onboarding.welcome.linkedinPath.compatibility')}
             </p>
           </div>
         </button>
@@ -222,20 +288,30 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleManual}
           aria-label={t('onboarding.welcome.manualPath.title')}
-          className="flex-1 flex flex-col items-center gap-4 p-8 rounded-xl border border-white/20 backdrop-blur-sm hover:border-white/40 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-2 focus:ring-offset-transparent"
-          style={{ background: 'rgba(255, 255, 255, 0.1)' }}
+          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
+          style={{
+            background: 'rgba(255, 255, 255, 0.65)',
+            borderColor: 'rgba(30, 61, 89, 0.12)',
+          }}
         >
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(250, 152, 25, 0.2)' }}
+            style={{ background: 'rgba(250, 152, 25, 0.15)' }}
           >
-            <UserPlus className="w-7 h-7 text-white" aria-hidden="true" />
+            <UserPlus
+              className="w-7 h-7"
+              style={{ color: '#FA9819' }}
+              aria-hidden="true"
+            />
           </div>
           <div className="text-center">
-            <h2 className="text-lg font-semibold text-white mb-1">
+            <h2
+              className="text-lg font-semibold mb-1"
+              style={{ color: '#1E3D59' }}
+            >
               {t('onboarding.welcome.manualPath.title')}
             </h2>
-            <p className="text-sm text-white/70">
+            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
               {t('onboarding.welcome.manualPath.description')}
             </p>
           </div>
@@ -247,7 +323,8 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleSkip}
           aria-label={t('onboarding.welcome.skipAriaLabel')}
-          className="text-sm text-white/60 underline-offset-4 hover:underline hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-2 focus:ring-offset-transparent rounded"
+          className="text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded"
+          style={{ color: 'rgba(30, 61, 89, 0.5)' }}
         >
           {t('onboarding.welcome.skip')}
         </button>

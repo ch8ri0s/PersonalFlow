@@ -17,13 +17,28 @@ import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
 interface EmailDiff {
   add: Array<{ address: string; is_primary: boolean; type: string }>;
   remove: string[];
-  update: Array<{ id: string; address: string; is_primary: boolean; type: string }>;
+  update: Array<{
+    id: string;
+    address: string;
+    is_primary: boolean;
+    type: string;
+  }>;
 }
 
 interface PhoneDiff {
-  add: Array<{ number: string; is_primary: boolean; type: string; country_code: string }>;
+  add: Array<{
+    number: string;
+    is_primary: boolean;
+    type: string;
+    country_code: string;
+  }>;
   remove: string[];
-  update: Array<{ id: string; number: string; is_primary: boolean; type: string }>;
+  update: Array<{
+    id: string;
+    number: string;
+    is_primary: boolean;
+    type: string;
+  }>;
 }
 
 /**
@@ -36,12 +51,8 @@ export function computeEmailDiff(
   original: EmailEntry[],
   current: EmailEntry[]
 ): EmailDiff {
-  const origById = new Map(
-    original.filter((e) => e.id).map((e) => [e.id!, e])
-  );
-  const currById = new Map(
-    current.filter((e) => e.id).map((e) => [e.id!, e])
-  );
+  const origById = new Map(original.filter((e) => e.id).map((e) => [e.id!, e]));
+  const currById = new Map(current.filter((e) => e.id).map((e) => [e.id!, e]));
 
   const add = current
     .filter((e) => !e.id)
@@ -84,12 +95,8 @@ export function computePhoneDiff(
   original: PhoneEntry[],
   current: PhoneEntry[]
 ): PhoneDiff {
-  const origById = new Map(
-    original.filter((p) => p.id).map((p) => [p.id!, p])
-  );
-  const currById = new Map(
-    current.filter((p) => p.id).map((p) => [p.id!, p])
-  );
+  const origById = new Map(original.filter((p) => p.id).map((p) => [p.id!, p]));
+  const currById = new Map(current.filter((p) => p.id).map((p) => [p.id!, p]));
 
   const add = current
     .filter((p) => !p.id)

@@ -10,7 +10,8 @@ export const useTheme = () => {
   // Initialize theme from localStorage or system preference
   useEffect(() => {
     // Read from 'theme' key (used by theme-init.js), fallback to legacy 'themeMode' key
-    const savedTheme = (localStorage.getItem('theme') || localStorage.getItem('themeMode')) as ThemeMode;
+    const savedTheme = (localStorage.getItem('theme') ||
+      localStorage.getItem('themeMode')) as ThemeMode;
     if (savedTheme && ['light', 'dark', 'system'].includes(savedTheme)) {
       setThemeMode(savedTheme);
     } else {

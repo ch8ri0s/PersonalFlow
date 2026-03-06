@@ -11,7 +11,17 @@
  */
 
 import React from 'react';
-import { FaExclamationTriangle, FaCheck, FaTimes, FaEye, FaChevronRight, FaUsers, FaLink, FaEnvelope, FaPhone } from 'react-icons/fa';
+import {
+  FaExclamationTriangle,
+  FaCheck,
+  FaTimes,
+  FaEye,
+  FaChevronRight,
+  FaUsers,
+  FaLink,
+  FaEnvelope,
+  FaPhone,
+} from 'react-icons/fa';
 import type {
   DuplicateGroup,
   DuplicateStatus,
@@ -73,13 +83,24 @@ const getRepresentativeName = (
   for (const member of members) {
     const entity = member.entity as Record<string, unknown> | undefined;
     const displayName = getEntityDisplayName(entity, entityType);
-    if (displayName.length > bestLength && displayName !== 'Unknown' && displayName !== 'Unnamed Contact' && displayName !== 'Unnamed Company') {
+    if (
+      displayName.length > bestLength &&
+      displayName !== 'Unknown' &&
+      displayName !== 'Unnamed Contact' &&
+      displayName !== 'Unnamed Company'
+    ) {
       bestName = displayName;
       bestLength = displayName.length;
     }
   }
 
-  return bestName || getEntityDisplayName(members[0]?.entity as Record<string, unknown> | undefined, entityType);
+  return (
+    bestName ||
+    getEntityDisplayName(
+      members[0]?.entity as Record<string, unknown> | undefined,
+      entityType
+    )
+  );
 };
 
 /**
@@ -95,7 +116,9 @@ const hasNameVariations = (
   const names = new Set<string>();
   for (const member of members) {
     const entity = member.entity as Record<string, unknown> | undefined;
-    const displayName = getEntityDisplayName(entity, entityType).toLowerCase().trim();
+    const displayName = getEntityDisplayName(entity, entityType)
+      .toLowerCase()
+      .trim();
     if (displayName && displayName !== 'unknown') {
       names.add(displayName);
     }
@@ -114,7 +137,10 @@ const getConfidenceTextColor = (confidence: number): string => {
   return 'text-muted-foreground';
 };
 
-const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => {
+const getStatusBadge = (
+  status: DuplicateStatus,
+  t: (key: string) => string
+) => {
   const badgeClasses =
     'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium';
 
@@ -175,7 +201,10 @@ const getStatusBadge = (status: DuplicateStatus, t: (key: string) => string) => 
  * - phone_only: Blue badge with phone icon (partial match)
  * - fuzzy: Purple badge (similarity-based)
  */
-const getMatchTypeBadge = (matchType: DedupeMatchType | undefined, t: (key: string) => string) => {
+const getMatchTypeBadge = (
+  matchType: DedupeMatchType | undefined,
+  t: (key: string) => string
+) => {
   if (!matchType) return null;
 
   const badgeClasses =
@@ -266,8 +295,14 @@ export const DuplicateGroupCard: React.FC<DuplicateGroupCardProps> = ({
   const memberCount = group.members?.length || 0;
   const headingId = `group-heading-${group.id}`;
   const confidencePercentage = Math.round(group.confidence_score * 100);
-  const representativeName = getRepresentativeName(group.members, group.entity_type);
-  const showVariationIndicator = hasNameVariations(group.members, group.entity_type);
+  const representativeName = getRepresentativeName(
+    group.members,
+    group.entity_type
+  );
+  const showVariationIndicator = hasNameVariations(
+    group.members,
+    group.entity_type
+  );
 
   return (
     <article
@@ -307,7 +342,8 @@ export const DuplicateGroupCard: React.FC<DuplicateGroupCardProps> = ({
             data-testid="duplicate-card-confidence"
             aria-label={`${confidencePercentage}% match confidence`}
           >
-            {confidencePercentage}% {tDuplicates('card.matchConfidence').toLowerCase()}
+            {confidencePercentage}%{' '}
+            {tDuplicates('card.matchConfidence').toLowerCase()}
           </span>
           {getMatchTypeBadge(group.match_type, tDuplicates)}
         </div>

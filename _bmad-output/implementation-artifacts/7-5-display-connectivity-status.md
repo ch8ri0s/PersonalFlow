@@ -1,6 +1,6 @@
 # Story 7.5: Display Connectivity Status
 
-Status: ready-for-dev
+Status: deferred
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,23 +13,27 @@ so that I know which features are available.
 ## Acceptance Criteria
 
 **AC1: Online State (Default)**
+
 - **Given** I am using the app
 - **When** I am online
 - **Then** I see no indicator or a subtle online indicator (online is default state)
 
 **AC2: Offline Detection**
+
 - **Given** I lose network connectivity
 - **When** the app detects offline status
 - **Then** I see an "Offline" indicator in the status area (sidebar or header)
 - **And** integration features show as unavailable
 
 **AC3: Offline Tooltip**
+
 - **Given** I am offline
 - **When** I hover over the offline indicator
 - **Then** I see a tooltip explaining which features require connectivity (Gmail sync, LinkedIn enrichment)
 - **And** I see which features work offline (CRUD, search, AI, graph traversal)
 
 **AC4: Reconnection**
+
 - **Given** connectivity is restored
 - **When** the app detects the network
 - **Then** the offline indicator disappears
@@ -80,16 +84,16 @@ so that I know which features are available.
 
 ### Feature Availability When Offline
 
-| Feature | Offline | Online Required |
-|---------|---------|-----------------|
-| Contact/Company CRUD | Yes | No |
-| Text & Semantic Search | Yes | No |
-| Graph Traversal | Yes | No |
-| AI Entity Extraction | Yes (local) | No |
-| Duplicate Detection | Yes (local) | No |
-| Gmail Sync | No | Yes |
-| LinkedIn Enrichment | No | Yes |
-| Auto-Updates | No | Yes |
+| Feature                | Offline     | Online Required |
+| ---------------------- | ----------- | --------------- |
+| Contact/Company CRUD   | Yes         | No              |
+| Text & Semantic Search | Yes         | No              |
+| Graph Traversal        | Yes         | No              |
+| AI Entity Extraction   | Yes (local) | No              |
+| Duplicate Detection    | Yes (local) | No              |
+| Gmail Sync             | No          | Yes             |
+| LinkedIn Enrichment    | No          | Yes             |
+| Auto-Updates           | No          | Yes             |
 
 ### UI Placement
 

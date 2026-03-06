@@ -80,7 +80,9 @@ export class PathBookmarkService {
     try {
       return JSON.parse(json);
     } catch {
-      logger.warn('Failed to parse JSON in saved path', { json: json.substring(0, 100) });
+      logger.warn('Failed to parse JSON in saved path', {
+        json: json.substring(0, 100),
+      });
       return undefined;
     }
   }
@@ -212,8 +214,7 @@ export class PathBookmarkService {
       logger.error('Failed to save path', { error });
       return {
         success: false,
-        error:
-          error instanceof Error ? error.message : 'Failed to save path',
+        error: error instanceof Error ? error.message : 'Failed to save path',
       };
     }
   }
@@ -282,7 +283,10 @@ export class PathBookmarkService {
         } catch (parseError) {
           logger.warn('Skipping corrupted saved path', {
             pathId: entity.id,
-            error: parseError instanceof Error ? parseError.message : String(parseError),
+            error:
+              parseError instanceof Error
+                ? parseError.message
+                : String(parseError),
           });
         }
       }
@@ -293,9 +297,7 @@ export class PathBookmarkService {
       return {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to get saved paths',
+          error instanceof Error ? error.message : 'Failed to get saved paths',
       };
     }
   }
@@ -388,9 +390,7 @@ export class PathBookmarkService {
       return {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to get saved path',
+          error instanceof Error ? error.message : 'Failed to get saved path',
       };
     }
   }
@@ -496,9 +496,7 @@ export class PathBookmarkService {
       return {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to validate path',
+          error instanceof Error ? error.message : 'Failed to validate path',
       };
     }
   }

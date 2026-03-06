@@ -42,6 +42,11 @@ const ManualOnboarding = lazy(() =>
     default: m.ManualOnboarding,
   }))
 );
+const LinkedInOnboarding = lazy(() =>
+  import('../pages/onboarding/LinkedInOnboarding').then((m) => ({
+    default: m.LinkedInOnboarding,
+  }))
+);
 const OnboardingComplete = lazy(() =>
   import('../pages/onboarding/OnboardingComplete').then((m) => ({
     default: m.OnboardingComplete,
@@ -131,6 +136,21 @@ export const AppRoutes: React.FC = () => {
             <RouteErrorBoundary routeName="Gmail Onboarding">
               <Suspense fallback={<PageLoading />}>
                 <GmailOnboarding />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
+        }
+      />
+      {/* LinkedIn onboarding flow — rendered outside AppLayout (Story 8-5) */}
+      <Route
+        path="/onboarding/linkedin"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="LinkedIn Onboarding">
+              <Suspense fallback={<PageLoading />}>
+                <LinkedInOnboarding />
               </Suspense>
             </RouteErrorBoundary>
           )

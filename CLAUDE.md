@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with th
 
 PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Graph-first architecture**. All data is stored as entities and relationships in a graph structure, providing ultimate flexibility and eliminating data duplication.
 
-**Core Architecture**: Knowledge Graph with everything as entities + 7 core services + 7 unified IPC handlers
+**Core Architecture**: Knowledge Graph with everything as entities + 7 service facades + factory-pattern IPC handlers
 
 **Target Users**: Privacy-conscious professionals, sales professionals, founders, regulated industry professionals
 
@@ -18,10 +18,10 @@ PersonalFLOW is a **privacy-focused desktop application** using **Knowledge Grap
 
 - **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
 - **3 core tables only**: entities, relations, observations
-- **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
-- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService
-- **Repository pattern**: EntityRepository, RelationRepository with IRepository interface
-- **Unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
+- **Core service facades**: EntityServiceFacade, RelationshipServiceFacade, SearchServiceFacade, IntelligenceServiceFacade, SettingsService, UserService, WorkflowService
+- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService, ColumnMappingService, CSVParserService, DuplicateDetectionService, DuplicateReviewService, DuplicateScanService, SuggestionApprovalService, TagNormalizationService, ValidationService + deduplication/ and merge/ subdirectories
+- **Repository pattern**: EntityRepository, RelationRepository, AISuggestionRepository, AppleSyncStateRepository, ContactSnapshotRepository, DuplicateGroupRepository, MergeHistoryRepository with IRepository interface + helpers/, interfaces/, vector/ subdirectories
+- **IPC handlers**: Factory pattern via `IPCHandlerFactory`, 34 handler files + contact/ subdirectory (8 more)
 
 → **KG Architecture**: See [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 → **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)
@@ -322,53 +322,76 @@ PersonalFLOW uses **local-first AI** with Transformers.js for privacy:
 ## 🗂️ Project Structure
 
 ```
-/src/services/kg/                # Core KG services (7 services)
-├── EntityService.ts
-├── RelationshipService.ts
-├── SearchService.ts
-├── IntelligenceService.ts
+/src/services/kg/                    # Core KG service facades + decomposed services
+├── EntityServiceFacade.ts           # Facade over crud/, query/, batch/, etc.
+├── RelationshipServiceFacade.ts     # Facade over relationship/
+├── SearchServiceFacade.ts           # Facade over search/
+├── IntelligenceServiceFacade.ts     # Facade over intelligence/
 ├── SettingsService.ts
-└── UserService.ts
+├── UserService.ts
+├── WorkflowService.ts
+├── crud/                            # Entity CRUD operations
+├── query/                           # Entity query building
+├── search/                          # Search services (duplicate, semantic, FTS)
+├── relationship/                    # Relationship CRUD, network, query
+├── workflows/                       # Workflow services + deduplication/, merge/
+├── embedding/                       # Embedding generation
+├── integrations/                    # LinkedIn, Gmail, Apple Contacts
+├── privacy/                         # Audit, consent, telemetry
+├── validation/                      # Entity validation
+├── events/                          # Event handlers, rate limiting
+└── helpers/                         # User service helpers
 
-/src/services/kg/workflows/      # Workflow services (SOLID)
-├── ContactWorkflowService.ts
-├── ContactRelationService.ts
-├── EntityMergeService.ts
-├── BulkImportService.ts
-└── WorkflowExecutionService.ts
-
-/src/repositories/               # Repository pattern
+/src/repositories/                   # Repository pattern
 ├── BaseRepository.ts
 ├── EntityRepository.ts
-└── RepositoryManager.ts
+├── RelationRepository.ts
+├── AISuggestionRepository.ts
+├── DuplicateGroupRepository.ts
+├── MergeHistoryRepository.ts
+├── RepositoryManager.ts
+├── helpers/                         # Query helpers
+├── interfaces/                      # IRepository, IEntityRepository, etc.
+└── vector/                          # SqliteVecRepository
 
-/src/electron/handlers/migrated/ # IPC handlers (7 handlers)
-├── entityHandlers.ts
-├── relationHandlers.ts
-├── searchHandlers.ts
-├── workflowHandlers.ts
-├── settingsHandlers.ts
-├── userHandlers.ts
-└── intelligenceHandlers.ts
+/src/electron/handlers/migrated/     # IPC handlers (factory pattern)
+├── entityHandlers.ts                # kg:entity:* channels
+├── relationHandlers.ts              # kg:relation:* channels
+├── searchHandlers.ts                # kg:search:* channels
+├── settingsHandlers.ts              # kg:settings:* channels
+├── userHandlers.ts                  # kg:user:* channels
+├── intelligenceHandlers.ts          # kg:intelligence:* channels
+├── contactWorkflowHandlers.ts       # kg:workflow:* channels
+├── duplicateHandlers.ts             # kg:duplicate:* channels
+├── mergeHandlers.ts                 # kg:merge:* channels
+├── gmailHandlers.ts                 # kg:gmail:* channels
+├── linkedinHandlers.ts              # kg:linkedin:* channels
+├── ... (34 total + contact/ subdir)
+└── contact/                         # Contact-specific handlers (8 files)
 
 /src/database/
-├── migrations/
-└── schema.ts                    # KG schema (3 tables)
+├── migrations/                      # 29 migration files
+├── migrationCli.ts
+├── migrationConfig.ts
+├── migrationHelpers.ts
+├── sqliteLoader.ts
+└── types.ts
 ```
 
 ## 🎓 Quick Reference
 
 **IPC Channels:**
 
-- Entity: `entity:create`, `entity:get`, `entity:update`, `entity:delete`
-- Relation: `relation:create`, `relation:traverse`, `relation:network`
-- Search: `search:semantic`, `search:by-email`, `search:duplicates`
-- Workflow: `workflow:create-contact`, `workflow:merge`, `workflow:import`
-- Settings: `settings:get`, `settings:update`, `settings:consent`
+- Entity: `kg:entity:create`, `kg:entity:get`, `kg:entity:update`, `kg:entity:delete`
+- Relation: `kg:relation:create`, `kg:relation:traverse`, `kg:relation:network`
+- Search: `kg:search:semantic`, `kg:search:by-email`, `kg:search:duplicates`
+- Workflow: `kg:workflow:create-contact`, `kg:workflow:merge`, `kg:workflow:import`
+- Settings: `kg:settings:get`, `kg:settings:update`, `kg:settings:consent`
+- Plus: `kg:duplicate:*`, `kg:merge:*`, `kg:gmail:*`, `kg:linkedin:*`, `kg:system:*`, etc.
 
 **Key Benefits:**
 
-1. **Simplicity**: 7 services vs 188+, 7 handlers vs 45+
+1. **Simplicity**: 7 service facades (decomposed internally), 42+ handler files using factory pattern
 2. **Flexibility**: Add new entity types without code changes
 3. **No Duplication**: Single source of truth for all data
 4. **Performance**: 10-100x faster with optimizations
@@ -476,27 +499,81 @@ npm run migration:down            # Revert last migration
 
 <!-- gitnexus:start -->
 
-# GitNexus MCP
+# GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **PersonalFlow** (15511 symbols, 37858 relationships, 300 execution flows).
+This project is indexed by GitNexus as **PersonalFlow** (15320 symbols, 36327 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
-## Always Start Here
+> If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
-1. **Read `gitnexus://repo/{name}/context`** — codebase overview + check index freshness
-2. **Match your task to a skill below** and **read that skill file**
-3. **Follow the skill's workflow and checklist**
+## Always Do
 
-> If step 1 warns the index is stale, run `npx gitnexus analyze` in the terminal first.
+- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
+- **MUST run `gitnexus_detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows.
+- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
+- When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
+- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
 
-## Skills
+## When Debugging
 
-| Task                                         | Read this skill file                                        |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md`       |
-| Blast radius / "What breaks if I change X?"  | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?"             | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md`       |
-| Rename / extract / split / refactor          | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md`     |
-| Tools, resources, schema reference           | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md`           |
-| Index, status, clean, wiki CLI commands      | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md`             |
+1. `gitnexus_query({query: "<error or symptom>"})` — find execution flows related to the issue
+2. `gitnexus_context({name: "<suspect function>"})` — see all callers, callees, and process participation
+3. `READ gitnexus://repo/PersonalFlow/process/{processName}` — trace the full execution flow step by step
+4. For regressions: `gitnexus_detect_changes({scope: "compare", base_ref: "main"})` — see what your branch changed
+
+## When Refactoring
+
+- **Renaming**: MUST use `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` first. Review the preview — graph edits are safe, text_search edits need manual review. Then run with `dry_run: false`.
+- **Extracting/Splitting**: MUST run `gitnexus_context({name: "target"})` to see all incoming/outgoing refs, then `gitnexus_impact({target: "target", direction: "upstream"})` to find all external callers before moving code.
+- After any refactor: run `gitnexus_detect_changes({scope: "all"})` to verify only expected files changed.
+
+## Never Do
+
+- NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
+- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
+- NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
+- NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
+
+## Tools Quick Reference
+
+| Tool             | When to use                   | Command                                                                 |
+| ---------------- | ----------------------------- | ----------------------------------------------------------------------- |
+| `query`          | Find code by concept          | `gitnexus_query({query: "auth validation"})`                            |
+| `context`        | 360-degree view of one symbol | `gitnexus_context({name: "validateUser"})`                              |
+| `impact`         | Blast radius before editing   | `gitnexus_impact({target: "X", direction: "upstream"})`                 |
+| `detect_changes` | Pre-commit scope check        | `gitnexus_detect_changes({scope: "staged"})`                            |
+| `rename`         | Safe multi-file rename        | `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` |
+| `cypher`         | Custom graph queries          | `gitnexus_cypher({query: "MATCH ..."})`                                 |
+
+## Impact Risk Levels
+
+| Depth | Meaning                               | Action                |
+| ----- | ------------------------------------- | --------------------- |
+| d=1   | WILL BREAK — direct callers/importers | MUST update these     |
+| d=2   | LIKELY AFFECTED — indirect deps       | Should test           |
+| d=3   | MAY NEED TESTING — transitive         | Test if critical path |
+
+## Resources
+
+| Resource                                      | Use for                                  |
+| --------------------------------------------- | ---------------------------------------- |
+| `gitnexus://repo/PersonalFlow/context`        | Codebase overview, check index freshness |
+| `gitnexus://repo/PersonalFlow/clusters`       | All functional areas                     |
+| `gitnexus://repo/PersonalFlow/processes`      | All execution flows                      |
+| `gitnexus://repo/PersonalFlow/process/{name}` | Step-by-step execution trace             |
+
+## Self-Check Before Finishing
+
+Before completing any code modification task, verify:
+
+1. `gitnexus_impact` was run for all modified symbols
+2. No HIGH/CRITICAL risk warnings were ignored
+3. `gitnexus_detect_changes()` confirms changes match expected scope
+4. All d=1 (WILL BREAK) dependents were updated
+
+## CLI
+
+- Re-index: `npx gitnexus analyze`
+- Check freshness: `npx gitnexus status`
+- Generate docs: `npx gitnexus wiki`
 
 <!-- gitnexus:end -->

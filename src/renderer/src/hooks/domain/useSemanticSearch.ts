@@ -162,7 +162,9 @@ export function useSemanticSearch(
         if (result.success && result.data) {
           const fallbackResults: SemanticSearchResult[] = result.data.map(
             (item: IPCSearchResultItem) => ({
-              entity: item.entity || (item as unknown as SemanticSearchResult['entity']),
+              entity:
+                item.entity ||
+                (item as unknown as SemanticSearchResult['entity']),
               similarity: undefined,
               score: item.score || 50, // Default score for text matches
               isFallback: true,
@@ -233,7 +235,8 @@ export function useSemanticSearch(
             (item: IPCSearchResultItem) => ({
               entity: item.entity,
               similarity: item.similarity,
-              score: item.score ?? (item.similarity ? item.similarity * 100 : 0),
+              score:
+                item.score ?? (item.similarity ? item.similarity * 100 : 0),
               isFallback: !item.similarity || item.similarity === 0,
               relations: item.relations,
             })
@@ -252,7 +255,10 @@ export function useSemanticSearch(
             durationMs: duration,
             hasFallback,
           });
-        } else if (result.success && (!result.data || result.data.length === 0)) {
+        } else if (
+          result.success &&
+          (!result.data || result.data.length === 0)
+        ) {
           // Empty results - try fallback to text search
           await executeFallbackSearch(query, startTime);
         } else {

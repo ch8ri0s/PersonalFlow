@@ -94,7 +94,9 @@ export async function storeEmbeddingBuffer(
   entity: Entity,
   embeddingData: any,
   db: any,
-  entityRepository?: { updateEmbedding: (id: string, buffer: Buffer) => Promise<boolean> }
+  entityRepository?: {
+    updateEmbedding: (id: string, buffer: Buffer) => Promise<boolean>;
+  }
 ): Promise<void> {
   const buffer = Buffer.from(embeddingData.embedding.buffer);
   if (entityRepository) {

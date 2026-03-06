@@ -43,9 +43,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           connected: data.connected,
           authenticated: data.authenticated,
           email: data.email,
-          lastSync: data.lastSync
-            ? new Date(data.lastSync)
-            : undefined,
+          lastSync: data.lastSync ? new Date(data.lastSync) : undefined,
         };
         logger.debug('Gmail status:', status);
         setGmailStatus(status);
@@ -74,9 +72,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           connected: data.connected,
           authenticated: data.authenticated,
           email: data.email,
-          lastSync: data.lastSync
-            ? new Date(data.lastSync)
-            : undefined,
+          lastSync: data.lastSync ? new Date(data.lastSync) : undefined,
         };
         logger.debug('LinkedIn status:', status);
         setLinkedinStatus(status);
@@ -147,11 +143,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadMacContactsStatus();
           }
 
-          toast.success(t('companies.integrationConnected', { service: serviceId }), {
-            description: t('companies.integrationSetupSuccess'),
-          });
+          toast.success(
+            t('companies.integrationConnected', { service: serviceId }),
+            {
+              description: t('companies.integrationSetupSuccess'),
+            }
+          );
         } else {
-          throw new Error(result.error || t('companies.integrationConnectionFailed'));
+          throw new Error(
+            result.error || t('companies.integrationConnectionFailed')
+          );
         }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, error as any);
@@ -180,11 +181,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             setMacContactsStatus({ connected: false });
           }
 
-          toast.success(t('companies.integrationDisconnected', { service: serviceId }), {
-            description: t('companies.integrationRemoved'),
-          });
+          toast.success(
+            t('companies.integrationDisconnected', { service: serviceId }),
+            {
+              description: t('companies.integrationRemoved'),
+            }
+          );
         } else {
-          throw new Error(result.error || t('companies.integrationDisconnectionFailed'));
+          throw new Error(
+            result.error || t('companies.integrationDisconnectionFailed')
+          );
         }
       } catch (error) {
         logger.error(`Failed to disconnect ${serviceId}:`, error as any);
@@ -221,9 +227,12 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadMacContactsStatus();
           }
 
-          toast.success(t('companies.integrationRefreshed', { service: serviceId }), {
-            description: t('companies.integrationStatusUpdated'),
-          });
+          toast.success(
+            t('companies.integrationRefreshed', { service: serviceId }),
+            {
+              description: t('companies.integrationStatusUpdated'),
+            }
+          );
         } else if (
           serviceId === 'gmail' &&
           result.error?.includes('OAUTH_REAUTH_REQUIRED')
@@ -236,14 +245,21 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           const oauthResult = await window.kg.invoke('gmail:startOAuth', {});
           if (oauthResult.success) {
             await loadGmailStatus();
-            toast.success(t('companies.integrationConnected', { service: 'Gmail' }), {
-              description: t('companies.integrationSetupSuccess'),
-            });
+            toast.success(
+              t('companies.integrationConnected', { service: 'Gmail' }),
+              {
+                description: t('companies.integrationSetupSuccess'),
+              }
+            );
           } else {
-            throw new Error(oauthResult.error || t('companies.integrationConnectionFailed'));
+            throw new Error(
+              oauthResult.error || t('companies.integrationConnectionFailed')
+            );
           }
         } else {
-          throw new Error(result.error || t('companies.integrationRefreshFailed'));
+          throw new Error(
+            result.error || t('companies.integrationRefreshFailed')
+          );
         }
       } catch (error) {
         logger.error(`Failed to refresh ${serviceId}:`, error as any);

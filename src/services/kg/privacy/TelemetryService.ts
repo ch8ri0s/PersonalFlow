@@ -137,7 +137,9 @@ export class TelemetryService extends BaseService {
 
         return {
           enabled,
-          opted_in_at: enabled ? now : existing?.properties?.opted_in_at || null,
+          opted_in_at: enabled
+            ? now
+            : existing?.properties?.opted_in_at || null,
           opted_out_at: !enabled ? now : null,
         };
       },
@@ -205,7 +207,9 @@ export class TelemetryService extends BaseService {
       },
     });
     if (!updateResult.success) {
-      throw new Error(updateResult.error || 'Failed to update telemetry setting');
+      throw new Error(
+        updateResult.error || 'Failed to update telemetry setting'
+      );
     }
   }
 
@@ -223,7 +227,9 @@ export class TelemetryService extends BaseService {
       last_modified: now,
     });
     if (!createResult.success) {
-      throw new Error(createResult.error || 'Failed to create telemetry setting');
+      throw new Error(
+        createResult.error || 'Failed to create telemetry setting'
+      );
     }
   }
 
@@ -268,5 +274,4 @@ export class TelemetryService extends BaseService {
       });
     }
   }
-
 }

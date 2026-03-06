@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { VirtualizedCompaniesTable } from '../components/CompaniesTable';
 import { Button } from '../ui';
-import { Brain, Loader2, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useTranslation, usePostHogAnalytics } from '../hooks';
 import { logger } from '../utils/logger';
 import { PageHeader } from '../components/molecules/PageHeader';
@@ -18,14 +18,7 @@ const Companies: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // Use unified companies logic hook (aligned with useContactsLogic pattern)
-  const {
-    companies,
-    loading,
-    error,
-    isProcessingAI,
-    handleAIRefresh,
-    refetch,
-  } = useCompaniesLogic();
+  const { companies, loading, error, refetch } = useCompaniesLogic();
 
   // Track page view on mount
   useEffect(() => {
@@ -44,33 +37,16 @@ const Companies: React.FC = () => {
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto" data-testid="page-companies">
       <PageHeader
-        title={tCompanies('title')}
-        description={tCompanies('description')}
+        title={`${tCompanies('tableTitle')} · ${companies?.length ?? 0}`}
         actions={
           <div className="flex gap-2">
             <Button
               onClick={() => setIsCreateModalOpen(true)}
-              className="h-9 px-4"
+              className="h-9 px-4 btn-blue"
               data-testid="page-companies-create-button"
             >
               <Plus className="h-4 w-4 mr-2" />
               {tCommon('create')}
-            </Button>
-            <Button
-              onClick={handleAIRefresh}
-              disabled={isProcessingAI}
-              variant="outline"
-              className="h-9 px-4"
-              data-testid="page-companies-ai-process-button"
-            >
-              {isProcessingAI ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Brain className="h-4 w-4 mr-2" />
-              )}
-              {isProcessingAI
-                ? tCompanies('processing')
-                : tCompanies('processContacts')}
             </Button>
           </div>
         }

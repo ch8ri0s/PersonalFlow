@@ -59,9 +59,7 @@ const EmptyState = (): React.ReactElement => {
       <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
         <Bookmark className="h-8 w-8 text-muted-foreground" />
       </div>
-      <h3 className="text-lg font-medium mb-2">
-        {t('savedPaths.emptyTitle')}
-      </h3>
+      <h3 className="text-lg font-medium mb-2">{t('savedPaths.emptyTitle')}</h3>
       <p className="text-sm text-muted-foreground max-w-[300px]">
         {t('savedPaths.emptyDescription')}
       </p>
@@ -78,9 +76,7 @@ const LoadingState = (): React.ReactElement => {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
       <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-4" />
-      <p className="text-sm text-muted-foreground">
-        {t('savedPaths.loading')}
-      </p>
+      <p className="text-sm text-muted-foreground">{t('savedPaths.loading')}</p>
     </div>
   );
 };

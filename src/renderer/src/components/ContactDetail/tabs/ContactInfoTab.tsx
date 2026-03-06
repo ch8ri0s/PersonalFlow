@@ -54,7 +54,7 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   const handleTagsChange = useCallback(
     (newTags: string[]) => {
       // Update the contact state in the parent so tags stay in sync
-      setContact((prev) => prev ? { ...prev, tags: newTags } : prev);
+      setContact((prev) => (prev ? { ...prev, tags: newTags } : prev));
       onTagsChange?.(newTags);
     },
     [setContact, onTagsChange]

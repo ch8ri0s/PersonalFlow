@@ -3,11 +3,15 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useOnboarding } from '../../../src/renderer/src/hooks/app/useOnboarding';
+import {
+  useOnboarding,
+  _resetOnboardingCache,
+} from '../../../src/renderer/src/hooks/app/useOnboarding';
 
 describe('useOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    _resetOnboardingCache();
 
     // Default: returning user (onboarding completed)
     window.kg.user.getOnboarding = vi.fn().mockResolvedValue({

@@ -189,10 +189,14 @@ describe('COMMANDS', () => {
 
   it('should use slash-prefixed label keys for new commands', () => {
     const createContact = COMMANDS.find((c) => c.id === 'create-contact');
-    expect(createContact?.labelKey).toBe('commandPalette.commands.createContact');
+    expect(createContact?.labelKey).toBe(
+      'commandPalette.commands.createContact'
+    );
 
     const createCompany = COMMANDS.find((c) => c.id === 'create-company');
-    expect(createCompany?.labelKey).toBe('commandPalette.commands.createCompany');
+    expect(createCompany?.labelKey).toBe(
+      'commandPalette.commands.createCompany'
+    );
 
     const recent = COMMANDS.find((c) => c.id === 'recent');
     expect(recent?.labelKey).toBe('commandPalette.commands.recent');
@@ -226,30 +230,46 @@ describe('useFormatLastInteraction', () => {
   it('should return "yesterday" key for yesterday', () => {
     const { result } = renderHook(() => useFormatLastInteraction());
     const yesterday = new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString();
-    expect(result.current(yesterday)).toBe('commandPalette.lastInteraction.yesterday');
+    expect(result.current(yesterday)).toBe(
+      'commandPalette.lastInteraction.yesterday'
+    );
   });
 
   it('should return "daysAgo" key with count for 3 days ago', () => {
     const { result } = renderHook(() => useFormatLastInteraction());
-    const threeDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString();
-    expect(result.current(threeDaysAgo)).toBe('commandPalette.lastInteraction.daysAgo:3');
+    const threeDaysAgo = new Date(
+      Date.now() - 1000 * 60 * 60 * 24 * 3
+    ).toISOString();
+    expect(result.current(threeDaysAgo)).toBe(
+      'commandPalette.lastInteraction.daysAgo:3'
+    );
   });
 
   it('should return "weeksAgo" key for 10 days ago', () => {
     const { result } = renderHook(() => useFormatLastInteraction());
-    const tenDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 10).toISOString();
-    expect(result.current(tenDaysAgo)).toBe('commandPalette.lastInteraction.weeksAgo:1');
+    const tenDaysAgo = new Date(
+      Date.now() - 1000 * 60 * 60 * 24 * 10
+    ).toISOString();
+    expect(result.current(tenDaysAgo)).toBe(
+      'commandPalette.lastInteraction.weeksAgo:1'
+    );
   });
 
   it('should return "monthsAgo" key for 60 days ago', () => {
     const { result } = renderHook(() => useFormatLastInteraction());
-    const sixtyDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 60).toISOString();
-    expect(result.current(sixtyDaysAgo)).toBe('commandPalette.lastInteraction.monthsAgo:2');
+    const sixtyDaysAgo = new Date(
+      Date.now() - 1000 * 60 * 60 * 24 * 60
+    ).toISOString();
+    expect(result.current(sixtyDaysAgo)).toBe(
+      'commandPalette.lastInteraction.monthsAgo:2'
+    );
   });
 
   it('should return toLocaleDateString for dates over a year ago', () => {
     const { result } = renderHook(() => useFormatLastInteraction());
-    const twoYearsAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 400).toISOString();
+    const twoYearsAgo = new Date(
+      Date.now() - 1000 * 60 * 60 * 24 * 400
+    ).toISOString();
     const formatted = result.current(twoYearsAgo);
     // Should be a locale date string, not an i18n key
     expect(formatted).not.toContain('commandPalette.');
@@ -274,37 +294,51 @@ describe('useCommandPaletteLogic', () => {
 
   describe('initial state', () => {
     it('should initialize with empty input value', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.inputValue).toBe('');
     });
 
     it('should not be in command mode initially', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.isCommandMode).toBe(false);
     });
 
     it('should show recent entries when input is empty and not in command mode', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.showRecent).toBe(true);
     });
 
     it('should have empty results initially', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.results).toEqual([]);
     });
 
     it('should have empty semantic results initially', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.semanticResults).toEqual([]);
     });
 
     it('should have empty filtered commands initially', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.filteredCommands).toEqual([]);
     });
 
     it('should show default view when input is empty', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(false, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(false, mockOnOpenChange)
+      );
       expect(result.current.showDefaultView).toBe(true);
     });
   });
@@ -315,7 +349,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('command mode', () => {
     it('should enter command mode when input starts with "/"', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('/');
@@ -325,7 +361,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should return all commands when "/" is typed with no filter', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('/');
@@ -335,7 +373,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should not show recent entries in command mode', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('/');
@@ -345,7 +385,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should not show recent entries when input has non-empty search text', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('John');
@@ -355,7 +397,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should not enter command mode with ">" prefix (legacy)', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('>');
@@ -371,20 +415,28 @@ describe('useCommandPaletteLogic', () => {
 
   describe('handleSelectCommand', () => {
     it('should close the palette when a command is selected', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'settings')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'settings')!
+        );
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
     });
 
     it('should open global add modal for "create-contact" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'create-contact')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'create-contact')!
+        );
       });
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
@@ -392,10 +444,14 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should open company modal for "create-company" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'create-company')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'create-company')!
+        );
       });
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
@@ -403,67 +459,93 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should navigate to /dashboard for "recent" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'recent')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'recent')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
 
     it('should navigate to /dashboard for "activity" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'activity')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'activity')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
 
     it('should navigate to /settings for "settings" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'settings')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'settings')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/settings');
     });
 
     it('should navigate to /dashboard for "dashboard" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'dashboard')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'dashboard')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
 
     it('should navigate to /contacts for "contacts" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'contacts')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'contacts')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/contacts');
     });
 
     it('should navigate to /companies for "companies" command', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
-        result.current.handleSelectCommand(COMMANDS.find((c) => c.id === 'companies')!);
+        result.current.handleSelectCommand(
+          COMMANDS.find((c) => c.id === 'companies')!
+        );
       });
 
       expect(mockNavigate).toHaveBeenCalledWith('/companies');
     });
 
     it('should call command.action() for unknown command ids', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
       const mockAction = vi.fn();
       const customCommand = {
         id: 'custom-action',
@@ -486,7 +568,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('handleSelectEntity', () => {
     it('should navigate to /contacts/:id for Contact type', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleSelectEntity('entity-1', 'Contact');
@@ -497,7 +581,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should navigate to /companies/:id for Company type', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleSelectEntity('entity-2', 'Company');
@@ -514,7 +600,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('handleSelectRecentEntry', () => {
     it('should navigate to /contacts/:id for Contact type', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleSelectRecentEntry('entity-1', 'Contact');
@@ -525,7 +613,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should navigate to /companies/:id for Company type', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleSelectRecentEntry('entity-2', 'Company');
@@ -542,7 +632,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('handleCreateFromSearch', () => {
     it('should close palette and open global add modal with parsed contact data', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('John Doe');
@@ -560,7 +652,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should pass email data when search query contains "@"', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('jane@example.com');
@@ -576,7 +670,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should pass empty object when search query is empty', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleCreateFromSearch();
@@ -592,7 +688,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('handleCreateCompanyFromSearch', () => {
     it('should close palette and open company modal with name', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.setInputValue('Acme Corp');
@@ -609,7 +707,9 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it('should pass empty object when search query is empty', () => {
-      const { result } = renderHook(() => useCommandPaletteLogic(true, mockOnOpenChange));
+      const { result } = renderHook(() =>
+        useCommandPaletteLogic(true, mockOnOpenChange)
+      );
 
       act(() => {
         result.current.handleCreateCompanyFromSearch();
@@ -659,10 +759,9 @@ describe('useCommandPaletteLogic', () => {
 
   describe('refresh on open', () => {
     it('should refresh recent entries when palette opens', () => {
-      renderHook(
-        ({ open }) => useCommandPaletteLogic(open, mockOnOpenChange),
-        { initialProps: { open: true } }
-      );
+      renderHook(({ open }) => useCommandPaletteLogic(open, mockOnOpenChange), {
+        initialProps: { open: true },
+      });
 
       expect(mockRefreshRecent).toHaveBeenCalled();
     });

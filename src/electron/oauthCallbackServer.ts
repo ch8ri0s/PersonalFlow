@@ -78,13 +78,18 @@ export function startOAuthCallbackServer(
         try {
           const services = getLinkedinServices();
           if (
-            routeLinkedinApi(
-              req,
-              res,
-              url,
-              services.createContact,
-              services.searchByLinkedinUrl
-            )
+            routeLinkedinApi(req, res, url, {
+              createContact: services.createContact,
+              searchByLinkedinUrl: services.searchByLinkedinUrl,
+              onContactImported: (data) => {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                  mainWindow.webContents.send(
+                    'linkedin:contact-imported',
+                    data
+                  );
+                }
+              },
+            })
           ) {
             return;
           }

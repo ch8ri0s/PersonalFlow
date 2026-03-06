@@ -204,8 +204,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          return searchResult.data[0] as UserEntity;
+        const entities = searchResult.data?.entities ?? [];
+        if (entities.length > 0) {
+          return entities[0] as UserEntity;
         }
 
         return null;
@@ -237,8 +238,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          return searchResult.data[0] as UserEntity;
+        const entities = searchResult.data?.entities ?? [];
+        if (entities.length > 0) {
+          return entities[0] as UserEntity;
         }
 
         return null;
@@ -405,11 +407,12 @@ export class UserService extends BaseService {
             }
           );
 
-          if (!searchResult.data || searchResult.data.length === 0) {
+          const sessions = searchResult.data?.entities ?? [];
+          if (sessions.length === 0) {
             throw new Error('Invalid session token');
           }
 
-          session = searchResult.data[0] as SessionEntity;
+          session = sessions[0] as SessionEntity;
         }
 
         // Check if session is expired
@@ -473,8 +476,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          await this.entityService.deleteEntity(searchResult.data[0].id);
+        const sessions = searchResult.data?.entities ?? [];
+        if (sessions.length > 0) {
+          await this.entityService.deleteEntity(sessions[0].id);
         }
       },
       {
@@ -503,7 +507,10 @@ export class UserService extends BaseService {
           }
         );
 
-        return filterActiveSessions(searchResult.data || [], new Date());
+        return filterActiveSessions(
+          searchResult.data?.entities || [],
+          new Date()
+        );
       },
       {
         service: this.serviceName,

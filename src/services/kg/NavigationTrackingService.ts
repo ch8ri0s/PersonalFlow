@@ -10,7 +10,10 @@
  * Storage limits: Max 100 entries to prevent unbounded growth.
  */
 import { DatabaseService } from '../../services/BaseService';
-import type { ServiceResult, DatabaseService as DatabaseServiceType } from '../../types/services';
+import type {
+  ServiceResult,
+  DatabaseService as DatabaseServiceType,
+} from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { logger } from '../../utils/logger';
 
@@ -74,7 +77,9 @@ export class NavigationTrackingService extends DatabaseService {
     return safeExecute(
       async () => {
         if (!ALLOWED_ENTITY_TYPES.has(entityType)) {
-          throw new Error(`Invalid entity type for navigation tracking: ${entityType}`);
+          throw new Error(
+            `Invalid entity type for navigation tracking: ${entityType}`
+          );
         }
 
         const now = new Date().toISOString();

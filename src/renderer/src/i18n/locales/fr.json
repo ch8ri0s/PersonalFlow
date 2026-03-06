@@ -273,6 +273,8 @@
   },
   "contacts": {
     "title": "Contacts",
+    "name": "Nom",
+    "searchPlaceholder": "Rechercher des contacts...",
     "description": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
     "subtitle": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
     "allContacts": "Tous les Contacts",
@@ -620,6 +622,14 @@
     "syncInterval": "Intervalle de Synchronisation",
     "lastSync": "Dernière Synchronisation",
     "linkedInIntegration": "Intégration LinkedIn",
+    "linkedinExtension": {
+      "openExtensionFolder": "Ouvrir le dossier de l'extension",
+      "sideloadInstructions": "Chargez l'extension dans votre navigateur via chrome://extensions \u2192 Charger l'extension non empaquetée",
+      "extensionDescription": "Capturez des profils LinkedIn en navigant",
+      "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
+      "extensionConnected": "Extension connectée",
+      "checkConnection": "Vérifier la connexion"
+    },
     "connected": "Connecté",
     "notConnected": "Non Connecté",
     "connect": "Connecter",
@@ -951,7 +961,7 @@
   },
   "companies": {
     "title": "Agent IA de Suivi d'Entreprises",
-    "tableTitle": "Tableau des Entreprises",
+    "tableTitle": "Entreprises",
     "description": "Extraire et organiser automatiquement les informations d'entreprise de votre base de données de contacts en utilisant l'analyse alimentée par l'IA.",
     "tableDescription": "Parcourir et gérer toutes les entreprises suivies dans votre base de données.",
     "backToOverview": "Retour à l'Aperçu",
@@ -1247,6 +1257,7 @@
     "depth": "Profondeur",
     "relations": "Relations",
     "worksAt": "Travaille chez",
+    "workedAt": "A travaillé chez",
     "colleagues": "Collègues",
     "managerOf": "Manager de",
     "reportsTo": "Rapporte à",
@@ -2367,6 +2378,11 @@
         "title": "Ajouter votre premier contact",
         "description": "Commencez en saisissant manuellement vos contacts principaux"
       },
+      "linkedinPath": {
+        "title": "Extension LinkedIn Chrome",
+        "description": "Capturez des profils LinkedIn avec notre extension Chrome",
+        "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
+      },
       "skip": "Passer pour l'instant",
       "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord",
       "languageSelector": "Choisir la langue"
@@ -2438,6 +2454,38 @@
         "skip": "Passer"
       }
     },
+    "linkedin": {
+      "install": {
+        "title": "Installer l'extension Chrome",
+        "description": "L'extension PersonalFLOW vous permet de capturer des profils LinkedIn en un clic.",
+        "openFolder": "Ouvrir le dossier de l'extension",
+        "openFolderDescription": "Ouvre le dossier contenant les fichiers de l'extension",
+        "sideloadStep1": "Cliquez sur « Ouvrir le dossier de l'extension » pour afficher les fichiers",
+        "sideloadStep2": "Allez sur chrome://extensions dans votre navigateur et activez le mode développeur",
+        "sideloadStep3": "Cliquez sur « Charger l'extension non empaquetée » et sélectionnez le dossier ouvert",
+        "alreadyInstalled": "Je l'ai déjà installée"
+      },
+      "connect": {
+        "waiting": "En attente de connexion de l'extension...",
+        "success": "Extension connectée !",
+        "timeout": "Impossible de détecter l'extension. Assurez-vous qu'elle est installée et que votre navigateur est ouvert.",
+        "retry": "Réessayer"
+      },
+      "capture": {
+        "title": "Capturez votre premier contact",
+        "instruction": "Visitez un profil LinkedIn et cliquez sur l'icône PersonalFLOW dans la barre d'outils de votre navigateur.",
+        "openLinkedIn": "Ouvrir LinkedIn",
+        "success": "Contact capturé : {{name}}",
+        "continue": "Continuer vers l'application"
+      },
+      "tryDifferent": "Essayer une autre méthode",
+      "skipForNow": "Passer pour l'instant",
+      "step": "Étape {{current}} sur {{total}}",
+      "offline": {
+        "title": "Vous êtes hors ligne",
+        "description": "L'extension LinkedIn nécessite une connexion internet. Veuillez vérifier votre connexion et réessayer."
+      }
+    },
     "complete": {
       "title": "Vous êtes prêt !",
       "subtitle": "PersonalFLOW est prêt à vous aider à gérer votre réseau.",
@@ -2452,6 +2500,15 @@
         "title": "Bon début !",
         "contacts": "{{count}} contact créé",
         "contactsPlural": "{{count}} contacts créés"
+      },
+      "linkedinStats": {
+        "title": "Extension LinkedIn active",
+        "contacts": "{{count}} contacts capturés",
+        "companies": "{{count}} entreprises détectées"
+      },
+      "linkedinNextSteps": {
+        "keepBrowsing": "Continuez à naviguer sur LinkedIn pour enrichir votre réseau",
+        "tryGmail": "Essayez aussi l'import Gmail"
       },
       "nextSteps": {
         "title": "Et maintenant ?",

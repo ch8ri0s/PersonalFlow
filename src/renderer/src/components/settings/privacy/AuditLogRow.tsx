@@ -16,15 +16,22 @@ import {
 } from 'lucide-react';
 import { Button, Badge } from '../../../ui';
 import { useTranslation } from '../../../hooks';
-import type { AuditEventType, AuditLogEntryFrontend } from '../../../hooks/privacy/useAuditLog';
+import type {
+  AuditEventType,
+  AuditLogEntryFrontend,
+} from '../../../hooks/privacy/useAuditLog';
 
 const EVENT_TYPE_ICONS: Record<AuditEventType, React.ReactNode> = {
   import: <FileDown className="h-4 w-4 text-blue-500" aria-hidden="true" />,
   export: <FileUp className="h-4 w-4 text-green-500" aria-hidden="true" />,
   sync: <RefreshCw className="h-4 w-4 text-purple-500" aria-hidden="true" />,
   ai_processing: <Bot className="h-4 w-4 text-orange-500" aria-hidden="true" />,
-  consent_change: <Shield className="h-4 w-4 text-yellow-500" aria-hidden="true" />,
-  data_access: <Database className="h-4 w-4 text-gray-500" aria-hidden="true" />,
+  consent_change: (
+    <Shield className="h-4 w-4 text-yellow-500" aria-hidden="true" />
+  ),
+  data_access: (
+    <Database className="h-4 w-4 text-gray-500" aria-hidden="true" />
+  ),
 };
 
 const AuditLogRow: React.FC<{ entry: AuditLogEntryFrontend }> = ({ entry }) => {

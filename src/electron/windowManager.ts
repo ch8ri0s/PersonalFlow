@@ -51,7 +51,8 @@ function setupCSP(): void {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
         "img-src 'self' data: blob:",
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
-        "connect-src 'self' ws://localhost:* http://localhost:* " + allowedConnectSources, // Dev + allowlisted domains
+        "connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* " +
+          allowedConnectSources, // Dev + allowlisted domains (127.0.0.1 for LinkedIn extension health check)
         "worker-src 'self' blob:",
       ].join('; ')
     : [

@@ -36,7 +36,9 @@ function loadStoredFilters(): Partial<StoredFilters> {
 function saveFilters(filters: StoredFilters): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
-  } catch { /* localStorage may be unavailable */ }
+  } catch {
+    /* localStorage may be unavailable */
+  }
 }
 
 /** Selection + bulk action state, extracted to reduce main hook size. */
@@ -44,24 +46,52 @@ function useSelectionState(suggestions: Array<{ id: string }>) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>('approve');
+  const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>(
+    'approve'
+  );
 
   const toggleSelection = useCallback((id: string) => {
-    setSelectedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setSelectedIds((prev) => {
+      const n = new Set(prev);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
   }, []);
-  const selectAll = useCallback(() => setSelectedIds(new Set(suggestions.map((s) => s.id))), [suggestions]);
+  const selectAll = useCallback(
+    () => setSelectedIds(new Set(suggestions.map((s) => s.id))),
+    [suggestions]
+  );
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
-  const handleBulkClick = useCallback((action: 'approve' | 'dismiss') => {
-    if (selectedIds.size > 0) { setBulkAction(action); setBulkConfirmOpen(true); }
-  }, [selectedIds.size]);
+  const handleBulkClick = useCallback(
+    (action: 'approve' | 'dismiss') => {
+      if (selectedIds.size > 0) {
+        setBulkAction(action);
+        setBulkConfirmOpen(true);
+      }
+    },
+    [selectedIds.size]
+  );
 
   return {
-    selectedIds, setSelectedIds, isProcessing, setIsProcessing,
-    bulkConfirmOpen, setBulkConfirmOpen, bulkAction,
-    toggleSelection, selectAll, clearSelection,
-    handleBulkApproveClick: useCallback(() => handleBulkClick('approve'), [handleBulkClick]),
-    handleBulkDismissClick: useCallback(() => handleBulkClick('dismiss'), [handleBulkClick]),
+    selectedIds,
+    setSelectedIds,
+    isProcessing,
+    setIsProcessing,
+    bulkConfirmOpen,
+    setBulkConfirmOpen,
+    bulkAction,
+    toggleSelection,
+    selectAll,
+    clearSelection,
+    handleBulkApproveClick: useCallback(
+      () => handleBulkClick('approve'),
+      [handleBulkClick]
+    ),
+    handleBulkDismissClick: useCallback(
+      () => handleBulkClick('dismiss'),
+      [handleBulkClick]
+    ),
   };
 }
 
@@ -120,53 +150,132 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     };
   }, []);
 
-  const triggerGmailScan = useCallback(
-    async () => {
-      if (scanInProgressRef.current) return;
-      scanInProgressRef.current = true;
-      try {
-        const result = await window.kg.invoke('gmail:refresh', { force: true });
-        if (!result.success) {
-          // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
-          console.warn('[SuggestionsInbox] Gmail scan failed:', result.error);
-          scanInProgressRef.current = false;
-          return;
-        }
+  const triggerGmailScan = useCallback(async () => {
+    if (scanInProgressRef.current) return;
+    scanInProgressRef.current = true;
+    try {
+      const result = await window.kg.invoke('gmail:refresh', { force: true });
+      if (!result.success) {
+        // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
+        console.warn('[SuggestionsInbox] Gmail scan failed:', result.error);
+        scanInProgressRef.current = false;
+        return;
+      }
 
-        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = setInterval(async () => {
-          try {
-            const pr = await window.kg.invoke('gmail:scan:progress', {});
-            const s = pr?.data?.status;
-            if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
-              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-              scanInProgressRef.current = false;
-              refreshDelayRef.current = setTimeout(refreshSuggestions, 1000);
-            }
-          } catch {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const pr = await window.kg.invoke('gmail:scan:progress', {});
+          const s = pr?.data?.status;
+          if (
+            s === 'completed' ||
+            s === 'error' ||
+            s === 'cancelled' ||
+            s === 'idle'
+          ) {
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
             scanInProgressRef.current = false;
+            refreshDelayRef.current = setTimeout(refreshSuggestions, 1000);
           }
-        }, 2000);
-
-        safetyTimeoutRef.current = setTimeout(() => {
+        } catch {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           pollIntervalRef.current = null;
-          if (scanInProgressRef.current) {
-            scanInProgressRef.current = false;
-            refreshSuggestions();
-          }
-        }, 300000);
-      } catch {
-        scanInProgressRef.current = false;
-      }
-    },
-    [refreshSuggestions],
-  );
+          scanInProgressRef.current = false;
+        }
+      }, 2000);
+
+      safetyTimeoutRef.current = setTimeout(() => {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+        if (scanInProgressRef.current) {
+          scanInProgressRef.current = false;
+          refreshSuggestions();
+        }
+      }, 300000);
+    } catch {
+      scanInProgressRef.current = false;
+    }
+  }, [refreshSuggestions]);
 
   return { scanTriggeredRef, triggerGmailScan };
+}
+
+/** Action handlers for approve/dismiss/defer/bulk, extracted to reduce main hook size. */
+function useActionHandlers(
+  sel: ReturnType<typeof useSelectionState>,
+  actions: {
+    approveSuggestion: (id: string) => Promise<unknown>;
+    dismissSuggestion: (id: string) => Promise<unknown>;
+    deferSuggestion: (id: string) => Promise<unknown>;
+    bulkApprove: (ids: string[]) => Promise<unknown>;
+    bulkDismiss: (ids: string[]) => Promise<unknown>;
+  }
+) {
+  // Use refs for sel callbacks to avoid recreating on every render
+  const setIsProcessingRef = useRef(sel.setIsProcessing);
+  const setSelectedIdsRef = useRef(sel.setSelectedIds);
+  const setBulkConfirmOpenRef = useRef(sel.setBulkConfirmOpen);
+  setIsProcessingRef.current = sel.setIsProcessing;
+  setSelectedIdsRef.current = sel.setSelectedIds;
+  setBulkConfirmOpenRef.current = sel.setBulkConfirmOpen;
+
+  const handleAction = useCallback(
+    async (action: (id: string) => Promise<unknown>, id: string) => {
+      setIsProcessingRef.current(true);
+      try {
+        await action(id);
+        setSelectedIdsRef.current((prev) => {
+          const n = new Set(prev);
+          n.delete(id);
+          return n;
+        });
+      } catch {
+        // Action failed — error is handled by useSuggestions internally
+      } finally {
+        setIsProcessingRef.current(false);
+      }
+    },
+    []
+  );
+
+  const handleApprove = useCallback(
+    (id: string) => handleAction(actions.approveSuggestion, id),
+    [handleAction, actions.approveSuggestion]
+  );
+  const handleDismiss = useCallback(
+    (id: string) => handleAction(actions.dismissSuggestion, id),
+    [handleAction, actions.dismissSuggestion]
+  );
+  const handleDefer = useCallback(
+    (id: string) => handleAction(actions.deferSuggestion, id),
+    [handleAction, actions.deferSuggestion]
+  );
+
+  const selectedIdsRef = useRef(sel.selectedIds);
+  const bulkActionRef = useRef(sel.bulkAction);
+  selectedIdsRef.current = sel.selectedIds;
+  bulkActionRef.current = sel.bulkAction;
+
+  const executeBulkOperation = useCallback(async () => {
+    if (selectedIdsRef.current.size === 0) return;
+    setIsProcessingRef.current(true);
+    try {
+      await (
+        bulkActionRef.current === 'approve'
+          ? actions.bulkApprove
+          : actions.bulkDismiss
+      )(Array.from(selectedIdsRef.current));
+      setSelectedIdsRef.current(new Set());
+      setBulkConfirmOpenRef.current(false);
+    } catch {
+      // Bulk operation failed — error handled by useSuggestions
+    } finally {
+      setIsProcessingRef.current(false);
+    }
+  }, [actions.bulkApprove, actions.bulkDismiss]);
+
+  return { handleApprove, handleDismiss, handleDefer, executeBulkOperation };
 }
 
 export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
@@ -182,9 +291,9 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   const [confidenceFilter, setConfidenceFilter] = useState<
     'all' | 'high' | 'low'
   >(() => stored.confidenceFilter ?? 'all');
-  const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at' | 'relevance'>(
-    () => stored.sortOrder ?? 'relevance'
-  );
+  const [sortOrder, setSortOrder] = useState<
+    'confidence' | 'created_at' | 'relevance'
+  >(() => stored.sortOrder ?? 'relevance');
   // Persist filter preferences to local storage
   useEffect(() => {
     saveFilters({ statusFilter, typeFilter, confidenceFilter, sortOrder });
@@ -192,7 +301,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
 
   const queryOptions = useMemo<SuggestionQueryOptions>(() => {
     // 'relevance' maps to 'confidence' since composite score is stored as confidence
-    const effectiveSortOrder = sortOrder === 'relevance' ? 'confidence' : sortOrder;
+    const effectiveSortOrder =
+      sortOrder === 'relevance' ? 'confidence' : sortOrder;
     const options: SuggestionQueryOptions = {
       status: statusFilter,
       orderBy: effectiveSortOrder,
@@ -223,7 +333,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     refreshIntervalMs: 60000,
   });
 
-  const { scanTriggeredRef, triggerGmailScan } = useGmailScanTrigger(refreshSuggestions);
+  const { scanTriggeredRef, triggerGmailScan } =
+    useGmailScanTrigger(refreshSuggestions);
 
   useEffect(() => {
     fetchSuggestions(queryOptions);
@@ -247,7 +358,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
       scanTriggeredRef.current = true;
       triggerGmailScan();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- scanTriggeredRef is a stable ref, not a reactive dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scanTriggeredRef is a stable ref, not a reactive dependency
   }, [isLoading, suggestions.length, counts?.pending, triggerGmailScan]);
 
   const sel = useSelectionState(suggestions);
@@ -259,65 +370,45 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
       prevQueryOptionsRef.current = queryOptions;
       sel.clearSelection();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- sel is a stable zustand store; only clearSelection callback matters
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sel is a stable zustand store; only clearSelection callback matters
   }, [queryOptions, sel.clearSelection]);
 
-  // H9 fix: Use refs for sel callbacks to avoid recreating on every render
-  const setIsProcessingRef = useRef(sel.setIsProcessing);
-  const setSelectedIdsRef = useRef(sel.setSelectedIds);
-  const setBulkConfirmOpenRef = useRef(sel.setBulkConfirmOpen);
-  setIsProcessingRef.current = sel.setIsProcessing;
-  setSelectedIdsRef.current = sel.setSelectedIds;
-  setBulkConfirmOpenRef.current = sel.setBulkConfirmOpen;
-
-  // C4 fix: Wrap handleAction in try/catch/finally
-  const handleAction = useCallback(async (action: (id: string) => Promise<unknown>, id: string) => {
-    setIsProcessingRef.current(true);
-    try {
-      await action(id);
-      setSelectedIdsRef.current((prev) => { const n = new Set(prev); n.delete(id); return n; });
-    } catch {
-      // Action failed — error is handled by useSuggestions internally
-    } finally {
-      setIsProcessingRef.current(false);
-    }
-  }, []);
-
-  const handleApprove = useCallback((id: string) => handleAction(approveSuggestion, id), [handleAction, approveSuggestion]);
-  const handleDismiss = useCallback((id: string) => handleAction(dismissSuggestion, id), [handleAction, dismissSuggestion]);
-  const handleDefer = useCallback((id: string) => handleAction(deferSuggestion, id), [handleAction, deferSuggestion]);
-
-  // C4 fix: Wrap executeBulkOperation in try/catch/finally
-  const selectedIdsRef = useRef(sel.selectedIds);
-  const bulkActionRef = useRef(sel.bulkAction);
-  selectedIdsRef.current = sel.selectedIds;
-  bulkActionRef.current = sel.bulkAction;
-
-  const executeBulkOperation = useCallback(async () => {
-    if (selectedIdsRef.current.size === 0) return;
-    setIsProcessingRef.current(true);
-    try {
-      await (bulkActionRef.current === 'approve' ? bulkApprove : bulkDismiss)(Array.from(selectedIdsRef.current));
-      setSelectedIdsRef.current(new Set());
-      setBulkConfirmOpenRef.current(false);
-    } catch {
-      // Bulk operation failed — error handled by useSuggestions
-    } finally {
-      setIsProcessingRef.current(false);
-    }
-  }, [bulkApprove, bulkDismiss]);
+  const { handleApprove, handleDismiss, handleDefer, executeBulkOperation } =
+    useActionHandlers(sel, {
+      approveSuggestion,
+      dismissSuggestion,
+      deferSuggestion,
+      bulkApprove,
+      bulkDismiss,
+    });
 
   return {
-    statusFilter, setStatusFilter, typeFilter, setTypeFilter,
-    confidenceFilter, setConfidenceFilter, sortOrder, setSortOrder,
-    selectedIds: sel.selectedIds, toggleSelection: sel.toggleSelection,
-    selectAll: sel.selectAll, clearSelection: sel.clearSelection,
-    isProcessing: sel.isProcessing, bulkConfirmOpen: sel.bulkConfirmOpen,
-    setBulkConfirmOpen: sel.setBulkConfirmOpen, bulkAction: sel.bulkAction,
-    suggestions, counts, isLoading, error,
-    handleApprove, handleDismiss, handleDefer,
+    statusFilter,
+    setStatusFilter,
+    typeFilter,
+    setTypeFilter,
+    confidenceFilter,
+    setConfidenceFilter,
+    sortOrder,
+    setSortOrder,
+    selectedIds: sel.selectedIds,
+    toggleSelection: sel.toggleSelection,
+    selectAll: sel.selectAll,
+    clearSelection: sel.clearSelection,
+    isProcessing: sel.isProcessing,
+    bulkConfirmOpen: sel.bulkConfirmOpen,
+    setBulkConfirmOpen: sel.setBulkConfirmOpen,
+    bulkAction: sel.bulkAction,
+    suggestions,
+    counts,
+    isLoading,
+    error,
+    handleApprove,
+    handleDismiss,
+    handleDefer,
     handleBulkApproveClick: sel.handleBulkApproveClick,
     handleBulkDismissClick: sel.handleBulkDismissClick,
-    executeBulkOperation, refresh,
+    executeBulkOperation,
+    refresh,
   };
 }

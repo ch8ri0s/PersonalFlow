@@ -157,7 +157,9 @@ const formatValueForAria = (value: unknown): string => {
     return 'empty';
   }
   const stringValue = String(value).trim();
-  return stringValue.length > 50 ? stringValue.slice(0, 50) + '...' : stringValue;
+  return stringValue.length > 50
+    ? stringValue.slice(0, 50) + '...'
+    : stringValue;
 };
 
 const ValueCell: React.FC<ValueCellProps> = ({
@@ -242,7 +244,11 @@ export const FieldComparisonRow: React.FC<FieldComparisonRowProps> = ({
       className="grid grid-cols-[200px_1fr_1fr] gap-0"
       role="radiogroup"
       aria-labelledby={`field-label-${comparison.fieldName}`}
-      aria-describedby={comparison.isDifferent ? `field-diff-${comparison.fieldName}` : undefined}
+      aria-describedby={
+        comparison.isDifferent
+          ? `field-diff-${comparison.fieldName}`
+          : undefined
+      }
     >
       <div className="flex items-center p-4">
         <div className="flex items-center gap-2">
@@ -260,16 +266,15 @@ export const FieldComparisonRow: React.FC<FieldComparisonRowProps> = ({
                 role="img"
                 aria-label={`Values differ: ${differenceReason}`}
               >
-                <span className="text-xs font-bold" aria-hidden="true">!</span>
+                <span className="text-xs font-bold" aria-hidden="true">
+                  !
+                </span>
               </span>
             </SimpleTooltip>
           )}
           {/* Hidden description for screen readers */}
           {comparison.isDifferent && (
-            <span
-              id={`field-diff-${comparison.fieldName}`}
-              className="sr-only"
-            >
+            <span id={`field-diff-${comparison.fieldName}`} className="sr-only">
               {differenceReason}
             </span>
           )}

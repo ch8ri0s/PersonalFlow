@@ -987,7 +987,6 @@ export class SettingsService extends BaseService {
 
   // Private helper methods
 
-   
   private async initializeDefaultSettings(): Promise<void> {
     const defaultSettings = [
       {
@@ -1132,8 +1131,13 @@ export class SettingsService extends BaseService {
       async () => {
         // Validate path to prevent path traversal
         const resolvedPath = path.resolve(dbPath);
-        if (!resolvedPath.endsWith('.db') && !resolvedPath.endsWith('.sqlite')) {
-          throw new Error('Invalid database path: must be a .db or .sqlite file');
+        if (
+          !resolvedPath.endsWith('.db') &&
+          !resolvedPath.endsWith('.sqlite')
+        ) {
+          throw new Error(
+            'Invalid database path: must be a .db or .sqlite file'
+          );
         }
         const stats = await fs.promises.stat(resolvedPath);
         return {
@@ -1154,19 +1158,30 @@ export class SettingsService extends BaseService {
     return safeExecute(
       async () => {
         try {
-          const encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
+          const encryptionEnabled =
+            DatabaseEncryptionService.isEncryptionEnabled();
 
           if (!encryptionEnabled) {
-            return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+            return {
+              is_encrypted: false,
+              encryption_method: null,
+              cipher_version: null,
+              enabled_date: null,
+            };
           }
 
           // Check actual file header to determine encryption status
           const encryptionService = DatabaseEncryptionService.getInstance();
-          const isEncrypted = await encryptionService.isDatabaseEncrypted(paths.dbPath);
+          const isEncrypted = await encryptionService.isDatabaseEncrypted(
+            paths.dbPath
+          );
 
           if (isEncrypted) {
             const dateResult = await this.getSetting('encryption_enabled_date');
-            const enabledDate = dateResult.success && dateResult.data ? String(dateResult.data) : null;
+            const enabledDate =
+              dateResult.success && dateResult.data
+                ? String(dateResult.data)
+                : null;
             return {
               is_encrypted: true,
               encryption_method: 'AES-256-CBC (SQLite3MultipleCiphers)',
@@ -1175,10 +1190,20 @@ export class SettingsService extends BaseService {
             };
           }
 
-          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
         } catch (error) {
           logger.debug('Encryption status check failed', { error });
-          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
         }
       },
       { service: this.serviceName, operation: 'getEncryptionStatus' }

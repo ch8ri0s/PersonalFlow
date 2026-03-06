@@ -26,7 +26,6 @@ interface SyncState {
   metadata: any;
 }
 
- 
 export const AppleContactsSyncPanel: React.FC = () => {
   const { tSettings, tCommon } = useTranslation();
   const [status, setStatus] = useState<SyncStatus | null>(null);

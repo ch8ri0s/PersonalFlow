@@ -19,6 +19,59 @@ import {
 } from '../../../ui';
 import { useContactTags } from '../../../hooks';
 
+/** Renders the scrollable tag list, loading state, or empty messages. */
+const TagListSection: React.FC<{
+  isLoadingTags: boolean;
+  filteredTags: string[];
+  searchValue: string;
+  canCreateNewTag: boolean;
+  isUpdating: boolean;
+  onAddTag: (tag: string) => void;
+  t: (key: string) => string;
+}> = ({
+  isLoadingTags,
+  filteredTags,
+  searchValue,
+  canCreateNewTag,
+  isUpdating,
+  onAddTag,
+  t,
+}) => (
+  <div className="max-h-40 overflow-y-auto space-y-1">
+    {isLoadingTags ? (
+      <div className="flex items-center justify-center py-4 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+        <span className="text-xs">{t('common.loading')}</span>
+      </div>
+    ) : filteredTags.length > 0 ? (
+      filteredTags.map((tag) => (
+        <button
+          key={tag}
+          onClick={() => onAddTag(tag)}
+          disabled={isUpdating}
+          className="w-full flex items-center justify-between px-2 py-1.5 text-sm rounded hover:bg-muted transition-colors disabled:opacity-50"
+          data-testid={`tag-option-${tag}`}
+        >
+          <span>{tag}</span>
+          {isUpdating ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Check className="h-3 w-3 opacity-0 group-hover:opacity-100" />
+          )}
+        </button>
+      ))
+    ) : searchValue && !canCreateNewTag ? (
+      <p className="text-xs text-muted-foreground text-center py-2">
+        {t('tags.alreadyAdded')}
+      </p>
+    ) : !searchValue ? (
+      <p className="text-xs text-muted-foreground text-center py-2">
+        {t('tags.noTagsAvailable')}
+      </p>
+    ) : null}
+  </div>
+);
+
 interface AddTagPopoverProps {
   /** Contact ID to add tags to */
   contactId: string;
@@ -39,19 +92,17 @@ export const AddTagPopover: React.FC<AddTagPopoverProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
 
-  const {
-    availableTags,
-    isLoadingTags,
-    addTags,
-    isUpdating,
-  } = useContactTags();
+  const { availableTags, isLoadingTags, addTags, isUpdating } =
+    useContactTags();
 
   // Filter tags based on search and exclude already added tags
   const filteredTags = useMemo(() => {
     const lowerSearch = searchValue.toLowerCase().trim();
-    const currentTagsLower = new Set(currentTags.map(tag => tag.toLowerCase()));
+    const currentTagsLower = new Set(
+      currentTags.map((tag) => tag.toLowerCase())
+    );
 
-    return availableTags.filter(tag => {
+    return availableTags.filter((tag) => {
       const lowerTag = tag.toLowerCase();
       // Exclude already added tags
       if (currentTagsLower.has(lowerTag)) return false;
@@ -67,21 +118,24 @@ export const AddTagPopover: React.FC<AddTagPopoverProps> = ({
     const lowerSearch = searchValue.toLowerCase().trim();
     // Can't create if it already exists
     const allTagsLower = new Set([
-      ...availableTags.map(t => t.toLowerCase()),
-      ...currentTags.map(t => t.toLowerCase()),
+      ...availableTags.map((t) => t.toLowerCase()),
+      ...currentTags.map((t) => t.toLowerCase()),
     ]);
     return !allTagsLower.has(lowerSearch);
   }, [searchValue, availableTags, currentTags]);
 
-  const handleAddTag = useCallback(async (tag: string) => {
-    try {
-      await addTags(contactId, [tag]);
-      onTagsUpdated?.([...currentTags, tag]);
-      setSearchValue('');
-    } catch {
-      // Error handled by hook
-    }
-  }, [contactId, currentTags, addTags, onTagsUpdated]);
+  const handleAddTag = useCallback(
+    async (tag: string) => {
+      try {
+        await addTags(contactId, [tag]);
+        onTagsUpdated?.([...currentTags, tag]);
+        setSearchValue('');
+      } catch {
+        // Error handled by hook
+      }
+    },
+    [contactId, currentTags, addTags, onTagsUpdated]
+  );
 
   const handleCreateAndAddTag = useCallback(async () => {
     const newTag = searchValue.trim();
@@ -89,12 +143,15 @@ export const AddTagPopover: React.FC<AddTagPopoverProps> = ({
     await handleAddTag(newTag);
   }, [searchValue, handleAddTag]);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && canCreateNewTag) {
-      e.preventDefault();
-      handleCreateAndAddTag();
-    }
-  }, [canCreateNewTag, handleCreateAndAddTag]);
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' && canCreateNewTag) {
+        e.preventDefault();
+        handleCreateAndAddTag();
+      }
+    },
+    [canCreateNewTag, handleCreateAndAddTag]
+  );
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -134,39 +191,15 @@ export const AddTagPopover: React.FC<AddTagPopoverProps> = ({
           </div>
 
           {/* Available Tags List */}
-          <div className="max-h-40 overflow-y-auto space-y-1">
-            {isLoadingTags ? (
-              <div className="flex items-center justify-center py-4 text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                <span className="text-xs">{t('common.loading')}</span>
-              </div>
-            ) : filteredTags.length > 0 ? (
-              filteredTags.map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => handleAddTag(tag)}
-                  disabled={isUpdating}
-                  className="w-full flex items-center justify-between px-2 py-1.5 text-sm rounded hover:bg-muted transition-colors disabled:opacity-50"
-                  data-testid={`tag-option-${tag}`}
-                >
-                  <span>{tag}</span>
-                  {isUpdating ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Check className="h-3 w-3 opacity-0 group-hover:opacity-100" />
-                  )}
-                </button>
-              ))
-            ) : searchValue && !canCreateNewTag ? (
-              <p className="text-xs text-muted-foreground text-center py-2">
-                {t('tags.alreadyAdded')}
-              </p>
-            ) : !searchValue ? (
-              <p className="text-xs text-muted-foreground text-center py-2">
-                {t('tags.noTagsAvailable')}
-              </p>
-            ) : null}
-          </div>
+          <TagListSection
+            isLoadingTags={isLoadingTags}
+            filteredTags={filteredTags}
+            searchValue={searchValue}
+            canCreateNewTag={canCreateNewTag}
+            isUpdating={isUpdating}
+            onAddTag={handleAddTag}
+            t={t}
+          />
 
           {/* Create New Tag Option */}
           {canCreateNewTag && (
@@ -183,8 +216,7 @@ export const AddTagPopover: React.FC<AddTagPopoverProps> = ({
                   <Plus className="h-3 w-3" />
                 )}
                 <span>
-                  {t('tags.createTag')}{' '}
-                  <strong>"{searchValue.trim()}"</strong>
+                  {t('tags.createTag')} <strong>"{searchValue.trim()}"</strong>
                 </span>
               </button>
             </div>

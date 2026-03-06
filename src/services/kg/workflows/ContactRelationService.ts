@@ -1225,5 +1225,4 @@ export class ContactRelationService extends BaseService {
 
     return result.data!;
   }
-
 }

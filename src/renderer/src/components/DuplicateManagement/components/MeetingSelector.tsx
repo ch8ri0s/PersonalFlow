@@ -19,9 +19,11 @@ import type { RelationOption } from '../../../../../../specs/004-merge-field-sel
  * Platform colors for meeting ID badges
  */
 const PLATFORM_COLORS: Record<string, string> = {
-  google_meet: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
+  google_meet:
+    'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
   zoom: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
-  teams: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400',
+  teams:
+    'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400',
   other: 'bg-gray-100 text-gray-800 dark:bg-gray-800/30 dark:text-gray-400',
 };
 
@@ -61,17 +63,18 @@ export const MeetingSelector: React.FC<MeetingSelectorProps> = ({
   const noneSelected = selectedCount === 0;
 
   return (
-    <div
-      className="space-y-3"
-      data-testid="meeting-selector-panel"
-    >
+    <div className="space-y-3" data-testid="meeting-selector-panel">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-muted-foreground" />
           <Label className="text-sm font-medium">{label}</Label>
-          <Badge variant={selectedCount > 0 ? 'default' : 'secondary'} className="text-xs">
-            {selectedCount}/{totalCount} {t('duplicates.fieldSelection.selected', 'selected')}
+          <Badge
+            variant={selectedCount > 0 ? 'default' : 'secondary'}
+            className="text-xs"
+          >
+            {selectedCount}/{totalCount}{' '}
+            {t('duplicates.fieldSelection.selected', 'selected')}
           </Badge>
         </div>
 
@@ -126,7 +129,10 @@ export const MeetingSelector: React.FC<MeetingSelectorProps> = ({
       {/* Help text */}
       {totalCount > 0 && (
         <p className="text-xs text-muted-foreground">
-          {t('duplicates.fieldSelection.meetingHelp', 'Selected meeting IDs will be kept on the merged contact. Unselected meeting IDs will be deleted.')}
+          {t(
+            'duplicates.fieldSelection.meetingHelp',
+            'Selected meeting IDs will be kept on the merged contact. Unselected meeting IDs will be deleted.'
+          )}
         </p>
       )}
     </div>
@@ -176,7 +182,9 @@ const MeetingOptionItem: React.FC<MeetingOptionItemProps> = ({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-medium font-mono text-sm">{option.value}</span>
+            <span className="font-medium font-mono text-sm">
+              {option.value}
+            </span>
             {option.is_primary && (
               <Star
                 className="h-3 w-3 text-yellow-500 fill-yellow-500"

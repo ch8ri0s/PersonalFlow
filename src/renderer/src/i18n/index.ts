@@ -107,47 +107,51 @@ export const getCurrentLanguage = (): SupportedLanguage => {
 };
 
 // Function to initialize language from settings
- 
+
 export const initializeLanguageFromSettings = async () => {
   try {
     if (typeof window === 'undefined' || !window.kg) {
       return;
     }
 
-    // Try to load from database settings first
-    const result = await window.kg.invoke('kg:settings:get-all');
-    if (result?.success && result.data?.['app.language']) {
-      const language = result.data['app.language'];
-      if (Object.keys(SUPPORTED_LANGUAGES).includes(language)) {
-        logger.info(
-          '[i18n] Initializing language from database settings:',
-          language
-        );
-        await i18n.changeLanguage(language);
-        // Also sync to localStorage
-        if (window.localStorage) {
-          window.localStorage.setItem('personalflow-language', language);
-        }
-        return;
+    // Apply localStorage value immediately (no IPC needed)
+    if (window.localStorage) {
+      const localStorageLang = window.localStorage.getItem(
+        'personalflow-language'
+      );
+      if (
+        localStorageLang &&
+        Object.keys(SUPPORTED_LANGUAGES).includes(localStorageLang)
+      ) {
+        logger.info('[i18n] Initializing language from localStorage:', {
+          language: localStorageLang,
+        });
+        await i18n.changeLanguage(localStorageLang);
       }
     }
 
-    // Fallback to localStorage if database doesn't have it
-    if (!window.localStorage) {
-      return;
-    }
-
-    const localStorageLang = window.localStorage.getItem(
-      'personalflow-language'
-    );
-    if (
-      localStorageLang &&
-      Object.keys(SUPPORTED_LANGUAGES).includes(localStorageLang)
-    ) {
-      logger.info('[i18n] Initializing language from localStorage:', {
-        language: localStorageLang,
-      });
-      await i18n.changeLanguage(localStorageLang);
+    // Then try to load from database settings (may not be ready yet)
+    try {
+      const result = await window.kg.invoke('kg:settings:get-all');
+      if (result?.success && result.data?.['app.language']) {
+        const language = result.data['app.language'];
+        if (Object.keys(SUPPORTED_LANGUAGES).includes(language)) {
+          logger.info(
+            '[i18n] Initializing language from database settings:',
+            language
+          );
+          await i18n.changeLanguage(language);
+          // Sync to localStorage
+          if (window.localStorage) {
+            window.localStorage.setItem('personalflow-language', language);
+          }
+        }
+      }
+    } catch {
+      // Services not ready yet — localStorage value (if any) is already applied
+      logger.debug(
+        '[i18n] Database settings not available yet, using localStorage fallback'
+      );
     }
   } catch (error) {
     logger.error('Error initializing language from settings:', { error });

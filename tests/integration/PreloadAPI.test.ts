@@ -108,37 +108,35 @@ describe('Preload API Integration Tests', () => {
 
       // entity.create
       kg.entity.create({ type: 'Contact', data: { first_name: 'John' } });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:create',
-        { type: 'Contact', data: { first_name: 'John' } }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:create', {
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
       // entity.get
       kg.entity.get({ id: '123' });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:get',
-        { id: '123' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:get', {
+        id: '123',
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
       // entity.update
       kg.entity.update({ id: '123', updates: { first_name: 'Jane' } });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:update',
-        { id: '123', data: { first_name: 'Jane' } }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:update', {
+        id: '123',
+        data: { first_name: 'Jane' },
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
       // entity.delete
       kg.entity.delete({ id: '123' });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:delete',
-        { id: '123' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:delete', {
+        id: '123',
+      });
     });
 
     it('should invoke entity query and search operations', () => {
@@ -155,10 +153,10 @@ describe('Preload API Integration Tests', () => {
 
       // entity.query
       kg.entity.query({ type: 'Contact', limit: 50 });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:query',
-        { type: 'Contact', limit: 50 }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:query', {
+        type: 'Contact',
+        limit: 50,
+      });
     });
   });
 
@@ -187,10 +185,9 @@ describe('Preload API Integration Tests', () => {
 
       // relation.get
       kg.relation.get('rel-123');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:relation:get',
-        { id: 'rel-123' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:relation:get', {
+        id: 'rel-123',
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
@@ -238,19 +235,17 @@ describe('Preload API Integration Tests', () => {
 
       // search.byEmail
       kg.search.byEmail('john@example.com');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:search:byEmail',
-        { email: 'john@example.com' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:byEmail', {
+        email: 'john@example.com',
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
       // search.byPhone
       kg.search.byPhone('+1234567890');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:search:byPhone',
-        { phone: '+1234567890' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:byPhone', {
+        phone: '+1234567890',
+      });
     });
   });
 
@@ -263,7 +258,7 @@ describe('Preload API Integration Tests', () => {
       kg.workflow.createContact({ data: contactData });
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
         'kg:workflow:createContact',
-        contactData
+        { contact_data: contactData }
       );
 
       mockIpcRenderer.invoke.mockClear();
@@ -286,19 +281,18 @@ describe('Preload API Integration Tests', () => {
 
       // settings.get
       kg.settings.get('theme');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:settings:get',
-        { key: 'theme' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:settings:get', {
+        key: 'theme',
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
       // settings.set
       kg.settings.set('theme', 'dark');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:settings:set',
-        { key: 'theme', value: 'dark' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:settings:set', {
+        key: 'theme',
+        value: 'dark',
+      });
 
       mockIpcRenderer.invoke.mockClear();
 
@@ -349,15 +343,16 @@ describe('Preload API Integration Tests', () => {
       const kg = getKgApi();
 
       kg.invoke('kg:entity:create', { type: 'Contact' });
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:entity:create',
-        { type: 'Contact' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:entity:create', {
+        type: 'Contact',
+      });
     });
 
     it('should block non-whitelisted channels', async () => {
       const kg = getKgApi();
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
 
       await expect(kg.invoke('malicious:channel')).rejects.toThrow(
         /not allowed/

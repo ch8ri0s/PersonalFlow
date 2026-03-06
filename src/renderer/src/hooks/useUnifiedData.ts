@@ -66,7 +66,7 @@ export function useUnifiedData<T = any>(
 
   const { ready: servicesReady } = useServiceReadiness();
   const queryRef = useRef(query);
-   
+
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Update query ref when query changes
@@ -74,7 +74,6 @@ export function useUnifiedData<T = any>(
     queryRef.current = query;
   }, [query]);
 
-   
   const fetchData = useCallback(async (): Promise<void> => {
     if (skip || !servicesReady) return;
 
@@ -131,7 +130,7 @@ export function useUnifiedData<T = any>(
 
     return dataService.subscribe(query.entityType, (changes: Change[]) => {
       // Check if any change affects our query
-       
+
       const relevantChange = changes.some((change) => {
         if (change.entityType !== query.entityType) return false;
 

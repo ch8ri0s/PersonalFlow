@@ -273,9 +273,8 @@ export class HTMLParserService extends BaseService {
       async () => {
         const { extractEmails, extractPhoneNumbers, extractURLs } =
           await import('./parsers/ContentExtractor');
-        const { extractStructuredData } = await import(
-          './parsers/HTMLParsingHelpers'
-        );
+        const { extractStructuredData } =
+          await import('./parsers/HTMLParsingHelpers');
 
         const $ = cheerio.load(html);
         const textContent = $.text();

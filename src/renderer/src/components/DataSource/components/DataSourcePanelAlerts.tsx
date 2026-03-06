@@ -21,17 +21,26 @@ export const DataSourcePanelAlerts: React.FC<DataSourcePanelAlertsProps> = ({
   return (
     <>
       {error && (
-        <div className="rounded-md bg-destructive/10 text-destructive p-3 text-sm mb-4" data-testid="datasource-alert-error">
+        <div
+          className="rounded-md bg-destructive/10 text-destructive p-3 text-sm mb-4"
+          data-testid="datasource-alert-error"
+        >
           {error}
         </div>
       )}
       {successMessage && (
-        <div className="rounded-md bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 p-3 text-sm mb-4" data-testid="datasource-alert-success">
+        <div
+          className="rounded-md bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 p-3 text-sm mb-4"
+          data-testid="datasource-alert-success"
+        >
           {successMessage}
         </div>
       )}
       {recentlyRejected && onUndoRejection && (
-        <div className="rounded-md bg-muted p-3 text-sm mb-4 flex items-center justify-between" data-testid="datasource-alert-undo">
+        <div
+          className="rounded-md bg-muted p-3 text-sm mb-4 flex items-center justify-between"
+          data-testid="datasource-alert-undo"
+        >
           <span>Suggestion rejected</span>
           <button
             onClick={onUndoRejection}

@@ -56,7 +56,10 @@ export async function initializeIntegrationServices(
 
   // All integration services are independent - initialize in parallel
   const gmailService = new GmailService(kgEntityService, kgSettingsService);
-  const gmailScanService = new GmailScanService(gmailService as any, kgEntityService);
+  const gmailScanService = new GmailScanService(
+    gmailService as any,
+    kgEntityService
+  );
   const linkedinService = new LinkedInService(
     kgEntityService,
     kgSettingsService

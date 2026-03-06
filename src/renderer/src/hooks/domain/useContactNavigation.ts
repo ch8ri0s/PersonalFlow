@@ -86,7 +86,8 @@ export function useContactNavigation(): UseContactNavigationResult {
     return state.listContext;
   }, [location.state]);
 
-  const hasListContext = listContext.ids.length > 0 && listContext.currentIndex >= 0;
+  const hasListContext =
+    listContext.ids.length > 0 && listContext.currentIndex >= 0;
   const hasPrev = listContext.currentIndex > 0;
   const hasNext = listContext.currentIndex < listContext.ids.length - 1;
 

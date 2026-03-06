@@ -68,7 +68,7 @@ export interface DataSourceScanAdapter<TRawItem = unknown> {
   /** Fetch one page of raw items from the source. */
   fetchPage(
     page_token?: string,
-    after_timestamp?: string,
+    after_timestamp?: string
   ): Promise<ScanPage<TRawItem>>;
 
   /** Extract contacts from raw items. */

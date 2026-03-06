@@ -59,7 +59,10 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         className="text-center py-8"
         data-testid="gmail-suggestions-panel-not-connected"
       >
-        <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-4" aria-hidden="true" />
+        <Plug
+          className="h-8 w-8 text-muted-foreground mx-auto mb-4"
+          aria-hidden="true"
+        />
         <p className="text-sm text-muted-foreground mb-4">
           {t('intelligence.gmailNotConnected')}
         </p>
@@ -93,7 +96,9 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         <div className="flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
           <span className="text-sm text-muted-foreground">
-            {userEmail ? `${t('settings.connected')}: ${userEmail}` : t('settings.connected')}
+            {userEmail
+              ? `${t('settings.connected')}: ${userEmail}`
+              : t('settings.connected')}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -131,8 +136,12 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         </div>
       </div>
       {lastScanAt && (
-        <p className="text-xs text-muted-foreground" data-testid="gmail-last-scan">
-          {t('intelligence.gmailLastScan')}: {new Date(lastScanAt).toLocaleString()}
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="gmail-last-scan"
+        >
+          {t('intelligence.gmailLastScan')}:{' '}
+          {new Date(lastScanAt).toLocaleString()}
         </p>
       )}
       {rateLimited && (
@@ -140,7 +149,9 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
           className="text-xs text-amber-600"
           data-testid="gmail-rate-limit-status"
         >
-          {t('intelligence.gmailRateLimited', { seconds: rateLimitRetryInSeconds ?? '...' })}
+          {t('intelligence.gmailRateLimited', {
+            seconds: rateLimitRetryInSeconds ?? '...',
+          })}
         </p>
       )}
     </div>

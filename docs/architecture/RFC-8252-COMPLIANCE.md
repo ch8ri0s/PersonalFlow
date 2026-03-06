@@ -1,437 +1,187 @@
 # RFC 8252 OAuth 2.0 for Native Apps - Compliance
 
-This document details PersonalFLOW's compliance with **RFC 8252: OAuth 2.0 for Native Apps**.
+PersonalFLOW implements OAuth 2.0 for Gmail and LinkedIn integrations in compliance with [RFC 8252: OAuth 2.0 for Native Apps](https://datatracker.ietf.org/doc/html/rfc8252). This document is the single source of truth for how PersonalFLOW handles OAuth security.
 
-## 📋 Overview
+## Overview
 
-PersonalFLOW implements OAuth 2.0 authentication for Gmail and LinkedIn integrations in full compliance with RFC 8252, which defines best practices for OAuth 2.0 in native applications (desktop and mobile apps).
+RFC 8252 defines best practices for OAuth 2.0 in native (desktop/mobile) applications. Key principles:
 
-**RFC 8252 Reference**: https://datatracker.ietf.org/doc/html/rfc8252
+- Native apps are **public clients** and cannot protect embedded secrets
+- Authorization must happen in the **system browser**, never in embedded webviews
+- **PKCE** (Proof Key for Code Exchange) replaces client secrets for code exchange security
+- Redirect URIs should use the **loopback interface** or custom URI schemes
 
-## ✅ Compliance Summary
+## Compliance Summary
 
-| Requirement | Section | Status | Implementation |
-|-------------|---------|--------|----------------|
-| PKCE (Proof Key for Code Exchange) | 8.1 | ✅ **COMPLIANT** | S256 method with crypto-secure code_verifier |
-| External User-Agent (System Browser) | 8.12 | ✅ **COMPLIANT** | Uses `shell.openExternal()`, no embedded webviews |
-| Loopback Interface Redirects | 8.3 | ✅ **COMPLIANT** | `http://127.0.0.1` with dynamic ports - PRIMARY METHOD |
-| Custom URI Scheme Redirects | 7.1 | ⚠️ **AVAILABLE** | Implemented but not used (Google/LinkedIn don't support) |
-| No client_secret in Native Apps | 8.5 | ✅ **COMPLIANT** | client_secret removed, PKCE-only |
-| Secure State Parameter | 5.3.5 | ✅ **COMPLIANT** | Cryptographically random, validated, time-limited |
-| Secure Token Storage | N/A | ✅ **BEST PRACTICE** | OS Keychain (macOS), Credential Vault (Windows) |
+| RFC 8252 Requirement | Section | Status | Notes |
+|---|---|---|---|
+| PKCE (S256) | 8.1 | Compliant | 64-byte crypto-random code verifier, SHA-256 challenge |
+| External user-agent | 8.12 | Compliant | `shell.openExternal()`, no embedded webviews |
+| Loopback interface redirect | 8.3 | Compliant | `http://127.0.0.1:DYNAMIC_PORT/callback` -- primary method |
+| Custom URI scheme redirect | 7.1 | Available | Implemented but not used (providers do not support it) |
+| No client_secret | 8.5 | Compliant | Only `client_id` required; PKCE provides security |
+| Secure state parameter | 5.3.5 | Compliant | 256-bit entropy, validated, 10-minute expiry |
+| Secure token storage | Best practice | Compliant | OS keychain (macOS Keychain, Windows DPAPI, Linux libsecret) |
 
-## 🔐 Key Security Features
+## Key Security Features
 
-### 1. PKCE (Proof Key for Code Exchange) - Section 8.1
+### PKCE (Proof Key for Code Exchange)
 
-**RFC 8252 Requirement**:
-> Native apps MUST use PKCE to protect against authorization code interception attacks.
+Native apps MUST use PKCE to protect against authorization code interception (RFC 8252 Section 8.1).
 
-**Implementation**:
-- **Code Verifier**: 64 bytes of cryptographically secure random data (crypto.randomBytes)
-- **Code Challenge Method**: S256 (SHA-256 hash)
-- **Storage**: Code verifier encrypted using Electron's safeStorage before temporary storage
-- **Validation**: Code verifier sent in token exchange, verified by authorization server
+PersonalFLOW generates a 64-byte cryptographically random code verifier using `crypto.randomBytes()`, derives a SHA-256 code challenge, and encrypts the verifier with Electron `safeStorage` before temporary storage. The code verifier is sent during token exchange; no `client_secret` is transmitted.
 
-```typescript
-// GmailService.ts:557-565
-private generateCodeVerifier(): string {
-  return crypto.randomBytes(64).toString('base64url');
-}
+- **Generation**: `generateCodeVerifier()` in `GmailService.ts`
+- **Challenge**: `generateCodeChallenge()` in `GmailService.ts`
+- **Method**: S256 (SHA-256)
 
-private async generateCodeChallenge(verifier: string): Promise<string> {
-  const hash = crypto.createHash('sha256');
-  hash.update(verifier);
-  return hash.digest('base64url');
-}
-```
+### External Browser
 
-**Authorization Request**:
-```
-https://accounts.google.com/o/oauth2/v2/auth?
-  client_id=xxx&
-  redirect_uri=com.personalflow.app://oauth/callback&
-  response_type=code&
-  scope=...&
-  state=xxx&
-  code_challenge=yyy&
-  code_challenge_method=S256
-```
+Native apps MUST use an external user-agent and MUST NOT use embedded webviews (RFC 8252 Section 8.12). Embedded webviews allow credential phishing and cookie theft.
 
-**Token Exchange** (GmailService.ts:626-645):
-```typescript
-// RFC 8252 Section 8.1: PKCE code_verifier MUST be sent
-const params = new URLSearchParams({
-  code,
-  client_id: config.client_id,
-  redirect_uri: config.redirect_uri,
-  grant_type: 'authorization_code',
-  code_verifier: codeVerifier // PKCE verifier, NO client_secret
-});
-```
+Both `GmailService.ts` and `LinkedInService.ts` use `shell.openExternal(authUrl)` to open the authorization URL in the user's default system browser.
 
-### 2. External User-Agent (System Browser) - Section 8.12
+### Loopback Interface Redirect (Primary Method)
 
-**RFC 8252 Requirement**:
-> Native apps MUST use an external user-agent (system browser) and MUST NOT use embedded user-agents.
+Google and LinkedIn both **require HTTP-based redirect URIs** for desktop applications. Neither provider supports custom URI schemes.
 
-**Why**: Embedded webviews can:
-- Be spoofed by the app to phish credentials
-- Access auth cookies from the embedded browser
-- Bypass browser security features
+PersonalFLOW uses `OAuthRedirectHandler.startLoopbackServer()` to start a temporary HTTP server on the loopback interface:
 
-**Implementation**:
-```typescript
-// GmailService.ts:140, LinkedInService.ts:137
-// RFC 8252 Section 8.12: Open in external browser (not embedded webview)
-await shell.openExternal(authUrl);
-```
+- **Host**: `127.0.0.1` (NOT `localhost`, which can resolve to remote addresses per RFC 8252)
+- **Port**: Dynamic (port `0` for random assignment, as RFC 8252 recommends)
+- **URI format**: `http://127.0.0.1:{port}/callback`
+- **Timeout**: Server auto-shuts down after 5 minutes to prevent port exhaustion
+- **Cleanup**: Server stops after successful callback
 
-**Platforms**:
-- macOS: Opens in Safari/Chrome/default browser
-- Windows: Opens in Edge/Chrome/default browser
-- Linux: Opens in Firefox/Chrome/default browser
+### Custom URI Scheme (Available but Not Used)
 
-### 3. Loopback Interface Redirects - Section 8.3 (PRIMARY METHOD)
+`OAuthRedirectHandler` registers `com.personalflow.app://oauth/callback` as a custom URI scheme using Electron's `setAsDefaultProtocolClient()`. Platform handling:
 
-**⚠️ Important**: Google and LinkedIn **require HTTP-based redirect URIs** and do **NOT** support custom URI schemes for desktop applications.
+- macOS/Linux: `app.on('open-url', ...)` event
+- Windows: `app.on('second-instance', ...)` event
 
-**RFC 8252 Section 8.3**: Loopback Interface Redirection
+**This scheme is not used for Google or LinkedIn OAuth.** Both providers reject custom URI schemes. The implementation exists for potential future integrations with providers that do support them.
 
-**RFC 8252 Requirements**:
-- MUST use loopback interface (`127.0.0.1` or `[::1]`)
-- MUST NOT use `localhost` (can resolve to remote addresses)
-- SHOULD use dynamic port selection (port 0)
-- MUST NOT hardcode ports
+### No client_secret in Native Apps
 
-**Implementation**: `OAuthRedirectHandler.ts:startLoopbackServer()`
+Native apps are public clients -- anyone can decompile the binary and extract embedded secrets. PersonalFLOW does not use `client_secret` in any OAuth flow. PKCE provides equivalent protection.
+
+Connector metadata reflects this:
 
 ```typescript
-async startLoopbackServer(config: RedirectServerConfig = {}): Promise<string> {
-  const {
-    port = 0,        // 0 = random port (RFC 8252 recommended)
-    host = '127.0.0.1' // Loopback interface (NOT localhost)
-  } = config;
-
-  this.loopbackServer = http.createServer((req, res) => {
-    this.handleLoopbackCallback(req, res);
-  });
-
-  this.loopbackServer.listen(port, host, () => {
-    const address = this.loopbackServer!.address() as AddressInfo;
-    const redirectUri = `http://${host}:${address.port}/callback`;
-    // redirectUri example: http://127.0.0.1:54321/callback
-  });
-}
-```
-
-**Primary Method for Google & LinkedIn**:
-- Google OAuth **requires** loopback interface
-- LinkedIn OAuth **requires** http:// or https:// URIs
-- Custom URI schemes **not supported** by these providers
-- RFC 8252 compliant and recommended for desktop apps
-
-**Benefits**:
-- Works with all OAuth providers
-- Auto-shutdown after timeout (prevents port exhaustion)
-- Dynamic port prevents conflicts
-
-### 4. Custom URI Scheme Redirects - Section 7.1 (AVAILABLE BUT NOT USED)
-
-**Status**: ⚠️ Implemented but **not used** for Google/LinkedIn OAuth
-
-**RFC 8252 Recommendation**:
-> Native apps SHOULD use custom URI schemes for OAuth redirects (when supported by provider).
-
-**Implementation**: `OAuthRedirectHandler.ts`
-
-**Custom Scheme**: `com.personalflow.app://oauth/callback`
-
-**Why Not Used**:
-- Google OAuth: Does **NOT** support custom URI schemes
-- LinkedIn OAuth: Does **NOT** support custom URI schemes
-- Both providers require `http://` or `https://` redirect URIs
-
-**Future Use**:
-- Available for OAuth providers that **do** support custom URI schemes
-- Code remains for flexibility with future integrations
-
-**Platform Registration** (for future use):
-```typescript
-// macOS/Linux: open-url event
-app.on('open-url', (event, url) => {
-  event.preventDefault();
-  this.handleCustomSchemeCallback(url);
-});
-
-// Windows: second-instance event
-app.on('second-instance', (event, commandLine) => {
-  const url = commandLine.find(arg => arg.startsWith('com.personalflow.app://'));
-  if (url) {
-    this.handleCustomSchemeCallback(url);
-  }
-});
-```
-
-### 5. No client_secret in Native Apps - Section 8.5
-
-**RFC 8252 Guidance**:
-> Public clients (native apps) SHOULD NOT use client secrets, as they cannot be kept confidential.
-
-**Rationale**:
-- Native apps are "public clients" - anyone can decompile the binary
-- Client secrets embedded in apps can be extracted by attackers
-- PKCE provides sufficient security without client secrets
-- Using client_secret creates a false sense of security
-
-**Before (Non-Compliant)**:
-```typescript
-// ❌ WRONG: Using client_secret in token exchange
-const params = new URLSearchParams({
-  code,
-  client_id: config.client_id,
-  client_secret: config.client_secret, // ❌ Extractable from binary
-  redirect_uri: config.redirect_uri,
-  grant_type: 'authorization_code'
-});
-```
-
-**After (RFC 8252 Compliant)**:
-```typescript
-// ✅ CORRECT: Using PKCE, no client_secret
-const params = new URLSearchParams({
-  code,
-  client_id: config.client_id,
-  redirect_uri: config.redirect_uri,
-  grant_type: 'authorization_code',
-  code_verifier: codeVerifier // PKCE provides security
-});
-```
-
-**Connector Metadata Updated**:
-```typescript
-// GmailConnector.ts:35, LinkedInConnector.ts:35
-requiredCredentials: ['client_id'], // Only client_id, no client_secret
+// GmailConnector.ts and LinkedInConnector.ts
+requiredCredentials: ['client_id'],
 optionalCredentials: [],
-version: '2.0.0', // v2.0.0 - RFC 8252 compliant
+version: '2.0.0',
 ```
 
-### 6. Secure State Parameter - Section 5.3.5
+### Secure State Parameter
 
-**RFC 8252 Requirement**:
-> Native apps MUST use the state parameter for CSRF protection.
+The `state` parameter prevents CSRF attacks (RFC 8252 Section 5.3.5):
 
-**Implementation**:
-```typescript
-// GmailService.ts:554
-private generateSecureToken(): string {
-  return crypto.randomBytes(32).toString('base64url');
-}
-```
+1. Generated with 32 bytes of crypto-random data (256 bits of entropy) via `generateSecureToken()` in `GmailService.ts`
+2. Stored with the encrypted PKCE code verifier and a 10-minute expiration
+3. Validated on callback -- must match a stored, unexpired state
+4. Deleted immediately after use (single-use)
 
-**State Lifecycle**:
-1. **Generation**: 32 bytes crypto-random (256 bits of entropy)
-2. **Storage**: Stored with expiration (10 minutes)
-3. **Encryption**: Code verifier encrypted with Electron safeStorage
-4. **Validation**: State validated in callback, then deleted
-5. **Cleanup**: Auto-expires after 10 minutes
+### Secure Token Storage
 
-**State Validation** (GmailService.ts:142-146):
-```typescript
-const stateData = await this.retrieveOAuthState(state);
-if (!stateData) {
-  throw new Error('Invalid or expired OAuth state');
-}
-// Validate state matches callback parameter
-// Clean up state after use
-await this.deleteOAuthState(state);
-```
+OAuth tokens are stored in the OS keychain, never in the SQLite database:
 
-### 7. Secure Token Storage (Best Practice)
+- **macOS**: Keychain
+- **Windows**: Credential Vault (DPAPI)
+- **Linux**: libsecret
 
-**RFC 8252 Guidance**:
-> Tokens should be stored securely using platform-specific mechanisms.
+**Gmail**: `storeTokensInKeychain()` in `GmailService.ts` with service name `personalflow-gmail-oauth`
 
-**Implementation**: OS Keychain (not SQLite)
+**LinkedIn**: `storeTokensInKeychain()` in `LinkedInApiHelpers.ts` (imported by `LinkedInService.ts`) with service name `personalflow-linkedin-oauth`
 
-**Gmail & LinkedIn**:
-```typescript
-// GmailService.ts:659-673, LinkedInService.ts:593-605
-private async storeTokensInKeychain(
-  integration_id: string,
-  tokens: OAuthTokens
-): Promise<void> {
-  const service = 'personalflow-gmail-oauth';
-  const account = integration_id;
-  const tokenData = JSON.stringify(tokens);
+The underlying platform abstraction is in `PlatformSecureStorage.ts`, which wraps the keychain utility.
 
-  // Platform-specific secure storage:
-  // - macOS: Keychain
-  // - Windows: Credential Vault
-  // - Linux: libsecret
-  await keychain.setPassword(service, account, tokenData);
-}
-```
+## Architecture
 
-**Benefits**:
-- **OS-level encryption**: Uses system's secure storage
-- **Access control**: Requires user authentication to access
-- **Not in database**: Tokens never stored in SQLite
-- **Platform-native**: Uses best-in-class storage for each OS
-
-## 🏗️ Architecture
-
-### OAuth Redirect Handler
+### OAuthRedirectHandler (RFC 8252 Compliant)
 
 **File**: `src/electron/oauth/OAuthRedirectHandler.ts`
 
-**Features**:
-- Singleton pattern for app-wide OAuth handling
-- Supports both custom URI scheme and loopback redirects
-- Automatic callback registration and cleanup
-- Platform-aware (macOS, Windows, Linux)
-- Timeout protection (prevents hanging servers)
-- Concurrent state tracking (multiple OAuth flows)
+Singleton that manages all RFC 8252 compliant OAuth redirects:
 
-**Usage**:
-```typescript
-const redirectHandler = OAuthRedirectHandler.getInstance();
+- `startLoopbackServer(config)` -- starts HTTP server on loopback interface with dynamic port
+- `getCustomSchemeRedirectUri()` -- returns custom URI scheme (not used for current providers)
+- `registerCallback(state, handler)` -- registers a handler for a specific OAuth state
+- `stopLoopbackServer()` -- stops the HTTP server and cleans up resources
+- `cleanup()` -- clears all handlers and stops server
 
-// Get custom URI scheme redirect
-const redirectUri = redirectHandler.getCustomSchemeRedirectUri();
-// Returns: com.personalflow.app://oauth/callback
+The handler also manages LinkedIn contact import deep links via `registerLinkedinImportHandler()`.
 
-// Or start loopback server
-const redirectUri = await redirectHandler.startLoopbackServer({ port: 0 });
-// Returns: http://127.0.0.1:54321/callback
+### Service Layer
 
-// Register callback handler
-redirectHandler.registerCallback(state, async (callbackData) => {
-  if (callbackData.error) {
-    // Handle OAuth error
-    return;
-  }
-  await handleOAuthCallback(callbackData.code, callbackData.state);
-});
-```
+**GmailService** (`src/services/kg/integrations/GmailService.ts`):
+- Uses `OAuthRedirectHandler.startLoopbackServer()` for redirect URI
+- Implements PKCE generation and validation
+- Stores tokens in OS keychain
 
-### Service Layer Updates
+**LinkedInService** (`src/services/kg/integrations/LinkedInService.ts`):
+- Uses `OAuthRedirectHandler.startLoopbackServer()` for redirect URI
+- Imports `storeTokensInKeychain()` and `getTokensFromKeychain()` from `LinkedInApiHelpers.ts`
+- PKCE code verifier required for token exchange
 
-**GmailService** (v2.0.0 - RFC 8252 Compliant):
-- Uses `OAuthRedirectHandler` for redirect URIs
-- **Loopback interface** (`http://127.0.0.1:DYNAMIC_PORT`) - Google requirement
-- Removed client_secret from OAuth config
-- PKCE code_verifier required for all token exchanges
-- Tokens stored in OS keychain only
+**LinkedInApiHelpers** (`src/services/kg/integrations/LinkedInApiHelpers.ts`):
+- Contains `storeTokensInKeychain()`, `getTokensFromKeychain()`, and other LinkedIn API utilities
+- Extracted from `LinkedInService.ts` for file size management
 
-**LinkedInService** (v2.0.0 - RFC 8252 Compliant):
-- Uses `OAuthRedirectHandler` for redirect URIs
-- **Loopback interface** (`http://127.0.0.1:DYNAMIC_PORT`) - LinkedIn requirement
-- Removed client_secret from OAuth config
-- PKCE code_verifier required for all token exchanges
-- Migrated from SQLite to OS keychain for token storage
+**Connectors** (`src/services/kg/integrations/connectors/`):
+- `GmailConnector.ts` and `LinkedInConnector.ts` both specify `requiredCredentials: ['client_id']` and `version: '2.0.0'`
 
-## 🧪 Testing RFC 8252 Compliance
+### Legacy OAuth Callback Server (Not RFC 8252 Compliant)
 
-### Manual Testing
+**File**: `src/electron/oauthCallbackServer.ts`
 
-**1. Test Custom URI Scheme**:
-```bash
-# Test URI scheme registration
-open "com.personalflow.app://oauth/callback?code=test&state=test"
-# Should launch PersonalFLOW and log callback
-```
+This is a **separate, legacy** OAuth callback server that predates the RFC 8252 implementation. It is **not compliant** with RFC 8252:
 
-**2. Test Loopback Server**:
-```bash
-# Start app, trigger OAuth
-# Check that redirect URI uses 127.0.0.1 (not localhost)
-# Verify dynamic port (changes each time)
-```
+- Uses hardcoded ports (8080, 8081, 8082) instead of dynamic port assignment
+- Forwards callbacks by loading a URL into the Electron `BrowserWindow` rather than using registered callback handlers
+- Also serves as the LinkedIn extension API server (routes `/api/linkedin/*` requests)
 
-**3. Test PKCE**:
-```bash
-# Monitor OAuth flow in browser dev tools
-# Verify code_challenge in authorization URL
-# Verify code_verifier in token exchange (no client_secret)
-```
+This server coexists with `OAuthRedirectHandler` but serves different purposes. The compliant OAuth flows in `GmailService` and `LinkedInService` use `OAuthRedirectHandler`, not this legacy server.
 
-**4. Test Token Storage**:
-```bash
-# macOS: Check Keychain Access app
-# Search for "personalflow-gmail-oauth" or "personalflow-linkedin-oauth"
-# Verify tokens stored, not in SQLite database
-```
+## Testing
+
+### Manual Testing Steps
+
+1. **Loopback server**: Trigger an OAuth flow, verify the redirect URI uses `127.0.0.1` with a random port (not `localhost`, not a hardcoded port).
+
+2. **PKCE**: In browser dev tools (Network tab), verify the authorization URL contains `code_challenge` and `code_challenge_method=S256`. Verify the token exchange request contains `code_verifier` and no `client_secret`.
+
+3. **Token storage**: On macOS, open Keychain Access and search for `personalflow-gmail-oauth` or `personalflow-linkedin-oauth`. Verify tokens are stored there and not in the SQLite database.
+
+4. **Custom URI scheme**: Run `open "com.personalflow.app://oauth/callback?code=test&state=test"` on macOS. PersonalFLOW should receive the callback (though this scheme is not used in production OAuth flows).
+
+5. **External browser**: Verify the OAuth consent screen opens in the system default browser, not in an embedded webview.
 
 ### Security Audit Checklist
 
-- [ ] No client_secret in source code or environment variables
-- [ ] PKCE used in all OAuth flows (S256 method)
-- [ ] Tokens stored in OS keychain, never SQLite
-- [ ] Custom URI scheme registered on app startup
-- [ ] Loopback server uses 127.0.0.1 (not localhost)
-- [ ] Loopback server uses dynamic ports (port 0)
-- [ ] State parameter validated and time-limited
-- [ ] Code verifier encrypted before storage
-- [ ] External browser used (no embedded webviews)
+- [ ] No `client_secret` in source code, environment variables, or configuration
+- [ ] PKCE used in all OAuth flows with S256 method
+- [ ] Code verifier is 64 bytes (512 bits of entropy)
+- [ ] Code verifier encrypted with `safeStorage` before temporary storage
+- [ ] Tokens stored in OS keychain, never in SQLite
+- [ ] Loopback server uses `127.0.0.1` (not `localhost`)
+- [ ] Loopback server uses dynamic port (port `0`)
+- [ ] Loopback server auto-shuts down after timeout
+- [ ] State parameter is cryptographically random (256 bits)
+- [ ] State parameter validated and single-use
+- [ ] State parameter expires after 10 minutes
+- [ ] External browser used for authorization (no embedded webviews)
+- [ ] Custom URI scheme registered but not used for Google/LinkedIn
 
-## 📚 References
+## References
 
-- **RFC 8252**: OAuth 2.0 for Native Apps
-  https://datatracker.ietf.org/doc/html/rfc8252
-
-- **RFC 7636**: Proof Key for Code Exchange (PKCE)
-  https://datatracker.ietf.org/doc/html/rfc7636
-
-- **Google OAuth 2.0 for Mobile & Desktop Apps**
-  https://developers.google.com/identity/protocols/oauth2/native-app
-
-- **LinkedIn OAuth 2.0 Authorization**
-  https://docs.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
-
-## 🎯 Benefits of RFC 8252 Compliance
-
-1. **Enhanced Security**: PKCE prevents authorization code interception
-2. **No Client Secrets**: Eliminates extractable secrets from binary
-3. **Platform Integration**: Custom URI scheme integrates with OS
-4. **User Trust**: External browser shows real domain (no phishing)
-5. **Best Practices**: Follows OAuth 2.0 industry standards
-6. **Future-Proof**: Aligned with modern OAuth recommendations
-7. **Audit-Ready**: Compliance with security standards
-
-## 🔄 Migration from v1.0.0
-
-**Breaking Changes**:
-- `client_secret` removed from connector configuration
-- Redirect URI changed from `http://localhost:PORT` to custom scheme
-- Token storage migrated from SQLite to OS keychain
-
-**Migration Steps**:
-1. Remove `GOOGLE_CLIENT_SECRET` and `LINKEDIN_CLIENT_SECRET` from environment
-2. Re-authenticate Gmail and LinkedIn integrations
-3. Verify tokens stored in OS keychain (not database)
-4. Update OAuth app configuration in Google Cloud Console / LinkedIn Developer Portal:
-   - **Google**: Add redirect URI `http://127.0.0.1/callback` (or specific ports)
-   - **LinkedIn**: Add redirect URL `http://127.0.0.1/callback` (or specific ports)
-   - Remove old `http://localhost:PORT` redirect URIs (non-compliant)
-
-## ✅ Compliance Verification
-
-**Date**: 2024-01-15
-**Version**: v2.0.0
-**Auditor**: Claude Code
-**Status**: **FULLY COMPLIANT** with RFC 8252
-
-**Verified Implementations**:
-- [x] PKCE with S256 (Section 8.1)
-- [x] External user-agent (Section 8.12)
-- [x] Custom URI scheme (Section 7.1)
-- [x] Loopback interface (Section 8.3)
-- [x] No client_secret (Section 8.5)
-- [x] Secure state (Section 5.3.5)
-- [x] OS keychain storage (Best Practice)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://datatracker.ietf.org/doc/html/rfc8252)
+- [RFC 7636: Proof Key for Code Exchange (PKCE)](https://datatracker.ietf.org/doc/html/rfc7636)
+- [Google OAuth 2.0 for Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)
+- [LinkedIn OAuth 2.0 Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow)
 
 ---
 
-**Last Updated**: 2024-01-15
-**Maintained By**: PersonalFLOW Security Team
+**Last Updated**: 2026-03-06

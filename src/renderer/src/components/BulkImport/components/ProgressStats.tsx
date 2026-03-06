@@ -38,7 +38,9 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">{t('importProgress.processed')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('importProgress.processed')}
+            </p>
             <p className="text-xl font-bold text-foreground">
               {progress.processed_rows}
             </p>
@@ -53,7 +55,9 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">{t('importProgress.successful')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('importProgress.successful')}
+            </p>
             <p className="text-xl font-bold text-green-600 dark:text-green-400">
               {progress.successful_rows}
             </p>
@@ -68,7 +72,9 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">{t('importProgress.failed')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('importProgress.failed')}
+            </p>
             <p className="text-xl font-bold text-red-600 dark:text-red-400">
               {progress.failed_rows}
             </p>
@@ -83,7 +89,9 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">{t('importProgress.timeLeft')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('importProgress.timeLeft')}
+            </p>
             <p className="text-xl font-bold text-foreground">
               {estimatedTimeRemaining}
             </p>

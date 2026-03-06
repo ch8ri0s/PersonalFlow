@@ -11,18 +11,23 @@ import type { DiscoveredContact, ScanProgress } from './GmailScanService.types';
 /** Build a company summary from discovered contacts, grouped by domain (Story 5.3). */
 export function buildCompanySummary(
   discoveredContacts: Map<string, DiscoveredContact>
-): ServiceResult<Array<{
-  domain: string;
-  company_name: string;
-  confidence: number;
-  contact_count: number;
-}>> {
-  const companyMap = new Map<string, {
+): ServiceResult<
+  Array<{
     domain: string;
     company_name: string;
     confidence: number;
     contact_count: number;
-  }>();
+  }>
+> {
+  const companyMap = new Map<
+    string,
+    {
+      domain: string;
+      company_name: string;
+      confidence: number;
+      contact_count: number;
+    }
+  >();
 
   for (const contact of discoveredContacts.values()) {
     if (!contact.company) continue;
@@ -53,18 +58,22 @@ export async function saveScanHistory(
   if (!dbService || !scanProgress) return;
 
   try {
-    dbService.prepare(`
+    dbService
+      .prepare(
+        `
       INSERT INTO gmail_scan_history
         (started_at, completed_at, emails_scanned, contacts_discovered, contacts_skipped_duplicate, status)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(
-      scanProgress.started_at,
-      new Date().toISOString(),
-      scanProgress.scanned_emails,
-      discoveredCount,
-      scanProgress.duplicates_skipped,
-      scanProgress.status,
-    );
+    `
+      )
+      .run(
+        scanProgress.started_at,
+        new Date().toISOString(),
+        scanProgress.scanned_emails,
+        discoveredCount,
+        scanProgress.duplicates_skipped,
+        scanProgress.status
+      );
   } catch (error) {
     logger.debug('Could not save scan history:', {
       error: error instanceof Error ? error.message : String(error),
@@ -85,8 +94,14 @@ export async function storeLastScanTimestamp(
       properties: { key: 'gmail_last_scan_at' },
     });
 
-    if (existing.success && existing.data && existing.data.entities.length > 0) {
-      await entityService.updateEntity(existing.data.entities[0].id, { value: timestamp });
+    if (
+      existing.success &&
+      existing.data &&
+      existing.data.entities.length > 0
+    ) {
+      await entityService.updateEntity(existing.data.entities[0].id, {
+        value: timestamp,
+      });
     } else {
       await entityService.createEntity('Setting', {
         key: 'gmail_last_scan_at',
@@ -96,7 +111,9 @@ export async function storeLastScanTimestamp(
     }
   } catch (error) {
     if (error instanceof Error) {
-      logger.warn('Failed to store last scan timestamp:', { error: error.message });
+      logger.warn('Failed to store last scan timestamp:', {
+        error: error.message,
+      });
     }
   }
 }
@@ -123,7 +140,9 @@ export function updateProgressMetrics(
   const elapsedMinutes = elapsedMs / 60000;
 
   if (elapsedMinutes > 0) {
-    scanProgress.scan_rate_per_minute = Math.round(totalProcessed / elapsedMinutes);
+    scanProgress.scan_rate_per_minute = Math.round(
+      totalProcessed / elapsedMinutes
+    );
     const remaining = scanProgress.total_emails - totalProcessed;
     if (remaining > 0 && scanProgress.scan_rate_per_minute > 0) {
       scanProgress.estimated_remaining_seconds = Math.round(

@@ -401,5 +401,5 @@ afterEach(() => {
 - [Knowledge Graph Performance Optimizations](/docs/04-specification/testing/kg-optimizations-testing.md)
 - [Mock Architecture Patterns](/docs/04-specification/testing/mock-architecture-patterns.md)
 - [Service Architecture](/docs/04-specification/01-service-architecture.md)
-- [Data Architecture](/docs/04-specification/02-data-architecture-kg.md)
+- [Data Architecture](/docs/04-specification/02-data-architecture.md)
 - [Knowledge Graph Overview](/docs/02-epics/00-overview.md)

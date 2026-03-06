@@ -1019,6 +1019,11 @@ export const linkedInGetConnectionsSchema = z.object({
 
 export const linkedInRefreshConnectionSchema = z.object({});
 
+export const linkedInGetApiPortSchema = z.object({});
+export const linkedInHealthCheckSchema = z.object({});
+export const linkedInGetExtensionPathSchema = z.object({});
+export const linkedInOpenExtensionFolderSchema = z.object({});
+
 export const linkedInSearchWithManualSelectionSchema = z.object({
   query: z.string().min(1).max(500),
   options: z
@@ -1999,6 +2004,10 @@ export const schemas = {
     getConnections: linkedInGetConnectionsSchema,
     refreshConnection: linkedInRefreshConnectionSchema,
     searchWithManualSelection: linkedInSearchWithManualSelectionSchema,
+    getApiPort: linkedInGetApiPortSchema,
+    healthCheck: linkedInHealthCheckSchema,
+    getExtensionPath: linkedInGetExtensionPathSchema,
+    openExtensionFolder: linkedInOpenExtensionFolderSchema,
   },
   gmail: {
     getStatus: gmailGetStatusSchema,

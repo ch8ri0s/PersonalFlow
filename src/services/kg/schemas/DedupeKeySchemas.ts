@@ -21,20 +21,25 @@ import { z } from 'zod';
  */
 export const DedupeKeySchema = z
   .string()
-  .regex(/^[a-f0-9]{16}$/, 'Invalid dedupe key format: must be 16 lowercase hex characters');
+  .regex(
+    /^[a-f0-9]{16}$/,
+    'Invalid dedupe key format: must be 16 lowercase hex characters'
+  );
 
 /**
  * Optional dedupe key (can be empty string or undefined)
  */
-export const OptionalDedupeKeySchema = z.union([
-  DedupeKeySchema,
-  z.literal(''),
-]).optional();
+export const OptionalDedupeKeySchema = z
+  .union([DedupeKeySchema, z.literal('')])
+  .optional();
 
 /**
  * Array of dedupe keys (e.g., for email_keys or phone_keys)
  */
-export const DedupeKeyArraySchema = z.array(DedupeKeySchema).optional().default([]);
+export const DedupeKeyArraySchema = z
+  .array(DedupeKeySchema)
+  .optional()
+  .default([]);
 
 // ============================================================================
 // Contact Dedupe Properties Schema
@@ -89,7 +94,9 @@ export function areValidDedupeKeys(keys: string[]): boolean {
 /**
  * Validate dedupe key type (SQL-safe column name)
  */
-export function isValidDedupeKeyType(keyType: string): keyType is DedupeKeyType {
+export function isValidDedupeKeyType(
+  keyType: string
+): keyType is DedupeKeyType {
   const result = DedupeKeyTypeSchema.safeParse(keyType);
   return result.success;
 }
@@ -97,9 +104,10 @@ export function isValidDedupeKeyType(keyType: string): keyType is DedupeKeyType 
 /**
  * Validate contact dedupe properties structure
  */
-export function validateContactDedupeProperties(
-  props: unknown
-): { valid: boolean; errors: string[] } {
+export function validateContactDedupeProperties(props: unknown): {
+  valid: boolean;
+  errors: string[];
+} {
   const result = ContactDedupePropertiesSchema.safeParse(props);
 
   if (result.success) {
@@ -117,4 +125,6 @@ export function validateContactDedupeProperties(
 // ============================================================================
 
 export type DedupeKey = z.infer<typeof DedupeKeySchema>;
-export type ContactDedupeProperties = z.infer<typeof ContactDedupePropertiesSchema>;
+export type ContactDedupeProperties = z.infer<
+  typeof ContactDedupePropertiesSchema
+>;

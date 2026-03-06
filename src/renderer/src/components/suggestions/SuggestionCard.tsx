@@ -127,13 +127,20 @@ export interface SuggestionCardProps {
   className?: string;
 }
 
-const getContactDisplayName = (payload: Record<string, unknown>, t: (key: string) => string): string => {
+const getContactDisplayName = (
+  payload: Record<string, unknown>,
+  t: (key: string) => string
+): string => {
   const firstName = payload.first_name || payload.firstName || '';
   const lastName = payload.last_name || payload.lastName || '';
   const fromParsed = `${firstName} ${lastName}`.trim();
   if (fromParsed) return fromParsed;
   // Fallback to raw name or email
-  return (payload.name as string) || (payload.email as string) || t('suggestions.unknownContact');
+  return (
+    (payload.name as string) ||
+    (payload.email as string) ||
+    t('suggestions.unknownContact')
+  );
 };
 
 /** Get classification badge label for contact suggestions (Story 5.7) */
@@ -141,12 +148,17 @@ const getClassificationLabel = (
   payload: Record<string, unknown>
 ): string | null => {
   const classification = payload.classification as string | undefined;
-  if (classification === 'business_contact') return 'suggestions.classificationBusiness';
-  if (classification === 'personal_contact') return 'suggestions.classificationPersonal';
+  if (classification === 'business_contact')
+    return 'suggestions.classificationBusiness';
+  if (classification === 'personal_contact')
+    return 'suggestions.classificationPersonal';
   return null;
 };
 
-const getCompanyDisplayName = (payload: Record<string, unknown>, t: (key: string) => string): string =>
+const getCompanyDisplayName = (
+  payload: Record<string, unknown>,
+  t: (key: string) => string
+): string =>
   (payload.company_name as string) ||
   (payload.companyName as string) ||
   (payload.name as string) ||
@@ -155,7 +167,10 @@ const getCompanyDisplayName = (payload: Record<string, unknown>, t: (key: string
 /**
  * Get display name from suggestion payload
  */
-const getDisplayName = (suggestion: Suggestion, t: (key: string) => string): string => {
+const getDisplayName = (
+  suggestion: Suggestion,
+  t: (key: string) => string
+): string => {
   const { payload, suggestionType } = suggestion;
 
   const handlers: Record<string, () => string> = {
@@ -221,7 +236,9 @@ export const SuggestionCard = ({
     suggestion.suggestionType === 'contact'
       ? getClassificationLabel(suggestion.payload)
       : null;
-  const classificationLabel = classificationLabelKey ? t(classificationLabelKey) : null;
+  const classificationLabel = classificationLabelKey
+    ? t(classificationLabelKey)
+    : null;
 
   return (
     <Card
@@ -251,10 +268,7 @@ export const SuggestionCard = ({
                 {typeLabel}
               </Badge>
               {classificationLabel && (
-                <Badge
-                  variant="secondary"
-                  className="text-xs"
-                >
+                <Badge variant="secondary" className="text-xs">
                   {classificationLabel}
                 </Badge>
               )}

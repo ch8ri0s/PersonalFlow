@@ -434,7 +434,7 @@ export const VirtualizedContactTable: React.FC<
         columns={columns}
         data={contacts}
         searchColumn="name"
-        searchPlaceholder="Search contacts by name, email, company..."
+        searchPlaceholder={tContacts('searchPlaceholder')}
         virtualized={true}
         estimatedRowHeight={64}
         overscan={5}

@@ -909,7 +909,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * Optimized batch method to get contact methods for multiple contacts at once
    * Eliminates N+1 problem when syncing multiple contacts
    */
-   
+
   private async batchGetContactMethods(
     contactIds: string[]
   ): Promise<

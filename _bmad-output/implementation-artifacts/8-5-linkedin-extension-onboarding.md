@@ -1,6 +1,6 @@
 # Story 8.5: LinkedIn Chrome Extension Onboarding Flow
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -92,108 +92,83 @@ so that I can capture LinkedIn profiles directly into my Knowledge Graph as I br
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Backend — Start HTTP API server at app launch (AC: #3, #7)
-  - [ ] 1.1: In `src/main/index.ts`, call `startOAuthCallbackServer(mainWindow)` during app initialization, AFTER `setLinkedinServices()` call (around line 253+)
-  - [ ] 1.2: The server must start after services are initialized so `getLinkedinServices()` works for `/api/linkedin/` routes
-  - [ ] 1.3: Store the returned port number for later use (already in `assignedPort` via `oauthCallbackServer.ts`)
-  - [ ] 1.4: Add a new IPC handler `linkedin:getApiPort` in `linkedinHandlers.ts` that calls `getOAuthCallbackPort()` and returns the port number — the renderer needs this to know which port the extension is connecting on
-  - [ ] 1.5: Handle idempotency: `startOAuthCallbackServer` already returns early if already running (line 65-70 of `oauthCallbackServer.ts`), so safe to call at startup even if Gmail flow triggers it later
+- [x] Task 1: Backend — Start HTTP API server at app launch (AC: #3, #7)
+  - [x] 1.1: In `src/main/index.ts`, call `startOAuthCallbackServer(mainWindow)` during app initialization, AFTER `setLinkedinServices()` call (around line 253+)
+  - [x] 1.2: The server must start after services are initialized so `getLinkedinServices()` works for `/api/linkedin/` routes
+  - [x] 1.3: Store the returned port number for later use (already in `assignedPort` via `oauthCallbackServer.ts`)
+  - [x] 1.4: Add a new IPC handler `linkedin:getApiPort` in `linkedinHandlers.ts` that calls `getOAuthCallbackPort()` and returns the port number — the renderer needs this to know which port the extension is connecting on
+  - [x] 1.5: Handle idempotency: `startOAuthCallbackServer` already returns early if already running (line 65-70 of `oauthCallbackServer.ts`), so safe to call at startup even if Gmail flow triggers it later
 
-- [ ] Task 2: Backend — Add import notification IPC event (AC: #4, #5)
-  - [ ] 2.1: In `src/electron/oauthCallbackServer.ts`, after a successful `/api/linkedin/contact` response, emit IPC event to renderer: `mainWindow.webContents.send('linkedin:contact-imported', { contact, was_merged, is_new })`
-  - [ ] 2.2: The `mainWindow` reference is already available in the `oauthCallbackServer.ts` module scope (set by `startOAuthCallbackServer`)
-  - [ ] 2.3: Add the event emission inside the `.then((result) => { ... })` block in `oauthCallbackServer.ts` where it calls `routeLinkedinApi` for the `/api/linkedin/contact` route (around lines 387-398)
-  - [ ] 2.4: Only emit for successful imports (status 200)
+- [x] Task 2: Backend — Add import notification IPC event (AC: #4, #5)
+  - [x] 2.1: In `src/electron/oauthCallbackServer.ts`, after a successful `/api/linkedin/contact` response, emit IPC event to renderer: `mainWindow.webContents.send('linkedin:contact-imported', { contact, was_merged, is_new })`
+  - [x] 2.2: The `mainWindow` reference is already available in the `oauthCallbackServer.ts` module scope (set by `startOAuthCallbackServer`)
+  - [x] 2.3: Add the event emission inside the `.then((result) => { ... })` block in `oauthCallbackServer.ts` where it calls `routeLinkedinApi` for the `/api/linkedin/contact` route (around lines 387-398)
+  - [x] 2.4: Only emit for successful imports (status 200)
 
-- [ ] Task 3: Frontend — Update Welcome page with LinkedIn path (AC: #1)
-  - [ ] 3.1: In `src/renderer/src/pages/Welcome.tsx` (created by Story 8.1), add third path card: "Connect LinkedIn Extension" with Lucide `Linkedin` icon
-  - [ ] 3.2: Add description text: browser extension for capturing LinkedIn profiles
-  - [ ] 3.3: Add small note about Chrome/Chromium browser compatibility
-  - [ ] 3.4: Add route navigation to `/onboarding/linkedin` on card click
-  - [ ] 3.5: Update layout from 2-column to 3-column grid (desktop), stack vertically on narrow viewports
-  - [ ] 3.6: Card order: Gmail (most automated) -> LinkedIn Extension (semi-automated) -> Manual (basic)
+- [x] Task 3: Frontend — Update Welcome page with LinkedIn path (AC: #1)
+  - [x] 3.1: In `src/renderer/src/pages/Welcome.tsx` (created by Story 8.1), add third path card: "Connect LinkedIn Extension" with Lucide `Linkedin` icon
+  - [x] 3.2: Add description text: browser extension for capturing LinkedIn profiles
+  - [x] 3.3: Add small note about Chrome/Chromium browser compatibility
+  - [x] 3.4: Add route navigation to `/onboarding/linkedin` on card click
+  - [x] 3.5: Update layout from 2-column to 3-column grid (desktop), stack vertically on narrow viewports
+  - [x] 3.6: Card order: Gmail (most automated) -> LinkedIn Extension (semi-automated) -> Manual (basic)
 
-- [ ] Task 4: Frontend — Create LinkedIn Onboarding page component (AC: #2, #3, #4, #5, #6, #8)
-  - [ ] 4.1: Create `LinkedInOnboarding.tsx` page in `src/renderer/src/pages/onboarding/`
-  - [ ] 4.2: Implement as multi-step flow with internal state (step 1: install, step 2: connect, step 3: capture)
-  - [ ] 4.3: Step 1 (Install): Extension value proposition, "Install Extension" CTA (calls `window.kg.invoke('system:openExternal', { url: CHROME_STORE_URL })`), "I already have it installed" link, "Skip for now" link
-  - [ ] 4.4: Step 2 (Connect): Call `linkedin:startApiServer` first, then poll via `useLinkedInExtensionStatus` hook, spinner with `aria-live="polite"`, success/retry states
-  - [ ] 4.5: Step 3 (Capture): "Open LinkedIn" CTA (calls `system:openExternal`), listen for `linkedin:contact-imported` via `useLinkedInFirstImport` hook, success celebration with contact details
-  - [ ] 4.6: Add progress indicator showing current step (1/3, 2/3, 3/3) with `aria-current="step"` on active step
-  - [ ] 4.7: "Try a different method" link at bottom navigates to `/welcome`
-  - [ ] 4.8: "Skip for now" link calls `useOnboarding().completeOnboarding()` and navigates to `/dashboard`
-  - [ ] 4.9: Offline detection: if `!navigator.onLine`, show offline message with "Try different method" / "Skip" options
-  - [ ] 4.10: Renders OUTSIDE `AppLayout` (full-screen centered, no sidebar) — same as all onboarding pages
-  - [ ] 4.11: Define `CHROME_STORE_URL` as a constant (placeholder: `https://chromewebstore.google.com/detail/personalflow/EXTENSION_ID_HERE` — update with real ID when published)
+- [x] Task 4: Frontend — Create LinkedIn Onboarding page component (AC: #2, #3, #4, #5, #6, #8)
+  - [x] 4.1: Create `LinkedInOnboarding.tsx` page in `src/renderer/src/pages/onboarding/`
+  - [x] 4.2: Implement as multi-step flow with internal state (step 1: install, step 2: connect, step 3: capture)
+  - [x] 4.3: Step 1 (Install): Extension value proposition, sideloading instructions with "Open Extension Folder" CTA, "I already have it installed" link, "Skip for now" link
+  - [x] 4.4: Step 2 (Connect): Poll via `useLinkedInExtensionStatus` hook (IPC-based health check), spinner with `aria-live="polite"`, success/retry states
+  - [x] 4.5: Step 3 (Capture): "Open LinkedIn" CTA (calls `system:openExternal`), listen for `linkedin:contact-imported` via `useLinkedInFirstImport` hook, success celebration with contact details
+  - [x] 4.6: Add progress indicator showing current step (1/3, 2/3, 3/3) with `aria-current="step"` on active step
+  - [x] 4.7: "Try a different method" link at bottom navigates to `/welcome`
+  - [x] 4.8: "Skip for now" link calls `useOnboarding().completeOnboarding()` and navigates to `/dashboard`
+  - [x] 4.9: Offline detection: if `!navigator.onLine`, show offline message with "Try different method" / "Skip" options
+  - [x] 4.10: Renders OUTSIDE `AppLayout` (full-screen centered, no sidebar) — same as all onboarding pages
+  - [x] 4.11: Uses sideloading flow (open extension folder + chrome://extensions load unpacked) instead of Chrome Web Store (extension not yet published)
 
-- [ ] Task 5: Frontend — Create `useLinkedInExtensionStatus` hook (AC: #3, #7)
-  - [ ] 5.1: Create hook in `src/renderer/src/hooks/app/useLinkedInExtensionStatus.ts`
-  - [ ] 5.2: On `startPolling()`: first call `window.kg.invoke('linkedin:getApiPort')` to get the active port
-  - [ ] 5.3: Poll `http://127.0.0.1:${port}/api/linkedin/health` via `fetch()` every 2 seconds
-  - [ ] 5.4: The health endpoint returns `{ status: 'ok', version }` if the server is running. Connection detection: when the extension is installed and active, it also polls this endpoint — so the app can monitor incoming requests. However, for simplicity, treat a successful health response as "server ready" and advance to step 3 (capture) where actual import confirms extension is working.
-  - [ ] 5.5: Expose `isServerReady`, `isPolling`, `error`, `port`, `startPolling()`, `stopPolling()`
-  - [ ] 5.6: Auto-stop on successful response or after 30-second timeout
-  - [ ] 5.7: Cleanup on unmount (clear interval, abort pending fetches)
-  - [ ] 5.8: NOTE: This is distinct from `useIntegrationStatus` hook which checks KG Integration entities and OAuth tokens. This hook checks the HTTP server availability for Chrome extension communication.
+- [x] Task 5: Frontend — Create `useLinkedInExtensionStatus` hook (AC: #3, #7)
+  - [x] 5.1: Create hook in `src/renderer/src/hooks/app/useLinkedInExtensionStatus.ts`
+  - [x] 5.2: On `startPolling()`: call `window.kg.invoke('linkedin:getApiPort')` to get the active port
+  - [x] 5.3: Poll via IPC `linkedin:healthCheck` every 2 seconds (not direct fetch — sandboxed renderer cannot reach 127.0.0.1)
+  - [x] 5.4: Treat a successful health response as "server ready" and advance to capture step
+  - [x] 5.5: Expose `isServerReady`, `isPolling`, `error`, `port`, `startPolling()`, `stopPolling()`
+  - [x] 5.6: Auto-stop on successful response or after 30-second timeout
+  - [x] 5.7: Cleanup on unmount (clear interval)
+  - [x] 5.8: NOTE: This is distinct from `useIntegrationStatus` hook which checks KG Integration entities and OAuth tokens. This hook checks the HTTP server availability for Chrome extension communication.
 
-- [ ] Task 6: Frontend — Create `useLinkedInFirstImport` hook (AC: #5)
-  - [ ] 6.1: Create hook in `src/renderer/src/hooks/app/useLinkedInFirstImport.ts`
-  - [ ] 6.2: Register IPC listener for `linkedin:contact-imported` event using `window.kg.on('linkedin:contact-imported', callback)` (or `window.electron.ipcRenderer.on` depending on preload API)
-  - [ ] 6.3: When event fires, store the imported contact data
-  - [ ] 6.4: Expose `firstContact: { name, company, title } | null`, `isWaiting: boolean`, `hasImported: boolean`
-  - [ ] 6.5: Cleanup listener on unmount
-  - [ ] 6.6: Check preload API: if `window.kg.on` is not exposed for renderer-bound events, add an IPC event bridge in preload (`src/main/preload.ts` or `src/preload/security.ts`) for the `linkedin:contact-imported` channel
+- [x] Task 6: Frontend — Create `useLinkedInFirstImport` hook (AC: #5)
+  - [x] 6.1: Create hook in `src/renderer/src/hooks/app/useLinkedInFirstImport.ts`
+  - [x] 6.2: Register IPC listener for `linkedin:contact-imported` event using `window.kg.on('linkedin:contact-imported', callback)`
+  - [x] 6.3: When event fires, store the imported contact data (name, company, title)
+  - [x] 6.4: Expose `firstContact: { name, company, title } | null`, `isWaiting: boolean`, `hasImported: boolean`
+  - [x] 6.5: Cleanup listener on unmount
+  - [x] 6.6: `linkedin:contact-imported` added to `VALID_EVENT_CHANNELS` in `src/main/preload.ts` (line 88) — enables `window.kg.on()` / `window.kg.off()` for this channel
 
-- [ ] Task 7: Routing — Add LinkedIn onboarding route (AC: All)
-  - [ ] 7.1: Add `/onboarding/linkedin` route to `src/renderer/src/layout/AppRoutes.tsx` — renders WITHOUT AppLayout
-  - [ ] 7.2: Guard route — redirect to Dashboard if onboarding already completed
-  - [ ] 7.3: Ensure back navigation returns to `/welcome`
+- [x] Task 7: Routing — Add LinkedIn onboarding route (AC: All)
+  - [x] 7.1: Add `/onboarding/linkedin` route to `src/renderer/src/layout/AppRoutes.tsx` — renders WITHOUT AppLayout
+  - [x] 7.2: Guard route — redirect to Dashboard if onboarding already completed
+  - [x] 7.3: Ensure back navigation returns to `/welcome`
 
-- [ ] Task 8: Frontend — Update Completion screen for LinkedIn path (AC: #5)
-  - [ ] 8.1: In `src/renderer/src/pages/onboarding/OnboardingComplete.tsx` (created by Story 8.4), add handling for `?path=linkedin` query param
-  - [ ] 8.2: LinkedIn completion stats: contacts captured via extension, companies detected from LinkedIn data
-  - [ ] 8.3: Show "LinkedIn Extension Active" status and encourage continued use
-  - [ ] 8.4: Suggest next steps: "Keep browsing LinkedIn to grow your network", "Try Gmail import too"
+- [x] Task 8: Frontend — Update Completion screen for LinkedIn path (AC: #5)
+  - [x] 8.1: In `src/renderer/src/pages/onboarding/OnboardingComplete.tsx` (created by Story 8.4), add handling for `?path=linkedin` query param
+  - [x] 8.2: LinkedIn completion stats: contacts captured via extension, companies detected from LinkedIn data
+  - [x] 8.3: Show "LinkedIn Extension Active" status and encourage continued use
+  - [x] 8.4: Suggest next steps: "Keep browsing LinkedIn to grow your network", "Try Gmail import too"
 
-- [ ] Task 9: i18n — Add translation keys (AC: All)
-  - [ ] 9.1: Add keys under `onboarding.linkedin.*` namespace to `src/renderer/src/i18n/locales/en.json`:
-    - `onboarding.welcome.linkedinPath.title`: "Connect LinkedIn Extension"
-    - `onboarding.welcome.linkedinPath.description`: "Capture LinkedIn profiles as you browse"
-    - `onboarding.welcome.linkedinPath.compatibility`: "Works with Chrome, Edge, Brave, and Arc"
-    - `onboarding.linkedin.install.title`: "Install the PersonalFLOW Extension"
-    - `onboarding.linkedin.install.description`: "Our Chrome extension lets you capture LinkedIn profiles with one click"
-    - `onboarding.linkedin.install.cta`: "Install Extension"
-    - `onboarding.linkedin.install.alreadyInstalled`: "I already have it installed"
-    - `onboarding.linkedin.connect.waiting`: "Waiting for extension..."
-    - `onboarding.linkedin.connect.success`: "Extension connected!"
-    - `onboarding.linkedin.connect.timeout`: "Extension not detected. Make sure it's installed and enabled."
-    - `onboarding.linkedin.connect.retry`: "Retry"
-    - `onboarding.linkedin.capture.title`: "Capture Your First Profile"
-    - `onboarding.linkedin.capture.instruction`: "Visit a LinkedIn profile and click the PersonalFLOW icon"
-    - `onboarding.linkedin.capture.openLinkedIn`: "Open LinkedIn"
-    - `onboarding.linkedin.capture.success`: "Your first LinkedIn contact has been added!"
-    - `onboarding.linkedin.capture.continue`: "Continue to App"
-    - `onboarding.linkedin.tryDifferent`: "Try a different method"
-    - `onboarding.linkedin.skipForNow`: "Skip for now"
-    - `onboarding.linkedin.step`: "Step {{current}} of {{total}}"
-    - `onboarding.linkedin.offline.title`: "Internet Required"
-    - `onboarding.linkedin.offline.description`: "You need an internet connection to install the extension and browse LinkedIn"
-    - `onboarding.complete.linkedin.title`: "LinkedIn Extension Active"
-    - `onboarding.complete.linkedin.stats`: "{{count}} contact captured"
-    - `onboarding.complete.linkedin.keepBrowsing`: "Keep browsing LinkedIn to grow your network"
-    - `onboarding.complete.linkedin.tryGmail`: "Try connecting Gmail for even more contacts"
-  - [ ] 9.2: Add corresponding French translations to `fr.json`
+- [x] Task 9: i18n — Add translation keys (AC: All)
+  - [x] 9.1: Add keys under `onboarding.linkedin.*` namespace to `src/renderer/src/i18n/locales/en.json` (all keys present including sideloading-specific keys)
+  - [x] 9.2: Add corresponding French translations to `fr.json`
 
-- [ ] Task 10: Testing (AC: All)
-  - [ ] 10.1: Unit test `LinkedInOnboarding.tsx` — renders all three steps, navigates between them, handles skip/switch
-  - [ ] 10.2: Unit test `useLinkedInExtensionStatus` — calls `linkedin:getApiPort`, polls health endpoint, detects ready state, handles timeout, cleans up
-  - [ ] 10.3: Unit test `useLinkedInFirstImport` — registers IPC listener, detects import event, exposes contact data, cleans up
-  - [ ] 10.4: Test Welcome page update — renders all three path cards with correct descriptions, navigates to correct routes
-  - [ ] 10.5: Test completion screen LinkedIn variant — shows LinkedIn-specific stats and next steps
-  - [ ] 10.6: Test routing — `/onboarding/linkedin` renders correctly, guards redirect completed users
-  - [ ] 10.7: Test offline behavior — shows offline message when `navigator.onLine === false`
-  - [ ] 10.8: Test backend — `linkedin:getApiPort` handler returns correct port, `linkedin:contact-imported` IPC event fires after successful import
-  - [ ] 10.9: Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
+- [x] Task 10: Testing (AC: All)
+  - [x] 10.1: Unit test `LinkedInOnboarding.tsx` — 32 tests covering all three steps, navigation, skip/switch, offline detection
+  - [x] 10.2: Unit test `useLinkedInExtensionStatus` — 14 tests covering polling, health check, timeout, cleanup
+  - [x] 10.3: Unit test `useLinkedInFirstImport` — 13 tests covering IPC listener, import event, contact data, cleanup
+  - [x] 10.4: Test Welcome page update — 18 tests covering all three path cards including LinkedIn
+  - [x] 10.5: Test completion screen LinkedIn variant — 5 tests for LinkedIn-specific stats and next steps
+  - [x] 10.6: Test routing — LinkedIn route renders correctly, guards redirect completed users
+  - [x] 10.7: Test offline behavior — shows offline message when `navigator.onLine === false`
+  - [x] 10.8: Test backend — `linkedin:getApiPort`, `linkedin:healthCheck`, `linkedin:getExtensionPath`, `linkedin:openExtensionFolder` handler tests
+  - [x] 10.9: All i18n keys present in test setup
 
 ## Dev Notes
 
@@ -386,6 +361,42 @@ Claude Opus 4.6 (claude-opus-4-6)
 - Offline detection prevents confusing error states
 - Browser compatibility note (Chrome, Edge, Brave, Arc) on Welcome card
 
+### Change Log
+
+- 2026-03-06: All 10 tasks verified complete. 133 story-specific tests passing across 6 test files. Status → review.
+- 2026-03-06: Code review (adversarial) — 2 HIGH, 4 MEDIUM, 2 LOW issues found. All HIGH and MEDIUM issues fixed:
+  - H1: Hardcoded English error in `useLinkedInExtensionStatus` → now returns i18n key, component resolves via `t()`
+  - H2: Batch import missing `onContactImported` callback → added to batch route in `linkedinApiServer.ts`
+  - M1: Race condition in double-click `startPolling` → added `isStartingRef` guard
+  - M2: Progress indicator lacked semantic list markup → changed to `<nav>/<ol>/<li>` structure
+  - M4: `handleContinue` called `completeOnboarding()` prematurely causing route guard race → removed (completion page handles it)
+  - L1: Duplicate `aria-live` text on connect step → removed redundant `<p>`, wrapped in single live region
+  - 152 tests passing across 7 test files. Status → done.
+
 ### File List
 
-_To be filled during implementation_
+**Modified files:**
+| File | Change |
+|------|--------|
+| `src/main/index.ts` | Added `startOAuthCallbackServer(mainWindow)` call after `setLinkedinServices()` |
+| `src/electron/oauthCallbackServer.ts` | Added `onContactImported` callback emitting `linkedin:contact-imported` IPC event to renderer |
+| `src/electron/handlers/migrated/linkedinHandlers.ts` | Added `linkedin:getApiPort`, `linkedin:healthCheck`, `linkedin:getExtensionPath`, `linkedin:openExtensionFolder` handlers (12 total) |
+| `src/main/preload.ts` | Added `linkedin:contact-imported` to `VALID_EVENT_CHANNELS` for renderer event listening |
+| `src/renderer/src/pages/Welcome.tsx` | Added third path card for LinkedIn Extension with Lucide `Linkedin` icon and compatibility note |
+| `src/renderer/src/pages/onboarding/OnboardingComplete.tsx` | Added `LinkedInStats`, `LinkedInNextStepsCard` components for `?path=linkedin` variant |
+| `src/renderer/src/layout/AppRoutes.tsx` | Added `/onboarding/linkedin` route with onboarding guard |
+| `src/renderer/src/i18n/locales/en.json` | Added all `onboarding.linkedin.*` and `onboarding.complete.linkedin*` translation keys |
+| `src/renderer/src/i18n/locales/fr.json` | Added corresponding French translations |
+| `tests/unit/handlers/linkedinHandlers.test.ts` | Added tests for `getApiPort`, `healthCheck`, `getExtensionPath`, `openExtensionFolder` handlers |
+| `tests/unit/pages/OnboardingComplete.test.tsx` | Added LinkedIn completion variant test suite (5 tests) |
+| `tests/unit/pages/Welcome.test.tsx` | LinkedIn path card tests already present |
+
+**New files:**
+| File | Purpose |
+|------|---------|
+| `src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx` | Multi-step LinkedIn extension onboarding page (install → connect → capture) |
+| `src/renderer/src/hooks/app/useLinkedInExtensionStatus.ts` | Polls IPC `linkedin:healthCheck` for server readiness |
+| `src/renderer/src/hooks/app/useLinkedInFirstImport.ts` | Listens for `linkedin:contact-imported` IPC event |
+| `tests/unit/pages/onboarding/LinkedInOnboarding.test.tsx` | 32 tests for LinkedInOnboarding wizard |
+| `tests/unit/hooks/useLinkedInExtensionStatus.test.ts` | 14 tests for extension status hook |
+| `tests/unit/hooks/useLinkedInFirstImport.test.ts` | 13 tests for first import hook |

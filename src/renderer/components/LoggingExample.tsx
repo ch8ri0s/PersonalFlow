@@ -7,7 +7,6 @@ interface LoggingExampleProps {
   userId?: string;
 }
 
- 
 const LoggingExample: React.FC<LoggingExampleProps> = ({ userId }) => {
   const [logCount, setLogCount] = useState<number>(0);
 

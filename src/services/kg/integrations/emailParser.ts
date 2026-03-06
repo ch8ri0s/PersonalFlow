@@ -18,8 +18,7 @@ const ANGLE_BRACKET_REGEX =
   /^"?([^"<>]*?)"?\s*<([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})>$/;
 
 /** Regex for bare email address */
-const BARE_EMAIL_REGEX =
-  /^([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$/;
+const BARE_EMAIL_REGEX = /^([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$/;
 
 /**
  * Split a header value on commas, respecting quoted strings.
@@ -80,7 +79,10 @@ export function parseEmailHeader(headerValue: string): ParsedEmailAddress[] {
     // Try bare email format
     const bareMatch = BARE_EMAIL_REGEX.exec(trimmed);
     if (bareMatch) {
-      results.push({ email: bareMatch[1].toLowerCase().trim(), name: undefined });
+      results.push({
+        email: bareMatch[1].toLowerCase().trim(),
+        name: undefined,
+      });
     }
   }
 

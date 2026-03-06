@@ -54,17 +54,23 @@ const formatArrayValue = (arr: unknown[]): string => {
 
     // Detect emails (has address field)
     if ('address' in first) {
-      return arr.map((item) => formatEmail(item as Record<string, unknown>)).join(', ');
+      return arr
+        .map((item) => formatEmail(item as Record<string, unknown>))
+        .join(', ');
     }
 
     // Detect phones (has number field)
     if ('number' in first) {
-      return arr.map((item) => formatPhone(item as Record<string, unknown>)).join(', ');
+      return arr
+        .map((item) => formatPhone(item as Record<string, unknown>))
+        .join(', ');
     }
 
     // Generic objects with a value field
     if ('value' in first) {
-      return arr.map((item) => String((item as Record<string, unknown>).value)).join(', ');
+      return arr
+        .map((item) => String((item as Record<string, unknown>).value))
+        .join(', ');
     }
 
     // Fallback for unknown object arrays
@@ -116,7 +122,9 @@ export const FieldValue: React.FC<FieldValueProps> = ({
       );
     }
     return (
-      <span className={`text-sm ${isSelected ? 'text-primary font-semibold' : ''}`}>
+      <span
+        className={`text-sm ${isSelected ? 'text-primary font-semibold' : ''}`}
+      >
         {JSON.stringify(value)}
       </span>
     );

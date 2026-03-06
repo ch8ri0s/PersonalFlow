@@ -58,7 +58,9 @@ export class CsvScanAdapter implements DataSourceScanAdapter<CsvRow> {
           row.name ||
           [row.first_name, row.last_name].filter(Boolean).join(' ') ||
           undefined;
-        const extraction = this.companyService.extractCompanyFromEmail(row.email);
+        const extraction = this.companyService.extractCompanyFromEmail(
+          row.email
+        );
         return {
           email: row.email.toLowerCase(),
           name,

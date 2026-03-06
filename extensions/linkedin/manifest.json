@@ -3,7 +3,7 @@
   "name": "PersonalFLOW LinkedIn Grabber",
   "version": "1.0.0",
   "description": "Grab LinkedIn contacts into PersonalFLOW CRM",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
   "host_permissions": [
     "https://www.linkedin.com/*",
     "http://localhost:8080/*",

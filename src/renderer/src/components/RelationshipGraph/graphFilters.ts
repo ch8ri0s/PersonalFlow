@@ -27,14 +27,31 @@ export function applyGraphFilters(
   let filteredEdges = edges;
   let filteredNodes = nodes;
 
-  filteredEdges = applyRelationTypeFilter(filteredEdges, options.filterByRelationType);
-  filteredNodes = applyNodeTypeFilterForViewMode(filteredNodes, options.filterByRelationType);
-  filteredEdges = applyEmploymentStatusFilter(filteredEdges, options.showOnlyCurrentEmployment);
+  filteredEdges = applyRelationTypeFilter(
+    filteredEdges,
+    options.filterByRelationType
+  );
+  filteredNodes = applyNodeTypeFilterForViewMode(
+    filteredNodes,
+    options.filterByRelationType
+  );
+  filteredEdges = applyEmploymentStatusFilter(
+    filteredEdges,
+    options.showOnlyCurrentEmployment
+  );
   filteredEdges = applyJobTitleFilter(filteredEdges, options.filterByJobTitle);
-  filteredEdges = applyCompanyFilter(filteredEdges, filteredNodes, options.filterByCompany);
+  filteredEdges = applyCompanyFilter(
+    filteredEdges,
+    filteredNodes,
+    options.filterByCompany
+  );
 
   if (options.filterByTag && options.filterByTag.length > 0) {
-    const result = applyTagFilter(filteredNodes, filteredEdges, options.filterByTag);
+    const result = applyTagFilter(
+      filteredNodes,
+      filteredEdges,
+      options.filterByTag
+    );
     filteredNodes = result.nodes;
     filteredEdges = result.edges;
   }
@@ -92,7 +109,8 @@ function applyNodeTypeFilterForViewMode(
   const hasOnlyWorksAt =
     filterByRelationType.length === 1 && filterByRelationType[0] === 'works_at';
   const hasOnlyTaggedWith =
-    filterByRelationType.length === 1 && filterByRelationType[0] === 'tagged_with';
+    filterByRelationType.length === 1 &&
+    filterByRelationType[0] === 'tagged_with';
 
   if (hasOnlyWorksAt) {
     return nodes.filter((n) => n.type !== 'Tag');
@@ -208,11 +226,24 @@ export function applyGraphFiltersWithCenter(
   let filteredEdges = edges;
   let filteredNodes = nodes;
 
-  filteredEdges = applyRelationTypeFilter(filteredEdges, options.filterByRelationType);
-  filteredNodes = applyNodeTypeFilterForViewMode(filteredNodes, options.filterByRelationType);
-  filteredEdges = applyEmploymentStatusFilter(filteredEdges, options.showOnlyCurrentEmployment);
+  filteredEdges = applyRelationTypeFilter(
+    filteredEdges,
+    options.filterByRelationType
+  );
+  filteredNodes = applyNodeTypeFilterForViewMode(
+    filteredNodes,
+    options.filterByRelationType
+  );
+  filteredEdges = applyEmploymentStatusFilter(
+    filteredEdges,
+    options.showOnlyCurrentEmployment
+  );
   filteredEdges = applyJobTitleFilter(filteredEdges, options.filterByJobTitle);
-  filteredEdges = applyCompanyFilter(filteredEdges, filteredNodes, options.filterByCompany);
+  filteredEdges = applyCompanyFilter(
+    filteredEdges,
+    filteredNodes,
+    options.filterByCompany
+  );
 
   if (options.filterByTag && options.filterByTag.length > 0) {
     const result = applyTagFilter(

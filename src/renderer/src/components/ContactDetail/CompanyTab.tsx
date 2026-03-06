@@ -8,19 +8,8 @@
 
 import React, { useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Building2,
-  Briefcase,
-  UserPlus,
-  ArrowLeftRight,
-} from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  Badge,
-  Button,
-} from '../../ui';
+import { Building2, Briefcase, UserPlus, ArrowLeftRight } from 'lucide-react';
+import { Card, CardContent, CardHeader, Badge, Button } from '../../ui';
 import { EmptyState } from '../ui/EmptyState';
 import { EmploymentHistoryCard } from '../Employment';
 import { ContactConnectionsSection } from '../Connections';
@@ -162,10 +151,7 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
       />
 
       {/* Connection Network - Story 3.6: Explore 2nd and 3rd Degree Connections */}
-      <ContactConnectionsSection
-        contactId={contactId}
-        t={t}
-      />
+      <ContactConnectionsSection contactId={contactId} t={t} />
 
       {/* Link to Company Dialog */}
       <LinkCompanyDialog

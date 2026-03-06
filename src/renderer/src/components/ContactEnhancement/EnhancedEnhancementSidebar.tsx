@@ -74,10 +74,13 @@ export const EnhancedEnhancementSidebar: React.FC<
     state.linkedInSearch.performLinkedInSearch();
   }, [state]);
 
-  const handleSelectProfile = useCallback((profile: any) => {
-    state.setConfirmationStep('scraping');
-    state.linkedInSearch.confirmProfileSelection(profile);
-  }, [state]);
+  const handleSelectProfile = useCallback(
+    (profile: any) => {
+      state.setConfirmationStep('scraping');
+      state.linkedInSearch.confirmProfileSelection(profile);
+    },
+    [state]
+  );
 
   const contactName = useMemo(() => getContactDisplayName(contact), [contact]);
 

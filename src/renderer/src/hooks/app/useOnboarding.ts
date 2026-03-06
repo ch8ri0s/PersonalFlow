@@ -16,15 +16,38 @@ const DEFAULT_STATE: OnboardingState = {
 /** Module-level cache so the IPC call only fires once per session */
 let cachedStatus: { isCompleted: boolean; currentStep: number } | null = null;
 
+/**
+ * Set of setState callbacks from all mounted useOnboarding instances.
+ * When one instance mutates the cache, it notifies all others so they
+ * pick up the new value without a fresh IPC call.
+ */
+const listeners = new Set<(s: OnboardingState) => void>();
+
+/** Broadcast updated cache to every mounted hook instance */
+function notifyListeners() {
+  if (!cachedStatus) return;
+  const next: OnboardingState = { ...cachedStatus, loading: false };
+  listeners.forEach((fn) => fn(next));
+}
+
 /** Reset the module-level cache (for tests only) */
 export function _resetOnboardingCache(): void {
   cachedStatus = null;
+  listeners.clear();
 }
 
 export function useOnboarding() {
   const [state, setState] = useState<OnboardingState>(
     cachedStatus ? { ...cachedStatus, loading: false } : DEFAULT_STATE
   );
+
+  // Subscribe this instance so it receives cross-instance updates
+  useEffect(() => {
+    listeners.add(setState);
+    return () => {
+      listeners.delete(setState);
+    };
+  }, []);
 
   const fetchStatus = useCallback(async () => {
     if (cachedStatus) {
@@ -61,7 +84,7 @@ export function useOnboarding() {
       );
       if (result.success) {
         cachedStatus = { isCompleted: true, currentStep: state.currentStep };
-        setState((prev) => ({ ...prev, isCompleted: true }));
+        notifyListeners();
       }
     } catch {
       // Best-effort — callers handle navigation regardless
@@ -73,7 +96,7 @@ export function useOnboarding() {
       const result = await window.kg.user.updateOnboarding(step, false);
       if (result.success) {
         cachedStatus = { isCompleted: state.isCompleted, currentStep: step };
-        setState((prev) => ({ ...prev, currentStep: step }));
+        notifyListeners();
       }
     } catch {
       // Best-effort — step tracking is non-critical

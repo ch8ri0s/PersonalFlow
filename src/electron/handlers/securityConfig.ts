@@ -57,6 +57,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'mac-contacts:*',
     'macContacts:*',
     'analytics:*',
+    'connector:*',
 
     // Navigation and bookmark channels (Story 3.8 & 3.9)
     'navigation:*',

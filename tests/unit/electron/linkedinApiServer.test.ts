@@ -319,13 +319,10 @@ describe('linkedinApiServer', () => {
       const res = createMockRes();
       const url = new URL('http://localhost:8080/oauth/callback');
 
-      const handled = routeLinkedinApi(
-        req as any,
-        res as any,
-        url,
-        mockCreateContact,
-        mockSearchByLinkedinUrl
-      );
+      const handled = routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
       expect(handled).toBe(false);
     });
 
@@ -338,13 +335,10 @@ describe('linkedinApiServer', () => {
       const res = createMockRes();
       const url = new URL('http://localhost:8080/api/linkedin/health');
 
-      const handled = routeLinkedinApi(
-        req as any,
-        res as any,
-        url,
-        mockCreateContact,
-        mockSearchByLinkedinUrl
-      );
+      const handled = routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(204);
       expect(res.getHeaders()['Access-Control-Allow-Origin']).toBe(
@@ -357,13 +351,10 @@ describe('linkedinApiServer', () => {
       const res = createMockRes();
       const url = new URL('http://localhost:8080/api/linkedin/health');
 
-      const handled = routeLinkedinApi(
-        req as any,
-        res as any,
-        url,
-        mockCreateContact,
-        mockSearchByLinkedinUrl
-      );
+      const handled = routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
       expect(handled).toBe(true);
       const body = JSON.parse(res.getBody());
       expect(body.status).toBe('ok');
@@ -375,13 +366,10 @@ describe('linkedinApiServer', () => {
       const res = createMockRes();
       const url = new URL('http://localhost:8080/api/linkedin/unknown');
 
-      const handled = routeLinkedinApi(
-        req as any,
-        res as any,
-        url,
-        mockCreateContact,
-        mockSearchByLinkedinUrl
-      );
+      const handled = routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(404);
     });
@@ -395,13 +383,10 @@ describe('linkedinApiServer', () => {
       const res = createMockRes();
       const url = new URL('http://localhost:8080/api/linkedin/health');
 
-      routeLinkedinApi(
-        req as any,
-        res as any,
-        url,
-        mockCreateContact,
-        mockSearchByLinkedinUrl
-      );
+      routeLinkedinApi(req as any, res as any, url, {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+      });
       expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
     });
   });

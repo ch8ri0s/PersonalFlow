@@ -88,9 +88,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               }`}
             />
           </CollapsibleTrigger>
-          <CollapsibleContent className="pt-2">
-            {content}
-          </CollapsibleContent>
+          <CollapsibleContent className="pt-2">{content}</CollapsibleContent>
         </Collapsible>
       ))}
     </div>

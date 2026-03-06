@@ -348,7 +348,8 @@ interface AnalyticsAPI {
 }
 
 interface ElectronAPI
-  extends ContactAPI,
+  extends
+    ContactAPI,
     NotesAPI,
     OrganizationAPI,
     AIAPI,

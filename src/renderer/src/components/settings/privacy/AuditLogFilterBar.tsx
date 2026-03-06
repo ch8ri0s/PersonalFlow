@@ -15,7 +15,10 @@ import {
   Input,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
-import type { AuditEventType, AuditLogFilters } from '../../../hooks/privacy/useAuditLog';
+import type {
+  AuditEventType,
+  AuditLogFilters,
+} from '../../../hooks/privacy/useAuditLog';
 
 const EVENT_TYPES: AuditEventType[] = [
   'import',
@@ -44,7 +47,10 @@ const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
   const { tSettings } = useTranslation();
 
   const hasFilters =
-    filters.eventType || filters.integration || filters.dateFrom || filters.dateTo;
+    filters.eventType ||
+    filters.integration ||
+    filters.dateFrom ||
+    filters.dateTo;
 
   return (
     <div
@@ -57,7 +63,8 @@ const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
           onValueChange={(value) =>
             onFiltersChange({
               ...filters,
-              eventType: value === '_all' ? undefined : (value as AuditEventType),
+              eventType:
+                value === '_all' ? undefined : (value as AuditEventType),
             })
           }
         >

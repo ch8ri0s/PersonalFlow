@@ -68,7 +68,9 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
   // Determine button text based on state
   const getSubmitButtonText = () => {
     if (isCheckingDuplicates) {
-      return tIntelligence('checkingDuplicates') || 'Checking for duplicates...';
+      return (
+        tIntelligence('checkingDuplicates') || 'Checking for duplicates...'
+      );
     }
     if (loading) {
       return tIntelligence('addingContacts');
@@ -89,7 +91,9 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
           data-testid="modal-bulk-add-container"
         >
           <div className="modal-header" data-testid="modal-bulk-add-header">
-            <h2>{tIntelligence('addContacts', { count: suggestions.length })}</h2>
+            <h2>
+              {tIntelligence('addContacts', { count: suggestions.length })}
+            </h2>
             <button
               className="close-button"
               onClick={handleClose}
@@ -116,7 +120,8 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
                 {tIntelligence('addedProgress', {
                   added: addedIds.length,
                   total: includedCount,
-                }) || `Added ${addedIds.length} of ${includedCount} contacts...`}
+                }) ||
+                  `Added ${addedIds.length} of ${includedCount} contacts...`}
               </span>
               {duplicatesSkipped.length > 0 && (
                 <span className="duplicates-skipped">

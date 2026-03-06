@@ -12,6 +12,7 @@
  */
 
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Node, Edge } from '@xyflow/react';
 import type { GraphData, GraphOptions } from '../../../types/graph';
 
@@ -177,6 +178,8 @@ export function calculateInitialPosition(
  * @returns Transformed nodes and edges for React Flow
  */
 export function useGraphData(data: GraphData, options: GraphOptions = {}) {
+  const { t } = useTranslation();
+
   // Memoize relationship maps separately for better performance
   const relationshipMaps = useMemo(
     () => buildRelationshipMaps(data),
@@ -252,7 +255,9 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         source: edge.source,
         target: edge.target,
         label: options.showLabels
-          ? edge.label || edge.type.replace(/_/g, ' ')
+          ? isEmployment
+            ? t(isCurrent ? 'network.worksAt' : 'network.workedAt')
+            : edge.label || edge.type.replace(/_/g, ' ')
           : undefined,
         type: 'straight',
         animated: false,
@@ -274,7 +279,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         },
       };
     });
-  }, [data.edges, options.showLabels]);
+  }, [data.edges, options.showLabels, t]);
 
   // Calculate relation counts memoized separately
   const relationCounts = useMemo(() => {

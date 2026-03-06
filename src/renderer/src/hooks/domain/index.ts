@@ -131,7 +131,10 @@ export type {
 } from './useConnectionDegrees';
 
 // Navigation History (Story 3-8)
-export { useNavigationHistory, useTrackNavigation } from './useNavigationHistory';
+export {
+  useNavigationHistory,
+  useTrackNavigation,
+} from './useNavigationHistory';
 export type { NavigationEntry } from './useNavigationHistory';
 
 // Saved Paths / Bookmarks (Story 3-9)

@@ -352,12 +352,17 @@ function setCorsHeaders(res: ServerResponse, origin?: string): void {
  * Route LinkedIn API requests
  * Called from the extended OAuth callback server
  */
+export interface LinkedinApiHandlers {
+  createContact: CreateContactFn;
+  searchByLinkedinUrl: SearchByLinkedinUrlFn;
+  onContactImported?: (data: any) => void;
+}
+
 export function routeLinkedinApi(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
-  createContact: CreateContactFn,
-  searchByLinkedinUrl: SearchByLinkedinUrlFn
+  handlers: LinkedinApiHandlers
 ): boolean {
   const origin = req.headers.origin || '';
 
@@ -387,11 +392,23 @@ export function routeLinkedinApi(
   if (req.method === 'POST' && url.pathname === '/api/linkedin/contact') {
     parseJsonBody(req)
       .then((body) =>
-        handleContactImport(body, createContact, searchByLinkedinUrl)
+        handleContactImport(
+          body,
+          handlers.createContact,
+          handlers.searchByLinkedinUrl
+        )
       )
       .then((result) => {
         res.writeHead(result.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(result.body));
+        // Notify renderer of successful import
+        if (
+          result.status === 200 &&
+          result.body?.data &&
+          handlers.onContactImported
+        ) {
+          handlers.onContactImported(result.body.data);
+        }
       })
       .catch((error) => {
         logger.error('LinkedIn contact route error', {
@@ -414,11 +431,23 @@ export function routeLinkedinApi(
   ) {
     parseJsonBody(req)
       .then((body) =>
-        handleBatchImport(body, createContact, searchByLinkedinUrl)
+        handleBatchImport(
+          body,
+          handlers.createContact,
+          handlers.searchByLinkedinUrl
+        )
       )
       .then((result) => {
         res.writeHead(result.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(result.body));
+        // Notify renderer of batch import results
+        if (
+          result.status === 200 &&
+          result.body?.data &&
+          handlers.onContactImported
+        ) {
+          handlers.onContactImported(result.body.data);
+        }
       })
       .catch((error) => {
         logger.error('LinkedIn batch route error', {
@@ -437,7 +466,7 @@ export function routeLinkedinApi(
 
   if (req.method === 'GET' && url.pathname === '/api/linkedin/check') {
     const linkedinUrl = url.searchParams.get('linkedin_url') || '';
-    handleDuplicateCheck(linkedinUrl, searchByLinkedinUrl)
+    handleDuplicateCheck(linkedinUrl, handlers.searchByLinkedinUrl)
       .then((result) => {
         res.writeHead(result.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(result.body));

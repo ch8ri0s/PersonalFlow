@@ -61,7 +61,7 @@ export class ScanSkipCache {
    */
   private async loadKgEmails(
     entityService: EntityService,
-    dbService: DatabaseService | null,
+    dbService: DatabaseService | null
   ): Promise<void> {
     if (dbService && this.loadKgEmailsViaSql(dbService)) return;
     await this.loadKgEmailsViaEntityService(entityService);
@@ -69,7 +69,9 @@ export class ScanSkipCache {
 
   private loadKgEmailsViaSql(dbService: DatabaseService): boolean {
     try {
-      const rows = dbService.prepare(`
+      const rows = dbService
+        .prepare(
+          `
         SELECT DISTINCT json_extract(e.properties, '$.address') AS address
         FROM entities e
         JOIN relations r ON e.id = r.to_entity_id
@@ -80,7 +82,9 @@ export class ScanSkipCache {
           AND c.entity_type = 'Contact'
           AND c.is_current = 1
           AND e.is_current = 1
-      `).all() as Array<{ address: string | null }>;
+      `
+        )
+        .all() as Array<{ address: string | null }>;
       for (const row of rows) {
         if (row.address && typeof row.address === 'string') {
           this.cache.set(row.address.toLowerCase(), 'kg_contact');
@@ -95,10 +99,12 @@ export class ScanSkipCache {
     }
   }
 
-  private async loadKgEmailsViaEntityService(_entityService: EntityService): Promise<void> {
+  private async loadKgEmailsViaEntityService(
+    _entityService: EntityService
+  ): Promise<void> {
     logger.warn(
       'ScanSkipCache: direct SQL unavailable, skipping KG email dedup. ' +
-      'Some existing contacts may appear as new suggestions.',
+        'Some existing contacts may appear as new suggestions.'
     );
   }
 
@@ -107,7 +113,7 @@ export class ScanSkipCache {
    * Unlike the Gmail-specific cache, this does NOT filter by sourceContext.
    */
   private async loadPendingSuggestions(
-    repo: AISuggestionRepository | null,
+    repo: AISuggestionRepository | null
   ): Promise<void> {
     if (!repo) return;
     try {
@@ -134,9 +140,9 @@ export class ScanSkipCache {
   private loadBlocklist(dbService: DatabaseService | null): void {
     if (!dbService) return;
     try {
-      const rows = dbService.prepare(
-        'SELECT email FROM dismissed_email_blocklist',
-      ).all() as Array<{ email: string }>;
+      const rows = dbService
+        .prepare('SELECT email FROM dismissed_email_blocklist')
+        .all() as Array<{ email: string }>;
       for (const row of rows) {
         this.cache.set(row.email.toLowerCase(), 'blocklist');
       }

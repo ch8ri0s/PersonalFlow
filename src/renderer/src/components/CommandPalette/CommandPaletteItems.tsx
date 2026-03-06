@@ -48,13 +48,10 @@ export const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-export const LoadingSpinner: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    className={className}
-    fill="none"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
+export const LoadingSpinner: React.FC<{ className?: string }> = ({
+  className,
+}) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" aria-hidden="true">
     <circle
       className="opacity-25"
       cx="12"
@@ -71,7 +68,9 @@ export const LoadingSpinner: React.FC<{ className?: string }> = ({ className }) 
   </svg>
 );
 
-export const CommandIcon: React.FC<{ className?: string }> = ({ className }) => (
+export const CommandIcon: React.FC<{ className?: string }> = ({
+  className,
+}) => (
   <svg
     className={className}
     fill="none"
@@ -157,9 +156,10 @@ export const ContactResultItem: React.FC<{
   const jobTitle = props.job_title || '';
   const lastInteraction = props.last_interaction;
 
-  const subtitle = jobTitle && company
-    ? t('commandPalette.jobAtCompany', { jobTitle, company })
-    : jobTitle || company || props.email || '';
+  const subtitle =
+    jobTitle && company
+      ? t('commandPalette.jobAtCompany', { jobTitle, company })
+      : jobTitle || company || props.email || '';
 
   return (
     <Command.Item

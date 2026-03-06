@@ -104,41 +104,48 @@ export const useStreamlinedContactForm = ({
   initialData = {},
   mode = 'simple',
 }: UseStreamlinedContactFormProps = {}): UseStreamlinedContactFormReturn => {
-  const getInitialFormData = useCallback(
-    (): StreamlinedContactData => {
-      const defaultEmail = { value: '', isPrimary: true, type: 'work', key: globalThis.crypto.randomUUID() };
-      const defaultPhone = { value: '', isPrimary: true, type: 'mobile', key: globalThis.crypto.randomUUID() };
-      const base = {
-        firstName: '',
-        lastName: '',
-        jobTitle: '',
-        companyName: '',
-        notes: '',
-        emails: [defaultEmail],
-        phones: [defaultPhone],
-        linkedinUrl: '',
-        ...initialData,
-      };
-      // Restore defaults if initialData provided empty arrays
-      if (!base.emails || base.emails.length === 0) {
-        base.emails = [defaultEmail];
-      }
-      if (!base.phones || base.phones.length === 0) {
-        base.phones = [defaultPhone];
-      }
-      // Ensure all email/phone entries have stable keys
-      base.emails = (base.emails || []).map((e) => ({
-        ...e,
-        key: e.key || globalThis.crypto.randomUUID(),
-      }));
-      base.phones = (base.phones || []).map((p) => ({
-        ...p,
-        key: p.key || globalThis.crypto.randomUUID(),
-      }));
-      return base;
-    },
-    [initialData]
-  );
+  const getInitialFormData = useCallback((): StreamlinedContactData => {
+    const defaultEmail = {
+      value: '',
+      isPrimary: true,
+      type: 'work',
+      key: globalThis.crypto.randomUUID(),
+    };
+    const defaultPhone = {
+      value: '',
+      isPrimary: true,
+      type: 'mobile',
+      key: globalThis.crypto.randomUUID(),
+    };
+    const base = {
+      firstName: '',
+      lastName: '',
+      jobTitle: '',
+      companyName: '',
+      notes: '',
+      emails: [defaultEmail],
+      phones: [defaultPhone],
+      linkedinUrl: '',
+      ...initialData,
+    };
+    // Restore defaults if initialData provided empty arrays
+    if (!base.emails || base.emails.length === 0) {
+      base.emails = [defaultEmail];
+    }
+    if (!base.phones || base.phones.length === 0) {
+      base.phones = [defaultPhone];
+    }
+    // Ensure all email/phone entries have stable keys
+    base.emails = (base.emails || []).map((e) => ({
+      ...e,
+      key: e.key || globalThis.crypto.randomUUID(),
+    }));
+    base.phones = (base.phones || []).map((p) => ({
+      ...p,
+      key: p.key || globalThis.crypto.randomUUID(),
+    }));
+    return base;
+  }, [initialData]);
 
   const getInitialWorkflowOptions = useCallback(
     (): WorkflowOptions => ({
@@ -229,7 +236,12 @@ export const useStreamlinedContactForm = ({
       ...prev,
       emails: [
         ...(prev.emails || []),
-        { value: '', isPrimary: prev.emails?.length === 0, type: 'work', key: globalThis.crypto.randomUUID() },
+        {
+          value: '',
+          isPrimary: prev.emails?.length === 0,
+          type: 'work',
+          key: globalThis.crypto.randomUUID(),
+        },
       ],
     }));
   }, []);

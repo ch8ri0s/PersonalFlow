@@ -122,7 +122,7 @@ export class ContactClassifier {
     if (this.matchesPrefix(prefix, LIST_PREFIXES)) {
       return {
         classification: 'mailing_list',
-        confidence: 0.90,
+        confidence: 0.9,
         should_create_suggestion: false,
       };
     }
@@ -131,7 +131,7 @@ export class ContactClassifier {
     if (domain && isPublicEmailProvider(domain)) {
       return {
         classification: 'personal_contact',
-        confidence: 0.80,
+        confidence: 0.8,
         should_create_suggestion: true,
       };
     }

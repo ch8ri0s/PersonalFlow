@@ -203,7 +203,9 @@ export class DeduplicationService extends BaseService {
   }
 
   /** Inject ActivityRegistryService (Story 15.3) — forwards to orchestrator */
-  setActivityRegistry(registry: import('../../orchestration/ActivityRegistryService').ActivityRegistryService): void {
+  setActivityRegistry(
+    registry: import('../../orchestration/ActivityRegistryService').ActivityRegistryService
+  ): void {
     this.orchestrator.setActivityRegistry(registry);
   }
 

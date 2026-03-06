@@ -53,7 +53,10 @@ import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
-import { registerPrivacyHandlers, getSharedAuditLogService } from './migrated/privacyHandlers';
+import {
+  registerPrivacyHandlers,
+  getSharedAuditLogService,
+} from './migrated/privacyHandlers';
 import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
@@ -183,13 +186,18 @@ function registerIntegrationHandlers(
   // Register generic data source handlers for Gmail (Story 5.10)
   if (services.gmailService && services.kgEntityService) {
     try {
-      const gmailAdapter = new GmailScanAdapter(services.gmailService, services.kgEntityService);
+      const gmailAdapter = new GmailScanAdapter(
+        services.gmailService,
+        services.kgEntityService
+      );
       const skipCache = new ScanSkipCache({
         entityService: services.kgEntityService,
         suggestionRepository: services.suggestionRepository,
         dbService: services.db,
       });
-      const gmailOrchestrator = new DataSourceScanOrchestrator(gmailAdapter, { skipCache });
+      const gmailOrchestrator = new DataSourceScanOrchestrator(gmailAdapter, {
+        skipCache,
+      });
       // Story 15.3: Wire activity registry into orchestrator
       if (services.activityRegistryService) {
         gmailOrchestrator.setActivityRegistry(services.activityRegistryService);
@@ -197,9 +205,14 @@ function registerIntegrationHandlers(
       const beforeCount = factory.getMetrics().totalHandlers;
       registerDataSourceHandlers(factory, services, 'gmail', gmailOrchestrator);
       const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-      logger.info(`  ✓ Data source handlers (gmail): ${handlerCount} channels registered`);
+      logger.info(
+        `  ✓ Data source handlers (gmail): ${handlerCount} channels registered`
+      );
     } catch (error) {
-      logger.warn('Failed to register generic data source handlers for gmail:', error as Error);
+      logger.warn(
+        'Failed to register generic data source handlers for gmail:',
+        error as Error
+      );
     }
   }
 
@@ -304,12 +317,7 @@ function registerIntegrationHandlers(
     registerActivityHandlers,
     services
   );
-  registerAndLog(
-    'Tag handlers',
-    factory,
-    registerTagHandlers,
-    services
-  );
+  registerAndLog('Tag handlers', factory, registerTagHandlers, services);
 
   registerPrivacyAndExportHandlers(factory, services);
 }

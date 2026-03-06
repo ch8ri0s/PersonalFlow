@@ -45,7 +45,10 @@ export function generateDedupeKey(value: string): string {
     return '';
   }
 
-  return createHash('sha256').update(trimmed).digest('hex').slice(0, HASH_LENGTH);
+  return createHash('sha256')
+    .update(trimmed)
+    .digest('hex')
+    .slice(0, HASH_LENGTH);
 }
 
 /**

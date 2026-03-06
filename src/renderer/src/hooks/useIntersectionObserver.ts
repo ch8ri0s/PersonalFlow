@@ -39,41 +39,46 @@
  * }
  */
 
-import { useState, useEffect, RefObject } from 'react'
+import { useState, useEffect, RefObject } from 'react';
 
 export interface UseIntersectionObserverOptions extends IntersectionObserverInit {
-  freezeOnceVisible?: boolean
+  freezeOnceVisible?: boolean;
 }
 
 export function useIntersectionObserver(
   elementRef: RefObject<Element>,
   options: UseIntersectionObserverOptions = {}
 ): boolean {
-  const { threshold = 0, root = null, rootMargin = '0px', freezeOnceVisible = false } = options
+  const {
+    threshold = 0,
+    root = null,
+    rootMargin = '0px',
+    freezeOnceVisible = false,
+  } = options;
 
-  const [isVisible, setIsVisible] = useState(false)
+  const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    const element = elementRef.current
-    if (!element) return
+    const element = elementRef.current;
+    if (!element) return;
 
-    if (freezeOnceVisible && isVisible) return
+    if (freezeOnceVisible && isVisible) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setIsVisible(entry.isIntersecting)
+        setIsVisible(entry.isIntersecting);
       },
       { threshold, root, rootMargin }
-    )
+    );
 
-    observer.observe(element)
+    observer.observe(element);
 
     return () => {
-      observer.disconnect()
-    }
-  }, [elementRef, threshold, root, rootMargin, freezeOnceVisible, isVisible])
+      observer.disconnect();
+    };
+  }, [elementRef, threshold, root, rootMargin, freezeOnceVisible, isVisible]);
 
-  return isVisible
+  return isVisible;
 }
 
-export default useIntersectionObserver
+export default useIntersectionObserver;

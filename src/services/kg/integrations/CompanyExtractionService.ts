@@ -57,38 +57,82 @@ const KNOWN_COMPANIES: Record<string, string> = {
  * Used to correctly identify the registrable domain.
  */
 const TWO_PART_TLDS = new Set([
-  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'net.uk',
-  'com.au', 'net.au', 'org.au', 'edu.au',
-  'co.jp', 'or.jp', 'ne.jp', 'ac.jp',
-  'co.kr', 'or.kr', 'ne.kr',
-  'co.nz', 'org.nz', 'net.nz',
-  'co.za', 'org.za', 'net.za',
-  'com.br', 'org.br', 'net.br',
-  'com.mx', 'org.mx', 'net.mx',
-  'com.ar', 'org.ar',
-  'co.in', 'org.in', 'net.in',
-  'com.cn', 'org.cn', 'net.cn',
-  'com.tw', 'org.tw',
-  'co.il', 'org.il',
-  'com.sg', 'org.sg',
-  'com.hk', 'org.hk',
-  'co.id', 'or.id',
-  'com.tr', 'org.tr',
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'net.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'edu.au',
+  'co.jp',
+  'or.jp',
+  'ne.jp',
+  'ac.jp',
+  'co.kr',
+  'or.kr',
+  'ne.kr',
+  'co.nz',
+  'org.nz',
+  'net.nz',
+  'co.za',
+  'org.za',
+  'net.za',
+  'com.br',
+  'org.br',
+  'net.br',
+  'com.mx',
+  'org.mx',
+  'net.mx',
+  'com.ar',
+  'org.ar',
+  'co.in',
+  'org.in',
+  'net.in',
+  'com.cn',
+  'org.cn',
+  'net.cn',
+  'com.tw',
+  'org.tw',
+  'co.il',
+  'org.il',
+  'com.sg',
+  'org.sg',
+  'com.hk',
+  'org.hk',
+  'co.id',
+  'or.id',
+  'com.tr',
+  'org.tr',
   'com.de',
-  'co.th', 'or.th',
+  'co.th',
+  'or.th',
   // Additional common two-part TLDs
-  'com.ng', 'org.ng',
-  'com.ua', 'org.ua',
-  'com.vn', 'org.vn',
-  'com.my', 'org.my',
-  'com.pk', 'org.pk',
-  'com.ph', 'org.ph',
-  'com.eg', 'org.eg',
-  'com.co', 'org.co',
-  'com.pe', 'org.pe',
-  'co.ke', 'or.ke',
-  'com.sa', 'org.sa',
-  'com.bd', 'org.bd',
+  'com.ng',
+  'org.ng',
+  'com.ua',
+  'org.ua',
+  'com.vn',
+  'org.vn',
+  'com.my',
+  'org.my',
+  'com.pk',
+  'org.pk',
+  'com.ph',
+  'org.ph',
+  'com.eg',
+  'org.eg',
+  'com.co',
+  'org.co',
+  'com.pe',
+  'org.pe',
+  'co.ke',
+  'or.ke',
+  'com.sa',
+  'org.sa',
+  'com.bd',
+  'org.bd',
   'co.tz',
 ]);
 
@@ -146,7 +190,11 @@ export class CompanyExtractionService {
     // If the entire name (no hyphens) is very short (<=2 chars) and all letters,
     // it's likely an abbreviation → uppercase (e.g., hp)
     // Note: 3-letter abbreviations (ibm, aws, sap) are handled by KNOWN_COMPANIES
-    if (words.length === 1 && namePart.length <= 2 && /^[a-zA-Z]+$/.test(namePart)) {
+    if (
+      words.length === 1 &&
+      namePart.length <= 2 &&
+      /^[a-zA-Z]+$/.test(namePart)
+    ) {
       return namePart.toUpperCase();
     }
 
@@ -165,7 +213,9 @@ export class CompanyExtractionService {
           const digits = digitMatch[1];
           const rest = digitMatch[2];
           if (!rest) return digits;
-          return digits + rest.charAt(0).toUpperCase() + rest.slice(1).toLowerCase();
+          return (
+            digits + rest.charAt(0).toUpperCase() + rest.slice(1).toLowerCase()
+          );
         }
         // Standard proper case
         return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
@@ -232,13 +282,20 @@ export class CompanyExtractionService {
   async matchCompanyInKG(
     extraction: CompanyExtraction,
     searchService: {
-      findCompanyByDomain: (domain: string) => Promise<ServiceResult<Entity | null>>;
-      fullTextSearch: (query: string, entityTypes?: string[]) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
+      findCompanyByDomain: (
+        domain: string
+      ) => Promise<ServiceResult<Entity | null>>;
+      fullTextSearch: (
+        query: string,
+        entityTypes?: string[]
+      ) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
     }
   ): Promise<CompanyExtraction> {
     try {
       // Strategy 1: Exact domain match
-      const domainResult = await searchService.findCompanyByDomain(extraction.domain);
+      const domainResult = await searchService.findCompanyByDomain(
+        extraction.domain
+      );
       if (domainResult.success && domainResult.data) {
         return {
           ...extraction,
@@ -248,7 +305,10 @@ export class CompanyExtractionService {
       }
 
       // Strategy 2: Fuzzy name search
-      const fuzzyMatch = await this.findFuzzyNameMatch(extraction, searchService);
+      const fuzzyMatch = await this.findFuzzyNameMatch(
+        extraction,
+        searchService
+      );
       if (fuzzyMatch) return fuzzyMatch;
     } catch (error) {
       logger.warn('Company matching failed, returning unmatched extraction', {
@@ -264,14 +324,21 @@ export class CompanyExtractionService {
   private async findFuzzyNameMatch(
     extraction: CompanyExtraction,
     searchService: {
-      fullTextSearch: (query: string, entityTypes?: string[]) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
+      fullTextSearch: (
+        query: string,
+        entityTypes?: string[]
+      ) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
     }
   ): Promise<CompanyExtraction | null> {
     const nameResult = await searchService.fullTextSearch(
       extraction.company_name,
       ['Company']
     );
-    if (!nameResult.success || !nameResult.data || nameResult.data.length === 0) {
+    if (
+      !nameResult.success ||
+      !nameResult.data ||
+      nameResult.data.length === 0
+    ) {
       return null;
     }
 
@@ -283,8 +350,10 @@ export class CompanyExtractionService {
     const MIN_FUZZY_LENGTH = 4;
     const isMatch =
       matchedName === extractedName ||
-      (extractedName.length >= MIN_FUZZY_LENGTH && matchedName.includes(extractedName)) ||
-      (matchedName.length >= MIN_FUZZY_LENGTH && extractedName.includes(matchedName));
+      (extractedName.length >= MIN_FUZZY_LENGTH &&
+        matchedName.includes(extractedName)) ||
+      (matchedName.length >= MIN_FUZZY_LENGTH &&
+        extractedName.includes(matchedName));
 
     if (isMatch) {
       return {

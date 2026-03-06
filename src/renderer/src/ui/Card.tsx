@@ -30,7 +30,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
         ref={ref}
         className={cn(
           // Surface & typography tokens
-          'rounded-[var(--radius-lg)] bg-card text-card-foreground',
+          'rounded-[var(--radius-lg)] bg-transparent text-card-foreground',
           // Replace borders with subtle elevation
           `${shadow} transition-shadow duration-200 ease-in-out`,
           // Hover affordance (desktop)

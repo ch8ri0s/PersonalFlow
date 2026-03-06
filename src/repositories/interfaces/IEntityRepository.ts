@@ -19,10 +19,9 @@ export interface EntityData {
   updated_by?: string;
 }
 
-export interface Entity
-  extends Required<
-    Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>
-  > {
+export interface Entity extends Required<
+  Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>
+> {
   id: string;
   encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
@@ -47,13 +46,17 @@ export interface EntityCreateData extends Omit<EntityData, 'id'> {
   // All fields from EntityData except id
 }
 
-export interface EntityUpdateData
-  extends Partial<Omit<EntityData, 'id' | 'type'>> {
+export interface EntityUpdateData extends Partial<
+  Omit<EntityData, 'id' | 'type'>
+> {
   // Partial update data, cannot change id or type
 }
 
-export interface IEntityRepository
-  extends IRepository<Entity, EntityCreateData, EntityUpdateData> {
+export interface IEntityRepository extends IRepository<
+  Entity,
+  EntityCreateData,
+  EntityUpdateData
+> {
   /**
    * Find entities by type
    */

@@ -35,7 +35,6 @@ interface FieldComparisonProps {
   onCustomValueChange: (field: string, value: any) => void;
 }
 
- 
 export const FieldComparison: React.FC<FieldComparisonProps> = ({
   field,
   conflict,

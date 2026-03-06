@@ -237,7 +237,7 @@ const createIntegrationServices = (
       id: 'linkedin',
       name: 'LinkedIn',
       icon: Linkedin,
-      description: 'Import LinkedIn connections',
+      description: 'Capture LinkedIn profiles with Chrome extension',
       status: linkedinStatus || { connected: false },
     },
   ];

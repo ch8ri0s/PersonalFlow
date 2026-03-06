@@ -112,7 +112,9 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
             {t('duplicates.mergeDialog.title')}
           </DialogTitle>
           <DialogDescription>
-            {t('duplicates.mergeDialog.description', { count: duplicates.length })}
+            {t('duplicates.mergeDialog.description', {
+              count: duplicates.length,
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -144,7 +146,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                   </div>
                   <div className="space-y-2">
                     {formatContactMethods(newContact).map((method) => (
-                      <div key={`${method.type}-${method.value}`} className="flex items-center gap-2">
+                      <div
+                        key={`${method.type}-${method.value}`}
+                        className="flex items-center gap-2"
+                      >
                         {method.type === 'email' ? (
                           <Mail className="h-4 w-4 text-muted-foreground" />
                         ) : (
@@ -177,18 +182,22 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                     <CardTitle className="text-lg text-orange-700 dark:text-orange-300 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Users className="h-5 w-5" />
-                        {t('duplicates.mergeDialog.existingContact', { number: index + 1 })}
+                        {t('duplicates.mergeDialog.existingContact', {
+                          number: index + 1,
+                        })}
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge
                           className={`${getConfidenceColor(duplicate.confidence)} text-white`}
                         >
                           {duplicate.confidence}%{' '}
-                          {getConfidenceText(duplicate.confidence)} {t('duplicates.mergeDialog.match')}
+                          {getConfidenceText(duplicate.confidence)}{' '}
+                          {t('duplicates.mergeDialog.match')}
                         </Badge>
                         {duplicate.matchingFields && (
                           <Badge variant="outline">
-                            {t('duplicates.mergeDialog.matches')}: {duplicate.matchingFields.join(', ')}
+                            {t('duplicates.mergeDialog.matches')}:{' '}
+                            {duplicate.matchingFields.join(', ')}
                           </Badge>
                         )}
                       </div>
@@ -209,7 +218,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                       </div>
                       <div className="space-y-2">
                         {formatContactMethods(duplicate).map((method) => (
-                          <div key={`${method.type}-${method.value}`} className="flex items-center gap-2">
+                          <div
+                            key={`${method.type}-${method.value}`}
+                            className="flex items-center gap-2"
+                          >
                             {method.type === 'email' ? (
                               <Mail className="h-4 w-4 text-muted-foreground" />
                             ) : (
@@ -241,7 +253,9 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
           <div className="text-sm text-muted-foreground">
             {highestConfidence >= 99.5 ? (
               <span className="text-red-600 dark:text-red-400 font-medium">
-                {t('duplicates.mergeDialog.veryHighSimilarity', { percent: highestConfidence })}
+                {t('duplicates.mergeDialog.veryHighSimilarity', {
+                  percent: highestConfidence,
+                })}
               </span>
             ) : (
               <span>{t('duplicates.mergeDialog.reviewCarefully')}</span>

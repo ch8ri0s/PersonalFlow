@@ -25,14 +25,18 @@ import UserProfilePanel from '../../components/settings/panels/UserProfilePanel'
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
 import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
-import type { IntegrationService, IntegrationActions } from '../../components/settings/types';
+import type {
+  IntegrationService,
+  IntegrationActions,
+} from '../../components/settings/types';
+import type { Settings } from '../../hooks/app/useSettings';
 
 interface SettingsTabsProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   settings: GeneralSettings & AISettings;
   themeMode: 'light' | 'dark' | 'system';
-  updateSetting: (key: string, value: unknown) => void;
+  updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
   setShowPromptModal: (show: boolean) => void;
@@ -40,7 +44,6 @@ interface SettingsTabsProps {
   integrationActions: IntegrationActions;
 }
 
- 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   activeTab,
   onTabChange,
@@ -95,7 +98,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             settings={{ ...settings, theme: themeMode }}
             onSettingsChange={(changes) => {
               Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(key, value);
+                updateSetting(
+                  key as keyof Settings,
+                  value as Settings[keyof Settings]
+                );
               });
             }}
             onLanguageChange={async (language) => {
@@ -136,7 +142,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             settings={settings}
             onSettingsChange={(changes) => {
               Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(key, value);
+                updateSetting(
+                  key as keyof Settings,
+                  value as Settings[keyof Settings]
+                );
               });
             }}
             onShowMessage={showMessage}

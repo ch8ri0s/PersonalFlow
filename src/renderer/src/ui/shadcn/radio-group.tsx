@@ -14,9 +14,14 @@ type RadioGroupContextValue = {
   name: string;
 };
 
-const RadioGroupContext = React.createContext<RadioGroupContextValue | null>(null);
+const RadioGroupContext = React.createContext<RadioGroupContextValue | null>(
+  null
+);
 
-interface RadioGroupProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
+interface RadioGroupProps extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  'onChange'
+> {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -25,26 +30,43 @@ interface RadioGroupProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'on
 }
 
 const RadioGroup = React.forwardRef<HTMLDivElement, RadioGroupProps>(
-  ({ className, value, defaultValue, onValueChange, disabled, name, children, ...props }, ref) => {
+  (
+    {
+      className,
+      value,
+      defaultValue,
+      onValueChange,
+      disabled,
+      name,
+      children,
+      ...props
+    },
+    ref
+  ) => {
     const [internalValue, setInternalValue] = React.useState(defaultValue);
     const groupName = React.useId();
 
     const currentValue = value !== undefined ? value : internalValue;
 
-    const handleChange = React.useCallback((newValue: string) => {
-      if (value === undefined) {
-        setInternalValue(newValue);
-      }
-      onValueChange?.(newValue);
-    }, [value, onValueChange]);
+    const handleChange = React.useCallback(
+      (newValue: string) => {
+        if (value === undefined) {
+          setInternalValue(newValue);
+        }
+        onValueChange?.(newValue);
+      },
+      [value, onValueChange]
+    );
 
     return (
-      <RadioGroupContext.Provider value={{
-        value: currentValue,
-        onValueChange: handleChange,
-        disabled,
-        name: name || groupName
-      }}>
+      <RadioGroupContext.Provider
+        value={{
+          value: currentValue,
+          onValueChange: handleChange,
+          disabled,
+          name: name || groupName,
+        }}
+      >
         <div
           ref={ref}
           role="radiogroup"
@@ -59,7 +81,10 @@ const RadioGroup = React.forwardRef<HTMLDivElement, RadioGroupProps>(
 );
 RadioGroup.displayName = 'RadioGroup';
 
-interface RadioGroupItemProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+interface RadioGroupItemProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  'type'
+> {
   value: string;
 }
 

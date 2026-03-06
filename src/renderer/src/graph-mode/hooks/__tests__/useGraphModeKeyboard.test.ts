@@ -447,10 +447,7 @@ describe('useGraphModeKeyboard', () => {
       const { unmount } = renderHook(() => useGraphModeKeyboard());
       unmount();
 
-      expect(removeSpy).toHaveBeenCalledWith(
-        'keydown',
-        expect.any(Function)
-      );
+      expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
 
       removeSpy.mockRestore();
     });

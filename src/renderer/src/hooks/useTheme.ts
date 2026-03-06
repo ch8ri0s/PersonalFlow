@@ -36,4 +36,4 @@ export const useTheme = (): UseThemeReturn => {
     themeMode,
     setThemeMode: handleThemeChange,
   };
-}; 
+};

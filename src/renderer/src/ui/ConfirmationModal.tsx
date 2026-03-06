@@ -17,7 +17,6 @@ interface ConfirmationModalProps {
   loadingText?: string;
 }
 
- 
 export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   isOpen,
   onClose,

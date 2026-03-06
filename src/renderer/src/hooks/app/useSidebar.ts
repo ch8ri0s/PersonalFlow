@@ -16,7 +16,9 @@ function getPersistedCollapsed(): boolean {
 }
 
 export const useSidebar = () => {
-  const [sidebarCollapsed, setSidebarCollapsedRaw] = useState(getPersistedCollapsed);
+  const [sidebarCollapsed, setSidebarCollapsedRaw] = useState(
+    getPersistedCollapsed
+  );
   const [sidebarDensity, setSidebarDensity] = useState<SidebarDensity>(
     typeof window !== 'undefined' && window.innerWidth < 1024
       ? 'compact'

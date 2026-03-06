@@ -170,7 +170,9 @@ export function useSuggestions(
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : tSuggestionsRef.current('fetchFailed');
+          err instanceof Error
+            ? err.message
+            : tSuggestionsRef.current('fetchFailed');
         setError(message);
       } finally {
         setIsLoading(false);

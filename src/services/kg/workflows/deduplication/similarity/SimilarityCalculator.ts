@@ -51,9 +51,7 @@ export interface ISimilarityCalculator {
 /**
  * Abstract base class for similarity calculators
  */
-export abstract class BaseSimilarityCalculator
-  implements ISimilarityCalculator
-{
+export abstract class BaseSimilarityCalculator implements ISimilarityCalculator {
   abstract readonly name: string;
 
   abstract calculate(value1: string, value2: string): SimilarityResult;

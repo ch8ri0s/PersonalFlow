@@ -38,49 +38,57 @@
  * }
  */
 
-import { useState, useCallback, FormEvent, ChangeEvent, FocusEvent } from 'react'
+import {
+  useState,
+  useCallback,
+  FormEvent,
+  ChangeEvent,
+  FocusEvent,
+} from 'react';
 import {
   sanitizeHTML,
   sanitizeEmail,
   sanitizePhone,
   isValidURL,
   validateUUID,
-  truncateString
-} from '../../../utils/security'
+  truncateString,
+} from '../../../utils/security';
 
-export type ValidationRule<T> = [(value: T) => boolean, string]
+export type ValidationRule<T> = [(value: T) => boolean, string];
 
 /**
  * Sanitization options for form fields
  */
 export interface SanitizationOptions {
-  maxLength?: number
-  sanitizeHTML?: boolean
-  trimWhitespace?: boolean
+  maxLength?: number;
+  sanitizeHTML?: boolean;
+  trimWhitespace?: boolean;
 }
 
 export type SanitizationRules<T> = {
-  [K in keyof T]?: SanitizationOptions
-}
+  [K in keyof T]?: SanitizationOptions;
+};
 
 export type ValidationRules<T> = {
-  [K in keyof T]?: ValidationRule<T[K]>[]
-}
+  [K in keyof T]?: ValidationRule<T[K]>[];
+};
 
 export interface UseFormValidationReturn<T> {
-  values: T
-  errors: Partial<Record<keyof T, string>>
-  touched: Partial<Record<keyof T, boolean>>
-  isValid: boolean
-  isSubmitting: boolean
-  handleChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
-  handleBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => void
-  handleSubmit: (e: FormEvent) => Promise<void>
-  setFieldValue: (field: keyof T, value: T[keyof T]) => void
-  setFieldError: (field: keyof T, error: string) => void
-  reset: () => void
-  validateField: (field: keyof T) => boolean
-  validateForm: () => boolean
+  values: T;
+  errors: Partial<Record<keyof T, string>>;
+  touched: Partial<Record<keyof T, boolean>>;
+  isValid: boolean;
+  isSubmitting: boolean;
+  handleChange: (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => void;
+  handleBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+  handleSubmit: (e: FormEvent) => Promise<void>;
+  setFieldValue: (field: keyof T, value: T[keyof T]) => void;
+  setFieldError: (field: keyof T, error: string) => void;
+  reset: () => void;
+  validateField: (field: keyof T) => boolean;
+  validateForm: () => boolean;
 }
 
 export function useFormValidation<T extends Record<string, any>>(
@@ -89,10 +97,10 @@ export function useFormValidation<T extends Record<string, any>>(
   onSubmit: (values: T) => Promise<void> | void,
   sanitizationRules?: SanitizationRules<T>
 ): UseFormValidationReturn<T> {
-  const [values, setValues] = useState<T>(initialValues)
-  const [errors, setErrors] = useState<Partial<Record<keyof T, string>>>({})
-  const [touched, setTouched] = useState<Partial<Record<keyof T, boolean>>>({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [values, setValues] = useState<T>(initialValues);
+  const [errors, setErrors] = useState<Partial<Record<keyof T, string>>>({});
+  const [touched, setTouched] = useState<Partial<Record<keyof T, boolean>>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   /**
    * Sanitize input value based on field rules
@@ -100,137 +108,134 @@ export function useFormValidation<T extends Record<string, any>>(
   const sanitizeValue = useCallback(
     (field: keyof T, value: any): any => {
       if (typeof value !== 'string') {
-        return value
+        return value;
       }
 
-      const rules = sanitizationRules?.[field]
+      const rules = sanitizationRules?.[field];
       if (!rules) {
-        return value
+        return value;
       }
 
-      let sanitized = value
+      let sanitized = value;
 
       // Trim whitespace
       if (rules.trimWhitespace !== false) {
-        sanitized = sanitized.trim()
+        sanitized = sanitized.trim();
       }
 
       // Sanitize HTML
       if (rules.sanitizeHTML) {
-        sanitized = sanitizeHTML(sanitized)
+        sanitized = sanitizeHTML(sanitized);
       }
 
       // Enforce max length
       if (rules.maxLength) {
-        sanitized = truncateString(sanitized, rules.maxLength, '')
+        sanitized = truncateString(sanitized, rules.maxLength, '');
       }
 
-      return sanitized
+      return sanitized;
     },
     [sanitizationRules]
-  )
+  );
 
   const validateField = useCallback(
     (field: keyof T): boolean => {
-      const rules = validationRules[field]
-      if (!rules) return true
+      const rules = validationRules[field];
+      if (!rules) return true;
 
       for (const [validator, errorMessage] of rules) {
         if (!validator(values[field])) {
-          setErrors((prev) => ({ ...prev, [field]: errorMessage }))
-          return false
+          setErrors((prev) => ({ ...prev, [field]: errorMessage }));
+          return false;
         }
       }
 
       setErrors((prev) => {
-        const newErrors = { ...prev }
-        delete newErrors[field]
-        return newErrors
-      })
-      return true
+        const newErrors = { ...prev };
+        delete newErrors[field];
+        return newErrors;
+      });
+      return true;
     },
     [values, validationRules]
-  )
+  );
 
   const validateForm = useCallback((): boolean => {
-    let isFormValid = true
-    const newErrors: Partial<Record<keyof T, string>> = {}
+    let isFormValid = true;
+    const newErrors: Partial<Record<keyof T, string>> = {};
 
     for (const field in validationRules) {
-      const rules = validationRules[field]
-      if (!rules) continue
+      const rules = validationRules[field];
+      if (!rules) continue;
 
       for (const [validator, errorMessage] of rules) {
         if (!validator(values[field])) {
-          newErrors[field] = errorMessage
-          isFormValid = false
-          break
+          newErrors[field] = errorMessage;
+          isFormValid = false;
+          break;
         }
       }
     }
 
-    setErrors(newErrors)
-    return isFormValid
-  }, [values, validationRules])
+    setErrors(newErrors);
+    return isFormValid;
+  }, [values, validationRules]);
 
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const { name, value } = e.target
-      const sanitized = sanitizeValue(name as keyof T, value)
-      setValues((prev) => ({ ...prev, [name]: sanitized }))
+      const { name, value } = e.target;
+      const sanitized = sanitizeValue(name as keyof T, value);
+      setValues((prev) => ({ ...prev, [name]: sanitized }));
     },
     [sanitizeValue]
-  )
+  );
 
   const handleBlur = useCallback(
     (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const { name } = e.target
-      setTouched((prev) => ({ ...prev, [name]: true }))
-      validateField(name as keyof T)
+      const { name } = e.target;
+      setTouched((prev) => ({ ...prev, [name]: true }));
+      validateField(name as keyof T);
     },
     [validateField]
-  )
+  );
 
   const handleSubmit = useCallback(
     async (e: FormEvent) => {
-      e.preventDefault()
+      e.preventDefault();
       setTouched(
-        Object.keys(values).reduce(
-          (acc, key) => ({ ...acc, [key]: true }),
-          {}
-        )
-      )
+        Object.keys(values).reduce((acc, key) => ({ ...acc, [key]: true }), {})
+      );
 
       if (!validateForm()) {
-        return
+        return;
       }
 
-      setIsSubmitting(true)
+      setIsSubmitting(true);
       try {
-        await onSubmit(values)
+        await onSubmit(values);
       } finally {
-        setIsSubmitting(false)
+        setIsSubmitting(false);
       }
     },
     [values, validateForm, onSubmit]
-  )
+  );
 
   const setFieldValue = useCallback((field: keyof T, value: T[keyof T]) => {
-    setValues((prev) => ({ ...prev, [field]: value }))
-  }, [])
+    setValues((prev) => ({ ...prev, [field]: value }));
+  }, []);
 
   const setFieldError = useCallback((field: keyof T, error: string) => {
-    setErrors((prev) => ({ ...prev, [field]: error }))
-  }, [])
+    setErrors((prev) => ({ ...prev, [field]: error }));
+  }, []);
 
   const reset = useCallback(() => {
-    setValues(initialValues)
-    setErrors({})
-    setTouched({})
-    setIsSubmitting(false)
-  }, [initialValues])
+    setValues(initialValues);
+    setErrors({});
+    setTouched({});
+    setIsSubmitting(false);
+  }, [initialValues]);
 
-  const isValid = Object.keys(errors).length === 0
+  const isValid = Object.keys(errors).length === 0;
 
   return {
     values,
@@ -245,11 +250,11 @@ export function useFormValidation<T extends Record<string, any>>(
     setFieldError,
     reset,
     validateField,
-    validateForm
-  }
+    validateForm,
+  };
 }
 
-export default useFormValidation
+export default useFormValidation;
 
 /**
  * Secure Validators
@@ -261,60 +266,66 @@ export const secureValidators = {
    */
   email: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return false
+      return false;
     }
-    const sanitized = sanitizeEmail(value)
-    return sanitized.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitized)
+    const sanitized = sanitizeEmail(value);
+    return sanitized.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitized);
   },
 
   /**
    * Validate URL with protocol whitelist
    */
-  url: (allowedProtocols: string[] = ['http', 'https']) => (value: string): boolean => {
-    if (!value || typeof value !== 'string') {
-      return false
-    }
-    return isValidURL(value, allowedProtocols)
-  },
+  url:
+    (allowedProtocols: string[] = ['http', 'https']) =>
+    (value: string): boolean => {
+      if (!value || typeof value !== 'string') {
+        return false;
+      }
+      return isValidURL(value, allowedProtocols);
+    },
 
   /**
    * Validate no script tags or javascript: protocol
    */
   noScripts: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return true
+      return true;
     }
-    return !/<script|javascript:/i.test(value)
+    return !/<script|javascript:/i.test(value);
   },
 
   /**
    * Enforce maximum length
    */
-  maxLength: (max: number) => (value: string): boolean => {
-    if (!value || typeof value !== 'string') {
-      return true
-    }
-    return value.length <= max
-  },
+  maxLength:
+    (max: number) =>
+    (value: string): boolean => {
+      if (!value || typeof value !== 'string') {
+        return true;
+      }
+      return value.length <= max;
+    },
 
   /**
    * Enforce minimum length
    */
-  minLength: (min: number) => (value: string): boolean => {
-    if (!value || typeof value !== 'string') {
-      return false
-    }
-    return value.length >= min
-  },
+  minLength:
+    (min: number) =>
+    (value: string): boolean => {
+      if (!value || typeof value !== 'string') {
+        return false;
+      }
+      return value.length >= min;
+    },
 
   /**
    * Validate UUID format
    */
   uuid: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return false
+      return false;
     }
-    return validateUUID(value)
+    return validateUUID(value);
   },
 
   /**
@@ -322,11 +333,11 @@ export const secureValidators = {
    */
   phone: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return false
+      return false;
     }
-    const sanitized = sanitizePhone(value)
+    const sanitized = sanitizePhone(value);
     // Basic phone validation: at least 7 digits
-    return /\d{7,}/.test(sanitized.replace(/\D/g, ''))
+    return /\d{7,}/.test(sanitized.replace(/\D/g, ''));
   },
 
   /**
@@ -334,9 +345,9 @@ export const secureValidators = {
    */
   alphanumeric: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return true
+      return true;
     }
-    return /^[a-zA-Z0-9]+$/.test(value)
+    return /^[a-zA-Z0-9]+$/.test(value);
   },
 
   /**
@@ -344,9 +355,9 @@ export const secureValidators = {
    */
   noSpecialChars: (value: string): boolean => {
     if (!value || typeof value !== 'string') {
-      return true
+      return true;
     }
-    return /^[a-zA-Z0-9\s-]+$/.test(value)
+    return /^[a-zA-Z0-9\s-]+$/.test(value);
   },
 
   /**
@@ -354,14 +365,14 @@ export const secureValidators = {
    */
   required: (value: any): boolean => {
     if (value === null || value === undefined) {
-      return false
+      return false;
     }
     if (typeof value === 'string') {
-      return value.trim().length > 0
+      return value.trim().length > 0;
     }
     if (Array.isArray(value)) {
-      return value.length > 0
+      return value.length > 0;
     }
-    return true
-  }
-}
+    return true;
+  },
+};

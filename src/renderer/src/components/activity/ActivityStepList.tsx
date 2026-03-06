@@ -24,7 +24,7 @@ export interface ActivityStepListProps {
 function formatStageDuration(
   stageIndex: number,
   timestamps: StageTimestamp[],
-  startedAt: string | null,
+  startedAt: string | null
 ): string | null {
   const ts = timestamps.find((t) => t.stageIndex === stageIndex);
   if (!ts) return null;
@@ -40,7 +40,8 @@ function formatStageDuration(
 
   if (!startTime) return null;
 
-  const diffMs = new Date(ts.completedAt).getTime() - new Date(startTime).getTime();
+  const diffMs =
+    new Date(ts.completedAt).getTime() - new Date(startTime).getTime();
   const seconds = Math.max(0, Math.round(diffMs / 1000));
 
   if (seconds < 60) return `${seconds}s`;
@@ -63,13 +64,22 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
   const isCancelled = activity.status === 'cancelled';
 
   const steps = Array.from({ length: stageCount }, (_, i) => {
-    const name = stageNames[i] ? t(stageNames[i]) : `${t('activity.stage')} ${i + 1}`;
+    const name = stageNames[i]
+      ? t(stageNames[i])
+      : `${t('activity.stage')} ${i + 1}`;
 
     // When activity is completed, ALL stages are completed regardless of completedStages count
-    const isStageCompleted = isActivityCompleted || i < activity.completedStages;
+    const isStageCompleted =
+      isActivityCompleted || i < activity.completedStages;
     const isCurrent = !isActivityCompleted && i === activity.completedStages;
 
-    let status: 'completed' | 'running' | 'pending' | 'failed' | 'cancelled' | 'skipped';
+    let status:
+      | 'completed'
+      | 'running'
+      | 'pending'
+      | 'failed'
+      | 'cancelled'
+      | 'skipped';
     if (isStageCompleted) {
       status = 'completed';
     } else if (isCurrent) {
@@ -84,7 +94,9 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
       status = isFailed || isCancelled ? 'skipped' : 'pending';
     }
 
-    const duration = isStageCompleted ? formatStageDuration(i, stageTimestamps, activity.startedAt) : null;
+    const duration = isStageCompleted
+      ? formatStageDuration(i, stageTimestamps, activity.startedAt)
+      : null;
 
     return { name, status, index: i, duration };
   });
@@ -92,7 +104,9 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
   return (
     <ol className="space-y-1 mt-2">
       {steps.map((step) => {
-        const statusLabel = t(`activity.detail.stage${step.status.charAt(0).toUpperCase() + step.status.slice(1)}`);
+        const statusLabel = t(
+          `activity.detail.stage${step.status.charAt(0).toUpperCase() + step.status.slice(1)}`
+        );
 
         return (
           <li
@@ -115,7 +129,9 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
               {step.name}
             </span>
             {step.duration && (
-              <span className="text-muted-foreground/70 ml-auto">{step.duration}</span>
+              <span className="text-muted-foreground/70 ml-auto">
+                {step.duration}
+              </span>
             )}
           </li>
         );
@@ -123,7 +139,10 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
 
       {/* Error message below the failed step */}
       {isFailed && activity.errorMessage && (
-        <li className="text-xs text-red-500 pl-6 mt-0.5" aria-label={activity.errorMessage}>
+        <li
+          className="text-xs text-red-500 pl-6 mt-0.5"
+          aria-label={activity.errorMessage}
+        >
           {activity.errorMessage}
         </li>
       )}
@@ -134,14 +153,48 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
 const StepIcon: React.FC<{ status: string }> = ({ status }) => {
   switch (status) {
     case 'completed':
-      return <span className="text-green-500 w-3.5 text-center shrink-0" aria-hidden="true">&#10003;</span>;
+      return (
+        <span
+          className="text-green-500 w-3.5 text-center shrink-0"
+          aria-hidden="true"
+        >
+          &#10003;
+        </span>
+      );
     case 'running':
-      return <Loader2 size={12} className="animate-spin text-blue-500 w-3.5 shrink-0" aria-hidden="true" />;
+      return (
+        <Loader2
+          size={12}
+          className="animate-spin text-blue-500 w-3.5 shrink-0"
+          aria-hidden="true"
+        />
+      );
     case 'failed':
-      return <span className="text-red-500 w-3.5 text-center shrink-0" aria-hidden="true">&#10007;</span>;
+      return (
+        <span
+          className="text-red-500 w-3.5 text-center shrink-0"
+          aria-hidden="true"
+        >
+          &#10007;
+        </span>
+      );
     case 'cancelled':
-      return <span className="text-muted-foreground w-3.5 text-center shrink-0" aria-hidden="true">&#8856;</span>;
+      return (
+        <span
+          className="text-muted-foreground w-3.5 text-center shrink-0"
+          aria-hidden="true"
+        >
+          &#8856;
+        </span>
+      );
     default:
-      return <span className="text-muted-foreground/50 w-3.5 text-center shrink-0" aria-hidden="true">&#9675;</span>;
+      return (
+        <span
+          className="text-muted-foreground/50 w-3.5 text-center shrink-0"
+          aria-hidden="true"
+        >
+          &#9675;
+        </span>
+      );
   }
 };

@@ -11,7 +11,9 @@ import type { IEntityRepository } from '../../../repositories/interfaces/IEntity
 export async function storeQueuedEmbedding(
   item: QueuedEmbeddingItem,
   embeddingData: { embedding: Float32Array },
-  db: { db: { prepare: (sql: string) => { run: (...args: unknown[]) => void } } },
+  db: {
+    db: { prepare: (sql: string) => { run: (...args: unknown[]) => void } };
+  },
   entityRepository?: IEntityRepository
 ): Promise<void> {
   const buffer = Buffer.from(embeddingData.embedding.buffer as ArrayBuffer);
@@ -73,7 +75,14 @@ export interface QueueStatsContext {
 }
 
 export function computeQueueStats(ctx: QueueStatsContext): QueueStats {
-  const { embeddingQueue, activeWorkers, maxWorkers, isAvailable, isPaused, rateLimiter } = ctx;
+  const {
+    embeddingQueue,
+    activeWorkers,
+    maxWorkers,
+    isAvailable,
+    isPaused,
+    rateLimiter,
+  } = ctx;
   const items = Array.from(embeddingQueue.values());
   const byPriority = {
     high: items.filter((i) => i.priority === 'high').length,

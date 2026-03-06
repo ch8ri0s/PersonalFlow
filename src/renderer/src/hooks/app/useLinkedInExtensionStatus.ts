@@ -28,6 +28,7 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const isServerReadyRef = useRef(false);
+  const isStartingRef = useRef(false);
 
   const cleanup = useCallback(() => {
     if (intervalRef.current) {
@@ -42,12 +43,15 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
 
   const stopPolling = useCallback(() => {
     cleanup();
+    isStartingRef.current = false;
     if (mountedRef.current) {
       setIsPolling(false);
     }
   }, [cleanup]);
 
   const startPolling = useCallback(async () => {
+    if (isStartingRef.current) return;
+    isStartingRef.current = true;
     cleanup();
     setError(null);
     setIsServerReady(false);
@@ -93,12 +97,12 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
     // Set timeout to stop polling after 30s
     timeoutRef.current = setTimeout(() => {
       if (mountedRef.current && !isServerReadyRef.current) {
-        setError(
-          "Could not detect the extension. Make sure it's installed and your browser is open."
-        );
+        setError('onboarding.linkedin.connect.timeout');
         stopPolling();
       }
     }, TIMEOUT_MS);
+
+    isStartingRef.current = false;
   }, [cleanup, stopPolling]);
 
   useEffect(() => {

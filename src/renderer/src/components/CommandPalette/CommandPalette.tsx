@@ -105,7 +105,9 @@ const NoResultsSection: React.FC<{
         >
           <UserPlus size={16} />
           <span>
-            {t('commandPalette.createContactNamed', { name: inputValue.trim() })}
+            {t('commandPalette.createContactNamed', {
+              name: inputValue.trim(),
+            })}
           </span>
         </Command.Item>
         <Command.Item
@@ -116,7 +118,9 @@ const NoResultsSection: React.FC<{
         >
           <Building2 size={16} />
           <span>
-            {t('commandPalette.createCompanyNamed', { name: inputValue.trim() })}
+            {t('commandPalette.createCompanyNamed', {
+              name: inputValue.trim(),
+            })}
           </span>
         </Command.Item>
       </div>
@@ -131,7 +135,13 @@ const DefaultViewSection: React.FC<{
   onSelectRecentEntry: (id: string, entityType: string) => void;
   formatLastInteraction: (date?: string) => string;
   commands: CommandItem[];
-}> = ({ recentEntries, onSelectCommand, onSelectRecentEntry, formatLastInteraction, commands }) => {
+}> = ({
+  recentEntries,
+  onSelectCommand,
+  onSelectRecentEntry,
+  formatLastInteraction,
+  commands,
+}) => {
   const { t } = useTranslation();
 
   // Show only the first 4 commands as examples (create contact, create company, recent, activity)
@@ -142,7 +152,9 @@ const DefaultViewSection: React.FC<{
   return (
     <>
       {exampleCommands.length > 0 && (
-        <Command.Group heading={t('commandPalette.commandsHeading', 'Commands')}>
+        <Command.Group
+          heading={t('commandPalette.commandsHeading', 'Commands')}
+        >
           {exampleCommands.map((command) => (
             <Command.Item
               key={command.id}
@@ -164,7 +176,9 @@ const DefaultViewSection: React.FC<{
       )}
 
       {recentEntries.length > 0 && (
-        <Command.Group heading={t('commandPalette.recentUpdates', 'Recent Updates')}>
+        <Command.Group
+          heading={t('commandPalette.recentUpdates', 'Recent Updates')}
+        >
           {recentEntries.map((entry) => (
             <RecentEntryItem
               key={entry.entityId}
@@ -198,7 +212,13 @@ const SearchResultsSection: React.FC<{
   semanticResults: ContactSearchResult[];
   onSelectEntity: (id: string, entityType: string) => void;
   formatLastInteraction: (date?: string) => string;
-}> = ({ contactResults, companyResults, semanticResults, onSelectEntity, formatLastInteraction }) => {
+}> = ({
+  contactResults,
+  companyResults,
+  semanticResults,
+  onSelectEntity,
+  formatLastInteraction,
+}) => {
   const { t } = useTranslation();
 
   return (
@@ -233,7 +253,9 @@ const SearchResultsSection: React.FC<{
             <ContactResultItem
               key={result.entity.id}
               result={result}
-              onSelect={(id) => onSelectEntity(id, result.entity.type || 'Contact')}
+              onSelect={(id) =>
+                onSelectEntity(id, result.entity.type || 'Contact')
+              }
               formatLastInteraction={formatLastInteraction}
             />
           ))}
@@ -330,7 +352,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
             {!hasNoResults && !showDefaultView && (
               <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-                <EmptyStateMessage isCommandMode={isCommandMode} inputValue={inputValue} />
+                <EmptyStateMessage
+                  isCommandMode={isCommandMode}
+                  inputValue={inputValue}
+                />
               </Command.Empty>
             )}
 
@@ -347,7 +372,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
             {/* Slash command mode */}
             {isCommandMode && filteredCommands.length > 0 && (
-              <Command.Group heading={t('commandPalette.commandsHeading', 'Commands')}>
+              <Command.Group
+                heading={t('commandPalette.commandsHeading', 'Commands')}
+              >
                 {filteredCommands.map((command: CommandItem) => (
                   <Command.Item
                     key={command.id}

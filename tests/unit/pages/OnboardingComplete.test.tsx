@@ -221,6 +221,55 @@ describe('OnboardingComplete page', () => {
     });
   });
 
+  describe('AC: LinkedIn completion stats and next steps', () => {
+    beforeEach(() => {
+      mockSearchParams = new URLSearchParams({
+        path: 'linkedin',
+        contacts: '5',
+        companies: '3',
+      });
+    });
+
+    it('renders LinkedIn stats with contacts and companies', () => {
+      render(<OnboardingComplete />);
+      const linkedinStats = screen.getByTestId('linkedin-stats');
+      expect(linkedinStats).toBeInTheDocument();
+      expect(screen.getByText('5')).toBeInTheDocument();
+      expect(screen.getByText('3')).toBeInTheDocument();
+    });
+
+    it('renders LinkedIn-specific next steps', () => {
+      render(<OnboardingComplete />);
+      const nextSteps = screen.getByTestId('linkedin-next-steps');
+      expect(nextSteps).toBeInTheDocument();
+      expect(
+        screen.getByText('Keep browsing LinkedIn to grow your network')
+      ).toBeInTheDocument();
+      expect(screen.getByText('Try Gmail import too')).toBeInTheDocument();
+    });
+
+    it('does not show Gmail stats or manual stats', () => {
+      render(<OnboardingComplete />);
+      expect(screen.queryByTestId('gmail-stats')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('manual-stats')).not.toBeInTheDocument();
+    });
+
+    it('shows "Go to Dashboard" button text for LinkedIn path', () => {
+      render(<OnboardingComplete />);
+      expect(screen.getByText('Go to Dashboard')).toBeInTheDocument();
+    });
+
+    it('calls completeOnboarding and navigates on dashboard click', async () => {
+      render(<OnboardingComplete />);
+      fireEvent.click(screen.getByTestId('go-to-dashboard'));
+
+      await waitFor(() => {
+        expect(mockCompleteOnboarding).toHaveBeenCalled();
+        expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      });
+    });
+  });
+
   describe('Edge cases', () => {
     it('defaults to manual path when no path param provided', () => {
       mockSearchParams = new URLSearchParams();

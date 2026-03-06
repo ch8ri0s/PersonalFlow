@@ -96,7 +96,11 @@ export const GmailPanelContent: React.FC<GmailPanelContentProps> = (props) => {
       {isLoading && suggestions.length === 0 ? (
         <LoadingState message={t('intelligence.loadingGmailSuggestions')} />
       ) : !isLoading && suggestions.length === 0 ? (
-        <EmptyState userEmail={userEmail} onScanNow={onRefresh} isScanning={isScanning} />
+        <EmptyState
+          userEmail={userEmail}
+          onScanNow={onRefresh}
+          isScanning={isScanning}
+        />
       ) : (
         <GmailSuggestionsList
           suggestions={suggestions}

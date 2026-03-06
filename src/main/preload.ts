@@ -85,6 +85,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',
+  'linkedin:contact-imported',
 ]);
 
 function isAllowedChannel(channel: string): boolean {
@@ -274,7 +275,9 @@ const searchAPI = {
 
 const workflowAPI = {
   createContact: (params: { data: any }) =>
-    ipcRenderer.invoke('kg:workflow:createContact', params.data),
+    ipcRenderer.invoke('kg:workflow:createContact', {
+      contact_data: params.data,
+    }),
   updateContact: (params: {
     contactId: string;
     contact_data?: Record<string, any>;

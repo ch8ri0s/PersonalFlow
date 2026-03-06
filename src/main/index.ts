@@ -34,6 +34,7 @@ import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 import {
+  startOAuthCallbackServer,
   stopOAuthCallbackServer,
   setLinkedinServices,
 } from '../electron/oauthCallbackServer';
@@ -271,12 +272,21 @@ async function initializeServicesAndHandlers(
       });
     }
 
+    // Start OAuth/LinkedIn API server for Chrome extension connectivity
+    try {
+      await startOAuthCallbackServer(mainWindow);
+      logger.info('OAuth callback server started for LinkedIn extension');
+    } catch (error) {
+      logger.warn('Failed to start OAuth callback server (non-critical)', {
+        error: (error as Error).message,
+      });
+    }
+
     // Phase 4: Initialize data connectors
     if (services!.kgEntityService && services!.kgSettingsService) {
       try {
-        const { initializeConnectors } = await import(
-          '../electron/connectorInit'
-        );
+        const { initializeConnectors } =
+          await import('../electron/connectorInit');
         await initializeConnectors(
           services!.kgEntityService,
           services!.kgSettingsService,
@@ -292,8 +302,9 @@ async function initializeServicesAndHandlers(
     // Phase 5: Log platform-specific status
     await logAppleContactsStatus(services!);
 
-    // Phase 6: Notify renderer
-    notifyRendererServicesReady(mainWindow);
+    // Phase 6: Notify renderer — deferred to after handler registration
+    // (moved to registerServiceHandlers to avoid race condition where
+    // renderer calls IPC channels before handlers are registered)
 
     return true;
   } catch (serviceError) {
@@ -343,6 +354,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
+
+  // Notify renderer AFTER handlers are registered (prevents race condition
+  // where renderer calls kg:settings:get-all before handler exists)
+  notifyRendererServicesReady(window);
+
   logger.info('Main window and services initialization complete');
 
   // Silent update check after handlers are ready (AC1: silent check on startup)

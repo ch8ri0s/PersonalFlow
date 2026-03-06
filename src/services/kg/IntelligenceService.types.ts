@@ -106,9 +106,7 @@ export interface IntelligenceService {
   extractEntities(
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>>;
-  extractEntitiesFromHTML(
-    html: string
-  ): Promise<ServiceResult<any[]>>;
+  extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>>;
   processLinkedInProfile(
     html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;
@@ -134,5 +132,8 @@ export interface IntelligenceService {
   generateInsights(
     entityId: string
   ): Promise<ServiceResult<InsightGeneration[]>>;
-  storeInsight(insight: InsightGeneration, userId?: string): Promise<ServiceResult<void>>;
+  storeInsight(
+    insight: InsightGeneration,
+    userId?: string
+  ): Promise<ServiceResult<void>>;
 }

@@ -113,7 +113,10 @@ const SpecialtiesList: React.FC<{
       <p className="text-sm font-medium text-muted-foreground mb-2">
         {t('companies.specialties')}
       </p>
-      <div className="flex flex-wrap gap-2" data-testid="company-specialties-list">
+      <div
+        className="flex flex-wrap gap-2"
+        data-testid="company-specialties-list"
+      >
         {specialties.map((specialty: string) => (
           <Badge
             key={specialty}
@@ -128,7 +131,6 @@ const SpecialtiesList: React.FC<{
   );
 };
 
-
 export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
   company,
   setCompany,
@@ -141,17 +143,13 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
     setCompany,
   });
 
-  const handleFieldSave =
-    (fieldName: string) => async (value: string) => {
-      await updateField(fieldName, value);
-    };
+  const handleFieldSave = (fieldName: string) => async (value: string) => {
+    await updateField(fieldName, value);
+  };
 
-  const handleTagsChange = useCallback(
-    (newTags: string[]) => {
-      setTags(newTags);
-    },
-    []
-  );
+  const handleTagsChange = useCallback((newTags: string[]) => {
+    setTags(newTags);
+  }, []);
 
   return (
     <div className="space-y-6" data-testid="company-information-tab">
@@ -247,7 +245,10 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({
       </EntityInfoSection>
 
       {/* Tags - editable with add/remove capability */}
-      <EntityInfoSection title={t('contacts.tags')} data-testid="company-tags-card">
+      <EntityInfoSection
+        title={t('contacts.tags')}
+        data-testid="company-tags-card"
+      >
         <TagsDisplay
           contactId={company.id}
           tags={tags}

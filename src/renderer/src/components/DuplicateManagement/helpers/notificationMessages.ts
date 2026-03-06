@@ -39,7 +39,9 @@ export const buildMergeSuccessMessage = (
     ? `${entityName} merged successfully`
     : `${mergedCount} record${mergedCount !== 1 ? 's' : ''} merged successfully`;
 
-  const description = canUndo ? 'You can undo this merge within 90 days' : undefined;
+  const description = canUndo
+    ? 'You can undo this merge within 90 days'
+    : undefined;
 
   return { title, description };
 };
@@ -47,7 +49,9 @@ export const buildMergeSuccessMessage = (
 /**
  * Build merge error message
  */
-export const buildMergeErrorMessage = (params: MergeErrorParams): NotificationMessage => {
+export const buildMergeErrorMessage = (
+  params: MergeErrorParams
+): NotificationMessage => {
   const { operation, errorMessage } = params;
 
   const titles: Record<string, string> = {
@@ -93,7 +97,9 @@ export const buildDismissSuccessMessage = (): NotificationMessage => {
 /**
  * Build dismiss error message
  */
-export const buildDismissErrorMessage = (errorMessage?: string): NotificationMessage => {
+export const buildDismissErrorMessage = (
+  errorMessage?: string
+): NotificationMessage => {
   return {
     title: 'Failed to dismiss',
     description: errorMessage || 'Please try again',

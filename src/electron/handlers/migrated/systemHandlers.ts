@@ -171,9 +171,8 @@ export function registerSystemHandlers(
               }
             }
 
-            const { transformEntityToContact } = await import(
-              '../../../services/transformers/entityToContact.js'
-            );
+            const { transformEntityToContact } =
+              await import('../../../services/transformers/entityToContact.js');
 
             const transformedEntities = await Promise.all(
               entitiesToTransform.map(async (entity: any) => {
@@ -192,9 +191,8 @@ export function registerSystemHandlers(
               },
             };
           } else if (params.type === 'Company') {
-            const { transformEntityToCompany } = await import(
-              '../../../services/transformers/entityToCompany.js'
-            );
+            const { transformEntityToCompany } =
+              await import('../../../services/transformers/entityToCompany.js');
 
             const transformedEntities = await Promise.all(
               result.data.entities.map(async (entity: any) => {

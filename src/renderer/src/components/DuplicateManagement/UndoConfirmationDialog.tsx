@@ -110,9 +110,7 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
           <p id="undo-dialog-description" className="sr-only">
             {dialogDescription}
           </p>
-          <UndoWarningSection
-            sourceEntityCount={entityCount}
-          />
+          <UndoWarningSection sourceEntityCount={entityCount} />
           {hasModifications && (
             <PostMergeModificationWarning modifiedFields={modifiedFields} />
           )}

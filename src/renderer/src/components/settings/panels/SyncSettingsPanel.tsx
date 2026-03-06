@@ -30,7 +30,9 @@ const SyncSettingsPanel: FC<SyncSettingsPanelProps> = ({
           <Cloud className="h-5 w-5" />
           {tSettings('cloudSync')}
         </CardTitle>
-        <CardDescription className="text-xs">{tSettings('syncDescription')}</CardDescription>
+        <CardDescription className="text-xs">
+          {tSettings('syncDescription')}
+        </CardDescription>
       </CardHeader>
       <CardContent
         data-testid={

@@ -67,7 +67,7 @@ export function useGraphInteractions(
       const connected = new Set<string>();
       connected.add(nodeId); // Include the selected node itself
 
-      edges.forEach(edge => {
+      edges.forEach((edge) => {
         if (edge.source === nodeId) {
           connected.add(edge.target);
         }
@@ -85,10 +85,10 @@ export function useGraphInteractions(
   // PERFORMANCE FIX: Use functional setState to avoid stale closure
   const applyNodeDimming = useCallback(
     (nodeId: string | null) => {
-      setNodes(prevNodes => {
+      setNodes((prevNodes) => {
         if (!nodeId) {
           // Clear dimming
-          return prevNodes.map(node => ({
+          return prevNodes.map((node) => ({
             ...node,
             data: { ...node.data, shouldDim: false },
           }));
@@ -97,7 +97,7 @@ export function useGraphInteractions(
         // Calculate connected nodes inline to use current edges
         const connectedIds = new Set<string>();
         connectedIds.add(nodeId);
-        edges.forEach(edge => {
+        edges.forEach((edge) => {
           if (edge.source === nodeId) {
             connectedIds.add(edge.target);
           }
@@ -106,7 +106,7 @@ export function useGraphInteractions(
           }
         });
 
-        return prevNodes.map(node => ({
+        return prevNodes.map((node) => ({
           ...node,
           data: {
             ...node.data,
@@ -168,24 +168,18 @@ export function useGraphInteractions(
   }, []);
 
   // Handle React Flow node changes (drag, etc.)
-  const onNodesChange: OnNodesChange = useCallback(
-    (changes) => {
-      setNodes((nds) => applyNodeChanges(changes, nds));
-    },
-    []
-  );
+  const onNodesChange: OnNodesChange = useCallback((changes) => {
+    setNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
 
   // Handle React Flow edge changes
-  const onEdgesChange: OnEdgesChange = useCallback(
-    (changes) => {
-      setEdges((eds) => applyEdgeChanges(changes, eds));
-    },
-    []
-  );
+  const onEdgesChange: OnEdgesChange = useCallback((changes) => {
+    setEdges((eds) => applyEdgeChanges(changes, eds));
+  }, []);
 
   // Get selected node data
   const selectedNode = useMemo(
-    () => (selectedNodeId ? nodes.find(n => n.id === selectedNodeId) : null),
+    () => (selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null),
     [selectedNodeId, nodes]
   );
 
@@ -197,7 +191,7 @@ export function useGraphInteractions(
     connectedIds.delete(selectedNodeId); // Exclude the selected node itself
 
     return Array.from(connectedIds)
-      .map(id => nodes.find(n => n.id === id))
+      .map((id) => nodes.find((n) => n.id === id))
       .filter((node): node is Node => node !== undefined);
   }, [selectedNodeId, nodes, getConnectedNodeIds]);
 
@@ -206,7 +200,7 @@ export function useGraphInteractions(
     if (!selectedNodeId) return [];
 
     return edges.filter(
-      edge => edge.source === selectedNodeId || edge.target === selectedNodeId
+      (edge) => edge.source === selectedNodeId || edge.target === selectedNodeId
     );
   }, [selectedNodeId, edges]);
 

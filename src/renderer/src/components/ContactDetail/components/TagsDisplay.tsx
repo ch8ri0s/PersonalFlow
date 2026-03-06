@@ -33,22 +33,28 @@ export const TagsDisplay: React.FC<TagsDisplayProps> = ({
   const [removingTag, setRemovingTag] = useState<string | null>(null);
   const { removeTags } = useContactTags();
 
-  const handleRemoveTag = useCallback(async (tag: string) => {
-    setRemovingTag(tag);
-    try {
-      await removeTags(contactId, [tag]);
-      const newTags = tags.filter(t => t !== tag);
-      onTagsChange?.(newTags);
-    } catch {
-      // Error handled by hook
-    } finally {
-      setRemovingTag(null);
-    }
-  }, [contactId, tags, removeTags, onTagsChange]);
+  const handleRemoveTag = useCallback(
+    async (tag: string) => {
+      setRemovingTag(tag);
+      try {
+        await removeTags(contactId, [tag]);
+        const newTags = tags.filter((t) => t !== tag);
+        onTagsChange?.(newTags);
+      } catch {
+        // Error handled by hook
+      } finally {
+        setRemovingTag(null);
+      }
+    },
+    [contactId, tags, removeTags, onTagsChange]
+  );
 
-  const handleTagsUpdated = useCallback((newTags: string[]) => {
-    onTagsChange?.(newTags);
-  }, [onTagsChange]);
+  const handleTagsUpdated = useCallback(
+    (newTags: string[]) => {
+      onTagsChange?.(newTags);
+    },
+    [onTagsChange]
+  );
 
   if (!tags.length && !editable) {
     return null;

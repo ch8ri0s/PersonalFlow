@@ -10,7 +10,11 @@
 export type DataSourceId = 'gmail' | 'csv';
 
 /** Authentication method for a data source */
-export type DataSourceAuthMethod = 'oauth2' | 'api_key' | 'manual_import' | 'none';
+export type DataSourceAuthMethod =
+  | 'oauth2'
+  | 'api_key'
+  | 'manual_import'
+  | 'none';
 
 /** Capabilities a data source may support */
 export interface DataSourceCapabilities {

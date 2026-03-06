@@ -272,7 +272,9 @@ export const DeduplicationReviewPanel: React.FC<
           <Users className="h-5 w-5" />
           {t('duplicates.review.title')}
           <Badge variant="outline" className="ml-2">
-            {t('duplicates.review.potentialDuplicates', { count: duplicates.length })}
+            {t('duplicates.review.potentialDuplicates', {
+              count: duplicates.length,
+            })}
           </Badge>
         </CardTitle>
 
@@ -281,7 +283,10 @@ export const DeduplicationReviewPanel: React.FC<
           <div className="flex justify-between text-sm">
             <span>{t('duplicates.review.reviewProgress')}</span>
             <span>
-              {t('duplicates.review.reviewedCount', { reviewed: Object.keys(decisions).length, total: duplicates.length })}
+              {t('duplicates.review.reviewedCount', {
+                reviewed: Object.keys(decisions).length,
+                total: duplicates.length,
+              })}
             </span>
           </div>
           <Progress
@@ -300,27 +305,31 @@ export const DeduplicationReviewPanel: React.FC<
           </h4>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <strong>{t('duplicates.review.fieldName')}:</strong> {newContactData.first_name}{' '}
-              {newContactData.last_name}
+              <strong>{t('duplicates.review.fieldName')}:</strong>{' '}
+              {newContactData.first_name} {newContactData.last_name}
             </div>
             {newContactData.email && (
               <div>
-                <strong>{t('duplicates.review.fieldEmail')}:</strong> {newContactData.email}
+                <strong>{t('duplicates.review.fieldEmail')}:</strong>{' '}
+                {newContactData.email}
               </div>
             )}
             {newContactData.phone && (
               <div>
-                <strong>{t('duplicates.review.fieldPhone')}:</strong> {newContactData.phone}
+                <strong>{t('duplicates.review.fieldPhone')}:</strong>{' '}
+                {newContactData.phone}
               </div>
             )}
             {newContactData.company && (
               <div>
-                <strong>{t('duplicates.review.fieldCompany')}:</strong> {newContactData.company}
+                <strong>{t('duplicates.review.fieldCompany')}:</strong>{' '}
+                {newContactData.company}
               </div>
             )}
             {newContactData.title && (
               <div>
-                <strong>{t('duplicates.review.fieldTitle')}:</strong> {newContactData.title}
+                <strong>{t('duplicates.review.fieldTitle')}:</strong>{' '}
+                {newContactData.title}
               </div>
             )}
           </div>
@@ -384,7 +393,9 @@ export const DeduplicationReviewPanel: React.FC<
                         duplicate.confidence_level
                       )}
                     >
-                      {t('duplicates.review.matchPercent', { percent: (duplicate.similarity_score * 100).toFixed(0) })}
+                      {t('duplicates.review.matchPercent', {
+                        percent: (duplicate.similarity_score * 100).toFixed(0),
+                      })}
                     </Badge>
                     {decision && (
                       <Badge
@@ -410,19 +421,25 @@ export const DeduplicationReviewPanel: React.FC<
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div>
-                      <span className="text-muted-foreground">{t('duplicates.review.fieldEmail')}:</span>
+                      <span className="text-muted-foreground">
+                        {t('duplicates.review.fieldEmail')}:
+                      </span>
                       <span className="ml-2">
                         {formatFieldValue(duplicate.existing_contact.email)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">{t('duplicates.review.fieldPhone')}:</span>
+                      <span className="text-muted-foreground">
+                        {t('duplicates.review.fieldPhone')}:
+                      </span>
                       <span className="ml-2">
                         {formatFieldValue(duplicate.existing_contact.phone)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">{t('duplicates.review.fieldCreated')}:</span>
+                      <span className="text-muted-foreground">
+                        {t('duplicates.review.fieldCreated')}:
+                      </span>
                       <span className="ml-2">
                         {new Date(
                           duplicate.existing_contact.created_at
@@ -465,7 +482,9 @@ export const DeduplicationReviewPanel: React.FC<
                     <div className="pt-3 border-t space-y-4">
                       {/* All Matching Fields */}
                       <div>
-                        <h5 className="font-medium mb-2">{t('duplicates.review.fieldComparison')}</h5>
+                        <h5 className="font-medium mb-2">
+                          {t('duplicates.review.fieldComparison')}
+                        </h5>
                         <div className="space-y-2">
                           {duplicate.matching_fields.map((field) => (
                             <div
@@ -505,7 +524,9 @@ export const DeduplicationReviewPanel: React.FC<
                       {/* Vector Analysis */}
                       {duplicate.vector_analysis && (
                         <div>
-                          <h5 className="font-medium mb-2">{t('duplicates.review.aiAnalysis')}</h5>
+                          <h5 className="font-medium mb-2">
+                            {t('duplicates.review.aiAnalysis')}
+                          </h5>
                           <div className="grid grid-cols-3 gap-4">
                             <div className="text-center p-2 bg-muted/50 rounded">
                               <div className="text-lg font-bold">
@@ -555,30 +576,28 @@ export const DeduplicationReviewPanel: React.FC<
                               {t('duplicates.review.mergeConflicts')}
                             </h5>
                             <div className="space-y-2">
-                              {duplicate.merge_conflicts.map(
-                                (conflict) => (
-                                  <div
-                                    key={conflict.field}
-                                    className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200"
-                                  >
-                                    <div className="font-medium">
-                                      {conflict.field}
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      <Badge
-                                        variant="outline"
-                                        className="text-xs"
-                                      >
-                                        {t('duplicates.review.recommends')}{' '}
-                                        {conflict.recommendation.replace(
-                                          '_',
-                                          ' '
-                                        )}
-                                      </Badge>
-                                    </div>
+                              {duplicate.merge_conflicts.map((conflict) => (
+                                <div
+                                  key={conflict.field}
+                                  className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200"
+                                >
+                                  <div className="font-medium">
+                                    {conflict.field}
                                   </div>
-                                )
-                              )}
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-xs"
+                                    >
+                                      {t('duplicates.review.recommends')}{' '}
+                                      {conflict.recommendation.replace(
+                                        '_',
+                                        ' '
+                                      )}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           </div>
                         )}
@@ -597,7 +616,9 @@ export const DeduplicationReviewPanel: React.FC<
                       }
                     >
                       <Eye className="h-4 w-4 mr-1" />
-                      {isExpanded ? t('duplicates.review.hideDetails') : t('duplicates.review.viewDetails')}
+                      {isExpanded
+                        ? t('duplicates.review.hideDetails')
+                        : t('duplicates.review.viewDetails')}
                     </Button>
 
                     {onViewContact && (
@@ -655,8 +676,12 @@ export const DeduplicationReviewPanel: React.FC<
                 </h4>
                 <p className="text-sm text-green-600">
                   {t('duplicates.review.summary', {
-                    merges: Object.values(decisions).filter((d) => d.action === 'merge').length,
-                    skipped: Object.values(decisions).filter((d) => d.action === 'skip').length,
+                    merges: Object.values(decisions).filter(
+                      (d) => d.action === 'merge'
+                    ).length,
+                    skipped: Object.values(decisions).filter(
+                      (d) => d.action === 'skip'
+                    ).length,
                   })}
                 </p>
               </div>

@@ -30,7 +30,8 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
       : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() ||
         'Unnamed Contact';
   // Extract primary address from addresses array
-  const primaryAddress = contact.addresses?.find(a => a.isPrimary) || contact.addresses?.[0];
+  const primaryAddress =
+    contact.addresses?.find((a) => a.isPrimary) || contact.addresses?.[0];
   const addressParts: string[] = [];
   if (primaryAddress) {
     if (primaryAddress.street) addressParts.push(primaryAddress.street);

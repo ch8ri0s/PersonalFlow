@@ -11,7 +11,8 @@ export const HelpText: React.FC = () => {
       data-testid="duplicates-comparison-help-container"
     >
       <p className="text-sm text-muted-foreground">
-        <strong>{tDuplicates('help.howToMerge')}</strong> {tDuplicates('help.mergeInstructions')}
+        <strong>{tDuplicates('help.howToMerge')}</strong>{' '}
+        {tDuplicates('help.mergeInstructions')}
       </p>
     </div>
   );

@@ -86,7 +86,9 @@ export function useMergeFieldSelection({
 
   // Candidates data from backend
   const [candidates, setCandidates] = useState<MergeCandidate[]>([]);
-  const [representativeEntityId, setRepresentativeEntityId] = useState<string | null>(null);
+  const [representativeEntityId, setRepresentativeEntityId] = useState<
+    string | null
+  >(null);
 
   // Field options
   const [firstNameOptions, setFirstNameOptions] = useState<FieldOption[]>([]);
@@ -97,14 +99,17 @@ export function useMergeFieldSelection({
   const [meetingOptions, setMeetingOptions] = useState<RelationOption[]>([]);
 
   // User selections
-  const [selections, setSelections] = useState<MergeFieldSelections>(INITIAL_SELECTIONS);
+  const [selections, setSelections] =
+    useState<MergeFieldSelections>(INITIAL_SELECTIONS);
 
   // Preview state
   const [preview, setPreview] = useState<MergePreview | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
   // Validation
-  const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+  const [validationErrors, setValidationErrors] = useState<ValidationError[]>(
+    []
+  );
 
   // Fetch candidates from backend
   const fetchCandidates = useCallback(async () => {
@@ -114,7 +119,8 @@ export function useMergeFieldSelection({
     setError(null);
 
     try {
-      const response: GetMergeCandidatesResponse = await window.kg.merge.getCandidates(duplicateGroupId);
+      const response: GetMergeCandidatesResponse =
+        await window.kg.merge.getCandidates(duplicateGroupId);
 
       if (!response.success || !response.data) {
         setError(response.error || 'Failed to fetch merge candidates');
@@ -138,13 +144,19 @@ export function useMergeFieldSelection({
           first_name: data.auto_selections.first_name ?? prev.first_name,
           last_name: data.auto_selections.last_name ?? prev.last_name,
           company_id: data.auto_selections.company_id ?? prev.company_id,
-          selected_email_ids: data.auto_selections.selected_email_ids ?? prev.selected_email_ids,
-          selected_phone_ids: data.auto_selections.selected_phone_ids ?? prev.selected_phone_ids,
-          selected_meeting_ids: data.auto_selections.selected_meeting_ids ?? prev.selected_meeting_ids,
+          selected_email_ids:
+            data.auto_selections.selected_email_ids ?? prev.selected_email_ids,
+          selected_phone_ids:
+            data.auto_selections.selected_phone_ids ?? prev.selected_phone_ids,
+          selected_meeting_ids:
+            data.auto_selections.selected_meeting_ids ??
+            prev.selected_meeting_ids,
         }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch merge candidates');
+      setError(
+        err instanceof Error ? err.message : 'Failed to fetch merge candidates'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -158,7 +170,11 @@ export function useMergeFieldSelection({
   // Update preview when selections change
   useEffect(() => {
     const updatePreview = async () => {
-      if (!duplicateGroupId || !selections.first_name || !selections.last_name) {
+      if (
+        !duplicateGroupId ||
+        !selections.first_name ||
+        !selections.last_name
+      ) {
         setPreview(null);
         return;
       }

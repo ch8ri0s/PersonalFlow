@@ -1,6 +1,6 @@
 # Story 7.4: View Graph Statistics
 
-Status: ready-for-dev
+Status: deferred
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,6 +13,7 @@ so that I can understand the size and growth of my network.
 ## Acceptance Criteria
 
 **AC1: Display Entity Counts**
+
 - **Given** I am on the dashboard or statistics section
 - **When** I view graph statistics
 - **Then** I see total entity count broken down by type (contacts, companies, emails, phones)
@@ -20,16 +21,19 @@ so that I can understand the size and growth of my network.
 - **And** I see observation count
 
 **AC2: Type Breakdown**
+
 - **Given** I view statistics
 - **When** the counts are displayed
 - **Then** I see a breakdown by entity type (e.g., "247 contacts, 43 companies")
 
 **AC3: Growth Indicators**
+
 - **Given** I have been using the app over time
 - **When** I view statistics
 - **Then** I see growth indicators (e.g., "+12 contacts this month")
 
 **AC4: Navigable Statistics**
+
 - **Given** statistics are displayed
 - **When** I click on a statistic
 - **Then** I navigate to the relevant list (e.g., clicking contacts count opens contact list)
@@ -77,12 +81,12 @@ so that I can understand the size and growth of my network.
 
 ### Existing Infrastructure
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `EntityService` | `src/services/kg/EntityServiceFacade.ts` | Entity queries via KG |
-| `SearchService` | `src/services/kg/SearchServiceFacade.ts` | Search and statistics |
+| Component        | Path                                               | Purpose                   |
+| ---------------- | -------------------------------------------------- | ------------------------- |
+| `EntityService`  | `src/services/kg/EntityServiceFacade.ts`           | Entity queries via KG     |
+| `SearchService`  | `src/services/kg/SearchServiceFacade.ts`           | Search and statistics     |
 | `searchHandlers` | `src/electron/handlers/migrated/searchHandlers.ts` | IPC for search operations |
-| KG Schema | `entities`, `relations`, `observations` tables | 3 core tables to query |
+| KG Schema        | `entities`, `relations`, `observations` tables     | 3 core tables to query    |
 
 ### Architecture Notes
 

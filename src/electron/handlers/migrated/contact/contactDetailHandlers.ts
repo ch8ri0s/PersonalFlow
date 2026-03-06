@@ -372,7 +372,8 @@ async function fetchLastInteraction(
 
   // Filter to interaction-related relations
   const interactionRels = interactionRelations.data.filter(
-    (r) => r.relation_type === 'has_note' || r.relation_type === 'participated_in'
+    (r) =>
+      r.relation_type === 'has_note' || r.relation_type === 'participated_in'
   );
 
   if (interactionRels.length === 0) {

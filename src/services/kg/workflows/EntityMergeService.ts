@@ -296,9 +296,7 @@ export class EntityMergeService extends BaseService {
   }
 
   /** Preview merge result without executing */
-  async previewMerge(
-    options: EntityMergeOptions
-  ): Promise<
+  async previewMerge(options: EntityMergeOptions): Promise<
     ServiceResult<{
       merged_properties: Record<string, unknown>;
       relation_count: number;
@@ -411,9 +409,7 @@ export class EntityMergeService extends BaseService {
   /**
    * Check if a merge can be undone
    */
-  async canUndoMerge(
-    mergeHistoryId: string
-  ): Promise<
+  async canUndoMerge(mergeHistoryId: string): Promise<
     ServiceResult<{
       can_undo: boolean;
       reason?: string;

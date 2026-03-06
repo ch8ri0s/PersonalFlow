@@ -14,10 +14,15 @@ import type { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
-import type { ActivityProgressEvent, WorkflowActivity } from '../../../services/kg/orchestration/ActivityRegistry.types';
+import type {
+  ActivityProgressEvent,
+  WorkflowActivity,
+} from '../../../services/kg/orchestration/ActivityRegistry.types';
 
 /** Transform snake_case ActivityProgressEvent to camelCase for renderer */
-function transformProgressEvent(event: ActivityProgressEvent): Record<string, unknown> {
+function transformProgressEvent(
+  event: ActivityProgressEvent
+): Record<string, unknown> {
   return {
     activityId: event.activity_id,
     workflowType: event.workflow_type,
@@ -36,7 +41,9 @@ function transformProgressEvent(event: ActivityProgressEvent): Record<string, un
 }
 
 /** Transform snake_case WorkflowActivity to camelCase for renderer */
-function transformActivity(activity: WorkflowActivity): Record<string, unknown> {
+function transformActivity(
+  activity: WorkflowActivity
+): Record<string, unknown> {
   return {
     id: activity.id,
     workflowType: activity.workflow_type,
@@ -68,15 +75,22 @@ function setupActivityProgressListener(services: Services): void {
   registry.addListener((event: ActivityProgressEvent) => {
     const mainWindow = getMainWindow();
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send('activity:progress', transformProgressEvent(event));
+    mainWindow.webContents.send(
+      'activity:progress',
+      transformProgressEvent(event)
+    );
   });
 }
 
 /** Re-invoke a workflow by type after retry creates a new pending activity */
-async function reinvokeWorkflow(workflowType: string, services: Services): Promise<void> {
+async function reinvokeWorkflow(
+  workflowType: string,
+  services: Services
+): Promise<void> {
   switch (workflowType) {
     case 'gmail_scan':
-      if (!services.gmailScanService) throw new Error('GmailScanService not available');
+      if (!services.gmailScanService)
+        throw new Error('GmailScanService not available');
       await services.gmailScanService.startScan();
       break;
     case 'bulk_import':
@@ -91,10 +105,14 @@ async function reinvokeWorkflow(workflowType: string, services: Services): Promi
     case 'suggestion_pipeline':
     case 'contact_workflow':
       // Background/silent workflows — triggered by other events, not user-retryable
-      logger.info(`Workflow type '${workflowType}' does not support direct re-invocation`);
+      logger.info(
+        `Workflow type '${workflowType}' does not support direct re-invocation`
+      );
       break;
     default:
-      logger.warn(`No re-invocation handler for workflow type: ${workflowType}`);
+      logger.warn(
+        `No re-invocation handler for workflow type: ${workflowType}`
+      );
       break;
   }
 }
@@ -131,7 +149,9 @@ export function registerActivityHandlers(
       if (!registry) {
         throw new Error('Activity registry service not available');
       }
-      const activities = registry.getRecentActivities(params?.limit ?? 10).map(transformActivity);
+      const activities = registry
+        .getRecentActivities(params?.limit ?? 10)
+        .map(transformActivity);
       return { success: true, data: activities };
     },
   });
@@ -163,7 +183,10 @@ export function registerActivityHandlers(
       }
       const newActivity = registry.retryActivity(params.activity_id);
       if (!newActivity) {
-        return { success: false, error: 'Activity not found or not in failed state' };
+        return {
+          success: false,
+          error: 'Activity not found or not in failed state',
+        };
       }
 
       // Re-invoke the workflow in the background (fire-and-forget)
@@ -173,7 +196,10 @@ export function registerActivityHandlers(
           activityId: newActivity.id,
           error: err instanceof Error ? err.message : String(err),
         });
-        registry.failActivity(newActivity.id, err instanceof Error ? err.message : 'Retry re-invocation failed');
+        registry.failActivity(
+          newActivity.id,
+          err instanceof Error ? err.message : 'Retry re-invocation failed'
+        );
       });
 
       return { success: true, data: transformActivity(newActivity) };

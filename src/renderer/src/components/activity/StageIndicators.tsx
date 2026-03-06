@@ -29,7 +29,9 @@ export const StageIndicators: React.FC<StageIndicatorsProps> = ({
   const stageCount = totalStages || stageNames.length || 1;
 
   const stages = Array.from({ length: stageCount }, (_, i) => {
-    const name = stageNames[i] ? t(stageNames[i]) : `${t('activity.stage')} ${i + 1}`;
+    const name = stageNames[i]
+      ? t(stageNames[i])
+      : `${t('activity.stage')} ${i + 1}`;
     const isCompleted = i < completedStages;
     const isCurrent = i === completedStages && !isCompleted;
     const isPending = i > completedStages;
@@ -50,22 +52,45 @@ export const StageIndicators: React.FC<StageIndicatorsProps> = ({
     <div className="flex items-center gap-1 text-xs text-muted-foreground">
       {stages.map((stage, i) => (
         <React.Fragment key={stage.name}>
-          {i > 0 && <span className="text-muted-foreground/50 mx-0.5" aria-hidden="true">&rarr;</span>}
+          {i > 0 && (
+            <span
+              className="text-muted-foreground/50 mx-0.5"
+              aria-hidden="true"
+            >
+              &rarr;
+            </span>
+          )}
           <span
             className="inline-flex items-center gap-0.5"
             aria-label={`${t('activity.stage')} ${stage.index + 1} ${t('activity.stageOf')} ${stageCount}: ${stage.name}, ${stage.stateLabel}`}
             role="img"
           >
             {stage.isCompleted && (
-              <span className="text-green-500 font-bold" aria-hidden="true">&#9679;</span>
+              <span className="text-green-500 font-bold" aria-hidden="true">
+                &#9679;
+              </span>
             )}
             {stage.isCurrent && (
-              <Loader2 size={10} className="animate-spin text-blue-500" aria-hidden="true" />
+              <Loader2
+                size={10}
+                className="animate-spin text-blue-500"
+                aria-hidden="true"
+              />
             )}
             {stage.isPending && (
-              <span className="text-muted-foreground/50" aria-hidden="true">&#9675;</span>
+              <span className="text-muted-foreground/50" aria-hidden="true">
+                &#9675;
+              </span>
             )}
-            <span className={stage.isCompleted ? 'text-foreground' : stage.isCurrent ? 'text-blue-500' : ''}>
+            <span
+              className={
+                stage.isCompleted
+                  ? 'text-foreground'
+                  : stage.isCurrent
+                    ? 'text-blue-500'
+                    : ''
+              }
+            >
               {stage.name}
             </span>
           </span>

@@ -204,8 +204,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          return searchResult.data[0] as UserEntity;
+        const entities = searchResult.data?.entities ?? [];
+        if (entities.length > 0) {
+          return entities[0] as UserEntity;
         }
 
         return null;
@@ -237,8 +238,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          return searchResult.data[0] as UserEntity;
+        const entities = searchResult.data?.entities ?? [];
+        if (entities.length > 0) {
+          return entities[0] as UserEntity;
         }
 
         return null;
@@ -405,11 +407,12 @@ export class UserService extends BaseService {
             }
           );
 
-          if (!searchResult.data || searchResult.data.length === 0) {
+          const sessions = searchResult.data?.entities ?? [];
+          if (sessions.length === 0) {
             throw new Error('Invalid session token');
           }
 
-          session = searchResult.data[0] as SessionEntity;
+          session = sessions[0] as SessionEntity;
         }
 
         // Check if session is expired
@@ -473,8 +476,9 @@ export class UserService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          await this.entityService.deleteEntity(searchResult.data[0].id);
+        const sessions = searchResult.data?.entities ?? [];
+        if (sessions.length > 0) {
+          await this.entityService.deleteEntity(sessions[0].id);
         }
       },
       {
@@ -503,7 +507,10 @@ export class UserService extends BaseService {
           }
         );
 
-        return filterActiveSessions(searchResult.data || [], new Date());
+        return filterActiveSessions(
+          searchResult.data?.entities || [],
+          new Date()
+        );
       },
       {
         service: this.serviceName,
@@ -629,6 +636,152 @@ export class UserService extends BaseService {
    */
   async getUserById(userId: string): Promise<ServiceResult<UserEntity | null>> {
     return this.getUser(userId);
+  }
+
+  /**
+   * Get the current (default admin) user
+   */
+  async getCurrentUser(): Promise<ServiceResult<UserEntity | null>> {
+    return safeExecute(
+      async () => {
+        const result = await this.findUserByUsername('admin');
+        return result.data ?? null;
+      },
+      {
+        service: this.serviceName,
+        operation: 'getCurrentUser',
+      }
+    );
+  }
+
+  /**
+   * Get user preferences as a flat record
+   */
+  async getUserPreferences(): Promise<ServiceResult<Record<string, any>>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          return {};
+        }
+        return await getUserPreferences(
+          userResult.data.id,
+          this.settingsService
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'getUserPreferences',
+      }
+    );
+  }
+
+  /**
+   * Set a single user preference
+   */
+  async setUserPreference(
+    key: string,
+    value: any
+  ): Promise<ServiceResult<void>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          throw new Error('No current user found');
+        }
+        await this.settingsService.setPreferences({
+          category: 'user',
+          preferences: { [key]: value },
+          user_id: userResult.data.id,
+        });
+      },
+      {
+        service: this.serviceName,
+        operation: 'setUserPreference',
+      }
+    );
+  }
+
+  /**
+   * Get onboarding status for the current user
+   */
+  async getOnboardingStatus(): Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  > {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          return { completed: false, step: 0 };
+        }
+
+        const props = userResult.data.properties as Record<string, any>;
+        const completed =
+          props.onboarding_completed === 1 ||
+          props.onboarding_completed === true;
+        const step =
+          typeof props.onboarding_step === 'number' ? props.onboarding_step : 0;
+
+        return { completed, step };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getOnboardingStatus',
+      }
+    );
+  }
+
+  /**
+   * Update onboarding step and/or mark as completed
+   */
+  async updateOnboardingStatus(
+    step: number,
+    completed: boolean
+  ): Promise<ServiceResult<{ completed: boolean; step: number }>> {
+    return safeExecute(
+      async () => {
+        const userResult = await this.getCurrentUser();
+        if (!userResult.data) {
+          throw new Error('No current user found');
+        }
+
+        const user = userResult.data;
+        const existingProps = user.properties as Record<string, any>;
+
+        const updateResult = await this.entityService.updateEntity({
+          id: user.id,
+          data: {
+            ...existingProps,
+            onboarding_step: step,
+            onboarding_completed: completed ? 1 : 0,
+            updated_at: new Date().toISOString(),
+          },
+          userId: user.id,
+        });
+
+        if (!updateResult.data) {
+          throw new Error('Failed to update onboarding status');
+        }
+
+        return { completed, step };
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateOnboardingStatus',
+      }
+    );
+  }
+
+  /** The final onboarding step number (manual or gmail path) */
+  static readonly ONBOARDING_FINAL_STEP = 2;
+
+  /**
+   * Mark onboarding as fully completed
+   */
+  async completeOnboarding(): Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  > {
+    return this.updateOnboardingStatus(UserService.ONBOARDING_FINAL_STEP, true);
   }
 
   /**

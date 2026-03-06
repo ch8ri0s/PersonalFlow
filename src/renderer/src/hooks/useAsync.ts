@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react'
+import { useState, useCallback } from 'react';
 
 export interface UseAsyncOptions<T> {
-  immediate?: boolean
-  onSuccess?: (data: T) => void
-  onError?: (error: Error) => void
+  immediate?: boolean;
+  onSuccess?: (data: T) => void;
+  onError?: (error: Error) => void;
 }
 
 export interface UseAsyncReturn<T, Args extends any[]> {
-  execute: (...args: Args) => Promise<void>
-  data: T | null
-  loading: boolean
-  error: Error | null
-  reset: () => void
+  execute: (...args: Args) => Promise<void>;
+  data: T | null;
+  loading: boolean;
+  error: Error | null;
+  reset: () => void;
 }
 
 /**
@@ -42,35 +42,35 @@ export function useAsync<T, Args extends any[] = []>(
   asyncFunction: (...args: Args) => Promise<T>,
   options?: UseAsyncOptions<T>
 ): UseAsyncReturn<T, Args> {
-  const [data, setData] = useState<T | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<Error | null>(null)
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
 
   const execute = useCallback(
     async (...args: Args) => {
-      setLoading(true)
-      setError(null)
+      setLoading(true);
+      setError(null);
 
       try {
-        const result = await asyncFunction(...args)
-        setData(result)
-        options?.onSuccess?.(result)
+        const result = await asyncFunction(...args);
+        setData(result);
+        options?.onSuccess?.(result);
       } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err))
-        setError(error)
-        options?.onError?.(error)
+        const error = err instanceof Error ? err : new Error(String(err));
+        setError(error);
+        options?.onError?.(error);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
     },
     [asyncFunction, options]
-  )
+  );
 
   const reset = useCallback(() => {
-    setData(null)
-    setError(null)
-    setLoading(false)
-  }, [])
+    setData(null);
+    setError(null);
+    setLoading(false);
+  }, []);
 
-  return { execute, data, loading, error, reset }
+  return { execute, data, loading, error, reset };
 }

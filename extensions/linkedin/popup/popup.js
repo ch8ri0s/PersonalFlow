@@ -121,6 +121,7 @@ function populateProfileForm(data) {
     'location',
     'linkedin_url',
     'profile_photo_url',
+    'company_logo_url',
   ];
 
   fields.forEach((field) => {

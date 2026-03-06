@@ -4,7 +4,6 @@
  * Tests prepared statement caching performance improvements
  */
 
- 
 // Console statements are appropriate for this benchmark script output
 
 import { performance } from 'perf_hooks';

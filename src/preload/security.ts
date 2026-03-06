@@ -20,9 +20,7 @@ const allowedChannelPrefixes = [
   'company:',
   'enrichment:',
   'kg:',
-  'database:',
   'app:',
-  'keychain:',
   'macContacts:',
 ];
 

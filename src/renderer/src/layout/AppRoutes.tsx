@@ -2,7 +2,7 @@
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -28,6 +28,31 @@ const Suggestions = lazy(() => import('../pages/Suggestions'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
+// Onboarding pages (rendered outside AppLayout)
+const Welcome = lazy(() =>
+  import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
+);
+const GmailOnboarding = lazy(() =>
+  import('../pages/onboarding/GmailOnboarding').then((m) => ({
+    default: m.GmailOnboarding,
+  }))
+);
+const ManualOnboarding = lazy(() =>
+  import('../pages/onboarding/ManualOnboarding').then((m) => ({
+    default: m.ManualOnboarding,
+  }))
+);
+const LinkedInOnboarding = lazy(() =>
+  import('../pages/onboarding/LinkedInOnboarding').then((m) => ({
+    default: m.LinkedInOnboarding,
+  }))
+);
+const OnboardingComplete = lazy(() =>
+  import('../pages/onboarding/OnboardingComplete').then((m) => ({
+    default: m.OnboardingComplete,
+  }))
+);
+
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
 
@@ -36,6 +61,7 @@ import { AppLayout } from './AppLayout';
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
+import { useOnboarding } from '../hooks/app/useOnboarding';
 
 // Lightweight loading component for faster initial render
 const PageLoading = () => (
@@ -47,6 +73,24 @@ const PageLoading = () => (
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
   const viewMode = useUIStore(selectViewMode);
+  const { isCompleted, loading: onboardingLoading } = useOnboarding();
+
+  // Shared element for / and /dashboard — avoids duplication
+  const dashboardOrWelcome = useMemo(
+    () =>
+      isCompleted ? (
+        <AppLayout>
+          <RouteErrorBoundary routeName="Dashboard">
+            <Suspense fallback={<PageLoading />}>
+              <Dashboard />
+            </Suspense>
+          </RouteErrorBoundary>
+        </AppLayout>
+      ) : (
+        <Navigate to="/welcome" replace />
+      ),
+    [isCompleted]
+  );
 
   // Graph mode completely bypasses React Router page routing
   if (viewMode === 'graph') {
@@ -57,30 +101,88 @@ export const AppRoutes: React.FC = () => {
     );
   }
 
+  // Show loading spinner while onboarding status is being fetched
+  if (onboardingLoading) {
+    return <PageLoading />;
+  }
+
   return (
     <Routes>
+      {/* Onboarding gate: redirect / and /dashboard to /welcome for new users */}
+      <Route path="/" element={dashboardOrWelcome} />
+      <Route path="/dashboard" element={dashboardOrWelcome} />
+      {/* Welcome route — rendered outside AppLayout, no sidebar */}
       <Route
-        path="/"
+        path="/welcome"
         element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Dashboard">
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Welcome">
               <Suspense fallback={<PageLoading />}>
-                <Dashboard />
+                <Welcome />
               </Suspense>
             </RouteErrorBoundary>
-          </AppLayout>
+          )
+        }
+      />
+      {/* Gmail onboarding flow — rendered outside AppLayout (Story 8-2) */}
+      <Route
+        path="/onboarding/gmail"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Gmail Onboarding">
+              <Suspense fallback={<PageLoading />}>
+                <GmailOnboarding />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
+        }
+      />
+      {/* LinkedIn onboarding flow — rendered outside AppLayout (Story 8-5) */}
+      <Route
+        path="/onboarding/linkedin"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="LinkedIn Onboarding">
+              <Suspense fallback={<PageLoading />}>
+                <LinkedInOnboarding />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
         }
       />
       <Route
-        path="/dashboard"
+        path="/onboarding/manual"
         element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Dashboard">
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Manual Onboarding">
               <Suspense fallback={<PageLoading />}>
-                <Dashboard />
+                <ManualOnboarding />
               </Suspense>
             </RouteErrorBoundary>
-          </AppLayout>
+          )
+        }
+      />
+      {/* Onboarding completion — rendered outside AppLayout (Story 8-4) */}
+      <Route
+        path="/onboarding/complete"
+        element={
+          isCompleted ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <RouteErrorBoundary routeName="Onboarding Complete">
+              <Suspense fallback={<PageLoading />}>
+                <OnboardingComplete />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
         }
       />
       <Route

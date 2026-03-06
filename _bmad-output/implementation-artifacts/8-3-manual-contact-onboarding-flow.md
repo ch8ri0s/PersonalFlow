@@ -1,6 +1,6 @@
 # Story 8.3: Manual Contact Onboarding Flow
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,6 +13,7 @@ so that I can experience PersonalFlow even without connecting Gmail.
 ## Acceptance Criteria
 
 **AC1: Simplified Contact Form**
+
 - **Given** I selected "Add Your First Contact" on the welcome screen (Story 8.1)
 - **When** the manual flow starts
 - **Then** I see a simplified contact creation form
@@ -20,6 +21,7 @@ so that I can experience PersonalFlow even without connecting Gmail.
 - **And** non-essential fields are hidden to reduce friction
 
 **AC2: First Contact Creation**
+
 - **Given** I am adding my first contact
 - **When** I enter a name and click "Save"
 - **Then** the contact is created in the Knowledge Graph via `workflow:create-contact`
@@ -27,6 +29,7 @@ so that I can experience PersonalFlow even without connecting Gmail.
 - **And** the contact appears in the Knowledge Graph immediately
 
 **AC3: Company Auto-Creation**
+
 - **Given** I added a company name to my first contact
 - **When** the contact is saved
 - **Then** the company entity is created automatically (via existing workflow)
@@ -34,6 +37,7 @@ so that I can experience PersonalFlow even without connecting Gmail.
 - **And** I see a brief visualization showing the contact linked to the company
 
 **AC4: Add More or Continue**
+
 - **Given** my first contact is created
 - **When** the creation completes
 - **Then** I'm prompted with two options: "Add Another Contact" or "Continue to App"
@@ -41,6 +45,7 @@ so that I can experience PersonalFlow even without connecting Gmail.
 - **And** "Continue to App" proceeds to the completion screen (Story 8.4)
 
 **AC5: Validation and Error Handling**
+
 - **Given** I am filling in the contact form
 - **When** I try to save without a name
 - **Then** I see a validation error ("Name is required")
@@ -95,16 +100,17 @@ so that I can experience PersonalFlow even without connecting Gmail.
 
 ### Existing Infrastructure (Reuse Heavily)
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `workflow:create-contact` IPC | `src/electron/handlers/migrated/workflowHandlers.ts` | Full contact creation workflow including company auto-creation |
-| `ContactWorkflowService` | `src/services/kg/workflows/ContactWorkflowService.ts` | Creates contact + email/phone/company relations in one transaction |
-| `useStreamlinedWorkflow` | `src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts` | Frontend hook for create-contact workflow |
-| `useFormValidation` | `src/renderer/src/hooks/ui/useFormValidation.ts` | Existing form validation hook |
-| `ContactModal` | `src/renderer/src/components/ContactModal/` | Full contact creation modal — reference for field patterns |
-| `useOnboarding` hook | `src/renderer/src/hooks/app/useOnboarding.ts` | From Story 8.1 — manages onboarding state |
+| Component                     | Path                                                      | Purpose                                                            |
+| ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| `workflow:create-contact` IPC | `src/electron/handlers/migrated/workflowHandlers.ts`      | Full contact creation workflow including company auto-creation     |
+| `ContactWorkflowService`      | `src/services/kg/workflows/ContactWorkflowService.ts`     | Creates contact + email/phone/company relations in one transaction |
+| `useStreamlinedWorkflow`      | `src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts` | Frontend hook for create-contact workflow                          |
+| `useFormValidation`           | `src/renderer/src/hooks/ui/useFormValidation.ts`          | Existing form validation hook                                      |
+| `ContactModal`                | `src/renderer/src/components/ContactModal/`               | Full contact creation modal — reference for field patterns         |
+| `useOnboarding` hook          | `src/renderer/src/hooks/app/useOnboarding.ts`             | From Story 8.1 — manages onboarding state                          |
 
 **IMPORTANT: Do NOT reinvent contact creation.** The `workflow:create-contact` IPC channel already handles:
+
 - Creating the contact entity with all properties
 - Auto-creating company entity if company name provided
 - Creating `works_at` relationship between contact and company
@@ -115,11 +121,13 @@ The onboarding form simply collects data and passes it to the same workflow.
 ### Key Architecture Decisions
 
 **Page Layout:**
+
 - Manual onboarding renders OUTSIDE of `AppLayout` (no sidebar) — same as Welcome page
 - Full-screen centered layout with friendly, non-intimidating design
 - Simpler than the full ContactModal — only essential fields, no multi-step wizard
 
 **Form Fields (Simplified):**
+
 - First Name (required)
 - Last Name (optional)
 - Email (optional, validated format)
@@ -127,18 +135,20 @@ The onboarding form simply collects data and passes it to the same workflow.
 - Job Title (optional — used with company for `works_at` relation)
 
 **Contact Data Format for IPC:**
+
 ```typescript
 // Frontend collects in camelCase
 const contactData = {
   firstName: 'John',
   lastName: 'Doe',
   emails: [{ value: 'john@example.com' }],
-  company: { name: 'Acme Corp', jobTitle: 'Engineer' }
+  company: { name: 'Acme Corp', jobTitle: 'Engineer' },
 };
 // workflow:create-contact handles transformation internally
 ```
 
 **Naming Conventions (CRITICAL):**
+
 - Frontend form state: `camelCase` (`firstName`, `lastName`, `jobTitle`)
 - IPC payload: follows existing `workflow:create-contact` contract
 - Backend/Database: `snake_case` (`first_name`, `last_name`, `job_title`)
@@ -146,6 +156,7 @@ const contactData = {
 ### Testing Standards
 
 **Unit tests required (>80% coverage):**
+
 - Use Vitest with happy-dom (renderer tests)
 - Mock `window.kg.invoke` for `workflow:create-contact` IPC calls
 - Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
@@ -185,4 +196,9 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-_To be filled during implementation_
+- src/renderer/src/pages/onboarding/ManualOnboarding.tsx (new)
+- src/renderer/src/AppRoutes.tsx (modified — added /onboarding/manual route)
+- src/renderer/src/i18n/locales/en.json (modified — added onboarding.manual.\* keys)
+- src/renderer/src/i18n/locales/fr.json (modified — added onboarding.manual.\* keys)
+- tests/setup/vitest.setup.ts (modified — added manual onboarding mock translations)
+- tests/unit/pages/ManualOnboarding.test.tsx (new)

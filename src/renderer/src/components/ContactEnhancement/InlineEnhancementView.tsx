@@ -79,7 +79,10 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
           dataTestId={dataTestId}
         />
 
-        <div data-testid={getSuggestionsTestId(dataTestId)} className="space-y-4 mb-6">
+        <div
+          data-testid={getSuggestionsTestId(dataTestId)}
+          className="space-y-4 mb-6"
+        >
           {enhancementData.suggestions.map((suggestion, index) => (
             <SuggestionCard
               key={`${suggestion.field}-${index}`}

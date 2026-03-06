@@ -6,11 +6,18 @@ import type { GmailService } from './GmailService';
 import type { EntityService } from '../EntityService.types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type {
-  ScanProgress, ScanStatus, ScanOptions, DiscoveredContact, GmailMessageMetadata,
+  ScanProgress,
+  ScanStatus,
+  ScanOptions,
+  DiscoveredContact,
 } from './GmailScanService.types';
 import { GMAIL_SCAN_CONFIG, RATE_LIMIT_CONFIG } from './GmailScanService.types';
-import { parseEmailHeader, isHumanEmail, normalizeEmail } from './emailParser';
-import { fetchMessageList, fetchBatchMetadata, isRateLimitError, isAuthError as isAuthErrorCheck } from './gmailApiClient';
+import {
+  fetchMessageList,
+  fetchBatchMetadata,
+  isRateLimitError,
+  isAuthError as isAuthErrorCheck,
+} from './gmailApiClient';
 import { CompanyExtractionService } from './CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
 import {
@@ -20,6 +27,10 @@ import {
   getLastScanTimestamp,
   updateProgressMetrics,
 } from './GmailScanHelpers';
+import {
+  extractContactsFromMessage,
+  type ContactExtractionContext,
+} from './GmailContactExtractor';
 import type { AuditLogService } from '../privacy/AuditLogService';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
@@ -49,8 +60,13 @@ export class GmailScanService {
     this.companyExtractionService = new CompanyExtractionService();
   }
 
-  setDuplicateDetectionDeps(opts: { suggestionRepository?: AISuggestionRepository; dbService?: DatabaseService; auditLogService?: AuditLogService }): void {
-    if (opts.suggestionRepository) this.suggestionRepository = opts.suggestionRepository;
+  setDuplicateDetectionDeps(opts: {
+    suggestionRepository?: AISuggestionRepository;
+    dbService?: DatabaseService;
+    auditLogService?: AuditLogService;
+  }): void {
+    if (opts.suggestionRepository)
+      this.suggestionRepository = opts.suggestionRepository;
     if (opts.dbService) this.dbService = opts.dbService;
     if (opts.auditLogService) this.auditLogService = opts.auditLogService;
   }
@@ -85,10 +101,13 @@ export class GmailScanService {
         !integrationResult.data ||
         integrationResult.data.entities.length === 0
       ) {
-        logger.warn('GmailScanService.startScan: no connected Integration found', {
-          success: integrationResult.success,
-          count: integrationResult.data?.entities?.length ?? 0,
-        });
+        logger.warn(
+          'GmailScanService.startScan: no connected Integration found',
+          {
+            success: integrationResult.success,
+            count: integrationResult.data?.entities?.length ?? 0,
+          }
+        );
         this.scanLock = false;
         return {
           success: false,
@@ -98,7 +117,8 @@ export class GmailScanService {
 
       const integration = integrationResult.data.entities[0];
       const integrationId = integration.id;
-      this.userEmail = integration.properties?.user_email?.toLowerCase() || null;
+      this.userEmail =
+        integration.properties?.user_email?.toLowerCase() || null;
 
       // Initialize progress
       this.scanProgress = {
@@ -114,25 +134,31 @@ export class GmailScanService {
       // Story 15.1: Register activity with ActivityRegistry (initial stage: Scanning)
       if (this.activityRegistryService) {
         const activity = this.activityRegistryService.registerActivity({
-          workflow_type: 'gmail_scan', title: 'Gmail Contact Discovery',
-          status: 'running', total_stages: 3,
+          workflow_type: 'gmail_scan',
+          title: 'Gmail Contact Discovery',
+          status: 'running',
+          total_stages: 3,
         });
         this.activityId = activity.id;
-        this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Scanning' });
+        this.activityRegistryService.updateActivity(activity.id, {
+          current_stage: 'Scanning',
+        });
       }
 
       // Start scanning in the background
-      this.executeScan(integrationId, options).catch((error) => {
-        logger.error('Gmail scan failed:', error);
-        if (this.scanProgress) {
-          this.scanProgress.status = 'error';
-          this.scanProgress.error_message =
-            error instanceof Error ? error.message : 'Scan failed';
-          this.emitProgress();
-        }
-      }).finally(() => {
-        this.scanLock = false;
-      });
+      this.executeScan(integrationId, options)
+        .catch((error) => {
+          logger.error('Gmail scan failed:', error);
+          if (this.scanProgress) {
+            this.scanProgress.status = 'error';
+            this.scanProgress.error_message =
+              error instanceof Error ? error.message : 'Scan failed';
+            this.emitProgress();
+          }
+        })
+        .finally(() => {
+          this.scanLock = false;
+        });
 
       return { success: true };
     } catch (error) {
@@ -196,7 +222,6 @@ export class GmailScanService {
     return buildCompanySummary(this.discoveredContacts);
   }
 
-
   /** Set a callback for progress updates */
   onProgress(callback: ScanProgressCallback): void {
     this.progressCallback = callback;
@@ -218,9 +243,8 @@ export class GmailScanService {
     if (this.activityRegistryService && this.activityId && this.scanProgress) {
       const totalEmails = this.scanProgress.total_emails || 0;
       const scannedEmails = this.scanProgress.scanned_emails || 0;
-      const percent = totalEmails > 0
-        ? Math.round((scannedEmails / totalEmails) * 100)
-        : 0;
+      const percent =
+        totalEmails > 0 ? Math.round((scannedEmails / totalEmails) * 100) : 0;
 
       this.activityRegistryService.updateActivity(this.activityId, {
         items_total: totalEmails,
@@ -240,19 +264,29 @@ export class GmailScanService {
       : null;
 
     logger.info('GmailScanService.executeScan', {
-      integrationId, incremental: options?.incremental, afterTimestamp,
-      hasSuggestionRepo: !!this.suggestionRepository, hasDbService: !!this.dbService,
+      integrationId,
+      incremental: options?.incremental,
+      afterTimestamp,
+      hasSuggestionRepo: !!this.suggestionRepository,
+      hasDbService: !!this.dbService,
     });
 
     try {
       // Story 5.6 Task 2: Build skip cache for duplicate detection
-      await this.skipCache.build(this.entityService, this.suggestionRepository, this.dbService);
+      await this.skipCache.build(
+        this.entityService,
+        this.suggestionRepository,
+        this.dbService
+      );
 
       await this.initializeScanProgress(integrationId, afterTimestamp);
 
       // Story 15.1: Advance to Extract stage
       if (this.activityRegistryService && this.activityId) {
-        this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Extract', completed_stages: 1 });
+        this.activityRegistryService.updateActivity(this.activityId, {
+          current_stage: 'Extract',
+          completed_stages: 1,
+        });
       }
       await this.processAllMessages(integrationId, options, afterTimestamp);
       await this.finalizeScan();
@@ -268,7 +302,8 @@ export class GmailScanService {
   }
 
   private async requireAccessToken(integrationId: string): Promise<string> {
-    const tokenResult = await this.gmailService.getValidAccessToken(integrationId);
+    const tokenResult =
+      await this.gmailService.getValidAccessToken(integrationId);
     if (!tokenResult.success || !tokenResult.data) {
       throw new Error('Failed to get access token for Gmail API');
     }
@@ -319,7 +354,11 @@ export class GmailScanService {
           break;
         }
       } catch (error) {
-        const shouldRetry = await this.handleBatchError(error, retryCount, integrationId);
+        const shouldRetry = await this.handleBatchError(
+          error,
+          retryCount,
+          integrationId
+        );
         if (!shouldRetry) throw error;
         retryCount++;
       }
@@ -341,7 +380,10 @@ export class GmailScanService {
     });
 
     if (!listResult.messages || listResult.messages.length === 0) {
-      logger.info('GmailScanService: no messages found in batch', { pageToken, afterTimestamp });
+      logger.info('GmailScanService: no messages found in batch', {
+        pageToken,
+        afterTimestamp,
+      });
       return { count: 0 };
     }
 
@@ -356,9 +398,10 @@ export class GmailScanService {
       () => this.cancelled
     );
 
+    const ctx = this.getExtractionContext();
     for (const metadata of batchMetadata) {
       if (this.cancelled) break;
-      this.extractContactsFromMessage(metadata);
+      extractContactsFromMessage(metadata, ctx);
     }
 
     this.emitProgressMetrics(totalProcessed + listResult.messages.length);
@@ -371,7 +414,11 @@ export class GmailScanService {
 
   private emitProgressMetrics(totalProcessed: number): void {
     if (!this.scanProgress) return;
-    updateProgressMetrics(this.scanProgress, totalProcessed, this.discoveredContacts);
+    updateProgressMetrics(
+      this.scanProgress,
+      totalProcessed,
+      this.discoveredContacts
+    );
     this.emitProgress();
   }
 
@@ -381,22 +428,27 @@ export class GmailScanService {
     integrationId: string
   ): Promise<boolean> {
     // Story 5.6 Task 3: Detect 401 auth errors and attempt token refresh
-    if (this.isAuthError(error)) {
+    if (isAuthErrorCheck(error)) {
       logger.warn('Gmail API auth error (401), attempting token refresh');
       try {
-        const refreshResult = await this.gmailService.refreshTokens(integrationId);
+        const refreshResult =
+          await this.gmailService.refreshTokens(integrationId);
         if (refreshResult.success) {
           logger.info('Token refresh succeeded after 401, retrying batch');
           return true; // Retry batch with fresh token
         }
       } catch (refreshError) {
         logger.warn('Token refresh failed after 401:', {
-          error: refreshError instanceof Error ? refreshError.message : String(refreshError),
+          error:
+            refreshError instanceof Error
+              ? refreshError.message
+              : String(refreshError),
         });
       }
       // Refresh failed — surface auth error to UI
       if (this.scanProgress) {
-        this.scanProgress.error_message = 'Authentication expired. Please re-connect Gmail.';
+        this.scanProgress.error_message =
+          'Authentication expired. Please re-connect Gmail.';
         this.scanProgress.status = 'error';
         this.emitProgress();
       }
@@ -420,7 +472,9 @@ export class GmailScanService {
     // Story 5.6 Task 4.4: Show rate limit status in progress
     if (this.scanProgress) {
       this.scanProgress.rate_limited = true;
-      this.scanProgress.rate_limit_retry_in_seconds = Math.ceil(backoffMs / 1000);
+      this.scanProgress.rate_limit_retry_in_seconds = Math.ceil(
+        backoffMs / 1000
+      );
       this.emitProgress();
     }
 
@@ -437,11 +491,6 @@ export class GmailScanService {
     }
 
     return true;
-  }
-
-  /** Story 5.6 Task 3: Check if error is a 401 Unauthorized */
-  private isAuthError(error: unknown): boolean {
-    return isAuthErrorCheck(error);
   }
 
   private async finalizeScan(): Promise<void> {
@@ -482,10 +531,10 @@ export class GmailScanService {
     );
   }
 
-  /**
-   * Log an audit event for Gmail scan operations
-   */
-  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+  private async logAuditEvent(
+    description: string,
+    metadata?: Record<string, unknown>
+  ): Promise<void> {
     if (!this.auditLogService) return;
     try {
       await this.auditLogService.logEvent('sync', description, {
@@ -506,7 +555,10 @@ export class GmailScanService {
     if (this.cancelled) {
       this.activityRegistryService.cancelActivity(this.activityId);
     } else {
-      this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Suggest', completed_stages: 2 });
+      this.activityRegistryService.updateActivity(this.activityId, {
+        current_stage: 'Suggest',
+        completed_stages: 2,
+      });
       this.activityRegistryService.completeActivity(this.activityId);
     }
     this.activityId = null;
@@ -530,89 +582,22 @@ export class GmailScanService {
     }
   }
 
-  private extractContactsFromMessage(metadata: GmailMessageMetadata): void {
-    const contactHeaders = ['From', 'To', 'Cc'];
-    const messageDate = metadata.internal_date
-      ? new Date(Number(metadata.internal_date)).toISOString()
-      : new Date().toISOString();
-
-    for (const header of metadata.headers) {
-      if (!contactHeaders.includes(header.name)) continue;
-      this.processHeaderContacts(header.value, messageDate);
-    }
+  private getExtractionContext(): ContactExtractionContext {
+    return {
+      userEmail: this.userEmail,
+      scanProgress: this.scanProgress,
+      discoveredContacts: this.discoveredContacts,
+      skipCache: this.skipCache,
+      companyExtractionService: this.companyExtractionService,
+    };
   }
 
-  private processHeaderContacts(headerValue: string, messageDate: string): void {
-    const parsed = parseEmailHeader(headerValue);
-    for (const { email, name } of parsed) {
-      const normalized = normalizeEmail(email);
-
-      if (this.shouldSkipEmail(normalized)) continue;
-
-      this.upsertDiscoveredContact(normalized, name, messageDate);
-    }
-  }
-
-  private shouldSkipEmail(normalized: string): boolean {
-    if (this.userEmail && normalized === this.userEmail) return true;
-    if (!isHumanEmail(normalized)) return true;
-
-    // Story 5.6 Task 2.4: Skip duplicates found in cache
-    const skipReason = this.skipCache.getSkipReason(normalized);
-    if (skipReason) {
-      logger.debug('Skipping email (duplicate)', { email: normalized, reason: skipReason });
-      if (this.scanProgress) {
-        this.scanProgress.duplicates_skipped++;
-      }
-      return true;
-    }
-
-    return false;
-  }
-
-  private upsertDiscoveredContact(
-    email: string,
-    name: string | undefined,
-    messageDate: string
-  ): void {
-    const existing = this.discoveredContacts.get(email);
-    if (existing) {
-      this.updateExistingContact(existing, name, messageDate);
-    } else {
-      // Extract company from email domain (Story 5.3)
-      const companyExtraction = this.companyExtractionService.extractCompanyFromEmail(email);
-
-      this.discoveredContacts.set(email, {
-        email,
-        name: name || undefined,
-        first_seen_at: messageDate,
-        last_seen_at: messageDate,
-        occurrence_count: 1,
-        company: companyExtraction
-          ? {
-              domain: companyExtraction.domain,
-              company_name: companyExtraction.company_name,
-              confidence: companyExtraction.confidence,
-            }
-          : undefined,
-      });
-    }
-  }
-
-  private updateExistingContact(
-    contact: DiscoveredContact, name: string | undefined, messageDate: string
-  ): void {
-    contact.occurrence_count++;
-    if (messageDate > contact.last_seen_at) {
-      contact.last_seen_at = messageDate;
-      if (name && !contact.name) contact.name = name;
-    }
-    if (messageDate < contact.first_seen_at) contact.first_seen_at = messageDate;
-  }
-
-  /** Story 5.6 Task 6: Persist scan history record */
   private async persistScanHistory(): Promise<void> {
-    await saveScanHistory(this.dbService, this.scanProgress, this.discoveredContacts.size);
+    await saveScanHistory(
+      this.dbService,
+      this.scanProgress,
+      this.discoveredContacts.size
+    );
   }
 
   private async persistLastScanTimestamp(): Promise<void> {

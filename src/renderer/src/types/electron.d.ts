@@ -85,13 +85,6 @@ interface LogAPI {
   log: (level: string, message: string, meta?: any) => void;
 }
 
-// Add keychain API interface
-interface KeychainAPI {
-  'keychain:get': (key: string) => Promise<string | null>;
-  'keychain:set': (key: string, password: string) => Promise<void>;
-  'keychain:delete': (key: string) => Promise<boolean>;
-}
-
 // Add LinkedIn API interface
 interface LinkedInAPI {
   'linkedin:getCredentialStatus': () => Promise<{
@@ -348,7 +341,8 @@ interface AnalyticsAPI {
 }
 
 interface ElectronAPI
-  extends ContactAPI,
+  extends
+    ContactAPI,
     NotesAPI,
     OrganizationAPI,
     AIAPI,
@@ -360,7 +354,6 @@ interface ElectronAPI
     AppInfoAPI,
     MigrationAPI,
     LogAPI,
-    KeychainAPI,
     LinkedInAPI,
     InvokeAPI,
     PublicLinkedInAPI,

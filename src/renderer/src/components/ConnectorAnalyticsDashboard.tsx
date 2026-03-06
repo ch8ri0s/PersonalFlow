@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
- 
- 
- 
+
 /**
  * Connector Analytics Dashboard
  * Displays performance metrics, health status, and usage statistics for all connectors

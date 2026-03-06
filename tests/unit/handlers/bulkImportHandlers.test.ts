@@ -45,12 +45,27 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
+vi.mock('electron', () => ({
+  app: {
+    getPath: vi.fn().mockReturnValue('/home/testuser'),
+  },
+}));
+
 vi.mock('node:fs/promises', () => ({
   default: {
     readFile: vi.fn(),
   },
   readFile: vi.fn(),
 }));
+
+vi.mock('node:fs', async () => {
+  const pathMod = await import('path');
+  const impl = (p: string) => pathMod.resolve(p);
+  return {
+    default: { realpathSync: vi.fn().mockImplementation(impl) },
+    realpathSync: vi.fn().mockImplementation(impl),
+  };
+});
 
 describe('Bulk Import IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -274,7 +289,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       const config = registeredHandlers.get('bulk-import:upload-csv')!;
       const result = await config.handler({
-        file_path: '/path/to/contacts.csv',
+        file_path: '/home/testuser/Documents/contacts.csv',
         max_preview_rows: 10,
       });
 
@@ -282,7 +297,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       expect(result.data.session_id).toBe('session-456');
 
       expect(mockServices.csvParserService.parseCSVFile).toHaveBeenCalledWith({
-        file_path: '/path/to/contacts.csv',
+        file_path: '/home/testuser/Documents/contacts.csv',
         max_preview_rows: 10,
         detect_encoding: true,
         detect_delimiter: true,
@@ -432,7 +447,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       const config = registeredHandlers.get('bulk-import:get-preview')!;
       const result = await config.handler({
-        file_path: '/path/to/contacts.csv',
+        file_path: '/home/testuser/Documents/contacts.csv',
         max_rows: 5,
       });
 
@@ -441,7 +456,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       expect(
         mockServices.csvParserService.generatePreview
-      ).toHaveBeenCalledWith('/path/to/contacts.csv', 5);
+      ).toHaveBeenCalledWith('/home/testuser/Documents/contacts.csv', 5);
     });
 
     it('should use default max_rows when not provided', async () => {
@@ -454,7 +469,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       const config = registeredHandlers.get('bulk-import:get-preview')!;
       await config.handler({
-        file_path: '/path/to/contacts.csv',
+        file_path: '/home/testuser/Documents/contacts.csv',
       });
 
       expect(
@@ -476,7 +491,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:get-preview')!;
       await expect(
         config.handler({
-          file_path: '/nonexistent/file.csv',
+          file_path: '/home/testuser/nonexistent/file.csv',
         })
       ).rejects.toThrow('File not found');
     });
@@ -487,9 +502,67 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:get-preview')!;
       await expect(
         config.handler({
-          file_path: '/path/to/contacts.csv',
+          file_path: '/home/testuser/Documents/contacts.csv',
         })
       ).rejects.toThrow('CSV Parser service not available');
+    });
+  });
+
+  // ============================================================================
+  // Path Traversal Security Tests (SEC-IPC-002)
+  // ============================================================================
+
+  describe('Path Traversal Protection', () => {
+    it('should reject file_path outside home directory in upload-csv', async () => {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
+          file_path: '/etc/passwd',
+        })
+      ).rejects.toThrow('File path must be within user home directory');
+    });
+
+    it('should reject file_path outside home directory in get-preview', async () => {
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      await expect(
+        config.handler({
+          file_path: '/etc/shadow',
+        })
+      ).rejects.toThrow('File path must be within user home directory');
+    });
+
+    it('should reject path traversal attempts in upload-csv', async () => {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
+          file_path: '/home/testuser/../../../etc/passwd',
+        })
+      ).rejects.toThrow('File path must be within user home directory');
+    });
+
+    it('should reject path traversal attempts in get-preview', async () => {
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      await expect(
+        config.handler({
+          file_path: '/home/testuser/Documents/../../.ssh/id_rsa',
+        })
+      ).rejects.toThrow('File path must be within user home directory');
+    });
+
+    it('should allow file_path within home directory', async () => {
+      mockServices.csvParserService.generatePreview = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { rows: [], total_rows: 0 },
+        });
+
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      const result = await config.handler({
+        file_path: '/home/testuser/Downloads/contacts.csv',
+      });
+
+      expect(result.success).toBe(true);
     });
   });
 
@@ -1039,7 +1112,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .mockResolvedValue({
           success: true,
           data: {
-            report_path: '/tmp/errors-report.csv',
+            report_path: '/home/testuser/errors-report.csv',
             error_count: 5,
           },
         });
@@ -1059,16 +1132,19 @@ Alice,Williams,alice@example.com,,Widget Co`;
       )!;
       const result = await config.handler({
         validation_result: validationResult,
-        output_path: '/tmp/errors-report.csv',
+        output_path: '/home/testuser/errors-report.csv',
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.report_path).toBe('/tmp/errors-report.csv');
+      expect(result.data.report_path).toBe('/home/testuser/errors-report.csv');
       expect(result.data.error_count).toBe(5);
 
       expect(
         mockServices.validationService.generateErrorReport
-      ).toHaveBeenCalledWith(validationResult, '/tmp/errors-report.csv');
+      ).toHaveBeenCalledWith(
+        validationResult,
+        '/home/testuser/errors-report.csv'
+      );
     });
 
     it('should throw error when report generation fails', async () => {
@@ -1085,7 +1161,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       await expect(
         config.handler({
           validation_result: { errors: [] },
-          output_path: '/invalid/path/report.csv',
+          output_path: '/home/testuser/invalid-report.csv',
         })
       ).rejects.toThrow('Failed to write file');
     });
@@ -1099,7 +1175,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       await expect(
         config.handler({
           validation_result: { errors: [] },
-          output_path: '/tmp/report.csv',
+          output_path: '/home/testuser/report.csv',
         })
       ).rejects.toThrow('Validation service not available');
     });
@@ -1986,7 +2062,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       const config = registeredHandlers.get('bulk-import:upload-csv')!;
       const result = await config.handler({
-        file_path: '/path/to/semicolon.csv',
+        file_path: '/home/testuser/Documents/semicolon.csv',
       });
 
       expect(result.success).toBe(true);

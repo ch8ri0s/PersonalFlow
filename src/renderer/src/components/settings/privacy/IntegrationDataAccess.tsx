@@ -7,7 +7,14 @@
  * with collapsible "Learn more" section for detailed privacy info.
  */
 import React, { FC, useState } from 'react';
-import { CheckCircle2, XCircle, ChevronDown, ChevronUp, ArrowRight, RefreshCw } from 'lucide-react';
+import {
+  CheckCircle2,
+  XCircle,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+  RefreshCw,
+} from 'lucide-react';
 import { Skeleton, Alert, AlertDescription, Button } from '../../../ui';
 import {
   Collapsible,
@@ -15,7 +22,10 @@ import {
   CollapsibleTrigger,
 } from '../../../ui/shadcn/collapsible';
 import { useTranslation } from '../../../hooks';
-import { useIntegrationManifest, type IntegrationManifestFrontend } from '../../../hooks/privacy/useIntegrationManifest';
+import {
+  useIntegrationManifest,
+  type IntegrationManifestFrontend,
+} from '../../../hooks/privacy/useIntegrationManifest';
 
 /** Props for a single data access field row */
 interface DataFieldRowProps {
@@ -25,20 +35,33 @@ interface DataFieldRowProps {
   testId: string;
 }
 
-const DataFieldRow: FC<DataFieldRowProps> = ({ labelKey, descriptionKey, variant, testId }) => {
+const DataFieldRow: FC<DataFieldRowProps> = ({
+  labelKey,
+  descriptionKey,
+  variant,
+  testId,
+}) => {
   const { tSettings } = useTranslation();
   const isAccessed = variant === 'accessed';
 
   return (
     <div className="flex items-start gap-2 py-1" data-testid={testId}>
       {isAccessed ? (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400" aria-hidden="true" />
+        <CheckCircle2
+          className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400"
+          aria-hidden="true"
+        />
       ) : (
-        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400" aria-hidden="true" />
+        <XCircle
+          className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400"
+          aria-hidden="true"
+        />
       )}
       <div>
         <p className="text-sm font-medium">{tSettings(labelKey)}</p>
-        <p className="text-xs text-muted-foreground">{tSettings(descriptionKey)}</p>
+        <p className="text-xs text-muted-foreground">
+          {tSettings(descriptionKey)}
+        </p>
       </div>
     </div>
   );
@@ -82,7 +105,9 @@ const IntegrationDataAccessSingle: FC<{
   return (
     <div className="space-y-3" data-testid={testId}>
       {/* Summary */}
-      <p className="text-sm text-muted-foreground">{tSettings(manifest.summaryKey)}</p>
+      <p className="text-sm text-muted-foreground">
+        {tSettings(manifest.summaryKey)}
+      </p>
 
       {/* Sync direction */}
       <SyncDirectionBadge
@@ -92,7 +117,9 @@ const IntegrationDataAccessSingle: FC<{
 
       {/* What we access */}
       <div data-testid={`${testId}-accessed`}>
-        <h4 className="mb-1 text-sm font-semibold">{tSettings('manifest.whatWeAccess')}</h4>
+        <h4 className="mb-1 text-sm font-semibold">
+          {tSettings('manifest.whatWeAccess')}
+        </h4>
         <div className="space-y-0.5">
           {manifest.accessedData.map((field) => (
             <DataFieldRow
@@ -108,7 +135,9 @@ const IntegrationDataAccessSingle: FC<{
 
       {/* What we don't access */}
       <div data-testid={`${testId}-not-accessed`}>
-        <h4 className="mb-1 text-sm font-semibold">{tSettings('manifest.whatWeDontAccess')}</h4>
+        <h4 className="mb-1 text-sm font-semibold">
+          {tSettings('manifest.whatWeDontAccess')}
+        </h4>
         <div className="space-y-0.5">
           {manifest.notAccessedData.map((field) => (
             <DataFieldRow
@@ -168,7 +197,8 @@ const IntegrationDataAccess: FC<IntegrationDataAccessProps> = ({
 }) => {
   const { tSettings } = useTranslation();
   const testId = dataTestId || `integration-data-access-${integrationType}`;
-  const { manifest, isLoading, error } = useIntegrationManifest(integrationType);
+  const { manifest, isLoading, error } =
+    useIntegrationManifest(integrationType);
 
   if (isLoading) {
     return (
@@ -192,9 +222,7 @@ const IntegrationDataAccess: FC<IntegrationDataAccessProps> = ({
     return null;
   }
 
-  return (
-    <IntegrationDataAccessSingle manifest={manifest} testId={testId} />
-  );
+  return <IntegrationDataAccessSingle manifest={manifest} testId={testId} />;
 };
 
 export default IntegrationDataAccess;

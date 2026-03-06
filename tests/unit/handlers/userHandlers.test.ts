@@ -37,6 +37,8 @@ describe('User IPC Handlers', () => {
         setUserPreference: vi.fn(),
         createUser: vi.fn(),
         deleteUser: vi.fn(),
+        getOnboardingStatus: vi.fn(),
+        updateOnboardingStatus: vi.fn(),
       },
     } as any;
 
@@ -101,8 +103,36 @@ describe('User IPC Handlers', () => {
       );
     });
 
-    it('should register all 4 user handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(4);
+    it('should register kg:user:getOnboarding handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:user:getOnboarding',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 100,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:user:updateOnboarding handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:user:updateOnboarding',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 20,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register all 6 user handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(6);
     });
   });
 
@@ -121,7 +151,9 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.getCurrentUser = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.getCurrentUser = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:getCurrent');
       const result = await handlerConfig.handler();
@@ -150,7 +182,9 @@ describe('User IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:user:getCurrent');
 
-      await expect(handlerConfig.handler()).rejects.toThrow('User service not available');
+      await expect(handlerConfig.handler()).rejects.toThrow(
+        'User service not available'
+      );
     });
 
     it('should have high rate limits for read operation', () => {
@@ -174,7 +208,9 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.updateUser = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       const result = await handlerConfig.handler({
@@ -199,7 +235,9 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.updateUser = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({
@@ -256,7 +294,9 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.getUserPreferences = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.getUserPreferences = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
       const result = await handlerConfig.handler();
@@ -269,10 +309,12 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle empty preferences', async () => {
-      mockServices.kgUserService!.getUserPreferences = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgUserService!.getUserPreferences = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
       const result = await handlerConfig.handler();
@@ -286,7 +328,9 @@ describe('User IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
 
-      await expect(handlerConfig.handler()).rejects.toThrow('User service not available');
+      await expect(handlerConfig.handler()).rejects.toThrow(
+        'User service not available'
+      );
     });
 
     it('should have high rate limits for read operation', () => {
@@ -305,7 +349,9 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       const result = await handlerConfig.handler({
@@ -316,7 +362,9 @@ describe('User IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.key).toBe('theme');
       expect(result.data.value).toBe('light');
-      expect(mockServices.kgUserService!.setUserPreference).toHaveBeenCalledWith('theme', 'light');
+      expect(
+        mockServices.kgUserService!.setUserPreference
+      ).toHaveBeenCalledWith('theme', 'light');
     });
 
     it('should set preference with complex value', async () => {
@@ -331,7 +379,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'notifications', value: complexValue },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       const result = await handlerConfig.handler({
@@ -349,7 +399,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'enable_analytics', value: false },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       await handlerConfig.handler({
@@ -357,10 +409,9 @@ describe('User IPC Handlers', () => {
         value: false,
       });
 
-      expect(mockServices.kgUserService!.setUserPreference).toHaveBeenCalledWith(
-        'enable_analytics',
-        false
-      );
+      expect(
+        mockServices.kgUserService!.setUserPreference
+      ).toHaveBeenCalledWith('enable_analytics', false);
     });
 
     it('should set numeric preference', async () => {
@@ -369,7 +420,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'font_size', value: 14 },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       await handlerConfig.handler({
@@ -377,7 +430,9 @@ describe('User IPC Handlers', () => {
         value: 14,
       });
 
-      expect(mockServices.kgUserService!.setUserPreference).toHaveBeenCalledWith('font_size', 14);
+      expect(
+        mockServices.kgUserService!.setUserPreference
+      ).toHaveBeenCalledWith('font_size', 14);
     });
 
     it('should throw error when service is not available', async () => {
@@ -391,10 +446,12 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle preference update failures', async () => {
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Invalid preference key',
-      });
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Invalid preference key',
+        });
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       const result = await handlerConfig.handler({
@@ -420,7 +477,9 @@ describe('User IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:user:getCurrent');
 
-      await expect(handlerConfig.handler()).rejects.toThrow('Database connection failed');
+      await expect(handlerConfig.handler()).rejects.toThrow(
+        'Database connection failed'
+      );
     });
 
     it('should handle service returning null/undefined', async () => {
@@ -434,11 +493,13 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle timeout scenarios gracefully', async () => {
-      mockServices.kgUserService!.getUserPreferences = vi.fn().mockImplementation(() => {
-        return new Promise((resolve) => {
-          setTimeout(() => resolve({ success: true, data: {} }), 5000);
+      mockServices.kgUserService!.getUserPreferences = vi
+        .fn()
+        .mockImplementation(() => {
+          return new Promise((resolve) => {
+            setTimeout(() => resolve({ success: true, data: {} }), 5000);
+          });
         });
-      });
 
       const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
 
@@ -550,7 +611,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'ui_settings', value: nestedPrefs },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       const result = await handlerConfig.handler({
@@ -570,7 +633,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'visible_entities', value: arrayValue },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       await handlerConfig.handler({
@@ -578,10 +643,9 @@ describe('User IPC Handlers', () => {
         value: arrayValue,
       });
 
-      expect(mockServices.kgUserService!.setUserPreference).toHaveBeenCalledWith(
-        'visible_entities',
-        arrayValue
-      );
+      expect(
+        mockServices.kgUserService!.setUserPreference
+      ).toHaveBeenCalledWith('visible_entities', arrayValue);
     });
 
     it('should handle null preference value', async () => {
@@ -590,7 +654,9 @@ describe('User IPC Handlers', () => {
         data: { key: 'custom_field', value: null },
       };
 
-      mockServices.kgUserService!.setUserPreference = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.setUserPreference = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
       await handlerConfig.handler({
@@ -598,10 +664,9 @@ describe('User IPC Handlers', () => {
         value: null,
       });
 
-      expect(mockServices.kgUserService!.setUserPreference).toHaveBeenCalledWith(
-        'custom_field',
-        null
-      );
+      expect(
+        mockServices.kgUserService!.setUserPreference
+      ).toHaveBeenCalledWith('custom_field', null);
     });
   });
 
@@ -612,7 +677,9 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User' },
       };
 
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.updateUser = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: {} });
@@ -636,12 +703,129 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User', properties: largeUpdate },
       };
 
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgUserService!.updateUser = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: largeUpdate });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(largeUpdate);
+      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+        largeUpdate
+      );
+    });
+  });
+
+  describe('kg:user:getOnboarding Handler', () => {
+    it('should get onboarding status for a new user', async () => {
+      const mockResult = {
+        success: true,
+        data: { completed: false, step: 0 },
+      };
+
+      mockServices.kgUserService!.getOnboardingStatus = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
+      const result = await handlerConfig.handler();
+
+      expect(result.success).toBe(true);
+      expect(result.data.completed).toBe(false);
+      expect(result.data.step).toBe(0);
+      expect(
+        mockServices.kgUserService!.getOnboardingStatus
+      ).toHaveBeenCalled();
+    });
+
+    it('should get onboarding status for a returning user', async () => {
+      const mockResult = {
+        success: true,
+        data: { completed: true, step: 2 },
+      };
+
+      mockServices.kgUserService!.getOnboardingStatus = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
+      const result = await handlerConfig.handler();
+
+      expect(result.success).toBe(true);
+      expect(result.data.completed).toBe(true);
+      expect(result.data.step).toBe(2);
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgUserService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
+
+      await expect(handlerConfig.handler()).rejects.toThrow(
+        'User service not available'
+      );
+    });
+
+    it('should have high rate limits for read operation', () => {
+      const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
+    });
+  });
+
+  describe('kg:user:updateOnboarding Handler', () => {
+    it('should update onboarding step', async () => {
+      const mockResult = {
+        success: true,
+        data: { completed: false, step: 1 },
+      };
+
+      mockServices.kgUserService!.updateOnboardingStatus = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
+      const result = await handlerConfig.handler({ step: 1, completed: false });
+
+      expect(result.success).toBe(true);
+      expect(result.data.step).toBe(1);
+      expect(
+        mockServices.kgUserService!.updateOnboardingStatus
+      ).toHaveBeenCalledWith(1, false);
+    });
+
+    it('should mark onboarding as completed', async () => {
+      const mockResult = {
+        success: true,
+        data: { completed: true, step: 2 },
+      };
+
+      mockServices.kgUserService!.updateOnboardingStatus = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
+      const result = await handlerConfig.handler({ step: 2, completed: true });
+
+      expect(result.success).toBe(true);
+      expect(result.data.completed).toBe(true);
+      expect(
+        mockServices.kgUserService!.updateOnboardingStatus
+      ).toHaveBeenCalledWith(2, true);
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgUserService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
+
+      await expect(
+        handlerConfig.handler({ step: 1, completed: false })
+      ).rejects.toThrow('User service not available');
+    });
+
+    it('should have strict rate limits for write operation', () => {
+      const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(20);
     });
   });
 });

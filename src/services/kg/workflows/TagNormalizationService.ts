@@ -42,9 +42,7 @@ export interface TagEntityServiceLike {
 
 /** Minimal interface for RelationshipService dependency */
 export interface TagRelationshipServiceLike {
-  queryRelations(
-    options: Record<string, unknown>
-  ): Promise<
+  queryRelations(options: Record<string, unknown>): Promise<
     ServiceResult<
       Array<{
         id: string;

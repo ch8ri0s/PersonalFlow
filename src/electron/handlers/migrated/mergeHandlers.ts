@@ -406,9 +406,7 @@ export function registerMergeHandlers(
         // Wrap in expected format
         return {
           success: result.success,
-          data: result.data
-            ? { merges: result.data }
-            : undefined,
+          data: result.data ? { merges: result.data } : undefined,
           error: result.error,
         };
       } catch (error) {

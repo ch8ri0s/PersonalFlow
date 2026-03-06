@@ -471,7 +471,13 @@ export class DuplicateReviewService extends BaseService {
   async getDuplicateGroups(
     filter?: DuplicateGroupFilter,
     options?: { includeMembers?: boolean; limit?: number; offset?: number }
-  ): Promise<ServiceResult<{ groups: DuplicateGroup[]; total_count: number; has_more: boolean }>> {
+  ): Promise<
+    ServiceResult<{
+      groups: DuplicateGroup[];
+      total_count: number;
+      has_more: boolean;
+    }>
+  > {
     try {
       const groups = await this.duplicateGroupRepo.find(filter);
       const limit = options?.limit ?? 50;
@@ -494,7 +500,9 @@ export class DuplicateReviewService extends BaseService {
                 );
                 return {
                   ...member,
-                  entity: entityResult.success ? entityResult.data || null : null,
+                  entity: entityResult.success
+                    ? entityResult.data || null
+                    : null,
                 };
               })
             );
@@ -503,13 +511,21 @@ export class DuplicateReviewService extends BaseService {
         );
         return {
           success: true,
-          data: { groups: hydratedGroups, total_count: totalCount, has_more: hasMore },
+          data: {
+            groups: hydratedGroups,
+            total_count: totalCount,
+            has_more: hasMore,
+          },
         };
       }
 
       return {
         success: true,
-        data: { groups: paginatedGroups, total_count: totalCount, has_more: hasMore },
+        data: {
+          groups: paginatedGroups,
+          total_count: totalCount,
+          has_more: hasMore,
+        },
       };
     } catch (error) {
       logger.error('Failed to get duplicate groups:', error as Error);

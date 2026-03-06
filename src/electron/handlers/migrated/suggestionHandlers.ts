@@ -57,7 +57,7 @@ export function registerSuggestionHandlers(
       const result = await service.querySuggestions(options);
       logger.debug('suggestion:list result', {
         status: params.status,
-        count: result.success ? result.data?.length ?? 0 : 0,
+        count: result.success ? (result.data?.length ?? 0) : 0,
         error: result.error,
       });
       return result;

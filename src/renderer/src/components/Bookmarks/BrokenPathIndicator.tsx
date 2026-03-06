@@ -63,9 +63,7 @@ const BadgeVariant = ({
       )}
     >
       <AlertTriangle className="h-3 w-3" />
-      <span>
-        {t('savedPaths.brokenEntities', { count: brokenCount })}
-      </span>
+      <span>{t('savedPaths.brokenEntities', { count: brokenCount })}</span>
       {onRemove && (
         <Button
           variant="ghost"
@@ -97,12 +95,7 @@ const InlineVariant = ({
   const { t } = useTranslation();
 
   return (
-    <div
-      className={cn(
-        'flex items-center gap-2 text-destructive',
-        className
-      )}
-    >
+    <div className={cn('flex items-center gap-2 text-destructive', className)}>
       <AlertTriangle className="h-4 w-4 flex-shrink-0" />
       <span className="text-sm">
         {t('savedPaths.brokenPathInline', {

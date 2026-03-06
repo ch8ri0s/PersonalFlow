@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  ReactNode,
+} from 'react';
 import { ConfirmationModal } from '../ui';
 import { logger } from '../utils/logger';
 
@@ -17,12 +23,16 @@ interface ConfirmationModalContextType {
   confirm: (options: ConfirmationOptions) => void;
 }
 
-const ConfirmationModalContext = createContext<ConfirmationModalContextType | undefined>(undefined);
+const ConfirmationModalContext = createContext<
+  ConfirmationModalContextType | undefined
+>(undefined);
 
 export const useConfirmationModal = () => {
   const context = useContext(ConfirmationModalContext);
   if (!context) {
-    throw new Error('useConfirmationModal must be used within a ConfirmationModalProvider');
+    throw new Error(
+      'useConfirmationModal must be used within a ConfirmationModalProvider'
+    );
   }
   return context;
 };
@@ -31,7 +41,9 @@ interface ConfirmationModalProviderProps {
   children: ReactNode;
 }
 
-export const ConfirmationModalProvider: React.FC<ConfirmationModalProviderProps> = ({ children }) => {
+export const ConfirmationModalProvider: React.FC<
+  ConfirmationModalProviderProps
+> = ({ children }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [options, setOptions] = useState<ConfirmationOptions>({

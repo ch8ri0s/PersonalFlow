@@ -51,9 +51,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   >('none');
 
   const testId = (suffix: string) =>
-    dataTestId
-      ? `${dataTestId}-${suffix}`
-      : `general-settings-panel-${suffix}`;
+    dataTestId ? `${dataTestId}-${suffix}` : `general-settings-panel-${suffix}`;
 
   // Load app version on mount
   useEffect(() => {
@@ -254,9 +252,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 className="text-sm text-muted-foreground"
                 data-testid={testId('version-display')}
               >
-                {appVersion
-                  ? `v${appVersion}`
-                  : t('common.loading')}
+                {appVersion ? `v${appVersion}` : t('common.loading')}
               </p>
             </div>
             <div className="flex items-center gap-2">

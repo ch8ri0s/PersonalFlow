@@ -49,7 +49,10 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
         <AlertDialogHeader>
           <AlertDialogTitle data-testid="gmail-disconnect-title">
             <span className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
+              <AlertTriangle
+                className="h-5 w-5 text-amber-500"
+                aria-hidden="true"
+              />
               {t('companies.disconnectGmailTitle')}
             </span>
           </AlertDialogTitle>
@@ -64,7 +67,10 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
               className="rounded-md bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200"
               data-testid="gmail-disconnect-scan-warning"
             >
-              <AlertTriangle className="inline h-4 w-4 mr-1" aria-hidden="true" />
+              <AlertTriangle
+                className="inline h-4 w-4 mr-1"
+                aria-hidden="true"
+              />
               {t('companies.scanInProgressWarning')}
             </div>
           )}
@@ -79,7 +85,8 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
               <li data-testid="gmail-disconnect-suggestions-count">
                 {t('companies.pendingSuggestionsCount', {
                   count: pendingSuggestionsCount,
-                })}{pendingSuggestionsApproximate ? '+' : ''}
+                })}
+                {pendingSuggestionsApproximate ? '+' : ''}
               </li>
             </ul>
           </div>

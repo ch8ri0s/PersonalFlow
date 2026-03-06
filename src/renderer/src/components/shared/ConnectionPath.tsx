@@ -103,9 +103,7 @@ function getEntityIcon(type: string): React.ReactNode {
  * Format relation type for display (e.g., "works_at" -> "Works At")
  */
 function formatRelationType(type: string): string {
-  return type
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+  return type.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 /**
@@ -118,7 +116,12 @@ interface EntityCardProps {
   onClick?: (entity: PathEntity) => void;
 }
 
-const EntityCard = ({ entity, isSource, isTarget, onClick }: EntityCardProps): React.ReactElement => {
+const EntityCard = ({
+  entity,
+  isSource,
+  isTarget,
+  onClick,
+}: EntityCardProps): React.ReactElement => {
   const { t } = useTranslation();
 
   const handleClick = (): void => {
@@ -138,7 +141,8 @@ const EntityCard = ({ entity, isSource, isTarget, onClick }: EntityCardProps): R
       tabIndex={onClick ? 0 : undefined}
       className={cn(
         'flex flex-col items-center p-3 rounded-lg border bg-card min-w-[120px] max-w-[160px]',
-        onClick && 'cursor-pointer hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring',
+        onClick &&
+          'cursor-pointer hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring',
         isSource && 'border-primary bg-primary/5',
         isTarget && 'border-green-500 bg-green-500/5'
       )}
@@ -158,7 +162,10 @@ const EntityCard = ({ entity, isSource, isTarget, onClick }: EntityCardProps): R
       >
         {getEntityIcon(entity.type)}
       </div>
-      <span className="mt-2 text-sm font-medium text-center truncate w-full" title={entity.name}>
+      <span
+        className="mt-2 text-sm font-medium text-center truncate w-full"
+        title={entity.name}
+      >
         {entity.name}
       </span>
       <span className="text-xs text-muted-foreground">{entity.type}</span>
@@ -173,7 +180,9 @@ interface RelationArrowProps {
   relation: PathRelation;
 }
 
-const RelationArrow = ({ relation }: RelationArrowProps): React.ReactElement => {
+const RelationArrow = ({
+  relation,
+}: RelationArrowProps): React.ReactElement => {
   return (
     <div className="flex flex-col items-center px-2">
       <ArrowRight className="h-5 w-5 text-muted-foreground" />
@@ -234,7 +243,12 @@ export const ConnectionPath = ({
   // Error state
   if (error) {
     return (
-      <div className={cn('flex flex-col items-center justify-center p-6 gap-2', className)}>
+      <div
+        className={cn(
+          'flex flex-col items-center justify-center p-6 gap-2',
+          className
+        )}
+      >
         <AlertCircle className="h-8 w-8 text-destructive" />
         <p className="text-sm text-destructive">{error}</p>
       </div>
@@ -244,7 +258,12 @@ export const ConnectionPath = ({
   // No path found
   if (!found) {
     return (
-      <div className={cn('flex flex-col items-center justify-center p-6 gap-2', className)}>
+      <div
+        className={cn(
+          'flex flex-col items-center justify-center p-6 gap-2',
+          className
+        )}
+      >
         <Link2Off className="h-8 w-8 text-muted-foreground" />
         <p className="text-sm text-muted-foreground text-center">
           {t('connectionPath.noConnection')}
@@ -257,7 +276,8 @@ export const ConnectionPath = ({
   }
 
   // Determine if bookmark button should be shown
-  const showBookmarkButton = !hideBookmarkButton && onSavePath && entities.length >= 2;
+  const showBookmarkButton =
+    !hideBookmarkButton && onSavePath && entities.length >= 2;
 
   // Path found - render visualization
   return (
@@ -267,7 +287,9 @@ export const ConnectionPath = ({
         {/* Degree of separation badge */}
         {degreeOfSeparation !== undefined && degreeOfSeparation > 0 ? (
           <div className="text-sm text-muted-foreground">
-            {t('connectionPath.degreeOfSeparation', { count: degreeOfSeparation })}
+            {t('connectionPath.degreeOfSeparation', {
+              count: degreeOfSeparation,
+            })}
           </div>
         ) : (
           <div />
@@ -288,10 +310,7 @@ export const ConnectionPath = ({
                       ? t('connectionPath.alreadyBookmarked')
                       : t('connectionPath.savePath')
                   }
-                  className={cn(
-                    'gap-2',
-                    localBookmarked && 'text-primary'
-                  )}
+                  className={cn('gap-2', localBookmarked && 'text-primary')}
                 >
                   {isSaving ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -327,7 +346,9 @@ export const ConnectionPath = ({
               isTarget={index === entities.length - 1}
               onClick={onEntityClick}
             />
-            {index < relations.length && <RelationArrow relation={relations[index]} />}
+            {index < relations.length && (
+              <RelationArrow relation={relations[index]} />
+            )}
           </React.Fragment>
         ))}
       </div>

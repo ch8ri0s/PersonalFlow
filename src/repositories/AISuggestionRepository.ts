@@ -372,7 +372,8 @@ export class AISuggestionRepository extends BaseRepository<
       created_at: 'created_at',
       updated_at: 'updated_at',
     };
-    const orderByColumn = ALLOWED_ORDER_BY[options.orderBy || 'confidence'] || 'confidence';
+    const orderByColumn =
+      ALLOWED_ORDER_BY[options.orderBy || 'confidence'] || 'confidence';
     const orderDir = options.orderDirection === 'ASC' ? 'ASC' : 'DESC';
 
     const sql = `
@@ -413,7 +414,13 @@ export class AISuggestionRepository extends BaseRepository<
     }
 
     // Create audit entry
-    this.createAuditEntrySync(id, 'approved', userId, undefined, original.payload);
+    this.createAuditEntrySync(
+      id,
+      'approved',
+      userId,
+      undefined,
+      original.payload
+    );
 
     return this.findByIdAsEntity(id);
   }
@@ -442,7 +449,13 @@ export class AISuggestionRepository extends BaseRepository<
     }
 
     // Create audit entry
-    this.createAuditEntrySync(id, 'dismissed', userId, undefined, original.payload);
+    this.createAuditEntrySync(
+      id,
+      'dismissed',
+      userId,
+      undefined,
+      original.payload
+    );
 
     return this.findByIdAsEntity(id);
   }
@@ -578,7 +591,9 @@ export class AISuggestionRepository extends BaseRepository<
     const result = this.executeStatement(sql, [sourceContext]);
 
     if (result.changes > 0) {
-      logger.info(`Cleared ${result.changes} pending suggestions for source: ${sourceContext}`);
+      logger.info(
+        `Cleared ${result.changes} pending suggestions for source: ${sourceContext}`
+      );
     }
 
     return result.changes;
@@ -710,7 +725,13 @@ export class AISuggestionRepository extends BaseRepository<
     entityId?: string,
     originalPayload?: string
   ): Promise<void> {
-    this.createAuditEntrySync(suggestionId, action, userId, entityId, originalPayload);
+    this.createAuditEntrySync(
+      suggestionId,
+      action,
+      userId,
+      entityId,
+      originalPayload
+    );
   }
 
   /**
@@ -746,7 +767,10 @@ export class AISuggestionRepository extends BaseRepository<
     }));
   }
 
-  private safeParseJson(json: string, contextId: string): Record<string, unknown> | undefined {
+  private safeParseJson(
+    json: string,
+    contextId: string
+  ): Record<string, unknown> | undefined {
     try {
       return JSON.parse(json);
     } catch {

@@ -79,7 +79,9 @@ export interface ServiceResult<T> {
 export class CompanyDeduplicationService {
   private initialized = false;
   private existingCompanies: Company[] = [];
-  private companyEntityHelper: { entityToCompany: (entity: any) => Company | null } | null = null;
+  private companyEntityHelper: {
+    entityToCompany: (entity: any) => Company | null;
+  } | null = null;
 
   constructor(private db: DatabaseService) {}
 
@@ -90,7 +92,10 @@ export class CompanyDeduplicationService {
     this.initialized = true;
     // Load existing companies from database
     try {
-      const entities = await (this.db as any).dbAll?.('SELECT * FROM entities WHERE type = ?', ['company']);
+      const entities = await (this.db as any).dbAll?.(
+        'SELECT * FROM entities WHERE type = ?',
+        ['company']
+      );
       if (entities && this.companyEntityHelper) {
         this.existingCompanies = entities
           .map((e: any) => this.companyEntityHelper!.entityToCompany(e))
@@ -115,11 +120,28 @@ export class CompanyDeduplicationService {
   private normalizeBusinessName(name: string): string {
     if (!name) return '';
     const suffixes = [
-      'inc\\.?', 'incorporated', 'corporation', 'corp\\.?', 'company', 'co\\.?',
-      'llc', 'ltd\\.?', 'limited', 'plc', 'gmbh', 'ag', 'sa', 'nv', 'bv'
+      'inc\\.?',
+      'incorporated',
+      'corporation',
+      'corp\\.?',
+      'company',
+      'co\\.?',
+      'llc',
+      'ltd\\.?',
+      'limited',
+      'plc',
+      'gmbh',
+      'ag',
+      'sa',
+      'nv',
+      'bv',
     ];
     const suffixPattern = new RegExp(`\\s*(${suffixes.join('|')})\\s*$`, 'i');
-    return name.toLowerCase().replace(suffixPattern, '').replace(/\s+/g, ' ').trim();
+    return name
+      .toLowerCase()
+      .replace(suffixPattern, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   /**
@@ -128,7 +150,8 @@ export class CompanyDeduplicationService {
   private extractBaseDomain(domain?: string): string {
     if (!domain) return '';
     // Remove protocol and www prefix
-    let cleaned = domain.toLowerCase()
+    let cleaned = domain
+      .toLowerCase()
       .replace(/^https?:\/\//, '')
       .replace(/^www\./, '')
       .split('/')[0]; // Remove path
@@ -156,7 +179,9 @@ export class CompanyDeduplicationService {
     if (maxLen === 0) return 1;
 
     // Simple Levenshtein distance
-    const dp: number[][] = Array(len1 + 1).fill(null).map(() => Array(len2 + 1).fill(0));
+    const dp: number[][] = Array(len1 + 1)
+      .fill(null)
+      .map(() => Array(len2 + 1).fill(0));
     for (let i = 0; i <= len1; i++) dp[i][0] = i;
     for (let j = 0; j <= len2; j++) dp[0][j] = j;
 
@@ -171,7 +196,7 @@ export class CompanyDeduplicationService {
       }
     }
 
-    return 1 - (dp[len1][len2] / maxLen);
+    return 1 - dp[len1][len2] / maxLen;
   }
 
   /**
@@ -197,11 +222,17 @@ export class CompanyDeduplicationService {
       let companies = this.existingCompanies;
       if (companies.length === 0) {
         try {
-          const entities = await (this.db as any).dbAll?.('SELECT * FROM entities WHERE type = ?', ['company']);
+          const entities = await (this.db as any).dbAll?.(
+            'SELECT * FROM entities WHERE type = ?',
+            ['company']
+          );
           if (entities && this.companyEntityHelper) {
             companies = entities
               .map((e: any) => this.companyEntityHelper!.entityToCompany(e))
-              .filter((c: Company | null): c is Company => c !== null && c.id !== company.id);
+              .filter(
+                (c: Company | null): c is Company =>
+                  c !== null && c.id !== company.id
+              );
           }
         } catch {
           // Ignore database errors
@@ -209,52 +240,84 @@ export class CompanyDeduplicationService {
       }
 
       // Filter out the input company itself
-      const candidateCompanies = companies.filter(c => c.id !== company.id);
+      const candidateCompanies = companies.filter((c) => c.id !== company.id);
 
       const matches: DuplicateMatch[] = [];
       const threshold = options?.threshold ?? 0.7;
       const inputNormalizedName = this.normalizeBusinessName(company.name);
-      const inputBaseDomain = this.extractBaseDomain(company.domain || company.website);
+      const inputBaseDomain = this.extractBaseDomain(
+        company.domain || company.website
+      );
 
       for (const candidate of candidateCompanies) {
-        const candidateNormalizedName = this.normalizeBusinessName(candidate.name);
-        const candidateBaseDomain = this.extractBaseDomain(candidate.domain || candidate.website);
+        const candidateNormalizedName = this.normalizeBusinessName(
+          candidate.name
+        );
+        const candidateBaseDomain = this.extractBaseDomain(
+          candidate.domain || candidate.website
+        );
 
         // Calculate field scores
-        const nameSimilarity = this.calculateSimilarity(inputNormalizedName, candidateNormalizedName);
-        const domainSimilarity = inputBaseDomain && candidateBaseDomain
-          ? (inputBaseDomain === candidateBaseDomain ? 1.0 : this.calculateSimilarity(inputBaseDomain, candidateBaseDomain))
-          : 0;
-        const industrySimilarity = company.industry && candidate.industry
-          ? (company.industry.toLowerCase() === candidate.industry.toLowerCase() ? 1.0 : 0.5)
-          : 0;
-        const locationSimilarity = company.location && candidate.location
-          ? this.calculateSimilarity(company.location, candidate.location)
-          : 0;
+        const nameSimilarity = this.calculateSimilarity(
+          inputNormalizedName,
+          candidateNormalizedName
+        );
+        const domainSimilarity =
+          inputBaseDomain && candidateBaseDomain
+            ? inputBaseDomain === candidateBaseDomain
+              ? 1.0
+              : this.calculateSimilarity(inputBaseDomain, candidateBaseDomain)
+            : 0;
+        const industrySimilarity =
+          company.industry && candidate.industry
+            ? company.industry.toLowerCase() ===
+              candidate.industry.toLowerCase()
+              ? 1.0
+              : 0.5
+            : 0;
+        const locationSimilarity =
+          company.location && candidate.location
+            ? this.calculateSimilarity(company.location, candidate.location)
+            : 0;
 
         // Weighted confidence calculation (domain weighs heavily)
-        const weights = { name: 0.3, domain: 0.5, industry: 0.1, location: 0.1 };
+        const weights = {
+          name: 0.3,
+          domain: 0.5,
+          industry: 0.1,
+          location: 0.1,
+        };
         const confidence =
-          (nameSimilarity * weights.name) +
-          (domainSimilarity * weights.domain) +
-          (industrySimilarity * weights.industry) +
-          (locationSimilarity * weights.location);
+          nameSimilarity * weights.name +
+          domainSimilarity * weights.domain +
+          industrySimilarity * weights.industry +
+          locationSimilarity * weights.location;
 
         if (confidence >= threshold) {
           const matchReasons: string[] = [];
-          if (domainSimilarity === 1.0) matchReasons.push(`Domain match: ${candidateBaseDomain}`);
-          if (nameSimilarity > 0.8) matchReasons.push(`Business name similarity: ${(nameSimilarity * 100).toFixed(1)}%`);
+          if (domainSimilarity === 1.0)
+            matchReasons.push(`Domain match: ${candidateBaseDomain}`);
+          if (nameSimilarity > 0.8)
+            matchReasons.push(
+              `Business name similarity: ${(nameSimilarity * 100).toFixed(1)}%`
+            );
           if (industrySimilarity === 1.0) matchReasons.push('Industry match');
-          if (locationSimilarity > 0.7) matchReasons.push('Location similarity');
+          if (locationSimilarity > 0.7)
+            matchReasons.push('Location similarity');
 
           matches.push({
             company: candidate,
             confidence,
-            matchingFields: Object.entries({ name: nameSimilarity, domain: domainSimilarity })
+            matchingFields: Object.entries({
+              name: nameSimilarity,
+              domain: domainSimilarity,
+            })
               .filter(([, v]) => v > 0.5)
               .map(([k]) => k),
             matchReasons,
-            vectorSimilarity: options?.includeVectorSimilarity ? confidence * 0.9 : undefined,
+            vectorSimilarity: options?.includeVectorSimilarity
+              ? confidence * 0.9
+              : undefined,
             fieldScores: {
               name: nameSimilarity,
               domain: domainSimilarity,
@@ -302,7 +365,10 @@ export class CompanyDeduplicationService {
 
     try {
       // Find potential duplicates first
-      const duplicatesResult = await this.findPotentialDuplicates(company, options);
+      const duplicatesResult = await this.findPotentialDuplicates(
+        company,
+        options
+      );
 
       if (!duplicatesResult.success) {
         return { success: false, error: duplicatesResult.error };
@@ -311,14 +377,15 @@ export class CompanyDeduplicationService {
       const duplicateMatches = duplicatesResult.data || [];
       const hasDuplicates = duplicateMatches.length > 0;
       const highestConfidence = hasDuplicates
-        ? Math.max(...duplicateMatches.map(d => d.confidence))
+        ? Math.max(...duplicateMatches.map((d) => d.confidence))
         : 0;
 
       // Build reasoning string
       let reasoning = '';
       if (hasDuplicates) {
         const topMatch = duplicateMatches[0];
-        reasoning = `Found ${duplicateMatches.length} potential duplicate(s). ` +
+        reasoning =
+          `Found ${duplicateMatches.length} potential duplicate(s). ` +
           `Highest confidence: ${(highestConfidence * 100).toFixed(1)}%. ` +
           `Top match: "${topMatch.company.name}" with ${(topMatch.confidence * 100).toFixed(1)}% confidence.`;
       } else {
@@ -349,7 +416,7 @@ export class CompanyDeduplicationService {
         shouldShowMergeScreen,
         duplicates: duplicateMatches,
         duplicateMatches,
-        duplicatesForMerge: duplicateMatches.filter(d => d.confidence >= 0.7),
+        duplicatesForMerge: duplicateMatches.filter((d) => d.confidence >= 0.7),
         reasoning,
       };
 

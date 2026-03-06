@@ -15,7 +15,12 @@ import {
 } from './helpers/DegreeConnectionHelper';
 
 // Re-export types from helper for backwards compatibility
-export type { ConnectionDegreeStats, DegreeConnection, DegreeConnectionResult, DegreeConnectionOptions };
+export type {
+  ConnectionDegreeStats,
+  DegreeConnection,
+  DegreeConnectionResult,
+  DegreeConnectionOptions,
+};
 
 /**
  * Path finding result type
@@ -90,7 +95,12 @@ class PathCache {
   /**
    * Set cache entry with LRU eviction
    */
-  set(fromId: string, toId: string, maxDepth: number, result: PathResult): void {
+  set(
+    fromId: string,
+    toId: string,
+    maxDepth: number,
+    result: PathResult
+  ): void {
     const key = this.getCacheKey(fromId, toId, maxDepth);
 
     // Evict oldest if at capacity
@@ -491,13 +501,22 @@ export class NetworkSearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check cache first (Task 6.3)
-        const cachedResult = this.pathCache.get(fromEntityId, toEntityId, maxDepth);
+        const cachedResult = this.pathCache.get(
+          fromEntityId,
+          toEntityId,
+          maxDepth
+        );
         if (cachedResult) {
           return cachedResult;
         }
 
         // Execute BFS
-        const result = this.executeBFS(fromEntityId, toEntityId, maxDepth, timeoutMs);
+        const result = this.executeBFS(
+          fromEntityId,
+          toEntityId,
+          maxDepth,
+          timeoutMs
+        );
 
         // Cache result (don't cache timeout results - they have empty path and found=false)
         if (result.found || result.path.length === 0) {
@@ -591,7 +610,10 @@ export class NetworkSearchService extends BaseService {
 
           // Found target
           if (currentId === toEntityId) {
-            allPaths.push({ path: [...currentPath], relations: [...currentRelations] });
+            allPaths.push({
+              path: [...currentPath],
+              relations: [...currentRelations],
+            });
             return;
           }
 
@@ -640,7 +662,9 @@ export class NetworkSearchService extends BaseService {
   /**
    * Get counts for 1st, 2nd, and 3rd degree connections (Story 3.6 AC #1)
    */
-  async getConnectionDegrees(entityId: string): Promise<ServiceResult<ConnectionDegreeStats>> {
+  async getConnectionDegrees(
+    entityId: string
+  ): Promise<ServiceResult<ConnectionDegreeStats>> {
     return safeExecute(
       async () => this.getDegreeHelper().getDegreeStats(entityId),
       { service: this.serviceName, operation: 'getConnectionDegrees' }

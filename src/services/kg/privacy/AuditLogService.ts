@@ -108,7 +108,9 @@ export class AuditLogService extends BaseService {
         });
 
         if (!createResult.success) {
-          throw new Error(createResult.error || 'Failed to create audit log entry');
+          throw new Error(
+            createResult.error || 'Failed to create audit log entry'
+          );
         }
 
         const entity = createResult.data as Entity;
@@ -142,7 +144,8 @@ export class AuditLogService extends BaseService {
         const limit = pagination?.limit || 50;
         const offset = pagination?.offset || 0;
         const queryFilter = this.buildQueryFilter(filters);
-        const properties = Object.keys(queryFilter).length > 0 ? queryFilter : undefined;
+        const properties =
+          Object.keys(queryFilter).length > 0 ? queryFilter : undefined;
 
         const queryResult = await this.entityService.queryEntities(
           { type: 'AuditLog', properties },
@@ -153,8 +156,14 @@ export class AuditLogService extends BaseService {
         const filtered = this.applyDateFilter(entities, filters);
         filtered.sort(this.sortByTimestampDesc);
 
-        const countResult = await this.entityService.countEntities({ type: 'AuditLog', properties });
-        const total = countResult.success && countResult.data != null ? countResult.data : filtered.length;
+        const countResult = await this.entityService.countEntities({
+          type: 'AuditLog',
+          properties,
+        });
+        const total =
+          countResult.success && countResult.data != null
+            ? countResult.data
+            : filtered.length;
 
         const entries = filtered.slice(0, limit).map(this.entityToAuditEntry);
 
@@ -199,9 +208,10 @@ export class AuditLogService extends BaseService {
   /**
    * Fetch entries for export
    */
-  private async fetchEntriesForExport(
-    dateRange?: { from?: string; to?: string }
-  ): Promise<AuditLogEntry[]> {
+  private async fetchEntriesForExport(dateRange?: {
+    from?: string;
+    to?: string;
+  }): Promise<AuditLogEntry[]> {
     const result = await this.getAuditLog(
       {
         date_from: dateRange?.from,
@@ -228,7 +238,15 @@ export class AuditLogService extends BaseService {
    * Format entries as CSV
    */
   private formatAsCsv(entries: AuditLogEntry[]): string {
-    const headers = ['id', 'event_type', 'description', 'integration', 'processed_locally', 'timestamp', 'metadata_json'];
+    const headers = [
+      'id',
+      'event_type',
+      'description',
+      'integration',
+      'processed_locally',
+      'timestamp',
+      'metadata_json',
+    ];
     const csvLines = [headers.join(',')];
 
     for (const entry of entries) {
@@ -258,7 +276,9 @@ export class AuditLogService extends BaseService {
         const totalDeleted = await this.deleteBatchesOfOldEntries(cutoffISO);
 
         if (totalDeleted > 0) {
-          logger.info(`AuditLogService: cleaned up ${totalDeleted} entries older than ${RETENTION_DAYS} days`);
+          logger.info(
+            `AuditLogService: cleaned up ${totalDeleted} entries older than ${RETENTION_DAYS} days`
+          );
         }
 
         return totalDeleted;
@@ -298,7 +318,10 @@ export class AuditLogService extends BaseService {
         break;
       }
 
-      const batchDeleted = await this.deleteOldEntitiesFromBatch(entities, cutoffISO);
+      const batchDeleted = await this.deleteOldEntitiesFromBatch(
+        entities,
+        cutoffISO
+      );
       totalDeleted += batchDeleted;
 
       // If nothing was deleted in this batch, all remaining entries are within retention
@@ -312,7 +335,10 @@ export class AuditLogService extends BaseService {
   /**
    * Delete old entities from a batch
    */
-  private async deleteOldEntitiesFromBatch(entities: Entity[], cutoffISO: string): Promise<number> {
+  private async deleteOldEntitiesFromBatch(
+    entities: Entity[],
+    cutoffISO: string
+  ): Promise<number> {
     const oldEntities = entities.filter((entity: Entity) => {
       const timestamp = entity.properties?.timestamp || entity.created_at;
       return timestamp < cutoffISO;
@@ -338,7 +364,10 @@ export class AuditLogService extends BaseService {
     return queryFilter;
   }
 
-  private applyDateFilter(entities: Entity[], filters?: AuditLogFilters): Entity[] {
+  private applyDateFilter(
+    entities: Entity[],
+    filters?: AuditLogFilters
+  ): Entity[] {
     if (!filters?.date_from && !filters?.date_to) return entities;
     return entities.filter((entity: Entity) => {
       const timestamp = entity.properties?.timestamp || entity.created_at;
@@ -357,14 +386,15 @@ export class AuditLogService extends BaseService {
   private entityToAuditEntry(entity: Entity): AuditLogEntry {
     return {
       id: entity.id,
-      event_type: (entity.properties?.event_type || 'data_access') as AuditEventType,
+      event_type: (entity.properties?.event_type ||
+        'data_access') as AuditEventType,
       description: entity.properties?.description || '',
       integration: entity.properties?.integration || null,
-      processed_locally: entity.properties?.processed_locally === true ||
+      processed_locally:
+        entity.properties?.processed_locally === true ||
         entity.properties?.processed_locally === 'true',
       metadata_json: entity.properties?.metadata_json || null,
       timestamp: entity.properties?.timestamp || entity.created_at || '',
     };
   }
-
 }

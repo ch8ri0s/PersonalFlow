@@ -65,7 +65,10 @@ export const TagBadge: React.FC<TagBadgeProps> = ({
           data-testid={`${testId || `tag-badge-${tag}`}-remove`}
         >
           {isRemoving ? (
-            <Loader2 className="h-3 w-3 animate-spin" data-testid="tag-badge-loading" />
+            <Loader2
+              className="h-3 w-3 animate-spin"
+              data-testid="tag-badge-loading"
+            />
           ) : (
             <X className="h-3 w-3" />
           )}

@@ -558,6 +558,191 @@ i18n.use(initReactI18next).init({
             expand: 'Expand sidebar',
           },
         },
+        onboarding: {
+          welcome: {
+            title: 'Welcome to PersonalFLOW',
+            subtitle:
+              "Your private, local-first CRM. Choose how you'd like to get started.",
+            gmailPath: {
+              title: 'Connect Gmail',
+              description:
+                'Automatically discover your contacts from your email history',
+            },
+            manualPath: {
+              title: 'Add Your First Contact',
+              description: 'Get started by manually entering your key contacts',
+            },
+            linkedinPath: {
+              title: 'Connect LinkedIn Extension',
+              description:
+                'Capture LinkedIn profiles with our Chrome extension',
+              compatibility: 'Works with Chrome, Edge, Brave, and Arc',
+            },
+            skip: 'Skip for now',
+            skipAriaLabel: 'Skip onboarding and go to dashboard',
+            languageSelector: 'Select language',
+          },
+          manual: {
+            title: 'Add Your First Contact',
+            subtitle:
+              "Enter the details of someone you'd like to keep in touch with.",
+            fields: {
+              firstName: 'First Name',
+              lastName: 'Last Name',
+              email: 'Email',
+              company: 'Company',
+              jobTitle: 'Job Title',
+              firstNamePlaceholder: 'e.g. John',
+              lastNamePlaceholder: 'e.g. Doe',
+              emailPlaceholder: 'e.g. john@example.com',
+              companyPlaceholder: 'e.g. Acme Corp',
+              jobTitlePlaceholder: 'e.g. Product Manager',
+            },
+            saveButton: 'Save Contact',
+            saving: 'Saving...',
+            success: {
+              title: 'Contact Created!',
+              message:
+                'Your contact has been saved to your PersonalFLOW database.',
+              contactSummary: '{{name}} ({{count}} contact(s) added so far)',
+            },
+            addAnother: 'Add Another Contact',
+            continue: 'Continue to App',
+            validation: {
+              nameRequired: 'First name is required',
+              emailInvalid: 'Please enter a valid email address',
+            },
+            error: {
+              title: 'Something Went Wrong',
+              message: "We couldn't save the contact. Please try again.",
+              retry: 'Try Again',
+            },
+            skip: 'Skip for now',
+            backToWelcome: 'Back to Welcome',
+          },
+          gmail: {
+            title: 'Connect Your Gmail',
+            explanation:
+              'PersonalFLOW can scan your Gmail to automatically discover your contacts and build your network. No emails are stored — only contact names and email addresses are extracted.',
+            privacyNote: 'Your data stays private',
+            dataAccess:
+              'PersonalFLOW only reads email headers (From, To, CC) to identify contacts. Email content is never read or stored. All data remains on your device.',
+            connectButton: 'Connect Gmail',
+            connecting: 'Connecting to Gmail...',
+            connectingDescription:
+              'A browser window will open for you to sign in with Google. Please complete the authentication to continue.',
+            cancelButton: 'Cancel',
+            backToWelcome: 'Back to Welcome',
+            discovery: {
+              title: 'Discovering Your Contacts',
+              scanning: 'Scanning your email history to find contacts...',
+              findingContacts: 'Finding contacts...',
+              contactsFound: 'contacts',
+              companiesFound: 'companies',
+            },
+            summary: {
+              title: 'Discovery Complete!',
+              contacts: 'Contacts Found',
+              companies: 'Companies Found',
+              continue: 'Continue to Dashboard',
+            },
+            error: {
+              title: 'Connection Failed',
+              message:
+                'Something went wrong while connecting to Gmail. Please try again.',
+              retry: 'Retry',
+              tryManual: 'Try Manual Instead',
+              skip: 'Skip',
+            },
+          },
+          linkedin: {
+            install: {
+              title: 'Install the Chrome Extension',
+              description:
+                'The PersonalFLOW extension lets you capture LinkedIn profiles with one click.',
+              openFolder: 'Open Extension Folder',
+              openFolderDescription:
+                'Opens the folder containing the extension files',
+              sideloadStep1:
+                'Click "Open Extension Folder" to reveal the extension files',
+              sideloadStep2:
+                'Go to chrome://extensions in your browser and enable Developer Mode',
+              sideloadStep3:
+                'Click "Load unpacked" and select the opened folder',
+              alreadyInstalled: 'I already have it installed',
+            },
+            connect: {
+              waiting: 'Waiting for extension to connect...',
+              success: 'Extension connected!',
+              timeout:
+                "Could not detect the extension. Make sure it's installed and your browser is open.",
+              retry: 'Retry',
+            },
+            capture: {
+              title: 'Capture Your First Contact',
+              instruction:
+                'Visit a LinkedIn profile and click the PersonalFLOW icon in your browser toolbar.',
+              openLinkedIn: 'Open LinkedIn',
+              success: 'Contact captured: {{name}}',
+              continue: 'Continue to App',
+            },
+            tryDifferent: 'Try a different method',
+            skipForNow: 'Skip for now',
+            step: 'Step {{current}} of {{total}}',
+            offline: {
+              title: "You're Offline",
+              description:
+                'The LinkedIn extension requires an internet connection. Please check your connection and try again.',
+            },
+          },
+          complete: {
+            title: "You're All Set!",
+            subtitle: 'PersonalFLOW is ready to help you manage your network.',
+            celebration: 'Setup Complete',
+            gmailStats: {
+              title: "Here's What We Found",
+              contacts: '{{count}} contacts imported',
+              companies: '{{count}} companies detected',
+              relationships: '{{count}} relationships discovered',
+            },
+            manualStats: {
+              title: 'Great Start!',
+              contacts: '{{count}} contact created',
+              contactsPlural: '{{count}} contacts created',
+            },
+            linkedinStats: {
+              title: 'LinkedIn Extension Active',
+              contacts: '{{count}} contacts captured',
+              companies: '{{count}} companies detected',
+            },
+            linkedinNextSteps: {
+              keepBrowsing: 'Keep browsing LinkedIn to grow your network',
+              tryGmail: 'Try Gmail import too',
+            },
+            nextSteps: {
+              title: "What's Next?",
+              addMore: 'Add more contacts',
+              connectGmail: 'Connect Gmail to discover contacts',
+              exploreNetwork: 'Explore your network graph',
+            },
+            revelation: {
+              title: 'Connections Discovered',
+              sharedCompany: '{{count}} contacts work at {{company}}!',
+              exploreNetwork: 'Explore your network to see all connections',
+            },
+            goToDashboard: 'Go to Dashboard',
+            startExploring: 'Start Exploring',
+          },
+          tips: {
+            cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
+            sidebar:
+              'Use the sidebar to navigate between contacts, companies, and your network',
+            createContact: 'Click here to add a new contact to your network',
+            networkGraph:
+              'Explore your network graph to visualize relationships between contacts',
+            dismiss: 'Got it',
+          },
+        },
       },
     },
   },

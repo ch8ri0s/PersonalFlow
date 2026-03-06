@@ -383,8 +383,8 @@ export function sanitizeContactComparisonForLog(
           : false,
       sameCompany: Boolean(
         contact1.company &&
-          contact2.company &&
-          contact1.company.toLowerCase() === contact2.company.toLowerCase()
+        contact2.company &&
+        contact1.company.toLowerCase() === contact2.company.toLowerCase()
       ),
     },
   };

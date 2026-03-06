@@ -393,9 +393,8 @@ export class StructuredOutputValidator extends BaseService {
   async validateRelationship(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    const { validateRelationship } = await import(
-      './validators/ValidationHelpers'
-    );
+    const { validateRelationship } =
+      await import('./validators/ValidationHelpers');
     return validateRelationship(data, this.serviceName);
   }
 
@@ -405,9 +404,8 @@ export class StructuredOutputValidator extends BaseService {
   async validateLinkedInProfile(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    const { validateLinkedInProfile } = await import(
-      './validators/ValidationHelpers'
-    );
+    const { validateLinkedInProfile } =
+      await import('./validators/ValidationHelpers');
     return validateLinkedInProfile(data, this.serviceName);
   }
 
@@ -417,9 +415,8 @@ export class StructuredOutputValidator extends BaseService {
   async validateCompanyData(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    const { validateCompanyData } = await import(
-      './validators/ValidationHelpers'
-    );
+    const { validateCompanyData } =
+      await import('./validators/ValidationHelpers');
     return validateCompanyData(data, this.serviceName);
   }
 
@@ -469,9 +466,8 @@ export class StructuredOutputValidator extends BaseService {
     return safeExecute(
       async () => {
         try {
-          const { extractJSON } = await import(
-            './validators/JSONParserHelpers'
-          );
+          const { extractJSON } =
+            await import('./validators/JSONParserHelpers');
 
           // Try to extract JSON from the string
           const jsonData = extractJSON(jsonString);

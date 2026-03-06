@@ -24,6 +24,56 @@ async function getPort() {
 }
 
 /**
+ * Get the session auth token from storage
+ */
+async function getAuthToken() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.AUTH_TOKEN);
+  return result[STORAGE_KEYS.AUTH_TOKEN] || null;
+}
+
+/**
+ * Store the session auth token
+ */
+async function setAuthToken(token) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.AUTH_TOKEN]: token });
+}
+
+/**
+ * Fetch a fresh auth token from the server's /auth endpoint
+ */
+async function fetchAuthToken(port) {
+  try {
+    const response = await fetchWithTimeout(
+      apiUrl(port, '/auth'),
+      { method: 'GET' },
+      HEALTH_TIMEOUT_MS
+    );
+    if (response.ok) {
+      const data = await response.json();
+      if (data.token) {
+        await setAuthToken(data.token);
+        return data.token;
+      }
+    }
+  } catch {
+    // Token fetch failed — will be retried on next request
+  }
+  return null;
+}
+
+/**
+ * Get auth headers for API requests
+ */
+async function getAuthHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = await getAuthToken();
+  if (token) {
+    headers['X-PF-Token'] = token;
+  }
+  return headers;
+}
+
+/**
  * Build API URL for given path
  */
 function apiUrl(port, path) {
@@ -64,6 +114,10 @@ export async function checkHealth() {
     );
     if (response.ok) {
       const data = await response.json();
+      // Fetch auth token only if we don't have one yet
+      if (!(await getAuthToken())) {
+        await fetchAuthToken(port);
+      }
       return { connected: true, port, version: data.version };
     }
   } catch {
@@ -85,6 +139,10 @@ export async function checkHealth() {
         await chrome.storage.local.set({
           [STORAGE_KEYS.PORT]: fallbackPort,
         });
+        // Fetch auth token only if we don't have one yet
+        if (!(await getAuthToken())) {
+          await fetchAuthToken(fallbackPort);
+        }
         return { connected: true, port: fallbackPort, version: data.version };
       }
     } catch {
@@ -102,9 +160,10 @@ export async function sendContact(contactData, duplicateHandling = 'check') {
   const health = await checkHealth();
 
   if (health.connected) {
+    const headers = await getAuthHeaders();
     const response = await fetchWithTimeout(apiUrl(health.port, '/contact'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         contact_data: contactData,
         duplicate_handling: duplicateHandling,
@@ -127,11 +186,12 @@ export async function sendBatchContacts(
   const health = await checkHealth();
 
   if (health.connected) {
+    const headers = await getAuthHeaders();
     const response = await fetchWithTimeout(
       apiUrl(health.port, '/contacts/batch'),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           contacts,
           duplicate_handling: duplicateHandling,
@@ -166,12 +226,13 @@ export async function checkDuplicate(linkedinUrl) {
   if (!health.connected) return { exists: false };
 
   try {
+    const headers = await getAuthHeaders();
     const response = await fetchWithTimeout(
       apiUrl(
         health.port,
         `/check?linkedin_url=${encodeURIComponent(linkedinUrl)}`
       ),
-      { method: 'GET' }
+      { method: 'GET', headers }
     );
     return await response.json();
   } catch {

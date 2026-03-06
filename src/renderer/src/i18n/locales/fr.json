@@ -273,6 +273,8 @@
   },
   "contacts": {
     "title": "Contacts",
+    "name": "Nom",
+    "searchPlaceholder": "Rechercher des contacts...",
     "description": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
     "subtitle": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
     "allContacts": "Tous les Contacts",
@@ -620,6 +622,14 @@
     "syncInterval": "Intervalle de Synchronisation",
     "lastSync": "Dernière Synchronisation",
     "linkedInIntegration": "Intégration LinkedIn",
+    "linkedinExtension": {
+      "openExtensionFolder": "Ouvrir le dossier de l'extension",
+      "sideloadInstructions": "Chargez l'extension dans votre navigateur via chrome://extensions \u2192 Charger l'extension non empaquetée",
+      "extensionDescription": "Capturez des profils LinkedIn en navigant",
+      "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
+      "extensionConnected": "Extension connectée",
+      "checkConnection": "Vérifier la connexion"
+    },
     "connected": "Connecté",
     "notConnected": "Non Connecté",
     "connect": "Connecter",
@@ -951,7 +961,7 @@
   },
   "companies": {
     "title": "Agent IA de Suivi d'Entreprises",
-    "tableTitle": "Tableau des Entreprises",
+    "tableTitle": "Entreprises",
     "description": "Extraire et organiser automatiquement les informations d'entreprise de votre base de données de contacts en utilisant l'analyse alimentée par l'IA.",
     "tableDescription": "Parcourir et gérer toutes les entreprises suivies dans votre base de données.",
     "backToOverview": "Retour à l'Aperçu",
@@ -1247,6 +1257,7 @@
     "depth": "Profondeur",
     "relations": "Relations",
     "worksAt": "Travaille chez",
+    "workedAt": "A travaillé chez",
     "colleagues": "Collègues",
     "managerOf": "Manager de",
     "reportsTo": "Rapporte à",
@@ -2353,6 +2364,172 @@
       "drag": "Cliquez et faites glisser les nœuds pour les repositionner",
       "zoom": "Défilez pour zoomer",
       "click": "Cliquez sur un nœud pour voir les détails"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Bienvenue dans PersonalFLOW",
+      "subtitle": "Votre CRM privé et local. Choisissez comment vous souhaitez commencer.",
+      "gmailPath": {
+        "title": "Connecter Gmail",
+        "description": "Découvrez automatiquement vos contacts à partir de votre historique d'e-mails"
+      },
+      "manualPath": {
+        "title": "Ajouter votre premier contact",
+        "description": "Commencez en saisissant manuellement vos contacts principaux"
+      },
+      "linkedinPath": {
+        "title": "Extension LinkedIn Chrome",
+        "description": "Capturez des profils LinkedIn avec notre extension Chrome",
+        "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
+      },
+      "skip": "Passer pour l'instant",
+      "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord",
+      "languageSelector": "Choisir la langue"
+    },
+    "manual": {
+      "title": "Ajouter votre premier contact",
+      "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
+      "fields": {
+        "firstName": "Prénom",
+        "lastName": "Nom",
+        "email": "E-mail",
+        "company": "Entreprise",
+        "jobTitle": "Poste",
+        "firstNamePlaceholder": "ex. Jean",
+        "lastNamePlaceholder": "ex. Dupont",
+        "emailPlaceholder": "ex. jean@exemple.com",
+        "companyPlaceholder": "ex. Acme Corp",
+        "jobTitlePlaceholder": "ex. Chef de produit"
+      },
+      "saveButton": "Enregistrer le contact",
+      "saving": "Enregistrement...",
+      "success": {
+        "title": "Contact créé !",
+        "message": "Votre contact a été enregistré dans votre base PersonalFLOW.",
+        "contactSummary": "{{name}} ({{count}} contact(s) ajouté(s))"
+      },
+      "addAnother": "Ajouter un autre contact",
+      "continue": "Continuer vers l'application",
+      "validation": {
+        "nameRequired": "Le prénom est requis",
+        "emailInvalid": "Veuillez saisir une adresse e-mail valide"
+      },
+      "error": {
+        "title": "Une erreur est survenue",
+        "message": "Impossible d'enregistrer le contact. Veuillez réessayer.",
+        "retry": "Réessayer"
+      },
+      "skip": "Passer pour l'instant",
+      "backToWelcome": "Retour à l'accueil"
+    },
+    "gmail": {
+      "title": "Connecter votre Gmail",
+      "explanation": "PersonalFLOW peut analyser votre Gmail pour découvrir automatiquement vos contacts et construire votre réseau. Aucun e-mail n'est stocké — seuls les noms et adresses e-mail des contacts sont extraits.",
+      "privacyNote": "Vos données restent privées",
+      "dataAccess": "PersonalFLOW lit uniquement les en-têtes d'e-mail (De, À, CC) pour identifier les contacts. Le contenu des e-mails n'est jamais lu ni stocké. Toutes les données restent sur votre appareil.",
+      "connectButton": "Connecter Gmail",
+      "connecting": "Connexion à Gmail...",
+      "connectingDescription": "Une fenêtre de navigateur va s'ouvrir pour vous connecter avec Google. Veuillez compléter l'authentification pour continuer.",
+      "cancelButton": "Annuler",
+      "backToWelcome": "Retour à l'accueil",
+      "discovery": {
+        "title": "Découverte de vos contacts",
+        "scanning": "Analyse de votre historique d'e-mails pour trouver des contacts...",
+        "findingContacts": "Recherche de contacts...",
+        "contactsFound": "contacts",
+        "companiesFound": "entreprises"
+      },
+      "summary": {
+        "title": "Découverte terminée !",
+        "contacts": "Contacts trouvés",
+        "companies": "Entreprises trouvées",
+        "continue": "Continuer vers le tableau de bord"
+      },
+      "error": {
+        "title": "Échec de la connexion",
+        "message": "Une erreur s'est produite lors de la connexion à Gmail. Veuillez réessayer.",
+        "retry": "Réessayer",
+        "tryManual": "Essayer manuellement",
+        "skip": "Passer"
+      }
+    },
+    "linkedin": {
+      "install": {
+        "title": "Installer l'extension Chrome",
+        "description": "L'extension PersonalFLOW vous permet de capturer des profils LinkedIn en un clic.",
+        "openFolder": "Ouvrir le dossier de l'extension",
+        "openFolderDescription": "Ouvre le dossier contenant les fichiers de l'extension",
+        "sideloadStep1": "Cliquez sur « Ouvrir le dossier de l'extension » pour afficher les fichiers",
+        "sideloadStep2": "Allez sur chrome://extensions dans votre navigateur et activez le mode développeur",
+        "sideloadStep3": "Cliquez sur « Charger l'extension non empaquetée » et sélectionnez le dossier ouvert",
+        "alreadyInstalled": "Je l'ai déjà installée"
+      },
+      "connect": {
+        "waiting": "En attente de connexion de l'extension...",
+        "success": "Extension connectée !",
+        "timeout": "Impossible de détecter l'extension. Assurez-vous qu'elle est installée et que votre navigateur est ouvert.",
+        "retry": "Réessayer"
+      },
+      "capture": {
+        "title": "Capturez votre premier contact",
+        "instruction": "Visitez un profil LinkedIn et cliquez sur l'icône PersonalFLOW dans la barre d'outils de votre navigateur.",
+        "openLinkedIn": "Ouvrir LinkedIn",
+        "success": "Contact capturé : {{name}}",
+        "continue": "Continuer vers l'application"
+      },
+      "tryDifferent": "Essayer une autre méthode",
+      "skipForNow": "Passer pour l'instant",
+      "step": "Étape {{current}} sur {{total}}",
+      "offline": {
+        "title": "Vous êtes hors ligne",
+        "description": "L'extension LinkedIn nécessite une connexion internet. Veuillez vérifier votre connexion et réessayer."
+      }
+    },
+    "complete": {
+      "title": "Vous êtes prêt !",
+      "subtitle": "PersonalFLOW est prêt à vous aider à gérer votre réseau.",
+      "celebration": "Configuration terminée",
+      "gmailStats": {
+        "title": "Voici ce que nous avons trouvé",
+        "contacts": "{{count}} contacts importés",
+        "companies": "{{count}} entreprises détectées",
+        "relationships": "{{count}} relations découvertes"
+      },
+      "manualStats": {
+        "title": "Bon début !",
+        "contacts": "{{count}} contact créé",
+        "contactsPlural": "{{count}} contacts créés"
+      },
+      "linkedinStats": {
+        "title": "Extension LinkedIn active",
+        "contacts": "{{count}} contacts capturés",
+        "companies": "{{count}} entreprises détectées"
+      },
+      "linkedinNextSteps": {
+        "keepBrowsing": "Continuez à naviguer sur LinkedIn pour enrichir votre réseau",
+        "tryGmail": "Essayez aussi l'import Gmail"
+      },
+      "nextSteps": {
+        "title": "Et maintenant ?",
+        "addMore": "Ajouter plus de contacts",
+        "connectGmail": "Connecter Gmail pour découvrir des contacts",
+        "exploreNetwork": "Explorer votre graphe de réseau"
+      },
+      "revelation": {
+        "title": "Connexions découvertes",
+        "sharedCompany": "{{count}} contacts travaillent chez {{company}} !",
+        "exploreNetwork": "Explorez votre réseau pour voir toutes les connexions"
+      },
+      "goToDashboard": "Aller au tableau de bord",
+      "startExploring": "Commencer l'exploration"
+    },
+    "tips": {
+      "cmdK": "Appuyez sur Cmd+K pour rechercher rapidement des contacts, entreprises et commandes",
+      "sidebar": "Utilisez la barre latérale pour naviguer entre les contacts, entreprises et votre réseau",
+      "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
+      "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
+      "dismiss": "Compris"
     }
   }
 }

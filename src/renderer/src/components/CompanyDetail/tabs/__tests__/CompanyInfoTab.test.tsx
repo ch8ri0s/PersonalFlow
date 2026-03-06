@@ -80,8 +80,12 @@ beforeEach(() => {
           update: mockEntityUpdate,
         },
         contact: {
-          getAvailableTags: vi.fn().mockResolvedValue({ success: true, data: { tags: [], total: 0 } }),
-          updateTags: vi.fn().mockResolvedValue({ success: true, data: { tags: [] } }),
+          getAvailableTags: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { tags: [], total: 0 } }),
+          updateTags: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { tags: [] } }),
         },
       },
     },
@@ -121,14 +125,14 @@ describe('CompanyInfoTab', () => {
 
   it('should render all sections', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     // Check sections exist
     expect(screen.getByTestId('company-overview-card')).toBeInTheDocument();
     expect(screen.getByTestId('company-key-people-card')).toBeInTheDocument();
-    expect(screen.getByTestId('company-business-details-card')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-business-details-card')
+    ).toBeInTheDocument();
     expect(screen.getByTestId('company-financial-card')).toBeInTheDocument();
     expect(screen.getByTestId('company-locations-card')).toBeInTheDocument();
     expect(screen.getByTestId('company-tags-card')).toBeInTheDocument();
@@ -137,27 +141,21 @@ describe('CompanyInfoTab', () => {
 
   it('should render company description field', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-description')).toBeInTheDocument();
   });
 
   it('should render CEO field', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-ceo')).toBeInTheDocument();
   });
 
   it('should render business details fields', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-website')).toBeInTheDocument();
     expect(screen.getByTestId('company-industry')).toBeInTheDocument();
@@ -167,9 +165,7 @@ describe('CompanyInfoTab', () => {
 
   it('should render specialties with stable keys', () => {
     const company = createMockCompany({ specialties: ['AI', 'Cloud'] });
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-specialties')).toBeInTheDocument();
     expect(screen.getByTestId('company-specialty-AI')).toBeInTheDocument();
@@ -178,9 +174,7 @@ describe('CompanyInfoTab', () => {
 
   it('should render tags with stable keys', () => {
     const company = createMockCompany({ tags: ['enterprise', 'saas'] });
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('contact-tag-enterprise')).toBeInTheDocument();
     expect(screen.getByTestId('contact-tag-saas')).toBeInTheDocument();
@@ -188,9 +182,7 @@ describe('CompanyInfoTab', () => {
 
   it('should render tags section with add button when no tags', () => {
     const company = createMockCompany({ tags: [] });
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     // Tags section is always visible (editable) with add tag button
     expect(screen.getByTestId('company-tags-card')).toBeInTheDocument();
@@ -199,38 +191,28 @@ describe('CompanyInfoTab', () => {
 
   it('should not render specialties when empty', () => {
     const company = createMockCompany({ specialties: [] });
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
-    expect(
-      screen.queryByTestId('company-specialties')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('company-specialties')).not.toBeInTheDocument();
   });
 
   it('should render metadata card', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-metadata-card')).toBeInTheDocument();
   });
 
   it('should render revenue field', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-revenue')).toBeInTheDocument();
   });
 
   it('should render branches field', () => {
     const company = createMockCompany();
-    render(
-      <CompanyInfoTab company={company} setCompany={vi.fn()} />
-    );
+    render(<CompanyInfoTab company={company} setCompany={vi.fn()} />);
 
     expect(screen.getByTestId('company-branches')).toBeInTheDocument();
   });

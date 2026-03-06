@@ -7,7 +7,13 @@
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/shadcn/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../../ui/shadcn/card';
 import { Badge } from '../../ui/shadcn/badge';
 import { Alert, AlertDescription } from '../../ui/shadcn/alert';
 import { Separator } from '../../ui/shadcn/separator';
@@ -54,12 +60,16 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
           {hasErrors && (
             <Badge variant="destructive" className="text-xs">
               <AlertCircle className="h-3 w-3 mr-1" />
-              {validationErrors.length} {t('duplicates.fieldSelection.issues', 'issues')}
+              {validationErrors.length}{' '}
+              {t('duplicates.fieldSelection.issues', 'issues')}
             </Badge>
           )}
         </div>
         <CardDescription>
-          {t('duplicates.fieldSelection.previewDescription', 'Preview of the resulting merged contact')}
+          {t(
+            'duplicates.fieldSelection.previewDescription',
+            'Preview of the resulting merged contact'
+          )}
         </CardDescription>
       </CardHeader>
 
@@ -148,7 +158,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       {email.is_primary && (
                         <Star
                           className="h-3 w-3 text-yellow-500 fill-yellow-500"
-                          aria-label={t('duplicates.fieldSelection.primary', 'Primary')}
+                          aria-label={t(
+                            'duplicates.fieldSelection.primary',
+                            'Primary'
+                          )}
                         />
                       )}
                       {email.type && (
@@ -161,7 +174,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground italic">
-                  {t('duplicates.fieldSelection.noEmails', 'No emails selected')}
+                  {t(
+                    'duplicates.fieldSelection.noEmails',
+                    'No emails selected'
+                  )}
                 </p>
               )}
             </PreviewSection>
@@ -185,7 +201,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       {phone.is_primary && (
                         <Star
                           className="h-3 w-3 text-yellow-500 fill-yellow-500"
-                          aria-label={t('duplicates.fieldSelection.primary', 'Primary')}
+                          aria-label={t(
+                            'duplicates.fieldSelection.primary',
+                            'Primary'
+                          )}
                         />
                       )}
                       {phone.type && (
@@ -198,7 +217,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground italic">
-                  {t('duplicates.fieldSelection.noPhones', 'No phones selected')}
+                  {t(
+                    'duplicates.fieldSelection.noPhones',
+                    'No phones selected'
+                  )}
                 </p>
               )}
             </PreviewSection>
@@ -218,18 +240,27 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       key={meeting.meeting_id}
                       className="flex items-center gap-2 text-sm"
                     >
-                      <span className="font-medium font-mono text-xs">{meeting.meeting_id}</span>
+                      <span className="font-medium font-mono text-xs">
+                        {meeting.meeting_id}
+                      </span>
                       {meeting.is_primary && (
                         <Star
                           className="h-3 w-3 text-yellow-500 fill-yellow-500"
-                          aria-label={t('duplicates.fieldSelection.primary', 'Primary')}
+                          aria-label={t(
+                            'duplicates.fieldSelection.primary',
+                            'Primary'
+                          )}
                         />
                       )}
                       {meeting.platform && (
                         <Badge variant="outline" className="text-xs capitalize">
-                          {meeting.platform === 'google_meet' ? 'Google Meet' :
-                           meeting.platform === 'teams' ? 'Teams' :
-                           meeting.platform === 'zoom' ? 'Zoom' : meeting.platform}
+                          {meeting.platform === 'google_meet'
+                            ? 'Google Meet'
+                            : meeting.platform === 'teams'
+                              ? 'Teams'
+                              : meeting.platform === 'zoom'
+                                ? 'Zoom'
+                                : meeting.platform}
                         </Badge>
                       )}
                     </li>
@@ -237,7 +268,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground italic">
-                  {t('duplicates.fieldSelection.noMeetingIds', 'No meeting IDs selected')}
+                  {t(
+                    'duplicates.fieldSelection.noMeetingIds',
+                    'No meeting IDs selected'
+                  )}
                 </p>
               )}
             </PreviewSection>
@@ -252,7 +286,10 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
           >
             <Eye className="h-8 w-8 mx-auto mb-2 opacity-50" />
             <p className="text-sm">
-              {t('duplicates.fieldSelection.selectFields', 'Select fields to see preview')}
+              {t(
+                'duplicates.fieldSelection.selectFields',
+                'Select fields to see preview'
+              )}
             </p>
           </div>
         )}

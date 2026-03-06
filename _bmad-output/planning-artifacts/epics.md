@@ -215,94 +215,96 @@ FR74: Users can create a new entity directly from a search context when no exist
 
 ### FR Coverage Map
 
-| FR   | Epic    | Description                            |
-| ---- | ------- | -------------------------------------- |
-| FR1  | Epic 1  | Create contacts with structured fields |
-| FR2  | Epic 1  | Edit contact fields                    |
-| FR3  | Epic 1  | Delete contact with cascade            |
-| FR4  | Epic 4  | Merge duplicate contacts               |
-| FR5  | Epic 4  | View AI-detected duplicates            |
-| FR6  | Epic 3  | Text search for contacts               |
-| FR7  | Epic 3  | Semantic search across KG              |
-| FR8  | Epic 1  | View complete contact profile          |
-| FR9  | Epic 4  | Undo contact merge                     |
-| FR10 | Epic 5  | Extract companies from Gmail           |
-| FR11 | Epic 1  | Create/edit company entities           |
-| FR12 | Epic 1  | Link contacts to companies             |
-| FR13 | Epic 1  | View contacts by company               |
-| FR14 | Epic 1  | Company classification                 |
-| FR15 | Epic 1  | Record job history                     |
-| FR16 | Epic 1  | View career history                    |
-| FR17 | Epic 1  | Add observations to entities           |
-| FR18 | Epic 1  | View observations                      |
-| FR19 | Epic 3  | View last interaction date             |
-| FR20 | Epic 3  | Traverse KG for connections            |
-| FR21 | Epic 3  | Explore multi-degree connections       |
-| FR22 | Epic 3  | View relationship chain                |
-| FR23 | Epic 3  | Graph traversal results                |
-| FR24 | Epic 5  | Gmail OAuth connection                 |
-| FR25 | Epic 5  | Discover contacts from Gmail           |
-| FR26 | Epic 5  | Review Gmail suggestions               |
-| FR27 | Epic 5  | Revoke Gmail access                    |
-| FR28 | Epic 5  | Refresh Gmail import                   |
-| FR29 | Epic 2  | AI entity extraction                   |
-| FR30 | Epic 2  | AI similarity computation              |
-| FR31 | Epic 4  | AI duplicate detection                 |
-| FR32 | Epic 2  | On-device AI operation                 |
-| FR33 | Epic 2  | AI provider fallback                   |
-| FR34 | Epic 2  | AI requires user confirmation          |
-| FR35 | Epic 6  | View data storage location             |
-| FR36 | Epic 6  | View encryption status                 |
-| FR37 | Epic 6  | Manage consent per integration         |
-| FR38 | Epic 6  | View audit log                         |
-| FR39 | Epic 6  | Export contact graph                   |
-| FR40 | Epic 6  | Offline operation                      |
-| FR41 | Epic 6  | Secure local storage                   |
-| FR42 | Epic 1  | View recent entities                   |
-| FR43 | Epic 7  | Configure preferences                  |
-| FR44 | Epic 7  | Manage integrations panel              |
-| FR45 | Epic 7  | Manage user profile                    |
-| FR46 | Epic 7  | Auto-updates                           |
-| FR47 | Epic 9  | Import Mac Contacts                    |
-| FR48 | Epic 9  | Detect Mac Contacts changes            |
-| FR49 | Epic 10 | CSV import                             |
-| FR50 | Epic 10 | CSV export                             |
-| FR51 | Epic 11 | View meeting history                   |
-| FR52 | Epic 11 | Relationship strength score            |
-| FR53 | Epic 11 | Interaction timeline                   |
-| FR54 | Epic 11 | Network visualization                  |
-| FR55 | Epic 9  | Bidirectional Mac Contacts sync        |
-| FR56 | Epic 11 | Company inference from email           |
-| FR57 | Epic 3  | Recent/frequent navigation             |
-| FR58 | Epic 3  | Save relationship paths                |
-| FR59 | Epic 12 | LinkedIn enrichment                    |
-| FR60 | Epic 13 | MCP server interface                   |
-| FR61 | Epic 13 | Proactive AI suggestions               |
-| FR62 | Epic 14 | Interactive graph visualization        |
-| FR63 | Epic 14 | Android sync                           |
-| FR64 | Epic 14 | Team graph sharing                     |
-| FR65 | Epic 6  | No account required                    |
-| FR66 | Epic 7  | Graph statistics                       |
-| FR67 | Epic 6  | No telemetry by default                |
-| FR68 | Epic 6  | Integration descriptions               |
-| FR69 | Epic 2  | AI confidence indicators               |
-| FR70 | Epic 7  | Connectivity status                    |
-| FR71 | Epic 6  | No third-party transmission            |
-| FR72 | Epic 7  | Import progress monitoring             |
-| FR73 | Epic 8  | First-run onboarding                   |
-| FR74 | Epic 1  | Create entity from search              |
-| FR72 | Epic 15 | Unified workflow progress monitoring (extends Epic 7 coverage) |
-| FR38 | Epic 15 | Activity Center provides transparent background operation visibility (extends Epic 6 coverage) |
-| FR-WO1 | Epic 15 | View all active background workflows with real-time progress |
-| FR-WO2 | Epic 15 | View recently completed and failed workflow activities |
-| FR-WO3 | Epic 15 | Cancel an active background workflow |
-| FR-WO4 | Epic 15 | Retry a failed workflow |
-| FR-WO5 | Epic 15 | Navigate to workflow results via artifact links |
-| FR-WO6 | Epic 15 | Persist workflow activity history to SQLite |
-| FR54 | Epic 16 | Network visualization with Tag nodes (extends Epic 11 coverage) |
-| FR62 | Epic 16 | Interactive graph exploration with sidebar controls (extends Epic 14 coverage) |
-| FR66 | Epic 16 | Graph statistics in sidebar (extends Epic 7 coverage) |
-| FR7  | Epic 16 | Semantic search in command palette (extends Epic 3 coverage) |
+| FR     | Epic    | Description                                                                                    |
+| ------ | ------- | ---------------------------------------------------------------------------------------------- |
+| FR1    | Epic 1  | Create contacts with structured fields                                                         |
+| FR2    | Epic 1  | Edit contact fields                                                                            |
+| FR3    | Epic 1  | Delete contact with cascade                                                                    |
+| FR4    | Epic 4  | Merge duplicate contacts                                                                       |
+| FR5    | Epic 4  | View AI-detected duplicates                                                                    |
+| FR6    | Epic 3  | Text search for contacts                                                                       |
+| FR7    | Epic 3  | Semantic search across KG                                                                      |
+| FR8    | Epic 1  | View complete contact profile                                                                  |
+| FR9    | Epic 4  | Undo contact merge                                                                             |
+| FR10   | Epic 5  | Extract companies from Gmail                                                                   |
+| FR11   | Epic 1  | Create/edit company entities                                                                   |
+| FR12   | Epic 1  | Link contacts to companies                                                                     |
+| FR13   | Epic 1  | View contacts by company                                                                       |
+| FR14   | Epic 1  | Company classification                                                                         |
+| FR15   | Epic 1  | Record job history                                                                             |
+| FR16   | Epic 1  | View career history                                                                            |
+| FR17   | Epic 1  | Add observations to entities                                                                   |
+| FR18   | Epic 1  | View observations                                                                              |
+| FR19   | Epic 3  | View last interaction date                                                                     |
+| FR20   | Epic 3  | Traverse KG for connections                                                                    |
+| FR21   | Epic 3  | Explore multi-degree connections                                                               |
+| FR22   | Epic 3  | View relationship chain                                                                        |
+| FR23   | Epic 3  | Graph traversal results                                                                        |
+| FR24   | Epic 5  | Gmail OAuth connection                                                                         |
+| FR25   | Epic 5  | Discover contacts from Gmail                                                                   |
+| FR26   | Epic 5  | Review Gmail suggestions                                                                       |
+| FR27   | Epic 5  | Revoke Gmail access                                                                            |
+| FR28   | Epic 5  | Refresh Gmail import                                                                           |
+| FR29   | Epic 2  | AI entity extraction                                                                           |
+| FR30   | Epic 2  | AI similarity computation                                                                      |
+| FR31   | Epic 4  | AI duplicate detection                                                                         |
+| FR32   | Epic 2  | On-device AI operation                                                                         |
+| FR33   | Epic 2  | AI provider fallback                                                                           |
+| FR34   | Epic 2  | AI requires user confirmation                                                                  |
+| FR35   | Epic 6  | View data storage location                                                                     |
+| FR36   | Epic 6  | View encryption status                                                                         |
+| FR37   | Epic 6  | Manage consent per integration                                                                 |
+| FR38   | Epic 6  | View audit log                                                                                 |
+| FR39   | Epic 6  | Export contact graph                                                                           |
+| FR40   | Epic 6  | Offline operation                                                                              |
+| FR41   | Epic 6  | Secure local storage                                                                           |
+| FR42   | Epic 1  | View recent entities                                                                           |
+| FR43   | Epic 7  | Configure preferences                                                                          |
+| FR44   | Epic 7  | Manage integrations panel                                                                      |
+| FR45   | Epic 7  | Manage user profile                                                                            |
+| FR46   | Epic 7  | Auto-updates                                                                                   |
+| FR47   | Epic 9  | Import Mac Contacts                                                                            |
+| FR48   | Epic 9  | Detect Mac Contacts changes                                                                    |
+| FR49   | Epic 10 | CSV import                                                                                     |
+| FR50   | Epic 10 | CSV export                                                                                     |
+| FR51   | Epic 11 | View meeting history                                                                           |
+| FR52   | Epic 11 | Relationship strength score                                                                    |
+| FR53   | Epic 11 | Interaction timeline                                                                           |
+| FR54   | Epic 11 | Network visualization                                                                          |
+| FR55   | Epic 9  | Bidirectional Mac Contacts sync                                                                |
+| FR56   | Epic 11 | Company inference from email                                                                   |
+| FR57   | Epic 3  | Recent/frequent navigation                                                                     |
+| FR58   | Epic 3  | Save relationship paths                                                                        |
+| FR59   | Epic 12 | LinkedIn enrichment                                                                            |
+| FR60   | Epic 13 | MCP server interface                                                                           |
+| FR61   | Epic 13 | Proactive AI suggestions                                                                       |
+| FR62   | Epic 14 | Interactive graph visualization                                                                |
+| FR63   | Epic 14 | Android sync                                                                                   |
+| FR64   | Epic 14 | Team graph sharing                                                                             |
+| FR65   | Epic 6  | No account required                                                                            |
+| FR66   | Epic 7  | Graph statistics                                                                               |
+| FR67   | Epic 6  | No telemetry by default                                                                        |
+| FR68   | Epic 6  | Integration descriptions                                                                       |
+| FR69   | Epic 2  | AI confidence indicators                                                                       |
+| FR70   | Epic 7  | Connectivity status                                                                            |
+| FR71   | Epic 6  | No third-party transmission                                                                    |
+| FR72   | Epic 7  | Import progress monitoring                                                                     |
+| FR73   | Epic 8  | First-run onboarding                                                                           |
+| FR74   | Epic 1  | Create entity from search                                                                      |
+| FR72   | Epic 15 | Unified workflow progress monitoring (extends Epic 7 coverage)                                 |
+| FR38   | Epic 15 | Activity Center provides transparent background operation visibility (extends Epic 6 coverage) |
+| FR-WO1 | Epic 15 | View all active background workflows with real-time progress                                   |
+| FR-WO2 | Epic 15 | View recently completed and failed workflow activities                                         |
+| FR-WO3 | Epic 15 | Cancel an active background workflow                                                           |
+| FR-WO4 | Epic 15 | Retry a failed workflow                                                                        |
+| FR-WO5 | Epic 15 | Navigate to workflow results via artifact links                                                |
+| FR-WO6 | Epic 15 | Persist workflow activity history to SQLite                                                    |
+| FR54   | Epic 16 | Network visualization with Tag nodes (extends Epic 11 coverage)                                |
+| FR62   | Epic 16 | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                 |
+| FR66   | Epic 16 | Graph statistics in sidebar (extends Epic 7 coverage)                                          |
+| FR7    | Epic 16 | Semantic search in command palette (extends Epic 3 coverage)                                   |
+| FR29   | Epic 23 | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                        |
+| FR30   | Epic 23 | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)               |
 
 ## Identified Gaps (Out of Current Scope)
 
@@ -399,6 +401,12 @@ Users can see all active and recent background operations in one place, with rea
 
 Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, control graph filters from a dedicated sidebar, and use an enhanced command palette with semantic search and quick contact creation.
 **FRs covered:** FR54, FR62, FR66, FR7 (extends Epic 3, Epic 7, Epic 11, Epic 14 coverage)
+**Stories:** 4
+
+### Epic 23: Upgrade Local LLM — Gemma 3 1B IT
+
+Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
+**FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
 
 ---
@@ -3154,6 +3162,7 @@ So that I can find, create, and navigate to anything in my CRM from a single key
 **Given** the command palette is open and the input is empty
 **When** the palette renders its default state
 **Then** it shows two sections:
+
 1. **Commands** — a curated list of command examples: `/create contact` (Plus icon, "New" badge), `/create company` (Plus icon, "New" badge), `/recent` (Clock icon, "View" badge), `/activity` (Activity icon, "View" badge)
 2. **Recent Updates** — the 2 most recently created or modified entities (contact or company), each showing an activity icon, entity name, action summary (e.g., "Updated contact details"), and relative timestamp (e.g., "6h ago")
 
@@ -3226,6 +3235,7 @@ So that I can find, create, and navigate to anything in my CRM from a single key
 **Then** the corresponding action executes (navigate to entity, run command, or trigger create)
 
 **Implementation Notes:**
+
 - Migrate command prefix from `>` to `/` in `useCommandPaletteLogic.ts` (update `isCommandMode` check and `COMMANDS` array)
 - Extend fullText search to include `Company` entity type alongside `Contact`
 - Add `/recent` and `/activity` as new command entries — `/recent` reuses the existing recent entries logic; `/activity` queries recently modified entities via `window.kg.invoke('kg:search:fullText', { ... })` sorted by `updated_at`
@@ -3234,3 +3244,155 @@ So that I can find, create, and navigate to anything in my CRM from a single key
 - All items must have hover styles (`hover:bg-accent` or similar) and be fully clickable
 - Update i18n keys under `commandPalette.commands.*` namespace
 - Update placeholder i18n key to reflect "type / for commands" wording
+
+---
+
+## Epic 23: Upgrade Local LLM — Gemma 3 1B IT
+
+Replace the underperforming Xenova/flan-t5-base text generation model with onnx-community/gemma-3-1b-it-ONNX to meet PRD accuracy targets for entity extraction and duplicate detection while maintaining full local-first privacy.
+
+### Story 23.1: Swap Model References and Pipeline Type
+
+As a developer,
+I want to replace all flan-t5-base references with Gemma 3 1B IT and update the pipeline type,
+So that the application uses the higher-quality model for all text generation tasks.
+
+**Acceptance Criteria:**
+
+**Given** the AI configuration files reference flan-t5-base
+**When** the model swap is applied
+**Then** all references point to `onnx-community/gemma-3-1b-it-ONNX`
+**And** the pipeline type is `text-generation` (not `text2text-generation`)
+**And** the dtype is `q4` (not `q8`)
+**And** `npm run typecheck` passes with zero errors
+
+**Given** the TransformersService generates text
+**When** `generateText()` is called
+**Then** the input is wrapped in chat message format `[{role: "user", content: prompt}]`
+**And** the output is correctly extracted from the chat completion response
+**And** the response content is returned as a string
+
+**Given** the AI worker handles extraction and inference requests
+**When** `handleExtraction()` or `handleInference()` is called
+**Then** prompts are wrapped in chat message format before pipeline invocation
+**And** output parsing extracts text from the chat-style response
+
+**Tasks:**
+
+- [ ] 1.1: Update `src/config/ai.config.ts` — change model name (3 occurrences), parameters, dtype
+- [ ] 1.2: Update `src/services/kg/TransformersService.ts` — change pipeline type in `generateText()`, wrap input in chat format, update output parsing, update default config
+- [ ] 1.3: Update `src/electron/ai-worker/index.ts` — change `getTextPipeline()` type and model, update `handleExtraction()` and `handleInference()` to use chat format
+- [ ] 1.4: Update `src/services/ai/TransformersProvider.ts` — update model references and comments
+- [ ] 1.5: Update `src/electron/initialization/intelligence-services.ts` — change textModel config
+- [ ] 1.6: Update `src/electron/handlers/migrated/aiHandlers.ts` — update hardcoded model info
+
+---
+
+### Story 23.2: Optimize Prompts for Gemma Chat Format
+
+As a developer,
+I want to optimize the extraction and dedup prompt templates for Gemma's instruction-following capabilities,
+So that the model produces consistently correct JSON output and accurate reasoning.
+
+**Acceptance Criteria:**
+
+**Given** the prompt templates reference Flan-T5 capabilities
+**When** the prompts are updated for Gemma
+**Then** the header comments reference Gemma 3 1B IT
+**And** the `truncateText()` max length is increased from 1500 to 8000 characters (leveraging Gemma's 32K context window)
+**And** the prompts produce valid JSON entity extraction output when tested
+
+**Given** the entity extraction prompt is used with Gemma
+**When** processing email signature text like "Sarah Chen, VP Engineering at TechCorp, sarah@techcorp.com"
+**Then** the model returns a valid JSON array with at least one Contact entity including name, title, company, and email
+**And** the model also identifies the Company entity (TechCorp)
+
+**Given** the dedup analysis prompt is used with Gemma
+**When** comparing "John Smith, CEO at Acme Corp" vs "J. Smith, Chief Executive at Acme Corporation"
+**Then** the model correctly identifies them as likely duplicates
+**And** provides reasoning for the match
+
+**Tasks:**
+
+- [ ] 2.1: Update `src/services/kg/intelligence/extraction/prompts.ts` — update comments, increase truncation limit
+- [ ] 2.2: Test entity extraction prompt with Gemma against benchmark cases (email signatures, LinkedIn bios, general text)
+- [ ] 2.3: Test dedup prompt with Gemma against known duplicate/non-duplicate pairs
+- [ ] 2.4: Adjust prompt wording if needed based on test results
+
+---
+
+### Story 23.3: Update Model Cache for Development and Production
+
+As a developer,
+I want the Gemma 3 1B IT model cached locally for development and the production download path updated,
+So that development works offline and production users get the new model on first AI use.
+
+**Acceptance Criteria:**
+
+**Given** a developer clones the repository
+**When** they run the application in development mode
+**Then** the Gemma 3 1B IT model loads from the local `models/` cache
+**And** no network download is required for text generation
+
+**Given** a production user launches PersonalFLOW for the first time
+**When** they trigger an AI feature (entity extraction, dedup)
+**Then** the model is downloaded to `userData/models` on first use
+**And** subsequent uses load from cache without download
+**And** the old flan-t5-base model files are not downloaded
+
+**Given** the development model cache is updated
+**When** checking the `models/` directory
+**Then** flan-t5-base files are removed
+**And** Gemma 3 1B IT (q4) files are present
+**And** all-MiniLM-L6-v2 files are unchanged
+
+**Tasks:**
+
+- [ ] 3.1: Download `onnx-community/gemma-3-1b-it-ONNX` with q4 dtype into `models/` directory
+- [ ] 3.2: Remove old flan-t5-base files from `models/` cache
+- [ ] 3.3: Verify `all-MiniLM-L6-v2` embedding model files are untouched
+- [ ] 3.4: Test development mode loads model from local cache without network
+- [ ] 3.5: Verify production path (`userData/models`) works with lazy download
+
+---
+
+### Story 23.4: Update Tests and Verify End-to-End
+
+As a developer,
+I want all unit tests updated for the new model and pipeline type, and end-to-end AI quality verified,
+So that the test suite passes and the AI accuracy targets from the PRD are met.
+
+**Acceptance Criteria:**
+
+**Given** the TransformersService tests mock the pipeline
+**When** tests run
+**Then** mocks use `text-generation` pipeline type (not `text2text-generation`)
+**And** mock output format matches chat completion response structure
+**And** all TransformersService tests pass
+
+**Given** the AI worker tests mock the pipeline
+**When** tests run
+**Then** mocks use `text-generation` pipeline type
+**And** all AI worker tests pass
+
+**Given** the full test suite runs
+**When** `npm run test:unit` executes
+**Then** all tests pass (zero failures)
+**And** `npm run typecheck` passes
+**And** `npm run lint` passes
+
+**Given** a manual benchmark is run with the new model
+**When** entity extraction is tested with representative CRM text
+**Then** extraction accuracy meets >90% target (NFR-D8)
+**And** duplicate detection precision meets >85% target (NFR-D9)
+**And** inference time is <5s per batch on development hardware (NFR-P8)
+
+**Tasks:**
+
+- [ ] 4.1: Update `tests/unit/services/kg/TransformersService.test.ts` — change mock pipeline type, model name, output format
+- [ ] 4.2: Update `tests/unit/services/ai/ai-worker.test.ts` — change mock pipeline type, output format
+- [ ] 4.3: Run `npm run typecheck` and fix any type errors
+- [ ] 4.4: Run `npm run lint` and fix any lint errors
+- [ ] 4.5: Run `npm run test:unit` and fix any test failures
+- [ ] 4.6: Run manual benchmark script to verify entity extraction quality
+- [ ] 4.7: Run manual benchmark script to verify dedup reasoning quality

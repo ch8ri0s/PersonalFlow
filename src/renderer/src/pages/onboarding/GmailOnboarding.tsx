@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: EUPL-1.2
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Mail,
+  Shield,
+  Loader2,
+  CheckCircle,
+  XCircle,
+  Users,
+  Building2,
+  ArrowLeft,
+  PartyPopper,
+} from 'lucide-react';
+import { useTranslation } from '../../hooks/app/useTranslation';
+import { useOnboarding } from '../../hooks/app/useOnboarding';
+
+/** Wizard step identifiers */
+type WizardStep = 'explanation' | 'connecting' | 'discovery' | 'summary';
+
+/** Discovery results from Gmail scan */
+interface DiscoveryResults {
+  contactsFound: number;
+  companiesFound: number;
+}
+
+/**
+ * GmailOnboarding — Multi-step wizard for Gmail-based onboarding.
+ * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ *
+ * Steps:
+ *   1. explanation  — Privacy info + Connect CTA
+ *   2. connecting   — OAuth in-progress spinner + cancel
+ *   3. discovery    — Contact scanning progress with real-time count
+ *   4. summary      — Results + Continue button
+ *
+ * Error state is handled via an overlay on any step.
+ */
+export const GmailOnboarding: React.FC = () => {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { completeOnboarding, updateStep } = useOnboarding();
+
+  const [step, setStep] = useState<WizardStep>('explanation');
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<DiscoveryResults>({
+    contactsFound: 0,
+    companiesFound: 0,
+  });
+
+  // Ref to track whether the component is still mounted (for async cleanup)
+  const mountedRef = useRef(true);
+  // Ref to track the progress unsubscribe function
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  // Ref to track the OAuth polling interval
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    // Mark onboarding step 1 (Gmail flow entered)
+    updateStep(1);
+    return () => {
+      mountedRef.current = false;
+      // Clean up any progress listener on unmount
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+        unsubscribeRef.current = null;
+      }
+      // Clean up OAuth polling on unmount
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Start the OAuth flow via gmail:startOAuth.
+   * Opens Google consent in the system browser (RFC 8252).
+   * Then polls gmail:getStatus to detect when the callback completes.
+   */
+  const handleConnect = useCallback(async () => {
+    setError(null);
+    setStep('connecting');
+
+    try {
+      const authResult = await window.kg.invoke('gmail:startOAuth', {});
+
+      if (!mountedRef.current) return;
+
+      if (!authResult?.success) {
+        setError(
+          typeof authResult?.error === 'string'
+            ? authResult.error
+            : t('onboarding.gmail.error.message')
+        );
+        return;
+      }
+
+      // OAuth URL opened in system browser — poll until user completes consent
+      pollIntervalRef.current = setInterval(async () => {
+        if (!mountedRef.current) {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          return;
+        }
+
+        try {
+          const statusResult = await window.kg.invoke('gmail:getStatus', {});
+          if (statusResult?.success && statusResult.data?.connected) {
+            // OAuth completed — stop polling and start discovery
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+            if (mountedRef.current) {
+              setStep('discovery');
+              startDiscovery().catch(() => {
+                if (mountedRef.current) {
+                  setError(t('onboarding.gmail.error.message'));
+                }
+              });
+            }
+          }
+        } catch {
+          // Ignore polling errors — keep trying
+        }
+      }, 2000);
+    } catch {
+      if (!mountedRef.current) return;
+      setError(t('onboarding.gmail.error.message'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t]);
+
+  /**
+   * Start the Gmail contact discovery scan.
+   * Uses gmailScan.start (Story 5.2 infrastructure) and listens
+   * to progress events via gmailScan.onProgress.
+   */
+  const startDiscovery = useCallback(async () => {
+    setError(null);
+
+    try {
+      // Subscribe to progress updates
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+      }
+
+      unsubscribeRef.current = window.kg.gmailScan.onProgress((progress) => {
+        if (!mountedRef.current) return;
+
+        setResults({
+          contactsFound: progress.discoveredContacts || 0,
+          companiesFound: 0, // Companies are discovered post-scan
+        });
+
+        if (progress.status === 'completed') {
+          // Fetch final counts and transition to summary
+          fetchFinalResults();
+        } else if (progress.status === 'error') {
+          setError(
+            progress.errorMessage || t('onboarding.gmail.error.message')
+          );
+        }
+      });
+
+      // Trigger the scan
+      const scanResult = await window.kg.gmailScan.start();
+
+      if (!mountedRef.current) return;
+
+      if (!scanResult?.success) {
+        setError(scanResult?.error || t('onboarding.gmail.error.message'));
+      }
+    } catch {
+      if (!mountedRef.current) return;
+      setError(t('onboarding.gmail.error.message'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t]);
+
+  /**
+   * Fetch final discovery results after scan completion.
+   * Creates suggestions and gets final counts.
+   */
+  const fetchFinalResults = useCallback(async () => {
+    try {
+      const suggestionsResult = await window.kg.gmailScan.createSuggestions();
+
+      if (!mountedRef.current) return;
+
+      if (suggestionsResult?.success && suggestionsResult.data) {
+        setResults({
+          contactsFound: suggestionsResult.data.suggestions_created || 0,
+          companiesFound: 0, // Companies are derived from contact data
+        });
+      }
+
+      setStep('summary');
+    } catch {
+      if (!mountedRef.current) return;
+      // Still show summary even if suggestion creation fails
+      setStep('summary');
+    }
+  }, []);
+
+  /** Cancel OAuth and return to explanation step */
+  const handleCancelConnect = useCallback(() => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setStep('explanation');
+    setError(null);
+  }, []);
+
+  /** Retry from error state */
+  const handleRetry = useCallback(() => {
+    setError(null);
+    if (step === 'connecting') {
+      handleConnect();
+    } else if (step === 'discovery') {
+      startDiscovery();
+    } else {
+      setStep('explanation');
+    }
+  }, [step, handleConnect, startDiscovery]);
+
+  /** Navigate to manual onboarding */
+  const handleTryManual = useCallback(() => {
+    navigate('/onboarding/manual');
+  }, [navigate]);
+
+  /** Skip onboarding entirely */
+  const handleSkip = useCallback(async () => {
+    try {
+      await completeOnboarding();
+    } catch {
+      // Best-effort — navigate even if backend fails
+    }
+    navigate('/dashboard');
+  }, [completeOnboarding, navigate]);
+
+  /** Continue to completion page after summary */
+  const handleContinue = useCallback(async () => {
+    try {
+      await completeOnboarding();
+    } catch {
+      // Best-effort — navigate even if backend fails
+    }
+    navigate('/dashboard');
+  }, [completeOnboarding, navigate]);
+
+  /** Go back to welcome */
+  const handleBackToWelcome = useCallback(() => {
+    navigate('/welcome');
+  }, [navigate]);
+
+  // ── Render ───────────────────────────────────────────────────────────────
+
+  return (
+    <div
+      className="min-h-screen flex flex-col items-center justify-center p-6"
+      style={{ background: 'var(--gradient-hero)' }}
+      data-testid="gmail-onboarding"
+    >
+      {/* Error overlay — shown on any step */}
+      {error && (
+        <div
+          className="w-full max-w-lg text-center"
+          data-testid="gmail-onboarding-error"
+        >
+          <XCircle
+            className="w-16 h-16 mx-auto mb-4 text-destructive"
+            aria-hidden="true"
+          />
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
+            {t('onboarding.gmail.error.title')}
+          </h2>
+          <p className="text-muted-foreground mb-6">{error}</p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={handleRetry}
+              className="px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+              {t('onboarding.gmail.error.retry')}
+            </button>
+            <button
+              onClick={handleTryManual}
+              className="px-6 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+              {t('onboarding.gmail.error.tryManual')}
+            </button>
+            <button
+              onClick={handleSkip}
+              className="px-6 py-2 rounded-lg text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+              {t('onboarding.gmail.error.skip')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step: Explanation */}
+      {!error && step === 'explanation' && (
+        <div
+          className="w-full max-w-lg text-center"
+          data-testid="gmail-onboarding-explanation"
+        >
+          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
+            <Mail className="w-8 h-8 text-primary" aria-hidden="true" />
+          </div>
+          <h1 className="text-3xl font-bold text-foreground mb-3">
+            {t('onboarding.gmail.title')}
+          </h1>
+          <p className="text-muted-foreground mb-6">
+            {t('onboarding.gmail.explanation')}
+          </p>
+
+          {/* Privacy note */}
+          <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50 border border-border mb-6 text-left">
+            <Shield
+              className="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="text-sm font-medium text-foreground mb-1">
+                {t('onboarding.gmail.privacyNote')}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {t('onboarding.gmail.dataAccess')}
+              </p>
+            </div>
+          </div>
+
+          {/* Connect button */}
+          <button
+            onClick={handleConnect}
+            className="w-full px-6 py-3 rounded-lg text-white hover:opacity-90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            style={{ background: '#FA9819' }}
+            data-testid="gmail-connect-button"
+          >
+            {t('onboarding.gmail.connectButton')}
+          </button>
+
+          {/* Back to welcome */}
+          <div className="mt-6">
+            <button
+              onClick={handleBackToWelcome}
+              className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded"
+              aria-label={t('onboarding.gmail.backToWelcome')}
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              {t('onboarding.gmail.backToWelcome')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step: Connecting (OAuth in progress) */}
+      {!error && step === 'connecting' && (
+        <div
+          className="w-full max-w-lg text-center"
+          data-testid="gmail-onboarding-connecting"
+        >
+          <Loader2
+            className="w-16 h-16 mx-auto mb-4 animate-spin text-primary"
+            aria-hidden="true"
+          />
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
+            {t('onboarding.gmail.connecting')}
+          </h2>
+          <p className="text-muted-foreground mb-6">
+            {t('onboarding.gmail.connectingDescription')}
+          </p>
+          <button
+            onClick={handleCancelConnect}
+            className="px-6 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            data-testid="gmail-cancel-button"
+          >
+            {t('onboarding.gmail.cancelButton')}
+          </button>
+        </div>
+      )}
+
+      {/* Step: Discovery (contact scanning) */}
+      {!error && step === 'discovery' && (
+        <div
+          className="w-full max-w-lg text-center"
+          data-testid="gmail-onboarding-discovery"
+        >
+          <Loader2
+            className="w-16 h-16 mx-auto mb-4 animate-spin text-primary"
+            aria-hidden="true"
+          />
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
+            {t('onboarding.gmail.discovery.title')}
+          </h2>
+          <p className="text-muted-foreground mb-6">
+            {t('onboarding.gmail.discovery.scanning')}
+          </p>
+
+          {/* Real-time counters */}
+          <div className="flex justify-center gap-8 mb-4" aria-live="polite">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-primary" aria-hidden="true" />
+              <span className="text-lg font-medium text-foreground">
+                {results.contactsFound}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                {t('onboarding.gmail.discovery.contactsFound')}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-primary" aria-hidden="true" />
+              <span className="text-lg font-medium text-foreground">
+                {results.companiesFound}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                {t('onboarding.gmail.discovery.companiesFound')}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step: Summary */}
+      {!error && step === 'summary' && (
+        <div
+          className="w-full max-w-lg text-center"
+          data-testid="gmail-onboarding-summary"
+        >
+          <div className="flex justify-center mb-4">
+            {results.contactsFound > 0 ? (
+              <PartyPopper
+                className="w-16 h-16 text-primary"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle
+                className="w-16 h-16 text-green-600"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
+            {t('onboarding.gmail.summary.title')}
+          </h2>
+
+          {/* Stats */}
+          <div className="flex justify-center gap-8 my-6">
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary">
+                {results.contactsFound}
+              </div>
+              <div className="text-sm text-muted-foreground">
+                {t('onboarding.gmail.summary.contacts')}
+              </div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary">
+                {results.companiesFound}
+              </div>
+              <div className="text-sm text-muted-foreground">
+                {t('onboarding.gmail.summary.companies')}
+              </div>
+            </div>
+          </div>
+
+          {/* Continue button */}
+          <button
+            onClick={handleContinue}
+            className="w-full px-6 py-3 rounded-lg text-white hover:opacity-90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            style={{ background: '#FA9819' }}
+            data-testid="gmail-continue-button"
+          >
+            {t('onboarding.gmail.summary.continue')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default GmailOnboarding;

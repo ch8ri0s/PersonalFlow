@@ -315,25 +315,21 @@ describe('System IPC Handlers', () => {
   });
 
   describe('kg:system:operation Handler', () => {
-    it('should handle log operation', async () => {
+    it('should handle log action', async () => {
       const handler = registeredHandlers.get('kg:system:operation');
       const result = await handler.handler({
-        operation: 'log',
+        action: 'log',
         data: { message: 'Test log' },
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.operation).toBe('log');
+      expect(result.data.action).toBe('log');
     });
 
-    it('should handle unknown operations', async () => {
+    it('should validate action field via schema', () => {
       const handler = registeredHandlers.get('kg:system:operation');
-      const result = await handler.handler({
-        operation: 'unknown',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.operation).toBe('unknown');
+      // Schema should be wired (not undefined)
+      expect(handler.schema).toBeDefined();
     });
   });
 

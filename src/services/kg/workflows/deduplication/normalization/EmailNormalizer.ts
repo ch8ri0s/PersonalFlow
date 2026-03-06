@@ -105,7 +105,8 @@ export class EmailNormalizer {
     }
 
     // Canonicalize domain aliases (e.g., googlemail.com → gmail.com)
-    const canonicalDomain = EmailNormalizer.DOMAIN_ALIASES.get(domain) ?? domain;
+    const canonicalDomain =
+      EmailNormalizer.DOMAIN_ALIASES.get(domain) ?? domain;
 
     return `${localPart}@${canonicalDomain}`;
   }

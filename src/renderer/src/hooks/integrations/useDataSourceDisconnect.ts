@@ -22,12 +22,13 @@ const SUGGESTIONS_FETCH_LIMIT = 100;
 
 export function useDataSourceDisconnect(
   sourceId: string,
-  options?: { onDisconnected?: () => void },
+  options?: { onDisconnected?: () => void }
 ): UseDataSourceDisconnectReturn {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
-  const [pendingSuggestionsApproximate, setPendingSuggestionsApproximate] = useState(false);
+  const [pendingSuggestionsApproximate, setPendingSuggestionsApproximate] =
+    useState(false);
   const [isScanning, setIsScanning] = useState(false);
 
   const onDisconnectedRef = useRef(options?.onDisconnected);
@@ -47,14 +48,19 @@ export function useDataSourceDisconnect(
 
       if (suggestionsResult?.success && Array.isArray(suggestionsResult.data)) {
         setPendingSuggestionsCount(suggestionsResult.data.length);
-        setPendingSuggestionsApproximate(suggestionsResult.data.length >= SUGGESTIONS_FETCH_LIMIT);
+        setPendingSuggestionsApproximate(
+          suggestionsResult.data.length >= SUGGESTIONS_FETCH_LIMIT
+        );
       } else {
         setPendingSuggestionsCount(0);
         setPendingSuggestionsApproximate(false);
       }
 
       // Check if a scan is in progress
-      const scanResult = await window.kg.invoke(`datasource:${sourceId}:scan:status`, {});
+      const scanResult = await window.kg.invoke(
+        `datasource:${sourceId}:scan:status`,
+        {}
+      );
       if (scanResult?.success && scanResult.data?.status === 'scanning') {
         setIsScanning(true);
       } else {
@@ -79,14 +85,19 @@ export function useDataSourceDisconnect(
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
     try {
-      const result = await window.kg.invoke(`datasource:${sourceId}:disconnect`, {});
+      const result = await window.kg.invoke(
+        `datasource:${sourceId}:disconnect`,
+        {}
+      );
 
       if (result?.success) {
         logger.info(`Data source '${sourceId}' disconnected successfully`);
         setDialogOpen(false);
         onDisconnectedRef.current?.();
       } else {
-        logger.error(`Data source '${sourceId}' disconnect failed:`, { error: result?.error });
+        logger.error(`Data source '${sourceId}' disconnect failed:`, {
+          error: result?.error,
+        });
       }
     } catch (error) {
       logger.error(`Data source '${sourceId}' disconnect error:`, { error });

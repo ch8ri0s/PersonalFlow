@@ -150,7 +150,12 @@ export class ContactHydrationService extends BaseService {
     }
 
     // If nothing requested, return original
-    if (!includeEmails && !includePhones && !includeCompany && !includeMeetingIds) {
+    if (
+      !includeEmails &&
+      !includePhones &&
+      !includeCompany &&
+      !includeMeetingIds
+    ) {
       return { success: true, data: contacts };
     }
 
@@ -170,9 +175,10 @@ export class ContactHydrationService extends BaseService {
         if (!relations) return contact;
 
         // Ensure properties is an object (may be JSON string from database)
-        const existingProps = typeof contact.properties === 'string'
-          ? this.safeParseJson(contact.properties, {})
-          : (contact.properties || {});
+        const existingProps =
+          typeof contact.properties === 'string'
+            ? this.safeParseJson(contact.properties, {})
+            : contact.properties || {};
 
         return {
           ...contact,
@@ -350,7 +356,11 @@ export class ContactHydrationService extends BaseService {
 
     for (const row of rows) {
       if (!relationMap.has(row.contact_id)) {
-        relationMap.set(row.contact_id, { emails: [], phones: [], meeting_ids: [] });
+        relationMap.set(row.contact_id, {
+          emails: [],
+          phones: [],
+          meeting_ids: [],
+        });
       }
       const contactRelations = relationMap.get(row.contact_id)!;
       this.processRelationRow(row, contactRelations);
@@ -377,10 +387,20 @@ export class ContactHydrationService extends BaseService {
         this.processPhoneRelation(entityProps, relationProps, contactRelations);
         break;
       case 'has_meeting_id':
-        this.processMeetingRelation(row, entityProps, relationProps, contactRelations);
+        this.processMeetingRelation(
+          row,
+          entityProps,
+          relationProps,
+          contactRelations
+        );
         break;
       case 'works_at':
-        this.processCompanyRelation(row, entityProps, relationProps, contactRelations);
+        this.processCompanyRelation(
+          row,
+          entityProps,
+          relationProps,
+          contactRelations
+        );
         break;
     }
   }
@@ -427,7 +447,9 @@ export class ContactHydrationService extends BaseService {
     contactRelations.meeting_ids.push({
       entity_id: row.entity_id,
       meeting_id: (entityProps.meeting_id || entityProps.value || '') as string,
-      platform: (relationProps.platform || entityProps.platform || 'other') as string,
+      platform: (relationProps.platform ||
+        entityProps.platform ||
+        'other') as string,
       is_primary: (relationProps.is_primary || false) as boolean,
     });
   }

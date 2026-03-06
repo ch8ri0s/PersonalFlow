@@ -28,39 +28,18 @@ import {
   storeQueuedEmbedding,
   type QueueStats,
 } from './embedding/EmbeddingQueueHelpers';
-
-export interface EmbeddingGenerationOptions {
-  entityId: string;
-  entityType: EntityType;
-  text: string;
-  priority?: 'high' | 'normal' | 'low';
-}
-export interface EmbeddingGenerationResult {
-  entityId: string;
-  success: boolean;
-  embeddingGenerated: boolean;
-  error?: string;
-}
-export interface QueuedEmbeddingItem {
-  id: string;
-  entityId: string;
-  entityType: EntityType;
-  text: string;
-  priority: 'high' | 'normal' | 'low';
-  attempts: number;
-  maxAttempts: number;
-  lastAttemptAt?: Date;
-  queuedAt: Date;
-  processingStartedAt?: Date;
-}
-export interface QueueConfig {
-  maxConcurrency: number;
-  maxRetries: number;
-  rateLimitPerSecond: number;
-  retryDelayMs: number;
-  retryBackoffMultiplier: number;
-}
 import { RateLimiter } from './embedding/RateLimiter';
+export type {
+  EmbeddingGenerationOptions,
+  EmbeddingGenerationResult,
+  QueuedEmbeddingItem,
+  QueueConfig,
+} from './EntityEmbeddingService.types';
+import type {
+  EmbeddingGenerationResult,
+  QueuedEmbeddingItem,
+  QueueConfig,
+} from './EntityEmbeddingService.types';
 
 export class EntityEmbeddingService
   extends BaseService
@@ -351,9 +330,8 @@ export class EntityEmbeddingService
     modelLoaded: boolean;
     details: string;
   }> {
-    const { performHealthCheck } = await import(
-      './embedding/EmbeddingHealthCheck'
-    );
+    const { performHealthCheck } =
+      await import('./embedding/EmbeddingHealthCheck');
     return performHealthCheck(
       this.transformersService,
       this.vectorRepository,
@@ -389,9 +367,8 @@ export class EntityEmbeddingService
     });
   }
   private async handleEntityCreated(entity: Entity): Promise<void> {
-    const { handleEntityCreated } = await import(
-      './embedding/EntityEventHandlers'
-    );
+    const { handleEntityCreated } =
+      await import('./embedding/EntityEventHandlers');
     return handleEntityCreated(entity, {
       isAvailable: this.isAvailable(),
       shouldGenerateEmbedding: this.shouldGenerateEmbedding.bind(this),
@@ -404,9 +381,8 @@ export class EntityEmbeddingService
     entity: Entity,
     oldEntity: Entity
   ): Promise<void> {
-    const { handleEntityUpdated } = await import(
-      './embedding/EntityEventHandlers'
-    );
+    const { handleEntityUpdated } =
+      await import('./embedding/EntityEventHandlers');
     return handleEntityUpdated(entity, oldEntity, {
       isAvailable: this.isAvailable(),
       shouldGenerateEmbedding: this.shouldGenerateEmbedding.bind(this),
@@ -442,29 +418,55 @@ export class EntityEmbeddingService
         ) {
           this.startWorkers();
         } else if (this.workerCrashCount >= this.MAX_WORKER_CRASHES) {
-          logger.error(
-            'Too many worker crashes, stopping queue processing',
-            {
-              crashCount: this.workerCrashCount,
-              remainingItems: this.embeddingQueue.size,
-            }
-          );
+          logger.error('Too many worker crashes, stopping queue processing', {
+            crashCount: this.workerCrashCount,
+            remainingItems: this.embeddingQueue.size,
+          });
         }
       });
     }
   }
-  async updateEmbeddingStatus(entityId: string, status: 'none' | 'pending' | 'ready' | 'failed'): Promise<void> {
+  async updateEmbeddingStatus(
+    entityId: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ): Promise<void> {
     if (!this.db) return;
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.updateEmbeddingStatus(this.db, this.entityRepository, entityId, status);
+    return m.updateEmbeddingStatus(
+      this.db,
+      this.entityRepository,
+      entityId,
+      status
+    );
   }
-  async trackEmbeddingError(entityId: string, entityType: EntityType, error: Error): Promise<void> {
+  async trackEmbeddingError(
+    entityId: string,
+    entityType: EntityType,
+    error: Error
+  ): Promise<void> {
     if (!this.db) return;
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.trackEmbeddingError(this.db, this.entityRepository, entityId, entityType, error);
+    return m.trackEmbeddingError(
+      this.db,
+      this.entityRepository,
+      entityId,
+      entityType,
+      error
+    );
   }
-  async getEmbeddingMetrics(): Promise<{ totalGenerated: number; totalFailed: number; failureRate: number; pendingCount: number }> {
-    if (!this.db) return { totalGenerated: 0, totalFailed: 0, failureRate: 0, pendingCount: 0 };
+  async getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }> {
+    if (!this.db)
+      return {
+        totalGenerated: 0,
+        totalFailed: 0,
+        failureRate: 0,
+        pendingCount: 0,
+      };
     const m = await import('./embedding/EmbeddingMetrics');
     return m.getEmbeddingMetrics(this.db, this.entityRepository);
   }
@@ -473,9 +475,16 @@ export class EntityEmbeddingService
     const m = await import('./embedding/EmbeddingMetrics');
     return m.getFailedEmbeddings(this.db, this.entityRepository, limit);
   }
-  async retryFailedEmbeddings(): Promise<{ attempted: number; succeeded: number; failed: number }> {
+  async retryFailedEmbeddings(): Promise<{
+    attempted: number;
+    succeeded: number;
+    failed: number;
+  }> {
     const failedEntities = await this.getFailedEmbeddings(100);
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.retryFailedEmbeddings(failedEntities, this.queueEmbeddingGeneration.bind(this));
+    return m.retryFailedEmbeddings(
+      failedEntities,
+      this.queueEmbeddingGeneration.bind(this)
+    );
   }
 }

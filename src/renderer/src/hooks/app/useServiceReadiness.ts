@@ -142,13 +142,17 @@ export function useServiceReadiness() {
       hasCheckedRef.current = true;
     } catch (error) {
       // Don't log as error during initial startup - IPC handlers may not be registered yet
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      const isIpcNotRegistered = errorMessage.includes('No handler registered') ||
-                                  errorMessage.includes('Error invoking remote method');
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const isIpcNotRegistered =
+        errorMessage.includes('No handler registered') ||
+        errorMessage.includes('Error invoking remote method');
 
       if (isIpcNotRegistered && !hasCheckedRef.current) {
         // During startup, IPC handlers aren't registered yet - retry silently
-        logger.debug('Services not ready yet (IPC handlers initializing), will retry...');
+        logger.debug(
+          'Services not ready yet (IPC handlers initializing), will retry...'
+        );
       } else {
         logger.error('Failed to check service readiness:', error as any);
       }
@@ -239,14 +243,20 @@ export function useServiceReadiness() {
         }
       } catch (error) {
         // IPC handlers may not be registered yet - this is expected during startup
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        const isIpcError = errorMessage.includes('No handler registered') ||
-                           errorMessage.includes('Error invoking remote method');
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
+        const isIpcError =
+          errorMessage.includes('No handler registered') ||
+          errorMessage.includes('Error invoking remote method');
 
         if (isIpcError) {
-          logger.debug(`Service check attempt ${retryCount + 1}: IPC handlers not ready yet`);
+          logger.debug(
+            `Service check attempt ${retryCount + 1}: IPC handlers not ready yet`
+          );
         } else {
-          logger.warn(`Service check attempt ${retryCount + 1} failed:`, { error: errorMessage });
+          logger.warn(`Service check attempt ${retryCount + 1} failed:`, {
+            error: errorMessage,
+          });
         }
       }
 

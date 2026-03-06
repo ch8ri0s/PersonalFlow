@@ -152,10 +152,17 @@ vi.mock('../../src/services/SecureStorageService', () => ({
       const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
       return Promise.resolve({ success: true, data: key });
     }),
-    setEncryptionKey: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    deleteEncryptionKey: vi.fn().mockResolvedValue({ success: true, data: true }),
+    setEncryptionKey: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: undefined }),
+    deleteEncryptionKey: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: true }),
     migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
-      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      const key = Buffer.alloc(
+        32,
+        `migrated-key-${keyId}`.repeat(10).slice(0, 32)
+      );
       return Promise.resolve({ success: true, data: key });
     }),
   })),
@@ -169,10 +176,17 @@ vi.mock('../../src/services/SecureStorageService', () => ({
       const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
       return Promise.resolve({ success: true, data: key });
     }),
-    setEncryptionKey: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    deleteEncryptionKey: vi.fn().mockResolvedValue({ success: true, data: true }),
+    setEncryptionKey: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: undefined }),
+    deleteEncryptionKey: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: true }),
     migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
-      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      const key = Buffer.alloc(
+        32,
+        `migrated-key-${keyId}`.repeat(10).slice(0, 32)
+      );
       return Promise.resolve({ success: true, data: key });
     }),
   },
@@ -390,7 +404,6 @@ global.createMockDatabaseService = () => ({
     .mockImplementation((data: any) =>
       typeof data === 'string' ? data.replace('encrypted:', '') : ''
     ),
-  sqlEscape: vi.fn().mockImplementation((str: any) => str?.replace(/'/g, "''")),
   prepare: vi.fn().mockReturnValue({
     run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
     get: vi.fn().mockReturnValue(null),

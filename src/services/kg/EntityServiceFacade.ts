@@ -225,9 +225,7 @@ export class EntityServiceFacade extends BaseService {
     return this.entityBatch.batchCreate(entities as any);
   }
 
-  async batchUpdate(
-    updates: any[]
-  ): Promise<ServiceResult<BatchUpdateResult>> {
+  async batchUpdate(updates: any[]): Promise<ServiceResult<BatchUpdateResult>> {
     return this.entityBatch.batchUpdate(updates as any);
   }
 

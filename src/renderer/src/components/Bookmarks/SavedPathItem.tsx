@@ -71,7 +71,10 @@ interface EndpointDisplayProps {
   type: string;
 }
 
-const EndpointDisplay = ({ name, type }: EndpointDisplayProps): React.ReactElement => {
+const EndpointDisplay = ({
+  name,
+  type,
+}: EndpointDisplayProps): React.ReactElement => {
   return (
     <div className="flex items-center gap-2 min-w-0">
       <div className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-muted text-muted-foreground">
@@ -137,7 +140,10 @@ export const SavedPathItem = ({
       {/* Left side: Endpoints */}
       <div className="flex-1 flex items-center gap-3 min-w-0">
         {/* Start Entity */}
-        <EndpointDisplay name={path.startEntityName} type={path.startEntityType} />
+        <EndpointDisplay
+          name={path.startEntityName}
+          type={path.startEntityType}
+        />
 
         {/* Arrow and path length */}
         <div className="flex flex-col items-center flex-shrink-0">
@@ -165,9 +171,7 @@ export const SavedPathItem = ({
                   </span>
                 </div>
               </TooltipTrigger>
-              <TooltipContent>
-                {t('savedPaths.brokenTooltip')}
-              </TooltipContent>
+              <TooltipContent>{t('savedPaths.brokenTooltip')}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
         )}
@@ -206,9 +210,7 @@ export const SavedPathItem = ({
         )}
 
         {/* View chevron */}
-        {onView && (
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        )}
+        {onView && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
       </div>
     </li>
   );

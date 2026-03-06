@@ -10,10 +10,23 @@ import { logger } from '../../../utils/logger';
 export interface EmbeddingContext {
   isAvailable: boolean;
   shouldGenerateEmbedding: (type: EntityType) => boolean;
-  updateEmbeddingStatus: (id: string, status: 'none' | 'pending' | 'ready' | 'failed') => Promise<void>;
-  queueEmbeddingGeneration: (entity: Entity, priority?: 'high' | 'low' | 'normal') => Promise<void>;
-  trackEmbeddingError: (id: string, type: EntityType, error: Error) => Promise<void>;
-  hasSearchableFieldsChanged?: (old: Entity, newProps: Record<string, any>) => boolean;
+  updateEmbeddingStatus: (
+    id: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ) => Promise<void>;
+  queueEmbeddingGeneration: (
+    entity: Entity,
+    priority?: 'high' | 'low' | 'normal'
+  ) => Promise<void>;
+  trackEmbeddingError: (
+    id: string,
+    type: EntityType,
+    error: Error
+  ) => Promise<void>;
+  hasSearchableFieldsChanged?: (
+    old: Entity,
+    newProps: Record<string, any>
+  ) => boolean;
 }
 
 export async function handleEntityCreated(

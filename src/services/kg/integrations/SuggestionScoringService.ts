@@ -11,7 +11,10 @@
  *
  * Privacy-first: Only processes email metadata counts and timestamps.
  */
-import type { ScoringInput, ScoringResult } from './SuggestionScoringService.types';
+import type {
+  ScoringInput,
+  ScoringResult,
+} from './SuggestionScoringService.types';
 
 /** log2(50) pre-computed for frequency normalization */
 const LOG2_50 = Math.log2(50);
@@ -46,7 +49,7 @@ export class SuggestionScoringService {
   computeRecencyScore(lastSeenAt: string): number {
     const daysAgo = (Date.now() - new Date(lastSeenAt).getTime()) / MS_PER_DAY;
     if (daysAgo < 0) return 1.0; // Future date = treat as today
-    return Math.exp(-LN2 * daysAgo / HALF_LIFE_DAYS);
+    return Math.exp((-LN2 * daysAgo) / HALF_LIFE_DAYS);
   }
 
   /**

@@ -35,11 +35,14 @@ interface InsufficientEntitiesWarningProps {
   onBack?: () => void;
 }
 
-const InsufficientEntitiesWarning: React.FC<InsufficientEntitiesWarningProps> = ({ onBack }) => (
+const InsufficientEntitiesWarning: React.FC<
+  InsufficientEntitiesWarningProps
+> = ({ onBack }) => (
   <div className="space-y-4">
     <div className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-950/30 p-4">
       <p className="text-sm text-yellow-900 dark:text-yellow-200">
-        This duplicate group does not have enough entities to compare. At least 2 entities are required.
+        This duplicate group does not have enough entities to compare. At least
+        2 entities are required.
       </p>
     </div>
     {onBack && (
@@ -68,7 +71,9 @@ const InsufficientEntitiesWarning: React.FC<InsufficientEntitiesWarningProps> = 
   </div>
 );
 
-export const SideBySideComparisonView: React.FC<SideBySideComparisonViewProps> = ({
+export const SideBySideComparisonView: React.FC<
+  SideBySideComparisonViewProps
+> = ({
   group,
   onBack,
   onDismiss,
@@ -82,9 +87,20 @@ export const SideBySideComparisonView: React.FC<SideBySideComparisonViewProps> =
 
   const handleConfirmMerge = useCallback(() => {
     if (onMerge && leftEntity && rightEntity) {
-      onMerge(leftEntity.id, [rightEntity.id], state.fieldSelections, state.relationshipHandling);
+      onMerge(
+        leftEntity.id,
+        [rightEntity.id],
+        state.fieldSelections,
+        state.relationshipHandling
+      );
     }
-  }, [onMerge, leftEntity, rightEntity, state.fieldSelections, state.relationshipHandling]);
+  }, [
+    onMerge,
+    leftEntity,
+    rightEntity,
+    state.fieldSelections,
+    state.relationshipHandling,
+  ]);
 
   if (state.entities.length < 2 || !leftEntity || !rightEntity) {
     return <InsufficientEntitiesWarning onBack={onBack} />;
@@ -92,7 +108,11 @@ export const SideBySideComparisonView: React.FC<SideBySideComparisonViewProps> =
 
   return (
     <div className="space-y-6" data-testid="duplicates-comparison-container">
-      <ComparisonHeader confidenceScore={group.confidence_score} matchType={group.match_type} onBack={onBack} />
+      <ComparisonHeader
+        confidenceScore={group.confidence_score}
+        matchType={group.match_type}
+        onBack={onBack}
+      />
 
       <EntityCardsSection
         leftEntity={leftEntity}
@@ -119,7 +139,11 @@ export const SideBySideComparisonView: React.FC<SideBySideComparisonViewProps> =
         disabled={isMerging}
       />
 
-      <ComparisonActions onDismiss={onDismiss} onMerge={state.handleMergeClick} isMerging={isMerging} />
+      <ComparisonActions
+        onDismiss={onDismiss}
+        onMerge={state.handleMergeClick}
+        isMerging={isMerging}
+      />
 
       {state.showPreview && (
         <MergePreviewPanel

@@ -12,7 +12,9 @@ import { useUIStore, selectConfirmationModal } from '../stores';
 import { ConfirmationModal } from '../ui';
 
 export const GlobalConfirmationModal: React.FC = () => {
-  const { isOpen, isLoading, options } = useUIStore(useShallow(selectConfirmationModal));
+  const { isOpen, isLoading, options } = useUIStore(
+    useShallow(selectConfirmationModal)
+  );
   const closeConfirmation = useUIStore((state) => state.closeConfirmation);
   const handleConfirm = useUIStore((state) => state.handleConfirm);
 

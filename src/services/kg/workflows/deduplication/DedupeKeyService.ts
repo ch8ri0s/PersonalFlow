@@ -10,10 +10,16 @@
  */
 
 import { DatabaseService } from '../../../BaseService';
-import type { ServiceResult, DatabaseService as DatabaseServiceType } from '../../../../types/services';
+import type {
+  ServiceResult,
+  DatabaseService as DatabaseServiceType,
+} from '../../../../types/services';
 import type { Entity } from '../../../../types/kg';
 import { logger } from '../../../../utils/logger';
-import { generatePrimaryDedupeKey, generateDedupeKeys } from '../../../../utils/hashUtils';
+import {
+  generatePrimaryDedupeKey,
+  generateDedupeKeys,
+} from '../../../../utils/hashUtils';
 import { EmailNormalizer } from './normalization/EmailNormalizer';
 import { PhoneNormalizer } from './normalization/PhoneNormalizer';
 import type {
@@ -43,7 +49,6 @@ export class DedupeKeyService extends DatabaseService {
 
   protected async initializeService(): Promise<void> {
     logger.info('DedupeKeyService initialized');
-    return Promise.resolve();
   }
 
   // ============================================================================
@@ -81,11 +86,15 @@ export class DedupeKeyService extends DatabaseService {
 
     const normalizedEmails = input.allEmails
       ? this.emailNormalizer.normalizeAllUnique(input.allEmails)
-      : primaryEmail ? [primaryEmail] : [];
+      : primaryEmail
+        ? [primaryEmail]
+        : [];
 
     const normalizedPhones = input.allPhones
       ? this.phoneNormalizer.normalizeAllUnique(input.allPhones)
-      : primaryPhone ? [primaryPhone] : [];
+      : primaryPhone
+        ? [primaryPhone]
+        : [];
 
     return { normalizedEmails, normalizedPhones, primaryEmail, primaryPhone };
   }
@@ -93,20 +102,32 @@ export class DedupeKeyService extends DatabaseService {
   private handleGenerateKeysError(error: unknown): ServiceResult<DedupeKeySet> {
     const msg = error instanceof Error ? error.message : String(error);
     logger.error('Failed to generate dedupe keys:', { error: msg });
-    return { success: false, error: `Failed to generate dedupe keys: ${msg}`, code: 500 };
+    return {
+      success: false,
+      error: `Failed to generate dedupe keys: ${msg}`,
+      code: 500,
+    };
   }
 
   // ============================================================================
   // Match Finding
   // ============================================================================
 
-  findMatchesByPrimaryKey(primaryKey: string, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  findMatchesByPrimaryKey(
+    primaryKey: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     if (!primaryKey) return [];
     this.ensureInitializedSync();
     return this.queryByPrimaryKey(primaryKey, excludeEntityId, limit);
   }
 
-  private queryByPrimaryKey(primaryKey: string, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  private queryByPrimaryKey(
+    primaryKey: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     const sql = `
       SELECT id FROM entities
       WHERE type = 'Contact' AND is_current = 1
@@ -114,40 +135,63 @@ export class DedupeKeyService extends DatabaseService {
         ${excludeEntityId ? 'AND id != ?' : ''}
       LIMIT ?
     `;
-    const params = excludeEntityId ? [primaryKey, excludeEntityId, limit] : [primaryKey, limit];
+    const params = excludeEntityId
+      ? [primaryKey, excludeEntityId, limit]
+      : [primaryKey, limit];
     return this.executeQuery<{ id: string }>(sql, params).map((r) => r.id);
   }
 
-  findMatchesByEmailKey(emailKey: string, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  findMatchesByEmailKey(
+    emailKey: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     if (!emailKey) return [];
     this.ensureInitializedSync();
     return this.queryByArrayKey('email_keys', emailKey, excludeEntityId, limit);
   }
 
-  findMatchesByPhoneKey(phoneKey: string, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  findMatchesByPhoneKey(
+    phoneKey: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     if (!phoneKey) return [];
     this.ensureInitializedSync();
     return this.queryByArrayKey('phone_keys', phoneKey, excludeEntityId, limit);
   }
 
-  private queryByArrayKey(keyType: string, key: string, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  private queryByArrayKey(
+    keyType: string,
+    key: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     const sql = `
       SELECT DISTINCT e.id FROM entities e, json_each(json_extract(e.properties, '$.dedupe_keys.${keyType}')) AS k
       WHERE e.type = 'Contact' AND e.is_current = 1 AND k.value = ?
         ${excludeEntityId ? 'AND e.id != ?' : ''}
       LIMIT ?
     `;
-    const params = excludeEntityId ? [key, excludeEntityId, limit] : [key, limit];
+    const params = excludeEntityId
+      ? [key, excludeEntityId, limit]
+      : [key, limit];
     return this.executeQuery<{ id: string }>(sql, params).map((r) => r.id);
   }
 
   /**
    * Find all entities matching the given dedupe keys
    */
-  async findMatches(input: FindMatchesInput): Promise<ServiceResult<DedupeMatchResult>> {
+  async findMatches(
+    input: FindMatchesInput
+  ): Promise<ServiceResult<DedupeMatchResult>> {
     const initResult = await this.ensureInitialized();
     if (!initResult.success) {
-      return { success: false, error: initResult.error || 'Not initialized', code: 500 };
+      return {
+        success: false,
+        error: initResult.error || 'Not initialized',
+        code: 500,
+      };
     }
 
     try {
@@ -156,37 +200,82 @@ export class DedupeKeyService extends DatabaseService {
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       logger.error('Failed to find matches:', { error: msg });
-      return { success: false, error: `Failed to find matches: ${msg}`, code: 500 };
+      return {
+        success: false,
+        error: `Failed to find matches: ${msg}`,
+        code: 500,
+      };
     }
   }
 
-  private performMatchLookup(keys: DedupeKeySet, excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): ServiceResult<DedupeMatchResult> {
+  private performMatchLookup(
+    keys: DedupeKeySet,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): ServiceResult<DedupeMatchResult> {
     // Check primary key first (exact match)
     if (keys.primary_key) {
-      const matches = this.findMatchesByPrimaryKey(keys.primary_key, excludeEntityId, limit);
+      const matches = this.findMatchesByPrimaryKey(
+        keys.primary_key,
+        excludeEntityId,
+        limit
+      );
       if (matches.length > 0) {
-        return this.buildMatchResult('exact', matches, 'primary', MATCH_CONFIDENCE.EXACT);
+        return this.buildMatchResult(
+          'exact',
+          matches,
+          'primary',
+          MATCH_CONFIDENCE.EXACT
+        );
       }
     }
 
     // Check email keys (partial match)
-    const emailMatches = this.findMatchesByKeys(keys.email_keys, 'email', excludeEntityId, limit);
+    const emailMatches = this.findMatchesByKeys(
+      keys.email_keys,
+      'email',
+      excludeEntityId,
+      limit
+    );
     if (emailMatches.length > 0) {
-      return this.buildMatchResult('email_only', emailMatches, 'email', MATCH_CONFIDENCE.PARTIAL);
+      return this.buildMatchResult(
+        'email_only',
+        emailMatches,
+        'email',
+        MATCH_CONFIDENCE.PARTIAL
+      );
     }
 
     // Check phone keys (partial match)
-    const phoneMatches = this.findMatchesByKeys(keys.phone_keys, 'phone', excludeEntityId, limit);
+    const phoneMatches = this.findMatchesByKeys(
+      keys.phone_keys,
+      'phone',
+      excludeEntityId,
+      limit
+    );
     if (phoneMatches.length > 0) {
-      return this.buildMatchResult('phone_only', phoneMatches, 'phone', MATCH_CONFIDENCE.PARTIAL);
+      return this.buildMatchResult(
+        'phone_only',
+        phoneMatches,
+        'phone',
+        MATCH_CONFIDENCE.PARTIAL
+      );
     }
 
     return this.buildMatchResult('none', [], null, MATCH_CONFIDENCE.NONE);
   }
 
-  private findMatchesByKeys(keys: string[], type: 'email' | 'phone', excludeEntityId?: string, limit = DEFAULT_MATCH_LIMIT): string[] {
+  private findMatchesByKeys(
+    keys: string[],
+    type: 'email' | 'phone',
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
     const matches: string[] = [];
-    const finder = type === 'email' ? this.findMatchesByEmailKey.bind(this) : this.findMatchesByPhoneKey.bind(this);
+    const finder =
+      type === 'email'
+        ? this.findMatchesByEmailKey.bind(this)
+        : this.findMatchesByPhoneKey.bind(this);
 
     for (const key of keys) {
       const found = finder(key, excludeEntityId, limit - matches.length);
@@ -207,7 +296,10 @@ export class DedupeKeyService extends DatabaseService {
     return {
       success: true,
       data: { matchType, matchedEntityIds, confidence, matchedKeyType },
-      message: matchedEntityIds.length > 0 ? `Found ${matchedEntityIds.length} match(es)` : 'No matches found',
+      message:
+        matchedEntityIds.length > 0
+          ? `Found ${matchedEntityIds.length} match(es)`
+          : 'No matches found',
     };
   }
 
@@ -215,34 +307,66 @@ export class DedupeKeyService extends DatabaseService {
   // Key Persistence
   // ============================================================================
 
-  async generateAndSaveKeys(entityId: string): Promise<ServiceResult<DedupeKeySet>> {
+  async generateAndSaveKeys(
+    entityId: string
+  ): Promise<ServiceResult<DedupeKeySet>> {
     const initResult = await this.ensureInitialized();
     if (!initResult.success) {
-      return { success: false, error: initResult.error || 'Not initialized', code: 500 };
+      return {
+        success: false,
+        error: initResult.error || 'Not initialized',
+        code: 500,
+      };
     }
 
     try {
       const entity = await this.fetchEntityForUpdate(entityId);
       if (!entity) {
-        return { success: false, error: `Entity not found: ${entityId}`, code: 404 };
+        return {
+          success: false,
+          error: `Entity not found: ${entityId}`,
+          code: 404,
+        };
       }
 
       const keysResult = this.generateKeysFromEntity(entity);
       if (!keysResult.success || !keysResult.data) {
-        return { success: false, error: keysResult.error || 'Failed to generate keys', code: 500 };
+        return {
+          success: false,
+          error: keysResult.error || 'Failed to generate keys',
+          code: 500,
+        };
       }
 
       const saveResult = await this.saveKeysToEntity(entityId, keysResult.data);
       if (!saveResult.success) {
-        return { success: false, error: saveResult.error || 'Failed to save keys', code: 500 };
+        return {
+          success: false,
+          error: saveResult.error || 'Failed to save keys',
+          code: 500,
+        };
       }
 
-      logger.debug('Dedupe keys saved', { entityId, keyCount: keysResult.data.email_keys.length });
-      return { success: true, data: keysResult.data, message: 'Dedupe keys saved' };
+      logger.debug('Dedupe keys saved', {
+        entityId,
+        keyCount: keysResult.data.email_keys.length,
+      });
+      return {
+        success: true,
+        data: keysResult.data,
+        message: 'Dedupe keys saved',
+      };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      logger.error('Failed to generate and save keys:', { entityId, error: msg });
-      return { success: false, error: `Failed to save keys: ${msg}`, code: 500 };
+      logger.error('Failed to generate and save keys:', {
+        entityId,
+        error: msg,
+      });
+      return {
+        success: false,
+        error: `Failed to save keys: ${msg}`,
+        code: 500,
+      };
     }
   }
 
@@ -250,10 +374,21 @@ export class DedupeKeyService extends DatabaseService {
     const props = entity.properties || {};
     const primaryEmail = props.email || props.primary_email || '';
     const primaryPhone = props.phone || props.primary_phone || '';
-    const allEmails = [primaryEmail, ...(Array.isArray(props.emails) ? props.emails : [])].filter(Boolean);
-    const allPhones = [primaryPhone, ...(Array.isArray(props.phones) ? props.phones : [])].filter(Boolean);
+    const allEmails = [
+      primaryEmail,
+      ...(Array.isArray(props.emails) ? props.emails : []),
+    ].filter(Boolean);
+    const allPhones = [
+      primaryPhone,
+      ...(Array.isArray(props.phones) ? props.phones : []),
+    ].filter(Boolean);
 
-    return this.generateKeys({ primaryEmail, primaryPhone, allEmails, allPhones });
+    return this.generateKeys({
+      primaryEmail,
+      primaryPhone,
+      allEmails,
+      allPhones,
+    });
   }
 
   async regenerateKeys(entityId: string): Promise<ServiceResult<DedupeKeySet>> {
@@ -263,7 +398,11 @@ export class DedupeKeyService extends DatabaseService {
   async hasKeys(entityId: string): Promise<ServiceResult<boolean>> {
     const initResult = await this.ensureInitialized();
     if (!initResult.success) {
-      return { success: false, error: initResult.error || 'Not initialized', code: 500 };
+      return {
+        success: false,
+        error: initResult.error || 'Not initialized',
+        code: 500,
+      };
     }
 
     try {
@@ -271,13 +410,24 @@ export class DedupeKeyService extends DatabaseService {
         SELECT json_extract(properties, '$.dedupe_keys.generated_at') as generated_at
         FROM entities WHERE id = ? AND type = 'Contact' AND is_current = 1
       `;
-      const row = this.executeQuerySingle<{ generated_at: string | null }>(sql, [entityId]);
+      const row = this.executeQuerySingle<{ generated_at: string | null }>(
+        sql,
+        [entityId]
+      );
       const hasKeys = !!(row && row.generated_at);
-      return { success: true, data: hasKeys, message: hasKeys ? 'Has keys' : 'No keys' };
+      return {
+        success: true,
+        data: hasKeys,
+        message: hasKeys ? 'Has keys' : 'No keys',
+      };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       logger.error('Failed to check keys:', { entityId, error: msg });
-      return { success: false, error: `Failed to check keys: ${msg}`, code: 500 };
+      return {
+        success: false,
+        error: `Failed to check keys: ${msg}`,
+        code: 500,
+      };
     }
   }
 
@@ -285,10 +435,18 @@ export class DedupeKeyService extends DatabaseService {
   // Migration
   // ============================================================================
 
-  async migrateExistingContacts(batchSize = DEFAULT_MIGRATION_BATCH_SIZE): Promise<ServiceResult<{ processed: number; failed: number; skipped: number }>> {
+  async migrateExistingContacts(
+    batchSize = DEFAULT_MIGRATION_BATCH_SIZE
+  ): Promise<
+    ServiceResult<{ processed: number; failed: number; skipped: number }>
+  > {
     const initResult = await this.ensureInitialized();
     if (!initResult.success) {
-      return { success: false, error: initResult.error || 'Not initialized', code: 500 };
+      return {
+        success: false,
+        error: initResult.error || 'Not initialized',
+        code: 500,
+      };
     }
 
     try {
@@ -300,8 +458,15 @@ export class DedupeKeyService extends DatabaseService {
     }
   }
 
-  private async runMigration(batchSize: number): Promise<ServiceResult<{ processed: number; failed: number; skipped: number }>> {
-    let processed = 0, failed = 0, skipped = 0, offset = 0;
+  private async runMigration(
+    batchSize: number
+  ): Promise<
+    ServiceResult<{ processed: number; failed: number; skipped: number }>
+  > {
+    let processed = 0,
+      failed = 0,
+      skipped = 0,
+      offset = 0;
     logger.info('Starting dedupe key migration');
 
     while (true) {
@@ -320,19 +485,34 @@ export class DedupeKeyService extends DatabaseService {
     }
 
     logger.info('Migration completed', { processed, failed, skipped });
-    return { success: true, data: { processed, failed, skipped }, message: `Migration: ${processed} processed` };
+    return {
+      success: true,
+      data: { processed, failed, skipped },
+      message: `Migration: ${processed} processed`,
+    };
   }
 
-  private async processMigrationBatch(contactIds: string[]): Promise<{ processed: number; failed: number; skipped: number }> {
-    let processed = 0, failed = 0, skipped = 0;
+  private async processMigrationBatch(
+    contactIds: string[]
+  ): Promise<{ processed: number; failed: number; skipped: number }> {
+    let processed = 0,
+      failed = 0,
+      skipped = 0;
 
     for (const entityId of contactIds) {
       try {
         const hasKeysResult = await this.hasKeys(entityId);
-        if (hasKeysResult.success && hasKeysResult.data) { skipped++; continue; }
+        if (hasKeysResult.success && hasKeysResult.data) {
+          skipped++;
+          continue;
+        }
 
         const result = await this.generateAndSaveKeys(entityId);
-        if (result.success) { processed++; } else { failed++; }
+        if (result.success) {
+          processed++;
+        } else {
+          failed++;
+        }
       } catch {
         failed++;
       }
@@ -353,7 +533,10 @@ export class DedupeKeyService extends DatabaseService {
       id: row.id,
       type: row.type,
       name: row.name,
-      properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties,
+      properties:
+        typeof row.properties === 'string'
+          ? JSON.parse(row.properties)
+          : row.properties,
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
@@ -367,19 +550,32 @@ export class DedupeKeyService extends DatabaseService {
     };
   }
 
-  private async saveKeysToEntity(entityId: string, keys: DedupeKeySet): Promise<ServiceResult<void>> {
+  private async saveKeysToEntity(
+    entityId: string,
+    keys: DedupeKeySet
+  ): Promise<ServiceResult<void>> {
     try {
       const sql = `SELECT properties FROM entities WHERE id = ? AND type = 'Contact' AND is_current = 1`;
-      const row = this.executeQuerySingle<{ properties: string }>(sql, [entityId]);
+      const row = this.executeQuerySingle<{ properties: string }>(sql, [
+        entityId,
+      ]);
       if (!row) return { success: false, error: 'Entity not found', code: 404 };
 
-      const currentProps = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties || {};
+      const currentProps =
+        typeof row.properties === 'string'
+          ? JSON.parse(row.properties)
+          : row.properties || {};
       const updatedProps = { ...currentProps, dedupe_keys: keys };
 
       const updateSql = `UPDATE entities SET properties = ?, updated_at = ? WHERE id = ? AND type = 'Contact' AND is_current = 1`;
-      const result = this.executeStatement(updateSql, [JSON.stringify(updatedProps), new Date().toISOString(), entityId]);
+      const result = this.executeStatement(updateSql, [
+        JSON.stringify(updatedProps),
+        new Date().toISOString(),
+        entityId,
+      ]);
 
-      if (result.changes === 0) return { success: false, error: 'Update failed', code: 500 };
+      if (result.changes === 0)
+        return { success: false, error: 'Update failed', code: 500 };
       return { success: true, data: undefined, message: 'Keys saved' };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -394,6 +590,8 @@ export class DedupeKeyService extends DatabaseService {
         AND (json_extract(properties, '$.dedupe_keys.generated_at') IS NULL OR json_extract(properties, '$.dedupe_keys') IS NULL)
       ORDER BY created_at ASC LIMIT ? OFFSET ?
     `;
-    return this.executeQuery<{ id: string }>(sql, [limit, offset]).map((r) => r.id);
+    return this.executeQuery<{ id: string }>(sql, [limit, offset]).map(
+      (r) => r.id
+    );
   }
 }

@@ -30,9 +30,14 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
       className="rounded-lg border bg-card"
       data-testid="duplicates-comparison-table-container"
     >
-      <div className="overflow-hidden" role="region" aria-labelledby={captionId}>
+      <div
+        className="overflow-hidden"
+        role="region"
+        aria-labelledby={captionId}
+      >
         <p id={captionId} className="sr-only">
-          Field-by-field comparison table. Select values from Entity A or Entity B for each field.
+          Field-by-field comparison table. Select values from Entity A or Entity
+          B for each field.
         </p>
 
         {/* Table Header */}

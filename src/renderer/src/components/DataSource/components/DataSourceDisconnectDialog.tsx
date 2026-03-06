@@ -28,7 +28,9 @@ export interface DataSourceDisconnectDialogProps {
   onConfirm: () => void;
 }
 
-export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProps> = ({
+export const DataSourceDisconnectDialog: React.FC<
+  DataSourceDisconnectDialogProps
+> = ({
   sourceId,
   open,
   onOpenChange,
@@ -39,19 +41,32 @@ export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProp
   onConfirm,
 }) => {
   const { t } = useTranslation();
-  const displayName = t(`datasource.${sourceId}.displayName`, { defaultValue: sourceId });
+  const displayName = t(`datasource.${sourceId}.displayName`, {
+    defaultValue: sourceId,
+  });
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent data-testid={`datasource-${sourceId}-disconnect-dialog`}>
+      <AlertDialogContent
+        data-testid={`datasource-${sourceId}-disconnect-dialog`}
+      >
         <AlertDialogHeader>
-          <AlertDialogTitle data-testid={`datasource-${sourceId}-disconnect-title`}>
+          <AlertDialogTitle
+            data-testid={`datasource-${sourceId}-disconnect-title`}
+          >
             <span className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
-              {t(`datasource.${sourceId}.disconnectTitle`, { defaultValue: `Disconnect ${displayName}` })}
+              <AlertTriangle
+                className="h-5 w-5 text-amber-500"
+                aria-hidden="true"
+              />
+              {t(`datasource.${sourceId}.disconnectTitle`, {
+                defaultValue: `Disconnect ${displayName}`,
+              })}
             </span>
           </AlertDialogTitle>
-          <AlertDialogDescription data-testid={`datasource-${sourceId}-disconnect-description`}>
+          <AlertDialogDescription
+            data-testid={`datasource-${sourceId}-disconnect-description`}
+          >
             {t(`datasource.${sourceId}.disconnectDescription`, {
               defaultValue: `This will cancel any active scan and clear all pending ${displayName} suggestions.`,
             })}
@@ -64,25 +79,40 @@ export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProp
               className="rounded-md bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200"
               data-testid={`datasource-${sourceId}-disconnect-scan-warning`}
             >
-              <AlertTriangle className="inline h-4 w-4 mr-1" aria-hidden="true" />
+              <AlertTriangle
+                className="inline h-4 w-4 mr-1"
+                aria-hidden="true"
+              />
               {t(`datasource.${sourceId}.disconnectScanWarning`, {
-                defaultValue: 'A scan is currently in progress and will be cancelled.',
+                defaultValue:
+                  'A scan is currently in progress and will be cancelled.',
               })}
             </div>
           )}
 
-          <div data-testid={`datasource-${sourceId}-disconnect-removed-section`}>
+          <div
+            data-testid={`datasource-${sourceId}-disconnect-removed-section`}
+          >
             <h4 className="flex items-center gap-2 text-sm font-medium text-destructive mb-2">
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              {t('companies.willBeRemoved', { defaultValue: 'Will be removed' })}
+              {t('companies.willBeRemoved', {
+                defaultValue: 'Will be removed',
+              })}
             </h4>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
-              <li>{t('companies.gmailAuthentication', { defaultValue: `${displayName} authentication` })}</li>
-              <li data-testid={`datasource-${sourceId}-disconnect-suggestions-count`}>
+              <li>
+                {t('companies.gmailAuthentication', {
+                  defaultValue: `${displayName} authentication`,
+                })}
+              </li>
+              <li
+                data-testid={`datasource-${sourceId}-disconnect-suggestions-count`}
+              >
                 {t(`datasource.${sourceId}.disconnectWarning`, {
                   count: pendingSuggestionsCount,
                   defaultValue: `${pendingSuggestionsCount} pending suggestion(s) will be cleared`,
-                })}{pendingSuggestionsApproximate ? '+' : ''}
+                })}
+                {pendingSuggestionsApproximate ? '+' : ''}
               </li>
             </ul>
           </div>
@@ -93,8 +123,16 @@ export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProp
               {t('companies.willBeKept', { defaultValue: 'Will be kept' })}
             </h4>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
-              <li>{t('companies.importedContactsKept', { defaultValue: 'Imported contacts' })}</li>
-              <li>{t('companies.companyRelationshipsKept', { defaultValue: 'Company relationships' })}</li>
+              <li>
+                {t('companies.importedContactsKept', {
+                  defaultValue: 'Imported contacts',
+                })}
+              </li>
+              <li>
+                {t('companies.companyRelationshipsKept', {
+                  defaultValue: 'Company relationships',
+                })}
+              </li>
             </ul>
           </div>
         </div>
@@ -104,7 +142,9 @@ export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProp
             disabled={disconnecting}
             data-testid={`datasource-${sourceId}-disconnect-cancel`}
           >
-            {t(`datasource.${sourceId}.disconnectCancel`, { defaultValue: 'Cancel' })}
+            {t(`datasource.${sourceId}.disconnectCancel`, {
+              defaultValue: 'Cancel',
+            })}
           </AlertDialogCancel>
           <Button
             variant="destructive"
@@ -114,7 +154,9 @@ export const DataSourceDisconnectDialog: React.FC<DataSourceDisconnectDialogProp
           >
             {disconnecting
               ? t('disconnecting', { defaultValue: 'Disconnecting...' })
-              : t(`datasource.${sourceId}.disconnectConfirm`, { defaultValue: 'Disconnect' })}
+              : t(`datasource.${sourceId}.disconnectConfirm`, {
+                  defaultValue: 'Disconnect',
+                })}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

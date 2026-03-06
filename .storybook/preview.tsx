@@ -68,8 +68,8 @@ export const decorators = [
 ];
 
 // Provide safe mocks for Electron bridge in Storybook to avoid loading hangs
-// while components attempt to access window.api.*
- 
+// while components attempt to access window.api.* and window.kg.*
+
 const w = window as any;
 if (!w.api) {
   w.api = new Proxy(
@@ -78,6 +78,29 @@ if (!w.api) {
       get: () => async () => ({ success: true, data: null }),
     }
   );
+}
+
+// Deep mock for window.kg (IPC bridge used by hooks and pages)
+const kgProxy = (): any =>
+  new Proxy(() => {}, {
+    get: (_target, prop) => {
+      // Special: gmailScan.onProgress returns an unsubscribe function
+      if (prop === 'onProgress' || prop === 'on') return () => () => {};
+      // Special: gmailScan.start / createSuggestions return success
+      if (prop === 'start' || prop === 'createSuggestions')
+        return async () => ({
+          success: true,
+          data: { contacts_found: 5, companies_found: 2 },
+        });
+      // Nested namespace (user, workflow, gmailScan, etc.)
+      return kgProxy();
+    },
+    apply: () =>
+      Promise.resolve({ success: true, data: { completed: false, step: 0 } }),
+  });
+
+if (!w.kg) {
+  w.kg = kgProxy();
 }
 
 // Ensure a stable language for stories

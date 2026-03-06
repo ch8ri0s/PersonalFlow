@@ -89,7 +89,6 @@ export class LinkedInEnhancementService {
             !domain.includes('yahoo.com') &&
             !domain.includes('hotmail.com')
           ) {
-             
             if (!query.includes(domain.split('.')[0])) {
               query += ` ${domain.split('.')[0]}`;
             }

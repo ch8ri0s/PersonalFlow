@@ -66,199 +66,239 @@ export function useStreamlinedContact() {
   /**
    * Create a single contact using streamlined workflow
    */
-  const createContact = useCallback(async (
-    contactData: StreamlinedContactData,
-    options: WorkflowOptions = {}
-  ): Promise<WorkflowResult> => {
-    setIsCreating(true);
-    
-    try {
-      logger.debug('useStreamlinedContact: Creating contact', { 
-        name: `${contactData.firstName} ${contactData.lastName}`,
-        options 
-      });
+  const createContact = useCallback(
+    async (
+      contactData: StreamlinedContactData,
+      options: WorkflowOptions = {}
+    ): Promise<WorkflowResult> => {
+      setIsCreating(true);
 
-      const result = await window.kg.invoke('contact:streamlined:create', {
-        streamlinedData: contactData,
-        workflowOptions: options
-      });
-
-      if (result.success) {
-        logger.info('useStreamlinedContact: Contact created successfully', { 
-          contactId: result.data.contactId 
+      try {
+        logger.debug('useStreamlinedContact: Creating contact', {
+          name: `${contactData.firstName} ${contactData.lastName}`,
+          options,
         });
-        return result.data;
-      } else {
-        throw new Error(result.error || 'Failed to create contact');
-      }
 
-    } catch (error: any) {
-      logger.error('useStreamlinedContact: Contact creation failed', { error });
-      throw error;
-    } finally {
-      setIsCreating(false);
-    }
-  }, []);
+        const result = await window.kg.invoke('contact:streamlined:create', {
+          streamlinedData: contactData,
+          workflowOptions: options,
+        });
+
+        if (result.success) {
+          logger.info('useStreamlinedContact: Contact created successfully', {
+            contactId: result.data.contactId,
+          });
+          return result.data;
+        } else {
+          throw new Error(result.error || 'Failed to create contact');
+        }
+      } catch (error: any) {
+        logger.error('useStreamlinedContact: Contact creation failed', {
+          error,
+        });
+        throw error;
+      } finally {
+        setIsCreating(false);
+      }
+    },
+    []
+  );
 
   /**
    * Quick create with minimal options (background processing)
    */
-  const quickCreate = useCallback(async (
-    contactData: Pick<StreamlinedContactData, 'firstName' | 'lastName'> & Partial<StreamlinedContactData>
-  ): Promise<WorkflowResult> => {
-    setIsCreating(true);
-    
-    try {
-      logger.debug('useStreamlinedContact: Quick creating contact', { 
-        name: `${contactData.firstName} ${contactData.lastName}`
-      });
+  const quickCreate = useCallback(
+    async (
+      contactData: Pick<StreamlinedContactData, 'firstName' | 'lastName'> &
+        Partial<StreamlinedContactData>
+    ): Promise<WorkflowResult> => {
+      setIsCreating(true);
 
-      const result = await window.kg.invoke('contact:quick:create', contactData);
-
-      if (result.success) {
-        logger.info('useStreamlinedContact: Quick contact created successfully', { 
-          contactId: result.data.contactId 
+      try {
+        logger.debug('useStreamlinedContact: Quick creating contact', {
+          name: `${contactData.firstName} ${contactData.lastName}`,
         });
-        return result.data;
-      } else {
-        throw new Error(result.error || 'Failed to quick create contact');
-      }
 
-    } catch (error: any) {
-      logger.error('useStreamlinedContact: Quick contact creation failed', { error });
-      throw error;
-    } finally {
-      setIsCreating(false);
-    }
-  }, []);
+        const result = await window.kg.invoke(
+          'contact:quick:create',
+          contactData
+        );
+
+        if (result.success) {
+          logger.info(
+            'useStreamlinedContact: Quick contact created successfully',
+            {
+              contactId: result.data.contactId,
+            }
+          );
+          return result.data;
+        } else {
+          throw new Error(result.error || 'Failed to quick create contact');
+        }
+      } catch (error: any) {
+        logger.error('useStreamlinedContact: Quick contact creation failed', {
+          error,
+        });
+        throw error;
+      } finally {
+        setIsCreating(false);
+      }
+    },
+    []
+  );
 
   /**
    * Create multiple contacts in batch
    */
-  const batchCreate = useCallback(async (
-    contacts: StreamlinedContactData[],
-    options: WorkflowOptions & { batchSize?: number } = {}
-  ): Promise<BatchResult> => {
-    setIsBatchCreating(true);
-    
-    try {
-      logger.debug('useStreamlinedContact: Batch creating contacts', { 
-        count: contacts.length,
-        options 
-      });
+  const batchCreate = useCallback(
+    async (
+      contacts: StreamlinedContactData[],
+      options: WorkflowOptions & { batchSize?: number } = {}
+    ): Promise<BatchResult> => {
+      setIsBatchCreating(true);
 
-      const result = await window.kg.invoke('contact:batch:create', {
-        contacts,
-        options
-      });
-
-      if (result.success) {
-        logger.info('useStreamlinedContact: Batch contacts created', { 
-          summary: result.data.summary 
+      try {
+        logger.debug('useStreamlinedContact: Batch creating contacts', {
+          count: contacts.length,
+          options,
         });
-        return result.data;
-      } else {
-        throw new Error(result.error || 'Failed to batch create contacts');
-      }
 
-    } catch (error: any) {
-      logger.error('useStreamlinedContact: Batch contact creation failed', { error });
-      throw error;
-    } finally {
-      setIsBatchCreating(false);
-    }
-  }, []);
+        const result = await window.kg.invoke('contact:batch:create', {
+          contacts,
+          options,
+        });
+
+        if (result.success) {
+          logger.info('useStreamlinedContact: Batch contacts created', {
+            summary: result.data.summary,
+          });
+          return result.data;
+        } else {
+          throw new Error(result.error || 'Failed to batch create contacts');
+        }
+      } catch (error: any) {
+        logger.error('useStreamlinedContact: Batch contact creation failed', {
+          error,
+        });
+        throw error;
+      } finally {
+        setIsBatchCreating(false);
+      }
+    },
+    []
+  );
 
   /**
    * Validate contact data before creation
    */
-  const validateContact = useCallback(async (
-    contactData: StreamlinedContactData
-  ): Promise<{ isValid: boolean; errors: Record<string, string> }> => {
-    setIsValidating(true);
-    
-    try {
-      logger.debug('useStreamlinedContact: Validating contact', { 
-        name: `${contactData.firstName} ${contactData.lastName}`
-      });
+  const validateContact = useCallback(
+    async (
+      contactData: StreamlinedContactData
+    ): Promise<{ isValid: boolean; errors: Record<string, string> }> => {
+      setIsValidating(true);
 
-      const result = await window.kg.invoke('contact:streamlined:validate', contactData);
+      try {
+        logger.debug('useStreamlinedContact: Validating contact', {
+          name: `${contactData.firstName} ${contactData.lastName}`,
+        });
 
-      if (result.success) {
-        return result.data;
-      } else {
-        throw new Error(result.error || 'Validation failed');
+        const result = await window.kg.invoke(
+          'contact:streamlined:validate',
+          contactData
+        );
+
+        if (result.success) {
+          return result.data;
+        } else {
+          throw new Error(result.error || 'Validation failed');
+        }
+      } catch (error: any) {
+        logger.error('useStreamlinedContact: Contact validation failed', {
+          error,
+        });
+        return {
+          isValid: false,
+          errors: { general: error.message || 'Validation failed' },
+        };
+      } finally {
+        setIsValidating(false);
       }
-
-    } catch (error: any) {
-      logger.error('useStreamlinedContact: Contact validation failed', { error });
-      return {
-        isValid: false,
-        errors: { general: error.message || 'Validation failed' }
-      };
-    } finally {
-      setIsValidating(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   /**
    * Check for duplicates without creating
    */
-  const checkDuplicates = useCallback(async (
-    contactData: StreamlinedContactData
-  ): Promise<{ hasDuplicates: boolean; confidence: number; possibleDuplicates: any[] }> => {
-    setIsCheckingDuplicates(true);
-    
-    try {
-      logger.debug('useStreamlinedContact: Checking duplicates', { 
-        name: `${contactData.firstName} ${contactData.lastName}`
-      });
+  const checkDuplicates = useCallback(
+    async (
+      contactData: StreamlinedContactData
+    ): Promise<{
+      hasDuplicates: boolean;
+      confidence: number;
+      possibleDuplicates: any[];
+    }> => {
+      setIsCheckingDuplicates(true);
 
-      const result = await window.kg.invoke('contact:streamlined:checkDuplicates', contactData);
+      try {
+        logger.debug('useStreamlinedContact: Checking duplicates', {
+          name: `${contactData.firstName} ${contactData.lastName}`,
+        });
 
-      if (result.success) {
-        return result.data;
-      } else {
+        const result = await window.kg.invoke(
+          'contact:streamlined:checkDuplicates',
+          contactData
+        );
+
+        if (result.success) {
+          return result.data;
+        } else {
+          // Don't throw - return no duplicates as fallback
+          logger.warn('Duplicate check failed, assuming no duplicates', {
+            error: result.error,
+          });
+          return {
+            hasDuplicates: false,
+            confidence: 0,
+            possibleDuplicates: [],
+          };
+        }
+      } catch (error: any) {
+        logger.error('useStreamlinedContact: Duplicate check failed', {
+          error,
+        });
         // Don't throw - return no duplicates as fallback
-        logger.warn('Duplicate check failed, assuming no duplicates', { error: result.error });
         return {
           hasDuplicates: false,
           confidence: 0,
-          possibleDuplicates: []
+          possibleDuplicates: [],
         };
+      } finally {
+        setIsCheckingDuplicates(false);
       }
-
-    } catch (error: any) {
-      logger.error('useStreamlinedContact: Duplicate check failed', { error });
-      // Don't throw - return no duplicates as fallback
-      return {
-        hasDuplicates: false,
-        confidence: 0,
-        possibleDuplicates: []
-      };
-    } finally {
-      setIsCheckingDuplicates(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   return {
     // Creation methods
     createContact,
     quickCreate,
     batchCreate,
-    
+
     // Validation methods
     validateContact,
     checkDuplicates,
-    
+
     // Loading states
     isCreating,
     isValidating,
     isCheckingDuplicates,
     isBatchCreating,
-    
+
     // Convenience state
-    isLoading: isCreating || isValidating || isCheckingDuplicates || isBatchCreating
+    isLoading:
+      isCreating || isValidating || isCheckingDuplicates || isBatchCreating,
   };
 }
 
@@ -267,10 +307,10 @@ export function useStreamlinedContact() {
  */
 export function useQuickContact() {
   const { quickCreate, isCreating } = useStreamlinedContact();
-  
+
   return {
     createContact: quickCreate,
-    isCreating
+    isCreating,
   };
 }
 
@@ -279,9 +319,9 @@ export function useQuickContact() {
  */
 export function useBatchContact() {
   const { batchCreate, isBatchCreating } = useStreamlinedContact();
-  
+
   return {
     batchCreate,
-    isCreating: isBatchCreating
+    isCreating: isBatchCreating,
   };
 }

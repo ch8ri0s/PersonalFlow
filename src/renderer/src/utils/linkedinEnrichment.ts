@@ -214,7 +214,7 @@ export function linkedInProfileToEnrichmentData(
 /**
  * Get LinkedIn enrichment suggestions for contact fields
  */
- 
+
 export function getLinkedInFieldSuggestions(
   profile: LinkedInProfile,
   currentFormData: UnifiedContactFormData

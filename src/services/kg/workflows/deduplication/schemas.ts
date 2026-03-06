@@ -141,8 +141,12 @@ export const DedupeKeyIpcSchemas = {
 export type DedupeKey = z.infer<typeof DedupeKeySchema>;
 export type DedupeKeySetValidated = z.infer<typeof DedupeKeySetSchema>;
 export type DedupeMatchTypeValidated = z.infer<typeof DedupeMatchTypeSchema>;
-export type DedupeMatchResultValidated = z.infer<typeof DedupeMatchResultSchema>;
-export type GenerateKeysInputValidated = z.infer<typeof GenerateKeysInputSchema>;
+export type DedupeMatchResultValidated = z.infer<
+  typeof DedupeMatchResultSchema
+>;
+export type GenerateKeysInputValidated = z.infer<
+  typeof GenerateKeysInputSchema
+>;
 export type FindMatchesInputValidated = z.infer<typeof FindMatchesInputSchema>;
 
 // ============================================================================

@@ -69,7 +69,10 @@ export const FieldSelectionPanel: React.FC<FieldSelectionPanelProps> = ({
 
       {/* Error message */}
       {error && (
-        <div className="flex items-center gap-2 text-sm text-destructive" role="alert">
+        <div
+          className="flex items-center gap-2 text-sm text-destructive"
+          role="alert"
+        >
           <AlertCircle className="h-4 w-4" />
           {error}
         </div>
@@ -106,14 +109,20 @@ export const FieldSelectionPanel: React.FC<FieldSelectionPanelProps> = ({
                 htmlFor={`${fieldName}-none`}
                 className="flex-1 cursor-pointer text-sm text-muted-foreground italic"
               >
-                {t('duplicates.fieldSelection.noValue', 'No value (leave empty)')}
+                {t(
+                  'duplicates.fieldSelection.noValue',
+                  'No value (leave empty)'
+                )}
               </Label>
             </div>
           )}
         </RadioGroup>
       ) : (
         <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-          {t('duplicates.fieldSelection.noOptions', 'No values available for this field')}
+          {t(
+            'duplicates.fieldSelection.noOptions',
+            'No values available for this field'
+          )}
         </div>
       )}
     </div>
@@ -150,12 +159,11 @@ const FieldOptionItem: React.FC<FieldOptionItemProps> = ({
         id={optionId}
         data-testid={`field-option-${fieldName}-${index}`}
       />
-      <Label
-        htmlFor={optionId}
-        className="flex-1 cursor-pointer"
-      >
+      <Label htmlFor={optionId} className="flex-1 cursor-pointer">
         <div className="flex items-center justify-between">
-          <span className="font-medium">{option.display_label || option.value}</span>
+          <span className="font-medium">
+            {option.display_label || option.value}
+          </span>
           <div className="flex items-center gap-2">
             {option.is_auto_selected && (
               <Badge variant="secondary" className="text-xs">
@@ -164,7 +172,8 @@ const FieldOptionItem: React.FC<FieldOptionItemProps> = ({
             )}
             {option.source_entity_ids.length > 1 && (
               <Badge variant="outline" className="text-xs">
-                {option.source_entity_ids.length} {t('duplicates.fieldSelection.sources', 'sources')}
+                {option.source_entity_ids.length}{' '}
+                {t('duplicates.fieldSelection.sources', 'sources')}
               </Badge>
             )}
           </div>

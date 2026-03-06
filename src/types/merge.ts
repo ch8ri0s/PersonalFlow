@@ -121,7 +121,13 @@ export interface MergePreview {
  */
 export interface MergeValidationError {
   /** Which field has the validation error */
-  field: 'first_name' | 'last_name' | 'company' | 'emails' | 'phones' | 'meeting_ids';
+  field:
+    | 'first_name'
+    | 'last_name'
+    | 'company'
+    | 'emails'
+    | 'phones'
+    | 'meeting_ids';
   /** Human-readable error message */
   message: string;
 }

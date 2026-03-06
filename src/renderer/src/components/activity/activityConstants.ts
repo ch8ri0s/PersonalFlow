@@ -7,10 +7,30 @@
  */
 
 export const WORKFLOW_STAGES: Record<string, string[]> = {
-  gmail_scan: ['activity.stages.scanning', 'activity.stages.extract', 'activity.stages.suggest'],
-  data_source_scan: ['activity.stages.initialize', 'activity.stages.scan', 'activity.stages.process'],
-  bulk_import: ['activity.stages.validate', 'activity.stages.import', 'activity.stages.link'],
-  deduplication: ['activity.stages.scan', 'activity.stages.compare', 'activity.stages.group'],
+  gmail_scan: [
+    'activity.stages.scanning',
+    'activity.stages.extract',
+    'activity.stages.suggest',
+  ],
+  data_source_scan: [
+    'activity.stages.initialize',
+    'activity.stages.scan',
+    'activity.stages.process',
+  ],
+  bulk_import: [
+    'activity.stages.validate',
+    'activity.stages.import',
+    'activity.stages.link',
+  ],
+  deduplication: [
+    'activity.stages.scan',
+    'activity.stages.compare',
+    'activity.stages.group',
+  ],
   embedding_generation: ['activity.stages.queue', 'activity.stages.process'],
-  suggestion_pipeline: ['activity.stages.classify', 'activity.stages.score', 'activity.stages.create'],
+  suggestion_pipeline: [
+    'activity.stages.classify',
+    'activity.stages.score',
+    'activity.stages.create',
+  ],
 };

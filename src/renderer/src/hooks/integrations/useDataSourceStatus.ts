@@ -22,15 +22,21 @@ function transformStatus(raw: Record<string, unknown>): DataSourceScanProgress {
     discoveredContacts: (raw.discovered_contacts as number) || 0,
     duplicatesSkipped: (raw.duplicates_skipped as number) || 0,
     startedAt: (raw.started_at as string) || '',
-    estimatedRemainingSeconds: raw.estimated_remaining_seconds as number | undefined,
+    estimatedRemainingSeconds: raw.estimated_remaining_seconds as
+      | number
+      | undefined,
     errorMessage: raw.error_message as string | undefined,
     scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
     rateLimited: raw.rate_limited as boolean | undefined,
-    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as number | undefined,
+    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as
+      | number
+      | undefined,
   };
 }
 
-export function useDataSourceStatus(sourceId: string): UseDataSourceStatusReturn {
+export function useDataSourceStatus(
+  sourceId: string
+): UseDataSourceStatusReturn {
   const [status, setStatus] = useState<DataSourceScanProgress | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +45,10 @@ export function useDataSourceStatus(sourceId: string): UseDataSourceStatusReturn
     setLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke(`datasource:${sourceId}:scan:status`, {});
+      const result = await window.kg.invoke(
+        `datasource:${sourceId}:scan:status`,
+        {}
+      );
       if (result.success && result.data) {
         setStatus(transformStatus(result.data as Record<string, unknown>));
       } else {

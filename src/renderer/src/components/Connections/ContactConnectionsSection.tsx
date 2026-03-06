@@ -12,7 +12,11 @@ import React, { useEffect, useCallback } from 'react';
 import { ChevronDown, ChevronRight, Network } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Card, CardContent, CardHeader, Button } from '../ui';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/shadcn/collapsible';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../../ui/shadcn/collapsible';
 import { ConnectionDegrees } from './ConnectionDegrees';
 import { ConnectionList } from './ConnectionList';
 import { useConnectionDegrees } from '../../hooks/domain/useConnectionDegrees';
@@ -40,7 +44,9 @@ export const ContactConnectionsSection = ({
   className,
 }: ContactConnectionsSectionProps) => {
   const [isOpen, setIsOpen] = React.useState(false);
-  const [expandedDegree, setExpandedDegree] = React.useState<2 | 3 | null>(null);
+  const [expandedDegree, setExpandedDegree] = React.useState<2 | 3 | null>(
+    null
+  );
   const [hasLoadedStats, setHasLoadedStats] = React.useState(false);
 
   const {
@@ -99,7 +105,10 @@ export const ContactConnectionsSection = ({
   );
 
   return (
-    <Card className={cn('', className)} data-testid="contact-connections-section">
+    <Card
+      className={cn('', className)}
+      data-testid="contact-connections-section"
+    >
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
         <CardHeader className="pb-3">
           <CollapsibleTrigger asChild>
@@ -126,7 +135,10 @@ export const ContactConnectionsSection = ({
         <CollapsibleContent>
           <CardContent className="pt-0">
             {statsError && (
-              <div className="text-sm text-destructive mb-4" data-testid="connections-stats-error">
+              <div
+                className="text-sm text-destructive mb-4"
+                data-testid="connections-stats-error"
+              >
                 {statsError}
               </div>
             )}
@@ -144,7 +156,10 @@ export const ContactConnectionsSection = ({
             {expandedDegree !== null && (
               <div className="mt-4" data-testid="connections-list-container">
                 {connectionsError && (
-                  <div className="text-sm text-destructive mb-2" data-testid="connections-list-error">
+                  <div
+                    className="text-sm text-destructive mb-2"
+                    data-testid="connections-list-error"
+                  >
                     {connectionsError}
                   </div>
                 )}

@@ -11,7 +11,10 @@ import StreamlinedConfirmationDialog from '../../contact/StreamlinedConfirmation
 import StreamlinedMergeDialog from '../../contact/StreamlinedMergeDialog';
 import StreamlinedCompanyDialog from '../../contact/StreamlinedCompanyDialog';
 import type { UseStreamlinedWorkflowReturn } from '../../../hooks/domain/useStreamlinedWorkflow';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../types/streamlinedContact';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../../../types/streamlinedContact';
 
 // =============================================================================
 // Types
@@ -62,9 +65,17 @@ export const FormVariantDialogs: React.FC<FormVariantDialogsProps> = ({
   }, [workflowHook, formData, workflowOptions, onSuccess, onError]);
 
   const handleCompanyConfirm = useCallback(
-    async (decision: { action: 'create' | 'select' | 'skip'; companyId?: string; companyName?: string }) => {
+    async (decision: {
+      action: 'create' | 'select' | 'skip';
+      companyId?: string;
+      companyName?: string;
+    }) => {
       try {
-        await workflowHook.handleCompanyConfirmation(formData, decision, workflowOptions);
+        await workflowHook.handleCompanyConfirmation(
+          formData,
+          decision,
+          workflowOptions
+        );
         onSuccess();
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'submit';
@@ -128,7 +139,12 @@ interface DuplicateInput {
   email?: string;
   phone?: string;
   emails?: Array<{ value?: string; email?: string; isPrimary?: boolean }>;
-  phones?: Array<{ value?: string; phone?: string; isPrimary?: boolean; type?: string }>;
+  phones?: Array<{
+    value?: string;
+    phone?: string;
+    isPrimary?: boolean;
+    type?: string;
+  }>;
   confidence: number;
 }
 
@@ -144,14 +160,16 @@ interface DuplicateOutput {
 
 function formatDuplicateForDialog(duplicate: DuplicateInput): DuplicateOutput {
   // Extract email strings from emails array (handles both EmailEntry and legacy format)
-  const emailStrings = duplicate.emails
-    ?.map((e) => e.value || e.email)
-    .filter((email): email is string => !!email) || [];
+  const emailStrings =
+    duplicate.emails
+      ?.map((e) => e.value || e.email)
+      .filter((email): email is string => !!email) || [];
 
   // Extract phone strings from phones array (handles both PhoneEntry and legacy format)
-  const phoneStrings = duplicate.phones
-    ?.map((p) => p.value || p.phone)
-    .filter((phone): phone is string => !!phone) || [];
+  const phoneStrings =
+    duplicate.phones
+      ?.map((p) => p.value || p.phone)
+      .filter((phone): phone is string => !!phone) || [];
 
   return {
     id: duplicate.id,
@@ -160,7 +178,11 @@ function formatDuplicateForDialog(duplicate: DuplicateInput): DuplicateOutput {
     first_name: duplicate.firstName || '',
     last_name: duplicate.lastName || '',
     emails: emailStrings.map((email) => ({ email, is_primary: false })),
-    phones: phoneStrings.map((phone) => ({ phone, is_primary: false, type: 'work' })),
+    phones: phoneStrings.map((phone) => ({
+      phone,
+      is_primary: false,
+      type: 'work',
+    })),
   };
 }
 

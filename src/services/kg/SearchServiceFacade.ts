@@ -376,7 +376,12 @@ export class SearchServiceFacade extends BaseService {
     maxDepth: number = 3,
     timeoutMs?: number
   ): Promise<ServiceResult<PathResult>> {
-    return this.networkSearchService.findPath(fromEntityId, toEntityId, maxDepth, timeoutMs);
+    return this.networkSearchService.findPath(
+      fromEntityId,
+      toEntityId,
+      maxDepth,
+      timeoutMs
+    );
   }
 
   /**

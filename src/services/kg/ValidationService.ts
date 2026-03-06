@@ -58,7 +58,7 @@ export class ValidationService {
   /**
    * Get current regional setting (defaults to EU if AUTO)
    */
-   
+
   getRegion(): RegionalFormat {
     if (this.region !== 'AUTO') {
       return this.region;

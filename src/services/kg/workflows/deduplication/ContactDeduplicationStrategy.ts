@@ -36,7 +36,10 @@ import {
   normalizeCompanyName,
   generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
-import { generatePrimaryDedupeKey, generateDedupeKeys } from '../../../../utils/hashUtils';
+import {
+  generatePrimaryDedupeKey,
+  generateDedupeKeys,
+} from '../../../../utils/hashUtils';
 import { EmailNormalizer } from './normalization/EmailNormalizer';
 import { NameNormalizer } from './normalization/NameNormalizer';
 import { PhoneNormalizer } from './normalization/PhoneNormalizer';
@@ -222,9 +225,7 @@ function phoneticSimilarity(str1: string, str2: string): number {
  * - phone_area:{area_code}
  * - lastname_initial:{letter}
  */
-export class ContactDeduplicationStrategy
-  implements DeduplicationStrategy<Entity>
-{
+export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entity> {
   public readonly entityType = 'Contact';
 
   /** Email normalizer for consistent hash key generation */
@@ -400,7 +401,11 @@ export class ContactDeduplicationStrategy
     );
 
     // Generate hash-based dedupe keys for O(1) exact-match detection
-    const dedupeKeys = this.generateDedupeKeys(properties, emailAddress, phoneNumber);
+    const dedupeKeys = this.generateDedupeKeys(
+      properties,
+      emailAddress,
+      phoneNumber
+    );
 
     return {
       id: entity.id,
@@ -426,8 +431,12 @@ export class ContactDeduplicationStrategy
     primaryPhone: string | undefined
   ) {
     // Normalize email and phone for consistent hashing
-    const normalizedEmail = primaryEmail ? this.emailNormalizer.normalize(primaryEmail) : '';
-    const normalizedPhone = primaryPhone ? this.phoneNormalizer.normalize(primaryPhone) : '';
+    const normalizedEmail = primaryEmail
+      ? this.emailNormalizer.normalize(primaryEmail)
+      : '';
+    const normalizedPhone = primaryPhone
+      ? this.phoneNormalizer.normalize(primaryPhone)
+      : '';
 
     // Collect all emails and phones for individual key generation
     const allEmails = this.collectAllEmails(properties, primaryEmail);
@@ -448,22 +457,30 @@ export class ContactDeduplicationStrategy
   /**
    * Collect all email addresses from entity properties
    */
-  private collectAllEmails(properties: Record<string, any>, primaryEmail: string | undefined): string[] {
+  private collectAllEmails(
+    properties: Record<string, any>,
+    primaryEmail: string | undefined
+  ): string[] {
     const emails: string[] = [];
     if (primaryEmail) emails.push(primaryEmail);
     if (Array.isArray(properties.emails)) emails.push(...properties.emails);
-    if (properties.email && properties.email !== primaryEmail) emails.push(properties.email);
+    if (properties.email && properties.email !== primaryEmail)
+      emails.push(properties.email);
     return emails.filter(Boolean);
   }
 
   /**
    * Collect all phone numbers from entity properties
    */
-  private collectAllPhones(properties: Record<string, any>, primaryPhone: string | undefined): string[] {
+  private collectAllPhones(
+    properties: Record<string, any>,
+    primaryPhone: string | undefined
+  ): string[] {
     const phones: string[] = [];
     if (primaryPhone) phones.push(primaryPhone);
     if (Array.isArray(properties.phones)) phones.push(...properties.phones);
-    if (properties.phone && properties.phone !== primaryPhone) phones.push(properties.phone);
+    if (properties.phone && properties.phone !== primaryPhone)
+      phones.push(properties.phone);
     return phones.filter(Boolean);
   }
 

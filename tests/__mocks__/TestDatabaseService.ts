@@ -62,10 +62,6 @@ export class TestDatabaseService {
       typeof data === 'string' ? data.replace('encrypted:', '') : ''
     );
 
-  sqlEscape = jest
-    .fn()
-    .mockImplementation((str: any) => str?.replace(/'/g, "''") || '');
-
   prepare = jest.fn().mockReturnValue({
     run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
     get: jest.fn().mockReturnValue(null),

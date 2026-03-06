@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FaExclamationTriangle, FaTimes, FaUserPlus, FaLayerGroup, FaCheck } from 'react-icons/fa';
-import type { DuplicateMatch, DuplicateCheckResult } from '../../../../types/contactModal';
+import {
+  FaExclamationTriangle,
+  FaTimes,
+  FaUserPlus,
+  FaLayerGroup,
+  FaCheck,
+} from 'react-icons/fa';
+import type {
+  DuplicateMatch,
+  DuplicateCheckResult,
+} from '../../../../types/contactModal';
 
 interface DuplicateWarningModalProps {
   /** Whether the modal is visible */
@@ -26,10 +35,10 @@ interface DuplicateWarningModalProps {
 /**
  * Confidence level indicator component
  */
-const ConfidenceIndicator: React.FC<{ confidence: number; matchType: DuplicateMatch['matchType'] }> = ({
-  confidence,
-  matchType,
-}) => {
+const ConfidenceIndicator: React.FC<{
+  confidence: number;
+  matchType: DuplicateMatch['matchType'];
+}> = ({ confidence, matchType }) => {
   const { t } = useTranslation();
 
   const getConfidenceColor = () => {
@@ -52,7 +61,9 @@ const ConfidenceIndicator: React.FC<{ confidence: number; matchType: DuplicateMa
   };
 
   return (
-    <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor()}`}>
+    <div
+      className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor()}`}
+    >
       {getMatchTypeLabel()} ({Math.round(confidence * 100)}%)
     </div>
   );
@@ -67,7 +78,9 @@ const DuplicateMatchCard: React.FC<{
   onSelect: () => void;
   testIdPrefix: string;
 }> = ({ match, isSelected, onSelect, testIdPrefix }) => {
-  const fullName = [match.firstName, match.lastName].filter(Boolean).join(' ') || 'Unnamed Contact';
+  const fullName =
+    [match.firstName, match.lastName].filter(Boolean).join(' ') ||
+    'Unnamed Contact';
 
   return (
     <div
@@ -90,20 +103,30 @@ const DuplicateMatchCard: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <span className="font-medium text-foreground truncate">{fullName}</span>
-            {isSelected && <FaCheck className="h-4 w-4 text-primary flex-shrink-0" />}
+            <span className="font-medium text-foreground truncate">
+              {fullName}
+            </span>
+            {isSelected && (
+              <FaCheck className="h-4 w-4 text-primary flex-shrink-0" />
+            )}
           </div>
 
           {match.email && (
-            <div className="text-sm text-muted-foreground truncate">{match.email}</div>
+            <div className="text-sm text-muted-foreground truncate">
+              {match.email}
+            </div>
           )}
 
           {match.phone && (
-            <div className="text-sm text-muted-foreground truncate">{match.phone}</div>
+            <div className="text-sm text-muted-foreground truncate">
+              {match.phone}
+            </div>
           )}
 
           {match.company && (
-            <div className="text-sm text-muted-foreground truncate">{match.company}</div>
+            <div className="text-sm text-muted-foreground truncate">
+              {match.company}
+            </div>
           )}
 
           {/* Match reasons */}
@@ -122,7 +145,10 @@ const DuplicateMatchCard: React.FC<{
         </div>
 
         <div className="flex-shrink-0">
-          <ConfidenceIndicator confidence={match.confidence} matchType={match.matchType} />
+          <ConfidenceIndicator
+            confidence={match.confidence}
+            matchType={match.matchType}
+          />
         </div>
       </div>
     </div>
@@ -172,9 +198,13 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
               <FaExclamationTriangle className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold">{t('duplicates.warning.title')}</h2>
+              <h2 className="text-lg font-semibold">
+                {t('duplicates.warning.title')}
+              </h2>
               <p className="text-sm text-muted-foreground">
-                {t('duplicates.warning.overallConfidence', { percent: Math.round(confidence * 100) })}
+                {t('duplicates.warning.overallConfidence', {
+                  percent: Math.round(confidence * 100),
+                })}
               </p>
             </div>
           </div>
@@ -195,7 +225,9 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
             <p>
               {matches.length === 1
                 ? t('duplicates.warning.foundOneSimilar')
-                : t('duplicates.warning.foundManySimilar', { count: matches.length })}
+                : t('duplicates.warning.foundManySimilar', {
+                    count: matches.length,
+                  })}
             </p>
             <p className="mt-1">
               {suggestedAction === 'merge'
@@ -208,7 +240,9 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
           {hasMatches && (
             <div className="space-y-3">
               <h3 className="text-sm font-medium text-foreground">
-                {t('duplicates.warning.similarContacts', { count: matches.length })}
+                {t('duplicates.warning.similarContacts', {
+                  count: matches.length,
+                })}
               </h3>
               <div className="space-y-2" data-testid="duplicate-matches-list">
                 {matches.map((match) => (
@@ -228,7 +262,9 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
           {selectedMatch && (
             <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
               <p className="text-sm text-primary font-medium">
-                {t('duplicates.warning.selected', { name: `${selectedMatch.firstName} ${selectedMatch.lastName}` })}
+                {t('duplicates.warning.selected', {
+                  name: `${selectedMatch.firstName} ${selectedMatch.lastName}`,
+                })}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
                 {t('duplicates.warning.mergeHint')}

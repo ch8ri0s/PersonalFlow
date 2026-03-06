@@ -235,7 +235,11 @@ export function registerMergeFieldSelectionHandlers(
     channel: 'merge:execute-with-selections',
     schema: MergeWithFieldSelectionsRequestSchema,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params: MergeWithFieldSelectionsRequest, _event, context) => {
+    handler: async (
+      params: MergeWithFieldSelectionsRequest,
+      _event,
+      context
+    ) => {
       logger.debug('Executing merge with selections', {
         duplicate_group_id: params.duplicate_group_id,
         representative_entity_id: params.representative_entity_id,
@@ -279,9 +283,7 @@ export function registerMergeFieldSelectionHandlers(
         return {
           success: false,
           error:
-            error instanceof Error
-              ? error.message
-              : 'Failed to execute merge',
+            error instanceof Error ? error.message : 'Failed to execute merge',
         };
       }
     },
@@ -400,9 +402,7 @@ export function registerMergeFieldSelectionHandlers(
             {
               field: 'first_name' as const,
               message:
-                error instanceof Error
-                  ? error.message
-                  : 'Validation failed',
+                error instanceof Error ? error.message : 'Validation failed',
             },
           ],
         };

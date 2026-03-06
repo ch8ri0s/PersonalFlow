@@ -18,7 +18,6 @@ interface MergeStrategySelectorProps {
   ) => void;
 }
 
- 
 export const MergeStrategySelector: React.FC<MergeStrategySelectorProps> = ({
   strategy,
   onStrategyChange,

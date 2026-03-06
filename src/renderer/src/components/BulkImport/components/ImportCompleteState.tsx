@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
- 
+
 /**
  * Import Complete State Component
  * Displays final import results

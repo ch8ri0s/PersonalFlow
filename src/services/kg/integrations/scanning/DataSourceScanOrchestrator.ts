@@ -87,7 +87,10 @@ export class DataSourceScanOrchestrator {
 
     const ready = await this.adapter.isReady();
     if (!ready) {
-      return { success: false, error: `Data source '${this.adapter.source_id}' is not ready` };
+      return {
+        success: false,
+        error: `Data source '${this.adapter.source_id}' is not ready`,
+      };
     }
 
     this.scanLock = true;
@@ -112,19 +115,26 @@ export class DataSourceScanOrchestrator {
         status: 'running',
         total_stages: 3,
         notification_tier: 'toast',
-        context: { source_id: this.adapter.source_id, incremental: options?.incremental ?? false },
+        context: {
+          source_id: this.adapter.source_id,
+          incremental: options?.incremental ?? false,
+        },
       });
       this.activityId = activity.id;
-      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Initialize' });
+      this.activityRegistryService.updateActivity(activity.id, {
+        current_stage: 'Initialize',
+      });
     }
 
     // Run in background — returns immediately
-    this.executeScan(options).catch((error) => {
-      logger.error(`Scan failed for ${this.adapter.source_id}:`, error);
-      this.setErrorStatus(error);
-    }).finally(() => {
-      this.scanLock = false;
-    });
+    this.executeScan(options)
+      .catch((error) => {
+        logger.error(`Scan failed for ${this.adapter.source_id}:`, error);
+        this.setErrorStatus(error);
+      })
+      .finally(() => {
+        this.scanLock = false;
+      });
 
     return { success: true };
   }
@@ -179,7 +189,8 @@ export class DataSourceScanOrchestrator {
   // ── Private orchestration ───────────────────────────────────────────
 
   private async executeScan(options?: ScanOptions): Promise<void> {
-    this.userEmail = (await this.adapter.getUserIdentifier())?.toLowerCase() ?? null;
+    this.userEmail =
+      (await this.adapter.getUserIdentifier())?.toLowerCase() ?? null;
 
     const afterTimestamp = options?.incremental
       ? await this.adapter.getLastScanTimestamp()
@@ -200,7 +211,7 @@ export class DataSourceScanOrchestrator {
 
   private async paginationLoop(
     afterTimestamp: string | null,
-    options?: ScanOptions,
+    options?: ScanOptions
   ): Promise<void> {
     let pageToken: string | undefined;
     let totalProcessed = 0;
@@ -210,7 +221,10 @@ export class DataSourceScanOrchestrator {
     // even when pageToken is still undefined (first-page errors).
     while (!this.cancelled) {
       try {
-        const page = await this.adapter.fetchPage(pageToken, afterTimestamp ?? undefined);
+        const page = await this.adapter.fetchPage(
+          pageToken,
+          afterTimestamp ?? undefined
+        );
         totalProcessed = this.processPage(page, totalProcessed);
         pageToken = page.next_page_token;
         retryCount = 0;
@@ -226,8 +240,12 @@ export class DataSourceScanOrchestrator {
   }
 
   private processPage(
-    page: { items: unknown[]; total_estimate?: number; next_page_token?: string },
-    totalProcessed: number,
+    page: {
+      items: unknown[];
+      total_estimate?: number;
+      next_page_token?: string;
+    },
+    totalProcessed: number
   ): number {
     if (page.total_estimate !== undefined && this.scanProgress) {
       this.scanProgress.total_emails = page.total_estimate;
@@ -269,7 +287,10 @@ export class DataSourceScanOrchestrator {
     return false;
   }
 
-  private updateExistingContact(existing: DiscoveredContact, contact: DiscoveredContact): void {
+  private updateExistingContact(
+    existing: DiscoveredContact,
+    contact: DiscoveredContact
+  ): void {
     existing.occurrence_count += contact.occurrence_count;
     if (contact.last_seen_at > existing.last_seen_at) {
       existing.last_seen_at = contact.last_seen_at;
@@ -280,12 +301,17 @@ export class DataSourceScanOrchestrator {
     }
   }
 
-  private async handleError(error: unknown, retryCount: number): Promise<boolean> {
+  private async handleError(
+    error: unknown,
+    retryCount: number
+  ): Promise<boolean> {
     const category: ScanErrorCategory = this.adapter.classifyError(error);
 
     switch (category) {
       case 'auth_expired': {
-        logger.warn(`Auth expired for ${this.adapter.source_id}, attempting refresh`);
+        logger.warn(
+          `Auth expired for ${this.adapter.source_id}, attempting refresh`
+        );
         const refreshed = await this.adapter.refreshAuth();
         if (refreshed) {
           logger.info('Auth refresh succeeded, retrying');
@@ -298,22 +324,28 @@ export class DataSourceScanOrchestrator {
       case 'rate_limited':
       case 'retriable': {
         if (retryCount >= this.maxRetries) {
-          logger.warn(`Max retries (${this.maxRetries}) exceeded for ${this.adapter.source_id}`);
+          logger.warn(
+            `Max retries (${this.maxRetries}) exceeded for ${this.adapter.source_id}`
+          );
           return false;
         }
 
         const backoffMs = Math.min(
           this.initialBackoffMs * Math.pow(this.backoffMultiplier, retryCount),
-          this.maxBackoffMs,
+          this.maxBackoffMs
         );
 
         if (category === 'rate_limited' && this.scanProgress) {
           this.scanProgress.rate_limited = true;
-          this.scanProgress.rate_limit_retry_in_seconds = Math.ceil(backoffMs / 1000);
+          this.scanProgress.rate_limit_retry_in_seconds = Math.ceil(
+            backoffMs / 1000
+          );
           this.emitProgress();
         }
 
-        logger.warn(`Retrying after ${backoffMs}ms (attempt ${retryCount + 1}/${this.maxRetries})`);
+        logger.warn(
+          `Retrying after ${backoffMs}ms (attempt ${retryCount + 1}/${this.maxRetries})`
+        );
         await new Promise((r) => setTimeout(r, backoffMs));
 
         if (this.scanProgress) {
@@ -343,7 +375,10 @@ export class DataSourceScanOrchestrator {
       if (this.cancelled) {
         this.activityRegistryService.cancelActivity(this.activityId);
       } else {
-        this.activityRegistryService.updateActivity(this.activityId, { current_stage: 'Process', completed_stages: 2 });
+        this.activityRegistryService.updateActivity(this.activityId, {
+          current_stage: 'Process',
+          completed_stages: 2,
+        });
         this.activityRegistryService.completeActivity(this.activityId);
       }
       this.activityId = null;
@@ -371,7 +406,7 @@ export class DataSourceScanOrchestrator {
     if (this.activityRegistryService && this.activityId) {
       this.activityRegistryService.failActivity(
         this.activityId,
-        error instanceof Error ? error.message : 'Scan failed',
+        error instanceof Error ? error.message : 'Scan failed'
       );
       this.activityId = null;
     }
@@ -383,15 +418,18 @@ export class DataSourceScanOrchestrator {
     this.scanProgress.scanned_emails = totalProcessed;
     this.scanProgress.discovered_contacts = this.discoveredContacts.size;
 
-    const elapsedMs = Date.now() - new Date(this.scanProgress.started_at).getTime();
+    const elapsedMs =
+      Date.now() - new Date(this.scanProgress.started_at).getTime();
     const elapsedMinutes = elapsedMs / 60000;
 
     if (elapsedMinutes > 0) {
-      this.scanProgress.scan_rate_per_minute = Math.round(totalProcessed / elapsedMinutes);
+      this.scanProgress.scan_rate_per_minute = Math.round(
+        totalProcessed / elapsedMinutes
+      );
       const remaining = this.scanProgress.total_emails - totalProcessed;
       if (remaining > 0 && this.scanProgress.scan_rate_per_minute > 0) {
         this.scanProgress.estimated_remaining_seconds = Math.round(
-          (remaining / this.scanProgress.scan_rate_per_minute) * 60,
+          (remaining / this.scanProgress.scan_rate_per_minute) * 60
         );
       }
     }
@@ -399,9 +437,8 @@ export class DataSourceScanOrchestrator {
     // Story 15.3: Forward progress to ActivityRegistry
     if (this.activityRegistryService && this.activityId && this.scanProgress) {
       const totalEmails = this.scanProgress.total_emails || 0;
-      const percent = totalEmails > 0
-        ? Math.round((totalProcessed / totalEmails) * 100)
-        : 0;
+      const percent =
+        totalEmails > 0 ? Math.round((totalProcessed / totalEmails) * 100) : 0;
       this.activityRegistryService.updateActivity(this.activityId, {
         items_total: totalEmails,
         items_processed: totalProcessed,

@@ -15,13 +15,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-  Bookmark,
-  RefreshCw,
-  AlertTriangle,
-  Search,
-  X,
-} from 'lucide-react';
+import { Bookmark, RefreshCw, AlertTriangle, Search, X } from 'lucide-react';
 import { Button } from '../ui/shadcn/button';
 import { Input } from '../ui/shadcn/input';
 import {
@@ -179,13 +173,7 @@ const Bookmarks: React.FC = () => {
   const [deletingPathId, setDeletingPathId] = useState<string | null>(null);
 
   // Hook for saved paths
-  const {
-    savedPaths,
-    isLoading,
-    error,
-    deletePath,
-    refresh,
-  } = useSavedPaths();
+  const { savedPaths, isLoading, error, deletePath, refresh } = useSavedPaths();
 
   // Calculate broken count
   const brokenCount = useMemo(

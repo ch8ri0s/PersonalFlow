@@ -8,7 +8,13 @@
 // Form Variant (single-form)
 export { FormVariant } from './FormVariant';
 export type { FormVariantProps } from './FormVariant';
-export { useFormVariantState, useConfirmationAutoProceeed } from './useFormVariantState';
-export type { UseFormVariantStateParams, UseFormVariantStateResult } from './useFormVariantState';
+export {
+  useFormVariantState,
+  useConfirmationAutoProceeed,
+} from './useFormVariantState';
+export type {
+  UseFormVariantStateParams,
+  UseFormVariantStateResult,
+} from './useFormVariantState';
 export { FormVariantDialogs } from './FormVariantDialogs';
 export type { FormVariantDialogsProps } from './FormVariantDialogs';

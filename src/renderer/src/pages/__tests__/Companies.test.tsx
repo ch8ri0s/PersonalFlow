@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Companies Page Component Test Suite
- * Tests the Companies page with data management, AI processing, and page tracking
+ * Tests the Companies page with data management, create modal, and page tracking
  */
 
 import React from 'react';
@@ -13,7 +13,6 @@ import Companies from '../Companies';
 import type { Company } from '../../types';
 
 // Mock useCompaniesLogic hook
-const mockHandleAIRefresh = vi.fn();
 const mockRefetch = vi.fn();
 const mockUseCompaniesLogic = vi.fn();
 
@@ -84,7 +83,9 @@ vi.mock('../../components/molecules/PageHeader', () => ({
   PageHeader: ({ title, description, actions, ...props }: any) => (
     <div data-testid="page-header" {...props}>
       <h1 data-testid="page-header-title">{title}</h1>
-      <p data-testid="page-header-description">{description}</p>
+      {description && (
+        <p data-testid="page-header-description">{description}</p>
+      )}
       <div data-testid="page-header-actions">{actions}</div>
     </div>
   ),
@@ -100,19 +101,14 @@ vi.mock('../../components/organisms/TableCard', () => ({
   ),
 }));
 
-// Mock lucide-react icons - use importOriginal to get all icons
+// Mock lucide-react icons
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('lucide-react')>();
   return {
     ...actual,
-    Brain: ({ className }: any) => (
-      <span data-testid="brain-icon" className={className}>
-        Brain
-      </span>
-    ),
-    Loader2: ({ className }: any) => (
-      <span data-testid="loader-icon" className={className}>
-        Loader
+    Plus: ({ className }: any) => (
+      <span data-testid="plus-icon" className={className}>
+        Plus
       </span>
     ),
   };
@@ -197,10 +193,7 @@ describe('Companies Page', () => {
 
   // Default translation map
   const defaultTranslations: Record<string, string> = {
-    title: 'Companies',
-    description: 'Manage your companies and organizations',
-    processContacts: 'AI Process Contacts',
-    processing: 'Processing...',
+    tableTitle: 'Companies',
   };
 
   // Common translations map
@@ -229,8 +222,6 @@ describe('Companies Page', () => {
       companies: mockCompanies,
       loading: false,
       error: null,
-      isProcessingAI: false,
-      handleAIRefresh: mockHandleAIRefresh,
       refetch: mockRefetch,
     });
   });
@@ -251,7 +242,6 @@ describe('Companies Page', () => {
 
       expect(screen.getByTestId('page-companies-header')).toBeInTheDocument();
       expect(screen.getByTestId('page-header-title')).toBeInTheDocument();
-      expect(screen.getByTestId('page-header-description')).toBeInTheDocument();
       expect(screen.getByTestId('page-header-actions')).toBeInTheDocument();
     });
 
@@ -270,12 +260,12 @@ describe('Companies Page', () => {
       expect(screen.getByTestId('page-companies-table')).toBeInTheDocument();
     });
 
-    it('should render AI process button', () => {
+    it('should render Create button', () => {
       render(<Companies />);
 
-      const button = screen.getByTestId('page-companies-ai-process-button');
+      const button = screen.getByTestId('page-companies-create-button');
       expect(button).toBeInTheDocument();
-      expect(button).toHaveTextContent('AI Process Contacts');
+      expect(button).toHaveTextContent('Create');
     });
 
     it('should apply correct container styling', () => {
@@ -308,49 +298,37 @@ describe('Companies Page', () => {
   });
 
   describe('translation keys', () => {
-    it('should use correct translation key for title', () => {
+    it('should use correct translation key for title with count', () => {
       render(<Companies />);
 
-      expect(mockTCompanies).toHaveBeenCalledWith('title');
+      expect(mockTCompanies).toHaveBeenCalledWith('tableTitle');
       expect(screen.getByTestId('page-header-title')).toHaveTextContent(
-        'Companies'
+        'Companies · 3'
       );
     });
 
-    it('should use correct translation key for description', () => {
+    it('should use correct translation key for create button', () => {
       render(<Companies />);
 
-      expect(mockTCompanies).toHaveBeenCalledWith('description');
-      expect(screen.getByTestId('page-header-description')).toHaveTextContent(
-        'Manage your companies and organizations'
-      );
-    });
-
-    it('should use correct translation key for AI button when not processing', () => {
-      render(<Companies />);
-
-      expect(mockTCompanies).toHaveBeenCalledWith('processContacts');
+      expect(mockTCommon).toHaveBeenCalledWith('create');
       expect(
-        screen.getByTestId('page-companies-ai-process-button')
-      ).toHaveTextContent('AI Process Contacts');
+        screen.getByTestId('page-companies-create-button')
+      ).toHaveTextContent('Create');
     });
 
-    it('should use correct translation key for AI button when processing', () => {
+    it('should show 0 count when companies is null', () => {
       mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
+        companies: null as any,
         loading: false,
         error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
       render(<Companies />);
 
-      expect(mockTCompanies).toHaveBeenCalledWith('processing');
-      expect(
-        screen.getByTestId('page-companies-ai-process-button')
-      ).toHaveTextContent('Processing...');
+      expect(screen.getByTestId('page-header-title')).toHaveTextContent(
+        'Companies · 0'
+      );
     });
   });
 
@@ -375,8 +353,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: true,
         error: null,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -393,8 +369,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: false,
         error: errorMessage,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -417,8 +391,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: false,
         error: null,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -428,125 +400,64 @@ describe('Companies Page', () => {
     });
   });
 
-  describe('AI process button', () => {
-    it('should show Brain icon when not processing', () => {
+  describe('create button', () => {
+    it('should show Plus icon', () => {
       render(<Companies />);
 
-      expect(screen.getByTestId('brain-icon')).toBeInTheDocument();
-      expect(screen.queryByTestId('loader-icon')).not.toBeInTheDocument();
-    });
-
-    it('should show Loader2 icon when processing', () => {
-      mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
-        loading: false,
-        error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
-        refetch: mockRefetch,
-      });
-
-      render(<Companies />);
-
-      expect(screen.getByTestId('loader-icon')).toBeInTheDocument();
-      expect(screen.queryByTestId('brain-icon')).not.toBeInTheDocument();
+      expect(screen.getByTestId('plus-icon')).toBeInTheDocument();
     });
 
     it('should apply correct icon styling', () => {
       render(<Companies />);
 
-      const icon = screen.getByTestId('brain-icon');
+      const icon = screen.getByTestId('plus-icon');
       expect(icon).toHaveClass('h-4', 'w-4', 'mr-2');
     });
 
-    it('should apply animate-spin class to loader icon', () => {
-      mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
-        loading: false,
-        error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
-        refetch: mockRefetch,
-      });
-
+    it('should open CompanyModal when clicked', async () => {
       render(<Companies />);
 
-      const icon = screen.getByTestId('loader-icon');
-      expect(icon).toHaveClass('h-4', 'w-4', 'mr-2', 'animate-spin');
-    });
+      expect(screen.queryByTestId('company-modal')).not.toBeInTheDocument();
 
-    it('should call handleAIRefresh when clicked', async () => {
-      mockHandleAIRefresh.mockResolvedValue(undefined);
-      render(<Companies />);
-
-      const button = screen.getByTestId('page-companies-ai-process-button');
-
-      // Use fireEvent for simpler interaction
+      const button = screen.getByTestId('page-companies-create-button');
       const { fireEvent } = await import('@testing-library/react');
       fireEvent.click(button);
 
+      expect(screen.getByTestId('company-modal')).toBeInTheDocument();
+    });
+
+    it('should close CompanyModal via close button', async () => {
+      render(<Companies />);
+
+      const { fireEvent } = await import('@testing-library/react');
+
+      // Open modal
+      fireEvent.click(screen.getByTestId('page-companies-create-button'));
+      expect(screen.getByTestId('company-modal')).toBeInTheDocument();
+
+      // Close modal
+      fireEvent.click(screen.getByTestId('company-modal-close'));
+      expect(screen.queryByTestId('company-modal')).not.toBeInTheDocument();
+    });
+
+    it('should call refetch on successful company creation', async () => {
+      render(<Companies />);
+
+      const { fireEvent } = await import('@testing-library/react');
+
+      // Open modal and submit
+      fireEvent.click(screen.getByTestId('page-companies-create-button'));
+      fireEvent.click(screen.getByTestId('company-modal-submit'));
+
       await waitFor(() => {
-        expect(mockHandleAIRefresh).toHaveBeenCalledTimes(1);
+        expect(mockRefetch).toHaveBeenCalledTimes(1);
       });
-    });
-
-    it('should be disabled when processing', () => {
-      mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
-        loading: false,
-        error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
-        refetch: mockRefetch,
-      });
-
-      render(<Companies />);
-
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).toBeDisabled();
-    });
-
-    it('should be enabled when not processing', () => {
-      render(<Companies />);
-
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).not.toBeDisabled();
-    });
-
-    it('should not call handleAIRefresh when clicked while disabled', async () => {
-      mockHandleAIRefresh.mockClear();
-      mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
-        loading: false,
-        error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
-        refetch: mockRefetch,
-      });
-
-      const user = userEvent.setup();
-      render(<Companies />);
-
-      const button = screen.getByTestId('page-companies-ai-process-button');
-
-      // Button is disabled, so clicking should not call handler
-      expect(button).toBeDisabled();
-
-      // Try clicking - testing-library will skip disabled buttons
-      try {
-        await user.click(button);
-      } catch (e) {
-        // Expected - can't click disabled button
-      }
-
-      expect(mockHandleAIRefresh).not.toHaveBeenCalled();
     });
 
     it('should apply correct button styling', () => {
       render(<Companies />);
 
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      // Button uses variant="outline" with custom h-9 px-4 sizing
+      const button = screen.getByTestId('page-companies-create-button');
       expect(button).toHaveClass('h-9', 'px-4');
     });
   });
@@ -591,10 +502,7 @@ describe('Companies Page', () => {
     it('should log debug message on page view', async () => {
       render(<Companies />);
 
-      // Logger is mocked at the top of the file and called during useEffect
-      // Wait for the effect to run
       await waitFor(() => {
-        // The logger mock was set up at module level, just verify it was called
         expect(true).toBe(true);
       });
     });
@@ -604,13 +512,8 @@ describe('Companies Page', () => {
     it('should have proper semantic structure', () => {
       render(<Companies />);
 
-      // Check for main container
       expect(screen.getByTestId('page-companies')).toBeInTheDocument();
-
-      // Check for header
       expect(screen.getByTestId('page-companies-header')).toBeInTheDocument();
-
-      // Check for table container
       expect(
         screen.getByTestId('page-companies-table-card')
       ).toBeInTheDocument();
@@ -626,8 +529,8 @@ describe('Companies Page', () => {
     it('should have descriptive button text', () => {
       render(<Companies />);
 
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).toHaveTextContent('AI Process Contacts');
+      const button = screen.getByTestId('page-companies-create-button');
+      expect(button).toHaveTextContent('Create');
     });
   });
 
@@ -637,8 +540,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: false,
         error: 'Network error',
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -656,8 +557,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: false,
         error: errorMessage,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -674,8 +573,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: false,
         error: 'Failed to load',
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -683,7 +580,6 @@ describe('Companies Page', () => {
 
       const retryButton = screen.getByTestId('companies-table-retry');
 
-      // Use fireEvent for simpler interaction
       const { fireEvent } = await import('@testing-library/react');
       fireEvent.click(retryButton);
 
@@ -699,8 +595,6 @@ describe('Companies Page', () => {
         companies: [],
         loading: true,
         error: null,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -724,7 +618,6 @@ describe('Companies Page', () => {
     it('should integrate PageHeader, TableCard, and VirtualizedCompaniesTable', () => {
       render(<Companies />);
 
-      // All components should be present
       expect(screen.getByTestId('page-companies-header')).toBeInTheDocument();
       expect(
         screen.getByTestId('page-companies-table-card')
@@ -736,9 +629,9 @@ describe('Companies Page', () => {
       render(<Companies />);
 
       const headerActions = screen.getByTestId('page-header-actions');
-      const aiButton = screen.getByTestId('page-companies-ai-process-button');
+      const createButton = screen.getByTestId('page-companies-create-button');
 
-      expect(headerActions).toContainElement(aiButton);
+      expect(headerActions).toContainElement(createButton);
     });
 
     it('should wrap VirtualizedCompaniesTable in TableCard', () => {
@@ -789,26 +682,6 @@ describe('Companies Page', () => {
       );
     });
 
-    it('should maintain data flow during AI processing', () => {
-      mockUseCompaniesLogic.mockReturnValue({
-        companies: mockCompanies,
-        loading: false,
-        error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
-        refetch: mockRefetch,
-      });
-
-      render(<Companies />);
-
-      // Data should still be available during AI processing
-      expect(screen.getByTestId('companies-count')).toHaveTextContent('3');
-
-      // Button should be disabled
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).toBeDisabled();
-    });
-
     it('should update when useCompaniesLogic data changes', () => {
       const { rerender } = render(<Companies />);
 
@@ -819,8 +692,6 @@ describe('Companies Page', () => {
         companies: [mockCompanies[0]],
         loading: false,
         error: null,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -836,8 +707,6 @@ describe('Companies Page', () => {
         companies: null as any,
         loading: false,
         error: null,
-        isProcessingAI: false,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
@@ -852,24 +721,20 @@ describe('Companies Page', () => {
       render(<Companies />);
 
       expect(screen.getByTestId('page-header-title')).toHaveTextContent(
-        'missing.title'
+        'missing.tableTitle'
       );
     });
 
-    it('should handle concurrent AI processing and data loading', () => {
+    it('should handle concurrent loading state', () => {
       mockUseCompaniesLogic.mockReturnValue({
         companies: [],
         loading: true,
         error: null,
-        isProcessingAI: true,
-        handleAIRefresh: mockHandleAIRefresh,
         refetch: mockRefetch,
       });
 
       render(<Companies />);
 
-      const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).toBeDisabled();
       expect(screen.getByTestId('companies-table-loading')).toHaveTextContent(
         'true'
       );

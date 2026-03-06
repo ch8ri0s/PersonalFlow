@@ -100,7 +100,8 @@ export function useAuditLog(): UseAuditLogReturn {
       if (filters.dateTo) backendFilters.date_to = filters.dateTo;
 
       const result = await window.kg.invoke('kg:privacy:getAuditLog', {
-        filters: Object.keys(backendFilters).length > 0 ? backendFilters : undefined,
+        filters:
+          Object.keys(backendFilters).length > 0 ? backendFilters : undefined,
         pagination: {
           limit: PAGE_SIZE,
           offset: page * PAGE_SIZE,

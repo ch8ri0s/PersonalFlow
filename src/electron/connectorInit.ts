@@ -107,7 +107,10 @@ async function loadExternalConnectors(): Promise<void> {
   try {
     entries = fs.readdirSync(connectorsDir, { withFileTypes: true });
   } catch (error) {
-    logger.warn('Failed to read external connectors directory:', error as Error);
+    logger.warn(
+      'Failed to read external connectors directory:',
+      error as Error
+    );
     return;
   }
 
@@ -138,9 +141,7 @@ async function loadExternalConnectors(): Promise<void> {
 
       // Validate that the connector has the required metadata property
       if (!connector?.metadata?.name) {
-        logger.warn(
-          `  ⚠ Skipped ${dir.name}: missing metadata.name property`
-        );
+        logger.warn(`  ⚠ Skipped ${dir.name}: missing metadata.name property`);
         continue;
       }
 

@@ -30,7 +30,9 @@ function formatCamelCase(data: {
 }
 
 export function useEncryption(): UseEncryptionReturn {
-  const [encryptionInfo, setEncryptionInfo] = useState<EncryptionInfo | null>(null);
+  const [encryptionInfo, setEncryptionInfo] = useState<EncryptionInfo | null>(
+    null
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +40,9 @@ export function useEncryption(): UseEncryptionReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:get-encryption-status');
+      const result = await window.kg.invoke(
+        'kg:settings:get-encryption-status'
+      );
       if (result?.success && result.data) {
         setEncryptionInfo(formatCamelCase(result.data));
       } else {

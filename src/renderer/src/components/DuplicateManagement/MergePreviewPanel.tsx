@@ -3,7 +3,12 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FieldSelections } from '../../../../contracts/dedup/merge-operations.contract';
 import type { Entity } from '../../../../types/kg/entity.types';
-import { FaCheck, FaTimes, FaExclamationTriangle, FaInfoCircle } from 'react-icons/fa';
+import {
+  FaCheck,
+  FaTimes,
+  FaExclamationTriangle,
+  FaInfoCircle,
+} from 'react-icons/fa';
 
 interface MergePreviewPanelProps {
   primaryEntity: Entity;
@@ -39,7 +44,10 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
   const mergedFields = useMemo<MergedFieldPreview[]>(() => {
     const primaryData = primaryEntity.properties || {};
     const duplicateData = duplicateEntity.properties || {};
-    const allFields = new Set([...Object.keys(primaryData), ...Object.keys(duplicateData)]);
+    const allFields = new Set([
+      ...Object.keys(primaryData),
+      ...Object.keys(duplicateData),
+    ]);
 
     const fields: MergedFieldPreview[] = [];
 
@@ -79,7 +87,8 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
     return fields.sort((a, b) => {
       const aIndex = fieldOrder.indexOf(a.fieldName);
       const bIndex = fieldOrder.indexOf(b.fieldName);
-      if (aIndex === -1 && bIndex === -1) return a.fieldName.localeCompare(b.fieldName);
+      if (aIndex === -1 && bIndex === -1)
+        return a.fieldName.localeCompare(b.fieldName);
       if (aIndex === -1) return 1;
       if (bIndex === -1) return -1;
       return aIndex - bIndex;
@@ -112,7 +121,10 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
       >
         {/* Header */}
         <div className="p-6 border-b">
-          <h2 className="text-xl font-semibold" data-testid="merge-preview-title">
+          <h2
+            className="text-xl font-semibold"
+            data-testid="merge-preview-title"
+          >
             {t('duplicates.preview.title')}
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
@@ -131,7 +143,9 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <div className="flex items-start gap-3">
                 <FaTimes className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-red-900 dark:text-red-200">{t('duplicates.preview.cannotMerge')}</h3>
+                  <h3 className="font-medium text-red-900 dark:text-red-200">
+                    {t('duplicates.preview.cannotMerge')}
+                  </h3>
                   <ul className="mt-2 text-sm text-red-800 dark:text-red-300 list-disc list-inside space-y-1">
                     {validationErrors.map((error) => (
                       <li key={error}>{error}</li>
@@ -151,7 +165,9 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <div className="flex items-start gap-3">
                 <FaExclamationTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-yellow-900 dark:text-yellow-200">{t('duplicates.preview.warnings')}</h3>
+                  <h3 className="font-medium text-yellow-900 dark:text-yellow-200">
+                    {t('duplicates.preview.warnings')}
+                  </h3>
                   <ul className="mt-2 text-sm text-yellow-800 dark:text-yellow-300 list-disc list-inside space-y-1">
                     {validationWarnings.map((warning) => (
                       <li key={warning}>{warning}</li>
@@ -171,14 +187,20 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <FaInfoCircle className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
               <div className="text-sm">
                 <p>
-                  <strong>{t('duplicates.preview.mergedContactIncludes')}</strong>
+                  <strong>
+                    {t('duplicates.preview.mergedContactIncludes')}
+                  </strong>
                 </p>
                 <ul className="mt-1 text-muted-foreground">
                   <li>
-                    {t('duplicates.preview.fieldsFromPrimary', { count: fieldSourceCounts.primary })}
+                    {t('duplicates.preview.fieldsFromPrimary', {
+                      count: fieldSourceCounts.primary,
+                    })}
                   </li>
                   <li>
-                    {t('duplicates.preview.fieldsFromSecondary', { count: fieldSourceCounts.duplicate })}
+                    {t('duplicates.preview.fieldsFromSecondary', {
+                      count: fieldSourceCounts.duplicate,
+                    })}
                   </li>
                 </ul>
                 <p className="mt-2 text-muted-foreground">
@@ -190,7 +212,9 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
 
           {/* Merged Fields Preview */}
           <div data-testid="merge-preview-fields">
-            <h3 className="font-medium mb-3">{t('duplicates.preview.mergedPreview')}</h3>
+            <h3 className="font-medium mb-3">
+              {t('duplicates.preview.mergedPreview')}
+            </h3>
             <div className="rounded-lg border divide-y">
               {mergedFields.map((field) => (
                 <div
@@ -204,7 +228,9 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                       {(() => {
                         const formatted = formatFieldValue(field.value);
                         return formatted === null ? (
-                          <span className="italic text-muted-foreground">{t('duplicates.preview.empty')}</span>
+                          <span className="italic text-muted-foreground">
+                            {t('duplicates.preview.empty')}
+                          </span>
                         ) : (
                           formatted
                         );

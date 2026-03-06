@@ -40,35 +40,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 /**
- * Inject content script into tab and extract data
+ * Inject content script into tab and extract data.
+ * Step 1: Inject extractor.js (runs extraction, stores result on window)
+ * Step 2: Read the result from window.__personalflow_extraction_result
+ *
+ * Both executeScript calls share the same ISOLATED world for the tab,
+ * so the func in step 2 can read the global set by step 1.
  */
 async function handleExtraction(tabId) {
   try {
-    // Inject the extractor content script
+    // Inject extractor — runs immediately and stores result on window
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content/extractor.js'],
     });
 
-    // Now call the extraction function
-    const extractionResults = await chrome.scripting.executeScript({
+    // Read the result from the shared ISOLATED world
+    const readResults = await chrome.scripting.executeScript({
       target: { tabId },
       func: () => {
-        // These functions are available from the injected extractor.js
-        if (typeof extractProfileData === 'function' && isProfilePage()) {
-          return { type: 'profile', data: extractProfileData() };
-        }
-        if (
-          typeof extractNetworkContacts === 'function' &&
-          isNetworkPage()
-        ) {
-          return { type: 'network', data: extractNetworkContacts() };
-        }
-        return { type: 'unsupported', data: null };
+        const result = window.__personalflow_extraction_result;
+        delete window.__personalflow_extraction_result;
+        return result;
       },
     });
 
-    return extractionResults[0]?.result || { type: 'error', data: null };
+    return readResults[0]?.result || { type: 'error', data: null };
   } catch (error) {
     return { type: 'error', data: null, error: error.message };
   }

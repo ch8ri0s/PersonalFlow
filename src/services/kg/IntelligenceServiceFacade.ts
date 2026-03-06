@@ -109,7 +109,9 @@ export class IntelligenceServiceFacade extends BaseService {
   }
 
   /** Inject ActivityRegistryService (Story 15.3) — forwards to embedding queue */
-  setActivityRegistry(registry: import('./orchestration/ActivityRegistryService').ActivityRegistryService): void {
+  setActivityRegistry(
+    registry: import('./orchestration/ActivityRegistryService').ActivityRegistryService
+  ): void {
     this.embeddingService.setActivityRegistry(registry);
   }
 
@@ -127,7 +129,10 @@ export class IntelligenceServiceFacade extends BaseService {
   /**
    * Log an audit event for intelligence operations
    */
-  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+  private async logAuditEvent(
+    description: string,
+    metadata?: Record<string, unknown>
+  ): Promise<void> {
     if (!this.auditLogService) return;
     try {
       await this.auditLogService.logEvent('ai_processing', description, {

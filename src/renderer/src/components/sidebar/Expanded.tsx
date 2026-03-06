@@ -49,7 +49,7 @@ const SidebarHeader: React.FC<HeaderPropsWithTranslation> = ({
         fallbackPrefix={FALLBACK_PREFIX}
       />
       <span className="text-[15px] font-medium text-sidebar-foreground">
-        PersonalFLOW
+        Personal<span style={{ color: 'var(--blue-primary)' }}>FLOW</span>
         {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
       </span>
     </div>
@@ -74,18 +74,28 @@ export const ExpandedSidebar: React.FC<
 }) => {
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
-  const { activities, activeCount, cancelActivity, retryActivity, dismissActivity, getStageTimestamps } = useActivityCenter();
+  const {
+    activities,
+    activeCount,
+    cancelActivity,
+    retryActivity,
+    dismissActivity,
+    getStageTimestamps,
+  } = useActivityCenter();
   const navigate = useNavigate();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
   const isDev = process.env.NODE_ENV === 'development';
-  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount }, {
-    onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
-  });
+  const navItems = buildNavItems(
+    tNavigation,
+    { duplicates: duplicateCount },
+    {
+      onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
+    }
+  );
 
   return (
     <div
       className="w-64 h-screen flex flex-col"
-      style={{ background: 'var(--gradient-sidebar, var(--sidebar))' }}
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       <SidebarHeader
@@ -161,7 +171,6 @@ export const ExpandedSidebar: React.FC<
           />
         ))}
       </div>
-
     </div>
   );
 };

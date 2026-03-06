@@ -12,7 +12,7 @@ import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
-import { tid, SidebarLogo } from './components';
+import { tid, SidebarLogo, useDarkModeShadow } from './components';
 
 const FALLBACK_PREFIX = 'graph-sidebar';
 
@@ -28,10 +28,12 @@ const CollapsedGraphSidebar: React.FC<{
   graphStats: GraphStats;
   onCollapse: () => void;
   tGraphMode: (key: string) => string;
-}> = ({ isDev, graphStats, onCollapse, tGraphMode }) => (
+  shadow: string;
+}> = ({ isDev, graphStats, onCollapse, tGraphMode, shadow }) => (
   <div
     className="w-16 bg-sidebar h-screen flex flex-col border-r border-border"
     data-testid="graph-sidebar-collapsed"
+    style={{ boxShadow: shadow }}
   >
     {/* Logo header */}
     <div className="h-[52px] flex items-center justify-center">
@@ -219,6 +221,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const graphMode = useUIStore(selectGraphMode);
   const setGraphDegrees = useUIStore((state) => state.setGraphDegrees);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
+  const shadow = useDarkModeShadow();
 
   const isDev = process.env.NODE_ENV === 'development';
   const { graphStats, graphViewMode } = graphMode;
@@ -230,6 +233,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         graphStats={graphStats}
         onCollapse={onCollapse}
         tGraphMode={tGraphMode}
+        shadow={shadow}
       />
     );
   }
@@ -238,6 +242,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
     <div
       className="w-64 bg-sidebar h-screen flex flex-col border-r border-border"
       data-testid="graph-sidebar-expanded"
+      style={{ boxShadow: shadow }}
     >
       {/* Header with logo and collapse button */}
       <div
@@ -247,7 +252,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         <div className="flex items-center gap-2">
           <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
           <span className="text-[15px] font-medium text-sidebar-foreground">
-            PersonalFLOW
+            Personal<span style={{ color: 'var(--blue-primary)' }}>FLOW</span>
             {isDev && (
               <span className="text-orange-500 text-xs ml-1">(Dev)</span>
             )}

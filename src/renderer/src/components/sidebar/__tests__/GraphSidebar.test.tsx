@@ -88,13 +88,13 @@ vi.mock('../components', () => ({
       P{isDev && <span data-testid={`${fallbackPrefix}-dev-badge`}>DEV</span>}
     </div>
   ),
+  useDarkModeShadow: () =>
+    '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)',
 }));
 
 // Mock lucide-react icons (including Network and Tag used by ViewModeSelector)
 vi.mock('lucide-react', () => ({
-  ChevronsLeft: (props: any) => (
-    <svg data-testid="chevrons-left" {...props} />
-  ),
+  ChevronsLeft: (props: any) => <svg data-testid="chevrons-left" {...props} />,
   ChevronsRight: (props: any) => (
     <svg data-testid="chevrons-right" {...props} />
   ),
@@ -148,7 +148,9 @@ describe('GraphSidebar', () => {
 
     it('does not render the expanded sidebar container', () => {
       renderGraphSidebar({ collapsed: true });
-      expect(screen.queryByTestId('graph-sidebar-expanded')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('graph-sidebar-expanded')
+      ).not.toBeInTheDocument();
     });
 
     it('displays the node count', () => {
@@ -184,7 +186,10 @@ describe('GraphSidebar', () => {
       renderGraphSidebar({ collapsed: true });
       const expandBtn = screen.getByTestId('graph-sidebar-expand-button');
       expect(expandBtn).toBeInTheDocument();
-      expect(expandBtn).toHaveAttribute('aria-label', 'graphMode.sidebar.expand');
+      expect(expandBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.expand'
+      );
     });
 
     it('renders with updated stats when graphStats change', () => {
@@ -192,8 +197,12 @@ describe('GraphSidebar', () => {
       mockGraphModeState.graphStats.edgeCount = 200;
       renderGraphSidebar({ collapsed: true });
 
-      expect(screen.getByTestId('graph-sidebar-node-count')).toHaveTextContent('100');
-      expect(screen.getByTestId('graph-sidebar-edge-count')).toHaveTextContent('200');
+      expect(screen.getByTestId('graph-sidebar-node-count')).toHaveTextContent(
+        '100'
+      );
+      expect(screen.getByTestId('graph-sidebar-edge-count')).toHaveTextContent(
+        '200'
+      );
     });
   });
 
@@ -209,7 +218,9 @@ describe('GraphSidebar', () => {
 
     it('does not render the collapsed sidebar container', () => {
       renderGraphSidebar({ collapsed: false });
-      expect(screen.queryByTestId('graph-sidebar-collapsed')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('graph-sidebar-collapsed')
+      ).not.toBeInTheDocument();
     });
 
     it('displays node count in stats section', () => {
@@ -228,7 +239,9 @@ describe('GraphSidebar', () => {
 
     it('displays the network stats section label', () => {
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.networkStats')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.networkStats')
+      ).toBeInTheDocument();
     });
 
     it('renders the degree selector with all 3 options', () => {
@@ -240,7 +253,9 @@ describe('GraphSidebar', () => {
 
     it('renders the degree label', () => {
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.degreeLabel')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.degreeLabel')
+      ).toBeInTheDocument();
     });
 
     it('highlights the currently selected degree button', () => {
@@ -258,7 +273,10 @@ describe('GraphSidebar', () => {
       renderGraphSidebar();
       const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
       expect(collapseBtn).toBeInTheDocument();
-      expect(collapseBtn).toHaveAttribute('aria-label', 'graphMode.sidebar.collapse');
+      expect(collapseBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.collapse'
+      );
     });
 
     it('renders the sidebar logo', () => {
@@ -268,19 +286,24 @@ describe('GraphSidebar', () => {
 
     it('renders the PersonalFLOW brand name', () => {
       renderGraphSidebar();
-      expect(screen.getByText('PersonalFLOW')).toBeInTheDocument();
+      expect(screen.getByText(/Personal/)).toBeInTheDocument();
+      expect(screen.getByText('FLOW')).toBeInTheDocument();
     });
 
     it('renders the title and subtitle', () => {
       renderGraphSidebar();
       expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
-      expect(screen.getByText('graphMode.sidebar.subtitle')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.subtitle')
+      ).toBeInTheDocument();
     });
 
     it('renders the degree description text for the selected degree', () => {
       mockGraphModeState.degrees = 1;
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.degree1Desc')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.degree1Desc')
+      ).toBeInTheDocument();
     });
   });
 
@@ -291,7 +314,9 @@ describe('GraphSidebar', () => {
   describe('view mode selector', () => {
     it('renders the view mode section label', () => {
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.viewMode')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.viewMode')
+      ).toBeInTheDocument();
     });
 
     it('renders the work relationships view mode card', () => {
@@ -303,12 +328,16 @@ describe('GraphSidebar', () => {
 
     it('renders the tag linked view mode card', () => {
       renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-viewmode-tagLinked')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('graph-sidebar-viewmode-tagLinked')
+      ).toBeInTheDocument();
     });
 
     it('displays work relationships label and description', () => {
       renderGraphSidebar();
-      const card = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      const card = screen.getByTestId(
+        'graph-sidebar-viewmode-workRelationships'
+      );
       expect(card).toHaveTextContent('graphMode.sidebar.workRelationships');
       expect(card).toHaveTextContent('graphMode.sidebar.workRelationshipsDesc');
     });
@@ -322,7 +351,9 @@ describe('GraphSidebar', () => {
 
     it('calls setGraphViewMode with workRelationships when that card is clicked', () => {
       renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-viewmode-workRelationships'));
+      fireEvent.click(
+        screen.getByTestId('graph-sidebar-viewmode-workRelationships')
+      );
       expect(mockSetGraphViewMode).toHaveBeenCalledTimes(1);
       expect(mockSetGraphViewMode).toHaveBeenCalledWith('workRelationships');
     });
@@ -337,7 +368,9 @@ describe('GraphSidebar', () => {
     it('highlights the active view mode card with selected styling', () => {
       mockGraphModeState.graphViewMode = 'workRelationships';
       renderGraphSidebar();
-      const workCard = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      const workCard = screen.getByTestId(
+        'graph-sidebar-viewmode-workRelationships'
+      );
       expect(workCard.className).toContain('border-blue-primary');
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
       expect(tagCard.className).not.toContain('border-blue-primary');
@@ -348,7 +381,9 @@ describe('GraphSidebar', () => {
       renderGraphSidebar();
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
       expect(tagCard.className).toContain('border-blue-primary');
-      const workCard = screen.getByTestId('graph-sidebar-viewmode-workRelationships');
+      const workCard = screen.getByTestId(
+        'graph-sidebar-viewmode-workRelationships'
+      );
       expect(workCard.className).not.toContain('border-blue-primary');
     });
   });
@@ -389,7 +424,9 @@ describe('GraphSidebar', () => {
     it('updates the degree description when a different degree is active', () => {
       mockGraphModeState.degrees = 3;
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.degree3Desc')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.degree3Desc')
+      ).toBeInTheDocument();
     });
   });
 
@@ -427,7 +464,9 @@ describe('GraphSidebar', () => {
   describe('network stats card', () => {
     it('renders the network stats section label', () => {
       renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.networkStats')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.networkStats')
+      ).toBeInTheDocument();
     });
 
     it('displays node count', () => {
@@ -446,8 +485,12 @@ describe('GraphSidebar', () => {
       mockGraphModeState.graphStats.nodeCount = 100;
       mockGraphModeState.graphStats.edgeCount = 200;
       renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-stat-nodes')).toHaveTextContent('100');
-      expect(screen.getByTestId('graph-sidebar-stat-links')).toHaveTextContent('200');
+      expect(screen.getByTestId('graph-sidebar-stat-nodes')).toHaveTextContent(
+        '100'
+      );
+      expect(screen.getByTestId('graph-sidebar-stat-links')).toHaveTextContent(
+        '200'
+      );
     });
   });
 });

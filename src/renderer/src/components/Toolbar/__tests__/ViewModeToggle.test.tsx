@@ -91,7 +91,9 @@ describe('ViewModeToggle', () => {
       render(<ViewModeToggle {...defaultProps} viewMode="classic" />);
 
       const container = screen.getByTestId('view-mode-toggle');
-      const highlight = container.querySelector('[aria-hidden="true"]') as HTMLElement;
+      const highlight = container.querySelector(
+        '[aria-hidden="true"]'
+      ) as HTMLElement;
       expect(highlight.style.transform).toBe('translateX(0)');
     });
 
@@ -99,7 +101,9 @@ describe('ViewModeToggle', () => {
       render(<ViewModeToggle {...defaultProps} viewMode="graph" />);
 
       const container = screen.getByTestId('view-mode-toggle');
-      const highlight = container.querySelector('[aria-hidden="true"]') as HTMLElement;
+      const highlight = container.querySelector(
+        '[aria-hidden="true"]'
+      ) as HTMLElement;
       expect(highlight.style.transform).toBe('translateX(100%)');
     });
   });
@@ -112,7 +116,10 @@ describe('ViewModeToggle', () => {
     it('should fire onViewModeChange with graph when Graph button is clicked', () => {
       const onViewModeChange = vi.fn();
       render(
-        <ViewModeToggle viewMode="classic" onViewModeChange={onViewModeChange} />
+        <ViewModeToggle
+          viewMode="classic"
+          onViewModeChange={onViewModeChange}
+        />
       );
 
       fireEvent.click(screen.getByTestId('view-mode-graph'));
@@ -136,7 +143,10 @@ describe('ViewModeToggle', () => {
     it('should fire onViewModeChange when clicking the already-active mode', () => {
       const onViewModeChange = vi.fn();
       render(
-        <ViewModeToggle viewMode="classic" onViewModeChange={onViewModeChange} />
+        <ViewModeToggle
+          viewMode="classic"
+          onViewModeChange={onViewModeChange}
+        />
       );
 
       fireEvent.click(screen.getByTestId('view-mode-classic'));

@@ -66,7 +66,8 @@ export async function registerSimpleUpdateHandlers(): Promise<void> {
   ipcMain.handle('version:install', async () => {
     return {
       success: false,
-      error: 'Install not available. Please install manually after downloading.',
+      error:
+        'Install not available. Please install manually after downloading.',
     };
   });
 

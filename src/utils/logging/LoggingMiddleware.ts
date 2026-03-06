@@ -52,7 +52,6 @@ export function LogMethod(options: LogMethodOptions) {
     const originalMethod = descriptor.value;
     const operationName = options.operation || propertyKey;
 
-     
     descriptor.value = async function (...args: any[]) {
       // Find RequestContext in arguments
       const context = args.find(

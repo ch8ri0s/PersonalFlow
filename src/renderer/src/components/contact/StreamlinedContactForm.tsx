@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Plus, X } from 'lucide-react';
-import {
-  Button,
-  Input,
-  Label,
-} from '../../ui';
+import { Button, Input, Label } from '../../ui';
 import { CompanyAutocomplete } from '../CompanyAutocomplete';
 import type { UseStreamlinedContactFormReturn } from '../../hooks/domain/useStreamlinedContactForm';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
@@ -94,8 +90,7 @@ const EmailSection: React.FC<{
   <div>
     <div className="flex items-center justify-between mb-2">
       <Label>Email Addresses</Label>
-      <Button type="button" variant="outline" size="sm"
-onClick={addEmail}>
+      <Button type="button" variant="outline" size="sm" onClick={addEmail}>
         <Plus className="h-4 w-4 mr-1" />
         Add Email
       </Button>
@@ -172,8 +167,7 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
       <div>
         <div className="flex items-center justify-between mb-2">
           <Label>Phone Numbers</Label>
-          <Button type="button" variant="outline" size="sm"
-onClick={addPhone}>
+          <Button type="button" variant="outline" size="sm" onClick={addPhone}>
             <Plus className="h-4 w-4 mr-1" />
             Add Phone
           </Button>

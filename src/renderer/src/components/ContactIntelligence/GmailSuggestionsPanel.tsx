@@ -101,7 +101,14 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
     }
     autoScanTriggered.current = true;
     refreshScan({ force: true });
-  }, [gmailStatus.loading, gmailStatus.isConnected, isLoading, scanIsScanning, suggestions.length, refreshScan]);
+  }, [
+    gmailStatus.loading,
+    gmailStatus.isConnected,
+    isLoading,
+    scanIsScanning,
+    suggestions.length,
+    refreshScan,
+  ]);
 
   const handleRefreshScan = useCallback(() => {
     refreshScan({ force: true });

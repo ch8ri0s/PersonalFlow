@@ -25,9 +25,7 @@ import * as fuzz from 'fuzzball';
  * - domain_tld:com (TLD-based grouping)
  * - name_initial:a (first letter of company name)
  */
-export class CompanyDeduplicationStrategy
-  implements DeduplicationStrategy<Entity>
-{
+export class CompanyDeduplicationStrategy implements DeduplicationStrategy<Entity> {
   public readonly entityType = 'Company';
 
   private readonly fieldWeights: FieldWeights;
@@ -57,7 +55,7 @@ export class CompanyDeduplicationStrategy
   /**
    * Normalize company entity for consistent comparison
    */
-   
+
   normalizeEntity(entity: Entity): NormalizedEntity {
     const properties = entity.properties || {};
     const normalizedFields: Record<string, any> = {};
@@ -92,7 +90,7 @@ export class CompanyDeduplicationStrategy
   /**
    * Calculate similarity between two companies
    */
-   
+
   calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
     const norm1 = this.normalizeEntity(entity1);
     const norm2 = this.normalizeEntity(entity2);

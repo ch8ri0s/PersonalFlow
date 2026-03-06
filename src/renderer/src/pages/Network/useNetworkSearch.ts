@@ -38,7 +38,7 @@ export function useNetworkSearch({ tNetwork }: UseNetworkSearchProps) {
     return () => {
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- tNetwork is a stable translation function
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tNetwork is a stable translation function
   }, [searchQuery]);
 
   return {

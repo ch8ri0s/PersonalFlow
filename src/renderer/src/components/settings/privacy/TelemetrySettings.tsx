@@ -36,11 +36,16 @@ const TelemetryDataCategories: FC<{
 }> = ({ categories, notice, variant = 'card' }) => {
   const isDialog = variant === 'dialog';
   return (
-    <div className={isDialog ? 'space-y-2 py-2' : 'mt-3 space-y-3'} data-testid="telemetry-data-description">
+    <div
+      className={isDialog ? 'space-y-2 py-2' : 'mt-3 space-y-3'}
+      data-testid="telemetry-data-description"
+    >
       {categories.map((category) => (
         <div key={category.name} className={isDialog ? undefined : 'space-y-1'}>
           <p className="text-sm font-medium">{category.description}</p>
-          <ul className={`ml-4 list-disc ${isDialog ? 'text-xs' : 'text-sm space-y-0.5'} text-muted-foreground`}>
+          <ul
+            className={`ml-4 list-disc ${isDialog ? 'text-xs' : 'text-sm space-y-0.5'} text-muted-foreground`}
+          >
             {category.examples.map((example) => (
               <li key={example}>{example}</li>
             ))}
@@ -88,7 +93,9 @@ const TelemetrySettings: FC = () => {
     return (
       <Card data-testid="telemetry-settings">
         <CardContent className="pt-6">
-          <p className="text-sm text-muted-foreground">{tSettings('telemetry.loading')}</p>
+          <p className="text-sm text-muted-foreground">
+            {tSettings('telemetry.loading')}
+          </p>
         </CardContent>
       </Card>
     );
@@ -98,26 +105,49 @@ const TelemetrySettings: FC = () => {
     <>
       <Card data-testid="telemetry-settings">
         <CardContent className="space-y-4 pt-6">
-          <div className="flex items-center justify-between" data-testid="telemetry-toggle-row">
+          <div
+            className="flex items-center justify-between"
+            data-testid="telemetry-toggle-row"
+          >
             <div className="space-y-1">
-              <Label className="text-sm font-medium">{tSettings('telemetry.toggleLabel')}</Label>
-              <p className="text-sm text-muted-foreground">{tSettings('telemetry.toggleDescription')}</p>
+              <Label className="text-sm font-medium">
+                {tSettings('telemetry.toggleLabel')}
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                {tSettings('telemetry.toggleDescription')}
+              </p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant={status.enabled ? 'default' : 'secondary'} data-testid="telemetry-status-badge">
-                {status.enabled ? tSettings('telemetry.enabled') : tSettings('telemetry.disabled')}
+              <Badge
+                variant={status.enabled ? 'default' : 'secondary'}
+                data-testid="telemetry-status-badge"
+              >
+                {status.enabled
+                  ? tSettings('telemetry.enabled')
+                  : tSettings('telemetry.disabled')}
               </Badge>
-              <Switch checked={status.enabled} onCheckedChange={handleToggle} data-testid="telemetry-toggle" />
+              <Switch
+                checked={status.enabled}
+                onCheckedChange={handleToggle}
+                data-testid="telemetry-toggle"
+              />
             </div>
           </div>
 
           {status.enabled && status.optedInAt && (
-            <p className="text-xs text-muted-foreground" data-testid="telemetry-opted-in-date">
-              {tSettings('telemetry.optedInAt', { date: formatDate(status.optedInAt) })}
+            <p
+              className="text-xs text-muted-foreground"
+              data-testid="telemetry-opted-in-date"
+            >
+              {tSettings('telemetry.optedInAt', {
+                date: formatDate(status.optedInAt),
+              })}
             </p>
           )}
 
-          <p className="text-sm text-muted-foreground italic">{tSettings('telemetry.changeAnytime')}</p>
+          <p className="text-sm text-muted-foreground italic">
+            {tSettings('telemetry.changeAnytime')}
+          </p>
 
           <div className="border-t pt-4">
             <Button
@@ -128,11 +158,18 @@ const TelemetrySettings: FC = () => {
               data-testid="telemetry-data-description-toggle"
               aria-expanded={showDataDescription}
             >
-              {showDataDescription ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+              {showDataDescription ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
               {tSettings('telemetry.whatIsCollected')}
             </Button>
             {showDataDescription && dataDescription && (
-              <TelemetryDataCategories categories={dataDescription.categories} notice={dataDescription.notice} />
+              <TelemetryDataCategories
+                categories={dataDescription.categories}
+                notice={dataDescription.notice}
+              />
             )}
           </div>
         </CardContent>
@@ -141,15 +178,33 @@ const TelemetrySettings: FC = () => {
       <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
         <DialogContent data-testid="telemetry-confirm-dialog">
           <DialogHeader>
-            <DialogTitle>{tSettings('telemetry.enableConfirmTitle')}</DialogTitle>
-            <DialogDescription>{tSettings('telemetry.enableConfirmDescription')}</DialogDescription>
+            <DialogTitle>
+              {tSettings('telemetry.enableConfirmTitle')}
+            </DialogTitle>
+            <DialogDescription>
+              {tSettings('telemetry.enableConfirmDescription')}
+            </DialogDescription>
           </DialogHeader>
           {dataDescription && (
-            <TelemetryDataCategories categories={dataDescription.categories} notice={dataDescription.notice} variant="dialog" />
+            <TelemetryDataCategories
+              categories={dataDescription.categories}
+              notice={dataDescription.notice}
+              variant="dialog"
+            />
           )}
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>{tCommon('cancel')}</Button>
-            <Button onClick={confirmEnable} data-testid="telemetry-confirm-enable">{tSettings('telemetry.enableConfirmButton')}</Button>
+            <Button
+              variant="outline"
+              onClick={() => setShowConfirmDialog(false)}
+            >
+              {tCommon('cancel')}
+            </Button>
+            <Button
+              onClick={confirmEnable}
+              data-testid="telemetry-confirm-enable"
+            >
+              {tSettings('telemetry.enableConfirmButton')}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -104,7 +104,10 @@ function formatEventTime(dateStr: string): string {
     tomorrow.setDate(tomorrow.getDate() + 1);
     const isTomorrow = d.toDateString() === tomorrow.toDateString();
 
-    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
     if (isToday) return `Today ${time}`;
     if (isTomorrow) return `Tomorrow ${time}`;
@@ -132,7 +135,9 @@ const RecentEmailsCard: React.FC<{
         {loading ? (
           <div className="flex items-center justify-center py-4">
             <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
-            <span className="text-sm text-muted-foreground">{t('aiPanel.loadingEmails')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('aiPanel.loadingEmails')}
+            </span>
           </div>
         ) : error ? (
           <div className="text-center py-3">
@@ -141,7 +146,10 @@ const RecentEmailsCard: React.FC<{
         ) : emails.length > 0 ? (
           <div className="space-y-1">
             {emails.map((email) => (
-              <div key={email.id} className="py-2 border-b border-border last:border-b-0">
+              <div
+                key={email.id}
+                className="py-2 border-b border-border last:border-b-0"
+              >
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium text-foreground truncate flex-1 mr-2">
                     {formatFrom(email.from)}
@@ -150,14 +158,21 @@ const RecentEmailsCard: React.FC<{
                     {formatDate(email.date, t('aiPanel.yesterday'))}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground truncate mt-0.5">{email.subject}</p>
+                <p className="text-xs text-muted-foreground truncate mt-0.5">
+                  {email.subject}
+                </p>
               </div>
             ))}
           </div>
         ) : (
           <div className="text-center py-4">
-            <Mail className="h-6 w-6 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">{t('aiPanel.noRecentEmails')}</p>
+            <Mail
+              className="h-6 w-6 text-muted-foreground mx-auto mb-2"
+              aria-hidden="true"
+            />
+            <p className="text-sm text-muted-foreground">
+              {t('aiPanel.noRecentEmails')}
+            </p>
           </div>
         )}
       </CardContent>
@@ -183,11 +198,15 @@ const UpcomingEventsCard: React.FC<{
         {loading ? (
           <div className="flex items-center justify-center py-4">
             <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
-            <span className="text-sm text-muted-foreground">{t('aiPanel.loadingEvents')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('aiPanel.loadingEvents')}
+            </span>
           </div>
         ) : error ? (
           <div className="text-center py-3">
-            <p className="text-sm text-amber-600 dark:text-amber-400">{error}</p>
+            <p className="text-sm text-amber-600 dark:text-amber-400">
+              {error}
+            </p>
             <p className="text-xs text-muted-foreground mt-1">
               {t('aiPanel.calendarReconnectHint')}
             </p>
@@ -195,8 +214,13 @@ const UpcomingEventsCard: React.FC<{
         ) : events.length > 0 ? (
           <div className="space-y-1">
             {events.map((event) => (
-              <div key={event.id} className="py-2 border-b border-border last:border-b-0">
-                <p className="text-sm font-medium text-foreground truncate">{event.summary}</p>
+              <div
+                key={event.id}
+                className="py-2 border-b border-border last:border-b-0"
+              >
+                <p className="text-sm font-medium text-foreground truncate">
+                  {event.summary}
+                </p>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="text-[11px] text-muted-foreground">
                     {formatEventTime(event.start)}
@@ -212,8 +236,13 @@ const UpcomingEventsCard: React.FC<{
           </div>
         ) : (
           <div className="text-center py-4">
-            <Calendar className="h-6 w-6 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">{t('aiPanel.noUpcomingEvents')}</p>
+            <Calendar
+              className="h-6 w-6 text-muted-foreground mx-auto mb-2"
+              aria-hidden="true"
+            />
+            <p className="text-sm text-muted-foreground">
+              {t('aiPanel.noUpcomingEvents')}
+            </p>
           </div>
         )}
       </CardContent>
@@ -234,7 +263,8 @@ const GmailSyncPanel: React.FC = () => {
   const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const connectTimerRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const connectTimerRef =
+    React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Clean up connect timer on unmount
   React.useEffect(() => {
@@ -319,21 +349,32 @@ const GmailSyncPanel: React.FC = () => {
 
   // Load emails and events when connected
   React.useEffect(() => {
-    if (connectionStatus.connected && connectionStatus.authenticated !== false) {
+    if (
+      connectionStatus.connected &&
+      connectionStatus.authenticated !== false
+    ) {
       loadRecentEmails();
       loadUpcomingEvents();
     } else {
       setEmails([]);
       setEvents([]);
     }
-  }, [connectionStatus.connected, connectionStatus.authenticated, loadRecentEmails, loadUpcomingEvents]);
+  }, [
+    connectionStatus.connected,
+    connectionStatus.authenticated,
+    loadRecentEmails,
+    loadUpcomingEvents,
+  ]);
 
   const handleConnect = async () => {
     try {
       setIsConnecting(true);
       const response = await window.kg.invoke('gmail:startOAuth', {});
       if (response.success) {
-        connectTimerRef.current = setTimeout(() => checkConnectionStatus(), 3000);
+        connectTimerRef.current = setTimeout(
+          () => checkConnectionStatus(),
+          3000
+        );
       } else {
         setConnectionStatus((prev) => ({
           ...prev,
@@ -405,7 +446,10 @@ const GmailSyncPanel: React.FC = () => {
           >
             {isRefreshing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden="true" />
+                <Loader2
+                  className="h-4 w-4 animate-spin mr-1"
+                  aria-hidden="true"
+                />
                 {t('aiPanel.refreshing')}
               </>
             ) : (
@@ -424,12 +468,23 @@ const GmailSyncPanel: React.FC = () => {
             </p>
           )}
 
-          <RecentEmailsCard emails={emails} loading={emailsLoading} error={emailsError} />
-          <UpcomingEventsCard events={events} loading={eventsLoading} error={eventsError} />
+          <RecentEmailsCard
+            emails={emails}
+            loading={emailsLoading}
+            error={emailsError}
+          />
+          <UpcomingEventsCard
+            events={events}
+            loading={eventsLoading}
+            error={eventsError}
+          />
         </div>
       ) : (
         <div className="text-center p-6 space-y-4">
-          <XCircle className="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
+          <XCircle
+            className="h-12 w-12 mx-auto text-muted-foreground"
+            aria-hidden="true"
+          />
           <div>
             <p className="text-sm font-medium text-foreground">
               {t('aiPanel.gmailNotConnected')}
@@ -532,7 +587,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     }
   };
 
-  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const debounceTimerRef =
+    React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Clean up debounce timer on unmount
   React.useEffect(() => {
@@ -601,7 +657,9 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         return {
           title: t('aiPanel.titleNetworkInsights'),
           subtitle: selectedData
-            ? t('aiPanel.subtitleNetworkAnalysis', { name: selectedData.name || 'current network' })
+            ? t('aiPanel.subtitleNetworkAnalysis', {
+                name: selectedData.name || 'current network',
+              })
             : t('aiPanel.subtitleNetworkDefault'),
           icon: FileText,
           defaultMode: 'report-insights' as AIMode,
@@ -640,10 +698,26 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   const renderModeButtons = () => {
     const modes = [
-      { key: 'contact-intelligence', label: t('aiPanel.modeIntelligence'), icon: Users },
-      { key: 'contact-enhancement', label: t('aiPanel.modeEnhancement'), icon: Brain },
-      { key: 'company-intelligence', label: t('aiPanel.modeCompanies'), icon: Building2 },
-      { key: 'report-insights', label: t('aiPanel.modeNetwork'), icon: FileText },
+      {
+        key: 'contact-intelligence',
+        label: t('aiPanel.modeIntelligence'),
+        icon: Users,
+      },
+      {
+        key: 'contact-enhancement',
+        label: t('aiPanel.modeEnhancement'),
+        icon: Brain,
+      },
+      {
+        key: 'company-intelligence',
+        label: t('aiPanel.modeCompanies'),
+        icon: Building2,
+      },
+      {
+        key: 'report-insights',
+        label: t('aiPanel.modeNetwork'),
+        icon: FileText,
+      },
       { key: 'gmail-sync', label: t('aiPanel.modeGmailSync'), icon: Mail },
       { key: 'chat', label: t('aiPanel.modeChat'), icon: MessageCircle },
       { key: 'processing', label: t('aiPanel.modeProcessing'), icon: Brain },
@@ -728,7 +802,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         return (
           <div className="flex-1 flex items-center justify-center text-muted-foreground">
             <div className="text-center">
-              <BarChart3 className="w-12 h-12 mx-auto mb-2 opacity-50" aria-hidden="true" />
+              <BarChart3
+                className="w-12 h-12 mx-auto mb-2 opacity-50"
+                aria-hidden="true"
+              />
               <p>{t('aiPanel.insightsComingSoon')}</p>
             </div>
           </div>
@@ -754,7 +831,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       <div className="flex-shrink-0 border-b border-border p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <config.icon className="w-5 h-5 text-blue-primary" aria-hidden="true" />
+            <config.icon
+              className="w-5 h-5 text-blue-primary"
+              aria-hidden="true"
+            />
             <h2 className="text-lg font-semibold text-foreground">
               {config.title}
             </h2>

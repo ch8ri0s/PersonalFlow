@@ -122,7 +122,7 @@ export class ComparisonService {
    * const result = service.batchCompare(candidatePairs, 'Contact');
    * const duplicates = result.data.filter(r => r.score.overall > 0.85);
    */
-   
+
   batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
     type: EntityType

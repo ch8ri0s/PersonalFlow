@@ -52,7 +52,9 @@ export async function performEncryptionMigration(
     // Clean up leftover temp file from any previous failed attempt
     if (fs.existsSync(tempPath)) {
       fs.unlinkSync(tempPath);
-      logger.info('Cleaned up leftover temp file from previous migration attempt');
+      logger.info(
+        'Cleaned up leftover temp file from previous migration attempt'
+      );
     }
 
     // Create backup of unencrypted database
@@ -84,7 +86,9 @@ export async function performEncryptionMigration(
     if (fs.existsSync(tempPath)) {
       try {
         fs.unlinkSync(tempPath);
-      } catch { /* ignore cleanup errors */ }
+      } catch {
+        /* ignore cleanup errors */
+      }
     }
 
     // Restore backup if migration failed
@@ -97,6 +101,8 @@ export async function performEncryptionMigration(
       }
     }
 
-    throw new Error(`Database encryption migration failed: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `Database encryption migration failed: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
 }

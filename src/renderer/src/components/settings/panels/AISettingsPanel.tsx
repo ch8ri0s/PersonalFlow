@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { FC, useEffect, useState, useCallback } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Eye,
@@ -255,9 +255,7 @@ const DeduplicationStatsPanel: FC<DeduplicationStatsPanelProps> = ({
                 {t('aiSettings.phoneticMatching')}
               </span>
               <Badge
-                variant={
-                  similarity.usePhoneticMatching ? 'default' : 'outline'
-                }
+                variant={similarity.usePhoneticMatching ? 'default' : 'outline'}
                 className="text-xs"
               >
                 {similarity.usePhoneticMatching
@@ -413,7 +411,9 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
             }
           >
             <div className="space-y-2">
-              <Label className="text-foreground">{t('settings.aiProvider')}</Label>
+              <Label className="text-foreground">
+                {t('settings.aiProvider')}
+              </Label>
               <Select value={pendingModel} onValueChange={handleAiModelChange}>
                 <SelectTrigger
                   data-testid={
@@ -504,7 +504,11 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     size="sm"
                     className="absolute right-0 top-0 h-full px-3 py-2"
                     onClick={() => setShowApiKey(!showApiKey)}
-                    aria-label={showApiKey ? t('settings.hideApiKey') : t('settings.showApiKey')}
+                    aria-label={
+                      showApiKey
+                        ? t('settings.hideApiKey')
+                        : t('settings.showApiKey')
+                    }
                     data-testid={
                       dataTestId
                         ? `${dataTestId}-toggle-api-key`
@@ -534,7 +538,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                   >
                     {isTestingConnection ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
+                        <Loader2
+                          className="h-4 w-4 animate-spin mr-2"
+                          aria-hidden="true"
+                        />
                         {t('settings.testingConnection')}
                       </>
                     ) : (

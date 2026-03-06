@@ -14,9 +14,10 @@ export interface ActivityCompletionSummaryProps {
 
 function formatDuration(
   seconds: number,
-  t: (key: string, params?: Record<string, unknown>) => string,
+  t: (key: string, params?: Record<string, unknown>) => string
 ): string {
-  if (seconds < 60) return t('activity.detail.seconds', { count: Math.round(seconds) });
+  if (seconds < 60)
+    return t('activity.detail.seconds', { count: Math.round(seconds) });
   const m = Math.floor(seconds / 60);
   const s = Math.round(seconds % 60);
   if (s === 0) return t('activity.detail.minutes', { count: m });
@@ -25,22 +26,27 @@ function formatDuration(
 
 function getResultContext(
   activity: ActivityItem,
-  t: (key: string, params?: Record<string, unknown>) => string,
+  t: (key: string, params?: Record<string, unknown>) => string
 ): string | null {
   const ctx = activity.context;
   if (!ctx) return null;
 
-  const suggestionsCreated = (ctx.suggestionsCreated ?? ctx.suggestions_created) as number | undefined;
+  const suggestionsCreated = (ctx.suggestionsCreated ??
+    ctx.suggestions_created) as number | undefined;
   if (suggestionsCreated != null && suggestionsCreated > 0) {
     return t('activity.createdSuggestions', { count: suggestionsCreated });
   }
 
-  const contactsCreated = (ctx.contactsCreated ?? ctx.contacts_created) as number | undefined;
+  const contactsCreated = (ctx.contactsCreated ?? ctx.contacts_created) as
+    | number
+    | undefined;
   if (contactsCreated != null && contactsCreated > 0) {
     return t('activity.createdContacts', { count: contactsCreated });
   }
 
-  const contactsImported = (ctx.contactsImported ?? ctx.contacts_imported) as number | undefined;
+  const contactsImported = (ctx.contactsImported ?? ctx.contacts_imported) as
+    | number
+    | undefined;
   if (contactsImported != null && contactsImported > 0) {
     return t('activity.importedContacts', { count: contactsImported });
   }
@@ -48,9 +54,9 @@ function getResultContext(
   return null;
 }
 
-export const ActivityCompletionSummary: React.FC<ActivityCompletionSummaryProps> = ({
-  activity,
-}) => {
+export const ActivityCompletionSummary: React.FC<
+  ActivityCompletionSummaryProps
+> = ({ activity }) => {
   const { t } = useTranslation();
 
   if (activity.status !== 'completed') return null;
@@ -58,9 +64,13 @@ export const ActivityCompletionSummary: React.FC<ActivityCompletionSummaryProps>
   // Calculate total duration
   let durationText: string | null = null;
   if (activity.startedAt && activity.completedAt) {
-    const diffMs = new Date(activity.completedAt).getTime() - new Date(activity.startedAt).getTime();
+    const diffMs =
+      new Date(activity.completedAt).getTime() -
+      new Date(activity.startedAt).getTime();
     const seconds = Math.max(0, Math.round(diffMs / 1000));
-    durationText = t('activity.detail.completedIn', { duration: formatDuration(seconds, t) });
+    durationText = t('activity.detail.completedIn', {
+      duration: formatDuration(seconds, t),
+    });
   }
 
   const itemsText =

@@ -76,7 +76,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   return (
     <TooltipProvider>
       <div
-        className="relative h-[52px] px-4 bg-background flex items-center shrink-0"
+        className="relative h-[52px] px-4 flex items-center shrink-0"
         data-testid="toolbar-container"
       >
         {/* Gradient bottom border */}
@@ -118,7 +118,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {onOpenCommandPalette && (
               <button
                 onClick={onOpenCommandPalette}
-                className="flex items-center gap-2 h-[32px] px-3 rounded-lg bg-muted text-muted-foreground text-xs hover:text-foreground hover:bg-muted/80 transition-colors"
+                className="flex items-center gap-2 h-[32px] px-3 rounded-lg bg-muted dark:bg-[#17304A] text-muted-foreground text-xs hover:text-foreground hover:bg-muted/80 dark:hover:bg-[#1E3D59] transition-colors"
                 data-testid="toolbar-command-palette-trigger"
                 aria-label={tAccessibility('openCommandPalette')}
               >

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, Suspense, lazy } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from '../hooks';
 import { Toaster } from 'react-hot-toast';
 
@@ -44,6 +44,7 @@ const UpdateNotification = lazy(() =>
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useOnboarding } from '../hooks/app/useOnboarding';
 
 // Stores
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -70,8 +71,10 @@ interface AppLayoutProps {
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
   const { tNavigation, tTooltips } = useTranslation();
+  const { isCompleted: onboardingCompleted, loading: onboardingLoading } =
+    useOnboarding();
 
-  // Custom hooks
+  // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
   const { isDarkMode, themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
@@ -108,19 +111,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     (state) => state.setShowGlobalAddCompanyModal
   );
 
-  // Route-based flags
+  // Route-based flags (needed before useEffect)
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
-
-  // Page metadata
-  const { title, tooltip: infoTooltip } = getPageMetadata(
-    location.pathname,
-    tNavigation,
-    tTooltips
-  );
-
-  // Toast configuration
-  const toastConfig = getToastConfig(isDarkMode);
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
@@ -144,6 +137,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       );
     };
   }, [isContactDetail, enhancementSidebarOpen]);
+
+  // Redirect to welcome if onboarding hasn't been completed
+  if (!onboardingLoading && !onboardingCompleted) {
+    return <Navigate to="/welcome" replace />;
+  }
+
+  // Page metadata
+  const { title, tooltip: infoTooltip } = getPageMetadata(
+    location.pathname,
+    tNavigation,
+    tTooltips
+  );
+
+  // Toast configuration
+  const toastConfig = getToastConfig(isDarkMode);
 
   /**
    * Handle global contact creation

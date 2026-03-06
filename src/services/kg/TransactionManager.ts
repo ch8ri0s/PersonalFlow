@@ -6,6 +6,7 @@
 import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import { logger } from '../../utils/logger';
 import { DatabaseError } from '../../utils/errors';
+import { SecurityValidator } from '../../utils/securityValidation';
 
 // SQLite error codes that are retryable
 const RETRYABLE_SQLITE_ERRORS = new Set([
@@ -311,6 +312,7 @@ export class TransactionManager {
    * Create a savepoint within a transaction
    */
   async createSavepoint(name: string): Promise<void> {
+    SecurityValidator.validateSavepointName(name);
     await this.db.run(`SAVEPOINT ${name}`);
   }
 
@@ -318,6 +320,7 @@ export class TransactionManager {
    * Release a savepoint
    */
   async releaseSavepoint(name: string): Promise<void> {
+    SecurityValidator.validateSavepointName(name);
     await this.db.run(`RELEASE SAVEPOINT ${name}`);
   }
 
@@ -325,6 +328,7 @@ export class TransactionManager {
    * Rollback to a savepoint
    */
   async rollbackToSavepoint(name: string): Promise<void> {
+    SecurityValidator.validateSavepointName(name);
     await this.db.run(`ROLLBACK TO SAVEPOINT ${name}`);
   }
 

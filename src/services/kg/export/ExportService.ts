@@ -100,10 +100,17 @@ export class ExportService extends BaseService {
           .map((c) => this.contactToVCard(c))
           .join('\n');
 
-        this.reportProgress(onProgress, contacts.length, contacts.length, 'writing');
+        this.reportProgress(
+          onProgress,
+          contacts.length,
+          contacts.length,
+          'writing'
+        );
         await fsPromises.writeFile(outputPath, vcardContent, 'utf-8');
 
-        logger.info(`Exported ${contacts.length} contacts to vCard`, { outputPath });
+        logger.info(`Exported ${contacts.length} contacts to vCard`, {
+          outputPath,
+        });
         return { path: outputPath, count: contacts.length };
       },
       { service: this.serviceName, operation: 'exportToVCard' }
@@ -132,7 +139,12 @@ export class ExportService extends BaseService {
         this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const csvContent = this.buildCsvContent(contacts, fields);
 
-        this.reportProgress(onProgress, contacts.length, contacts.length, 'writing');
+        this.reportProgress(
+          onProgress,
+          contacts.length,
+          contacts.length,
+          'writing'
+        );
         await fsPromises.writeFile(outputPath, csvContent, 'utf-8');
 
         logger.info(`Exported ${contacts.length} contacts to CSV`, {
@@ -161,7 +173,12 @@ export class ExportService extends BaseService {
       const batchIds = contactIds.slice(i, i + BATCH_SIZE);
       const batchResults = await this.fetchBatch(batchIds);
       results.push(...batchResults);
-      this.reportProgress(onProgress, Math.min(i + BATCH_SIZE, total), total, 'fetching');
+      this.reportProgress(
+        onProgress,
+        Math.min(i + BATCH_SIZE, total),
+        total,
+        'fetching'
+      );
     }
 
     return results;
@@ -176,21 +193,27 @@ export class ExportService extends BaseService {
     const batchResult = await this.entityService.batchGet(ids);
     if (!batchResult.success || !batchResult.data) return [];
 
-    const contacts = batchResult.data.filter((e: Entity) => e.type === 'Contact');
+    const contacts = batchResult.data.filter(
+      (e: Entity) => e.type === 'Contact'
+    );
     if (contacts.length === 0) return [];
 
     const contactIds = contacts.map((c: Entity) => c.id);
 
     // Batch fetch all relations for all contacts in one query
-    const relationsResult = await this.relationshipService.getBatchRelationships(contactIds);
-    const relationsMap: Record<string, Relation[]> = relationsResult.success && relationsResult.data
-      ? relationsResult.data
-      : {};
+    const relationsResult =
+      await this.relationshipService.getBatchRelationships(contactIds);
+    const relationsMap: Record<string, Relation[]> =
+      relationsResult.success && relationsResult.data
+        ? relationsResult.data
+        : {};
 
     // Collect all related entity IDs from all contacts' relations
     const allRelatedIds = new Set<string>();
     for (const contactId of contactIds) {
-      const relations = (relationsMap[contactId] || []).filter((r: Relation) => r.is_current !== false);
+      const relations = (relationsMap[contactId] || []).filter(
+        (r: Relation) => r.is_current !== false
+      );
       for (const rel of relations) {
         allRelatedIds.add(rel.to_entity_id);
       }
@@ -199,7 +222,9 @@ export class ExportService extends BaseService {
     // Batch fetch all related entities in one query
     const relatedEntitiesMap = new Map<string, Entity>();
     if (allRelatedIds.size > 0) {
-      const relatedResult = await this.entityService.batchGet(Array.from(allRelatedIds));
+      const relatedResult = await this.entityService.batchGet(
+        Array.from(allRelatedIds)
+      );
       if (relatedResult.success && relatedResult.data) {
         for (const entity of relatedResult.data) {
           relatedEntitiesMap.set(entity.id, entity);
@@ -209,7 +234,9 @@ export class ExportService extends BaseService {
 
     // Assemble contact data from the pre-fetched data
     return contacts.map((entity: Entity) => {
-      const relations = (relationsMap[entity.id] || []).filter((r: Relation) => r.is_current !== false);
+      const relations = (relationsMap[entity.id] || []).filter(
+        (r: Relation) => r.is_current !== false
+      );
       return this.assembleFromPrefetched(entity, relations, relatedEntitiesMap);
     });
   }
@@ -222,7 +249,9 @@ export class ExportService extends BaseService {
     relations: Relation[],
     entityMap: Map<string, Entity>
   ): ContactExportData {
-    const resolveEntities = (relationType: string): Array<{ value: string; type: string }> => {
+    const resolveEntities = (
+      relationType: string
+    ): Array<{ value: string; type: string }> => {
       return relations
         .filter((r) => r.relation_type === relationType)
         .map((rel) => {
@@ -230,14 +259,21 @@ export class ExportService extends BaseService {
           if (!related) return null;
           const props = related.properties || {};
           return {
-            value: props.value || props.email || props.phone || related.name || '',
+            value:
+              props.value || props.email || props.phone || related.name || '',
             type: props.type || 'other',
           };
         })
-        .filter((item): item is { value: string; type: string } => item !== null);
+        .filter(
+          (item): item is { value: string; type: string } => item !== null
+        );
     };
 
-    const resolveCompanies = (): Array<{ name: string; job_title: string; is_current: boolean }> => {
+    const resolveCompanies = (): Array<{
+      name: string;
+      job_title: string;
+      is_current: boolean;
+    }> => {
       return relations
         .filter((r) => r.relation_type === 'works_at')
         .map((rel) => {
@@ -249,7 +285,12 @@ export class ExportService extends BaseService {
             is_current: rel.is_current !== false,
           };
         })
-        .filter((item): item is { name: string; job_title: string; is_current: boolean } => item !== null);
+        .filter(
+          (
+            item
+          ): item is { name: string; job_title: string; is_current: boolean } =>
+            item !== null
+        );
     };
 
     return {
@@ -273,7 +314,9 @@ export class ExportService extends BaseService {
     const lines: string[] = ['BEGIN:VCARD', 'VERSION:4.0'];
 
     // FN (formatted name) - REQUIRED in vCard 4.0
-    const fullName = [contact.first_name, contact.last_name].filter(Boolean).join(' ');
+    const fullName = [contact.first_name, contact.last_name]
+      .filter(Boolean)
+      .join(' ');
     lines.push(`FN:${this.escapeVCardValue(fullName || 'Unknown')}`);
 
     // N (structured name)
@@ -283,13 +326,19 @@ export class ExportService extends BaseService {
 
     // EMAIL
     for (const email of contact.emails) {
-      const typeParam = email.type && email.type !== 'other' ? `;TYPE=${email.type.toUpperCase()}` : '';
+      const typeParam =
+        email.type && email.type !== 'other'
+          ? `;TYPE=${email.type.toUpperCase()}`
+          : '';
       lines.push(`EMAIL${typeParam}:${this.escapeVCardValue(email.value)}`);
     }
 
     // TEL
     for (const phone of contact.phones) {
-      const typeParam = phone.type && phone.type !== 'other' ? `;TYPE=${phone.type.toUpperCase()}` : '';
+      const typeParam =
+        phone.type && phone.type !== 'other'
+          ? `;TYPE=${phone.type.toUpperCase()}`
+          : '';
       lines.push(`TEL${typeParam}:${this.escapeVCardValue(phone.value)}`);
     }
 
@@ -333,7 +382,10 @@ export class ExportService extends BaseService {
   private formatVCardTimestamp(timestamp: string): string {
     try {
       const date = new Date(timestamp);
-      return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+      return date
+        .toISOString()
+        .replace(/[-:]/g, '')
+        .replace(/\.\d{3}/, '');
     } catch {
       return timestamp;
     }
@@ -342,7 +394,10 @@ export class ExportService extends BaseService {
   /**
    * Build CSV content from contact data and selected fields
    */
-  private buildCsvContent(contacts: ContactExportData[], fields: ExportableField[]): string {
+  private buildCsvContent(
+    contacts: ContactExportData[],
+    fields: ExportableField[]
+  ): string {
     const headers = fields.map((f) => f.label);
     const lines: string[] = [headers.map((h) => escapeCsvValue(h)).join(',')];
 

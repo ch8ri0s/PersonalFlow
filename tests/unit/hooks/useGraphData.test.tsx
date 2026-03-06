@@ -35,7 +35,12 @@ describe('useGraphData', () => {
           { id: 'node-2', label: 'Acme Corp', type: 'Company' },
         ],
         edges: [
-          { id: 'edge-1', source: 'node-1', target: 'node-2', type: 'works_at' },
+          {
+            id: 'edge-1',
+            source: 'node-1',
+            target: 'node-2',
+            type: 'works_at',
+          },
         ],
       };
 
@@ -141,7 +146,7 @@ describe('useGraphData', () => {
       const options: GraphOptions = { showLabels: true };
       const { result } = renderHook(() => useGraphData(data, options));
 
-      expect(result.current.edges[0].label).toBe('Works at');
+      expect(result.current.edges[0].label).toBe('network.worksAt');
     });
 
     it('should hide labels when showLabels option is false', () => {
@@ -265,7 +270,9 @@ describe('useGraphData', () => {
 
       const { result } = renderHook(() => useGraphData(data));
 
-      const contactNode = result.current.nodes.find((n) => n.id === 'contact-1');
+      const contactNode = result.current.nodes.find(
+        (n) => n.id === 'contact-1'
+      );
       expect(contactNode?.data.worksAt).toBe('Acme Corp');
       expect(contactNode?.data.jobTitle).toBe('CEO');
       expect(contactNode?.data.employmentStatus).toBe('current');
@@ -304,7 +311,9 @@ describe('useGraphData', () => {
 
       const { result } = renderHook(() => useGraphData(data));
 
-      const companyNode = result.current.nodes.find((n) => n.id === 'company-1');
+      const companyNode = result.current.nodes.find(
+        (n) => n.id === 'company-1'
+      );
       expect(companyNode?.data.employees).toHaveLength(2);
       expect(companyNode?.data.employees).toContain('John Doe');
       expect(companyNode?.data.employees).toContain('Jane Smith');
@@ -338,7 +347,9 @@ describe('useGraphData', () => {
 
       const { result } = renderHook(() => useGraphData(data));
 
-      const contactNode = result.current.nodes.find((n) => n.id === 'contact-1');
+      const contactNode = result.current.nodes.find(
+        (n) => n.id === 'contact-1'
+      );
       expect(contactNode?.data.employmentStatus).toBe('former');
     });
   });
@@ -369,7 +380,9 @@ describe('useGraphData', () => {
 
       const { result } = renderHook(() => useGraphData(data));
 
-      const contactNode = result.current.nodes.find((n) => n.id === 'contact-1');
+      const contactNode = result.current.nodes.find(
+        (n) => n.id === 'contact-1'
+      );
       expect(contactNode?.data.tags).toHaveLength(2);
       expect(contactNode?.data.tags).toContain('VIP');
       expect(contactNode?.data.tags).toContain('Conference 2024');
@@ -386,9 +399,24 @@ describe('useGraphData', () => {
           { id: 'tag-1', label: 'VIP', type: 'Tag' },
         ],
         edges: [
-          { id: 'edge-1', source: 'contact-1', target: 'company-1', type: 'works_at' },
-          { id: 'edge-2', source: 'contact-2', target: 'company-1', type: 'works_at' },
-          { id: 'edge-3', source: 'contact-1', target: 'tag-1', type: 'tagged_with' },
+          {
+            id: 'edge-1',
+            source: 'contact-1',
+            target: 'company-1',
+            type: 'works_at',
+          },
+          {
+            id: 'edge-2',
+            source: 'contact-2',
+            target: 'company-1',
+            type: 'works_at',
+          },
+          {
+            id: 'edge-3',
+            source: 'contact-1',
+            target: 'tag-1',
+            type: 'tagged_with',
+          },
         ],
       };
 

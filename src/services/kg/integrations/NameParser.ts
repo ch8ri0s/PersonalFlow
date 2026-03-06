@@ -23,10 +23,12 @@ export interface ParsedName {
 }
 
 /** Salutations to strip from the beginning of names */
-const SALUTATION_REGEX = /^(?:Mr\.?|Mrs\.?|Ms\.?|Miss\.?|Dr\.?|Prof\.?|Rev\.?|Sir|Dame|Mx\.?)\s+/i;
+const SALUTATION_REGEX =
+  /^(?:Mr\.?|Mrs\.?|Ms\.?|Miss\.?|Dr\.?|Prof\.?|Rev\.?|Sir|Dame|Mx\.?)\s+/i;
 
 /** Suffixes to strip from the end of names */
-const SUFFIX_REGEX = /\s+(?:Jr\.?|Sr\.?|III?|IV|V|Ph\.?D\.?|M\.?D\.?|Esq\.?|MBA|CPA|DDS|RN)\.?$/i;
+const SUFFIX_REGEX =
+  /\s+(?:Jr\.?|Sr\.?|III?|IV|V|Ph\.?D\.?|M\.?D\.?|Esq\.?|MBA|CPA|DDS|RN)\.?$/i;
 
 /** Capitalize first letter of a word */
 function capitalize(word: string): string {

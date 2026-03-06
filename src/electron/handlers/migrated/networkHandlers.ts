@@ -17,7 +17,9 @@ export function registerNetworkHandlers(
 ): void {
   const networkStatusService = services.networkStatusService;
   if (!networkStatusService) {
-    logger.warn('NetworkStatusService not available, skipping network handlers');
+    logger.warn(
+      'NetworkStatusService not available, skipping network handlers'
+    );
     return;
   }
   // ===== GET NETWORK STATUS =====

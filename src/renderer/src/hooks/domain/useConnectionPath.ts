@@ -52,7 +52,11 @@ export interface UseConnectionPathReturn {
   /** Search performance in ms */
   searchDurationMs: number | null;
   /** Find path between two entities */
-  findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) => Promise<void>;
+  findPath: (
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number
+  ) => Promise<void>;
   /** Clear path result */
   clearResult: () => void;
 }

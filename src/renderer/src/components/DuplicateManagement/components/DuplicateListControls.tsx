@@ -112,7 +112,9 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
             htmlFor="confidence-filter"
             className="block text-sm font-medium mb-2"
           >
-            {tDuplicates('filters.minConfidencePercent', { percent: confidencePercentage })}
+            {tDuplicates('filters.minConfidencePercent', {
+              percent: confidencePercentage,
+            })}
           </label>
           <input
             id="confidence-filter"
@@ -143,12 +145,18 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
             onClick={onScan}
             disabled={isLoading}
             className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            aria-label={isLoading ? 'Refreshing duplicate groups...' : 'Refresh duplicate detection'}
+            aria-label={
+              isLoading
+                ? 'Refreshing duplicate groups...'
+                : 'Refresh duplicate detection'
+            }
             aria-busy={isLoading}
             aria-disabled={isLoading}
             data-testid="duplicates-list-refresh-button"
           >
-            {isLoading ? tDuplicates('actions.scanning') : tDuplicates('actions.refresh')}
+            {isLoading
+              ? tDuplicates('actions.scanning')
+              : tDuplicates('actions.refresh')}
           </button>
         </div>
       </div>
@@ -209,7 +217,11 @@ export const DuplicateListPagination: React.FC<
         aria-live="polite"
         data-testid="duplicates-list-pagination-info"
       >
-        {tDuplicates('list.showingRange', { start: startItem, end: endItem, total: totalCount })}
+        {tDuplicates('list.showingRange', {
+          start: startItem,
+          end: endItem,
+          total: totalCount,
+        })}
       </div>
       <div
         className="flex gap-2"

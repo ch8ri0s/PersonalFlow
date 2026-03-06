@@ -358,7 +358,7 @@ export function registerCompanyHandlers(
   // ===== BULK COMPANY ENRICHMENT =====
   factory.register({
     channel: 'company:bulkEnrichment',
-    schema: undefined,
+    schema: schemas.company.bulkEnrichment,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
 
     handler: async (params: any) => {

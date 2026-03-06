@@ -34,10 +34,7 @@ export function registerContactCompanyHandlers(
       });
 
       // Validate required services
-      if (
-        !services.kgEntityService ||
-        !services.kgContactRelationService
-      ) {
+      if (!services.kgEntityService || !services.kgContactRelationService) {
         return {
           success: false,
           error: 'Required services not available',

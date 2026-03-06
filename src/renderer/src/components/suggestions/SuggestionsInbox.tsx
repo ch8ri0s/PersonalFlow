@@ -87,7 +87,9 @@ const EmptyState = ({ status }: { status: SuggestionStatus }) => {
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <InboxIcon />
       <h3 className="font-medium text-lg">{t(titleKeys[status])}</h3>
-      <p className="text-sm text-muted-foreground max-w-sm">{t(descriptionKeys[status])}</p>
+      <p className="text-sm text-muted-foreground max-w-sm">
+        {t(descriptionKeys[status])}
+      </p>
     </div>
   );
 };
@@ -122,7 +124,10 @@ const FilterBar = ({
   const { t } = useTranslation();
 
   return (
-    <nav className="flex items-center gap-2 pb-4 border-b" aria-label={t('suggestions.filterToolbar')}>
+    <nav
+      className="flex items-center gap-2 pb-4 border-b"
+      aria-label={t('suggestions.filterToolbar')}
+    >
       {/* Filter dropdowns: Select with ChevronDown to hint at filter options */}
       <Select
         value={statusFilter}
@@ -136,7 +141,9 @@ const FilterBar = ({
           <SelectItem value="pending">{t('suggestions.pending')}</SelectItem>
           <SelectItem value="deferred">{t('suggestions.snoozed')}</SelectItem>
           <SelectItem value="approved">{t('suggestions.approved')}</SelectItem>
-          <SelectItem value="dismissed">{t('suggestions.dismissed')}</SelectItem>
+          <SelectItem value="dismissed">
+            {t('suggestions.dismissed')}
+          </SelectItem>
         </SelectContent>
       </Select>
 
@@ -167,7 +174,9 @@ const FilterBar = ({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{t('suggestions.allConfidence')}</SelectItem>
-          <SelectItem value="high">{t('suggestions.highConfidence')}</SelectItem>
+          <SelectItem value="high">
+            {t('suggestions.highConfidence')}
+          </SelectItem>
           <SelectItem value="low">{t('suggestions.lowConfidence')}</SelectItem>
         </SelectContent>
       </Select>
@@ -175,16 +184,27 @@ const FilterBar = ({
       {/* Sort: visually distinct with ArrowUpDown icon and solid border */}
       <Select
         value={sortOrder}
-        onValueChange={(v) => setSortOrder(v as 'confidence' | 'created_at' | 'relevance')}
+        onValueChange={(v) =>
+          setSortOrder(v as 'confidence' | 'created_at' | 'relevance')
+        }
       >
         <SelectTrigger className="w-[130px] h-8 text-sm">
-          <ArrowUpDown className="h-3.5 w-3.5 opacity-50 mr-1" aria-hidden="true" />
+          <ArrowUpDown
+            className="h-3.5 w-3.5 opacity-50 mr-1"
+            aria-hidden="true"
+          />
           <SelectValue placeholder={t('suggestions.sortBy')} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="relevance">{t('suggestions.sortByRelevance')}</SelectItem>
-          <SelectItem value="confidence">{t('suggestions.sortByConfidence')}</SelectItem>
-          <SelectItem value="created_at">{t('suggestions.sortByDate')}</SelectItem>
+          <SelectItem value="relevance">
+            {t('suggestions.sortByRelevance')}
+          </SelectItem>
+          <SelectItem value="confidence">
+            {t('suggestions.sortByConfidence')}
+          </SelectItem>
+          <SelectItem value="created_at">
+            {t('suggestions.sortByDate')}
+          </SelectItem>
         </SelectContent>
       </Select>
 
@@ -238,7 +258,9 @@ const BulkActionsBar = ({
         className="h-8"
         onClick={selectedCount === totalCount ? onClearSelection : onSelectAll}
       >
-        {selectedCount === totalCount ? t('suggestions.deselectAll') : t('suggestions.selectAll')}
+        {selectedCount === totalCount
+          ? t('suggestions.deselectAll')
+          : t('suggestions.selectAll')}
       </Button>
       {selectedCount > 0 && (
         <>
@@ -301,12 +323,7 @@ const ErrorBanner = ({
   return (
     <div className="bg-destructive/10 text-destructive rounded-md p-4 mb-4">
       <p className="text-sm">{error}</p>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-2"
-        onClick={onRetry}
-      >
+      <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
         {t('suggestions.tryAgain')}
       </Button>
     </div>

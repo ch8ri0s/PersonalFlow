@@ -76,15 +76,9 @@ export const DataSourcePanel: React.FC<DataSourcePanelProps> = ({
       />
 
       <CardContent data-testid={`datasource-${sourceId}-panel-content`}>
-        <DataSourcePanelAlerts
-          error={error}
-          successMessage={successMessage}
-        />
+        <DataSourcePanelAlerts error={error} successMessage={successMessage} />
 
-        <DataSourceScanProgress
-          sourceId={sourceId}
-          progress={progress}
-        />
+        <DataSourceScanProgress sourceId={sourceId} progress={progress} />
 
         {children}
       </CardContent>

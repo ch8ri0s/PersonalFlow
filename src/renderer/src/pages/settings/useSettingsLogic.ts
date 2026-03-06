@@ -15,10 +15,12 @@ import {
 import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
 import type {
+  IntegrationStatus,
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
+import type { Settings } from '../../hooks/app/useSettings';
 import { updatePromptInCategory } from './helpers/promptHelpers';
 
 export interface SettingsTab {
@@ -219,9 +221,9 @@ const DEFAULT_PROMPTS: PromptCategory[] = [
 
 // Helper function to create integration services
 const createIntegrationServices = (
-  gmailStatus: any,
-  linkedinStatus: any,
-  macContactsStatus: any
+  gmailStatus: IntegrationStatus | null,
+  linkedinStatus: IntegrationStatus | null,
+  macContactsStatus: IntegrationStatus | null
 ): IntegrationService[] => {
   const services: IntegrationService[] = [
     {
@@ -235,7 +237,7 @@ const createIntegrationServices = (
       id: 'linkedin',
       name: 'LinkedIn',
       icon: Linkedin,
-      description: 'Import LinkedIn connections',
+      description: 'Capture LinkedIn profiles with Chrome extension',
       status: linkedinStatus || { connected: false },
     },
   ];
@@ -253,6 +255,15 @@ const createIntegrationServices = (
   return services;
 };
 
+/** Shape of a searchable settings item */
+interface SettingsSearchItem {
+  id: string;
+  title: string;
+  description?: string;
+  keywords?: string[];
+  tabId: string;
+}
+
 export interface UseSettingsLogicReturn {
   // State
   activeTab: string;
@@ -260,28 +271,28 @@ export interface UseSettingsLogicReturn {
   selectedPromptCategory: string | null;
 
   // Settings data
-  settings: any;
+  settings: Settings;
   isLoading: boolean;
   isSaving: boolean;
   saveMessage: Message | null;
 
   // Integration status
-  gmailStatus: any;
-  linkedinStatus: any;
-  macContactsStatus: any;
+  gmailStatus: IntegrationStatus | null;
+  linkedinStatus: IntegrationStatus | null;
+  macContactsStatus: IntegrationStatus | null;
 
   // Handlers
   setActiveTab: (tab: string) => void;
   setShowPromptModal: (show: boolean) => void;
   setSelectedPromptCategory: (category: string | null) => void;
-  updateSetting: (key: string, value: any) => void;
+  updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   connectIntegration: (service: string) => Promise<void>;
-  disconnectIntegration: (service: string) => void;
+  disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 
   // Search
   searchQuery: string;
-  searchResults: any[];
+  searchResults: SettingsSearchItem[];
   handleSearch: (query: string) => void;
 
   // Theme
@@ -386,9 +397,12 @@ export function useSettingsLogic(
   );
 
   const handleUpdateSetting = useCallback(
-    (key: string, value: any) => {
-      logger.info('Updating setting', { key, value } as Record<string, any>);
-      updateSetting(key as keyof typeof settings, value);
+    <K extends keyof Settings>(key: K, value: Settings[K]) => {
+      logger.info('Updating setting', { key, value } as Record<
+        string,
+        unknown
+      >);
+      updateSetting(key, value);
       trackEvent('setting_changed', { setting: key, value });
     },
     [updateSetting, trackEvent]

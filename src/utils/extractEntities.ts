@@ -13,7 +13,9 @@ interface EntityQueryResultShape {
   offset?: number;
 }
 
-export function extractEntitiesFromResult(result: ServiceResult<EntityQueryResultShape | Entity[]>): Entity[] {
+export function extractEntitiesFromResult(
+  result: ServiceResult<EntityQueryResultShape | Entity[]>
+): Entity[] {
   if (!result || !result.data) return [];
 
   const data = result.data;

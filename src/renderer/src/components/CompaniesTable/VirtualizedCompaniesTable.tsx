@@ -36,6 +36,7 @@ import {
 } from '../../ui';
 
 import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
+import { useTranslation } from '../../hooks';
 import { logger } from '../../utils/logger';
 import { Company as EntityCompany } from '../../types';
 
@@ -115,6 +116,7 @@ export const VirtualizedCompaniesTable = forwardRef<
     ref
   ) => {
     const navigate = useNavigate();
+    const { tCompanies, tContacts } = useTranslation();
 
     // Internal state for companies data - normalize prop data
     const [companies, setCompanies] = useState<DisplayCompany[]>(
@@ -291,7 +293,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         {
           id: 'name',
           accessorKey: 'name',
-          header: 'Company',
+          header: tContacts('company'),
           cell: ({ row }) => {
             const company = row.original;
             return (
@@ -341,7 +343,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         {
           id: 'industry',
           accessorKey: 'industry',
-          header: 'Industry/Sector',
+          header: tCompanies('industry'),
           cell: ({ row }) => {
             const company = row.original;
             return (
@@ -369,7 +371,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         {
           id: 'contact_count',
           accessorKey: 'contact_count',
-          header: 'Contacts',
+          header: tCompanies('contactsTab'),
           cell: ({ row }) => {
             const company = row.original;
             const count = company.contact_count || 0;
@@ -406,7 +408,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         {
           id: 'website',
           accessorKey: 'website',
-          header: 'Website',
+          header: tCompanies('website'),
           cell: ({ row }) => {
             const company = row.original;
             const website =
@@ -496,7 +498,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           enableSorting: false,
         },
       ],
-      [navigate]
+      [navigate, tCompanies, tContacts]
     );
 
     // No client-side filtering - use server-side search via VirtualizedDataTable
@@ -569,10 +571,10 @@ export const VirtualizedCompaniesTable = forwardRef<
           columns={columns}
           data={filteredData}
           searchColumn="name"
-          searchPlaceholder="Search companies..."
+          searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}
           pageSize={pageSize}
-          emptyMessage="No companies found"
+          emptyMessage={tCompanies('noCompaniesFound')}
           virtualized={true}
           estimatedRowHeight={60}
           persistentSettings={{

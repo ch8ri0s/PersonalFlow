@@ -13,7 +13,9 @@ export const MergeHistoryHeader: React.FC<MergeHistoryHeaderProps> = ({
 
   return (
     <div data-testid="merge-history-header">
-      <h1 className="text-3xl font-bold tracking-tight">{tDuplicates('mergeHistory.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">
+        {tDuplicates('mergeHistory.title')}
+      </h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {entityId
           ? tDuplicates('mergeHistory.descriptionForEntity')

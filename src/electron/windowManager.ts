@@ -51,7 +51,8 @@ function setupCSP(): void {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
         "img-src 'self' data: blob:",
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
-        "connect-src 'self' ws://localhost:* http://localhost:* " + allowedConnectSources, // Dev + allowlisted domains
+        "connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* " +
+          allowedConnectSources, // Dev + allowlisted domains (127.0.0.1 for LinkedIn extension health check)
         "worker-src 'self' blob:",
       ].join('; ')
     : [
@@ -62,6 +63,7 @@ function setupCSP(): void {
         "font-src 'self' data:",
         `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
         "worker-src 'self' blob:",
+        'upgrade-insecure-requests',
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -145,7 +147,9 @@ export function createWindow(): BrowserWindow {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
-        // SECURITY: Disabled in dev for Vite HMR/local file access. Enabled in production.
+        // SECURITY: webSecurity=false in dev disables same-origin policy, required for
+        // Vite HMR cross-origin requests. Always true in production builds. Accepted risk
+        // because dev mode is localhost-only and never shipped. (SEC-OWASP-007)
         webSecurity: !isDev,
         preload: resolvePreloadPath(),
       },

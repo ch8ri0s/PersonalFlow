@@ -4,10 +4,7 @@
  */
 
 export { ContactModal } from './ContactModal';
-export type {
-  ContactModalProps,
-  FormDisplayMode,
-} from './ContactModal';
+export type { ContactModalProps, FormDisplayMode } from './ContactModal';
 export type {
   ContactFormData,
   ContactSubmissionData,

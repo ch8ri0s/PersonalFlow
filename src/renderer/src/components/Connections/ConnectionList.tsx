@@ -133,8 +133,8 @@ export const ConnectionList = ({
       {/* Header with count */}
       <div className="flex items-center justify-between mb-2">
         <span className="text-sm text-muted-foreground">
-          Showing {connections.length} of {total}{' '}
-          {degree === 2 ? '2nd' : '3rd'} degree connections
+          Showing {connections.length} of {total} {degree === 2 ? '2nd' : '3rd'}{' '}
+          degree connections
         </span>
       </div>
 

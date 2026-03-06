@@ -41,8 +41,7 @@
 
 import { useState, useEffect, RefObject } from 'react';
 
-export interface UseIntersectionObserverOptions
-  extends IntersectionObserverInit {
+export interface UseIntersectionObserverOptions extends IntersectionObserverInit {
   freezeOnceVisible?: boolean;
 }
 

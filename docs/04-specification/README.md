@@ -36,13 +36,23 @@ This directory contains the comprehensive system architecture specification for 
 - Migration scripts from existing schema
 - Query optimization patterns and indexes
 
-### **[03-implementation-guide.md](./03-implementation-guide.md)**
-**Detailed implementation instructions and code patterns**
-- Phase-by-phase development roadmap (14 weeks Phase 1)
-- Service implementation patterns with TypeScript examples
-- Security implementation with biometric authentication
-- Performance optimization strategies
-- Comprehensive testing approach
+### **[03-contact-modal-workflow-architecture.md](./03-contact-modal-workflow-architecture.md)**
+**Contact modal workflow and data flow architecture**
+- Multi-step modal data collection pattern
+- Step-by-step workflow for contact creation and editing
+- Data flow between modal steps and backend services
+
+### **[04-vector-architecture.md](./04-vector-architecture.md)**
+**Vector search and embedding architecture**
+- Vector storage and retrieval patterns
+- Embedding generation with Transformers.js
+- Semantic search implementation
+
+### **[05-network-graph-architecture.md](./05-network-graph-architecture.md)**
+**Network graph visualization architecture**
+- Graph rendering and layout algorithms
+- Node and edge data modeling
+- Interactive graph navigation patterns
 
 ### **[data-models/](./data-models/)**
 **Database schemas and data modeling specifications**

@@ -7,6 +7,7 @@
 
 import React, { useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
+import { useTranslation } from '../../hooks';
 import {
   MoreHorizontal,
   Mail,
@@ -95,6 +96,7 @@ export const useContactTableColumns = ({
   onTagClick,
   highlightMap,
 }: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
+  const { tContacts } = useTranslation();
   return useMemo<ColumnDef<Contact>[]>(
     () => [
       {
@@ -157,7 +159,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tContacts('name'),
         accessorFn: (contact) => getDisplayName(contact),
         cell: ({ row }) => {
           const contact = row.original;
@@ -205,7 +207,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'email',
-        header: 'Email',
+        header: tContacts('email'),
         accessorFn: (contact) => getPrimaryEmail(contact),
         cell: ({ row }) => {
           const contact = row.original;
@@ -231,7 +233,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'phone',
-        header: 'Phone',
+        header: tContacts('phone'),
         accessorFn: (contact) => getPrimaryPhone(contact),
         cell: ({ row }) => {
           const contact = row.original;
@@ -257,7 +259,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'company',
-        header: 'Company',
+        header: tContacts('company'),
         accessorKey: 'company',
         cell: ({ row }) => {
           const contact = row.original;
@@ -302,7 +304,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'jobTitle',
-        header: 'Job Title',
+        header: tContacts('jobTitle'),
         accessorKey: 'jobTitle',
         cell: ({ row, getValue }) => {
           const contact = row.original;
@@ -324,7 +326,7 @@ export const useContactTableColumns = ({
       },
       {
         id: 'tags',
-        header: 'Tags',
+        header: tContacts('tags'),
         accessorKey: 'tags',
         cell: ({ row, getValue }) => {
           const contact = row.original;
@@ -443,6 +445,7 @@ export const useContactTableColumns = ({
       trackContactAction,
       onTagClick,
       highlightMap,
+      tContacts,
     ]
   );
 };

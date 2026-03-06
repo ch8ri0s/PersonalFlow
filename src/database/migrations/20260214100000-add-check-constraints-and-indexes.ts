@@ -205,7 +205,10 @@ export function up(db: Database.Database): void {
   const gmailCols = getColumns(db, 'gmail_scan_state');
 
   let gmailMapping: ColumnMapping = {};
-  if (gmailCols.includes('emails_scanned') && !gmailCols.includes('total_emails')) {
+  if (
+    gmailCols.includes('emails_scanned') &&
+    !gmailCols.includes('total_emails')
+  ) {
     // Original schema: id, status, started_at, last_page_token, emails_scanned, contacts_found, last_error, updated_at
     gmailMapping = {
       total_emails: '0',
@@ -217,7 +220,12 @@ export function up(db: Database.Database): void {
     };
   }
 
-  safeTableRecreate(db, 'gmail_scan_state', GMAIL_SCAN_STATE_SCHEMA, gmailMapping);
+  safeTableRecreate(
+    db,
+    'gmail_scan_state',
+    GMAIL_SCAN_STATE_SCHEMA,
+    gmailMapping
+  );
 
   // --- Performance indexes ---
   db.exec(`

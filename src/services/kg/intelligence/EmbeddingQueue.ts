@@ -151,7 +151,11 @@ export class EmbeddingQueue {
     };
 
     // Story 15.3: Register activity on first enqueue when queue was idle
-    if (this.activityRegistryService && !this.activityId && this.queue.length === 0) {
+    if (
+      this.activityRegistryService &&
+      !this.activityId &&
+      this.queue.length === 0
+    ) {
       const activity = this.activityRegistryService.registerActivity({
         workflow_type: 'embedding_generation',
         title: 'Embedding Generation',
@@ -160,7 +164,9 @@ export class EmbeddingQueue {
         notification_tier: 'silent',
       });
       this.activityId = activity.id;
-      this.activityRegistryService.updateActivity(activity.id, { current_stage: 'Queue' });
+      this.activityRegistryService.updateActivity(activity.id, {
+        current_stage: 'Queue',
+      });
     }
 
     // Insert based on priority (higher priority = earlier in queue)
@@ -305,7 +311,11 @@ export class EmbeddingQueue {
       let batchProcessed = 0;
 
       for (const request of batch) {
-        this.emitProgress({ type: 'started', requestId: request.requestId, entityId: request.entityId });
+        this.emitProgress({
+          type: 'started',
+          requestId: request.requestId,
+          entityId: request.entityId,
+        });
 
         try {
           const result = await this.processor(request.text);
@@ -315,13 +325,20 @@ export class EmbeddingQueue {
             this.handleFailure(request, result.error || 'Unknown error');
           }
         } catch (err) {
-          this.handleFailure(request, err instanceof Error ? err.message : 'Unknown error');
+          this.handleFailure(
+            request,
+            err instanceof Error ? err.message : 'Unknown error'
+          );
         }
 
         batchProcessed++;
       }
 
-      this.emitProgress({ type: 'batch-complete', batchProcessed, batchTotal: batch.length });
+      this.emitProgress({
+        type: 'batch-complete',
+        batchProcessed,
+        batchTotal: batch.length,
+      });
       this.updateActivityProgress();
     } finally {
       this.isProcessing = false;
@@ -331,7 +348,10 @@ export class EmbeddingQueue {
   }
 
   /** Resolve a successful embedding result. */
-  private resolveSuccess(request: EmbeddingRequest, embedding: Float32Array): void {
+  private resolveSuccess(
+    request: EmbeddingRequest,
+    embedding: Float32Array
+  ): void {
     const embeddingResult: EmbeddingResult = {
       entityId: request.entityId,
       embedding,
@@ -354,9 +374,11 @@ export class EmbeddingQueue {
   /** Update activity progress after a batch completes. */
   private updateActivityProgress(): void {
     if (!this.activityRegistryService || !this.activityId) return;
-    const totalItems = this.completedCount + this.failedCount + this.queue.length;
+    const totalItems =
+      this.completedCount + this.failedCount + this.queue.length;
     const processed = this.completedCount + this.failedCount;
-    const percent = totalItems > 0 ? Math.round((processed / totalItems) * 100) : 0;
+    const percent =
+      totalItems > 0 ? Math.round((processed / totalItems) * 100) : 0;
     this.activityRegistryService.updateActivity(this.activityId, {
       current_stage: 'Process',
       completed_stages: 1,
@@ -368,7 +390,12 @@ export class EmbeddingQueue {
 
   /** Complete activity when queue drains. */
   private finalizeIfDrained(): void {
-    if (this.queue.length > 0 || !this.activityRegistryService || !this.activityId) return;
+    if (
+      this.queue.length > 0 ||
+      !this.activityRegistryService ||
+      !this.activityId
+    )
+      return;
     this.activityRegistryService.updateActivity(this.activityId, {
       completed_stages: 2,
       progress_percent: 100,

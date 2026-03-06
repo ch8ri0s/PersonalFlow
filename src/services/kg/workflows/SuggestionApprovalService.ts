@@ -638,7 +638,10 @@ export class SuggestionApprovalService extends BaseService {
         .get(normalizedEmail);
       return !!row;
     } catch (err) {
-      logger.warn('Failed to check email blocklist', { email: normalizedEmail, error: err });
+      logger.warn('Failed to check email blocklist', {
+        email: normalizedEmail,
+        error: err,
+      });
       return false;
     }
   }
@@ -681,7 +684,10 @@ export class SuggestionApprovalService extends BaseService {
         .run(normalizedEmail);
       return result.changes > 0;
     } catch (err) {
-      logger.warn('Failed to remove email from blocklist', { email: normalizedEmail, error: err });
+      logger.warn('Failed to remove email from blocklist', {
+        email: normalizedEmail,
+        error: err,
+      });
       return false;
     }
   }

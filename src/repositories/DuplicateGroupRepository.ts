@@ -626,7 +626,9 @@ export class DuplicateGroupRepository extends BaseRepository<
    * Delete all pending groups for a given entity type
    * Used to clean up before a fresh detection scan
    */
-  async deletePendingGroups(entity_type: 'Contact' | 'Company'): Promise<number> {
+  async deletePendingGroups(
+    entity_type: 'Contact' | 'Company'
+  ): Promise<number> {
     try {
       // First get the count
       const countSql = `
@@ -634,7 +636,9 @@ export class DuplicateGroupRepository extends BaseRepository<
         FROM duplicate_groups
         WHERE status = 'pending' AND entity_type = ?
       `;
-      const countResult = this.executeQueryOne<{ count: number }>(countSql, [entity_type]);
+      const countResult = this.executeQueryOne<{ count: number }>(countSql, [
+        entity_type,
+      ]);
       const deletedCount = countResult?.count || 0;
 
       // Delete members first (foreign key constraint)

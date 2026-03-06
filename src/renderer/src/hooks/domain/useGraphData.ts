@@ -12,6 +12,7 @@
  */
 
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Node, Edge } from '@xyflow/react';
 import type { GraphData, GraphOptions } from '../../../../types/graph';
 
@@ -319,7 +320,8 @@ export function calculateClusteredPositions(
 
     // Place exclusive spokes in a circle around the hub
     exclusive.forEach((spokeId, i) => {
-      const angle = (i / Math.max(exclusive.length, 1)) * 2 * Math.PI - Math.PI / 2;
+      const angle =
+        (i / Math.max(exclusive.length, 1)) * 2 * Math.PI - Math.PI / 2;
       positions.set(spokeId, {
         x: hub.x + r * Math.cos(angle),
         y: hub.y + r * Math.sin(angle),
@@ -457,7 +459,9 @@ export function calculateMultiHubPositions(
   const companySpacing = 250;
   const companyX = 0;
   companies.sort(
-    (a, b) => (companyContacts.get(b)?.length || 0) - (companyContacts.get(a)?.length || 0)
+    (a, b) =>
+      (companyContacts.get(b)?.length || 0) -
+      (companyContacts.get(a)?.length || 0)
   );
   companies.forEach((id, i) => {
     positions.set(id, {
@@ -470,7 +474,8 @@ export function calculateMultiHubPositions(
   const tagSpacing = 200;
   const tagX = zoneGap;
   tags.sort(
-    (a, b) => (tagContacts.get(b)?.length || 0) - (tagContacts.get(a)?.length || 0)
+    (a, b) =>
+      (tagContacts.get(b)?.length || 0) - (tagContacts.get(a)?.length || 0)
   );
   tags.forEach((id, i) => {
     positions.set(id, {
@@ -525,12 +530,17 @@ export function calculateMultiHubPositions(
   others.forEach((id, i) => {
     positions.set(id, {
       x: zoneGap / 2 + (i % 4) * 100,
-      y: (Math.max(companies.length, tags.length) + 1) * companySpacing + Math.floor(i / 4) * 100,
+      y:
+        (Math.max(companies.length, tags.length) + 1) * companySpacing +
+        Math.floor(i / 4) * 100,
     });
   });
 
   // Jitter pass: nudge contacts that are too close together
-  const contactPositions = contacts.map((id) => ({ id, ...positions.get(id)! }));
+  const contactPositions = contacts.map((id) => ({
+    id,
+    ...positions.get(id)!,
+  }));
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < contactPositions.length; i++) {
       for (let j = i + 1; j < contactPositions.length; j++) {
@@ -564,7 +574,10 @@ export function calculateMultiHubPositions(
     });
   } else {
     // Center the whole graph
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
     positions.forEach(({ x, y }) => {
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
@@ -604,6 +617,8 @@ function isHubNode(nodeType: string, edges: GraphData['edges']): boolean {
  * @returns Transformed nodes and edges for React Flow
  */
 export function useGraphData(data: GraphData, options: GraphOptions = {}) {
+  const { t } = useTranslation();
+
   // Memoize relationship maps separately for better performance
   const relationshipMaps = useMemo(
     () => buildRelationshipMaps(data),
@@ -621,11 +636,21 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
 
     // Pure works_at → company-centered cluster layout
     if (hasWorksAt && !hasTagged && edgeTypes.size === 1) {
-      return calculateClusteredPositions(data, 'Company', ['works_at'], options.centerNodeId);
+      return calculateClusteredPositions(
+        data,
+        'Company',
+        ['works_at'],
+        options.centerNodeId
+      );
     }
     // Pure tagged_with → tag-centered cluster layout
     if (hasTagged && !hasWorksAt && edgeTypes.size === 1) {
-      return calculateClusteredPositions(data, 'Tag', ['tagged_with'], options.centerNodeId);
+      return calculateClusteredPositions(
+        data,
+        'Tag',
+        ['tagged_with'],
+        options.centerNodeId
+      );
     }
     // Mixed (both works_at and tagged_with, or other types) → multi-hub layout
     if (hasWorksAt && hasTagged) {
@@ -633,14 +658,24 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
     }
     // Predominantly works_at with some other edges → company clusters
     if (hasWorksAt) {
-      return calculateClusteredPositions(data, 'Company', ['works_at'], options.centerNodeId);
+      return calculateClusteredPositions(
+        data,
+        'Company',
+        ['works_at'],
+        options.centerNodeId
+      );
     }
     // Predominantly tagged_with with some other edges → tag clusters
     if (hasTagged) {
-      return calculateClusteredPositions(data, 'Tag', ['tagged_with'], options.centerNodeId);
+      return calculateClusteredPositions(
+        data,
+        'Tag',
+        ['tagged_with'],
+        options.centerNodeId
+      );
     }
     return null;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.nodes, data.edges, options.useForceLayout, options.centerNodeId]);
 
   // Transform nodes with enriched data
@@ -671,7 +706,8 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         entityType: node.type,
         properties: node.data?.entity?.properties || {},
         relationCount: relationCountMap.get(node.id) || 0,
-        isCenter: options.centerNodeId === node.id ||
+        isCenter:
+          options.centerNodeId === node.id ||
           (clusteredPositions !== null && isHubNode(node.type, data.edges)),
         worksAt: worksAtMap.get(node.id),
         jobTitle: jobTitleMap.get(node.id),
@@ -683,9 +719,11 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         entityId: node.id,
       } as EntityNodeData,
       style: {
-        zIndex: (options.centerNodeId === node.id ||
-          (clusteredPositions !== null && isHubNode(node.type, data.edges)))
-          ? 10 : 1,
+        zIndex:
+          options.centerNodeId === node.id ||
+          (clusteredPositions !== null && isHubNode(node.type, data.edges))
+            ? 10
+            : 1,
       },
     }));
   }, [
@@ -718,7 +756,9 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         source: edge.source,
         target: edge.target,
         label: options.showLabels
-          ? edge.label || edge.type.replace(/_/g, ' ')
+          ? isEmployment
+            ? t(isCurrent ? 'network.worksAt' : 'network.workedAt')
+            : edge.label || edge.type.replace(/_/g, ' ')
           : undefined,
         type: 'straight',
         animated: false,
@@ -740,7 +780,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         },
       };
     });
-  }, [data.edges, options.showLabels]);
+  }, [data.edges, options.showLabels, t]);
 
   // Calculate relation counts memoized separately
   const relationCounts = useMemo(() => {

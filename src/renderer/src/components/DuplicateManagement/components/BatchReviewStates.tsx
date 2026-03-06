@@ -178,7 +178,8 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
           className="mt-2 text-sm text-green-700"
           data-testid="batch-review-complete-description"
         >
-          You have reviewed all {totalGroups} duplicate group{totalGroups !== 1 ? 's' : ''} in this batch.
+          You have reviewed all {totalGroups} duplicate group
+          {totalGroups !== 1 ? 's' : ''} in this batch.
         </p>
 
         {/* Summary Stats */}
@@ -192,7 +193,10 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
             className="rounded-lg bg-white p-4 shadow-sm"
             data-testid="batch-review-complete-merged-stat"
           >
-            <div className="text-2xl font-bold text-green-600" aria-hidden="true">
+            <div
+              className="text-2xl font-bold text-green-600"
+              aria-hidden="true"
+            >
               {mergedCount}
             </div>
             <div className="text-xs text-muted-foreground">Merged</div>
@@ -202,7 +206,10 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
             className="rounded-lg bg-white p-4 shadow-sm"
             data-testid="batch-review-complete-skipped-stat"
           >
-            <div className="text-2xl font-bold text-yellow-600" aria-hidden="true">
+            <div
+              className="text-2xl font-bold text-yellow-600"
+              aria-hidden="true"
+            >
               {skippedCount}
             </div>
             <div className="text-xs text-muted-foreground">Skipped</div>
@@ -212,7 +219,10 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
             className="rounded-lg bg-white p-4 shadow-sm"
             data-testid="batch-review-complete-dismissed-stat"
           >
-            <div className="text-2xl font-bold text-gray-600" aria-hidden="true">
+            <div
+              className="text-2xl font-bold text-gray-600"
+              aria-hidden="true"
+            >
               {dismissedCount}
             </div>
             <div className="text-xs text-muted-foreground">Dismissed</div>

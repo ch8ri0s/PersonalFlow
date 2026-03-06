@@ -14,10 +14,15 @@ export interface UseDataSourceSuggestionsReturn {
   loading: boolean;
   error: string | null;
   totalCount: number;
-  fetchSuggestions: (options?: { limit?: number; offset?: number }) => Promise<void>;
+  fetchSuggestions: (options?: {
+    limit?: number;
+    offset?: number;
+  }) => Promise<void>;
 }
 
-export function useDataSourceSuggestions(sourceId: string): UseDataSourceSuggestionsReturn {
+export function useDataSourceSuggestions(
+  sourceId: string
+): UseDataSourceSuggestionsReturn {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +41,9 @@ export function useDataSourceSuggestions(sourceId: string): UseDataSourceSuggest
         });
 
         if (result?.success && result.data) {
-          const data = Array.isArray(result.data) ? result.data : result.data.suggestions ?? [];
+          const data = Array.isArray(result.data)
+            ? result.data
+            : (result.data.suggestions ?? []);
           setSuggestions(data);
           setTotalCount(result.data.total ?? data.length);
         } else {
@@ -48,7 +55,7 @@ export function useDataSourceSuggestions(sourceId: string): UseDataSourceSuggest
         setLoading(false);
       }
     },
-    [sourceId],
+    [sourceId]
   );
 
   return { suggestions, loading, error, totalCount, fetchSuggestions };

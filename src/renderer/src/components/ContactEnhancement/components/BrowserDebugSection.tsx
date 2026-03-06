@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
- 
+
 import React from 'react';
 import { ExternalLink, Monitor, Globe, AlertCircle } from 'lucide-react';
 import type { ScrapingDebugInfo } from '../hooks/useLinkedInSearch';

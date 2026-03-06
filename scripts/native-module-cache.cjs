@@ -3,7 +3,27 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
+
+/**
+ * Validate that a path component is safe (no traversal or shell metacharacters).
+ * Only allows alphanumeric, hyphens, underscores, dots, and forward slashes.
+ */
+function validatePathComponent(value, label) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9._\-/]+$/.test(value)) {
+    throw new Error(`Invalid ${label}: ${value}`);
+  }
+  return value;
+}
+
+/**
+ * Remove a directory recursively using Node.js fs (no shell).
+ */
+function rmDirSync(dirPath) {
+  if (fs.existsSync(dirPath)) {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  }
+}
 
 class NativeModuleCache {
   constructor() {
@@ -105,13 +125,14 @@ class NativeModuleCache {
       return false;
     }
 
-    const buildDir = path.join('node_modules', module, 'build');
+    const safeModule = validatePathComponent(module, 'module name');
+    const buildDir = path.join('node_modules', safeModule, 'build');
     const cacheTarget = path.join(this.cacheDir, `${cacheKey}.tar`);
 
     if (fs.existsSync(buildDir)) {
       try {
-        // Use tar to preserve file permissions and symlinks
-        execSync(`tar -cf "${cacheTarget}" -C "node_modules/${module}" build`, {
+        // Use execFileSync to avoid shell interpretation (no injection risk)
+        execFileSync('tar', ['-cf', cacheTarget, '-C', `node_modules/${safeModule}`, 'build'], {
           stdio: 'pipe',
           cwd: process.cwd()
         });
@@ -142,18 +163,17 @@ class NativeModuleCache {
       return false;
     }
 
+    const safeModule = validatePathComponent(module, 'module name');
     const cacheSource = path.join(this.cacheDir, `${cacheKey}.tar`);
-    const buildDir = path.join('node_modules', module, 'build');
+    const buildDir = path.join('node_modules', safeModule, 'build');
 
     if (fs.existsSync(cacheSource)) {
       try {
-        // Remove existing build directory
-        if (fs.existsSync(buildDir)) {
-          execSync(`rm -rf "${buildDir}"`, { stdio: 'pipe' });
-        }
+        // Remove existing build directory using Node.js fs (no shell)
+        rmDirSync(buildDir);
 
-        // Extract cached build
-        execSync(`tar -xf "${cacheSource}" -C "node_modules/${module}"`, {
+        // Extract cached build using execFileSync (no shell interpretation)
+        execFileSync('tar', ['-xf', cacheSource, '-C', `node_modules/${safeModule}`], {
           stdio: 'pipe',
           cwd: process.cwd()
         });
@@ -306,10 +326,8 @@ class NativeModuleCache {
   }
 
   clearCache() {
-    if (fs.existsSync(this.cacheDir)) {
-      execSync(`rm -rf "${this.cacheDir}"`, { stdio: 'inherit' });
-      console.log('✓ Cache cleared');
-    }
+    rmDirSync(this.cacheDir);
+    console.log('✓ Cache cleared');
   }
 
   getStatus() {
@@ -338,7 +356,8 @@ class NativeModuleCache {
     // Check cache size
     if (fs.existsSync(this.cacheDir)) {
       try {
-        const size = execSync(`du -sh "${this.cacheDir}" | cut -f1`, { encoding: 'utf8' }).trim();
+        const duOutput = execFileSync('du', ['-sh', this.cacheDir], { encoding: 'utf8' }).trim();
+        const size = duOutput.split('\t')[0];
         console.log(`\nCache size: ${size}`);
       } catch {}
     }

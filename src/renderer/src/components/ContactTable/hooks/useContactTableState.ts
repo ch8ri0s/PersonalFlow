@@ -90,9 +90,15 @@ export const useContactTableState = ({
       const searchLower = debouncedSearchValue.toLowerCase();
       filtered = filtered.filter((contact) => {
         // Contact type uses camelCase - firstName, lastName
-        const firstName = (typeof contact.firstName === 'string' ? contact.firstName : '').toLowerCase();
-        const lastName = (typeof contact.lastName === 'string' ? contact.lastName : '').toLowerCase();
-        const company = (typeof contact.company === 'string' ? contact.company : '').toLowerCase();
+        const firstName = (
+          typeof contact.firstName === 'string' ? contact.firstName : ''
+        ).toLowerCase();
+        const lastName = (
+          typeof contact.lastName === 'string' ? contact.lastName : ''
+        ).toLowerCase();
+        const company = (
+          typeof contact.company === 'string' ? contact.company : ''
+        ).toLowerCase();
         const email = contact.emails?.[0]?.email?.toLowerCase() || '';
         const phone = contact.phones?.[0]?.phone || '';
 

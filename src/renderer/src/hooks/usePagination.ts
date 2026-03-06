@@ -31,74 +31,74 @@
  * }
  */
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback } from 'react';
 
 export interface UsePaginationOptions {
-  initialPage?: number
-  initialPageSize?: number
+  initialPage?: number;
+  initialPageSize?: number;
 }
 
 export interface UsePaginationReturn<T> {
-  currentPage: number
-  pageSize: number
-  totalPages: number
-  totalItems: number
-  paginatedData: T[]
-  goToPage: (page: number) => void
-  nextPage: () => void
-  previousPage: () => void
-  canGoNext: boolean
-  canGoPrevious: boolean
-  setPageSize: (size: number) => void
-  reset: () => void
+  currentPage: number;
+  pageSize: number;
+  totalPages: number;
+  totalItems: number;
+  paginatedData: T[];
+  goToPage: (page: number) => void;
+  nextPage: () => void;
+  previousPage: () => void;
+  canGoNext: boolean;
+  canGoPrevious: boolean;
+  setPageSize: (size: number) => void;
+  reset: () => void;
 }
 
 export function usePagination<T>(
   data: T[],
   options: UsePaginationOptions = {}
 ): UsePaginationReturn<T> {
-  const { initialPage = 1, initialPageSize = 10 } = options
+  const { initialPage = 1, initialPageSize = 10 } = options;
 
-  const [currentPage, setCurrentPage] = useState(initialPage)
-  const [pageSize, setPageSize] = useState(initialPageSize)
+  const [currentPage, setCurrentPage] = useState(initialPage);
+  const [pageSize, setPageSize] = useState(initialPageSize);
 
-  const totalItems = data.length
-  const totalPages = Math.ceil(totalItems / pageSize)
+  const totalItems = data.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
 
   const paginatedData = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize
-    const endIndex = startIndex + pageSize
-    return data.slice(startIndex, endIndex)
-  }, [data, currentPage, pageSize])
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    return data.slice(startIndex, endIndex);
+  }, [data, currentPage, pageSize]);
 
   const goToPage = useCallback(
     (page: number) => {
-      const pageNumber = Math.max(1, Math.min(page, totalPages))
-      setCurrentPage(pageNumber)
+      const pageNumber = Math.max(1, Math.min(page, totalPages));
+      setCurrentPage(pageNumber);
     },
     [totalPages]
-  )
+  );
 
   const nextPage = useCallback(() => {
-    goToPage(currentPage + 1)
-  }, [currentPage, goToPage])
+    goToPage(currentPage + 1);
+  }, [currentPage, goToPage]);
 
   const previousPage = useCallback(() => {
-    goToPage(currentPage - 1)
-  }, [currentPage, goToPage])
+    goToPage(currentPage - 1);
+  }, [currentPage, goToPage]);
 
-  const canGoNext = currentPage < totalPages
-  const canGoPrevious = currentPage > 1
+  const canGoNext = currentPage < totalPages;
+  const canGoPrevious = currentPage > 1;
 
   const handleSetPageSize = useCallback((size: number) => {
-    setPageSize(size)
-    setCurrentPage(1)
-  }, [])
+    setPageSize(size);
+    setCurrentPage(1);
+  }, []);
 
   const reset = useCallback(() => {
-    setCurrentPage(initialPage)
-    setPageSize(initialPageSize)
-  }, [initialPage, initialPageSize])
+    setCurrentPage(initialPage);
+    setPageSize(initialPageSize);
+  }, [initialPage, initialPageSize]);
 
   return {
     currentPage,
@@ -112,8 +112,8 @@ export function usePagination<T>(
     canGoNext,
     canGoPrevious,
     setPageSize: handleSetPageSize,
-    reset
-  }
+    reset,
+  };
 }
 
-export default usePagination
+export default usePagination;

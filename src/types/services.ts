@@ -211,7 +211,10 @@ export interface UserService extends BaseService {
     preferences: Record<string, any>
   ): Promise<ServiceResult<User>>;
   getPreferences(): Promise<ServiceResult<Record<string, any>>>;
-  getPreference(key: string, defaultValue?: any): Promise<ServiceResult<unknown>>;
+  getPreference(
+    key: string,
+    defaultValue?: any
+  ): Promise<ServiceResult<unknown>>;
   setPreference(key: string, value: any): Promise<ServiceResult<User>>;
   completeOnboarding(): Promise<ServiceResult<User>>;
   shutdown(): Promise<ServiceResult<void>>;
@@ -347,7 +350,10 @@ export interface AIService extends BaseService {
   summarize(content: string, options?: any): Promise<{ summary: string }>;
   // Opik integration
   setOpikService(opikService: OpikService | null): void;
-  generateResponse(prompt: string, options?: any): Promise<ServiceResult<{ text: string }>>;
+  generateResponse(
+    prompt: string,
+    options?: any
+  ): Promise<ServiceResult<{ text: string }>>;
 }
 
 // Sync service types
@@ -392,8 +398,10 @@ export interface LinkedInService extends BaseService {
 }
 
 // LinkedIn scraper service types
-export interface LinkedInScraperService
-  extends Omit<BaseService, 'initialize'> {
+export interface LinkedInScraperService extends Omit<
+  BaseService,
+  'initialize'
+> {
   initialize(): Promise<ServiceResult<boolean>>;
   setCredentials(
     email: string,
@@ -405,7 +413,9 @@ export interface LinkedInScraperService
     showBrowser?: boolean,
     debugCallback?: (debugInfo: any) => void
   ): Promise<ServiceResult<Record<string, any>>>;
-  scrapeCompany(companyUrl: string): Promise<ServiceResult<Record<string, unknown>>>;
+  scrapeCompany(
+    companyUrl: string
+  ): Promise<ServiceResult<Record<string, unknown>>>;
   logout(): Promise<ServiceResult<void>>;
   shutdown(): Promise<void>;
   isInitialized: boolean;
@@ -688,7 +698,13 @@ export interface DuplicateReviewServiceInterface extends BaseService {
   getDuplicateGroups(
     filter?: DuplicateGroupFilter,
     options?: { includeMembers?: boolean; limit?: number; offset?: number }
-  ): Promise<ServiceResult<{ groups: DuplicateGroup[]; total_count: number; has_more: boolean }>>;
+  ): Promise<
+    ServiceResult<{
+      groups: DuplicateGroup[];
+      total_count: number;
+      has_more: boolean;
+    }>
+  >;
   getGroupDetails(
     group_id: string
   ): Promise<ServiceResult<DuplicateGroupWithEntities | null>>;
@@ -736,12 +752,16 @@ export interface EntityMergeServiceInterface extends BaseService {
   >;
   canUndoMerge(
     mergeHistoryId: string
-  ): Promise<ServiceResult<{ can_undo: boolean; reason?: string; expires_at?: string }>>;
+  ): Promise<
+    ServiceResult<{ can_undo: boolean; reason?: string; expires_at?: string }>
+  >;
   getMergeHistory(options?: {
     entityId?: string;
     limit?: number;
     offset?: number;
-  }): Promise<ServiceResult<{ history: any[]; total_count: number; has_more: boolean }>>;
+  }): Promise<
+    ServiceResult<{ history: any[]; total_count: number; has_more: boolean }>
+  >;
   getRecentMerges(limit?: number): Promise<ServiceResult<any[]>>;
   mergeWithFieldSelections(
     request: MergeWithFieldSelectionsRequest

@@ -102,13 +102,13 @@ function transformEntity(backendEntity: {
 
   // Generate display name based on entity type
   if (backendEntity.entity_type === 'Contact') {
-    const firstName = properties.first_name as string || '';
-    const lastName = properties.last_name as string || '';
+    const firstName = (properties.first_name as string) || '';
+    const lastName = (properties.last_name as string) || '';
     displayName = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
   } else if (backendEntity.entity_type === 'Company') {
-    displayName = properties.name as string || 'Unknown Company';
+    displayName = (properties.name as string) || 'Unknown Company';
   } else {
-    displayName = properties.name as string || backendEntity.entity_type;
+    displayName = (properties.name as string) || backendEntity.entity_type;
   }
 
   return {
@@ -183,10 +183,15 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
       } else {
         const errorMsg = response.error || 'Failed to fetch connection degrees';
         setStatsError(errorMsg);
-        logger.error('Failed to fetch connection degrees', { error: response.error });
+        logger.error('Failed to fetch connection degrees', {
+          error: response.error,
+        });
       }
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to fetch connection degrees';
+      const errorMsg =
+        err instanceof Error
+          ? err.message
+          : 'Failed to fetch connection degrees';
       setStatsError(errorMsg);
       logger.error('Connection degrees fetch error', err as Error);
     } finally {
@@ -232,14 +237,26 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
         );
 
         if (response.success && response.data) {
-          const { connections: newConnections, total, hasMore: more } = response.data;
+          const {
+            connections: newConnections,
+            total,
+            hasMore: more,
+          } = response.data;
 
           // Transform backend format to frontend format
           const transformedConnections: DegreeConnection[] = newConnections.map(
             (conn: {
-              entity: { id: string; entity_type: string; properties: Record<string, unknown> };
+              entity: {
+                id: string;
+                entity_type: string;
+                properties: Record<string, unknown>;
+              };
               degree: 1 | 2 | 3;
-              viaEntities: Array<{ id: string; entity_type: string; properties: Record<string, unknown> }>;
+              viaEntities: Array<{
+                id: string;
+                entity_type: string;
+                properties: Record<string, unknown>;
+              }>;
               viaRelations: string[];
             }) => ({
               entity: transformEntity(conn.entity),
@@ -267,10 +284,13 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
         } else {
           const errorMsg = response.error || 'Failed to fetch connections';
           setConnectionsError(errorMsg);
-          logger.error('Failed to fetch connections', { error: response.error });
+          logger.error('Failed to fetch connections', {
+            error: response.error,
+          });
         }
       } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : 'Failed to fetch connections';
+        const errorMsg =
+          err instanceof Error ? err.message : 'Failed to fetch connections';
         setConnectionsError(errorMsg);
         logger.error('Connection fetch error', err as Error);
       } finally {
@@ -284,7 +304,12 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
    * Load more connections (pagination)
    */
   const loadMore = useCallback(async () => {
-    if (!currentEntityId || currentDegree === null || !hasMore || isLoadingConnections) {
+    if (
+      !currentEntityId ||
+      currentDegree === null ||
+      !hasMore ||
+      isLoadingConnections
+    ) {
       return;
     }
 

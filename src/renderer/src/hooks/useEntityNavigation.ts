@@ -36,7 +36,9 @@ export const useEntityNavigation = ({
 }: UseEntityNavigationProps): UseEntityNavigationReturn => {
   const navigate = useNavigate();
   const [navigationInfo, setNavigationInfo] = useState<NavigationInfo>({});
-  const [positionInfo, setPositionInfo] = useState<PositionInfo | undefined>(undefined);
+  const [positionInfo, setPositionInfo] = useState<PositionInfo | undefined>(
+    undefined
+  );
   const [isLoading, setIsLoading] = useState(false);
 
   // Fetch adjacent entity IDs using cursor-based navigation
@@ -65,7 +67,7 @@ export const useEntityNavigation = ({
           if (!response.success) {
             logger.error('Failed to fetch navigation info:', {
               error: response.error,
-              code: response.code
+              code: response.code,
             });
           }
         }

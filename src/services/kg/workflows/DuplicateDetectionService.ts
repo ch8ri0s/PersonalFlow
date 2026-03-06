@@ -205,38 +205,87 @@ export class DuplicateDetectionService extends BaseService {
     return scores;
   }
 
-  private addEmailScore(csvData: ContactImportData, existing: Entity, scores: Array<{ score: number; weight: number }>): void {
+  private addEmailScore(
+    csvData: ContactImportData,
+    existing: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
     if (!csvData.email || !existing.properties?.email) return;
-    if (normalizeEmail(csvData.email) === normalizeEmail(existing.properties.email)) {
+    if (
+      normalizeEmail(csvData.email) ===
+      normalizeEmail(existing.properties.email)
+    ) {
       scores.push({ score: 100, weight: 1 });
     }
   }
 
-  private addFirstNameScore(csvData: ContactImportData, existing: Entity, scores: Array<{ score: number; weight: number }>): void {
+  private addFirstNameScore(
+    csvData: ContactImportData,
+    existing: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
     if (!csvData.first_name || !existing.properties?.first_name) return;
-    scores.push({ score: fuzz.ratio(csvData.first_name.toLowerCase(), existing.properties.first_name.toLowerCase()), weight: 1 });
+    scores.push({
+      score: fuzz.ratio(
+        csvData.first_name.toLowerCase(),
+        existing.properties.first_name.toLowerCase()
+      ),
+      weight: 1,
+    });
   }
 
-  private addLastNameScore(csvData: ContactImportData, existing: Entity, scores: Array<{ score: number; weight: number }>): void {
+  private addLastNameScore(
+    csvData: ContactImportData,
+    existing: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
     if (!csvData.last_name || !existing.properties?.last_name) return;
-    scores.push({ score: fuzz.ratio(csvData.last_name.toLowerCase(), existing.properties.last_name.toLowerCase()), weight: 1 });
+    scores.push({
+      score: fuzz.ratio(
+        csvData.last_name.toLowerCase(),
+        existing.properties.last_name.toLowerCase()
+      ),
+      weight: 1,
+    });
   }
 
-  private addPhoneScore(csvData: ContactImportData, existing: Entity, scores: Array<{ score: number; weight: number }>): void {
+  private addPhoneScore(
+    csvData: ContactImportData,
+    existing: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
     if (!csvData.phone || !existing.properties?.phone) return;
-    if (csvData.phone.replace(/\D/g, '') === existing.properties.phone.replace(/\D/g, '')) {
+    if (
+      csvData.phone.replace(/\D/g, '') ===
+      existing.properties.phone.replace(/\D/g, '')
+    ) {
       scores.push({ score: 100, weight: 1 });
     }
   }
 
-  private addCompanyScore(csvData: ContactImportData, existing: Entity, scores: Array<{ score: number; weight: number }>): void {
+  private addCompanyScore(
+    csvData: ContactImportData,
+    existing: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
     if (!csvData.company || !existing.properties?.company) return;
-    scores.push({ score: fuzz.ratio(csvData.company.toLowerCase(), existing.properties.company.toLowerCase()), weight: 0.5 });
+    scores.push({
+      score: fuzz.ratio(
+        csvData.company.toLowerCase(),
+        existing.properties.company.toLowerCase()
+      ),
+      weight: 0.5,
+    });
   }
 
-  private calculateAverageScore(scores: Array<{ score: number; weight: number }>): number {
+  private calculateAverageScore(
+    scores: Array<{ score: number; weight: number }>
+  ): number {
     if (scores.length === 0) return 0;
-    const totalScore = scores.reduce((sum, item) => sum + item.score * item.weight, 0);
+    const totalScore = scores.reduce(
+      (sum, item) => sum + item.score * item.weight,
+      0
+    );
     const totalWeight = scores.reduce((sum, item) => sum + item.weight, 0);
     return totalWeight > 0 ? totalScore / totalWeight : 0;
   }
@@ -415,7 +464,15 @@ export class DuplicateDetectionService extends BaseService {
   }
 
   private convertToRecord(row: ContactImportData): Record<string, string> {
-    const fields = ['first_name', 'last_name', 'email', 'phone', 'company', 'job_title', 'notes'] as const;
+    const fields = [
+      'first_name',
+      'last_name',
+      'email',
+      'phone',
+      'company',
+      'job_title',
+      'notes',
+    ] as const;
     const record: Record<string, string> = {};
     for (const field of fields) {
       const value = row[field as keyof ContactImportData] as string | undefined;
@@ -424,7 +481,9 @@ export class DuplicateDetectionService extends BaseService {
     return record;
   }
 
-  private getRecommendedAction(match: DuplicateMatch | null): DuplicateHandlingMode {
+  private getRecommendedAction(
+    match: DuplicateMatch | null
+  ): DuplicateHandlingMode {
     if (!match) return 'create_anyway';
     if (match.confidence >= 90) return 'update';
     if (match.confidence >= 70) return 'skip';

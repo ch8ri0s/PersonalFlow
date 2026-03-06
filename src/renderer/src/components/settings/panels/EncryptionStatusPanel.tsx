@@ -35,9 +35,7 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
           <Shield className="h-5 w-5" aria-hidden="true" />
           {tSettings('encryption')}
         </CardTitle>
-        <CardDescription>
-          {tSettings('encryptionDescription')}
-        </CardDescription>
+        <CardDescription>{tSettings('encryptionDescription')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4" data-testid={`${testId}-content`}>
         {isLoading && (
@@ -49,7 +47,9 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
 
         {error && (
           <Alert variant="destructive" data-testid={`${testId}-error`}>
-            <AlertDescription>{tSettings('encryptionInfoError')}</AlertDescription>
+            <AlertDescription>
+              {tSettings('encryptionInfoError')}
+            </AlertDescription>
           </Alert>
         )}
 

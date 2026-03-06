@@ -441,12 +441,17 @@ export const useCompanyIntelligence = () => {
         }
 
         const action = decision === 'merge' ? 'merge' : 'keep-separate';
-        const response = await window.kg.duplicate.markReviewed(groupId, action);
+        const response = await window.kg.duplicate.markReviewed(
+          groupId,
+          action
+        );
 
         if (response.success) {
           setDuplicates((prev) => prev.filter((g) => g.id !== groupId));
         } else {
-          setDuplicateError(response.error || 'Failed to mark group as reviewed');
+          setDuplicateError(
+            response.error || 'Failed to mark group as reviewed'
+          );
         }
       } catch (error) {
         logger.error('Error marking duplicate as reviewed:', { error });

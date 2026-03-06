@@ -22,7 +22,10 @@ export interface UseConsentReturn {
   consents: IntegrationConsent[];
   isLoading: boolean;
   error: string | null;
-  grantConsent: (integrationType: IntegrationType, scopes?: string[]) => Promise<void>;
+  grantConsent: (
+    integrationType: IntegrationType,
+    scopes?: string[]
+  ) => Promise<void>;
   revokeConsent: (integrationType: IntegrationType) => Promise<void>;
   hasConsent: (integrationType: IntegrationType) => boolean;
   refresh: () => Promise<void>;
@@ -61,7 +64,9 @@ export function useConsent(): UseConsentReturn {
         setError(result?.error || 'Failed to load consent states');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load consent states');
+      setError(
+        err instanceof Error ? err.message : 'Failed to load consent states'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -84,7 +89,9 @@ export function useConsent(): UseConsentReturn {
           throw new Error(result?.error || 'Failed to grant consent');
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to grant consent');
+        setError(
+          err instanceof Error ? err.message : 'Failed to grant consent'
+        );
         throw err;
       }
     },
@@ -103,7 +110,9 @@ export function useConsent(): UseConsentReturn {
           throw new Error(result?.error || 'Failed to revoke consent');
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to revoke consent');
+        setError(
+          err instanceof Error ? err.message : 'Failed to revoke consent'
+        );
         throw err;
       }
     },
@@ -112,7 +121,9 @@ export function useConsent(): UseConsentReturn {
 
   const hasConsentFn = useCallback(
     (integrationType: IntegrationType): boolean => {
-      const consent = consents.find((c) => c.integrationType === integrationType);
+      const consent = consents.find(
+        (c) => c.integrationType === integrationType
+      );
       return consent?.granted === true;
     },
     [consents]

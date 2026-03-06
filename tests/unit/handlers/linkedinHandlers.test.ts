@@ -46,8 +46,8 @@ describe('LinkedIn IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 8 LinkedIn handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(8);
+    it('should register all 12 LinkedIn handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(12);
     });
 
     it('should register linkedin:getStatus handler', () => {
@@ -332,12 +332,10 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should return user profile successfully', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [{ id: 'int-123' }],
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ id: 'int-123' }],
+      });
 
       (mockServices.linkedInService as any).getProfile = vi
         .fn()
@@ -371,12 +369,10 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should look up integration when no integration_id provided', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [{ id: 'int-456' }],
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ id: 'int-456' }],
+      });
 
       (mockServices.linkedInService as any).getConnections = vi
         .fn()
@@ -409,12 +405,10 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:refreshConnection Handler', () => {
     it('should refresh connection successfully', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [{ id: 'int-123' }],
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ id: 'int-123' }],
+      });
 
       (mockServices.linkedInService as any).refreshTokens = vi
         .fn()
@@ -441,6 +435,48 @@ describe('LinkedIn IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('No connected LinkedIn integration found');
+    });
+  });
+
+  describe('linkedin:getApiPort Handler', () => {
+    it('should return the current OAuth callback port', async () => {
+      const handler = registeredHandlers.get('linkedin:getApiPort');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveProperty('port');
+      expect(typeof result.data.port).toBe('number');
+    });
+  });
+
+  describe('linkedin:healthCheck Handler', () => {
+    it('should return error when API server is not running (port 0)', async () => {
+      // getOAuthCallbackPort returns 0 when server is not running
+      const handler = registeredHandlers.get('linkedin:healthCheck');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('API server not running');
+    });
+  });
+
+  describe('linkedin:getExtensionPath Handler', () => {
+    it('should be registered with correct channel', () => {
+      expect(registeredHandlers.has('linkedin:getExtensionPath')).toBe(true);
+      expect(
+        registeredHandlers.get('linkedin:getExtensionPath').rateLimit
+          .maxRequests
+      ).toBe(20);
+    });
+  });
+
+  describe('linkedin:openExtensionFolder Handler', () => {
+    it('should be registered with correct channel', () => {
+      expect(registeredHandlers.has('linkedin:openExtensionFolder')).toBe(true);
+      expect(
+        registeredHandlers.get('linkedin:openExtensionFolder').rateLimit
+          .maxRequests
+      ).toBe(10);
     });
   });
 

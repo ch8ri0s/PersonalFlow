@@ -21,7 +21,6 @@ export function createMockDatabaseService() {
       .mockImplementation((data: any) =>
         typeof data === 'string' ? data.replace('encrypted:', '') : ''
       ),
-    sqlEscape: vi.fn().mockImplementation((str: any) => str?.replace(/'/g, "''")),
     prepare: vi.fn().mockReturnValue({
       run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
       get: vi.fn().mockReturnValue(null),
@@ -52,7 +51,9 @@ export function createBetterSqliteMock() {
             const row: Record<string, any> = {};
             const valuesMatch = sql.match(/VALUES\s*\(([\s\S]*?)\)/i);
             if (valuesMatch) {
-              const placeholders = valuesMatch[1].split(',').map((p) => p.trim());
+              const placeholders = valuesMatch[1]
+                .split(',')
+                .map((p) => p.trim());
               const columnsMatch = sql.match(/\(([^)]+)\)\s*VALUES/i);
               if (columnsMatch) {
                 const columns = columnsMatch[1].split(',').map((c) => c.trim());
@@ -197,14 +198,20 @@ export function setupServiceMocks() {
     SecureStorageService: vi.fn().mockImplementation(() => ({
       isAvailable: vi.fn().mockReturnValue(true),
       generateEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
-        const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+        const key = Buffer.alloc(
+          32,
+          `mock-key-${keyId}`.repeat(10).slice(0, 32)
+        );
         return Promise.resolve({
           success: true,
           data: key,
         });
       }),
       getEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
-        const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+        const key = Buffer.alloc(
+          32,
+          `mock-key-${keyId}`.repeat(10).slice(0, 32)
+        );
         return Promise.resolve({
           success: true,
           data: key,
@@ -232,14 +239,20 @@ export function setupServiceMocks() {
     secureStorage: {
       isAvailable: vi.fn().mockReturnValue(true),
       generateEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
-        const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+        const key = Buffer.alloc(
+          32,
+          `mock-key-${keyId}`.repeat(10).slice(0, 32)
+        );
         return Promise.resolve({
           success: true,
           data: key,
         });
       }),
       getEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
-        const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+        const key = Buffer.alloc(
+          32,
+          `mock-key-${keyId}`.repeat(10).slice(0, 32)
+        );
         return Promise.resolve({
           success: true,
           data: key,
@@ -286,45 +299,35 @@ export function setupServiceMocks() {
         const mockServices = {
           DatabaseService: createMockDatabaseService(),
           ContactService: {
-            create: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: { id: 'mock-contact-id' },
-              }),
+            create: vi.fn().mockResolvedValue({
+              success: true,
+              data: { id: 'mock-contact-id' },
+            }),
             getById: vi.fn().mockResolvedValue({ success: true, data: null }),
             getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-            update: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: { id: 'mock-contact-id' },
-              }),
+            update: vi.fn().mockResolvedValue({
+              success: true,
+              data: { id: 'mock-contact-id' },
+            }),
             delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-            checkDuplicates: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: { hasDuplicates: false },
-              }),
+            checkDuplicates: vi.fn().mockResolvedValue({
+              success: true,
+              data: { hasDuplicates: false },
+            }),
             initialize: vi.fn().mockResolvedValue({ success: true }),
             shutdown: vi.fn().mockResolvedValue(undefined),
           },
           CompanyService: {
-            create: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: { id: 'mock-company-id' },
-              }),
+            create: vi.fn().mockResolvedValue({
+              success: true,
+              data: { id: 'mock-company-id' },
+            }),
             getById: vi.fn().mockResolvedValue({ success: true, data: null }),
             getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-            update: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: { id: 'mock-company-id' },
-              }),
+            update: vi.fn().mockResolvedValue({
+              success: true,
+              data: { id: 'mock-company-id' },
+            }),
             delete: vi.fn().mockResolvedValue({ success: true, data: true }),
             extractFromContact: vi
               .fn()
@@ -336,15 +339,16 @@ export function setupServiceMocks() {
             generateText: vi
               .fn()
               .mockResolvedValue({ success: true, data: 'Mock AI response' }),
-            analyzeText: vi
+            analyzeText: vi.fn().mockResolvedValue({
+              success: true,
+              data: { sentiment: 'neutral' },
+            }),
+            embedText: vi
               .fn()
               .mockResolvedValue({
                 success: true,
-                data: { sentiment: 'neutral' },
+                data: new Float32Array(128),
               }),
-            embedText: vi
-              .fn()
-              .mockResolvedValue({ success: true, data: new Float32Array(128) }),
             isConfigured: vi.fn().mockReturnValue(true),
             initialize: vi.fn().mockResolvedValue({ success: true }),
             shutdown: vi.fn().mockResolvedValue(undefined),

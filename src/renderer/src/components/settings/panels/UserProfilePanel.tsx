@@ -46,9 +46,7 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
   }, [profile.name, profile.email]);
 
   const testId = (suffix: string) =>
-    dataTestId
-      ? `${dataTestId}-${suffix}`
-      : `user-profile-panel-${suffix}`;
+    dataTestId ? `${dataTestId}-${suffix}` : `user-profile-panel-${suffix}`;
 
   const handleNameBlur = () => {
     if (name !== profile.name) {
@@ -91,11 +89,17 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
       </CardHeader>
       <CardContent className="space-y-6" data-testid={testId('content')}>
         {/* Avatar Section */}
-        <div className="flex items-center gap-4" data-testid={testId('avatar-section')}>
+        <div
+          className="flex items-center gap-4"
+          data-testid={testId('avatar-section')}
+        >
           <div className="relative group">
             <Avatar className="h-16 w-16" data-testid={testId('avatar')}>
               {profile.avatarPath ? (
-                <AvatarImage src={profile.avatarPath} alt={name || t('settings.profile.defaultName')} />
+                <AvatarImage
+                  src={profile.avatarPath}
+                  alt={name || t('settings.profile.defaultName')}
+                />
               ) : null}
               <AvatarFallback className="bg-blue-accent text-blue-primary text-lg">
                 {getInitials(name)}
@@ -143,7 +147,10 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
 
         {/* Email Field */}
         <div className="space-y-2" data-testid={testId('email-field')}>
-          <Label htmlFor="profile-email" className="text-foreground font-medium">
+          <Label
+            htmlFor="profile-email"
+            className="text-foreground font-medium"
+          >
             {t('settings.profile.email')}
           </Label>
           <Input
@@ -164,7 +171,10 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
 
         {/* Saving indicator */}
         {saving && (
-          <p className="text-xs text-muted-foreground" data-testid={testId('saving-indicator')}>
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid={testId('saving-indicator')}
+          >
             {t('settings.profile.saving')}
           </p>
         )}

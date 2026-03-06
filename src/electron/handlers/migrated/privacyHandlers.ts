@@ -32,7 +32,9 @@ let sharedGetAuditLogService: (() => AuditLogService) | null = null;
 /** Returns the lazy AuditLogService getter created during privacy handler registration */
 export function getSharedAuditLogService(): () => AuditLogService {
   if (!sharedGetAuditLogService) {
-    throw new Error('Privacy handlers must be registered before accessing shared AuditLogService');
+    throw new Error(
+      'Privacy handlers must be registered before accessing shared AuditLogService'
+    );
   }
   return sharedGetAuditLogService;
 }
@@ -48,20 +50,31 @@ export function registerPrivacyHandlers(
 
   function getConsentService(): ConsentService {
     if (!consentService && services.db && services.kgEntityService) {
-      consentService = new ConsentService(services.db, services.kgEntityService, getAuditLogService());
+      consentService = new ConsentService(
+        services.db,
+        services.kgEntityService,
+        getAuditLogService()
+      );
     }
     if (!consentService) {
-      throw new Error('ConsentService not available: database or entity service not initialized');
+      throw new Error(
+        'ConsentService not available: database or entity service not initialized'
+      );
     }
     return consentService;
   }
 
   function getAuditLogService(): AuditLogService {
     if (!auditLogService && services.db && services.kgEntityService) {
-      auditLogService = new AuditLogService(services.db, services.kgEntityService);
+      auditLogService = new AuditLogService(
+        services.db,
+        services.kgEntityService
+      );
     }
     if (!auditLogService) {
-      throw new Error('AuditLogService not available: database or entity service not initialized');
+      throw new Error(
+        'AuditLogService not available: database or entity service not initialized'
+      );
     }
     return auditLogService;
   }
@@ -78,7 +91,9 @@ export function registerPrivacyHandlers(
       );
     }
     if (!telemetryService) {
-      throw new Error('TelemetryService not available: database or entity service not initialized');
+      throw new Error(
+        'TelemetryService not available: database or entity service not initialized'
+      );
     }
     return telemetryService;
   }

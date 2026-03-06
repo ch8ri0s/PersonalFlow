@@ -46,7 +46,9 @@ export class EmbeddingService extends BaseService {
   }
 
   /** Inject ActivityRegistryService (Story 15.3) — forwards to queue */
-  setActivityRegistry(registry: import('../orchestration/ActivityRegistryService').ActivityRegistryService): void {
+  setActivityRegistry(
+    registry: import('../orchestration/ActivityRegistryService').ActivityRegistryService
+  ): void {
     this.queue.setActivityRegistry(registry);
   }
 

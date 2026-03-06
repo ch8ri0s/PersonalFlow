@@ -97,7 +97,9 @@ class KeychainService implements Keychain {
       }
 
       const encryptedData = await fs.readFile(this.storePath, 'utf-8');
-      const decrypted = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
+      const decrypted = safeStorage.decryptString(
+        Buffer.from(encryptedData, 'base64')
+      );
       const store: CredentialStore = JSON.parse(decrypted);
       this.storeCache = store;
 
@@ -139,7 +141,9 @@ class KeychainService implements Keychain {
   private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.writeLock;
     let releaseLock: () => void;
-    this.writeLock = new Promise<void>((resolve) => { releaseLock = resolve; });
+    this.writeLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
     await prev;
     try {
       return await fn();
@@ -175,7 +179,9 @@ class KeychainService implements Keychain {
         return null;
       }
 
-      const decrypted = Buffer.from(credential.data, 'base64').toString('utf-8');
+      const decrypted = Buffer.from(credential.data, 'base64').toString(
+        'utf-8'
+      );
 
       logger.debug('Credential retrieved from store', {
         service,

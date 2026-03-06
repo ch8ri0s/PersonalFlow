@@ -78,7 +78,7 @@ export function validateEmail(
 /**
  * Validate Phone entity
  */
- 
+
 export function validatePhone(
   data: any,
   errors: ValidationError[],

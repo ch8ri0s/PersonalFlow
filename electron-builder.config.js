@@ -131,6 +131,11 @@ const config = {
       {
         from: 'native/mac/ContactsHelper/.build/release/ContactsHelper',
         to: 'ContactsHelper'
+      },
+      // Bundle LinkedIn Chrome extension for sideloading
+      {
+        from: 'extensions/linkedin',
+        to: 'extensions/linkedin'
       }
     ]
   },

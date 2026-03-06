@@ -45,7 +45,7 @@ export async function createSuggestionsFromScan(
   return pipeline.processDiscoveredContacts(
     contactsResult.data,
     suggestionRepo,
-    'gmail_scan',
+    'gmail_scan'
   );
 }
 
@@ -78,7 +78,10 @@ function setupScanProgressListener(
       createSuggestionsFromScan(gmailScanService, services.suggestionRepository)
         .then((result) => {
           if (result.success && result.data && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('gmail:scan:suggestionsCreated', result.data);
+            mainWindow.webContents.send(
+              'gmail:scan:suggestionsCreated',
+              result.data
+            );
             // Send updated progress with suggestion stats
             mainWindow.webContents.send('gmail:scan:progress', {
               ...progress,
@@ -178,7 +181,10 @@ export function registerGmailScanHandlers(
     schema: schemas.gmail.refresh,
     rateLimit: { maxRequests: 2, windowMs: 60000 },
     handler: async (params) => {
-      logger.info('gmail:refresh handler called', { force: params.force, max_emails: params.max_emails });
+      logger.info('gmail:refresh handler called', {
+        force: params.force,
+        max_emails: params.max_emails,
+      });
 
       const gmailScanService = services.gmailScanService;
       if (!gmailScanService) {
@@ -200,7 +206,10 @@ export function registerGmailScanHandlers(
         max_emails: params.max_emails ?? (params.force ? 500 : undefined),
       });
 
-      logger.info('gmail:refresh startScan result', { success: result.success, error: result.error });
+      logger.info('gmail:refresh startScan result', {
+        success: result.success,
+        error: result.error,
+      });
 
       return result;
     },

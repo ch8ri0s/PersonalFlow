@@ -1,6 +1,6 @@
 # Story 8.1: First-Run Welcome and Path Selection
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -13,6 +13,7 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 ## Acceptance Criteria
 
 **AC1: Welcome Screen on First Launch**
+
 - **Given** I launch the app for the first time
 - **When** the app opens
 - **Then** I see a full-screen welcome page (not inside AppLayout sidebar)
@@ -21,6 +22,7 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 - **And** I see a "Skip for now" link to bypass onboarding
 
 **AC2: Path Descriptions**
+
 - **Given** I am on the welcome screen
 - **When** I read the path options
 - **Then** each path has a brief description of what it does
@@ -28,6 +30,7 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 - **And** "Add Your First Contact" explains: get started with manual entry
 
 **AC3: Skip Onboarding**
+
 - **Given** I don't want to choose yet
 - **When** I click "Skip for now"
 - **Then** I enter the main app Dashboard with the sidebar layout
@@ -35,12 +38,14 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 - **And** I can access onboarding later from Settings
 
 **AC4: Returning User Bypass**
+
 - **Given** I have completed onboarding previously (`onboarding_completed = 1`)
 - **When** I launch the app
 - **Then** I go directly to the Dashboard (no welcome screen)
 - **And** the welcome route is never rendered
 
 **AC5: Path Navigation**
+
 - **Given** I am on the welcome screen
 - **When** I click "Connect Gmail"
 - **Then** I navigate to the Gmail onboarding flow (Story 8.2)
@@ -89,37 +94,41 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 
 ### Existing Infrastructure
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `User` type | `src/types/database.ts` | Already has `onboarding_completed: number` and `onboarding_step: number` fields |
-| IPC types | `src/types/ipc.ts` | Already declares `user:getOnboarding` and `user:updateOnboarding` channel signatures |
-| `IUserService` | `src/types/services.ts` | Already declares `getOnboardingStatus()`, `updateOnboardingStatus()`, `completeOnboarding()` |
-| `AppRoutes` | `src/renderer/src/layout/AppRoutes.tsx` | Current routing — all routes wrapped in AppLayout |
-| `Dashboard` | `src/renderer/src/pages/Dashboard.tsx` | Current default `/` route — will redirect to `/welcome` on first run |
-| `useTheme` | `src/renderer/src/hooks/app/useTheme.ts` | Already used in AppRoutes — theme works globally |
+| Component      | Path                                     | Purpose                                                                                      |
+| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `User` type    | `src/types/database.ts`                  | Already has `onboarding_completed: number` and `onboarding_step: number` fields              |
+| IPC types      | `src/types/ipc.ts`                       | Already declares `user:getOnboarding` and `user:updateOnboarding` channel signatures         |
+| `IUserService` | `src/types/services.ts`                  | Already declares `getOnboardingStatus()`, `updateOnboardingStatus()`, `completeOnboarding()` |
+| `AppRoutes`    | `src/renderer/src/layout/AppRoutes.tsx`  | Current routing — all routes wrapped in AppLayout                                            |
+| `Dashboard`    | `src/renderer/src/pages/Dashboard.tsx`   | Current default `/` route — will redirect to `/welcome` on first run                         |
+| `useTheme`     | `src/renderer/src/hooks/app/useTheme.ts` | Already used in AppRoutes — theme works globally                                             |
 
 **IMPORTANT: IPC handlers and UserService methods for onboarding are declared in types but NOT yet implemented.** The types exist as a contract — implementation is needed.
 
 ### Key Architecture Decisions
 
 **Welcome Page Layout:**
+
 - The Welcome page renders OUTSIDE of `AppLayout` (no sidebar, no header)
 - It's a full-screen centered layout similar to a login/splash screen
 - Once onboarding is complete, all subsequent navigation uses `AppLayout`
 
 **Onboarding State Management:**
+
 - Onboarding status is stored on the `User` record (not KG Settings)
 - `onboarding_completed`: 0 = not done, 1 = done (integer for SQLite compatibility)
 - `onboarding_step`: tracks which step user is on (0 = welcome, 1 = gmail/manual, 2 = completion)
 - This is different from Settings (which are KG entities) — User is a separate table
 
 **Routing Strategy:**
+
 - Use a top-level check in `AppRoutes` (or a wrapper component) that reads onboarding status
 - If not completed → redirect to `/welcome`
 - If completed → normal routing
 - `/welcome` route does NOT use `AppLayout` wrapper
 
 **Naming Conventions (CRITICAL):**
+
 - Backend/Database: `snake_case` (`onboarding_completed`, `onboarding_step`)
 - Frontend: `camelCase` (`onboardingCompleted`, `isCompleted`, `currentStep`)
 - The `useOnboarding` hook handles the transformation
@@ -127,6 +136,7 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 ### Testing Standards
 
 **Unit tests required (>80% coverage):**
+
 - Use Vitest with happy-dom (renderer tests)
 - Mock `window.kg.invoke` for IPC calls
 - Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
@@ -168,4 +178,14 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-_To be filled during implementation_
+- src/renderer/src/pages/Welcome.tsx (new)
+- src/renderer/src/hooks/app/useOnboarding.ts (new)
+- src/renderer/src/AppRoutes.tsx (modified — added /welcome, /onboarding/\* routes)
+- src/services/kg/UserService.ts (modified — added getOnboardingState, updateOnboardingState)
+- src/electron/handlers/migrated/userHandlers.ts (modified — added onboarding IPC handlers)
+- src/main/preload.ts (modified — exposed user.getOnboarding, user.updateOnboarding)
+- src/renderer/src/i18n/locales/en.json (modified — added onboarding.welcome.\* keys)
+- src/renderer/src/i18n/locales/fr.json (modified — added onboarding.welcome.\* keys)
+- tests/setup/vitest.setup.ts (modified — added onboarding mock translations)
+- tests/unit/pages/Welcome.test.tsx (new)
+- tests/unit/hooks/useOnboarding.test.ts (new)

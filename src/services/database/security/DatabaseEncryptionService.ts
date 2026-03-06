@@ -295,7 +295,9 @@ export class DatabaseEncryptionService {
       db.pragma(`rekey = "x'${newKeyHex}'"`);
 
       // Verify the rekey operation
-      const integrityCheck = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      const integrityCheck = db.pragma('integrity_check') as Array<{
+        integrity_check: string;
+      }>;
       if (integrityCheck[0]?.integrity_check !== 'ok') {
         throw new Error('Database rekey failed - integrity check failed');
       }

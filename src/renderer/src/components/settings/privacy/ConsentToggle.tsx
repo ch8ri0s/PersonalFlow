@@ -80,10 +80,7 @@ const IntegrationRow: FC<{
   };
 
   return (
-    <div
-      className="space-y-2 py-2"
-      data-testid={`${testId}-${meta.type}`}
-    >
+    <div className="space-y-2 py-2" data-testid={`${testId}-${meta.type}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 text-muted-foreground">{meta.icon}</div>
@@ -131,15 +128,22 @@ const ConsentToggle: FC<ConsentToggleProps> = ({
   const { tSettings, tCommon } = useTranslation();
   const { consents, isLoading, error, grantConsent, revokeConsent } =
     useConsent();
-  const [pendingRevoke, setPendingRevoke] = useState<IntegrationType | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<IntegrationType | null>(
+    null
+  );
   const [isProcessing, setIsProcessing] = useState(false);
 
   const testId = dataTestId || 'consent-toggle';
 
-  const getConsentForType = (type: IntegrationType): IntegrationConsent | undefined =>
+  const getConsentForType = (
+    type: IntegrationType
+  ): IntegrationConsent | undefined =>
     consents.find((c) => c.integrationType === type);
 
-  const handleToggle = async (type: IntegrationType, checked: boolean): Promise<void> => {
+  const handleToggle = async (
+    type: IntegrationType,
+    checked: boolean
+  ): Promise<void> => {
     if (!checked) {
       setPendingRevoke(type);
       return;
@@ -166,7 +170,10 @@ const ConsentToggle: FC<ConsentToggleProps> = ({
   return (
     <>
       <Card data-testid={testId}>
-        <CardContent className="space-y-4 pt-6" data-testid={`${testId}-content`}>
+        <CardContent
+          className="space-y-4 pt-6"
+          data-testid={`${testId}-content`}
+        >
           {isLoading && (
             <div className="space-y-3" data-testid={`${testId}-loading`}>
               <Skeleton className="h-12 w-full" />
@@ -231,7 +238,9 @@ const ConsentToggle: FC<ConsentToggleProps> = ({
               disabled={isProcessing}
               data-testid={`${testId}-revoke-confirm`}
             >
-              {isProcessing ? tCommon('processing') : tSettings('consentRevokeConfirm')}
+              {isProcessing
+                ? tCommon('processing')
+                : tSettings('consentRevokeConfirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

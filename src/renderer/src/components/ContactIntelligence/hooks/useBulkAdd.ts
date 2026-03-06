@@ -62,8 +62,12 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
     return {
       firstName: data.firstName,
       lastName: data.lastName,
-      emails: data.email ? [{ id: 'email-0', value: data.email, isPrimary: true }] : [],
-      phones: data.phone ? [{ id: 'phone-0', value: data.phone, isPrimary: true }] : [],
+      emails: data.email
+        ? [{ id: 'email-0', value: data.email, isPrimary: true }]
+        : [],
+      phones: data.phone
+        ? [{ id: 'phone-0', value: data.phone, isPrimary: true }]
+        : [],
       addresses: [],
       meetingIds: [],
       company: data.company,
@@ -268,10 +272,14 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
 
         // Update the existing contact with new data (only non-empty values)
         const updates: Record<string, string | undefined> = {};
-        if (contactData.firstName.trim()) updates.first_name = contactData.firstName.trim();
-        if (contactData.lastName.trim()) updates.last_name = contactData.lastName.trim();
-        if (contactData.company.trim()) updates.company = contactData.company.trim();
-        if (contactData.jobTitle.trim()) updates.job_title = contactData.jobTitle.trim();
+        if (contactData.firstName.trim())
+          updates.first_name = contactData.firstName.trim();
+        if (contactData.lastName.trim())
+          updates.last_name = contactData.lastName.trim();
+        if (contactData.company.trim())
+          updates.company = contactData.company.trim();
+        if (contactData.jobTitle.trim())
+          updates.job_title = contactData.jobTitle.trim();
         if (contactData.notes.trim()) updates.notes = contactData.notes.trim();
 
         if (Object.keys(updates).length > 0) {

@@ -8,27 +8,46 @@ import { Mail } from 'lucide-react';
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
   Mail: (props: any) => <div data-testid="mail-icon" {...props} />,
-  CheckCircle2: (props: any) => <div data-testid="check-circle-icon" {...props} />,
+  CheckCircle2: (props: any) => (
+    <div data-testid="check-circle-icon" {...props} />
+  ),
   XCircle: (props: any) => <div data-testid="x-circle-icon" {...props} />,
   ArrowRight: (props: any) => <div data-testid="arrow-right-icon" {...props} />,
   RefreshCw: (props: any) => <div data-testid="refresh-cw-icon" {...props} />,
   Clock: (props: any) => <div data-testid="clock-icon" {...props} />,
-  AlertTriangle: (props: any) => <div data-testid="alert-triangle-icon" {...props} />,
+  AlertTriangle: (props: any) => (
+    <div data-testid="alert-triangle-icon" {...props} />
+  ),
 }));
 
 // Mock UI components
 vi.mock('../../../../../src/renderer/src/ui', () => ({
   Dialog: ({ open, onOpenChange, children }: any) =>
     open ? <div data-testid="dialog-root">{children}</div> : null,
-  DialogContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  DialogContent: ({ children, ...props }: any) => (
+    <div {...props}>{children}</div>
+  ),
   DialogHeader: ({ children }: any) => <div>{children}</div>,
-  DialogTitle: ({ children, className }: any) => <div className={className}>{children}</div>,
-  DialogDescription: ({ children }: any) => <div data-testid="dialog-description">{children}</div>,
+  DialogTitle: ({ children, className }: any) => (
+    <div className={className}>{children}</div>
+  ),
+  DialogDescription: ({ children }: any) => (
+    <div data-testid="dialog-description">{children}</div>
+  ),
   Badge: ({ children, variant, className, ...props }: any) => (
-    <span className={className} data-variant={variant} {...props}>{children}</span>
+    <span className={className} data-variant={variant} {...props}>
+      {children}
+    </span>
   ),
   Button: ({ children, onClick, disabled, variant, ...props }: any) => (
-    <button onClick={onClick} disabled={disabled} data-variant={variant} {...props}>{children}</button>
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      data-variant={variant}
+      {...props}
+    >
+      {children}
+    </button>
   ),
   Separator: () => <hr />,
 }));
@@ -37,9 +56,12 @@ vi.mock('../../../../../src/renderer/src/ui', () => ({
 const mockManifest = vi.fn();
 const mockConsents = vi.fn();
 
-vi.mock('../../../../../src/renderer/src/hooks/privacy/useIntegrationManifest', () => ({
-  useIntegrationManifest: (type: string) => mockManifest(type),
-}));
+vi.mock(
+  '../../../../../src/renderer/src/hooks/privacy/useIntegrationManifest',
+  () => ({
+    useIntegrationManifest: (type: string) => mockManifest(type),
+  })
+);
 
 vi.mock('../../../../../src/renderer/src/hooks/useConsent', () => ({
   useConsent: () => mockConsents(),
@@ -89,7 +111,11 @@ const mockInvoke = vi.fn();
 beforeEach(() => {
   window.kg = { invoke: mockInvoke } as any;
   mockInvoke.mockResolvedValue({ success: false });
-  mockManifest.mockReturnValue({ manifest: null, isLoading: false, error: null });
+  mockManifest.mockReturnValue({
+    manifest: null,
+    isLoading: false,
+    error: null,
+  });
   mockConsents.mockReturnValue({
     consents: [],
     isLoading: false,
@@ -151,53 +177,87 @@ describe('IntegrationDetailDialog', () => {
 
     it('does not render when open is false', () => {
       const { container } = render(
-        <IntegrationDetailDialog {...defaultProps} open={false} service={connectedGmail} />
+        <IntegrationDetailDialog
+          {...defaultProps}
+          open={false}
+          service={connectedGmail}
+        />
       );
       expect(container.innerHTML).toBe('');
     });
 
     it('renders dialog with correct testid when open with a service', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-dialog')).toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-dialog')
+      ).toBeInTheDocument();
     });
 
     it('renders dialog description with service name', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('dialog-description')).toHaveTextContent('Details for Gmail');
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(screen.getByTestId('dialog-description')).toHaveTextContent(
+        'Details for Gmail'
+      );
     });
   });
 
   describe('Connection Information', () => {
     it('renders connection info section', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-connection-info')).toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-connection-info')
+      ).toBeInTheDocument();
     });
 
     it('shows Connected badge when service is connected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       const badge = screen.getByTestId('integration-detail-status-badge');
       expect(badge).toHaveTextContent('Connected');
     });
 
     it('shows Not connected badge when service is disconnected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={disconnectedService} />);
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={disconnectedService}
+        />
+      );
       const badge = screen.getByTestId('integration-detail-status-badge');
       expect(badge).toHaveTextContent('Not connected to LinkedIn');
     });
 
     it('displays account email when available', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       const email = screen.getByTestId('integration-detail-email');
       expect(email).toHaveTextContent('user@gmail.com');
     });
 
     it('does not display account email when not available', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={macContactsService} />);
-      expect(screen.queryByTestId('integration-detail-email')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={macContactsService}
+        />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-email')
+      ).not.toBeInTheDocument();
     });
 
     it('displays last sync date when available', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       const lastSync = screen.getByTestId('integration-detail-last-sync');
       expect(lastSync.textContent).not.toBe('Never');
     });
@@ -207,7 +267,9 @@ describe('IntegrationDetailDialog', () => {
         ...connectedGmail,
         status: { connected: true },
       };
-      render(<IntegrationDetailDialog {...defaultProps} service={noSyncService} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={noSyncService} />
+      );
       const lastSync = screen.getByTestId('integration-detail-last-sync');
       expect(lastSync).toHaveTextContent('Never');
     });
@@ -226,29 +288,49 @@ describe('IntegrationDetailDialog', () => {
         isLoading: false,
         error: null,
       });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-consent-date')).toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-consent-date')
+      ).toBeInTheDocument();
     });
 
     it('does not display consent date when no consent record', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.queryByTestId('integration-detail-consent-date')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-consent-date')
+      ).not.toBeInTheDocument();
     });
   });
 
   describe('Service ID to integration type mapping', () => {
     it('maps macContacts to mac_contacts for manifest lookup', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={macContactsService} />);
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={macContactsService}
+        />
+      );
       expect(mockManifest).toHaveBeenCalledWith('mac_contacts');
     });
 
     it('maps gmail to gmail for manifest lookup', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(mockManifest).toHaveBeenCalledWith('gmail');
     });
 
     it('maps linkedin to linkedin for manifest lookup', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={disconnectedService} />);
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={disconnectedService}
+        />
+      );
       expect(mockManifest).toHaveBeenCalledWith('linkedin');
     });
   });
@@ -272,45 +354,93 @@ describe('IntegrationDetailDialog', () => {
     };
 
     it('renders permissions section when manifest is available', () => {
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-permissions')).toBeInTheDocument();
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-permissions')
+      ).toBeInTheDocument();
     });
 
     it('does not render permissions section when no manifest', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.queryByTestId('integration-detail-permissions')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-permissions')
+      ).not.toBeInTheDocument();
     });
 
     it('renders accessed data list items', () => {
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByText('integrations.gmail.email')).toBeInTheDocument();
-      expect(screen.getByText('integrations.gmail.contacts')).toBeInTheDocument();
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByText('companies.integrations.gmail.email')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('companies.integrations.gmail.contacts')
+      ).toBeInTheDocument();
     });
 
     it('renders not accessed data list items', () => {
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByText('integrations.gmail.drafts')).toBeInTheDocument();
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByText('companies.integrations.gmail.drafts')
+      ).toBeInTheDocument();
     });
 
     it('renders sync direction text', () => {
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(screen.getByText(/Sync Direction/)).toBeInTheDocument();
     });
 
     it('shows ArrowRight icon for read_only sync direction', () => {
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(screen.getByTestId('arrow-right-icon')).toBeInTheDocument();
     });
 
     it('shows RefreshCw icon for read_write sync direction', () => {
       const rwManifest = { ...manifestData, syncDirection: 'read_write' };
-      mockManifest.mockReturnValue({ manifest: rwManifest, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      mockManifest.mockReturnValue({
+        manifest: rwManifest,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(screen.getByTestId('refresh-cw-icon')).toBeInTheDocument();
     });
   });
@@ -336,26 +466,43 @@ describe('IntegrationDetailDialog', () => {
 
     it('renders sync history section when connected and events exist', async () => {
       mockInvoke.mockResolvedValue({ success: true, data: syncEvents });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
-        expect(screen.getByTestId('integration-detail-sync-history')).toBeInTheDocument();
+        expect(
+          screen.getByTestId('integration-detail-sync-history')
+        ).toBeInTheDocument();
       });
     });
 
     it('does not render sync history when no events', () => {
       mockInvoke.mockResolvedValue({ success: true, data: [] });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.queryByTestId('integration-detail-sync-history')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-sync-history')
+      ).not.toBeInTheDocument();
     });
 
     it('does not render sync history for disconnected service', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={disconnectedService} />);
-      expect(screen.queryByTestId('integration-detail-sync-history')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={disconnectedService}
+        />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-sync-history')
+      ).not.toBeInTheDocument();
     });
 
     it('displays sync type badges', async () => {
       mockInvoke.mockResolvedValue({ success: true, data: syncEvents });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
         expect(screen.getByText('full')).toBeInTheDocument();
         expect(screen.getByText('incremental')).toBeInTheDocument();
@@ -364,7 +511,9 @@ describe('IntegrationDetailDialog', () => {
 
     it('displays item count for successful syncs', async () => {
       mockInvoke.mockResolvedValue({ success: true, data: syncEvents });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
         expect(screen.getByText('42 items synced')).toBeInTheDocument();
       });
@@ -372,7 +521,9 @@ describe('IntegrationDetailDialog', () => {
 
     it('displays error message for failed syncs', async () => {
       mockInvoke.mockResolvedValue({ success: true, data: syncEvents });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
         expect(screen.getByText('Connection timeout')).toBeInTheDocument();
       });
@@ -380,7 +531,9 @@ describe('IntegrationDetailDialog', () => {
 
     it('calls connector:get-recent-syncs IPC with correct params', async () => {
       mockInvoke.mockResolvedValue({ success: true, data: [] });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('connector:get-recent-syncs', {
           name: 'gmail',
@@ -392,47 +545,88 @@ describe('IntegrationDetailDialog', () => {
     it('silently handles IPC errors for sync history', async () => {
       mockInvoke.mockRejectedValue(new Error('IPC failed'));
       // Should not throw
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       await waitFor(() => {
-        expect(screen.queryByTestId('integration-detail-sync-history')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('integration-detail-sync-history')
+        ).not.toBeInTheDocument();
       });
     });
 
     it('does not fetch sync history when dialog is closed', () => {
       mockInvoke.mockResolvedValue({ success: true, data: syncEvents });
-      render(<IntegrationDetailDialog {...defaultProps} open={false} service={connectedGmail} />);
-      expect(mockInvoke).not.toHaveBeenCalledWith('connector:get-recent-syncs', expect.anything());
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          open={false}
+          service={connectedGmail}
+        />
+      );
+      expect(mockInvoke).not.toHaveBeenCalledWith(
+        'connector:get-recent-syncs',
+        expect.anything()
+      );
     });
   });
 
   describe('Configuration Options', () => {
     it('renders configuration section when service is connected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-configuration')).toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-configuration')
+      ).toBeInTheDocument();
     });
 
     it('does not render configuration section when service is disconnected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={disconnectedService} />);
-      expect(screen.queryByTestId('integration-detail-configuration')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={disconnectedService}
+        />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-configuration')
+      ).not.toBeInTheDocument();
     });
 
     it('shows auto-sync enabled text', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(screen.getByText('Auto-sync enabled')).toBeInTheDocument();
     });
   });
 
   describe('Actions', () => {
     it('renders action buttons when service is connected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
-      expect(screen.getByTestId('integration-detail-refresh-button')).toBeInTheDocument();
-      expect(screen.getByTestId('integration-detail-disconnect-button')).toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-detail-refresh-button')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-detail-disconnect-button')
+      ).toBeInTheDocument();
     });
 
     it('does not render action buttons when service is disconnected', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={disconnectedService} />);
-      expect(screen.queryByTestId('integration-detail-refresh-button')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('integration-detail-disconnect-button')).not.toBeInTheDocument();
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={disconnectedService}
+        />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-refresh-button')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('integration-detail-disconnect-button')
+      ).not.toBeInTheDocument();
     });
 
     it('calls onRefresh and closes dialog on refresh click', () => {
@@ -462,7 +656,9 @@ describe('IntegrationDetailDialog', () => {
           onOpenChange={onOpenChange}
         />
       );
-      fireEvent.click(screen.getByTestId('integration-detail-disconnect-button'));
+      fireEvent.click(
+        screen.getByTestId('integration-detail-disconnect-button')
+      );
       expect(onDisconnect).toHaveBeenCalledWith('gmail');
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
@@ -470,7 +666,9 @@ describe('IntegrationDetailDialog', () => {
 
   describe('Accessibility', () => {
     it('includes DialogDescription for screen readers', () => {
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       expect(screen.getByTestId('dialog-description')).toBeInTheDocument();
     });
 
@@ -486,8 +684,14 @@ describe('IntegrationDetailDialog', () => {
         dataFlowDescriptionKey: 'flow',
         learnMoreContentKey: 'learn',
       };
-      mockManifest.mockReturnValue({ manifest: manifestData, isLoading: false, error: null });
-      render(<IntegrationDetailDialog {...defaultProps} service={connectedGmail} />);
+      mockManifest.mockReturnValue({
+        manifest: manifestData,
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
       const arrowIcon = screen.getByTestId('arrow-right-icon');
       expect(arrowIcon).toHaveAttribute('aria-hidden', 'true');
     });

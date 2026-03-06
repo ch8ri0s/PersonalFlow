@@ -22,12 +22,16 @@ export const DataSourceScanProgress: React.FC<DataSourceScanProgressProps> = ({
     return null;
   }
 
-  const percentage = progress.totalEmails > 0
-    ? Math.round((progress.scannedEmails / progress.totalEmails) * 100)
-    : 0;
+  const percentage =
+    progress.totalEmails > 0
+      ? Math.round((progress.scannedEmails / progress.totalEmails) * 100)
+      : 0;
 
   return (
-    <div className="space-y-2 py-2" data-testid={`datasource-${sourceId}-scan-progress`}>
+    <div
+      className="space-y-2 py-2"
+      data-testid={`datasource-${sourceId}-scan-progress`}
+    >
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>
           {t(`datasource.${sourceId}.scanProgress`, {
@@ -36,9 +40,12 @@ export const DataSourceScanProgress: React.FC<DataSourceScanProgressProps> = ({
             defaultValue: `Scanning: ${progress.scannedEmails}/${progress.totalEmails}`,
           })}
         </span>
-        {progress.estimatedRemainingSeconds && progress.estimatedRemainingSeconds > 0 && (
-          <span>{Math.ceil(progress.estimatedRemainingSeconds)}s remaining</span>
-        )}
+        {progress.estimatedRemainingSeconds &&
+          progress.estimatedRemainingSeconds > 0 && (
+            <span>
+              {Math.ceil(progress.estimatedRemainingSeconds)}s remaining
+            </span>
+          )}
       </div>
       <div className="w-full bg-muted rounded-full h-2">
         <div

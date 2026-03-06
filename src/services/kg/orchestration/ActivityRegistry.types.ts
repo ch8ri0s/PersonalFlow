@@ -24,7 +24,10 @@ export type WorkflowType =
 export type NotificationTier = 'silent' | 'toast' | 'persistent';
 
 /** Default notification tier per workflow type */
-export const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, NotificationTier> = {
+export const WORKFLOW_NOTIFICATION_TIERS: Record<
+  WorkflowType,
+  NotificationTier
+> = {
   gmail_scan: 'toast',
   data_source_scan: 'toast',
   bulk_import: 'toast',

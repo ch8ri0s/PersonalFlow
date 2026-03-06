@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines */
- 
+
 /* eslint-disable sonarjs/cognitive-complexity -- Complex duplicate detection algorithms inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Duplicate detection requires multiple conditional branches for different entity types */
 

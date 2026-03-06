@@ -42,8 +42,14 @@ const CompanyDetail: React.FC = () => {
   }, [setShowAddContactModal]);
 
   // Stub handlers required by ContactModals (actual creation handled inside)
-  const handleCreateContact = useCallback(async (_data: Partial<Contact>) => {}, []);
-  const handleUpdateContact = useCallback(async (_id: string, _data: Partial<Contact>) => {}, []);
+  const handleCreateContact = useCallback(
+    async (_data: Partial<Contact>) => {},
+    []
+  );
+  const handleUpdateContact = useCallback(
+    async (_id: string, _data: Partial<Contact>) => {},
+    []
+  );
 
   // Show error state if there's an error
   if (error && !isLoading) {

@@ -29,16 +29,16 @@
  * }
  */
 
-import { useEffect } from 'react'
+import { useEffect } from 'react';
 
 export interface UseKeyPressOptions {
-  ctrl?: boolean
-  alt?: boolean
-  shift?: boolean
-  meta?: boolean
-  ctrlOrMeta?: boolean
-  preventDefault?: boolean
-  enabled?: boolean
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+  meta?: boolean;
+  ctrlOrMeta?: boolean;
+  preventDefault?: boolean;
+  enabled?: boolean;
 }
 
 export function useKeyPress(
@@ -53,36 +53,50 @@ export function useKeyPress(
     meta = false,
     ctrlOrMeta = false,
     preventDefault = false,
-    enabled = true
-  } = options
+    enabled = true,
+  } = options;
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) return;
 
     const handleKeyPress = (event: KeyboardEvent) => {
-      const keyMatch = event.key === targetKey || event.key.toLowerCase() === targetKey.toLowerCase()
+      const keyMatch =
+        event.key === targetKey ||
+        event.key.toLowerCase() === targetKey.toLowerCase();
 
-      if (!keyMatch) return
+      if (!keyMatch) return;
 
-      const ctrlMatch = ctrlOrMeta ? (event.ctrlKey || event.metaKey) : event.ctrlKey === ctrl
-      const altMatch = event.altKey === alt
-      const shiftMatch = event.shiftKey === shift
-      const metaMatch = ctrlOrMeta ? true : event.metaKey === meta
+      const ctrlMatch = ctrlOrMeta
+        ? event.ctrlKey || event.metaKey
+        : event.ctrlKey === ctrl;
+      const altMatch = event.altKey === alt;
+      const shiftMatch = event.shiftKey === shift;
+      const metaMatch = ctrlOrMeta ? true : event.metaKey === meta;
 
       if (ctrlMatch && altMatch && shiftMatch && metaMatch) {
         if (preventDefault) {
-          event.preventDefault()
+          event.preventDefault();
         }
-        handler(event)
+        handler(event);
       }
-    }
+    };
 
-    document.addEventListener('keydown', handleKeyPress)
+    document.addEventListener('keydown', handleKeyPress);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyPress)
-    }
-  }, [targetKey, handler, ctrl, alt, shift, meta, ctrlOrMeta, preventDefault, enabled])
+      document.removeEventListener('keydown', handleKeyPress);
+    };
+  }, [
+    targetKey,
+    handler,
+    ctrl,
+    alt,
+    shift,
+    meta,
+    ctrlOrMeta,
+    preventDefault,
+    enabled,
+  ]);
 }
 
-export default useKeyPress
+export default useKeyPress;

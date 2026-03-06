@@ -48,7 +48,10 @@ interface QuickAccessItemProps {
   onClick: () => void;
 }
 
-const QuickAccessItem: React.FC<QuickAccessItemProps> = ({ entry, onClick }) => {
+const QuickAccessItem: React.FC<QuickAccessItemProps> = ({
+  entry,
+  onClick,
+}) => {
   return (
     <button
       type="button"
@@ -80,7 +83,9 @@ const QuickAccessList: React.FC<QuickAccessListProps> = ({
 }) => {
   if (entries.length === 0) {
     return (
-      <div className="text-center py-8 text-muted-foreground">{emptyMessage}</div>
+      <div className="text-center py-8 text-muted-foreground">
+        {emptyMessage}
+      </div>
     );
   }
 
@@ -143,10 +148,16 @@ export const QuickAccessSection: React.FC = () => {
       >
         <div className="border-b px-4">
           <TabsList className="h-12 bg-transparent">
-            <TabsTrigger value="recent" className="data-[state=active]:bg-transparent">
+            <TabsTrigger
+              value="recent"
+              className="data-[state=active]:bg-transparent"
+            >
               {t('navigation.recent')}
             </TabsTrigger>
-            <TabsTrigger value="frequent" className="data-[state=active]:bg-transparent">
+            <TabsTrigger
+              value="frequent"
+              className="data-[state=active]:bg-transparent"
+            >
               {t('navigation.frequent')}
             </TabsTrigger>
           </TabsList>

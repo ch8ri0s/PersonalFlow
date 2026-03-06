@@ -25,7 +25,9 @@ interface RelationshipMergeSelectorProps {
   disabled?: boolean;
 }
 
-export const RelationshipMergeSelector: React.FC<RelationshipMergeSelectorProps> = ({
+export const RelationshipMergeSelector: React.FC<
+  RelationshipMergeSelectorProps
+> = ({
   relationshipHandling,
   onChange,
   primaryEntityRelationships,
@@ -53,7 +55,8 @@ export const RelationshipMergeSelector: React.FC<RelationshipMergeSelectorProps>
             primaryEntityRelationships,
             duplicateEntityRelationships
           );
-          const currentStrategy = relationshipHandling[type.key] || type.defaultStrategy;
+          const currentStrategy =
+            relationshipHandling[type.key] || type.defaultStrategy;
 
           return (
             <RelationshipTypeSelector
@@ -62,7 +65,9 @@ export const RelationshipMergeSelector: React.FC<RelationshipMergeSelectorProps>
               counts={counts}
               currentStrategy={currentStrategy}
               disabled={disabled}
-              onStrategyChange={(strategy) => handleStrategyChange(type.key, strategy)}
+              onStrategyChange={(strategy) =>
+                handleStrategyChange(type.key, strategy)
+              }
             />
           );
         })}

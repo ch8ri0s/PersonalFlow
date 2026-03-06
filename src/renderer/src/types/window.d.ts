@@ -464,6 +464,13 @@ interface UserOperations {
   update: (data: any) => Promise<ServiceResult>;
   getPreferences: () => Promise<ServiceResult>;
   setPreference: (key: string, value: any) => Promise<ServiceResult>;
+  getOnboarding: () => Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  >;
+  updateOnboarding: (
+    step: number,
+    completed: boolean
+  ) => Promise<ServiceResult<{ completed: boolean; step: number }>>;
 }
 
 // Bulk operation result types

@@ -39,7 +39,12 @@ const DuplicateScanOptionsSchema = z
     similarity_threshold: z.number().min(0).max(1).optional(),
     strategies: z
       .array(
-        z.enum(['email_exact', 'name_fuzzy', 'embedding_similar', 'phone_match'])
+        z.enum([
+          'email_exact',
+          'name_fuzzy',
+          'embedding_similar',
+          'phone_match',
+        ])
       )
       .optional(),
   })
@@ -57,7 +62,12 @@ const SingleContactCheckOptionsSchema = z
     similarity_threshold: z.number().min(0).max(1).optional(),
     strategies: z
       .array(
-        z.enum(['email_exact', 'name_fuzzy', 'embedding_similar', 'phone_match'])
+        z.enum([
+          'email_exact',
+          'name_fuzzy',
+          'embedding_similar',
+          'phone_match',
+        ])
       )
       .optional(),
     skip_recent_check: z.boolean().optional(),
@@ -584,16 +594,21 @@ export function registerDuplicateHandlers(
     channel: 'duplicate:get-suggestions',
     schema: GetDuplicateSuggestionsSchema,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params: { status?: 'pending' | 'confirmed' | 'dismissed' }) => {
+    handler: async (params: {
+      status?: 'pending' | 'confirmed' | 'dismissed';
+    }) => {
       logger.debug('Getting duplicate suggestions', { status: params?.status });
 
       try {
-        const result = await services.kgDuplicateDetectionService?.getDuplicateSuggestions(
-          params?.status
-        );
+        const result =
+          await services.kgDuplicateDetectionService?.getDuplicateSuggestions(
+            params?.status
+          );
 
         if (!result?.success) {
-          throw new Error(result?.error || 'Failed to get duplicate suggestions');
+          throw new Error(
+            result?.error || 'Failed to get duplicate suggestions'
+          );
         }
 
         logger.debug('Retrieved duplicate suggestions', {
@@ -625,9 +640,10 @@ export function registerDuplicateHandlers(
       });
 
       try {
-        const result = await services.kgDuplicateDetectionService?.checkSingleContact(
-          params
-        );
+        const result =
+          await services.kgDuplicateDetectionService?.checkSingleContact(
+            params
+          );
 
         if (!result?.success) {
           throw new Error(result?.error || 'Failed to check single contact');

@@ -70,11 +70,7 @@ describe('EntityInfoField', () => {
 
   it('should render static text when no onSave', () => {
     render(
-      <EntityInfoField
-        label="Size"
-        value="50-100"
-        data-testid="test-field"
-      />
+      <EntityInfoField label="Size" value="50-100" data-testid="test-field" />
     );
 
     expect(screen.getByText('50-100')).toBeInTheDocument();
@@ -125,11 +121,7 @@ describe('EntityInfoField', () => {
 
   it('should render data-testid on container', () => {
     render(
-      <EntityInfoField
-        label="Location"
-        value="NYC"
-        data-testid="my-field"
-      />
+      <EntityInfoField label="Location" value="NYC" data-testid="my-field" />
     );
 
     expect(screen.getByTestId('my-field')).toBeInTheDocument();

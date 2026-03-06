@@ -70,14 +70,14 @@ export const VirtualizedTable = <TData,>({
     currentPageData.length > 0 || (virtualized && rows.length > 50);
 
   return (
-    <div className="rounded-md border">
+    <div className="rounded-md border bg-background/90 dark:bg-[#17304A]">
       <div
         ref={tableContainerRef}
         className="overflow-auto max-h-[600px]"
         style={{ height: '600px' }}
       >
         <Table>
-          <TableHeader className="sticky top-0 bg-background z-10">
+          <TableHeader className="sticky top-0 bg-background/90 dark:bg-[#1E3D59] z-10">
             {headerGroups.map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header: any) => (

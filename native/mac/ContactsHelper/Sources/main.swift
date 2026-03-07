@@ -105,7 +105,6 @@ struct ContactRecord: Codable {
     let birthday: String?
     let methods: [MethodEntry]
     let addresses: [AddressEntry]
-    let modification_date: String?
 }
 
 struct DeleteResult: Codable {
@@ -200,13 +199,6 @@ func cnToRecord(_ c: CNContact) -> ContactRecord {
         }
     }
 
-    let modDate: String? = {
-        if c.isKeyAvailable(CNContactDatesKey) {
-            // modification_date is not directly exposed; use nil for now
-        }
-        return nil
-    }()
-
     return ContactRecord(
         id: c.identifier,
         first_name: c.givenName.isEmpty ? nil : c.givenName,
@@ -218,9 +210,44 @@ func cnToRecord(_ c: CNContact) -> ContactRecord {
         note: c.isKeyAvailable(CNContactNoteKey) && !c.note.isEmpty ? c.note : nil,
         birthday: birthdayStr,
         methods: methods,
-        addresses: addresses,
-        modification_date: modDate
+        addresses: addresses
     )
+}
+
+func applyFields(_ fields: [String: AnyCodableValue], to contact: CNMutableContact, guardNote: Bool = false) {
+    if let v = fields["first_name"]?.stringValue { contact.givenName = v }
+    if let v = fields["last_name"]?.stringValue { contact.familyName = v }
+    if let v = fields["middle_name"]?.stringValue { contact.middleName = v }
+    if let v = fields["organization"]?.stringValue { contact.organizationName = v }
+    if let v = fields["job_title"]?.stringValue { contact.jobTitle = v }
+    if let v = fields["department"]?.stringValue { contact.departmentName = v }
+    if let v = fields["note"]?.stringValue {
+        if guardNote {
+            if contact.isKeyAvailable(CNContactNoteKey) {
+                contact.note = v
+            } else {
+                log("applyFields: skipping note - key not available (missing entitlement?)")
+            }
+        } else {
+            contact.note = v
+        }
+    }
+
+    if let emails = fields["emails"]?.arrayValue {
+        contact.emailAddresses = emails.compactMap { entry in
+            guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
+            let label = obj["label"]?.stringValue ?? "other"
+            return CNLabeledValue(label: label, value: value as NSString)
+        }
+    }
+
+    if let phones = fields["phones"]?.arrayValue {
+        contact.phoneNumbers = phones.compactMap { entry in
+            guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
+            let label = obj["label"]?.stringValue ?? "other"
+            return CNLabeledValue(label: label, value: CNPhoneNumber(stringValue: value))
+        }
+    }
 }
 
 // MARK: - Handlers
@@ -306,29 +333,7 @@ func handleCreate(_ req: Request) {
     }
 
     let mutable = CNMutableContact()
-    if let v = contactObj["first_name"]?.stringValue { mutable.givenName = v }
-    if let v = contactObj["last_name"]?.stringValue { mutable.familyName = v }
-    if let v = contactObj["middle_name"]?.stringValue { mutable.middleName = v }
-    if let v = contactObj["organization"]?.stringValue { mutable.organizationName = v }
-    if let v = contactObj["job_title"]?.stringValue { mutable.jobTitle = v }
-    if let v = contactObj["department"]?.stringValue { mutable.departmentName = v }
-    if let v = contactObj["note"]?.stringValue { mutable.note = v }
-
-    if let emails = contactObj["emails"]?.arrayValue {
-        mutable.emailAddresses = emails.compactMap { entry in
-            guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
-            let label = obj["label"]?.stringValue ?? "other"
-            return CNLabeledValue(label: label, value: value as NSString)
-        }
-    }
-
-    if let phones = contactObj["phones"]?.arrayValue {
-        mutable.phoneNumbers = phones.compactMap { entry in
-            guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
-            let label = obj["label"]?.stringValue ?? "other"
-            return CNLabeledValue(label: label, value: CNPhoneNumber(stringValue: value))
-        }
-    }
+    applyFields(contactObj, to: mutable)
 
     let store = CNContactStore()
     let saveRequest = CNSaveRequest()
@@ -362,37 +367,13 @@ func handleUpdate(_ req: Request) {
     let store = CNContactStore()
     do {
         let contact = try store.unifiedContact(withIdentifier: id, keysToFetch: allContactKeys)
-        let mutable = contact.mutableCopy() as! CNMutableContact
-
-        if let v = fields["first_name"]?.stringValue { mutable.givenName = v }
-        if let v = fields["last_name"]?.stringValue { mutable.familyName = v }
-        if let v = fields["middle_name"]?.stringValue { mutable.middleName = v }
-        if let v = fields["organization"]?.stringValue { mutable.organizationName = v }
-        if let v = fields["job_title"]?.stringValue { mutable.jobTitle = v }
-        if let v = fields["department"]?.stringValue { mutable.departmentName = v }
-        if let v = fields["note"]?.stringValue {
-            if contact.isKeyAvailable(CNContactNoteKey) {
-                mutable.note = v
-            } else {
-                log("update: skipping note - key not available (missing entitlement?)")
-            }
+        guard let mutable = contact.mutableCopy() as? CNMutableContact else {
+            let response = Response<ContactRecord>(id: req.id, success: false, data: nil, error: "Failed to create mutable contact copy")
+            writeJSON(response)
+            return
         }
 
-        if let emails = fields["emails"]?.arrayValue {
-            mutable.emailAddresses = emails.compactMap { entry in
-                guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
-                let label = obj["label"]?.stringValue ?? "other"
-                return CNLabeledValue(label: label, value: value as NSString)
-            }
-        }
-
-        if let phones = fields["phones"]?.arrayValue {
-            mutable.phoneNumbers = phones.compactMap { entry in
-                guard let obj = entry.objectValue, let value = obj["value"]?.stringValue else { return nil }
-                let label = obj["label"]?.stringValue ?? "other"
-                return CNLabeledValue(label: label, value: CNPhoneNumber(stringValue: value))
-            }
-        }
+        applyFields(fields, to: mutable, guardNote: true)
 
         let saveRequest = CNSaveRequest()
         saveRequest.update(mutable)
@@ -419,7 +400,11 @@ func handleDelete(_ req: Request) {
     do {
         let keys: [CNKeyDescriptor] = [CNContactIdentifierKey as CNKeyDescriptor]
         let contact = try store.unifiedContact(withIdentifier: id, keysToFetch: keys)
-        let mutable = contact.mutableCopy() as! CNMutableContact
+        guard let mutable = contact.mutableCopy() as? CNMutableContact else {
+            let response = Response<DeleteResult>(id: req.id, success: false, data: nil, error: "Failed to create mutable contact copy")
+            writeJSON(response)
+            return
+        }
 
         let saveRequest = CNSaveRequest()
         saveRequest.delete(mutable)

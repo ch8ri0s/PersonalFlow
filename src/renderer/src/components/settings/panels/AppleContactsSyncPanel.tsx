@@ -2,18 +2,29 @@
 /**
  * Apple Contacts Sync Panel
  * UI for managing Apple Contacts synchronization
+ * Story 9-1: Enhanced import with progress, summary, and permission recovery
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import { useTranslation } from '../../../hooks';
 
 interface SyncStatus {
   connected: boolean;
   available: boolean;
-  permission?: string;
+  permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
   canRequest?: boolean;
+  lastSync?: string;
   reason?: string;
+}
+
+interface ImportSummary {
+  total_processed: number;
+  created: number;
+  updated: number;
+  conflicts: number | any[];
+  errors: number | string[];
+  processing_time_ms?: number;
 }
 
 interface SyncState {
@@ -27,35 +38,33 @@ interface SyncState {
 }
 
 export const AppleContactsSyncPanel: React.FC = () => {
-  const { tSettings, tCommon } = useTranslation();
+  const { t } = useTranslation();
   const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [syncing, setSyncing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [syncStates, setSyncStates] = useState<SyncState[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [importSummary, setImportSummary] = useState<ImportSummary | null>(
+    null
+  );
 
-  useEffect(() => {
-    loadStatus();
-    loadSyncStates();
-  }, []);
-
-  const loadStatus = async () => {
+  const loadStatus = useCallback(async () => {
     try {
       const result = await window.kg.invoke('macContacts:getStatus');
-
       if (result.success) {
         setStatus(result.data);
       } else {
-        setError(result.error || 'Failed to load status');
+        setError(
+          result.error || t('settings.integrations.macContacts.statusError')
+        );
       }
     } catch (err) {
       setError((err as Error).message);
     }
-  };
+  }, [t]);
 
   const loadSyncStates = async () => {
     try {
       const result = await window.kg.invoke('macContacts:getSyncStates');
-
       if (result.success) {
         setSyncStates(result.data || []);
       }
@@ -64,53 +73,37 @@ export const AppleContactsSyncPanel: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    loadStatus();
+    loadSyncStates();
+  }, [loadStatus]);
+
   const requestPermission = async () => {
     try {
       const result = await window.kg.invoke('macContacts:requestPermission');
-
       if (result.success) {
         await loadStatus();
       } else {
-        setError(result.error || 'Permission request failed');
+        setError(
+          result.error ||
+            t('settings.integrations.macContacts.permissionFailed')
+        );
       }
     } catch (err) {
       setError((err as Error).message);
     }
   };
 
-  const startSync = async () => {
-    setSyncing(true);
-    setError(null);
-
-    try {
-      const result = await window.kg.invoke('macContacts:sync', {
-        direction: 'bidirectional',
-        conflict_resolution: 'manual',
-        auto_deduplicate: true,
-      });
-
-      if (result.success) {
-        await loadSyncStates();
-        alert(
-          tSettings('syncComplete', {
-            created: result.data.created,
-            updated: result.data.updated,
-            conflicts: result.data.conflicts,
-          })
-        );
-      } else {
-        setError(result.error || tSettings('syncFailed'));
-      }
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSyncing(false);
-    }
+  const openSystemSettings = () => {
+    window.kg.invoke('system:openExternal', {
+      url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
+    });
   };
 
   const importContacts = async () => {
-    setSyncing(true);
+    setImporting(true);
     setError(null);
+    setImportSummary(null);
 
     try {
       const result = await window.kg.invoke('macContacts:import', {
@@ -118,51 +111,29 @@ export const AppleContactsSyncPanel: React.FC = () => {
         auto_deduplicate: true,
       });
 
-      if (result.success) {
+      if (result.success && result.data) {
+        setImportSummary(result.data);
         await loadSyncStates();
-        alert(tSettings('importSuccessful', { created: result.data.created }));
+        await loadStatus();
       } else {
-        setError(result.error || tSettings('importFailed'));
+        setError(
+          result.error || t('settings.integrations.macContacts.importFailed')
+        );
       }
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setSyncing(false);
+      setImporting(false);
     }
   };
 
-  const getSyncStatusBadge = (syncStatus: string) => {
-    switch (syncStatus) {
-      case 'synced':
-        return (
-          <span className="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800">
-            {tSettings('synced')}
-          </span>
-        );
-      case 'conflict':
-        return (
-          <span className="px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800">
-            {tSettings('conflict')}
-          </span>
-        );
-      case 'error':
-        return (
-          <span className="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800">
-            {tCommon('error')}
-          </span>
-        );
-      case 'pending':
-        return (
-          <span className="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-800">
-            {tSettings('pending')}
-          </span>
-        );
-      default:
-        return null;
-    }
-  };
+  const conflictCount = (c: number | any[]) =>
+    typeof c === 'number' ? c : Array.isArray(c) ? c.length : 0;
+  const errorCount = (e: number | string[]) =>
+    typeof e === 'number' ? e : Array.isArray(e) ? e.length : 0;
 
-  if (!status) {
+  // AC6: Hide entirely on non-macOS
+  if (!status && !error) {
     return (
       <div className="p-6">
         <div className="animate-pulse">
@@ -174,17 +145,8 @@ export const AppleContactsSyncPanel: React.FC = () => {
     );
   }
 
-  if (!status.available) {
-    return (
-      <div className="p-6">
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <h3 className="text-lg font-medium text-yellow-900 mb-2">
-            {tSettings('appleContactsNotAvailable')}
-          </h3>
-          <p className="text-yellow-700">{status.reason}</p>
-        </div>
-      </div>
-    );
+  if (status && !status.available) {
+    return null; // AC6: hidden on non-macOS
   }
 
   return (
@@ -192,10 +154,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {/* Header */}
       <div>
         <h2 className="text-2xl font-bold text-gray-900">
-          {tSettings('appleContactsSync')}
+          {t('settings.integrations.macContacts.title')}
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          {tSettings('syncWithMacOS')}
+          {t('settings.integrations.macContacts.description')}
         </p>
       </div>
 
@@ -206,82 +168,156 @@ export const AppleContactsSyncPanel: React.FC = () => {
           <button
             onClick={() => setError(null)}
             className="mt-2 text-sm text-red-600 hover:text-red-800"
+            aria-label={t('common.dismiss')}
           >
-            {tSettings('dismiss')}
+            {t('common.dismiss')}
           </button>
         </div>
       )}
 
-      {/* Status Card */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">
-          {tSettings('connectionStatus')}
-        </h3>
+      {/* Permission: Not Determined (AC2) */}
+      {status?.permission === 'notDetermined' && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-blue-900 mb-2">
+            {t('settings.integrations.macContacts.permissionRequired')}
+          </h3>
+          <p className="text-blue-700 mb-4">
+            {t('settings.integrations.macContacts.permissionExplainer')}
+          </p>
+          <button
+            onClick={requestPermission}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            {t('settings.integrations.macContacts.requestPermission')}
+          </button>
+        </div>
+      )}
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">{tSettings('status')}</span>
-            <span
-              className={`px-3 py-1 rounded-full text-sm font-medium ${
-                status.connected
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-gray-100 text-gray-800'
-              }`}
-            >
-              {status.connected
-                ? tSettings('connected')
-                : tSettings('notConnected')}
-            </span>
+      {/* Permission: Denied (AC5) */}
+      {status?.permission === 'denied' && (
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-yellow-900 mb-2">
+            {t('settings.integrations.macContacts.permissionDenied')}
+          </h3>
+          <p className="text-yellow-700 mb-4">
+            {t(
+              'settings.integrations.macContacts.permissionDeniedInstructions'
+            )}
+          </p>
+          <button
+            onClick={openSystemSettings}
+            className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+          >
+            {t('settings.integrations.macContacts.openSystemSettings')}
+          </button>
+        </div>
+      )}
+
+      {/* Import Action (AC1, AC3) */}
+      {status?.permission === 'authorized' && (
+        <div className="bg-white border border-gray-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            {t('settings.integrations.macContacts.importSection')}
+          </h3>
+
+          <button
+            onClick={importContacts}
+            disabled={importing}
+            className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+          >
+            {importing
+              ? t('settings.integrations.macContacts.importing')
+              : t('settings.integrations.macContacts.importButton')}
+          </button>
+
+          {importing && (
+            <div className="mt-4">
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div className="bg-green-600 h-2 rounded-full animate-pulse w-2/3"></div>
+              </div>
+              <p className="mt-2 text-sm text-gray-500">
+                {t('settings.integrations.macContacts.importingProgress')}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Import Summary (AC4) */}
+      {importSummary && (
+        <div className="bg-green-50 border border-green-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-green-900 mb-3">
+            {t('settings.integrations.macContacts.importComplete')}
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="text-center p-3 bg-white rounded-lg">
+              <p className="text-2xl font-bold text-green-700">
+                {importSummary.created}
+              </p>
+              <p className="text-xs text-gray-500">
+                {t('settings.integrations.macContacts.created')}
+              </p>
+            </div>
+            <div className="text-center p-3 bg-white rounded-lg">
+              <p className="text-2xl font-bold text-blue-700">
+                {importSummary.updated}
+              </p>
+              <p className="text-xs text-gray-500">
+                {t('settings.integrations.macContacts.updated')}
+              </p>
+            </div>
+            <div className="text-center p-3 bg-white rounded-lg">
+              <p className="text-2xl font-bold text-yellow-700">
+                {conflictCount(importSummary.conflicts)}
+              </p>
+              <p className="text-xs text-gray-500">
+                {t('settings.integrations.macContacts.duplicatesFlagged')}
+              </p>
+            </div>
+            <div className="text-center p-3 bg-white rounded-lg">
+              <p className="text-2xl font-bold text-red-700">
+                {errorCount(importSummary.errors)}
+              </p>
+              <p className="text-xs text-gray-500">
+                {t('settings.integrations.macContacts.errors')}
+              </p>
+            </div>
           </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">
-              {tSettings('permission')}
-            </span>
-            <span className="text-sm font-medium text-gray-900">
-              {status.permission || tSettings('notDetermined')}
-            </span>
-          </div>
-
-          {!status.connected && status.canRequest && (
+          {conflictCount(importSummary.conflicts) > 0 && (
             <button
-              onClick={requestPermission}
-              className="w-full mt-4 px-4 py-2 bg-blue-primary text-white rounded-lg hover:bg-blue-primary/90 transition-colors"
+              onClick={() => {
+                /* Navigate to duplicates page - Epic 4 */
+              }}
+              className="mt-4 w-full px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
             >
-              {tSettings('requestPermission')}
+              {t('settings.integrations.macContacts.reviewDuplicates')}
             </button>
           )}
         </div>
-      </div>
+      )}
 
-      {/* Sync Actions */}
-      {status.connected && (
+      {/* Connection Status */}
+      {status?.permission === 'authorized' && (
         <div className="bg-white border border-gray-200 rounded-lg p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            {tSettings('syncActions')}
+            {t('settings.integrations.macContacts.connectionStatus')}
           </h3>
-
-          <div className="space-y-3">
-            <button
-              onClick={startSync}
-              disabled={syncing}
-              className="w-full px-4 py-2 bg-blue-primary text-white rounded-lg hover:bg-blue-primary/90 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              {syncing ? tSettings('syncing') : tSettings('syncContacts')}
-            </button>
-
-            <button
-              onClick={importContacts}
-              disabled={syncing}
-              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              {syncing ? tSettings('importing') : tSettings('importFromApple')}
-            </button>
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-600">{t('common.status')}</span>
+            <span className="px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+              {t('settings.integrations.macContacts.connected')}
+            </span>
           </div>
-
-          <p className="mt-4 text-xs text-gray-500">
-            {tSettings('autoDetectDuplicates')}
-          </p>
+          {status.lastSync && (
+            <div className="flex items-center justify-between mt-2">
+              <span className="text-sm text-gray-600">
+                {t('settings.integrations.macContacts.lastSync')}
+              </span>
+              <span className="text-sm text-gray-900">
+                {new Date(status.lastSync).toLocaleString()}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -289,9 +325,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {syncStates.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-lg p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            {tSettings('recentSyncs', { count: syncStates.length })}
+            {t('settings.integrations.macContacts.recentSyncs', {
+              count: syncStates.length,
+            })}
           </h3>
-
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {syncStates.slice(0, 20).map((state) => (
               <div
@@ -306,13 +343,19 @@ export const AppleContactsSyncPanel: React.FC = () => {
                     {new Date(state.last_synced).toLocaleString()}
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  {getSyncStatusBadge(state.sync_status)}
-                  <span className="text-xs text-gray-500">
-                    {state.sync_direction}
-                  </span>
-                </div>
+                <span
+                  className={`px-2 py-1 text-xs font-medium rounded-full ${
+                    state.sync_status === 'synced'
+                      ? 'bg-green-100 text-green-800'
+                      : state.sync_status === 'conflict'
+                        ? 'bg-yellow-100 text-yellow-800'
+                        : state.sync_status === 'error'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-gray-100 text-gray-800'
+                  }`}
+                >
+                  {state.sync_status}
+                </span>
               </div>
             ))}
           </div>

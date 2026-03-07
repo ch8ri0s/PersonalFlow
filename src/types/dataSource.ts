@@ -7,7 +7,7 @@
  */
 
 /** Union of all registered data source identifiers */
-export type DataSourceId = 'gmail' | 'csv';
+export type DataSourceId = 'gmail' | 'csv' | 'mac_contacts';
 
 /** Authentication method for a data source */
 export type DataSourceAuthMethod =
@@ -65,6 +65,20 @@ const DATA_SOURCE_CONFIGS: Record<DataSourceId, DataSourceConfig> = {
       auth_method: 'none',
     },
     source_context: 'csv_import',
+  },
+  mac_contacts: {
+    id: 'mac_contacts',
+    display_name: 'Mac Contacts',
+    icon: 'contact',
+    source_type: 'native',
+    auth_method: 'none',
+    capabilities: {
+      supports_incremental_scan: true,
+      supports_cancel: true,
+      has_rate_limits: false,
+      auth_method: 'none',
+    },
+    source_context: 'mac_contacts_import',
   },
 };
 

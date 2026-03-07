@@ -332,6 +332,38 @@ i18n.use(initReactI18next).init({
           tablePagination: 'Table Pagination',
           tablePaginationDescription: 'Number of items to display per page',
           connected: 'Connected',
+          integrations: {
+            macContacts: {
+              title: 'Apple Contacts',
+              description:
+                'Import and sync contacts from your macOS Contacts app',
+              statusError: 'Failed to load Apple Contacts status',
+              permissionFailed: 'Failed to request Apple Contacts permission',
+              importFailed: 'Failed to import contacts from Apple Contacts',
+              permissionRequired: 'Permission Required',
+              permissionExplainer:
+                'PersonalFLOW needs access to your Contacts to import and sync them. No data leaves your device.',
+              requestPermission: 'Grant Access',
+              permissionDenied: 'Access Denied',
+              permissionDeniedInstructions:
+                'PersonalFLOW was denied access to Contacts. Please enable it in System Settings → Privacy & Security → Contacts.',
+              openSystemSettings: 'Open System Settings',
+              importSection: 'Import Contacts',
+              importing: 'Importing…',
+              importButton: 'Import from Apple Contacts',
+              importingProgress: 'Reading contacts from Apple Contacts…',
+              importComplete: 'Import Complete',
+              created: 'Created',
+              updated: 'Updated',
+              duplicatesFlagged: 'Duplicates Flagged',
+              errors: 'Errors',
+              reviewDuplicates: 'Review Duplicates',
+              connectionStatus: 'Connection Status',
+              connected: 'Connected',
+              lastSync: 'Last Sync',
+              recentSyncs: 'Recent Syncs ({{count}})',
+            },
+          },
           profile: {
             title: 'User Profile',
             description: 'Manage your profile information',

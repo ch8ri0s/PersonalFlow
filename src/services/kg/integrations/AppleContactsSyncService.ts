@@ -23,6 +23,9 @@ import { PlatformChecker } from '../../../utils/PlatformChecker';
 import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
 import type { SyncState, SyncOptions, SyncResult } from '../../../types/sync';
 import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge';
+import { MacContactsBridge } from '../../../electron/services/MacContactsBridge';
+import type { MacContactRecord } from '../../../electron/services/MacContactsBridge';
+import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
 /**
  * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
@@ -87,6 +90,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private transactionManager: TransactionManager;
   private platformChecker: IPlatformChecker;
   private syncStateRepo: AppleSyncStateRepository;
+  private activityRegistryService?: ActivityRegistryService;
   protected initialized: boolean = false;
 
   // eslint-disable-next-line max-params -- Dependency injection pattern requires all services
@@ -109,6 +113,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
     // ARCHITECTURE: Sync state repository for operational metadata
     // See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
     this.syncStateRepo = new AppleSyncStateRepository(db);
+  }
+
+  /**
+   * Set optional ActivityRegistryService for progress tracking.
+   * Optional chaining ensures existing tests pass without registry injected (Task 2.4).
+   */
+  setActivityRegistryService(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
   }
 
   protected async initializeService(): Promise<void> {
@@ -347,6 +359,230 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
+   * Convert MacContactRecord (snake_case from Swift bridge) to AppleContact (camelCase internal)
+   */
+  private macRecordToAppleContact(record: MacContactRecord): AppleContact {
+    const emailAddresses: AppleContact['emailAddresses'] = [];
+    const phoneNumbers: AppleContact['phoneNumbers'] = [];
+
+    if (record.methods) {
+      for (const m of record.methods) {
+        if (m.method_type === 'email') {
+          emailAddresses.push({ label: m.subtype || 'other', value: m.value });
+        } else if (m.method_type === 'phone') {
+          phoneNumbers.push({ label: m.subtype || 'other', value: m.value });
+        }
+      }
+    }
+
+    return {
+      identifier: record.id,
+      givenName: record.first_name || undefined,
+      familyName: record.last_name || undefined,
+      organizationName: record.organization || undefined,
+      jobTitle: record.job_title || undefined,
+      emailAddresses: emailAddresses.length > 0 ? emailAddresses : undefined,
+      phoneNumbers: phoneNumbers.length > 0 ? phoneNumbers : undefined,
+    };
+  }
+
+  /**
+   * Find or create a Company entity for organization name.
+   * Returns company entity ID, or null if no organization.
+   */
+  private async findOrCreateCompany(
+    contactId: string,
+    organizationName: string,
+    jobTitle?: string
+  ): Promise<string | null> {
+    // Search for existing company by name
+    const searchResult = await this.searchService.searchByName(
+      organizationName,
+      'Company'
+    );
+
+    let companyId: string | null = null;
+
+    if (
+      searchResult.success &&
+      searchResult.data &&
+      searchResult.data.length > 0
+    ) {
+      // Check for exact match (case-insensitive)
+      const exactMatch = searchResult.data.find(
+        (e: Entity) =>
+          (e.name || '').toLowerCase().trim() ===
+          organizationName.toLowerCase().trim()
+      );
+      companyId = exactMatch ? exactMatch.id : null;
+    }
+
+    // Create new Company if none found
+    if (!companyId) {
+      const createResult = await this.entityService.createEntity('Company', {
+        name: organizationName,
+      });
+      if (createResult.success && createResult.data) {
+        companyId = createResult.data.id;
+      }
+    }
+
+    if (!companyId) return null;
+
+    // Check if works_at relation already exists
+    const existsResult = await this.relationshipService.relationExists(
+      contactId,
+      companyId,
+      'works_at'
+    );
+
+    if (existsResult) {
+      return companyId; // Already linked, skip
+    }
+
+    // Create works_at relation
+    await this.relationshipService.createRelation(
+      contactId,
+      companyId,
+      'works_at',
+      {
+        job_title: jobTitle || undefined,
+        is_current: true,
+      }
+    );
+
+    return companyId;
+  }
+
+  /**
+   * Process a single contact during import: create/update entity, sync methods, handle company.
+   */
+  private async processImportContact(
+    appleContact: AppleContact,
+    result: SyncResult
+  ): Promise<void> {
+    try {
+      // Check for existing sync state (by apple_identifier)
+      const existingState = await this.getSyncStateByAppleId(
+        appleContact.identifier
+      );
+
+      let contactId: string;
+
+      if (existingState && existingState.contact_id) {
+        // Update existing contact
+        const updateResult = await this.entityService.updateEntity(
+          existingState.contact_id,
+          {
+            first_name: appleContact.givenName,
+            last_name: appleContact.familyName,
+            company: appleContact.organizationName,
+            title: appleContact.jobTitle,
+            apple_identifier: appleContact.identifier,
+            last_apple_sync: new Date(),
+          }
+        );
+
+        if (!updateResult.success || !updateResult.data) {
+          (result.errors as number)++;
+          return;
+        }
+
+        contactId = updateResult.data.id;
+        (result.updated as number)++;
+      } else {
+        // Create new contact
+        const createResult = await this.entityService.createEntity('Contact', {
+          first_name: appleContact.givenName,
+          last_name: appleContact.familyName,
+          company: appleContact.organizationName,
+          title: appleContact.jobTitle,
+          apple_identifier: appleContact.identifier,
+          last_apple_sync: new Date(),
+        });
+
+        if (!createResult.success || !createResult.data) {
+          (result.errors as number)++;
+          return;
+        }
+
+        contactId = createResult.data.id;
+        (result.created as number)++;
+      }
+
+      // Sync contact methods (emails, phones)
+      await this.syncContactMethods(contactId, appleContact);
+
+      // Handle company relationship
+      if (appleContact.organizationName) {
+        await this.findOrCreateCompany(
+          contactId,
+          appleContact.organizationName,
+          appleContact.jobTitle
+        );
+      }
+
+      // Save sync state
+      const syncState: SyncState = {
+        id: existingState?.id || this.generateId(),
+        contact_id: contactId,
+        apple_identifier: appleContact.identifier,
+        last_synced: new Date(),
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        metadata: {},
+      };
+      await this.saveSyncState(syncState);
+
+      result.total_processed++;
+    } catch (error) {
+      logger.error('Failed to process contact during import', {
+        identifier: appleContact.identifier,
+        error: error as Error,
+      });
+      (result.errors as number)++;
+      result.total_processed++;
+    }
+  }
+
+  /** Process contacts in batches with activity tracking */
+  private async processBatches(
+    contacts: AppleContact[],
+    batchSize: number,
+    result: SyncResult,
+    activityId?: string
+  ): Promise<void> {
+    try {
+      for (let i = 0; i < contacts.length; i += batchSize) {
+        const batch = contacts.slice(i, i + batchSize);
+        for (const contact of batch) {
+          await this.processImportContact(contact, result);
+        }
+        if (activityId) {
+          this.activityRegistryService?.updateActivity(activityId, {
+            items_processed: result.total_processed,
+            items_total: contacts.length,
+            progress_percent: Math.round(
+              (result.total_processed / contacts.length) * 100
+            ),
+          });
+        }
+      }
+      if (activityId) {
+        this.activityRegistryService?.completeActivity(activityId);
+      }
+    } catch (error) {
+      if (activityId) {
+        this.activityRegistryService?.failActivity(
+          activityId,
+          (error as Error).message
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Start full sync from Apple Contacts
    */
   async syncFromApple(
@@ -360,10 +596,22 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     const startTime = Date.now();
-    // Options available for future use: batch_size, conflict_resolution, auto_deduplicate, create_missing
-    // Currently using default behavior for all options
+    const batchSize = options.batch_size || 50;
 
     try {
+      logger.info('Starting Apple Contacts import', { options, batchSize });
+
+      // Fetch all contacts from Swift bridge
+      const bridge = MacContactsBridge.getInstance();
+      const macContacts = await bridge.list();
+
+      logger.info(`Fetched ${macContacts.length} contacts from Apple Contacts`);
+
+      // Convert from Swift bridge format to internal format
+      const appleContacts = macContacts.map((record) =>
+        this.macRecordToAppleContact(record)
+      );
+
       const result: SyncResult = {
         total_processed: 0,
         created: 0,
@@ -374,16 +622,28 @@ export class AppleContactsSyncService extends BaseServiceDB {
         processing_time_ms: 0,
       };
 
-      // This will be implemented with the native bridge
-      // For now, return placeholder
-      logger.info('Starting Apple Contacts sync', { options });
+      // Register activity for progress tracking (Task 2.1)
+      const activity = this.activityRegistryService?.registerActivity({
+        workflow_type: 'mac_contact_sync',
+        title: `Importing ${appleContacts.length} contacts from Mac Contacts`,
+        items_total: appleContacts.length,
+      });
+      const activityId = activity?.id;
+
+      await this.processBatches(appleContacts, batchSize, result, activityId);
 
       result.processing_time_ms = Date.now() - startTime;
 
-      return {
-        success: true,
-        data: result,
-      };
+      logger.info('Apple Contacts import complete', {
+        total: result.total_processed,
+        created: result.created,
+        updated: result.updated,
+        conflicts: result.conflicts,
+        errors: result.errors,
+        durationMs: result.processing_time_ms,
+      });
+
+      return { success: true, data: result };
     } catch (error) {
       logger.error('Apple Contacts sync error:', error as Error);
       return {

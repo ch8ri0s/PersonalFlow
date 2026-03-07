@@ -215,7 +215,7 @@ func cnToRecord(_ c: CNContact) -> ContactRecord {
         organization: c.organizationName.isEmpty ? nil : c.organizationName,
         job_title: c.jobTitle.isEmpty ? nil : c.jobTitle,
         department: c.departmentName.isEmpty ? nil : c.departmentName,
-        note: c.note.isEmpty ? nil : c.note,
+        note: c.isKeyAvailable(CNContactNoteKey) && !c.note.isEmpty ? c.note : nil,
         birthday: birthdayStr,
         methods: methods,
         addresses: addresses,
@@ -370,7 +370,13 @@ func handleUpdate(_ req: Request) {
         if let v = fields["organization"]?.stringValue { mutable.organizationName = v }
         if let v = fields["job_title"]?.stringValue { mutable.jobTitle = v }
         if let v = fields["department"]?.stringValue { mutable.departmentName = v }
-        if let v = fields["note"]?.stringValue { mutable.note = v }
+        if let v = fields["note"]?.stringValue {
+            if contact.isKeyAvailable(CNContactNoteKey) {
+                mutable.note = v
+            } else {
+                log("update: skipping note - key not available (missing entitlement?)")
+            }
+        }
 
         if let emails = fields["emails"]?.arrayValue {
             mutable.emailAddresses = emails.compactMap { entry in

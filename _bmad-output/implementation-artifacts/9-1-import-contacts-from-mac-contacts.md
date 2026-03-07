@@ -124,7 +124,8 @@ so that I can leverage my existing contacts in PersonalFLOW without manual data 
 
 | What                                            | Location                                                                  | Use Instead Of              |
 | ----------------------------------------------- | ------------------------------------------------------------------------- | --------------------------- |
-| MacContactsBridge (AppleScript-based)           | `src/electron/native/MacContactsBridge.ts`                                | New native bridge           |
+| MacContactsBridge (Swift helper, PRODUCTION)    | `src/electron/services/MacContactsBridge.ts`                              | New native bridge           |
+| MacContactsBridge (AppleScript, DEPRECATED)     | `src/electron/native/MacContactsBridge.ts`                                | Do NOT use — legacy         |
 | AppleContactsSyncService                        | `src/services/kg/integrations/AppleContactsSyncService.ts`                | New sync service            |
 | AppleSyncStateRepository                        | `src/repositories/AppleSyncStateRepository.ts`                            | New state storage           |
 | macContacts IPC handlers                        | `src/electron/handlers/migrated/macContactHandlers.ts`                    | New IPC handlers            |
@@ -145,24 +146,29 @@ so that I can leverage my existing contacts in PersonalFLOW without manual data 
 | Zod validation schemas for macContacts          | `src/electron/validation/schemas.ts`                                      | New validation              |
 | PlatformChecker (injectable)                    | `src/utils/PlatformChecker.ts`                                            | Platform detection          |
 
-### CRITICAL: Architecture Decisions Already Made
+### CRITICAL: Architecture Decisions (Updated 2026-03-06 per Spike Findings)
 
-From `_bmad-output/planning-artifacts/architecture.md`:
+**IMPORTANT: The production path is the Swift ContactsHelper binary, NOT the AppleScript bridge.**
 
-- **Native Module**: `node-mac-contacts` was the planned choice, BUT the current implementation uses **AppleScript** via `MacContactsBridge.ts`. The bridge already works for permission checks, fetching contacts, creating/updating/deleting. **Do NOT switch to node-mac-contacts** — continue with the AppleScript approach already implemented.
-- **Authorization States**: Already handled in `MacContactsBridge.getPermissionStatus()` — returns `'authorized' | 'denied' | 'notDetermined' | 'restricted'`
-- **Activity Center Integration**: `WorkflowType` already includes `'mac_contact_sync'` with `'toast'` notification tier (from Story 15.1)
-- **Data Source Scan Adapter**: The generic adapter pattern exists (Story 5.9) but this story does NOT need to implement a `MacContactsScanAdapter`. The current `AppleContactsSyncService` is a simpler direct-import model (not a scan/pagination model). Adapter pattern can be layered in Story 9.2 for delta sync.
+A research spike (`.scratch/2026-03-06-apple-contacts-spike-design.md`) established that:
+
+- **Native Bridge**: The Swift `ContactsHelper` binary at `native/mac/ContactsHelper/` communicates via JSON-RPC over stdin/stdout. The TypeScript bridge at `src/electron/services/MacContactsBridge.ts` spawns and manages it. This is the **production path**.
+- **AppleScript Bridge is DEPRECATED**: The old AppleScript-based bridge at `src/electron/native/MacContactsBridge.ts` is legacy code. Do NOT use it for new development. It will be removed once all consumers migrate to the Swift helper bridge.
+- **EUPL-1.2 Compliance**: The Swift helper runs as a separate process with JSON-RPC interface, qualifying as a "standard interface" under EUPL Article 5. This allows the paid Apple Contacts extension to be distributed under a separate license.
+- **Paid Extension Model**: ContactsHelper will eventually be distributed separately at `~/Library/Application Support/PersonalFLOW/extensions/ContactsHelper`. TCC permissions are inherited from the parent Electron app (confirmed on macOS Sonoma+).
+- **Authorization States**: Handled via `MacContactsBridge.getStatus()` and `MacContactsBridge.enable()` in the Swift-based bridge — returns `{ authorized, connected, supported }`.
+- **Activity Center Integration**: `WorkflowType` already includes `'mac_contact_sync'` with `'toast'` notification tier (from Story 15.1).
+- **Data Source Scan Adapter**: The generic adapter pattern exists (Story 5.9) but this story does NOT need to implement a `MacContactsScanAdapter`. The current `AppleContactsSyncService` is a simpler direct-import model. Adapter pattern can be layered in Story 9.2 for delta sync.
 
 ### Key Technical Details
 
-**Import Pipeline Flow:**
+**Import Pipeline Flow (Updated for Swift Helper):**
 
 ```
 User clicks "Import" → IPC `macContacts:import`
   → AppleContactsSyncService.importContacts()
     → Register Activity (mac_contact_sync)
-    → MacContactsBridge.getAllContacts() (AppleScript, up to 60s timeout)
+    → MacContactsBridge.list() (Swift helper via JSON-RPC, no timeout issues)
     → For each batch of 50 contacts:
       → Check for duplicate (SearchService)
       → Create/update Contact entity (EntityService)
@@ -174,12 +180,13 @@ User clicks "Import" → IPC `macContacts:import`
     → Return SyncResult
 ```
 
-**AppleScript Bridge Considerations:**
+**Swift ContactsHelper Bridge Considerations:**
 
-- `MacContactsBridge.getAllContacts()` fetches ALL contacts in a single AppleScript call with 60s timeout and 10MB buffer
-- For very large contact lists (1000+), this may need to be chunked in future (not this story)
-- AppleScript output is parsed by `parseAppleScriptContacts()` in `src/electron/native/helpers/contact-parser.ts`
-- The bridge is singleton via `getMacContactsBridge()`
+- `MacContactsBridge.list()` (at `src/electron/services/MacContactsBridge.ts`) sends JSON-RPC `list` command to the Swift helper binary
+- The Swift helper uses `CNContactFetchRequest` + `enumerateContacts()` natively — no AppleScript parsing needed
+- Helper is spawned on first use and kept alive for the session; auto-restarts on crash
+- Bridge is singleton via `MacContactsBridge.getInstance()`
+- The OLD AppleScript bridge at `src/electron/native/MacContactsBridge.ts` is deprecated — do NOT use
 
 **Naming Conventions (CRITICAL):**
 

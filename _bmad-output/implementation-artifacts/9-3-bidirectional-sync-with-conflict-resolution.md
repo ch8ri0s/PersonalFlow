@@ -83,7 +83,7 @@ so that both systems stay synchronized.
 - [ ] Task 2: Backend - Extend AppleContactsSyncService with write-back (AC: #2, #3, #5, #8)
   - [ ] 2.1: Add `syncContactToApple(contactId: string)` method to `AppleContactsSyncService` (IPC handler already references it but method is missing from service)
   - [ ] 2.2: Implement field-level diff between KG entity properties and `MacContactsBridge.getContactById()` result
-  - [ ] 2.3: Call `MacContactsBridge.updateContact(identifier, updates)` with only changed fields
+  - [ ] 2.3: Call `MacContactsBridge.update(identifier, fields)` (Swift helper RPC at `src/electron/services/MacContactsBridge.ts`) with only changed fields
   - [ ] 2.4: Update `apple_sync_state` record: set `sync_direction = 'to_apple'`, `sync_status = 'synced'`, `last_synced = NOW()`
   - [ ] 2.5: Add `processWriteBackQueue()` method that calls `dequeue()`, processes each entry via `syncContactToApple()`, and marks completed/failed
   - [ ] 2.6: Handle permission revocation: catch errors from `MacContactsBridge`, check if error indicates `-1743` (errAEEventNotPermitted), surface as user-actionable error
@@ -161,33 +161,34 @@ so that both systems stay synchronized.
 
 ### Architecture Decision
 
-| Aspect              | Decision                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| Write-Back Default  | OFF -- privacy-first, requires explicit user consent                                     |
-| Change Tracking     | Dedicated `write_back_queue` table (operational metadata, not KG)                        |
-| Conflict Detection  | Field-level comparison using `last_synced` timestamp as baseline                         |
-| Conflict Resolution | Three policies: prefer PersonalFLOW, prefer Mac Contacts, always ask                     |
-| Native Bridge       | `MacContactsBridge.updateContact()` via AppleScript (already implemented)                |
-| Consent             | Uses existing `ConsentService` with `write_contacts` scope on `mac_contacts` integration |
-| Audit Logging       | Uses existing `AuditLogService.logEvent()` for all sync operations                       |
+| Aspect              | Decision                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| Write-Back Default  | OFF -- privacy-first, requires explicit user consent                                                 |
+| Change Tracking     | Dedicated `write_back_queue` table (operational metadata, not KG)                                    |
+| Conflict Detection  | Field-level comparison using `last_synced` timestamp as baseline                                     |
+| Conflict Resolution | Three policies: prefer PersonalFLOW, prefer Mac Contacts, always ask                                 |
+| Native Bridge       | Swift ContactsHelper `update` RPC via `src/electron/services/MacContactsBridge.ts` (NOT AppleScript) |
+| Consent             | Uses existing `ConsentService` with `write_contacts` scope on `mac_contacts` integration             |
+| Audit Logging       | Uses existing `AuditLogService.logEvent()` for all sync operations                                   |
 
 ### Existing Infrastructure to Reuse (DO NOT Reinvent)
 
-| Component                                    | Location                                                                 | Reuse Pattern                                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `AppleContactsSyncService`                   | `src/services/kg/integrations/AppleContactsSyncService.ts`               | Extend with `syncContactToApple()` and `processWriteBackQueue()`                     |
-| `MacContactsBridge.updateContact()`          | `src/electron/native/MacContactsBridge.ts`                               | Already implements AppleScript-based contact updates                                 |
-| `AppleSyncStateRepository`                   | `src/repositories/AppleSyncStateRepository.ts`                           | Follow same pattern for WriteBackQueueRepository                                     |
-| `ConsentService`                             | `src/services/kg/privacy/ConsentService.ts`                              | Check `write_contacts` scope before write-back                                       |
-| `AuditLogService`                            | `src/services/kg/privacy/AuditLogService.ts`                             | Log conflict resolutions and sync operations                                         |
-| `ConflictData` interface                     | `src/types/sync.ts`                                                      | Existing type with `local_value`, `apple_value`, `field_name`, `resolution_strategy` |
-| `ConflictResolutionSchema`                   | `src/validation/sync-schemas.ts`                                         | Existing Zod schema for conflict resolution input                                    |
-| `SyncState` interface                        | `src/types/sync.ts`                                                      | Already has `sync_direction: 'to_apple'` and `sync_status: 'conflict'`               |
-| `AppleContactsSyncPanel`                     | `src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx` | Extend existing panel, do NOT create new component                                   |
-| `macContactHandlers.ts`                      | `src/electron/handlers/migrated/macContactHandlers.ts`                   | Add new handlers to existing register functions                                      |
-| `IPCHandlerFactory`                          | `src/electron/handlers/ipcHandlerFactory.ts`                             | Use `factory.register()` pattern                                                     |
-| `ToastWithProgress`                          | Existing toast notification component                                    | Use for sync notifications                                                           |
-| IPC channel `macContacts:syncContactToApple` | Already registered in handler                                            | Handler exists but service method is missing -- implement it                         |
+| Component                                        | Location                                                                 | Reuse Pattern                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `AppleContactsSyncService`                       | `src/services/kg/integrations/AppleContactsSyncService.ts`               | Extend with `syncContactToApple()` and `processWriteBackQueue()`                     |
+| `MacContactsBridge.update()` (Swift, PRODUCTION) | `src/electron/services/MacContactsBridge.ts`                             | Uses Swift ContactsHelper `update` RPC via JSON-RPC. Replaces AppleScript approach.  |
+| `MacContactsBridge.updateContact()` (DEPRECATED) | `src/electron/native/MacContactsBridge.ts`                               | Legacy AppleScript bridge -- do NOT use for new development                          |
+| `AppleSyncStateRepository`                       | `src/repositories/AppleSyncStateRepository.ts`                           | Follow same pattern for WriteBackQueueRepository                                     |
+| `ConsentService`                                 | `src/services/kg/privacy/ConsentService.ts`                              | Check `write_contacts` scope before write-back                                       |
+| `AuditLogService`                                | `src/services/kg/privacy/AuditLogService.ts`                             | Log conflict resolutions and sync operations                                         |
+| `ConflictData` interface                         | `src/types/sync.ts`                                                      | Existing type with `local_value`, `apple_value`, `field_name`, `resolution_strategy` |
+| `ConflictResolutionSchema`                       | `src/validation/sync-schemas.ts`                                         | Existing Zod schema for conflict resolution input                                    |
+| `SyncState` interface                            | `src/types/sync.ts`                                                      | Already has `sync_direction: 'to_apple'` and `sync_status: 'conflict'`               |
+| `AppleContactsSyncPanel`                         | `src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx` | Extend existing panel, do NOT create new component                                   |
+| `macContactHandlers.ts`                          | `src/electron/handlers/migrated/macContactHandlers.ts`                   | Add new handlers to existing register functions                                      |
+| `IPCHandlerFactory`                              | `src/electron/handlers/ipcHandlerFactory.ts`                             | Use `factory.register()` pattern                                                     |
+| `ToastWithProgress`                              | Existing toast notification component                                    | Use for sync notifications                                                           |
+| IPC channel `macContacts:syncContactToApple`     | Already registered in handler                                            | Handler exists but service method is missing -- implement it                         |
 
 ### Key Technical Details
 
@@ -199,7 +200,7 @@ PersonalFLOW entity update
   → processWriteBackQueue() [triggered by sync interval or manual]
     → AppleContactsSyncService.syncContactToApple(contactId)
       → KG entity lookup → field diff vs MacContactsBridge.getContactById()
-      → MacContactsBridge.updateContact(appleIdentifier, changedFields)
+      → MacContactsBridge.update(appleIdentifier, changedFields)  // Swift helper RPC
       → Update apple_sync_state record
       → AuditLogService.logEvent('sync_write_back', ...)
 ```
@@ -284,7 +285,7 @@ Add to `SETTING_KEY_MAP` in `useSettings.ts`:
 
 ### Error Handling
 
-- Permission revocation: detect `-1743` (errAEEventNotPermitted) or `-600` (procNotFound) from AppleScript stderr
+- Permission revocation: detect CNError.authorizationDenied from Swift helper error response (the helper returns `{ success: false, error: "..." }` with descriptive error messages)
 - On permission error: mark all pending queue entries as failed, notify user, disable write-back setting
 - On individual field write failure: mark entry as failed, increment retry_count, continue with next entry
 - On network/timeout error: retry with exponential backoff (max 3 retries)
@@ -367,7 +368,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### Completion Notes List
 
 - Write-back is OFF by default -- requires explicit user consent via ConsentService (privacy-first design)
-- `MacContactsBridge.updateContact()` already implemented via AppleScript -- reuse, do not reinvent
+- `MacContactsBridge.update()` at `src/electron/services/MacContactsBridge.ts` uses Swift ContactsHelper `update` RPC -- the AppleScript bridge at `src/electron/native/MacContactsBridge.ts` is deprecated
 - IPC handler `macContacts:syncContactToApple` already registered but service method is missing -- implement it
 - Conflict detection uses field-level timestamp comparison against `apple_sync_state.last_synced` baseline
 - `ConflictData` and `ConflictResolutionSchema` already exist in `src/types/sync.ts` and `src/validation/sync-schemas.ts` -- reuse them

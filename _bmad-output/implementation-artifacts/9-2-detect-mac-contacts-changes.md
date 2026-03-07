@@ -54,7 +54,7 @@ so that I can keep my Knowledge Graph current.
   - [ ] 1.3: Implement `detectChanges(): Promise<DetectedChange[]>` - fetch all contacts from MacContactsBridge, compare hash against `apple_sync_state.change_token`, return list of changed contacts with old/new field diffs
   - [ ] 1.4: Implement `buildFieldDiff(oldSnapshot: ContactSnapshot, newContact: MacContact): FieldDiff[]` to produce per-field old/new value pairs
   - [ ] 1.5: Store field snapshot in `apple_sync_state.metadata` JSON (`{ field_snapshot: { given_name, family_name, ... } }`) at import time and after each accepted change
-  - [ ] 1.6: Implement `getContactsModifiedSince(date: Date)` in MacContactsBridge using AppleScript `modification date` filter (currently a stub returning `[]`)
+  - [ ] 1.6: Use `MacContactsBridge.getChanges(sinceToken)` from `src/electron/services/MacContactsBridge.ts` which calls the Swift helper's `getChanges` RPC method (CNChangeHistoryFetchRequest). The old AppleScript `getContactsModifiedSince()` stub is deprecated.
 
 - [ ] Task 2: Backend - Change Queue Management (AC: #1, #2)
   - [ ] 2.1: Add `detected_changes` table via migration: `id TEXT PK, sync_state_id TEXT FK, contact_id TEXT FK, change_type TEXT CHECK('field_update','company_change','new_fields','deleted'), field_diffs TEXT (JSON), status TEXT CHECK('pending','accepted','ignored','applied'), detected_at DATETIME, resolved_at DATETIME`
@@ -109,15 +109,25 @@ so that I can keep my Knowledge Graph current.
 
 ## Dev Notes
 
-### Architecture Decision: Hash-Based Change Detection
+### Architecture Decision: CNChangeHistoryFetchRequest (Updated 2026-03-06 per Spike)
 
-**Why hash comparison instead of `modificationDate`:**
+**IMPORTANT: The spike established that CNChangeHistoryFetchRequest via the Swift ContactsHelper is the correct approach for change detection, replacing the hash-based approach.**
 
-- `modificationDate` from AppleScript is unreliable (timezone issues, format inconsistencies)
-- Hash-based approach is deterministic and field-aware
-- Enables per-field diff detection (not just "something changed")
-- Hash stored in `apple_sync_state.change_token` column (already exists)
-- Field snapshot stored in `apple_sync_state.metadata` JSON (already exists)
+**Why CNChangeHistoryFetchRequest instead of hash comparison:**
+
+- Native macOS API (macOS 12+) that provides incremental sync with add/update/delete events
+- Token-based: opaque `Data` blob persisted between syncs, no need to compute hashes
+- Returns actual `CNChangeHistoryEvent` objects with full contact data
+- Much more efficient for large contact books (no need to re-fetch and hash everything)
+- **Known issue**: `currentHistoryToken` may return `nil` — workaround is to `enumerateContacts()` first to force initialization (validated by spike)
+
+**The Swift ContactsHelper `getChanges` RPC method handles this:**
+
+- Input: `{ token: null }` for full sync, or `{ token: "<base64>" }` for incremental
+- Output: `{ token: "<base64>", full_sync: bool, changes: [...], contacts: [...] }`
+- Token stored in `apple_sync_state.change_token` column (already exists)
+
+**Fallback**: If `CNChangeHistoryFetchRequest` fails (token expired, API unavailable), fall back to full re-sync with field-level diff using `apple_sync_state.metadata` snapshots. The hash-based approach below can serve as this fallback.
 
 **Hash computation algorithm:**
 
@@ -144,16 +154,17 @@ function computeContactHash(contact: MacContact): string {
 
 ### Existing Infrastructure to Reuse (DO NOT Reinvent)
 
-| Component                  | Location                                                   | What It Provides                                                                                                             |
-| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `MacContactsBridge`        | `src/electron/native/MacContactsBridge.ts`                 | `getAllContacts()`, `getContactById()`, `getContactsModifiedSince()` (stub to implement)                                     |
-| `AppleContactsSyncService` | `src/services/kg/integrations/AppleContactsSyncService.ts` | `detectChanges()` method (enhance, don't replace), `importContacts()`, field mapping, batch ops                              |
-| `AppleSyncStateRepository` | `src/repositories/AppleSyncStateRepository.ts`             | `findByAppleId()`, `findAll()`, `save()`, `updateStatus()`, `getStats()`                                                     |
-| `apple_sync_state` table   | Migration exists                                           | Columns: `id, contact_id, apple_identifier, change_token, last_synced, sync_status, sync_direction, conflict_data, metadata` |
-| `SyncState` type           | `src/types/sync.ts`                                        | Full type definitions for sync state, conflict data, metadata                                                                |
-| Zod schemas                | `src/validation/sync-schemas.ts`                           | `SyncStateSchema`, `ConflictDataSchema`, `SyncMetadataSchema`, `AppleIdentifierSchema`                                       |
-| IPC handlers               | `src/electron/handlers/migrated/macContactHandlers.ts`     | Existing: `macContacts:getStatus`, `macContacts:import`, `macContacts:sync`, etc. Add new handlers here                      |
-| IPCHandlerFactory          | `src/electron/handlers/ipcHandlerFactory.ts`               | Factory pattern for registering handlers with Zod validation and rate limiting                                               |
+| Component                                     | Location                                                   | What It Provides                                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `MacContactsBridge` (Swift, PRODUCTION)       | `src/electron/services/MacContactsBridge.ts`               | `list()`, `getById()`, `getChanges()` — uses Swift ContactsHelper via JSON-RPC                                               |
+| `MacContactsBridge` (AppleScript, DEPRECATED) | `src/electron/native/MacContactsBridge.ts`                 | Legacy — do NOT use for new development                                                                                      |
+| `AppleContactsSyncService`                    | `src/services/kg/integrations/AppleContactsSyncService.ts` | `detectChanges()` method (enhance, don't replace), `importContacts()`, field mapping, batch ops                              |
+| `AppleSyncStateRepository`                    | `src/repositories/AppleSyncStateRepository.ts`             | `findByAppleId()`, `findAll()`, `save()`, `updateStatus()`, `getStats()`                                                     |
+| `apple_sync_state` table                      | Migration exists                                           | Columns: `id, contact_id, apple_identifier, change_token, last_synced, sync_status, sync_direction, conflict_data, metadata` |
+| `SyncState` type                              | `src/types/sync.ts`                                        | Full type definitions for sync state, conflict data, metadata                                                                |
+| Zod schemas                                   | `src/validation/sync-schemas.ts`                           | `SyncStateSchema`, `ConflictDataSchema`, `SyncMetadataSchema`, `AppleIdentifierSchema`                                       |
+| IPC handlers                                  | `src/electron/handlers/migrated/macContactHandlers.ts`     | Existing: `macContacts:getStatus`, `macContacts:import`, `macContacts:sync`, etc. Add new handlers here                      |
+| IPCHandlerFactory                             | `src/electron/handlers/ipcHandlerFactory.ts`               | Factory pattern for registering handlers with Zod validation and rate limiting                                               |
 
 ### Company Change Handling Pattern
 

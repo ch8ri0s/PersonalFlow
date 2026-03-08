@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines -- Partially decomposed; remaining mapping/import methods are tightly coupled */
 /**
  * Apple Contacts Sync Service for Knowledge Graph
  * Handles bidirectional sync with macOS Contacts app
@@ -7,8 +8,6 @@
  * SECURITY: All user input is validated with Zod schemas
  * SECURITY: Platform detection uses injectable interface for testing
  */
-
-/* eslint-disable max-lines -- Integration service with comprehensive sync, batch operations, and performance monitoring */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
@@ -26,62 +25,19 @@ import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge
 import { MacContactsBridge } from '../../../electron/services/MacContactsBridge';
 import type { MacContactRecord } from '../../../electron/services/MacContactsBridge';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
+import type {
+  WriteBackQueueRepository,
+  WriteBackQueueStats,
+} from '../../../repositories/WriteBackQueueRepository';
+import * as perf from './AppleContactsPerformance';
+import * as writeBack from './AppleContactsWriteBack';
 
-/**
- * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
- * All types are centralized in /src/types/sync.ts
- */
-
-// Apple Contacts Sync Types
-export interface AppleContact {
-  identifier: string;
-  givenName?: string;
-  familyName?: string;
-  middleName?: string;
-  organizationName?: string;
-  jobTitle?: string;
-  departmentName?: string;
-  emailAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  phoneNumbers?: Array<{
-    label: string;
-    value: string;
-  }>;
-  postalAddresses?: Array<{
-    label: string;
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  }>;
-  urlAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  birthday?: Date;
-  note?: string;
-  imageData?: Buffer;
-  creationDate?: Date;
-  modificationDate?: Date;
-}
-
-/**
- * Types are now imported from /src/types/sync.ts
- * - SyncState
- * - SyncOptions
- * - SyncResult
- * - ConflictData
- * - SyncMetadata
- */
-
-export interface ConflictResolution {
-  sync_state_id: string;
-  resolution: 'keep_local' | 'keep_apple' | 'merge';
-  merged_data?: any;
-}
+// Types re-exported for backward compatibility
+export type {
+  AppleContact,
+  ConflictResolution,
+} from './AppleContactsSyncService.types';
+import type { AppleContact } from './AppleContactsSyncService.types';
 
 export class AppleContactsSyncService extends BaseServiceDB {
   private entityService: EntityService;
@@ -91,6 +47,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private platformChecker: IPlatformChecker;
   private syncStateRepo: AppleSyncStateRepository;
   private activityRegistryService?: ActivityRegistryService;
+  private writeBackRepo?: WriteBackQueueRepository;
   protected initialized: boolean = false;
 
   // eslint-disable-next-line max-params -- Dependency injection pattern requires all services
@@ -121,6 +78,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   setActivityRegistryService(registry: ActivityRegistryService): void {
     this.activityRegistryService = registry;
+  }
+
+  /**
+   * Set optional WriteBackQueueRepository for write-back operations (Story 9.3)
+   */
+  setWriteBackRepo(repo: WriteBackQueueRepository): void {
+    this.writeBackRepo = repo;
   }
 
   protected async initializeService(): Promise<void> {
@@ -430,13 +394,19 @@ export class AppleContactsSyncService extends BaseServiceDB {
     if (!companyId) return null;
 
     // Check if works_at relation already exists
-    const existsResult = await this.relationshipService.relationExists(
+    // Note: interface returns Promise<boolean>, but facade returns Promise<ServiceResult<boolean>>
+    // Handle both to be safe at runtime where facade is injected
+    const existsRaw = await this.relationshipService.relationExists(
       contactId,
       companyId,
       'works_at'
     );
+    const alreadyLinked =
+      typeof existsRaw === 'boolean'
+        ? existsRaw
+        : ((existsRaw as unknown as ServiceResult<boolean>)?.data ?? false);
 
-    if (existsResult) {
+    if (alreadyLinked) {
       return companyId; // Already linked, skip
     }
 
@@ -888,19 +858,32 @@ export class AppleContactsSyncService extends BaseServiceDB {
               },
             });
           } else {
-            // Use existing email, just create relation
-            await this.relationshipService.createRelation(
-              contactId,
-              existing.id,
-              'has_email',
-              {
-                type: this.mapAppleLabelToType(emailData.label),
-                is_primary:
-                  emailData.label.toLowerCase().includes('main') ||
-                  emailData.label.toLowerCase().includes('primary'),
-                source: 'apple_contacts',
-              }
-            );
+            // Use existing email — check relation doesn't already exist before creating
+            const emailExistsRaw =
+              await this.relationshipService.relationExists(
+                contactId,
+                existing.id,
+                'has_email'
+              );
+            const emailLinked =
+              typeof emailExistsRaw === 'boolean'
+                ? emailExistsRaw
+                : ((emailExistsRaw as unknown as ServiceResult<boolean>)
+                    ?.data ?? false);
+            if (!emailLinked) {
+              await this.relationshipService.createRelation(
+                contactId,
+                existing.id,
+                'has_email',
+                {
+                  type: this.mapAppleLabelToType(emailData.label),
+                  is_primary:
+                    emailData.label.toLowerCase().includes('main') ||
+                    emailData.label.toLowerCase().includes('primary'),
+                  source: 'apple_contacts',
+                }
+              );
+            }
           }
         }
       }
@@ -915,7 +898,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
         const existingPhonesQuery = `
           SELECT * FROM entities
           WHERE type = 'Phone'
-            AND REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', '') IN (${normalizedPhones.map(() => '?').join(',')})
+            AND REPLACE(REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', ''), ')', '') IN (${normalizedPhones.map(() => '?').join(',')})
             AND is_current = 1
             AND deleted_at IS NULL
         `;
@@ -958,19 +941,32 @@ export class AppleContactsSyncService extends BaseServiceDB {
               },
             });
           } else {
-            // Use existing phone, just create relation
-            await this.relationshipService.createRelation(
-              contactId,
-              existing.id,
-              'has_phone',
-              {
-                type: this.mapAppleLabelToType(phoneData.label),
-                is_primary:
-                  phoneData.label.toLowerCase().includes('main') ||
-                  phoneData.label.toLowerCase().includes('primary'),
-                source: 'apple_contacts',
-              }
-            );
+            // Use existing phone — check relation doesn't already exist before creating
+            const phoneExistsRaw =
+              await this.relationshipService.relationExists(
+                contactId,
+                existing.id,
+                'has_phone'
+              );
+            const phoneLinked =
+              typeof phoneExistsRaw === 'boolean'
+                ? phoneExistsRaw
+                : ((phoneExistsRaw as unknown as ServiceResult<boolean>)
+                    ?.data ?? false);
+            if (!phoneLinked) {
+              await this.relationshipService.createRelation(
+                contactId,
+                existing.id,
+                'has_phone',
+                {
+                  type: this.mapAppleLabelToType(phoneData.label),
+                  is_primary:
+                    phoneData.label.toLowerCase().includes('main') ||
+                    phoneData.label.toLowerCase().includes('primary'),
+                  source: 'apple_contacts',
+                }
+              );
+            }
           }
         }
       }
@@ -1367,405 +1363,81 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   // ============================================================
-  // PERFORMANCE MONITORING AND ANALYSIS METHODS
+  // PERFORMANCE MONITORING (delegated to AppleContactsPerformance)
   // ============================================================
 
-  /**
-   * Analyze query performance using EXPLAIN QUERY PLAN
-   * Returns detailed information about how SQLite will execute the query
-   */
   async analyzeQueryPlan(
     query: string,
-    params: any[] = []
-  ): Promise<ServiceResult<any[]>> {
-    try {
-      const explainQuery = `EXPLAIN QUERY PLAN ${query}`;
-      const plan = super.executeQuery<any>(explainQuery, params);
-
-      // Check for performance issues
-      const hasTableScan = plan.some(
-        (row) => row.detail && row.detail.includes('SCAN TABLE')
-      );
-
-      const hasUnindexedJoin = plan.some(
-        (row) => row.detail && row.detail.includes('AUTOMATIC COVERING INDEX')
-      );
-
-      if (hasTableScan || hasUnindexedJoin) {
-        logger.warn('Query performance issue detected', {
-          query: query.substring(0, 100), // Log first 100 chars
-          hasTableScan,
-          hasUnindexedJoin,
-          plan,
-        });
-      } else {
-        logger.debug('Query plan analysis', {
-          query: query.substring(0, 100),
-          plan,
-        });
-      }
-
-      return {
-        success: true,
-        data: plan,
-      };
-    } catch (error) {
-      logger.error('Query plan analysis failed', {
-        error: error as Error,
-        query: query.substring(0, 100),
-      });
-
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    params: unknown[] = []
+  ): Promise<ServiceResult<unknown[]>> {
+    return perf.analyzeQueryPlan(this.executeQuery.bind(this), query, params);
   }
 
-  /**
-   * Get database statistics for performance monitoring
-   */
-  async getDatabaseStats(): Promise<
-    ServiceResult<{
-      tableStats: Array<{
-        table: string;
-        rowCount: number;
-        indexCount: number;
-      }>;
-      indexUsage: Array<{ index: string; tableName: string; isUsed: boolean }>;
-      cacheStats: { hitRate: number; missRate: number };
-      totalSize: number;
-    }>
-  > {
-    try {
-      const tableStats = await this.fetchTableStats();
-      const indexUsage = this.fetchIndexUsage();
-      const cacheStats = this.fetchCacheStats();
-      const totalSize = this.calculateDatabaseSize();
-
-      return {
-        success: true,
-        data: { tableStats, indexUsage, cacheStats, totalSize },
-      };
-    } catch (error) {
-      logger.error('Failed to get database stats', { error: error as Error });
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
-  }
-
-  /**
-   * Fetch table statistics
-   */
-  private async fetchTableStats(): Promise<
-    Array<{ table: string; rowCount: number; indexCount: number }>
-  > {
-    const tables = super.executeQuery<any>(
-      `SELECT name as table_name FROM sqlite_master
-       WHERE type = 'table'
-         AND name IN ('entities', 'relations', 'observations', 'apple_sync_state')`,
-      []
-    );
-
-    return Promise.all(
-      tables.map(async (table: any) => {
-        const countResult = super.executeQuerySingle<any>(
-          `SELECT COUNT(*) as count FROM ${table.table_name}`,
-          []
-        );
-        const indexResult = super.executeQuerySingle<any>(
-          `SELECT COUNT(*) as index_count FROM sqlite_master
-           WHERE type = 'index' AND tbl_name = ?`,
-          [table.table_name]
-        );
-
-        return {
-          table: table.table_name,
-          rowCount: countResult?.count || 0,
-          indexCount: indexResult?.index_count || 0,
-        };
-      })
+  async getDatabaseStats() {
+    return perf.getDatabaseStats(
+      this.executeQuery.bind(this),
+      this.executeQuerySingle.bind(this)
     );
   }
 
-  /**
-   * Fetch index usage statistics
-   */
-  private fetchIndexUsage(): Array<{
-    index: string;
-    tableName: string;
-    isUsed: boolean;
-  }> {
-    const indexes = super.executeQuery<any>(
-      `SELECT name as index_name, tbl_name as table_name
-       FROM sqlite_master
-       WHERE type = 'index'
-         AND tbl_name IN ('entities', 'relations', 'observations', 'apple_sync_state')
-       ORDER BY tbl_name, name`,
-      []
-    );
-
-    return indexes.map((idx: any) => ({
-      index: idx.index_name,
-      tableName: idx.table_name,
-      isUsed: true,
-    }));
-  }
-
-  /**
-   * Fetch cache statistics
-   */
-  private fetchCacheStats(): { hitRate: number; missRate: number } {
-    try {
-      const pragmaStats = super.executeQuery<any>('PRAGMA cache_stats', []);
-      if (pragmaStats && pragmaStats.length > 0) {
-        const hits = pragmaStats[0].cache_hits || 0;
-        const misses = pragmaStats[0].cache_misses || 0;
-        const total = hits + misses;
-
-        if (total > 0) {
-          return {
-            hitRate: (hits / total) * 100,
-            missRate: (misses / total) * 100,
-          };
-        }
-      }
-    } catch {
-      logger.debug('Cache stats not available');
-    }
-    return { hitRate: 0, missRate: 0 };
-  }
-
-  /**
-   * Calculate database size
-   */
-  private calculateDatabaseSize(): number {
-    const pageSizeResult = super.executeQuerySingle<any>(
-      'PRAGMA page_size',
-      []
-    );
-    const pageCountResult = super.executeQuerySingle<any>(
-      'PRAGMA page_count',
-      []
-    );
-    return (
-      (pageSizeResult?.page_size || 4096) * (pageCountResult?.page_count || 0)
-    );
-  }
-
-  /**
-   * Benchmark a query and return performance metrics
-   */
   async benchmarkQuery(
     queryName: string,
     query: string,
-    params: any[] = [],
+    params: unknown[] = [],
     iterations: number = 10
-  ): Promise<
-    ServiceResult<{
-      queryName: string;
-      avgTime: number;
-      minTime: number;
-      maxTime: number;
-      stdDev: number;
-      resultCount: number;
-    }>
-  > {
-    try {
-      const times: number[] = [];
-      let resultCount = 0;
+  ) {
+    return perf.benchmarkQuery(
+      this.executeQuery.bind(this),
+      queryName,
+      query,
+      params,
+      iterations
+    );
+  }
 
-      // Warm up cache with one execution
-      super.executeQuery<any>(query, params);
+  async runPerformanceAnalysis() {
+    return perf.runPerformanceAnalysis(
+      this.executeQuery.bind(this),
+      this.executeQuerySingle.bind(this)
+    );
+  }
 
-      // Run benchmark iterations
-      for (let i = 0; i < iterations; i++) {
-        const startTime = performance.now();
-        const results = super.executeQuery<any>(query, params);
-        const duration = performance.now() - startTime;
+  // ============================================================
+  // WRITE-BACK OPERATIONS (delegated to AppleContactsWriteBack)
+  // ============================================================
 
-        times.push(duration);
-        if (i === 0) {
-          resultCount = results.length;
-        }
-      }
+  private get writeBackDeps(): writeBack.WriteBackDeps {
+    return {
+      entityService: this.entityService,
+      syncStateRepo: this.syncStateRepo,
+      writeBackRepo: this.writeBackRepo!,
+      isMacOS: () => this.isMacOS(),
+    };
+  }
 
-      // Calculate statistics
-      const avgTime = times.reduce((a, b) => a + b, 0) / times.length;
-      const minTime = Math.min(...times);
-      const maxTime = Math.max(...times);
+  async syncContactToApple(
+    contactId: string
+  ): Promise<ServiceResult<{ synced_fields: string[] }>> {
+    return writeBack.syncContactToApple(this.writeBackDeps, contactId);
+  }
 
-      // Calculate standard deviation
-      const squaredDiffs = times.map((time) => Math.pow(time - avgTime, 2));
-      const avgSquaredDiff =
-        squaredDiffs.reduce((a, b) => a + b, 0) / times.length;
-      const stdDev = Math.sqrt(avgSquaredDiff);
-
-      const result = {
-        queryName,
-        avgTime: parseFloat(avgTime.toFixed(2)),
-        minTime: parseFloat(minTime.toFixed(2)),
-        maxTime: parseFloat(maxTime.toFixed(2)),
-        stdDev: parseFloat(stdDev.toFixed(2)),
-        resultCount,
-      };
-
-      logger.info('Query benchmark completed', result);
-
+  async processWriteBackQueue(options?: { batch_size?: number }) {
+    if (!this.writeBackRepo) {
       return {
-        success: true,
-        data: result,
+        success: false as const,
+        error: 'WriteBackQueueRepository not configured',
       };
-    } catch (error) {
-      logger.error('Query benchmark failed', {
-        error: error as Error,
-        queryName,
-      });
+    }
+    return writeBack.processWriteBackQueue(this.writeBackDeps, options);
+  }
 
+  async getWriteBackQueueStats(): Promise<ServiceResult<WriteBackQueueStats>> {
+    if (!this.writeBackRepo) {
       return {
         success: false,
-        error: (error as Error).message,
+        error: 'WriteBackQueueRepository not configured',
       };
     }
-  }
-
-  /**
-   * Run performance analysis on common Apple sync queries
-   */
-  async runPerformanceAnalysis(): Promise<
-    ServiceResult<{
-      benchmarks: any[];
-      recommendations: string[];
-    }>
-  > {
-    try {
-      logger.info('Starting Apple sync performance analysis...');
-
-      const benchmarks = await this.runBenchmarks();
-      const recommendations = await this.generateRecommendations(benchmarks);
-
-      logger.info('Performance analysis completed', {
-        benchmarkCount: benchmarks.length,
-        recommendationCount: recommendations.length,
-      });
-
-      return { success: true, data: { benchmarks, recommendations } };
-    } catch (error) {
-      logger.error('Performance analysis failed', { error: error as Error });
-      return { success: false, error: (error as Error).message };
-    }
-  }
-
-  /**
-   * Run performance benchmarks
-   */
-  private async runBenchmarks(): Promise<any[]> {
-    const benchmarks: any[] = [];
-
-    const benchmarkConfigs = [
-      {
-        name: 'Find sync state by Apple ID',
-        query: 'SELECT * FROM apple_sync_state WHERE apple_identifier = ?',
-        params: ['test-apple-id'],
-      },
-      {
-        name: 'Get contact with methods',
-        query: `SELECT e.* FROM entities e
-                INNER JOIN relations r ON r.to_entity_id = e.id
-                WHERE r.from_entity_id = ?
-                  AND r.relation_type IN ('has_email', 'has_phone')`,
-        params: ['test-contact-id'],
-      },
-      {
-        name: 'Find email by address',
-        query: `SELECT * FROM entities
-                WHERE type = 'Email'
-                  AND LOWER(json_extract(properties, '$.address')) = ?`,
-        params: ['test@example.com'],
-      },
-    ];
-
-    for (const config of benchmarkConfigs) {
-      const result = await this.benchmarkQuery(
-        config.name,
-        config.query,
-        config.params,
-        5
-      );
-      if (result.success && result.data) {
-        benchmarks.push(result.data);
-      }
-    }
-
-    return benchmarks;
-  }
-
-  /**
-   * Generate performance recommendations
-   */
-  private async generateRecommendations(benchmarks: any[]): Promise<string[]> {
-    const recommendations: string[] = [];
-
-    this.addBenchmarkRecommendations(benchmarks, recommendations);
-    await this.addDatabaseRecommendations(recommendations);
-
-    if (recommendations.length === 0) {
-      recommendations.push(
-        'Database performance is optimal. No issues detected.'
-      );
-    }
-
-    return recommendations;
-  }
-
-  /**
-   * Add recommendations based on benchmark results
-   */
-  private addBenchmarkRecommendations(
-    benchmarks: any[],
-    recommendations: string[]
-  ): void {
-    for (const benchmark of benchmarks) {
-      if (benchmark.avgTime > 100) {
-        recommendations.push(
-          `Query "${benchmark.queryName}" is slow (avg ${benchmark.avgTime}ms). Consider adding or optimizing indexes.`
-        );
-      }
-
-      if (benchmark.stdDev > benchmark.avgTime * 0.5) {
-        recommendations.push(
-          `Query "${benchmark.queryName}" has high variance (stdDev ${benchmark.stdDev}ms). Consider analyzing cache behavior.`
-        );
-      }
-    }
-  }
-
-  /**
-   * Add recommendations based on database stats
-   */
-  private async addDatabaseRecommendations(
-    recommendations: string[]
-  ): Promise<void> {
-    const statsResult = await this.getDatabaseStats();
-    if (statsResult.success && statsResult.data) {
-      const { tableStats, totalSize } = statsResult.data;
-
-      for (const table of tableStats) {
-        if (table.rowCount > 10000 && table.indexCount < 3) {
-          recommendations.push(
-            `Table "${table.table}" has ${table.rowCount} rows but only ${table.indexCount} indexes. Consider adding more indexes for better performance.`
-          );
-        }
-      }
-
-      const sizeMB = totalSize / (1024 * 1024);
-      if (sizeMB > 100) {
-        recommendations.push(
-          `Database size is ${sizeMB.toFixed(2)}MB. Consider running VACUUM to optimize storage.`
-        );
-      }
-    }
+    return writeBack.getWriteBackQueueStats(this.writeBackRepo);
   }
 }

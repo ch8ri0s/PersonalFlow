@@ -19,22 +19,18 @@ vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
 
 // Mock the Swift bridge
 const mockSwiftBridge = {
-  getStatus: vi
-    .fn()
-    .mockResolvedValue({
-      platform: 'darwin',
-      supported: true,
-      authorized: true,
-      connected: true,
-    }),
-  enable: vi
-    .fn()
-    .mockResolvedValue({
-      platform: 'darwin',
-      supported: true,
-      authorized: true,
-      connected: true,
-    }),
+  getStatus: vi.fn().mockResolvedValue({
+    platform: 'darwin',
+    supported: true,
+    authorized: true,
+    connected: true,
+  }),
+  enable: vi.fn().mockResolvedValue({
+    platform: 'darwin',
+    supported: true,
+    authorized: true,
+    connected: true,
+  }),
   list: vi.fn().mockResolvedValue([]),
 };
 
@@ -59,24 +55,18 @@ import type { MacContactRecord } from '../../../../src/electron/services/MacCont
 // Helper: create mock services
 function createMockServices() {
   const mockEntityService = {
-    createEntity: vi
-      .fn()
-      .mockResolvedValue({
-        success: true,
-        data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
-      }),
-    updateEntity: vi
-      .fn()
-      .mockResolvedValue({
-        success: true,
-        data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
-      }),
-    getEntity: vi
-      .fn()
-      .mockResolvedValue({
-        success: true,
-        data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
-      }),
+    createEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+    }),
+    updateEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+    }),
+    getEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+    }),
   };
 
   const mockRelationshipService = {
@@ -342,14 +332,12 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       mocks.db.prepare.mockReturnValue({
         all: vi.fn().mockReturnValue([]),
         run: vi.fn(),
-        get: vi
-          .fn()
-          .mockReturnValue({
-            id: 'sync-1',
-            contact_id: 'existing-contact-1',
-            apple_identifier: 'apple-new',
-            sync_status: 'synced',
-          }),
+        get: vi.fn().mockReturnValue({
+          id: 'sync-1',
+          contact_id: 'existing-contact-1',
+          apple_identifier: 'apple-new',
+          sync_status: 'synced',
+        }),
       });
 
       await service.syncFromApple();
@@ -490,7 +478,7 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
         ],
       });
 
-      // Mock: relation already exists
+      // Mock: relation already exists (plain boolean — interface type)
       mocks.relationshipService.relationExists.mockResolvedValue(true);
 
       await service.syncFromApple();
@@ -501,6 +489,93 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
           (call: any[]) => call[2] === 'works_at'
         );
       expect(worksAtCalls.length).toBe(0);
+    });
+
+    it('4.5: should handle facade-style ServiceResult from relationExists', async () => {
+      const contact = createSampleMacContact({
+        organization: 'Facade Corp',
+        methods: [],
+      });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      // Mock: company already exists
+      mocks.searchService.searchByName.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'facade-company',
+            type: 'Company',
+            name: 'Facade Corp',
+            properties: {},
+          },
+        ],
+      });
+
+      // Mock: facade-style return { success: true, data: true }
+      mocks.relationshipService.relationExists.mockResolvedValue({
+        success: true,
+        data: true,
+      } as any);
+
+      await service.syncFromApple();
+
+      // Should NOT create a duplicate works_at relation
+      const worksAtCalls =
+        mocks.relationshipService.createRelation.mock.calls.filter(
+          (call: any[]) => call[2] === 'works_at'
+        );
+      expect(worksAtCalls.length).toBe(0);
+    });
+
+    it('4.6: should create works_at when facade returns { data: false }', async () => {
+      const contact = createSampleMacContact({
+        organization: 'New Link Corp',
+        methods: [],
+      });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      mocks.searchService.searchByName.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'newlink-company',
+            type: 'Company',
+            name: 'New Link Corp',
+            properties: {},
+          },
+        ],
+      });
+
+      // Mock: facade-style return { success: true, data: false }
+      mocks.relationshipService.relationExists.mockResolvedValue({
+        success: true,
+        data: false,
+      } as any);
+
+      let callCount = 0;
+      mocks.entityService.createEntity.mockImplementation(
+        async (type: string, data: any) => {
+          callCount++;
+          return {
+            success: true,
+            data: {
+              id: `entity-${callCount}`,
+              type,
+              name: data.name || 'Test',
+              properties: data,
+            },
+          };
+        }
+      );
+
+      await service.syncFromApple();
+
+      // SHOULD create works_at relation since data is false
+      const worksAtCalls =
+        mocks.relationshipService.createRelation.mock.calls.filter(
+          (call: any[]) => call[2] === 'works_at'
+        );
+      expect(worksAtCalls.length).toBe(1);
     });
   });
 });

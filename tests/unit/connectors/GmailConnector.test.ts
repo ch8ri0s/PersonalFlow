@@ -67,8 +67,11 @@ describe('GmailConnector', () => {
     });
 
     it('should have correct required credentials', () => {
-      // RFC 8252: Native apps SHOULD NOT use client_secret - only client_id required
-      expect(connector.metadata.requiredCredentials).toEqual(['client_id']);
+      // Google Desktop app OAuth requires both client_id and client_secret (despite RFC 8252)
+      expect(connector.metadata.requiredCredentials).toEqual([
+        'client_id',
+        'client_secret',
+      ]);
     });
 
     it('should have correct capabilities', () => {
@@ -89,6 +92,7 @@ describe('GmailConnector', () => {
         connectorName: 'gmail',
         credentials: {
           client_id: 'test-client-id',
+          client_secret: 'test-client-secret',
         },
       };
 
@@ -106,6 +110,9 @@ describe('GmailConnector', () => {
       const result = await connector.validate(config);
       expect(result.valid).toBe(false);
       expect(result.errors).toContain('Missing required credential: client_id');
+      expect(result.errors).toContain(
+        'Missing required credential: client_secret'
+      );
     });
 
     it('should fail validation with empty credentials', async () => {
@@ -126,6 +133,7 @@ describe('GmailConnector', () => {
     it('should start OAuth flow with valid credentials', async () => {
       const credentials = {
         client_id: 'test-client-id',
+        client_secret: 'test-client-secret',
         redirect_uri: 'http://localhost:3000/callback',
       };
 
@@ -151,6 +159,7 @@ describe('GmailConnector', () => {
       expect(mockGmailServiceInstance.initialize).toHaveBeenCalled();
       expect(mockGmailServiceInstance.startOAuthFlow).toHaveBeenCalledWith({
         client_id: 'test-client-id',
+        client_secret: 'test-client-secret',
         redirect_uri: 'http://localhost:3000/callback',
       });
     });

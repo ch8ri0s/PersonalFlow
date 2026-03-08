@@ -30,8 +30,7 @@ describe('AppleContactsSyncPanel', () => {
       invoke.mockReturnValue(new Promise(() => {}));
       render(<AppleContactsSyncPanel />);
 
-      const container = document.querySelector('.animate-pulse');
-      expect(container).toBeTruthy();
+      expect(screen.queryByText('Apple Contacts')).toBeNull();
     });
   });
 

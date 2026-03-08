@@ -73,6 +73,35 @@ export class AppleSyncStateRepository {
   }
 
   /**
+   * Find sync state by internal ID
+   * @param id - Sync state UUID (internal id column)
+   * @returns Sync state or null if not found
+   */
+  async findById(id: string): Promise<SyncState | null> {
+    try {
+      const sql = `
+        SELECT * FROM apple_sync_state
+        WHERE id = ?
+        LIMIT 1
+      `;
+
+      const row = this.db.prepare(sql).get(id) as any;
+
+      if (!row) {
+        return null;
+      }
+
+      return this.rowToSyncState(row);
+    } catch (error) {
+      logger.error('Failed to find sync state by ID:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        id,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Find sync state by contact ID
    * @param contactId - Entity ID of the contact
    * @returns Sync state or null if not found

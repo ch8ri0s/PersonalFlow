@@ -46,6 +46,9 @@ import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import { OpikService } from '../services/kg/integrations/OpikService';
 import { PostHogService } from '../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
+import type { MacContactsChangeService } from '../services/kg/integrations/MacContactsChangeService';
+import type { WriteBackQueueService } from '../services/kg/integrations/WriteBackQueueService';
+import type { ConflictDetectionService } from '../services/kg/integrations/ConflictDetectionService';
 import { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 import type { AIProcessManager } from '../services/ai/AIProcessManager';
 import { NetworkStatusService } from '../services/NetworkStatusService';
@@ -218,6 +221,9 @@ export function createServicesObject(
     opikService: OpikService;
     postHogService: PostHogService;
     appleSyncService: AppleContactsSyncService;
+    macContactsChangeService: MacContactsChangeService;
+    writeBackQueueService: WriteBackQueueService;
+    conflictDetectionService: ConflictDetectionService;
     csvParserService: CSVParserService;
     columnMappingService: ColumnMappingService;
     duplicateDetectionService: DuplicateDetectionService;
@@ -250,6 +256,9 @@ export function createServicesObject(
     opikService,
     postHogService,
     appleSyncService,
+    macContactsChangeService,
+    writeBackQueueService,
+    conflictDetectionService,
     csvParserService,
     columnMappingService,
     duplicateDetectionService,
@@ -286,6 +295,9 @@ export function createServicesObject(
 
     // INTEGRATION SERVICES
     appleSyncService: appleSyncService as any,
+    macContactsChangeService: macContactsChangeService as any,
+    writeBackQueueService: writeBackQueueService as any,
+    conflictDetectionService: conflictDetectionService as any,
     postHogAnalyticsService: postHogService as any,
     gmailService: gmailService as any,
     gmailScanService: gmailScanService as any,

@@ -203,30 +203,58 @@ export class ContactModal extends BasePage {
     // Modal container
     this.dialog = page.locator('[data-testid="contact-modal-dialog"]');
     this.footer = page.locator('[data-testid="contact-modal-footer"]');
-    this.stepIndicator = page.locator('[data-testid="step-indicator-container"]');
+    this.stepIndicator = page.locator(
+      '[data-testid="step-indicator-container"]'
+    );
 
     // Navigation buttons
     this.backButton = page.locator('[data-testid="contact-modal-back-button"]');
-    this.cancelButton = page.locator('[data-testid="contact-modal-cancel-button"]');
-    this.submitButton = page.locator('[data-testid="contact-modal-submit-button"]');
+    this.cancelButton = page.locator(
+      '[data-testid="contact-modal-cancel-button"]'
+    );
+    this.submitButton = page.locator(
+      '[data-testid="contact-modal-submit-button"]'
+    );
 
     // Step 1: Information inputs
-    this.firstNameInput = page.locator('[data-testid="basic-info-section-first-name-input"]');
-    this.lastNameInput = page.locator('[data-testid="basic-info-section-last-name-input"]');
-    this.jobTitleInput = page.locator('[data-testid="basic-info-section-job-title-input"]');
-    this.companyNameInput = page.locator('[data-testid="basic-info-section-company-input"]');
+    this.firstNameInput = page.locator(
+      '[data-testid="basic-info-section-first-name-input"]'
+    );
+    this.lastNameInput = page.locator(
+      '[data-testid="basic-info-section-last-name-input"]'
+    );
+    this.jobTitleInput = page.locator(
+      '[data-testid="basic-info-section-job-title-input"]'
+    );
+    this.companyNameInput = page.locator(
+      '[data-testid="basic-info-section-company-input"]'
+    );
 
     // Contact methods
-    this.contactMethodsManager = page.locator('[data-testid="contact-methods-manager"]');
-    this.addEmailButton = page.locator('[data-testid="contact-methods-manager-add-email-button"]');
-    this.addPhoneButton = page.locator('[data-testid="contact-methods-manager-add-phone-button"]');
+    this.contactMethodsManager = page.locator(
+      '[data-testid="contact-methods-manager"]'
+    );
+    this.addEmailButton = page.locator(
+      '[data-testid="contact-methods-manager-add-email-button"]'
+    );
+    this.addPhoneButton = page.locator(
+      '[data-testid="contact-methods-manager-add-phone-button"]'
+    );
 
     // Step 2: Deduplication
-    this.duplicateCheckSpinner = page.locator('[data-testid="duplicate-check-spinner"]');
-    this.noDuplicatesSuccess = page.locator('[data-testid="no-duplicates-success"]');
+    this.duplicateCheckSpinner = page.locator(
+      '[data-testid="duplicate-check-spinner"]'
+    );
+    this.noDuplicatesSuccess = page.locator(
+      '[data-testid="no-duplicates-success"]'
+    );
     this.mergeDetailsView = page.locator('[data-testid="merge-details-view"]');
-    this.cancelMergeButton = page.locator('[data-testid="cancel-merge-button"]');
-    this.confirmMergeButton = page.locator('[data-testid="confirm-merge-button"]');
+    this.cancelMergeButton = page.locator(
+      '[data-testid="cancel-merge-button"]'
+    );
+    this.confirmMergeButton = page.locator(
+      '[data-testid="confirm-merge-button"]'
+    );
   }
 
   // ============================================================================
@@ -280,7 +308,9 @@ export class ContactModal extends BasePage {
   async getCurrentStep(): Promise<WizardStep> {
     // Check step indicators for active state
     for (let step = 0; step < 3; step++) {
-      const stepElement = this.page.locator(`[data-testid="step-indicator-step-${step}"]`);
+      const stepElement = this.page.locator(
+        `[data-testid="step-indicator-step-${step}"]`
+      );
       const stepState = await stepElement.getAttribute('data-step-state');
 
       if (stepState === 'active') {
@@ -444,7 +474,9 @@ export class ContactModal extends BasePage {
    * @param index - Zero-based index of the email input
    */
   getEmailInput(index: number): Locator {
-    return this.page.locator(`[data-testid="contact-methods-manager-email-input-${index}"]`);
+    return this.page.locator(
+      `[data-testid="contact-methods-manager-email-input-${index}"]`
+    );
   }
 
   /**
@@ -453,7 +485,9 @@ export class ContactModal extends BasePage {
    * @param index - Zero-based index of the phone input
    */
   getPhoneInput(index: number): Locator {
-    return this.page.locator(`[data-testid="contact-methods-manager-phone-input-${index}"]`);
+    return this.page.locator(
+      `[data-testid="contact-methods-manager-phone-input-${index}"]`
+    );
   }
 
   /**
@@ -462,7 +496,9 @@ export class ContactModal extends BasePage {
    * @param index - Zero-based index of the email to remove
    */
   getRemoveEmailButton(index: number): Locator {
-    return this.page.locator(`[data-testid="contact-methods-manager-remove-email-${index}"]`);
+    return this.page.locator(
+      `[data-testid="contact-methods-manager-remove-email-${index}"]`
+    );
   }
 
   /**
@@ -471,7 +507,9 @@ export class ContactModal extends BasePage {
    * @param index - Zero-based index of the phone to remove
    */
   getRemovePhoneButton(index: number): Locator {
-    return this.page.locator(`[data-testid="contact-methods-manager-remove-phone-${index}"]`);
+    return this.page.locator(
+      `[data-testid="contact-methods-manager-remove-phone-${index}"]`
+    );
   }
 
   /**
@@ -614,7 +652,9 @@ export class ContactModal extends BasePage {
   async fillCompanyInfo(data: CompanyFormData): Promise<void> {
     // Company name using the autocomplete component
     // Note: CompanyAutocomplete component uses a custom input
-    const companyInput = this.page.locator('#companyName, [data-testid="company-autocomplete-input"]').first();
+    const companyInput = this.page
+      .locator('#companyName, [data-testid="company-autocomplete-input"]')
+      .first();
     await companyInput.clear();
     await companyInput.fill(data.companyName);
 
@@ -657,7 +697,10 @@ export class ContactModal extends BasePage {
       .filter({ hasText: 'Employment History' });
 
     // Check if already expanded by looking for visible job title input
-    const jobTitleVisible = await this.page.locator('#jobTitle').first().isVisible();
+    const jobTitleVisible = await this.page
+      .locator('#jobTitle')
+      .first()
+      .isVisible();
 
     if (!jobTitleVisible) {
       await employmentHeader.click();
@@ -714,7 +757,9 @@ export class ContactModal extends BasePage {
     }
 
     // Error messages styled with red text
-    const errorTexts = await this.page.locator('.text-red-600, .text-red-500').all();
+    const errorTexts = await this.page
+      .locator('.text-error-600, .text-destructive')
+      .all();
     for (const errorEl of errorTexts) {
       const text = await errorEl.textContent();
       if (text && !errors.includes(text.trim())) {
@@ -734,7 +779,9 @@ export class ContactModal extends BasePage {
   async hasFieldError(
     field: 'firstName' | 'lastName' | 'emails' | 'phones'
   ): Promise<boolean> {
-    const errorLocator = this.page.locator(`#${field}-error, [id="${field}-error"]`);
+    const errorLocator = this.page.locator(
+      `#${field}-error, [id="${field}-error"]`
+    );
     return await errorLocator.isVisible();
   }
 
@@ -747,7 +794,9 @@ export class ContactModal extends BasePage {
   async getFieldError(
     field: 'firstName' | 'lastName' | 'emails' | 'phones'
   ): Promise<string | null> {
-    const errorLocator = this.page.locator(`#${field}-error, [id="${field}-error"]`);
+    const errorLocator = this.page.locator(
+      `#${field}-error, [id="${field}-error"]`
+    );
     const isVisible = await errorLocator.isVisible();
 
     if (isVisible) {
@@ -847,7 +896,9 @@ export class ContactModal extends BasePage {
   async waitForSubmissionComplete(timeout: number = 15000): Promise<void> {
     // Wait for button to not show loading state
     await expect(this.submitButton).not.toContainText('Creating', { timeout });
-    await expect(this.submitButton).not.toContainText('Validating', { timeout });
+    await expect(this.submitButton).not.toContainText('Validating', {
+      timeout,
+    });
   }
 
   /**

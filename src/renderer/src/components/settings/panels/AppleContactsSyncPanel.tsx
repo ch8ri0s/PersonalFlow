@@ -8,6 +8,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import { useTranslation } from '../../../hooks';
+import { useToast } from '../../../hooks/app/useToast';
 
 interface SyncStatus {
   connected: boolean;
@@ -19,26 +20,37 @@ interface SyncStatus {
 }
 
 interface ImportSummary {
-  total_processed: number;
+  totalProcessed: number;
   created: number;
   updated: number;
-  conflicts: number | any[];
+  conflicts: number | unknown[];
   errors: number | string[];
-  processing_time_ms?: number;
+  processingTimeMs?: number;
 }
 
 interface SyncState {
   id: string;
-  contact_id?: string;
-  apple_identifier: string;
-  last_synced: string;
-  sync_status: 'pending' | 'synced' | 'conflict' | 'error';
-  sync_direction: 'to_apple' | 'from_apple' | 'bidirectional';
-  metadata: any;
+  contactId?: string;
+  appleIdentifier: string;
+  lastSynced: string;
+  syncStatus: 'pending' | 'synced' | 'conflict' | 'error';
+  syncDirection: 'to_apple' | 'from_apple' | 'bidirectional';
+  metadata: Record<string, unknown>;
 }
+
+interface WriteBackQueueStats {
+  pending: number;
+  processing: number;
+  completed: number;
+  failed: number;
+  total: number;
+}
+
+type ConflictPolicy = 'prefer_personalflow' | 'prefer_apple' | 'always_ask';
 
 export const AppleContactsSyncPanel: React.FC = () => {
   const { t } = useTranslation();
+  const toast = useToast();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [importing, setImporting] = useState(false);
   const [syncStates, setSyncStates] = useState<SyncState[]>([]);
@@ -46,6 +58,15 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(
     null
   );
+
+  // Write-back state (Story 9.3)
+  const [writeBackEnabled, setWriteBackEnabled] = useState(false);
+  const [conflictPolicy, setConflictPolicy] =
+    useState<ConflictPolicy>('always_ask');
+  const [queueStats, setQueueStats] = useState<WriteBackQueueStats | null>(
+    null
+  );
+  const [processingQueue, setProcessingQueue] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -66,17 +87,124 @@ export const AppleContactsSyncPanel: React.FC = () => {
     try {
       const result = await window.kg.invoke('macContacts:getSyncStates');
       if (result.success) {
-        setSyncStates(result.data || []);
+        const states = (result.data || []).map(
+          (s: Record<string, unknown>) => ({
+            id: s.id,
+            contactId: s.contact_id ?? s.contactId,
+            appleIdentifier: s.apple_identifier ?? s.appleIdentifier,
+            lastSynced: s.last_synced ?? s.lastSynced,
+            syncStatus: s.sync_status ?? s.syncStatus,
+            syncDirection: s.sync_direction ?? s.syncDirection,
+            metadata: s.metadata ?? {},
+          })
+        ) as SyncState[];
+        setSyncStates(states);
       }
     } catch (err) {
       logger.error('Failed to load sync states:', { error: err });
     }
   };
 
+  const loadWriteBackStatus = useCallback(async () => {
+    try {
+      const result = await window.kg.invoke('macContacts:getWriteBackStatus');
+      if (result.success && result.data) {
+        setQueueStats(result.data);
+      }
+    } catch (err) {
+      logger.error('Failed to load write-back status:', { error: err });
+    }
+  }, []);
+
+  const loadWriteBackSettings = useCallback(async () => {
+    try {
+      const enabledResult = await window.kg.invoke('kg:settings:get', {
+        key: 'macContacts.writeBackEnabled',
+      });
+      if (enabledResult.success && enabledResult.data !== undefined) {
+        setWriteBackEnabled(!!enabledResult.data.value);
+      }
+
+      const policyResult = await window.kg.invoke('kg:settings:get', {
+        key: 'macContacts.conflictResolutionPolicy',
+      });
+      if (policyResult.success && policyResult.data !== undefined) {
+        setConflictPolicy(policyResult.data.value as ConflictPolicy);
+      }
+    } catch (err) {
+      logger.error('Failed to load write-back settings:', { error: err });
+    }
+  }, []);
+
+  const handleWriteBackToggle = async () => {
+    const newValue = !writeBackEnabled;
+    try {
+      await window.kg.invoke('kg:settings:update', {
+        key: 'macContacts.writeBackEnabled',
+        value: newValue,
+      });
+      setWriteBackEnabled(newValue);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handlePolicyChange = async (policy: ConflictPolicy) => {
+    try {
+      await window.kg.invoke('kg:settings:update', {
+        key: 'macContacts.conflictResolutionPolicy',
+        value: policy,
+      });
+      setConflictPolicy(policy);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const processQueue = async () => {
+    setProcessingQueue(true);
+    try {
+      const result = await window.kg.invoke(
+        'macContacts:processWriteBackQueue',
+        {}
+      );
+      await loadWriteBackStatus();
+      const count =
+        result?.data?.completed ?? result?.data?.total_processed ?? 0;
+      toast.success(
+        t('settings.integrations.macContacts.writeBack.syncSuccess', { count })
+      );
+    } catch (err) {
+      setError((err as Error).message);
+      toast.error(t('settings.integrations.macContacts.writeBack.syncError'), {
+        description: (err as Error).message,
+      });
+    } finally {
+      setProcessingQueue(false);
+    }
+  };
+
+  const retryFailed = async () => {
+    try {
+      await window.kg.invoke('macContacts:retryFailedWriteBacks', {});
+      await loadWriteBackStatus();
+      toast.success(
+        t('settings.integrations.macContacts.writeBack.retrySuccess')
+      );
+    } catch (err) {
+      setError((err as Error).message);
+      toast.error(t('settings.integrations.macContacts.writeBack.retryError'), {
+        description: (err as Error).message,
+      });
+    }
+  };
+
   useEffect(() => {
     loadStatus();
     loadSyncStates();
-  }, [loadStatus]);
+    loadWriteBackStatus();
+    loadWriteBackSettings();
+  }, [loadStatus, loadWriteBackStatus, loadWriteBackSettings]);
 
   const requestPermission = async () => {
     try {
@@ -112,7 +240,15 @@ export const AppleContactsSyncPanel: React.FC = () => {
       });
 
       if (result.success && result.data) {
-        setImportSummary(result.data);
+        const d = result.data;
+        setImportSummary({
+          totalProcessed: d.total_processed ?? d.totalProcessed,
+          created: d.created,
+          updated: d.updated,
+          conflicts: d.conflicts,
+          errors: d.errors,
+          processingTimeMs: d.processing_time_ms ?? d.processingTimeMs,
+        });
         await loadSyncStates();
         await loadStatus();
       } else {
@@ -127,7 +263,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     }
   };
 
-  const conflictCount = (c: number | any[]) =>
+  const conflictCount = (c: number | unknown[]) =>
     typeof c === 'number' ? c : Array.isArray(c) ? c.length : 0;
   const errorCount = (e: number | string[]) =>
     typeof e === 'number' ? e : Array.isArray(e) ? e.length : 0;
@@ -163,11 +299,11 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Error Alert */}
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <p className="text-red-800">{error}</p>
+        <div className="bg-error-50 border border-error-300 rounded-lg p-4">
+          <p className="text-error-700">{error}</p>
           <button
             onClick={() => setError(null)}
-            className="mt-2 text-sm text-red-600 hover:text-red-800"
+            className="mt-2 text-sm text-error-600 hover:text-error-700"
             aria-label={t('common.dismiss')}
           >
             {t('common.dismiss')}
@@ -177,16 +313,16 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Permission: Not Determined (AC2) */}
       {status?.permission === 'notDetermined' && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-blue-900 mb-2">
+        <div className="bg-info-50 border border-info-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-info-700 mb-2">
             {t('settings.integrations.macContacts.permissionRequired')}
           </h3>
-          <p className="text-blue-700 mb-4">
+          <p className="text-info-700 mb-4">
             {t('settings.integrations.macContacts.permissionExplainer')}
           </p>
           <button
             onClick={requestPermission}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-4 py-2 bg-info-600 text-white rounded-lg hover:bg-info-700 transition-colors"
           >
             {t('settings.integrations.macContacts.requestPermission')}
           </button>
@@ -195,18 +331,18 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Permission: Denied (AC5) */}
       {status?.permission === 'denied' && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-yellow-900 mb-2">
+        <div className="bg-warning-50 border border-warning-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-warning-800 mb-2">
             {t('settings.integrations.macContacts.permissionDenied')}
           </h3>
-          <p className="text-yellow-700 mb-4">
+          <p className="text-warning-600 mb-4">
             {t(
               'settings.integrations.macContacts.permissionDeniedInstructions'
             )}
           </p>
           <button
             onClick={openSystemSettings}
-            className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+            className="px-4 py-2 bg-warning-600 text-white rounded-lg hover:bg-warning-800 transition-colors"
           >
             {t('settings.integrations.macContacts.openSystemSettings')}
           </button>
@@ -223,7 +359,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
           <button
             onClick={importContacts}
             disabled={importing}
-            className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+            className="w-full px-4 py-2 bg-success-600 text-white rounded-lg hover:bg-success-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
           >
             {importing
               ? t('settings.integrations.macContacts.importing')
@@ -232,8 +368,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
           {importing && (
             <div className="mt-4">
-              <div className="w-full bg-gray-200 rounded-full h-2">
-                <div className="bg-green-600 h-2 rounded-full animate-pulse w-2/3"></div>
+              <div
+                role="progressbar"
+                aria-label={t(
+                  'settings.integrations.macContacts.importingProgress'
+                )}
+                className="w-full bg-gray-200 rounded-full h-2"
+              >
+                <div className="bg-success-600 h-2 rounded-full animate-pulse w-2/3"></div>
               </div>
               <p className="mt-2 text-sm text-gray-500">
                 {t('settings.integrations.macContacts.importingProgress')}
@@ -245,13 +387,13 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Import Summary (AC4) */}
       {importSummary && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-green-900 mb-3">
+        <div className="bg-success-50 border border-success-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-success-800 mb-3">
             {t('settings.integrations.macContacts.importComplete')}
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div className="text-center p-3 bg-white rounded-lg">
-              <p className="text-2xl font-bold text-green-700">
+              <p className="text-2xl font-bold text-success-700">
                 {importSummary.created}
               </p>
               <p className="text-xs text-gray-500">
@@ -259,7 +401,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               </p>
             </div>
             <div className="text-center p-3 bg-white rounded-lg">
-              <p className="text-2xl font-bold text-blue-700">
+              <p className="text-2xl font-bold text-info-700">
                 {importSummary.updated}
               </p>
               <p className="text-xs text-gray-500">
@@ -267,7 +409,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               </p>
             </div>
             <div className="text-center p-3 bg-white rounded-lg">
-              <p className="text-2xl font-bold text-yellow-700">
+              <p className="text-2xl font-bold text-warning-600">
                 {conflictCount(importSummary.conflicts)}
               </p>
               <p className="text-xs text-gray-500">
@@ -275,7 +417,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               </p>
             </div>
             <div className="text-center p-3 bg-white rounded-lg">
-              <p className="text-2xl font-bold text-red-700">
+              <p className="text-2xl font-bold text-error-700">
                 {errorCount(importSummary.errors)}
               </p>
               <p className="text-xs text-gray-500">
@@ -288,10 +430,169 @@ export const AppleContactsSyncPanel: React.FC = () => {
               onClick={() => {
                 /* Navigate to duplicates page - Epic 4 */
               }}
-              className="mt-4 w-full px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+              className="mt-4 w-full px-4 py-2 bg-warning-600 text-white rounded-lg hover:bg-warning-800 transition-colors"
             >
               {t('settings.integrations.macContacts.reviewDuplicates')}
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Write-Back Settings (Story 9.3 - AC1, AC6) */}
+      {status?.permission === 'authorized' && (
+        <div className="bg-white border border-gray-200 rounded-lg p-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            {t('settings.integrations.macContacts.writeBack.title')}
+          </h3>
+
+          {/* Write-Back Toggle */}
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <label
+                htmlFor="writeBackToggle"
+                className="text-sm font-medium text-gray-700"
+              >
+                {t('settings.integrations.macContacts.writeBack.enableLabel')}
+              </label>
+              <p className="text-xs text-gray-500">
+                {t(
+                  'settings.integrations.macContacts.writeBack.enableDescription'
+                )}
+              </p>
+            </div>
+            <button
+              id="writeBackToggle"
+              role="switch"
+              aria-checked={writeBackEnabled}
+              onClick={handleWriteBackToggle}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                writeBackEnabled ? 'bg-success-600' : 'bg-gray-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  writeBackEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Conflict Resolution Policy */}
+          {writeBackEnabled && (
+            <>
+              <div className="mb-4">
+                <label
+                  htmlFor="conflictPolicy"
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  {t(
+                    'settings.integrations.macContacts.writeBack.conflictPolicyLabel'
+                  )}
+                </label>
+                <select
+                  id="conflictPolicy"
+                  value={conflictPolicy}
+                  onChange={(e) =>
+                    handlePolicyChange(e.target.value as ConflictPolicy)
+                  }
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                >
+                  <option value="always_ask">
+                    {t(
+                      'settings.integrations.macContacts.writeBack.policyAlwaysAsk'
+                    )}
+                  </option>
+                  <option value="prefer_personalflow">
+                    {t(
+                      'settings.integrations.macContacts.writeBack.policyPreferLocal'
+                    )}
+                  </option>
+                  <option value="prefer_apple">
+                    {t(
+                      'settings.integrations.macContacts.writeBack.policyPreferApple'
+                    )}
+                  </option>
+                </select>
+              </div>
+
+              {/* Queue Status */}
+              {queueStats && (
+                <div className="mb-4 p-3 bg-gray-50 rounded-lg">
+                  <p className="text-sm font-medium text-gray-700 mb-2">
+                    {t(
+                      'settings.integrations.macContacts.writeBack.queueStatus'
+                    )}
+                  </p>
+                  <div className="grid grid-cols-4 gap-2 text-center">
+                    <div>
+                      <p className="text-lg font-bold text-info-600">
+                        {queueStats.pending}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {t(
+                          'settings.integrations.macContacts.writeBack.pending'
+                        )}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold text-success-600">
+                        {queueStats.completed}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {t(
+                          'settings.integrations.macContacts.writeBack.completed'
+                        )}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold text-error-600">
+                        {queueStats.failed}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {t(
+                          'settings.integrations.macContacts.writeBack.failed'
+                        )}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold text-gray-600">
+                        {queueStats.total}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {t('settings.integrations.macContacts.writeBack.total')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex gap-2">
+                <button
+                  onClick={processQueue}
+                  disabled={processingQueue}
+                  className="flex-1 px-3 py-2 text-sm bg-info-600 text-white rounded-lg hover:bg-info-700 disabled:bg-gray-400 transition-colors"
+                >
+                  {processingQueue
+                    ? t(
+                        'settings.integrations.macContacts.writeBack.processing'
+                      )
+                    : t(
+                        'settings.integrations.macContacts.writeBack.processNow'
+                      )}
+                </button>
+                {queueStats && queueStats.failed > 0 && (
+                  <button
+                    onClick={retryFailed}
+                    className="flex-1 px-3 py-2 text-sm bg-warning-600 text-white rounded-lg hover:bg-warning-700 transition-colors"
+                  >
+                    {t(
+                      'settings.integrations.macContacts.writeBack.retryFailed'
+                    )}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -304,7 +605,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
           </h3>
           <div className="flex items-center justify-between">
             <span className="text-sm text-gray-600">{t('common.status')}</span>
-            <span className="px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+            <span className="px-3 py-1 rounded-full text-sm font-medium bg-success-100 text-success-800">
               {t('settings.integrations.macContacts.connected')}
             </span>
           </div>
@@ -337,24 +638,26 @@ export const AppleContactsSyncPanel: React.FC = () => {
               >
                 <div className="flex-1">
                   <p className="text-sm font-medium text-gray-900">
-                    {state.apple_identifier}
+                    {state.appleIdentifier}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {new Date(state.last_synced).toLocaleString()}
+                    {new Date(state.lastSynced).toLocaleString()}
                   </p>
                 </div>
                 <span
                   className={`px-2 py-1 text-xs font-medium rounded-full ${
-                    state.sync_status === 'synced'
-                      ? 'bg-green-100 text-green-800'
-                      : state.sync_status === 'conflict'
-                        ? 'bg-yellow-100 text-yellow-800'
-                        : state.sync_status === 'error'
-                          ? 'bg-red-100 text-red-800'
+                    state.syncStatus === 'synced'
+                      ? 'bg-success-100 text-success-800'
+                      : state.syncStatus === 'conflict'
+                        ? 'bg-warning-100 text-warning-800'
+                        : state.syncStatus === 'error'
+                          ? 'bg-error-100 text-error-700'
                           : 'bg-gray-100 text-gray-800'
                   }`}
                 >
-                  {state.sync_status}
+                  {t(
+                    `settings.integrations.macContacts.syncStatus.${state.syncStatus}`
+                  )}
                 </span>
               </div>
             ))}

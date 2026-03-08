@@ -1230,6 +1230,69 @@ export const macContactsDeleteSyncStateSchema = z
   })
   .strict();
 
+// ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
+export const macContactsDetectChangesSchema = z.object({}).strict();
+
+export const macContactsGetDetectedChangesSchema = z.object({}).strict();
+
+export const macContactsAcceptChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsIgnoreChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsAcceptAllChangesSchema = z
+  .object({
+    contactId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsGetChangeStatsSchema = z.object({}).strict();
+
+// Write-back and conflict resolution schemas (Story 9-3)
+export const macContactsGetWriteBackStatusSchema = z.object({}).strict();
+
+export const macContactsProcessWriteBackQueueSchema = z
+  .object({
+    batch_size: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const macContactsGetConflictsSchema = z.object({}).strict();
+
+export const macContactsResolveConflictSchema = z
+  .object({
+    syncStateId: z.string(),
+    resolutionStrategy: z.enum([
+      'prefer_local',
+      'prefer_apple',
+      'newest',
+      'manual',
+    ]),
+    fieldName: z.string().optional(),
+    manualValue: z.any().optional(),
+  })
+  .strict();
+
+export const macContactsResolveAllConflictsSchema = z
+  .object({
+    syncStateId: z.string(),
+    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
+  })
+  .strict();
+
+export const macContactsRetryFailedWriteBacksSchema = z
+  .object({
+    maxRetries: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
 // ===== AI OPERATION SCHEMAS =====
 export const aiGetLocalModelInfoSchema = z.object({});
 
@@ -2092,6 +2155,18 @@ export const schemas = {
     syncContactToApple: macContactsSyncContactToAppleSchema,
     getSyncStates: macContactsGetSyncStatesSchema,
     deleteSyncState: macContactsDeleteSyncStateSchema,
+    detectChanges: macContactsDetectChangesSchema,
+    getDetectedChanges: macContactsGetDetectedChangesSchema,
+    acceptChange: macContactsAcceptChangeSchema,
+    ignoreChange: macContactsIgnoreChangeSchema,
+    acceptAllChanges: macContactsAcceptAllChangesSchema,
+    getChangeStats: macContactsGetChangeStatsSchema,
+    getWriteBackStatus: macContactsGetWriteBackStatusSchema,
+    processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
+    getConflicts: macContactsGetConflictsSchema,
+    resolveConflict: macContactsResolveConflictSchema,
+    resolveAllConflicts: macContactsResolveAllConflictsSchema,
+    retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
   },
   ai: {
     getLocalModelInfo: aiGetLocalModelInfoSchema,

@@ -17,6 +17,13 @@ import { LinkedInService } from '../../services/kg/integrations/LinkedInService'
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
+import { MacContactsChangeDetector } from '../../services/kg/integrations/MacContactsChangeDetector';
+import { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
+import { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
+import { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
+import { ChangeQueueRepository } from '../../repositories/ChangeQueueRepository';
+import { WriteBackQueueRepository } from '../../repositories/WriteBackQueueRepository';
+import { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { PlatformChecker } from '../../utils/PlatformChecker';
@@ -42,6 +49,9 @@ export async function initializeIntegrationServices(
   opikService: OpikService;
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;
+  macContactsChangeService: MacContactsChangeService;
+  writeBackQueueService: WriteBackQueueService;
+  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
@@ -74,6 +84,35 @@ export async function initializeIntegrationServices(
     transactionManager,
     new PlatformChecker()
   );
+  // Story 9-2: Change detection services
+  const appleSyncStateRepo = new AppleSyncStateRepository(db as any);
+  const changeQueueRepo = new ChangeQueueRepository(db as any);
+  const changeDetector = new MacContactsChangeDetector(
+    (appleSyncService as any).getMacContactsBridge?.() || {
+      getChanges: async () => ({ contacts: [], deletes: [] }),
+    },
+    appleSyncStateRepo,
+    changeQueueRepo
+  );
+  const macContactsChangeService = new MacContactsChangeService({
+    changeDetector,
+    changeQueueRepo,
+    syncStateRepo: appleSyncStateRepo,
+    entityService: kgEntityService as any,
+    relationshipService: kgRelationshipService as any,
+  });
+
+  // Story 9-3: Write-back and conflict services
+  const writeBackQueueRepo = new WriteBackQueueRepository(db as any);
+  const writeBackQueueService = new WriteBackQueueService(
+    writeBackQueueRepo,
+    appleSyncStateRepo
+  );
+  const conflictDetectionService = new ConflictDetectionService(
+    kgEntityService as any,
+    appleSyncStateRepo
+  );
+
   const navigationTrackingService = new NavigationTrackingService(db as any);
 
   // Story 6-8: Network status and offline queue services
@@ -104,6 +143,9 @@ export async function initializeIntegrationServices(
     opikService,
     postHogService,
     appleSyncService,
+    macContactsChangeService,
+    writeBackQueueService,
+    conflictDetectionService,
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,

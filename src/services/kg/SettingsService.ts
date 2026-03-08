@@ -987,8 +987,8 @@ export class SettingsService extends BaseService {
 
   // Private helper methods
 
-  private async initializeDefaultSettings(): Promise<void> {
-    const defaultSettings = [
+  private get defaultSettingsConfig() {
+    return [
       {
         key: 'app.theme',
         value: 'light',
@@ -1099,6 +1099,29 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
       {
+        key: 'macContacts.writeBackEnabled',
+        value: false,
+        category: 'integrations',
+        description:
+          'Enable write-back of changes to Mac Contacts (requires user consent)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.conflictResolutionPolicy',
+        value: 'always_ask',
+        category: 'integrations',
+        description:
+          'Conflict resolution policy for Mac Contacts sync (always_ask, prefer_local, prefer_remote)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.syncIntervalMinutes',
+        value: 30,
+        category: 'integrations',
+        description: 'Interval in minutes between Mac Contacts sync checks',
+        is_user_configurable: true,
+      },
+      {
         key: 'app.autoUpdate',
         value: true,
         category: 'ui',
@@ -1106,9 +1129,10 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
     ];
+  }
 
-    for (const defaultSetting of defaultSettings) {
-      // Check if setting already exists
+  private async initializeDefaultSettings(): Promise<void> {
+    for (const defaultSetting of this.defaultSettingsConfig) {
       const existsResult = await this.getSetting(defaultSetting.key);
 
       if (existsResult.data === null) {

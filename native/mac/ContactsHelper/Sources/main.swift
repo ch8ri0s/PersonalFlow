@@ -152,14 +152,17 @@ func readLineFromStdIn() -> String? {
 
 func writeJSON<T: Codable>(_ payload: Response<T>) {
     let encoder = JSONEncoder()
-    if let data = try? encoder.encode(payload), let json = String(data: data, encoding: .utf8) {
-        FileHandle.standardOutput.write((json + "\n").data(using: .utf8)!)
+    if let data = try? encoder.encode(payload),
+       let json = String(data: data, encoding: .utf8),
+       let outputData = (json + "\n").data(using: .utf8) {
+        FileHandle.standardOutput.write(outputData)
         fflush(stdout)
     }
 }
 
 func log(_ msg: String) {
-    FileHandle.standardError.write(("[ContactsHelper] \(msg)\n").data(using: .utf8)!)
+    guard let data = "[ContactsHelper] \(msg)\n".data(using: .utf8) else { return }
+    FileHandle.standardError.write(data)
 }
 
 func cnToRecord(_ c: CNContact) -> ContactRecord {
@@ -521,11 +524,15 @@ func handleGetChanges(_ req: Request) {
 
             // fetchResult is a CNFetchResult<NSEnumerator>; get the .value (NSEnumerator)
             let enumerator: NSEnumerator
-            if let fr = fetchResult as? NSObject, fr.responds(to: NSSelectorFromString("value")) {
-                enumerator = fr.value(forKey: "value") as! NSEnumerator
+            if let fr = fetchResult as? NSObject, fr.responds(to: NSSelectorFromString("value")),
+               let val = fr.value(forKey: "value") as? NSEnumerator {
+                enumerator = val
+            } else if let directEnum = fetchResult as? NSEnumerator {
+                enumerator = directEnum
             } else {
-                // Try casting directly
-                enumerator = fetchResult as! NSEnumerator
+                let response = Response<ChangeResult>(id: req.id, success: false, data: nil, error: "Failed to extract enumerator from change history result")
+                writeJSON(response)
+                return
             }
 
             while let item = enumerator.nextObject() {

@@ -1,6 +1,6 @@
 # Story 9.1: Import Contacts from Mac Contacts
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -332,21 +332,24 @@ _To be filled during implementation_
 - Rewrote AppleContactsSyncPanel with permission state handling, import progress, summary display
 - Added i18n keys to en.json, fr.json, and i18n-setup.ts
 - Fixed bug: error display hidden behind skeleton when status fetch fails (null-safe guards)
-- Fixed Swift ContactsHelper: replaced force unwraps with safe casts, removed dead code, extracted DRY helper
+- [Code Review] Fixed `relationExists` return type mismatch — facade returns `ServiceResult<boolean>`, not `boolean`. Was silently skipping all `works_at` relation creation at runtime.
+- [Code Review] Added idempotent relation checks in `syncContactMethods` for existing email/phone entities
+- [Code Review] Fixed phone normalization inconsistency between SQL and TypeScript (missing `)` removal in SQL)
+- [Code Review] Fixed duplicate `integrations` key in `tests/setup/i18n-setup.ts`
+- [Code Review] Removed false File List claim for `native/mac/ContactsHelper/Sources/main.swift` (changed in spike commit, not this story)
 
 ### File List
 
 **Modified:**
 
-- `src/services/kg/integrations/AppleContactsSyncService.ts` — Full import pipeline
+- `src/services/kg/integrations/AppleContactsSyncService.ts` — Full import pipeline + code review fixes
 - `src/types/dataSource.ts` — Added `mac_contacts` to DataSourceId
 - `src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx` — Enhanced UI
 - `src/renderer/src/i18n/locales/en.json` — Added `settings.integrations.macContacts.*` keys
 - `src/renderer/src/i18n/locales/fr.json` — Added French translations
-- `tests/setup/i18n-setup.ts` — Added i18n test keys
-- `native/mac/ContactsHelper/Sources/main.swift` — Safety fixes and DRY refactor
+- `tests/setup/i18n-setup.ts` — Added i18n test keys, fixed duplicate key
 
 **Created:**
 
-- `tests/unit/services/integrations/AppleContactsSyncService.import.test.ts` — 15 import pipeline tests
+- `tests/unit/services/integrations/AppleContactsSyncService.import.test.ts` — 17 import pipeline tests (includes facade return type tests)
 - `tests/unit/components/settings/panels/AppleContactsSyncPanel.test.tsx` — 13 component tests

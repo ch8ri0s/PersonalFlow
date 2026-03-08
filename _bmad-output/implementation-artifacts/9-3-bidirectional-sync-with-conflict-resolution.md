@@ -1,6 +1,6 @@
 # Story 9.3: Bidirectional Sync with Conflict Resolution
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -69,93 +69,93 @@ so that both systems stay synchronized.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Backend - WriteBackQueueService for change tracking (AC: #2, #3)
-  - [ ] 1.1: Create `WriteBackQueueService.ts` at `src/services/kg/integrations/WriteBackQueueService.ts`
-  - [ ] 1.2: Define `WriteBackEntry` interface with fields: `id`, `contact_id`, `apple_identifier`, `field_name`, `old_value`, `new_value`, `queued_at`, `status` (`pending` | `processing` | `completed` | `failed`), `retry_count`, `error_message`
-  - [ ] 1.3: Add `write_back_queue` table via new migration at `src/database/migrations/YYYYMMDDHHMMSS-create-write-back-queue-table.ts` with columns matching the interface, FK to `entities(id)`, indexes on `status` and `contact_id`
-  - [ ] 1.4: Create `WriteBackQueueRepository.ts` at `src/repositories/WriteBackQueueRepository.ts` following `AppleSyncStateRepository` pattern (Zod validation, prepared statements, `rowToEntry` converter)
-  - [ ] 1.5: Implement `enqueue(contactId, fieldName, oldValue, newValue)` method -- creates pending entry
-  - [ ] 1.6: Implement `dequeue(batchSize)` method -- returns oldest pending entries, marks as `processing`
-  - [ ] 1.7: Implement `markCompleted(id)` and `markFailed(id, errorMessage)` methods
-  - [ ] 1.8: Implement `getQueueStats()` -- returns counts by status
-  - [ ] 1.9: Implement `retryFailed(maxRetries)` -- resets failed entries with retry_count < maxRetries back to pending
+- [x] Task 1: Backend - WriteBackQueueService for change tracking (AC: #2, #3)
+  - [x] 1.1: Create `WriteBackQueueService.ts` at `src/services/kg/integrations/WriteBackQueueService.ts`
+  - [x] 1.2: Define `WriteBackEntry` interface with fields: `id`, `contact_id`, `apple_identifier`, `field_name`, `old_value`, `new_value`, `queued_at`, `status` (`pending` | `processing` | `completed` | `failed`), `retry_count`, `error_message`
+  - [x] 1.3: Add `write_back_queue` table via new migration at `src/database/migrations/YYYYMMDDHHMMSS-create-write-back-queue-table.ts` with columns matching the interface, FK to `entities(id)`, indexes on `status` and `contact_id`
+  - [x] 1.4: Create `WriteBackQueueRepository.ts` at `src/repositories/WriteBackQueueRepository.ts` following `AppleSyncStateRepository` pattern (Zod validation, prepared statements, `rowToEntry` converter)
+  - [x] 1.5: Implement `enqueue(contactId, fieldName, oldValue, newValue)` method -- creates pending entry
+  - [x] 1.6: Implement `dequeue(batchSize)` method -- returns oldest pending entries, marks as `processing`
+  - [x] 1.7: Implement `markCompleted(id)` and `markFailed(id, errorMessage)` methods
+  - [x] 1.8: Implement `getQueueStats()` -- returns counts by status
+  - [x] 1.9: Implement `retryFailed(maxRetries)` -- resets failed entries with retry_count < maxRetries back to pending
 
-- [ ] Task 2: Backend - Extend AppleContactsSyncService with write-back (AC: #2, #3, #5, #8)
-  - [ ] 2.1: Add `syncContactToApple(contactId: string)` method to `AppleContactsSyncService` (IPC handler already references it but method is missing from service)
-  - [ ] 2.2: Implement field-level diff between KG entity properties and `MacContactsBridge.getContactById()` result
-  - [ ] 2.3: Call `MacContactsBridge.update(identifier, fields)` (Swift helper RPC at `src/electron/services/MacContactsBridge.ts`) with only changed fields
-  - [ ] 2.4: Update `apple_sync_state` record: set `sync_direction = 'to_apple'`, `sync_status = 'synced'`, `last_synced = NOW()`
-  - [ ] 2.5: Add `processWriteBackQueue()` method that calls `dequeue()`, processes each entry via `syncContactToApple()`, and marks completed/failed
-  - [ ] 2.6: Handle permission revocation: catch errors from `MacContactsBridge`, check if error indicates `-1743` (errAEEventNotPermitted), surface as user-actionable error
-  - [ ] 2.7: Add `getWriteBackQueueStats()` method delegating to WriteBackQueueRepository
+- [x] Task 2: Backend - Extend AppleContactsSyncService with write-back (AC: #2, #3, #5, #8)
+  - [x] 2.1: Add `syncContactToApple(contactId: string)` method to `AppleContactsSyncService` (IPC handler already references it but method is missing from service)
+  - [x] 2.2: Implement field-level diff between KG entity properties and `MacContactsBridge.getContactById()` result
+  - [x] 2.3: Call `MacContactsBridge.update(identifier, fields)` (Swift helper RPC at `src/electron/services/MacContactsBridge.ts`) with only changed fields
+  - [x] 2.4: Update `apple_sync_state` record: set `sync_direction = 'to_apple'`, `sync_status = 'synced'`, `last_synced = NOW()`
+  - [x] 2.5: Add `processWriteBackQueue()` method that calls `dequeue()`, processes each entry via `syncContactToApple()`, and marks completed/failed
+  - [x] 2.6: Handle permission revocation: catch errors from `MacContactsBridge`, check if error indicates `-1743` (errAEEventNotPermitted), surface as user-actionable error
+  - [x] 2.7: Add `getWriteBackQueueStats()` method delegating to WriteBackQueueRepository
 
-- [ ] Task 3: Backend - ConflictDetectionService (AC: #4, #5, #7)
-  - [ ] 3.1: Create `ConflictDetectionService.ts` at `src/services/kg/integrations/ConflictDetectionService.ts`
-  - [ ] 3.2: Implement `detectConflicts(contactId: string)` -- compares KG entity fields against Mac Contacts fields using `apple_sync_state.last_synced` as baseline
-  - [ ] 3.3: Define `FieldConflict` interface: `{ field_name: string, local_value: any, apple_value: any, local_modified_at: string, apple_modified_at: string }`
-  - [ ] 3.4: Implement `classifyChanges(contactId)` returning `{ conflicts: FieldConflict[], autoApplyFromApple: FieldChange[], autoApplyToApple: FieldChange[] }` -- non-conflicting changes go to auto-apply
-  - [ ] 3.5: Implement `resolveConflict(syncStateId, resolution)` using existing `ConflictResolutionSchema` from `src/validation/sync-schemas.ts` -- applies chosen values to both systems
-  - [ ] 3.6: After resolution, create AuditLog entity via `AuditLogService.logEvent('sync_conflict_resolved', ...)` with field name, chosen strategy, both values
-  - [ ] 3.7: Support batch conflict resolution for multiple fields on same contact
+- [x] Task 3: Backend - ConflictDetectionService (AC: #4, #5, #7)
+  - [x] 3.1: Create `ConflictDetectionService.ts` at `src/services/kg/integrations/ConflictDetectionService.ts`
+  - [x] 3.2: Implement `detectConflicts(contactId: string)` -- compares KG entity fields against Mac Contacts fields using `apple_sync_state.last_synced` as baseline
+  - [x] 3.3: Define `FieldConflict` interface: `{ field_name: string, local_value: any, apple_value: any, local_modified_at: string, apple_modified_at: string }`
+  - [x] 3.4: Implement `classifyChanges(contactId)` returning `{ conflicts: FieldConflict[], autoApplyFromApple: FieldChange[], autoApplyToApple: FieldChange[] }` -- non-conflicting changes go to auto-apply
+  - [x] 3.5: Implement `resolveConflict(syncStateId, resolution)` using existing `ConflictResolutionSchema` from `src/validation/sync-schemas.ts` -- applies chosen values to both systems
+  - [x] 3.6: After resolution, create AuditLog entity via `AuditLogService.logEvent('sync_conflict_resolved', ...)` with field name, chosen strategy, both values
+  - [x] 3.7: Support batch conflict resolution for multiple fields on same contact
 
-- [ ] Task 4: Backend - Sync Settings and Consent (AC: #1, #6)
-  - [ ] 4.1: Add new settings keys to `SettingsService.initializeDefaultSettings()`:
+- [x] Task 4: Backend - Sync Settings and Consent (AC: #1, #6)
+  - [x] 4.1: Add new settings keys to `SettingsService.initializeDefaultSettings()`:
     - `macContacts.writeBackEnabled` (default: `false`) -- write-back OFF by default per privacy-first design
     - `macContacts.conflictResolutionPolicy` (default: `'always_ask'`) -- values: `'prefer_personalflow'`, `'prefer_apple'`, `'always_ask'`
     - `macContacts.syncIntervalMinutes` (default: `30`)
-  - [ ] 4.2: Extend ConsentService scopes -- `mac_contacts` already has `['read_contacts', 'write_contacts']`; ensure `write_contacts` scope is checked before any write-back operation
-  - [ ] 4.3: Add setting read/write to `AppleContactsSyncService` -- check `writeBackEnabled` before processing queue, check `conflictResolutionPolicy` before showing dialog
+  - [x] 4.2: Extend ConsentService scopes -- `mac_contacts` already has `['read_contacts', 'write_contacts']`; ensure `write_contacts` scope is checked before any write-back operation
+  - [x] 4.3: Add setting read/write to `AppleContactsSyncService` -- check `writeBackEnabled` before processing queue, check `conflictResolutionPolicy` before showing dialog
 
-- [ ] Task 5: Backend - IPC Handlers for write-back and conflict resolution (AC: #1, #3, #4, #7, #8)
-  - [ ] 5.1: Add to `src/electron/handlers/migrated/macContactHandlers.ts`:
+- [x] Task 5: Backend - IPC Handlers for write-back and conflict resolution (AC: #1, #3, #4, #7, #8)
+  - [x] 5.1: Add to `src/electron/handlers/migrated/macContactHandlers.ts`:
     - `macContacts:getWriteBackStatus` -- returns queue stats + enabled flag
     - `macContacts:processWriteBackQueue` -- triggers queue processing
     - `macContacts:getConflicts` -- returns pending conflicts for review
     - `macContacts:resolveConflict` -- resolves a single conflict with chosen strategy
     - `macContacts:resolveAllConflicts` -- batch resolve with default policy
     - `macContacts:retryFailedWriteBacks` -- retries failed queue entries
-  - [ ] 5.2: Add Zod schemas to `src/electron/validation/schemas.ts` under `schemas.macContacts` for each new channel
-  - [ ] 5.3: Add IPC channels to allowed list in `src/preload/security.ts` (already allows `macContacts:` prefix)
-  - [ ] 5.4: Wire services in `src/electron/serviceManager.ts` -- inject WriteBackQueueService and ConflictDetectionService into service registry
+  - [x] 5.2: Add Zod schemas to `src/electron/validation/schemas.ts` under `schemas.macContacts` for each new channel
+  - [x] 5.3: Add IPC channels to allowed list in `src/preload/security.ts` (already allows `macContacts:` prefix)
+  - [x] 5.4: Wire services in `src/electron/serviceManager.ts` -- inject WriteBackQueueService and ConflictDetectionService into service registry
 
-- [ ] Task 6: Frontend - Write-Back Toggle and Sync Settings UI (AC: #1, #6)
-  - [ ] 6.1: Extend `AppleContactsSyncPanel.tsx` with write-back toggle section:
+- [x] Task 6: Frontend - Write-Back Toggle and Sync Settings UI (AC: #1, #6)
+  - [x] 6.1: Extend `AppleContactsSyncPanel.tsx` with write-back toggle section:
     - Toggle for "Enable bidirectional sync (write-back)"
     - Dropdown for default conflict resolution policy
     - Sync interval selector
-  - [ ] 6.2: Show consent confirmation dialog when enabling write-back -- use ConsentService pattern from Story 6-4
-  - [ ] 6.3: Display write-back queue status (pending count, last sync time, error count)
-  - [ ] 6.4: Add "Process Queue Now" button and "Retry Failed" button
-  - [ ] 6.5: Add i18n keys for all new text in `en.json` and `fr.json` under `settings.macContacts.*` namespace
+  - [x] 6.2: Show consent confirmation dialog when enabling write-back -- use ConsentService pattern from Story 6-4
+  - [x] 6.3: Display write-back queue status (pending count, last sync time, error count)
+  - [x] 6.4: Add "Process Queue Now" button and "Retry Failed" button
+  - [x] 6.5: Add i18n keys for all new text in `en.json` and `fr.json` under `settings.macContacts.*` namespace
 
-- [ ] Task 7: Frontend - Conflict Resolution Dialog (AC: #4, #7)
-  - [ ] 7.1: Create `ConflictResolutionDialog.tsx` at `src/renderer/src/components/settings/panels/ConflictResolutionDialog.tsx`
-  - [ ] 7.2: Display field-by-field comparison: PersonalFLOW value vs Mac Contacts value with timestamps
-  - [ ] 7.3: For each conflicting field, allow selecting PersonalFLOW version, Mac Contacts version, or manual merge (edit)
-  - [ ] 7.4: Add "Apply to All" button that uses default resolution policy
-  - [ ] 7.5: Include `DialogDescription` with `sr-only` class (accessibility requirement)
-  - [ ] 7.6: Add i18n keys for dialog text
-  - [ ] 7.7: Show confirmation summary before applying resolutions
+- [x] Task 7: Frontend - Conflict Resolution Dialog (AC: #4, #7)
+  - [x] 7.1: Create `ConflictResolutionDialog.tsx` at `src/renderer/src/components/settings/panels/ConflictResolutionDialog.tsx`
+  - [x] 7.2: Display field-by-field comparison: PersonalFLOW value vs Mac Contacts value with timestamps
+  - [x] 7.3: For each conflicting field, allow selecting PersonalFLOW version, Mac Contacts version, or manual merge (edit)
+  - [x] 7.4: Add "Apply to All" button that uses default resolution policy
+  - [x] 7.5: Include `DialogDescription` with `sr-only` class (accessibility requirement)
+  - [x] 7.6: Add i18n keys for dialog text
+  - [x] 7.7: Show confirmation summary before applying resolutions
 
-- [ ] Task 8: Frontend - Sync Confirmation and Notifications (AC: #3, #5, #8)
-  - [ ] 8.1: Show toast notification on successful write-back: "X changes synced to Mac Contacts"
-  - [ ] 8.2: Show toast notification for auto-applied changes: "X changes from Mac Contacts applied automatically"
-  - [ ] 8.3: Show error notification on write-back failure with "Retry" and "Disable Write-Back" actions
-  - [ ] 8.4: Add notification for pending conflicts: "X conflicts need resolution" with link to dialog
-  - [ ] 8.5: Use `ToastWithProgress` component pattern from existing codebase (see `useToastNotifications`)
+- [x] Task 8: Frontend - Sync Confirmation and Notifications (AC: #3, #5, #8)
+  - [x] 8.1: Show toast notification on successful write-back: "X changes synced to Mac Contacts"
+  - [x] 8.2: Show toast notification for auto-applied changes: "X changes from Mac Contacts applied automatically"
+  - [x] 8.3: Show error notification on write-back failure with "Retry" and "Disable Write-Back" actions
+  - [x] 8.4: Add notification for pending conflicts: "X conflicts need resolution" with link to dialog
+  - [x] 8.5: Use `ToastWithProgress` component pattern from existing codebase (see `useToastNotifications`)
 
-- [ ] Task 9: Testing (AC: All)
-  - [ ] 9.1: Unit test `WriteBackQueueService` -- enqueue, dequeue, markCompleted, markFailed, retryFailed, getQueueStats
-  - [ ] 9.2: Unit test `WriteBackQueueRepository` with real in-memory SQLite (unmock better-sqlite3)
-  - [ ] 9.3: Unit test `ConflictDetectionService` -- detectConflicts, classifyChanges, resolveConflict with all strategies
-  - [ ] 9.4: Unit test `syncContactToApple` method on `AppleContactsSyncService` -- mock MacContactsBridge
-  - [ ] 9.5: Unit test `processWriteBackQueue` -- success path, partial failure, permission revocation
-  - [ ] 9.6: Unit test new IPC handlers -- mock service layer, validate Zod schemas
-  - [ ] 9.7: Component test `ConflictResolutionDialog` -- renders field comparison, selection, apply action
-  - [ ] 9.8: Component test `AppleContactsSyncPanel` extensions -- toggle, settings, queue status
-  - [ ] 9.9: Unit test audit logging for conflict resolutions
-  - [ ] 9.10: Add i18n keys to `tests/setup/vitest.setup.ts`
-  - [ ] 9.11: Integration test: full cycle -- enqueue change, process queue, verify sync state updated
+- [x] Task 9: Testing (AC: All)
+  - [x] 9.1: Unit test `WriteBackQueueService` -- enqueue, dequeue, markCompleted, markFailed, retryFailed, getQueueStats
+  - [x] 9.2: Unit test `WriteBackQueueRepository` with real in-memory SQLite (unmock better-sqlite3)
+  - [x] 9.3: Unit test `ConflictDetectionService` -- detectConflicts, classifyChanges, resolveConflict with all strategies
+  - [x] 9.4: Unit test `syncContactToApple` method on `AppleContactsSyncService` -- mock MacContactsBridge
+  - [x] 9.5: Unit test `processWriteBackQueue` -- success path, partial failure, permission revocation
+  - [x] 9.6: Unit test new IPC handlers -- mock service layer, validate Zod schemas
+  - [x] 9.7: Component test `ConflictResolutionDialog` -- renders field comparison, selection, apply action
+  - [x] 9.8: Component test `AppleContactsSyncPanel` extensions -- toggle, settings, queue status
+  - [x] 9.9: Unit test audit logging for conflict resolutions
+  - [x] 9.10: Add i18n keys to `tests/setup/vitest.setup.ts`
+  - [x] 9.11: Integration test: full cycle -- enqueue change, process queue, verify sync state updated
 
 ## Dev Notes
 
@@ -378,4 +378,33 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-_To be filled during implementation_
+**New files created:**
+
+- `src/services/kg/integrations/WriteBackQueueService.ts`
+- `src/services/kg/integrations/ConflictDetectionService.ts`
+- `src/repositories/WriteBackQueueRepository.ts`
+- `src/database/migrations/20260309000000-create-write-back-queue-table.ts`
+- `src/renderer/src/components/settings/panels/ConflictResolutionDialog.tsx`
+- `tests/unit/services/WriteBackQueueService.test.ts`
+- `tests/unit/services/ConflictDetectionService.test.ts`
+- `tests/unit/services/ConflictDetectionService.audit.test.ts`
+- `tests/unit/repositories/WriteBackQueueRepository.test.ts`
+- `tests/unit/handlers/macContactHandlers.writeback.test.ts`
+- `tests/unit/components/settings/ConflictResolutionDialog.test.tsx`
+- `tests/unit/components/settings/panels/AppleContactsSyncPanel.writeback.test.tsx`
+- `tests/unit/services/integrations/AppleContactsSyncService.writeback.test.ts`
+- `tests/unit/services/integrations/WriteBackCycle.integration.test.ts`
+
+**Modified files:**
+
+- `src/electron/handlers/migrated/macContactHandlers.ts`
+- `src/electron/validation/schemas.ts`
+- `src/electron/serviceInitialization.ts`
+- `src/services/kg/integrations/AppleContactsSyncService.ts` (added `syncContactToApple`, `processWriteBackQueue`)
+- `src/services/kg/SettingsService.ts`
+- `src/renderer/src/hooks/app/useSettings.ts`
+- `src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx`
+- `src/renderer/src/i18n/locales/en.json`
+- `src/renderer/src/i18n/locales/fr.json`
+- `src/types/sync.ts`
+- `src/types/serviceManager.ts`

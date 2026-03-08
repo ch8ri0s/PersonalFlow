@@ -42,6 +42,7 @@ interface KnowledgeGraphViewProps {
   showOnlyCurrentEmployment?: boolean; // Show only current employment relationships
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  refreshTrigger?: number;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -61,6 +62,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   showOnlyCurrentEmployment = false,
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
+  refreshTrigger,
 }) => {
   const [graphData, setGraphData] = useState<GraphData>({
     nodes: [],
@@ -566,6 +568,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     filterByCompany,
     filterByTag,
     showOnlyCurrentEmployment,
+    refreshTrigger,
   ]);
 
   // Get selected node and connections

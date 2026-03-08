@@ -86,6 +86,9 @@ interface UIState {
   // Global loading state
   globalLoading: boolean;
   loadingMessage: string | null;
+
+  // Graph refresh trigger (incremented to force re-fetch)
+  graphRefreshTrigger: number;
 }
 
 interface UIActions {
@@ -142,6 +145,9 @@ interface UIActions {
 
   // Global loading actions
   setGlobalLoading: (loading: boolean, message?: string | null) => void;
+
+  // Graph refresh
+  triggerGraphRefresh: () => void;
 }
 
 export type UIStore = UIState & UIActions;
@@ -212,6 +218,9 @@ const initialState: UIState = {
   // Global loading
   globalLoading: false,
   loadingMessage: null,
+
+  // Graph refresh
+  graphRefreshTrigger: 0,
 };
 
 // =============================================================================
@@ -556,6 +565,14 @@ export const useUIStore = create<UIStore>()(
           { globalLoading: loading, loadingMessage: message },
           false,
           'setGlobalLoading'
+        ),
+
+      // Graph refresh
+      triggerGraphRefresh: () =>
+        set(
+          (state) => ({ graphRefreshTrigger: state.graphRefreshTrigger + 1 }),
+          false,
+          'triggerGraphRefresh'
         ),
     }),
     { name: 'ui-store' }

@@ -65,6 +65,7 @@ export const GraphLayout: React.FC = () => {
   );
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
 
   const toastConfig = getToastConfig(isDarkMode);
 
@@ -90,6 +91,7 @@ export const GraphLayout: React.FC = () => {
         throw new Error(result.error || 'Failed to create contact');
       }
       setShowGlobalAddModal(false);
+      triggerGraphRefresh();
     } catch (error) {
       logger.error('Error creating contact from graph mode', { error });
       throw error;

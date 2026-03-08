@@ -24,6 +24,7 @@ const VIEW_MODE_RELATIONS: Record<GraphViewMode, string[]> = {
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
+  const graphRefreshTrigger = useUIStore((state) => state.graphRefreshTrigger);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
@@ -59,6 +60,7 @@ export const GraphModeCanvas: React.FC = () => {
           entityId={graphMode.centerEntityId || undefined}
           degrees={graphMode.degrees}
           filterByRelationType={filterByRelationType}
+          refreshTrigger={graphRefreshTrigger}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
         />

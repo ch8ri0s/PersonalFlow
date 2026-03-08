@@ -101,7 +101,9 @@ describe('ActivitySection', () => {
     // The badge should not be present
     const badges = screen.queryAllByText(/^\d+$/);
     // There should be no standalone number badge
-    expect(badges.filter((b) => b.classList.contains('bg-blue-500'))).toHaveLength(0);
+    expect(
+      badges.filter((b) => b.classList.contains('bg-info-600'))
+    ).toHaveLength(0);
   });
 
   it('renders up to 3 activity cards', () => {

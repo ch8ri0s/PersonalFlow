@@ -211,7 +211,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
                         </h3>
                         {contact.is_primary && (
                           <div title="Primary contact">
-                            <Crown className="h-4 w-4 text-yellow-500" />
+                            <Crown className="h-4 w-4 text-warning-600" />
                           </div>
                         )}
                       </div>

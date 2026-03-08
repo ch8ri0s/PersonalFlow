@@ -63,11 +63,11 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
               {encryptionInfo.isEncrypted ? (
                 <>
                   <ShieldCheck
-                    className="h-6 w-6 text-green-500"
+                    className="h-6 w-6 text-success-600"
                     data-testid={`${testId}-icon-encrypted`}
                   />
                   <span
-                    className="inline-flex items-center rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-200"
+                    className="inline-flex items-center rounded-full bg-success-100 px-3 py-1 text-sm font-medium text-success-800 dark:bg-success-950 dark:text-success-300"
                     data-testid={`${testId}-badge`}
                   >
                     {tSettings('encrypted')}
@@ -76,11 +76,11 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
               ) : (
                 <>
                   <ShieldAlert
-                    className="h-6 w-6 text-yellow-500"
+                    className="h-6 w-6 text-warning-600"
                     data-testid={`${testId}-icon-unencrypted`}
                   />
                   <span
-                    className="inline-flex items-center rounded-full bg-yellow-100 px-3 py-1 text-sm font-medium text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200"
+                    className="inline-flex items-center rounded-full bg-warning-100 px-3 py-1 text-sm font-medium text-warning-800 dark:bg-warning-800/30 dark:text-warning-400"
                     data-testid={`${testId}-badge`}
                   >
                     {tSettings('notEncrypted')}

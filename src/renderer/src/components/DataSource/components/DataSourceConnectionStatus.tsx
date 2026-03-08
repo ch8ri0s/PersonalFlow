@@ -84,7 +84,7 @@ export const DataSourceConnectionStatus: React.FC<
         </Button>
         {error && (
           <p
-            className="text-sm text-red-600 mt-2"
+            className="text-sm text-error-600 mt-2"
             data-testid={`datasource-${sourceId}-connection-error`}
           >
             {error}
@@ -142,7 +142,10 @@ const ConnectedState: React.FC<
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
+          <CheckCircle2
+            className="h-4 w-4 text-success-600"
+            aria-hidden="true"
+          />
           <span className="text-sm text-muted-foreground">
             {userEmail
               ? `${t('settings.connected')}: ${userEmail}`
@@ -202,7 +205,7 @@ const ConnectedState: React.FC<
       )}
       {rateLimited && (
         <p
-          className="text-xs text-amber-600"
+          className="text-xs text-warning-600"
           data-testid={`datasource-${sourceId}-rate-limit`}
         >
           {t(`datasource.${sourceId}.rateLimited`, {

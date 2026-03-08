@@ -67,7 +67,7 @@ export const EnrichmentProgress: React.FC<EnrichmentProgressProps> = ({
             data-testid="bulk-enrichment-dialog-stats-enriched"
             className="text-center"
           >
-            <div className="text-2xl font-bold text-green-600">
+            <div className="text-2xl font-bold text-success-600">
               {progress.enriched}
             </div>
             <div className="text-xs text-muted-foreground">Enhanced</div>
@@ -85,7 +85,7 @@ export const EnrichmentProgress: React.FC<EnrichmentProgressProps> = ({
             data-testid="bulk-enrichment-dialog-stats-failed"
             className="text-center"
           >
-            <div className="text-2xl font-bold text-red-600">
+            <div className="text-2xl font-bold text-error-600">
               {progress.failed}
             </div>
             <div className="text-xs text-muted-foreground">Failed</div>

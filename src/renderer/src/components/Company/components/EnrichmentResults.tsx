@@ -22,7 +22,7 @@ export const EnrichmentResults: React.FC<EnrichmentResultsProps> = ({
     <Card data-testid="bulk-enrichment-dialog-results">
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
-          <CheckCircle className="h-4 w-4 text-green-600" />
+          <CheckCircle className="h-4 w-4 text-success-600" />
           Enrichment Complete
         </CardTitle>
       </CardHeader>
@@ -51,17 +51,19 @@ export const EnrichmentResults: React.FC<EnrichmentResultsProps> = ({
               <span className="text-sm text-muted-foreground">
                 Success Rate:
               </span>
-              <span className="font-medium text-green-600">{successRate}%</span>
+              <span className="font-medium text-success-600">
+                {successRate}%
+              </span>
             </div>
           </div>
         </div>
 
         {failed > 0 && (
-          <div className="mt-4 p-3 bg-yellow-50 dark:bg-yellow-600/20 rounded-lg">
-            <div className="text-sm font-medium text-yellow-700 dark:text-yellow-200 mb-1">
+          <div className="mt-4 p-3 bg-warning-50 dark:bg-warning-800/30 rounded-lg">
+            <div className="text-sm font-medium text-warning-600 dark:text-warning-400 mb-1">
               {failed} companies need manual review
             </div>
-            <div className="text-xs text-yellow-600 dark:text-yellow-400">
+            <div className="text-xs text-warning-600 dark:text-warning-400">
               These companies may have incomplete data or require verification
             </div>
           </div>

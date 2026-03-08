@@ -179,7 +179,7 @@ export const HighlightedText: React.FC<HighlightedTextProps> = ({
 
   // Default highlight styling
   const defaultHighlightClass =
-    'bg-yellow-200 dark:bg-yellow-800 rounded-sm px-0.5';
+    'bg-warning-200 dark:bg-warning-800 rounded-sm px-0.5';
 
   return (
     <span className={className}>

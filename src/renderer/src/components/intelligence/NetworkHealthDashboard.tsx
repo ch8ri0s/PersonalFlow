@@ -136,7 +136,7 @@ const ErrorState: React.FC<{
 }> = ({ className, error, onRetry }) => (
   <Card className={className}>
     <CardHeader>
-      <CardTitle className="flex items-center gap-2 text-red-600">
+      <CardTitle className="flex items-center gap-2 text-error-600">
         <AlertTriangle className="h-5 w-5" />
         Dashboard Error
       </CardTitle>
@@ -156,12 +156,12 @@ const buildHealthStats = (metrics: NetworkHealthMetrics['metrics']) => [
   {
     value: metrics.connectivity.total_contacts,
     label: 'Total Contacts',
-    color: 'text-blue-600',
+    color: 'text-info-600',
   },
   {
     value: metrics.engagement.active_contacts,
     label: 'Active This Quarter',
-    color: 'text-green-600',
+    color: 'text-success-600',
   },
   {
     value: metrics.diversity.industry_spread,
@@ -171,7 +171,7 @@ const buildHealthStats = (metrics: NetworkHealthMetrics['metrics']) => [
   {
     value: metrics.growth.new_contacts_30d,
     label: 'New This Month',
-    color: 'text-amber-600',
+    color: 'text-warning-600',
   },
 ];
 

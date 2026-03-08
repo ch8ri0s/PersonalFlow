@@ -141,7 +141,9 @@ const RecentEmailsCard: React.FC<{
           </div>
         ) : error ? (
           <div className="text-center py-3">
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p className="text-sm text-error-600 dark:text-error-300">
+              {error}
+            </p>
           </div>
         ) : emails.length > 0 ? (
           <div className="space-y-1">
@@ -204,7 +206,7 @@ const UpcomingEventsCard: React.FC<{
           </div>
         ) : error ? (
           <div className="text-center py-3">
-            <p className="text-sm text-amber-600 dark:text-amber-400">
+            <p className="text-sm text-warning-600 dark:text-warning-400">
               {error}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
@@ -424,7 +426,7 @@ const GmailSyncPanel: React.FC = () => {
           {connectionStatus.connected ? (
             <Badge
               variant="default"
-              className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
+              className="bg-success-100 text-success-800 dark:bg-success-950 dark:text-success-300"
             >
               <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
               {t('aiPanel.connected')}
@@ -512,8 +514,8 @@ const GmailSyncPanel: React.FC = () => {
             )}
           </Button>
           {connectionStatus.error && (
-            <div className="bg-red-50 dark:bg-red-950 p-3 rounded-lg">
-              <p className="text-sm text-red-700 dark:text-red-300">
+            <div className="bg-error-50 dark:bg-error-950 p-3 rounded-lg">
+              <p className="text-sm text-error-700 dark:text-error-300">
                 {connectionStatus.error}
               </p>
             </div>

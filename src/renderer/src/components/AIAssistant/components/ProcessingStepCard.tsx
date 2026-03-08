@@ -20,11 +20,11 @@ interface ProcessingStepCardProps {
 const getStatusIcon = (status: ProcessingStep['status']) => {
   switch (status) {
     case 'completed':
-      return <CheckCircle className="w-5 h-5 text-green-600" />;
+      return <CheckCircle className="w-5 h-5 text-success-600" />;
     case 'running':
       return <Clock className="w-5 h-5 text-blue-primary animate-spin" />;
     case 'error':
-      return <AlertCircle className="w-5 h-5 text-red-600" />;
+      return <AlertCircle className="w-5 h-5 text-error-600" />;
     default:
       return <Clock className="w-5 h-5 text-muted-foreground" />;
   }
@@ -33,11 +33,11 @@ const getStatusIcon = (status: ProcessingStep['status']) => {
 const getProgressBarColor = (status: ProcessingStep['status']) => {
   switch (status) {
     case 'completed':
-      return 'bg-green-600';
+      return 'bg-success-600';
     case 'running':
       return 'bg-blue-primary';
     case 'error':
-      return 'bg-red-600';
+      return 'bg-error-600';
     default:
       return 'bg-muted-foreground';
   }

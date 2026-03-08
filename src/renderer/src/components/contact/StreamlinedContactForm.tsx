@@ -24,11 +24,11 @@ const BasicInfoSection: React.FC<{
           id="firstName"
           value={formData.firstName}
           onChange={(e) => updateFormField('firstName', e.target.value)}
-          className={`bg-input-background ${validationErrors.firstName ? 'border-red-500' : ''}`}
+          className={`bg-input-background ${validationErrors.firstName ? 'border-destructive' : ''}`}
           placeholder="John"
         />
         {validationErrors.firstName && (
-          <p className="text-red-500 text-xs mt-1">
+          <p className="text-destructive text-xs mt-1">
             {validationErrors.firstName}
           </p>
         )}
@@ -40,11 +40,11 @@ const BasicInfoSection: React.FC<{
           id="lastName"
           value={formData.lastName}
           onChange={(e) => updateFormField('lastName', e.target.value)}
-          className={`bg-input-background ${validationErrors.lastName ? 'border-red-500' : ''}`}
+          className={`bg-input-background ${validationErrors.lastName ? 'border-destructive' : ''}`}
           placeholder="Doe"
         />
         {validationErrors.lastName && (
-          <p className="text-red-500 text-xs mt-1">
+          <p className="text-destructive text-xs mt-1">
             {validationErrors.lastName}
           </p>
         )}
@@ -102,7 +102,7 @@ const EmailSection: React.FC<{
           value={email.value}
           onChange={(e) => updateEmail(index, 'value', e.target.value)}
           placeholder="john@example.com"
-          className={`bg-input-background ${validationErrors[`email-${index}`] ? 'border-red-500' : ''}`}
+          className={`bg-input-background ${validationErrors[`email-${index}`] ? 'border-destructive' : ''}`}
         />
         <Button
           type="button"
@@ -123,7 +123,10 @@ const EmailSection: React.FC<{
         {formData.emails.map(
           (_: any, index: number) =>
             validationErrors[`email-${index}`] && (
-              <p key={`email-error-${index}`} className="text-red-500 text-xs">
+              <p
+                key={`email-error-${index}`}
+                className="text-destructive text-xs"
+              >
                 Email {index + 1}: {validationErrors[`email-${index}`]}
               </p>
             )
@@ -179,7 +182,7 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
               value={phone.value}
               onChange={(e) => updatePhone(index, 'value', e.target.value)}
               placeholder="+41 79 123 45 67"
-              className={`bg-input-background ${validationErrors[`phone-${index}`] ? 'border-red-500' : ''}`}
+              className={`bg-input-background ${validationErrors[`phone-${index}`] ? 'border-destructive' : ''}`}
             />
             <Button
               type="button"

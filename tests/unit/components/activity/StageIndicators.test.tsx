@@ -30,8 +30,14 @@ describe('StageIndicators', () => {
 
     const stages = screen.getAllByRole('img');
     // aria-label format: "Stage 1 of 3: Scanning, Completed"
-    expect(stages[0]).toHaveAttribute('aria-label', expect.stringContaining('Completed'));
-    expect(stages[1]).toHaveAttribute('aria-label', expect.stringContaining('Completed'));
+    expect(stages[0]).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Completed')
+    );
+    expect(stages[1]).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Completed')
+    );
   });
 
   it('marks current stage with running status', () => {
@@ -46,7 +52,10 @@ describe('StageIndicators', () => {
 
     const stages = screen.getAllByRole('img');
     // Stage 2 (index 1) should be the current running stage
-    expect(stages[1]).toHaveAttribute('aria-label', expect.stringContaining('Running'));
+    expect(stages[1]).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Running')
+    );
   });
 
   it('uses workflow-specific stage names', () => {
@@ -105,11 +114,13 @@ describe('StageIndicators', () => {
     );
 
     // Completed stage uses filled circle character ●
-    const filledCircles = container.querySelectorAll('.text-green-500');
+    const filledCircles = container.querySelectorAll('.text-success-600');
     expect(filledCircles.length).toBeGreaterThanOrEqual(1);
 
     // Pending stage uses empty circle character ○
-    const emptyCircles = container.querySelectorAll('.text-muted-foreground\\/50');
+    const emptyCircles = container.querySelectorAll(
+      '.text-muted-foreground\\/50'
+    );
     expect(emptyCircles.length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -5,10 +5,10 @@ export const getInsightColor = (
   type: CompanyInsight['type'],
   priority: CompanyInsight['priority']
 ): string => {
-  if (type === 'risk') return 'bg-red-100 text-red-800 border-red-200';
-  if (priority === 'high') return 'bg-blue-100 text-blue-800 border-blue-200';
+  if (type === 'risk') return 'bg-error-100 text-error-700 border-error-300';
+  if (priority === 'high') return 'bg-info-100 text-info-700 border-info-200';
   if (priority === 'medium')
-    return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+    return 'bg-warning-100 text-warning-800 border-warning-200';
   return 'bg-muted text-foreground border-border';
 };
 
@@ -17,10 +17,10 @@ export const getPriorityBadgeColor = (
 ): string => {
   switch (priority) {
     case 'high':
-      return 'bg-red-100 text-red-800';
+      return 'bg-error-100 text-error-700';
     case 'medium':
-      return 'bg-yellow-100 text-yellow-800';
+      return 'bg-warning-100 text-warning-800';
     case 'low':
-      return 'bg-green-100 text-green-800';
+      return 'bg-success-100 text-success-800';
   }
 };

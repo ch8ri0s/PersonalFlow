@@ -30,7 +30,7 @@ export const DataSourcePanelAlerts: React.FC<DataSourcePanelAlertsProps> = ({
       )}
       {successMessage && (
         <div
-          className="rounded-md bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 p-3 text-sm mb-4"
+          className="rounded-md bg-success-50 dark:bg-success-950/30 text-success-700 dark:text-success-300 p-3 text-sm mb-4"
           data-testid="datasource-alert-success"
         >
           {successMessage}

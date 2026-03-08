@@ -6,7 +6,7 @@ export const useConfidenceBadge = () => {
   const getConfidenceBadge = (confidence: number): React.ReactNode => {
     if (confidence >= 90) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/30">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-success-600/10 text-success-700 dark:text-success-400 border border-success-600/30">
           <Check className="w-3 h-3 mr-1" />
           High
         </span>
@@ -15,7 +15,7 @@ export const useConfidenceBadge = () => {
 
     if (confidence >= 70) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border border-yellow-500/30">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-warning-600/10 text-warning-600 dark:text-warning-400 border border-warning-600/30">
           Medium
         </span>
       );

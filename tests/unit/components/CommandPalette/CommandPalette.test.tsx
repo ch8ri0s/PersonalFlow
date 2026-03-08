@@ -70,15 +70,12 @@ vi.mock('react-router-dom', async () => {
 const mockSetShowGlobalAddModal = vi.fn();
 const mockSetShowGlobalAddCompanyModal = vi.fn();
 vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: Object.assign(
-    () => ({}),
-    {
-      getState: () => ({
-        setShowGlobalAddModal: mockSetShowGlobalAddModal,
-        setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
-      }),
-    }
-  ),
+  useUIStore: Object.assign(() => ({}), {
+    getState: () => ({
+      setShowGlobalAddModal: mockSetShowGlobalAddModal,
+      setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+    }),
+  }),
 }));
 
 // Mock react-i18next
@@ -187,7 +184,9 @@ describe('CommandPalette', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
       expect(
-        screen.getByPlaceholderText('Search contacts, companies or type / for commands...')
+        screen.getByPlaceholderText(
+          'Search contacts, companies or type / for commands...'
+        )
       ).toBeInTheDocument();
     });
 
@@ -317,9 +316,15 @@ describe('CommandPalette', () => {
       await user.type(input, 'xyz');
 
       // Shows "No results for ..." + create contact + create company options (Story 16.4)
-      expect(screen.getByTestId('command-palette-no-results')).toBeInTheDocument();
-      expect(screen.getByTestId('command-palette-create-contact')).toBeInTheDocument();
-      expect(screen.getByTestId('command-palette-create-company')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('command-palette-no-results')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('command-palette-create-contact')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('command-palette-create-company')
+      ).toBeInTheDocument();
     });
   });
 
@@ -419,7 +424,9 @@ describe('CommandPalette', () => {
       const input = screen.getByTestId('command-palette-input');
       await user.type(input, '/');
 
-      const createContactItem = screen.getByTestId('command-item-create-contact');
+      const createContactItem = screen.getByTestId(
+        'command-item-create-contact'
+      );
       fireEvent.click(createContactItem);
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
@@ -438,7 +445,9 @@ describe('CommandPalette', () => {
       const input = screen.getByTestId('command-palette-input');
       await user.type(input, '/');
 
-      const createCompanyItem = screen.getByTestId('command-item-create-company');
+      const createCompanyItem = screen.getByTestId(
+        'command-item-create-company'
+      );
       fireEvent.click(createCompanyItem);
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
@@ -451,11 +460,9 @@ describe('CommandPalette', () => {
     it('should show command examples when input is empty', () => {
       renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
 
-      // Default view shows command examples
+      // Default view shows command examples (recent/activity hidden)
       expect(screen.getByText('/create contact')).toBeInTheDocument();
       expect(screen.getByText('/create company')).toBeInTheDocument();
-      expect(screen.getByText('/recent')).toBeInTheDocument();
-      expect(screen.getByText('/activity')).toBeInTheDocument();
     });
 
     it('should show recent updates in default view', () => {

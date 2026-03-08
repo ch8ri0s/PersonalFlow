@@ -87,11 +87,11 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
         <span className="text-muted-foreground">
           {reviewedCount}/{totalCount} reviewed
         </span>
-        <span className="text-green-600 flex items-center gap-1">
+        <span className="text-success-600 flex items-center gap-1">
           <FaCheck className="h-3 w-3" />
           {mergedCount}
         </span>
-        <span className="text-yellow-600 flex items-center gap-1">
+        <span className="text-warning-600 flex items-center gap-1">
           <FaStepForward className="h-3 w-3" />
           {skippedCount}
         </span>
@@ -135,14 +135,14 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
           icon={<FaCheck className="h-5 w-5" />}
           label={tDuplicates('merged')}
           value={mergedCount}
-          color="green-600"
+          color="success-600"
           percentage={mergedPercentage}
         />
         <StatItem
           icon={<FaStepForward className="h-5 w-5" />}
           label={tDuplicates('skipped')}
           value={skippedCount}
-          color="yellow-600"
+          color="warning-600"
           percentage={skippedPercentage}
         />
         <StatItem
@@ -156,7 +156,7 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
           icon={<FaClock className="h-5 w-5" />}
           label={tDuplicates('remaining')}
           value={remainingCount}
-          color="blue-600"
+          color="info-600"
         />
       </div>
 
@@ -169,14 +169,14 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
           <div className="h-4 w-full rounded-full bg-muted overflow-hidden flex">
             {mergedCount > 0 && (
               <div
-                className="h-full bg-green-500 transition-all duration-300"
+                className="h-full bg-success-600 transition-all duration-300"
                 style={{ width: `${(mergedCount / totalCount) * 100}%` }}
                 title={`Merged: ${mergedCount}`}
               />
             )}
             {skippedCount > 0 && (
               <div
-                className="h-full bg-yellow-500 transition-all duration-300"
+                className="h-full bg-warning-600 transition-all duration-300"
                 style={{ width: `${(skippedCount / totalCount) * 100}%` }}
                 title={`Skipped: ${skippedCount}`}
               />
@@ -190,7 +190,7 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
             )}
             {remainingCount > 0 && (
               <div
-                className="h-full bg-blue-200 transition-all duration-300"
+                className="h-full bg-info-200 transition-all duration-300"
                 style={{ width: `${(remainingCount / totalCount) * 100}%` }}
                 title={`Remaining: ${remainingCount}`}
               />
@@ -198,11 +198,11 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
           </div>
           <div className="flex justify-between mt-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-green-500" />
+              <div className="w-2 h-2 rounded-full bg-success-600" />
               {tDuplicates('merged')}
             </div>
             <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-yellow-500" />
+              <div className="w-2 h-2 rounded-full bg-warning-600" />
               {tDuplicates('skipped')}
             </div>
             <div className="flex items-center gap-1">
@@ -210,7 +210,7 @@ export const BatchSessionSummary: React.FC<BatchSessionSummaryProps> = ({
               {tDuplicates('dismissed')}
             </div>
             <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-blue-200" />
+              <div className="w-2 h-2 rounded-full bg-info-200" />
               {tDuplicates('remaining')}
             </div>
           </div>

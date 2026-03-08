@@ -131,7 +131,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
             'prose-li:text-foreground',
             'prose-hr:border-border',
             'prose-a:text-primary prose-a:underline hover:prose-a:text-primary/80',
-            'prose-mark:bg-yellow-200 prose-mark:text-yellow-900 dark:prose-mark:bg-yellow-800 dark:prose-mark:text-yellow-100',
+            'prose-mark:bg-warning-200 prose-mark:text-warning-800 dark:prose-mark:bg-warning-800 dark:prose-mark:text-warning-200',
             // JSON-specific styling
             hasJSON && 'font-mono text-sm'
           )}
@@ -189,7 +189,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
             )}
             title="Highlight"
           >
-            <span className="bg-yellow-200 text-yellow-900 dark:bg-yellow-800 dark:text-yellow-100 px-1 rounded text-xs">
+            <span className="bg-warning-200 text-warning-800 dark:bg-warning-800 dark:text-warning-200 px-1 rounded text-xs">
               H
             </span>
           </button>
@@ -198,7 +198,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
           {hasJSON && (
             <button
               onClick={handleFormatJSON}
-              className="p-1 rounded hover:bg-background transition-colors font-mono text-sm bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
+              className="p-1 rounded hover:bg-background transition-colors font-mono text-sm bg-info-100 text-info-700 dark:bg-info-700 dark:text-info-400"
               title="Format JSON"
             >
               JSON
@@ -208,7 +208,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
           {/* Always show format button for prompt editing */}
           <button
             onClick={handleFormatJSON}
-            className="p-1 rounded hover:bg-background transition-colors font-mono text-sm bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+            className="p-1 rounded hover:bg-background transition-colors font-mono text-sm bg-success-100 text-success-700 dark:bg-success-950 dark:text-success-300"
             title="Format JSON in Text"
           >
             Format
@@ -218,7 +218,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
 
       {/* JSON indicator */}
       {hasJSON && (
-        <div className="absolute top-2 left-2 text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded border border-blue-200 dark:border-blue-800">
+        <div className="absolute top-2 left-2 text-xs text-info-600 dark:text-info-400 bg-info-50 dark:bg-info-700/20 px-2 py-1 rounded border border-info-200 dark:border-info-700">
           {jsonCount > 1
             ? `${jsonCount} JSON objects detected`
             : 'JSON detected'}{' '}

@@ -31,9 +31,9 @@ const EmptyRecommendations: React.FC = () => (
   <Card>
     <CardContent className="flex items-center justify-center py-12">
       <div className="text-center space-y-3">
-        <CheckCircle className="h-12 w-12 text-green-500 mx-auto" />
+        <CheckCircle className="h-12 w-12 text-success-600 mx-auto" />
         <div>
-          <h3 className="text-lg font-medium text-green-700">
+          <h3 className="text-lg font-medium text-success-700">
             Great Network Health!
           </h3>
           <p className="text-sm text-muted-foreground">
@@ -66,7 +66,7 @@ const RecommendationCard: React.FC<{
           <p className="text-sm text-muted-foreground mb-3">
             {recommendation.description}
           </p>
-          <div className="text-sm text-blue-600 bg-blue-50 p-2 rounded border">
+          <div className="text-sm text-info-600 bg-info-50 p-2 rounded border">
             <strong>Expected Impact:</strong> {recommendation.impact_estimate}
           </div>
         </div>

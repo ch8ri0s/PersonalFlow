@@ -16,7 +16,7 @@ export const UndoWarningSection: React.FC<UndoWarningSectionProps> = ({
 
   return (
     <div
-      className="p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-sm text-yellow-800"
+      className="p-3 rounded-lg bg-warning-50 border border-warning-200 text-sm text-warning-800"
       role="alert"
       aria-live="polite"
       data-testid="undo-warning-section"

@@ -51,9 +51,17 @@ interface ConnectorHealth {
 
 const HealthBadge: FC<{ status: ConnectorHealth['status'] }> = ({ status }) => {
   const variants = {
-    healthy: { color: 'bg-green-500', icon: CheckCircle2, text: 'Healthy' },
-    degraded: { color: 'bg-yellow-500', icon: AlertTriangle, text: 'Degraded' },
-    unhealthy: { color: 'bg-red-500', icon: AlertTriangle, text: 'Unhealthy' },
+    healthy: { color: 'bg-success-600', icon: CheckCircle2, text: 'Healthy' },
+    degraded: {
+      color: 'bg-warning-600',
+      icon: AlertTriangle,
+      text: 'Degraded',
+    },
+    unhealthy: {
+      color: 'bg-error-500',
+      icon: AlertTriangle,
+      text: 'Unhealthy',
+    },
   };
 
   const variant = variants[status];
@@ -75,8 +83,8 @@ const MetricCard: FC<{
   trend?: 'up' | 'down' | 'neutral';
 }> = ({ icon: Icon, label, value, subtitle, trend }) => {
   const trendColors = {
-    up: 'text-green-500',
-    down: 'text-red-500',
+    up: 'text-success-600',
+    down: 'text-error-500',
     neutral: 'text-gray-500',
   };
 
@@ -187,18 +195,18 @@ const ConnectorAnalyticsCard: FC<{
         </div>
 
         {analytics.lastError && (
-          <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+          <div className="mt-4 p-3 bg-error-50 dark:bg-error-950/20 border border-error-300 dark:border-error-700 rounded-lg">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 text-red-500 mt-0.5" />
+              <AlertTriangle className="h-4 w-4 text-error-500 mt-0.5" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-red-700 dark:text-red-400">
+                <p className="text-sm font-medium text-error-700 dark:text-error-300">
                   Last Error
                 </p>
-                <p className="text-sm text-red-600 dark:text-red-300 mt-1">
+                <p className="text-sm text-error-600 dark:text-error-300 mt-1">
                   {analytics.lastError}
                 </p>
                 {analytics.lastErrorAt && (
-                  <p className="text-xs text-red-500 dark:text-red-400 mt-1">
+                  <p className="text-xs text-error-500 dark:text-error-300 mt-1">
                     {analytics.lastErrorAt.toLocaleString()}
                   </p>
                 )}

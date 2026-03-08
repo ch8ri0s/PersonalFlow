@@ -411,7 +411,7 @@ export const TableErrorState: React.FC<TableErrorStateProps> = ({
   <div className="py-8 px-4">
     <Alert
       variant="destructive"
-      className="mb-4 dark:bg-red-900/20 dark:text-red-200 dark:border-red-800"
+      className="mb-4 dark:bg-error-950/20 dark:text-error-300 dark:border-error-700"
     >
       <AlertCircle className="h-4 w-4 mr-2" aria-hidden="true" />
       <AlertDescription>{error}</AlertDescription>

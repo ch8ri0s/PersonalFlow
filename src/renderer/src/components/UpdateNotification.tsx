@@ -151,7 +151,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             }
           >
             <Download
-              className="h-5 w-5 text-blue-500"
+              className="h-5 w-5 text-info-600"
               aria-hidden="true"
               data-testid={
                 dataTestId ? `${dataTestId}-icon` : 'update-notification-icon'
@@ -255,7 +255,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                 }
               >
                 <div
-                  className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+                  className="bg-info-600 h-2 rounded-full transition-all duration-300"
                   style={{ width: `${downloadProgress}%` }}
                   role="progressbar"
                   aria-valuenow={downloadProgress}
@@ -367,7 +367,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
           {downloadProgress === 100 && !isInstalling && (
             <div
-              className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400"
+              className="flex items-center gap-2 text-xs text-success-600 dark:text-success-400"
               data-testid={
                 dataTestId
                   ? `${dataTestId}-success-message`

@@ -306,7 +306,7 @@ export const SuccessView: React.FC<SuccessViewProps> = ({
     <>
       <div className="py-6 space-y-3 text-center" data-testid="export-success">
         <CheckCircle2
-          className="h-12 w-12 text-green-500 mx-auto"
+          className="h-12 w-12 text-success-600 mx-auto"
           aria-hidden="true"
         />
         <p className="font-medium text-lg">

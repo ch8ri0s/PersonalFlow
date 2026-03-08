@@ -179,7 +179,7 @@ const RelationOptionItem: React.FC<RelationOptionItemProps> = ({
             <span className="font-medium">{option.value}</span>
             {option.is_primary && (
               <Star
-                className="h-3 w-3 text-yellow-500 fill-yellow-500"
+                className="h-3 w-3 text-warning-600 fill-warning-600"
                 aria-label={t('duplicates.fieldSelection.primary', 'Primary')}
               />
             )}

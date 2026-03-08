@@ -84,7 +84,7 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
               {currentCompanyIndex + 1} / {totalCompanies}
             </span>
           ) : (
-            <span className="text-xs text-red-600">Not in list</span>
+            <span className="text-xs text-error-600">Not in list</span>
           )}
 
           <span

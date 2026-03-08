@@ -2,12 +2,12 @@
 // Immediately set initial theme to prevent flash of wrong theme
 (function() {
   'use strict';
-  
+
   // Initialize theme
   try {
     var savedTheme = localStorage.getItem('theme');
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    
+
     if (savedTheme === 'dark' || (savedTheme === 'system' && prefersDark)) {
       document.documentElement.classList.add('dark-mode');
       document.documentElement.classList.add('dark');
@@ -17,6 +17,14 @@
       document.documentElement.classList.remove('dark');
       document.documentElement.setAttribute('data-theme', 'light');
     }
+
+    // Apply color palette
+    var savedPalette = localStorage.getItem('palette');
+    if (savedPalette && savedPalette !== 'default') {
+      document.documentElement.setAttribute('data-palette', savedPalette);
+    } else {
+      document.documentElement.removeAttribute('data-palette');
+    }
   } catch (error) {
     // Fallback to light theme if any error occurs
     // eslint-disable-next-line no-console
@@ -24,8 +32,9 @@
     document.documentElement.classList.remove('dark-mode');
     document.documentElement.classList.remove('dark');
     document.documentElement.setAttribute('data-theme', 'light');
+    document.documentElement.removeAttribute('data-palette');
   }
-  
+
   // Initialize display density
   try {
     var savedDensity = localStorage.getItem('displayDensity');
@@ -53,14 +62,14 @@
     faLink.crossOrigin = 'anonymous';
     document.head.appendChild(faLink);
   }
-  
+
   // Load fonts when DOM is ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', loadFonts);
   } else {
     loadFonts();
   }
-  
+
   // Listen for system theme changes
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {

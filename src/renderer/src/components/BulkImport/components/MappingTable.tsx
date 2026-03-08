@@ -68,7 +68,7 @@ export const MappingTable: React.FC<MappingTableProps> = ({
             <tr className="bg-background">
               <td colSpan={5} className="px-6 py-8 text-center">
                 <div className="flex items-center justify-center space-x-2">
-                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500" />
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-info-600" />
                   <span className="text-sm text-muted-foreground">
                     Auto-detecting column mappings...
                   </span>

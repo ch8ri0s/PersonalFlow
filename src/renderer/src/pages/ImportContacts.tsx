@@ -324,7 +324,7 @@ const ImportContacts: React.FC = () => {
                         flex items-center justify-center w-10 h-10 rounded-full
                         ${
                           isComplete
-                            ? 'bg-green-500 text-white'
+                            ? 'bg-success-600 text-white'
                             : isActive
                               ? 'bg-primary text-primary-foreground'
                               : 'bg-muted text-muted-foreground'
@@ -351,7 +351,9 @@ const ImportContacts: React.FC = () => {
                   {index < steps.length - 1 && (
                     <div
                       className={`flex-1 h-0.5 mx-4 ${
-                        index < currentStepIndex ? 'bg-green-500' : 'bg-border'
+                        index < currentStepIndex
+                          ? 'bg-success-600'
+                          : 'bg-border'
                       }`}
                     />
                   )}

@@ -438,7 +438,7 @@ export const GmailOnboarding: React.FC = () => {
               />
             ) : (
               <CheckCircle
-                className="w-16 h-16 text-green-600"
+                className="w-16 h-16 text-success-600"
                 aria-hidden="true"
               />
             )}

@@ -66,14 +66,14 @@ export const StageIndicators: React.FC<StageIndicatorsProps> = ({
             role="img"
           >
             {stage.isCompleted && (
-              <span className="text-green-500 font-bold" aria-hidden="true">
+              <span className="text-success-600 font-bold" aria-hidden="true">
                 &#9679;
               </span>
             )}
             {stage.isCurrent && (
               <Loader2
                 size={10}
-                className="animate-spin text-blue-500"
+                className="animate-spin text-info-600"
                 aria-hidden="true"
               />
             )}
@@ -87,7 +87,7 @@ export const StageIndicators: React.FC<StageIndicatorsProps> = ({
                 stage.isCompleted
                   ? 'text-foreground'
                   : stage.isCurrent
-                    ? 'text-blue-500'
+                    ? 'text-info-600'
                     : ''
               }
             >

@@ -5,12 +5,16 @@
 
 /* CSS variables for toast theming */
 :root {
-  /* Light mode toast colors */
-  --toast-success-bg: #10b981;
-  --toast-error-bg: #ef4444;
-  --toast-info-bg: #3b82f6;
-  --toast-warning-bg: #f59e0b;
-  --toast-loading-bg: #64748b;
+  /* Toast surface — light primary tint from theme */
+  --toast-bg: var(--card);
+  --toast-text: var(--card-foreground);
+
+  /* Status accent colors (used for left border + icon) */
+  --toast-success-accent: var(--color-success-600);
+  --toast-error-accent: var(--color-error-500);
+  --toast-info-accent: var(--color-info-600);
+  --toast-warning-accent: var(--color-warning-600);
+  --toast-loading-accent: var(--muted-foreground);
 
   /* Toast positioning */
   --toast-offset-top: 80px; /* Offset to clear navbar */
@@ -19,11 +23,14 @@
 
 /* Dark mode toast colors */
 .dark {
-  --toast-success-bg: #059669;
-  --toast-error-bg: #dc2626;
-  --toast-info-bg: #2563eb;
-  --toast-warning-bg: #d97706;
-  --toast-loading-bg: #475569;
+  --toast-bg: var(--card);
+  --toast-text: var(--card-foreground);
+
+  --toast-success-accent: var(--color-success-400);
+  --toast-error-accent: var(--color-error-500);
+  --toast-info-accent: var(--color-info-400);
+  --toast-warning-accent: var(--color-warning-400);
+  --toast-loading-accent: var(--muted-foreground);
 }
 
 /* Custom toast container styles */
@@ -38,7 +45,7 @@
 /* Keyboard focus styles for accessibility */
 .toast-container [role="status"]:focus-visible,
 .toast-container [role="alert"]:focus-visible {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--color-info-600);
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -117,10 +124,10 @@
 /* High contrast mode support */
 @media (prefers-contrast: high) {
   :root {
-    --toast-success-bg: #047857;
-    --toast-error-bg: #b91c1c;
-    --toast-info-bg: #1d4ed8;
-    --toast-warning-bg: #b45309;
+    --toast-success-accent: var(--color-success-700);
+    --toast-error-accent: var(--color-error-700);
+    --toast-info-accent: var(--color-info-700);
+    --toast-warning-accent: var(--color-warning-800);
   }
 
   .toast-container [role="status"],

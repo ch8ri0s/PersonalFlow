@@ -101,8 +101,8 @@ const getValueCellClass = (
 ): string => {
   if (isSelected) {
     return side === 'left'
-      ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-inset ring-blue-500 dark:ring-blue-400'
-      : 'bg-amber-50 dark:bg-amber-900/20 ring-2 ring-inset ring-amber-500 dark:ring-amber-400';
+      ? 'bg-info-50 dark:bg-info-700/20 ring-2 ring-inset ring-info-600 dark:ring-info-400'
+      : 'bg-warning-50 dark:bg-warning-800/30 ring-2 ring-inset ring-warning-600 dark:ring-warning-400';
   }
   return 'hover:bg-muted';
 };
@@ -438,8 +438,8 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
           </div>
 
           {fieldsToShow.length === 0 ? (
-            <div className="text-center p-6 bg-green-50 dark:bg-green-900/20 rounded-lg">
-              <p className="text-green-700 dark:text-green-300">
+            <div className="text-center p-6 bg-success-50 dark:bg-success-950/30 rounded-lg">
+              <p className="text-success-700 dark:text-success-300">
                 The contacts appear to be identical. You can merge them safely
                 or create a new contact anyway.
               </p>
@@ -449,10 +449,10 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
               {/* Table Header */}
               <div className="grid grid-cols-[200px_1fr_1fr] gap-0 border-b bg-muted/50">
                 <div className="p-4 font-medium text-sm">Field</div>
-                <div className="border-l p-4 font-medium text-sm text-blue-700 dark:text-blue-400">
+                <div className="border-l p-4 font-medium text-sm text-info-700 dark:text-info-400">
                   Existing Contact
                 </div>
-                <div className="border-l p-4 font-medium text-sm text-amber-700 dark:text-amber-400">
+                <div className="border-l p-4 font-medium text-sm text-warning-600 dark:text-warning-400">
                   New Contact
                 </div>
               </div>
@@ -488,7 +488,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                           </span>
                           {isDifferent && (
                             <span
-                              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200"
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-warning-100 text-warning-800 dark:bg-warning-800/30 dark:text-warning-400"
                               role="img"
                               aria-label="Values differ"
                             >
@@ -531,7 +531,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                             onChange={() =>
                               handleFieldSelection(field.fieldName, 'primary')
                             }
-                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 focus:ring-offset-2 accent-blue-600"
+                            className="h-4 w-4 text-info-600 focus:ring-info-600 focus:ring-offset-2 accent-info-600"
                             aria-label={`Select existing contact value for ${field.label}`}
                           />
                           <FieldValueDisplay
@@ -572,7 +572,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
                             onChange={() =>
                               handleFieldSelection(field.fieldName, 'secondary')
                             }
-                            className="h-4 w-4 text-amber-600 focus:ring-amber-500 focus:ring-offset-2 accent-amber-600"
+                            className="h-4 w-4 text-warning-600 focus:ring-warning-600 focus:ring-offset-2 accent-warning-600"
                             aria-label={`Select new contact value for ${field.label}`}
                           />
                           <FieldValueDisplay

@@ -26,7 +26,7 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
   onFileInput,
 }) => {
   const borderClass = isDragging
-    ? 'border-blue-500 bg-blue-50 dark:bg-blue-950'
+    ? 'border-info-600 bg-info-50 dark:bg-info-700/20'
     : 'border hover:border-gray-400 dark:hover:border-gray-500';
 
   const disabledClass = isUploading ? 'opacity-50 pointer-events-none' : '';
@@ -64,7 +64,7 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
           </>
         ) : (
           <>
-            <CheckCircle className="w-12 h-12 text-green-500" />
+            <CheckCircle className="w-12 h-12 text-success-600" />
             <div className="flex items-center space-x-3">
               <File className="w-5 h-5 text-muted-foreground" />
               <div className="text-left">
@@ -83,7 +83,7 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
       {isUploading && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/80 rounded-lg">
           <div className="flex flex-col items-center space-y-2">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-info-600" />
             <p className="text-sm text-muted-foreground">
               Uploading and parsing CSV...
             </p>

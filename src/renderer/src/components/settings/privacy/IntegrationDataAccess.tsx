@@ -48,12 +48,12 @@ const DataFieldRow: FC<DataFieldRowProps> = ({
     <div className="flex items-start gap-2 py-1" data-testid={testId}>
       {isAccessed ? (
         <CheckCircle2
-          className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400"
+          className="mt-0.5 h-4 w-4 shrink-0 text-success-600 dark:text-success-400"
           aria-hidden="true"
         />
       ) : (
         <XCircle
-          className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400"
+          className="mt-0.5 h-4 w-4 shrink-0 text-error-500 dark:text-error-300"
           aria-hidden="true"
         />
       )}

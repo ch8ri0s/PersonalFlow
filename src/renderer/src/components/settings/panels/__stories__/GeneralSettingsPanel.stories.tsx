@@ -6,6 +6,7 @@ import type { GeneralSettings } from '../GeneralSettingsPanel';
 const mockSettings: GeneralSettings = {
   language: 'en',
   theme: 'system',
+  palette: 'default',
   displayDensity: 'comfortable',
   contactsPerPage: 20,
   companiesPerPage: 20,

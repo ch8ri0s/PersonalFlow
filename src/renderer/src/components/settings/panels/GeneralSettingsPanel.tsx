@@ -14,6 +14,8 @@ import {
 } from '../../../ui';
 import SettingsRow from '../components/SettingsRow';
 import SettingsSelect from '../components/SettingsSelect';
+import { PalettePicker } from '../components/PalettePicker';
+import type { ColorPalette } from '../components/PalettePicker';
 import { logger } from '../../../utils/logger';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -22,6 +24,7 @@ export type DisplayDensity = 'comfortable' | 'compact';
 export interface GeneralSettings {
   language: 'en' | 'fr';
   theme: ThemeMode;
+  palette: ColorPalette;
   displayDensity: DisplayDensity;
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
@@ -33,6 +36,7 @@ export interface GeneralSettingsPanelProps {
   onSettingsChange: (newSettings: Partial<GeneralSettings>) => void;
   onLanguageChange?: (language: 'en' | 'fr') => Promise<void>;
   onThemeChange?: (theme: ThemeMode) => void;
+  onPaletteChange?: (palette: ColorPalette) => void;
   'data-testid'?: string;
 }
 
@@ -41,6 +45,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   onSettingsChange,
   onLanguageChange,
   onThemeChange,
+  onPaletteChange,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
@@ -95,6 +100,20 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
     onSettingsChange({ theme });
   };
 
+  const handlePaletteChange = (palette: ColorPalette) => {
+    // Apply to DOM immediately for instant visual feedback
+    if (palette === 'default') {
+      document.documentElement.removeAttribute('data-palette');
+    } else {
+      document.documentElement.setAttribute('data-palette', palette);
+    }
+    localStorage.setItem('palette', palette);
+    if (onPaletteChange) {
+      onPaletteChange(palette);
+    }
+    onSettingsChange({ palette });
+  };
+
   const handleLanguageChange = async (value: string) => {
     const language = value as 'en' | 'fr';
     if (onLanguageChange) {
@@ -147,6 +166,21 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: 'system', label: t('settings.systemMode') },
               ]}
               data-testid={testId('theme-select')}
+            />
+          </SettingsRow>
+
+          <Separator />
+
+          {/* Color Palette Section */}
+          <SettingsRow
+            label={t('settings.colorPalette')}
+            description={t('settings.colorPaletteDescription')}
+            data-testid={testId('palette-row')}
+          >
+            <PalettePicker
+              value={settings.palette ?? 'default'}
+              onChange={handlePaletteChange}
+              data-testid={testId('palette-picker')}
             />
           </SettingsRow>
 
@@ -257,19 +291,19 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
             </div>
             <div className="flex items-center gap-2">
               {updateCheckResult === 'latest' && (
-                <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
+                <span className="flex items-center gap-1 text-xs text-success-600 dark:text-success-400">
                   <CheckCircle className="h-3 w-3" aria-hidden="true" />
                   {t('settings.updates.upToDate')}
                 </span>
               )}
               {updateCheckResult === 'available' && (
-                <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
+                <span className="flex items-center gap-1 text-xs text-info-600 dark:text-info-400">
                   <AlertCircle className="h-3 w-3" aria-hidden="true" />
                   {t('settings.updates.updateAvailable')}
                 </span>
               )}
               {updateCheckResult === 'error' && (
-                <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+                <span className="flex items-center gap-1 text-xs text-error-600 dark:text-error-300">
                   <AlertCircle className="h-3 w-3" aria-hidden="true" />
                   {t('settings.updates.checkFailed')}
                 </span>

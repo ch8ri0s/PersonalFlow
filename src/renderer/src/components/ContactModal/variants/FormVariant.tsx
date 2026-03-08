@@ -306,8 +306,8 @@ interface SubmitErrorProps {
 const SubmitError: React.FC<SubmitErrorProps> = ({ error }) => {
   if (!error) return null;
   return (
-    <div className="p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded">
-      <p className="text-red-700 dark:text-red-300 text-sm">{error}</p>
+    <div className="p-3 bg-error-50 dark:bg-error-950/30 border border-error-300 dark:border-error-700 rounded">
+      <p className="text-error-700 dark:text-error-300 text-sm">{error}</p>
     </div>
   );
 };

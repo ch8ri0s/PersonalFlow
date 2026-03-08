@@ -281,9 +281,9 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
   // Get confidence color
   const getConfidenceColor = (score: number) => {
-    if (score >= 0.8) return 'bg-green-100 text-green-800';
-    if (score >= 0.6) return 'bg-blue-100 text-blue-800';
-    if (score >= 0.4) return 'bg-amber-100 text-amber-800';
+    if (score >= 0.8) return 'bg-success-100 text-success-800';
+    if (score >= 0.6) return 'bg-info-100 text-info-700';
+    if (score >= 0.4) return 'bg-warning-100 text-warning-800';
     return 'bg-gray-100 text-gray-600';
   };
 
@@ -313,7 +313,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-red-600">
+          <CardTitle className="flex items-center gap-2 text-error-600">
             <Tags className="h-5 w-5" />
             Tagging Error
           </CardTitle>
@@ -542,7 +542,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                       )}
 
                       {recommendation.suggested_context && (
-                        <div className="text-sm bg-blue-50 p-2 rounded border border-blue-200">
+                        <div className="text-sm bg-info-50 p-2 rounded border border-info-200">
                           💡 <strong>Context:</strong>{' '}
                           {recommendation.suggested_context}
                         </div>
@@ -560,8 +560,8 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                           <span
                             className={
                               recommendation.usage_stats.trend === 'rising'
-                                ? 'text-green-600'
-                                : 'text-red-600'
+                                ? 'text-success-600'
+                                : 'text-error-600'
                             }
                           >
                             {recommendation.usage_stats.trend === 'rising'

@@ -108,12 +108,12 @@ describe('HighlightedText', () => {
         <HighlightedText
           text="John Doe"
           highlightRanges={[[0, 4]]}
-          highlightClassName="bg-yellow-300"
+          highlightClassName="bg-warning-200"
         />
       );
 
       const highlight = screen.getByRole('mark');
-      expect(highlight).toHaveClass('bg-yellow-300');
+      expect(highlight).toHaveClass('bg-warning-200');
     });
 
     it('should apply default highlight styling', () => {

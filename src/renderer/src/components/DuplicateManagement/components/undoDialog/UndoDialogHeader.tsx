@@ -27,7 +27,7 @@ export const UndoDialogHeader: React.FC<UndoDialogHeaderProps> = ({
     >
       <div className="flex items-center gap-3">
         <div
-          className="p-2 rounded-full bg-yellow-100 text-yellow-600"
+          className="p-2 rounded-full bg-warning-100 text-warning-600"
           aria-hidden="true"
         >
           <FaExclamationTriangle className="h-5 w-5" />

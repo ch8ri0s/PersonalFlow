@@ -43,8 +43,8 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
         data-testid="import-execution-complete-header"
         className="text-center"
       >
-        <div className="w-16 h-16 bg-green-500/10 border border-green-500/30 rounded-full flex items-center justify-center mx-auto mb-4">
-          <CheckCircle className="w-10 h-10 text-green-600 dark:text-green-500" />
+        <div className="w-16 h-16 bg-success-600/10 border border-success-600/30 rounded-full flex items-center justify-center mx-auto mb-4">
+          <CheckCircle className="w-10 h-10 text-success-600 dark:text-success-400" />
         </div>
         <h3 className="text-lg font-semibold text-foreground">
           Import Complete!
@@ -62,9 +62,9 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
       {!hasErrors ? (
         <div
           data-testid="import-execution-complete-success"
-          className="flex items-start space-x-2 p-4 bg-green-500/10 border border-green-500/30 rounded-lg"
+          className="flex items-start space-x-2 p-4 bg-success-600/10 border border-success-600/30 rounded-lg"
         >
-          <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-500 flex-shrink-0 mt-0.5" />
+          <CheckCircle className="w-5 h-5 text-success-600 dark:text-success-400 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-foreground">
               All contacts imported successfully!
@@ -77,9 +77,9 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
       ) : (
         <div
           data-testid="import-execution-complete-warning"
-          className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg"
+          className="flex items-start space-x-2 p-4 bg-warning-600/10 border border-warning-600/30 rounded-lg"
         >
-          <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-warning-600 dark:text-warning-400 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-foreground">
               Import completed with some errors

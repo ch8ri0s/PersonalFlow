@@ -14,54 +14,54 @@
 :root {
   --font-size: 14px;
 
-  /* Core Colors - Light Theme (Navy + Orange brand identity) */
-  --background: #fefefe;
-  --foreground: #1E3D59;
-  --card: #ffffff;
-  --card-foreground: #1E3D59;
-  --popover: #ffffff;
-  --popover-foreground: #1E3D59;
-  --primary: #1E3D59;
+  /* Core Colors - Light Theme (CSV: Deep Space Blue + Sandy Brown) */
+  --background: #FBFBFF;
+  --foreground: #092C4C;
+  --card: #FBFBFF;
+  --card-foreground: #092C4C;
+  --popover: #FBFBFF;
+  --popover-foreground: #092C4C;
+  --primary: #092C4C;
   --primary-foreground: #ffffff;
-  --secondary: #E8EBEF;
-  --secondary-foreground: #1E3D59;
-  --muted: #E8EBEF;
-  --muted-foreground: #48749E;
-  --accent: #DEEEFE;
-  --accent-foreground: #1E3D59;
+  --secondary: #E4E9EE;
+  --secondary-foreground: #092C4C;
+  --muted: #E4E9EE;
+  --muted-foreground: #3F88C5;
+  --accent: #D6E8F5;
+  --accent-foreground: #092C4C;
   --destructive: #d4183d;
   --destructive-foreground: #ffffff;
-  --border: rgba(30, 61, 89, 0.15);
+  --border: rgba(9, 44, 76, 0.15);
   --input: transparent;
-  --input-background: #F4F6F8;
+  --input-background: #ffffff;
   --switch-background: #B6C9CF;
-  --ring: #48749E;
+  --ring: #3F88C5;
 
   /* Chart Colors */
-  --chart-1: #FA9819;
-  --chart-2: #1E3D59;
-  --chart-3: #48749E;
-  --chart-4: #B6C9CF;
-  --chart-5: #10b981;
+  --chart-1: #F2994A;
+  --chart-2: #092C4C;
+  --chart-3: #3F88C5;
+  --chart-4: #44BBA4;
+  --chart-5: #A8D5C8;
 
   /* Radius */
   --radius: 0.625rem;
 
-  /* Sidebar Colors — distinct from --background (#fefefe) */
-  --sidebar: #E6EAF0;
-  --sidebar-foreground: #1E3D59;
-  --sidebar-primary: #1E3D59;
-  --sidebar-primary-foreground: #E6EAF0;
-  --sidebar-accent: color-mix(in oklab, var(--blue-primary) 8%, transparent);
-  --sidebar-accent-foreground: #1E3D59;
-  --sidebar-border: #C8D0DA;
-  --sidebar-ring: #48749E;
+  /* Sidebar Colors */
+  --sidebar: var(--background);
+  --sidebar-foreground: #092C4C;
+  --sidebar-primary: #092C4C;
+  --sidebar-primary-foreground: var(--background);
+  --sidebar-accent: color-mix(in oklab, #F2994A 8%, transparent);
+  --sidebar-accent-foreground: #092C4C;
+  --sidebar-border: #E4E9EE;
+  --sidebar-ring: #3F88C5;
 
   /* Action Colors (Orange CTA) */
-  --blue-primary: #FA9819;
+  --blue-primary: #F2994A;
   --blue-primary-foreground: #ffffff;
-  --blue-secondary: #FEF0DB;
-  --blue-accent: #FFF8EE;
+  --blue-secondary: #FDE8D0;
+  --blue-accent: #FFF5EC;
 
   /* Extended Gray Scale - Cool-tinted */
   --color-gray-50: #F8F9FB;
@@ -102,17 +102,21 @@
   /* Success Colors */
   --color-success-50: #f0fdf4;
   --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
   --color-success-300: #86efac;
   --color-success-400: #4ade80;
   --color-success-600: #16a34a;
   --color-success-700: #15803d;
+  --color-success-800: #166534;
   --color-success-950: #052e16;
 
   /* Warning Colors */
   --color-warning-50: #fffbeb;
   --color-warning-100: #fef3c7;
+  --color-warning-200: #fde68a;
   --color-warning-400: #fbbf24;
   --color-warning-600: #d97706;
+  --color-warning-800: #92400e;
 
   /* Error Colors */
   --color-error-50: #fef2f2;
@@ -122,6 +126,14 @@
   --color-error-600: #dc2626;
   --color-error-700: #b91c1c;
   --color-error-950: #450a0a;
+
+  /* Info Colors */
+  --color-info-50: #eff6ff;
+  --color-info-100: #dbeafe;
+  --color-info-200: #bfdbfe;
+  --color-info-400: #60a5fa;
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
 
   /* Context-specific Brand Colors (sidebar variants) */
   --color-emerald-50: #ecfdf5;
@@ -161,69 +173,69 @@
   /* Gradient accents */
   --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-200), transparent);
   --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-100) 8%, var(--background)), var(--background));
-  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--color-brand-200) 35%, var(--background)) 0%, var(--background) 65%);
-  --gradient-hero: radial-gradient(ellipse at top left, #C6DFF0 0%, #DEEEFE 30%, #EAF2FB 55%, #F4F8FE 80%, #fefefe 100%);
-  --gradient-atmosphere: linear-gradient(135deg, #B6C9CF, #C6EBF7 50%, #DEEEFE);
-  --gradient-ocean: linear-gradient(135deg, #10B981, #48749E 50%, #1E3D59);
-  --gradient-sky: linear-gradient(135deg, #1E3D59, #48749E 50%, #DEEEFE);
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--accent) 35%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #C6DFF0 0%, #D6E8F5 30%, #EAF2FB 55%, #F4F6FE 80%, #FBFBFF 100%);
+  --gradient-atmosphere: linear-gradient(135deg, #44BBA4, #3F88C5 50%, #D6E8F5);
+  --gradient-ocean: linear-gradient(135deg, #44BBA4, #3F88C5 50%, #092C4C);
+  --gradient-sky: linear-gradient(135deg, #092C4C, #3F88C5 50%, #D6E8F5);
   --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 92%, var(--color-brand-100)), var(--background));
 
   /* Hover and interaction states */
-  --hover-bg: rgba(30, 61, 89, 0.08);
+  --hover-bg: rgba(9, 44, 76, 0.08);
   --selected-bg: var(--accent);
   --focus-ring-color: var(--ring);
 
   /* Border tokens */
   --border-default: var(--border);
-  --border-subtle: rgba(30, 61, 89, 0.08);
+  --border-subtle: rgba(9, 44, 76, 0.08);
 }
 
 .dark {
-  /* Core Colors - Dark Theme (Navy-tinted) */
-  --background: #0C1420;
-  --foreground: #E8EBEF;
-  --card: #111D2E;
-  --card-foreground: #E8EBEF;
-  --popover: #111D2E;
-  --popover-foreground: #E8EBEF;
-  --primary: #E8EBEF;
-  --primary-foreground: #1E3D59;
-  --secondary: #1A2A3D;
-  --secondary-foreground: #E8EBEF;
-  --muted: #1A2A3D;
-  --muted-foreground: #7FA0BB;
-  --accent: #1A2A3D;
-  --accent-foreground: #E8EBEF;
+  /* Core Colors - Dark Theme (CSV dark) */
+  --background: #060E18;
+  --foreground: #E4E9EE;
+  --card: #0B1A2B;
+  --card-foreground: #E4E9EE;
+  --popover: #0B1A2B;
+  --popover-foreground: #E4E9EE;
+  --primary: #E4E9EE;
+  --primary-foreground: #092C4C;
+  --secondary: #122338;
+  --secondary-foreground: #E4E9EE;
+  --muted: #122338;
+  --muted-foreground: #6BA3D6;
+  --accent: #122338;
+  --accent-foreground: #E4E9EE;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #1E3D59;
-  --input: #1A2A3D;
-  --input-background: #1A2A3D;
-  --switch-background: #2A3F55;
-  --ring: #48749E;
+  --border: #092C4C;
+  --input: #122338;
+  --input-background: #122338;
+  --switch-background: #1A3350;
+  --ring: #3F88C5;
 
   /* Chart Colors - Dark */
-  --chart-1: #FBB040;
-  --chart-2: #7FA0BB;
+  --chart-1: #F2994A;
+  --chart-2: #6BA3D6;
   --chart-3: #60a5fa;
-  --chart-4: #B6C9CF;
+  --chart-4: #44BBA4;
   --chart-5: #6ee7b7;
 
   /* Sidebar Colors - Dark */
-  --sidebar: #111D2E;
-  --sidebar-foreground: #E8EBEF;
-  --sidebar-primary: #E88A0F;
-  --sidebar-primary-foreground: #E8EBEF;
-  --sidebar-accent: color-mix(in oklab, var(--blue-primary) 10%, transparent);
-  --sidebar-accent-foreground: #E8EBEF;
-  --sidebar-border: #1E3D59;
-  --sidebar-ring: #48749E;
+  --sidebar: var(--background);
+  --sidebar-foreground: #E4E9EE;
+  --sidebar-primary: #F2994A;
+  --sidebar-primary-foreground: #E4E9EE;
+  --sidebar-accent: color-mix(in oklab, #F2994A 10%, transparent);
+  --sidebar-accent-foreground: #E4E9EE;
+  --sidebar-border: #092C4C;
+  --sidebar-ring: #3F88C5;
 
   /* Action Colors - Dark */
-  --blue-primary: #E88A0F;
+  --blue-primary: #F2994A;
   --blue-primary-foreground: #ffffff;
-  --blue-secondary: #2A1F0F;
-  --blue-accent: #1F180A;
+  --blue-secondary: #2A1A0A;
+  --blue-accent: #1F150A;
 
   /* Gray Scale - Dark Theme */
   --color-gray-50: #F8F9FB;
@@ -253,18 +265,276 @@
   /* Gradient accents - Dark */
   --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-800), transparent);
   --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-900) 12%, var(--background)), var(--background));
-  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--color-brand-400) 12%, var(--background)) 0%, var(--background) 65%);
-  --gradient-hero: radial-gradient(ellipse at top left, #1A2A3D 0%, #162233 30%, #121D2B 55%, #0E1822 80%, #0C1420 100%);
-  --gradient-atmosphere: linear-gradient(135deg, #1A2A3D, #111D2E 50%, #0C1420);
-  --gradient-ocean: linear-gradient(135deg, #064E3B, #1E3D59 50%, #0C1420);
-  --gradient-sky: linear-gradient(135deg, #0C1420, #1E3D59 50%, #1A2A3D);
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--accent) 12%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #122338 0%, #0F1D2D 30%, #0B1722 55%, #08111B 80%, #060E18 100%);
+  --gradient-atmosphere: linear-gradient(135deg, #122338, #0B1A2B 50%, #060E18);
+  --gradient-ocean: linear-gradient(135deg, #0A3D2E, #092C4C 50%, #060E18);
+  --gradient-sky: linear-gradient(135deg, #060E18, #092C4C 50%, #122338);
   --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 88%, var(--color-brand-400)), var(--background));
 
   /* Hover and interaction states - Dark */
-  --hover-bg: rgba(127, 160, 187, 0.1);
+  --hover-bg: rgba(107, 163, 214, 0.1);
   --hover-bg-dark: var(--hover-bg);
   --selected-bg: var(--accent);
   --selected-bg-dark: var(--accent);
+}
+
+/* ========================================
+   Color Palettes
+   Each palette overrides the short CSS variables.
+   "navy" is the default (no data-palette needed).
+   ======================================== */
+
+/* Navy palette - Original Navy + Orange brand identity */
+[data-palette="navy"] {
+  --background: #fefefe;
+  --foreground: #1E3D59;
+  --card: #ffffff;
+  --card-foreground: #1E3D59;
+  --popover: #ffffff;
+  --popover-foreground: #1E3D59;
+  --primary: #1E3D59;
+  --primary-foreground: #ffffff;
+  --secondary: #E8EBEF;
+  --secondary-foreground: #1E3D59;
+  --muted: #E8EBEF;
+  --muted-foreground: #48749E;
+  --accent: #DEEEFE;
+  --accent-foreground: #1E3D59;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(30, 61, 89, 0.15);
+  --input: transparent;
+  --input-background: #F4F6F8;
+  --ring: #48749E;
+  --blue-primary: #FA9819;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #FEF0DB;
+  --blue-accent: #FFF8EE;
+  --sidebar: #E6EAF0;
+  --sidebar-foreground: #1E3D59;
+  --sidebar-primary: #1E3D59;
+  --sidebar-primary-foreground: #E6EAF0;
+  --sidebar-accent: color-mix(in oklab, #FA9819 8%, transparent);
+  --sidebar-accent-foreground: #1E3D59;
+  --sidebar-border: #C8D0DA;
+  --sidebar-ring: #48749E;
+  --chart-1: #FA9819;
+  --chart-2: #1E3D59;
+  --chart-3: #48749E;
+  --chart-4: #B6C9CF;
+  --chart-5: #10b981;
+  --hover-bg: rgba(30, 61, 89, 0.08);
+}
+
+[data-palette="navy"].dark,
+.dark[data-palette="navy"] {
+  --background: #0C1420;
+  --foreground: #E8EBEF;
+  --card: #111D2E;
+  --card-foreground: #E8EBEF;
+  --popover: #111D2E;
+  --popover-foreground: #E8EBEF;
+  --primary: #E8EBEF;
+  --primary-foreground: #1E3D59;
+  --secondary: #1A2A3D;
+  --secondary-foreground: #E8EBEF;
+  --muted: #1A2A3D;
+  --muted-foreground: #7FA0BB;
+  --accent: #1A2A3D;
+  --accent-foreground: #E8EBEF;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #1E3D59;
+  --input: #1A2A3D;
+  --input-background: #1A2A3D;
+  --ring: #48749E;
+  --blue-primary: #E88A0F;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #2A1F0F;
+  --blue-accent: #1F180A;
+  --sidebar: #111D2E;
+  --sidebar-foreground: #E8EBEF;
+  --sidebar-primary: #E88A0F;
+  --sidebar-primary-foreground: #E8EBEF;
+  --sidebar-accent: color-mix(in oklab, #E88A0F 10%, transparent);
+  --sidebar-accent-foreground: #E8EBEF;
+  --sidebar-border: #1E3D59;
+  --sidebar-ring: #48749E;
+  --chart-1: #FBB040;
+  --chart-2: #7FA0BB;
+  --chart-3: #60a5fa;
+  --chart-4: #B6C9CF;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(127, 160, 187, 0.1);
+}
+
+/* Ocean palette - Cerulean + Teal */
+[data-palette="ocean"] {
+  --background: #fefefe;
+  --foreground: #0078A8;
+  --card: #ffffff;
+  --card-foreground: #005F85;
+  --popover: #ffffff;
+  --popover-foreground: #005F85;
+  --primary: #0078A8;
+  --primary-foreground: #ffffff;
+  --secondary: #E0F2F8;
+  --secondary-foreground: #005F85;
+  --muted: #E0F2F8;
+  --muted-foreground: #3EBDC6;
+  --accent: #D4F0F7;
+  --accent-foreground: #005F85;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 120, 168, 0.15);
+  --input: transparent;
+  --input-background: #F0F8FB;
+  --ring: #3EBDC6;
+  --blue-primary: #3EBDC6;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #D4F0F2;
+  --blue-accent: #EEFAFB;
+  --sidebar: #F0F8FB;
+  --sidebar-foreground: #005F85;
+  --sidebar-primary: #0078A8;
+  --sidebar-primary-foreground: #F0F8FB;
+  --sidebar-accent: color-mix(in oklab, #3EBDC6 8%, transparent);
+  --sidebar-accent-foreground: #005F85;
+  --sidebar-border: #E0F2F8;
+  --sidebar-ring: #3EBDC6;
+  --chart-1: #3EBDC6;
+  --chart-2: #0078A8;
+  --chart-3: #A8EAD5;
+  --chart-4: #005F85;
+  --chart-5: #10b981;
+  --hover-bg: rgba(0, 120, 168, 0.08);
+}
+
+[data-palette="ocean"].dark,
+.dark[data-palette="ocean"] {
+  --background: #041820;
+  --foreground: #E0F2F8;
+  --card: #082530;
+  --card-foreground: #E0F2F8;
+  --popover: #082530;
+  --popover-foreground: #E0F2F8;
+  --primary: #E0F2F8;
+  --primary-foreground: #005F85;
+  --secondary: #0C3040;
+  --secondary-foreground: #E0F2F8;
+  --muted: #0C3040;
+  --muted-foreground: #5AC8D0;
+  --accent: #0C3040;
+  --accent-foreground: #E0F2F8;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #0078A8;
+  --input: #0C3040;
+  --input-background: #0C3040;
+  --ring: #3EBDC6;
+  --blue-primary: #3EBDC6;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #0A2A2C;
+  --blue-accent: #081F20;
+  --sidebar: #082530;
+  --sidebar-foreground: #E0F2F8;
+  --sidebar-primary: #3EBDC6;
+  --sidebar-primary-foreground: #E0F2F8;
+  --sidebar-accent: color-mix(in oklab, #3EBDC6 10%, transparent);
+  --sidebar-accent-foreground: #E0F2F8;
+  --sidebar-border: #0078A8;
+  --sidebar-ring: #3EBDC6;
+  --chart-1: #3EBDC6;
+  --chart-2: #5AC8D0;
+  --chart-3: #60a5fa;
+  --chart-4: #A8EAD5;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(90, 200, 208, 0.1);
+}
+
+/* Slate palette - Neutral + Indigo */
+[data-palette="slate"] {
+  --background: #fefefe;
+  --foreground: #334155;
+  --card: #ffffff;
+  --card-foreground: #334155;
+  --popover: #ffffff;
+  --popover-foreground: #334155;
+  --primary: #334155;
+  --primary-foreground: #ffffff;
+  --secondary: #E2E8F0;
+  --secondary-foreground: #334155;
+  --muted: #E2E8F0;
+  --muted-foreground: #64748B;
+  --accent: #E0E7FF;
+  --accent-foreground: #334155;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(51, 65, 85, 0.15);
+  --input: transparent;
+  --input-background: #F1F5F9;
+  --ring: #6366F1;
+  --blue-primary: #6366F1;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #E0E7FF;
+  --blue-accent: #EEF2FF;
+  --sidebar: #F1F5F9;
+  --sidebar-foreground: #334155;
+  --sidebar-primary: #334155;
+  --sidebar-primary-foreground: #F1F5F9;
+  --sidebar-accent: color-mix(in oklab, #6366F1 8%, transparent);
+  --sidebar-accent-foreground: #334155;
+  --sidebar-border: #E2E8F0;
+  --sidebar-ring: #6366F1;
+  --chart-1: #6366F1;
+  --chart-2: #334155;
+  --chart-3: #64748B;
+  --chart-4: #818CF8;
+  --chart-5: #10b981;
+  --hover-bg: rgba(51, 65, 85, 0.08);
+}
+
+[data-palette="slate"].dark,
+.dark[data-palette="slate"] {
+  --background: #0F172A;
+  --foreground: #E2E8F0;
+  --card: #1E293B;
+  --card-foreground: #E2E8F0;
+  --popover: #1E293B;
+  --popover-foreground: #E2E8F0;
+  --primary: #E2E8F0;
+  --primary-foreground: #334155;
+  --secondary: #1E293B;
+  --secondary-foreground: #E2E8F0;
+  --muted: #1E293B;
+  --muted-foreground: #94A3B8;
+  --accent: #1E293B;
+  --accent-foreground: #E2E8F0;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #334155;
+  --input: #1E293B;
+  --input-background: #1E293B;
+  --ring: #6366F1;
+  --blue-primary: #818CF8;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #1E1B4B;
+  --blue-accent: #16143A;
+  --sidebar: #1E293B;
+  --sidebar-foreground: #E2E8F0;
+  --sidebar-primary: #818CF8;
+  --sidebar-primary-foreground: #E2E8F0;
+  --sidebar-accent: color-mix(in oklab, #818CF8 10%, transparent);
+  --sidebar-accent-foreground: #E2E8F0;
+  --sidebar-border: #334155;
+  --sidebar-ring: #6366F1;
+  --chart-1: #818CF8;
+  --chart-2: #94A3B8;
+  --chart-3: #60a5fa;
+  --chart-4: #A5B4FC;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(148, 163, 184, 0.1);
 }
 
 /* Display Density - Comfortable (default) */
@@ -352,6 +622,34 @@
   --color-orange-700: var(--color-orange-700);
   --color-orange-800: var(--color-orange-800);
   --color-orange-900: var(--color-orange-900);
+  --color-success-50: var(--color-success-50);
+  --color-success-100: var(--color-success-100);
+  --color-success-200: var(--color-success-200);
+  --color-success-300: var(--color-success-300);
+  --color-success-400: var(--color-success-400);
+  --color-success-600: var(--color-success-600);
+  --color-success-700: var(--color-success-700);
+  --color-success-800: var(--color-success-800);
+  --color-success-950: var(--color-success-950);
+  --color-warning-50: var(--color-warning-50);
+  --color-warning-100: var(--color-warning-100);
+  --color-warning-200: var(--color-warning-200);
+  --color-warning-400: var(--color-warning-400);
+  --color-warning-600: var(--color-warning-600);
+  --color-warning-800: var(--color-warning-800);
+  --color-error-50: var(--color-error-50);
+  --color-error-100: var(--color-error-100);
+  --color-error-300: var(--color-error-300);
+  --color-error-500: var(--color-error-500);
+  --color-error-600: var(--color-error-600);
+  --color-error-700: var(--color-error-700);
+  --color-error-950: var(--color-error-950);
+  --color-info-50: var(--color-info-50);
+  --color-info-100: var(--color-info-100);
+  --color-info-200: var(--color-info-200);
+  --color-info-400: var(--color-info-400);
+  --color-info-600: var(--color-info-600);
+  --color-info-700: var(--color-info-700);
   --font-family-serif: 'Hedvig Letters Serif', Georgia, serif;
 }
 

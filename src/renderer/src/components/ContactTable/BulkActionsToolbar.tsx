@@ -90,7 +90,7 @@ export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({
         {isLargeSelection && (
           <Badge
             variant="outline"
-            className="text-amber-600 border-amber-400 bg-amber-50 dark:bg-amber-950/30"
+            className="text-warning-600 border-warning-200 bg-warning-50 dark:bg-warning-800/30"
             data-testid="bulk-actions-large-warning"
           >
             <AlertTriangle size={12} className="mr-1" />

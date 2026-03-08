@@ -52,8 +52,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   const { tIntelligence } = useTranslation();
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 90)
-      return 'bg-[var(--color-red-100)] text-[var(--color-red-700)]';
+    if (confidence >= 90) return 'bg-error-100 text-error-700';
     if (confidence >= 75)
       return 'bg-[var(--color-warning-100)] text-[var(--color-warning-600)]';
     if (confidence >= 60)
@@ -63,7 +62,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
 
   const getConfidenceIcon = (confidence: number) => {
     if (confidence >= 90)
-      return <AlertTriangle className="h-4 w-4 text-[var(--color-red-600)]" />;
+      return <AlertTriangle className="h-4 w-4 text-error-600" />;
     if (confidence >= 75)
       return (
         <AlertTriangle className="h-4 w-4 text-[var(--color-warning-600)]" />
@@ -166,7 +165,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             className="text-center py-8"
             data-testid="intelligence-duplicates-panel-empty"
           >
-            <CheckCircle className="h-8 w-8 text-green-600 mx-auto mb-2" />
+            <CheckCircle className="h-8 w-8 text-success-600 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               {tIntelligence('noDuplicateContactsFound')}
             </p>

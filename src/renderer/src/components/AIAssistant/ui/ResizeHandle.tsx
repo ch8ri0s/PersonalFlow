@@ -65,7 +65,7 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
 
   return (
     <div
-      className="absolute left-0 top-0 bottom-0 w-1 bg-muted hover:bg-blue-400 dark:hover:bg-blue-500 cursor-col-resize transition-colors duration-200 group flex items-center justify-center"
+      className="absolute left-0 top-0 bottom-0 w-1 bg-muted hover:bg-info-400 dark:hover:bg-info-600 cursor-col-resize transition-colors duration-200 group flex items-center justify-center"
       onMouseDown={handleMouseDown}
       style={{ transform: 'translateX(-50%)' }}
     >
@@ -76,7 +76,7 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
       />
 
       {/* Visible grip indicator */}
-      <div className="absolute opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-blue-400 dark:bg-blue-500 rounded-sm p-0.5">
+      <div className="absolute opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-info-400 dark:bg-info-600 rounded-sm p-0.5">
         <GripVertical className="w-3 h-3 text-primary-foreground" />
       </div>
     </div>

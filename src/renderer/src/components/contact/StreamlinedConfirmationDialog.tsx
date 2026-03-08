@@ -55,17 +55,17 @@ const DuplicatesSection: React.FC<{
 const CompanyCreatedSection: React.FC<{
   company: { id: string; name: string };
 }> = ({ company }) => (
-  <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded">
-    <p className="text-sm text-green-700 dark:text-green-300">
+  <div className="mb-4 p-3 bg-success-50 dark:bg-success-950/30 border border-success-200 dark:border-success-300 rounded">
+    <p className="text-sm text-success-700 dark:text-success-300">
       ✓ Created new company: <strong>{company.name}</strong>
     </p>
   </div>
 );
 
 const TimerSection: React.FC<{ timer: number }> = ({ timer }) => (
-  <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/30 rounded flex items-center gap-2">
-    <Clock className="h-4 w-4 text-blue-600" />
-    <span className="text-sm text-blue-700 dark:text-blue-300">
+  <div className="mb-4 p-3 bg-info-50 dark:bg-info-700/30 rounded flex items-center gap-2">
+    <Clock className="h-4 w-4 text-info-600" />
+    <span className="text-sm text-info-700 dark:text-info-400">
       Auto-proceeding in {timer} seconds...
     </span>
   </div>
@@ -89,7 +89,7 @@ export const StreamlinedConfirmationDialog: React.FC<
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
         <div className="flex items-center gap-3 mb-4">
-          <AlertTriangle className="h-6 w-6 text-yellow-500" />
+          <AlertTriangle className="h-6 w-6 text-warning-600" />
           <h3 className="text-lg font-semibold">
             {confirmationData.duplicates
               ? 'Potential Duplicates Found'

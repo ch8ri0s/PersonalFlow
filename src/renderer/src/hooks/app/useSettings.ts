@@ -8,6 +8,7 @@ export interface Settings {
   // General Settings
   language: 'en' | 'fr';
   theme: 'light' | 'dark' | 'system';
+  palette: 'navy' | 'default' | 'ocean' | 'slate';
   displayDensity: 'comfortable' | 'compact';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
@@ -30,6 +31,7 @@ export interface Settings {
 const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   language: 'app.language',
   theme: 'app.theme',
+  palette: 'app.palette',
   displayDensity: 'app.displayDensity',
   contactsPerPage: 'app.contactsPerPage',
   companiesPerPage: 'app.companiesPerPage',
@@ -67,6 +69,7 @@ export const useSettings = (
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: initialTheme,
+    palette: 'default',
     displayDensity: 'comfortable',
     contactsPerPage: 20,
     companiesPerPage: 20,

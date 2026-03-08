@@ -304,7 +304,7 @@ export const LinkedInOnboarding: React.FC = () => {
           {isServerReady && (
             <>
               <CheckCircle
-                className="w-16 h-16 mx-auto mb-4 text-green-600"
+                className="w-16 h-16 mx-auto mb-4 text-success-600"
                 aria-hidden="true"
               />
               <h2
@@ -395,7 +395,7 @@ export const LinkedInOnboarding: React.FC = () => {
           ) : (
             <>
               <CheckCircle
-                className="w-16 h-16 mx-auto mb-4 text-green-600"
+                className="w-16 h-16 mx-auto mb-4 text-success-600"
                 aria-hidden="true"
               />
               <h2

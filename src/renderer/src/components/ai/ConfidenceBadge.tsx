@@ -22,10 +22,10 @@ import {
  * Style mappings for each confidence level
  */
 const levelStyles: Record<ConfidenceLevel, string> = {
-  high: 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-200 dark:border-green-800',
+  high: 'bg-success-100 text-success-800 border-success-200 dark:bg-success-950/30 dark:text-success-300 dark:border-success-300',
   medium:
-    'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-200 dark:border-yellow-800',
-  low: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-200 dark:border-red-800',
+    'bg-warning-100 text-warning-800 border-warning-200 dark:bg-warning-800/30 dark:text-warning-400 dark:border-warning-800',
+  low: 'bg-error-100 text-error-700 border-error-300 dark:bg-error-950/30 dark:text-error-300 dark:border-error-700',
 };
 
 /**
@@ -166,9 +166,9 @@ export const ConfidenceIndicator = ({
   const ariaLabel = getConfidenceAriaLabel(confidence);
 
   const textColors: Record<ConfidenceLevel, string> = {
-    high: 'text-green-600 dark:text-green-400',
-    medium: 'text-yellow-600 dark:text-yellow-400',
-    low: 'text-red-600 dark:text-red-400',
+    high: 'text-success-600 dark:text-success-400',
+    medium: 'text-warning-600 dark:text-warning-400',
+    low: 'text-error-600 dark:text-error-300',
   };
 
   return (

@@ -17,7 +17,7 @@ export const EnrichmentErrors: React.FC<EnrichmentErrorsProps> = ({
     <Card data-testid="bulk-enrichment-dialog-errors">
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-red-600" />
+          <AlertCircle className="h-4 w-4 text-error-600" />
           Issues ({errors.length})
         </CardTitle>
       </CardHeader>
@@ -26,7 +26,7 @@ export const EnrichmentErrors: React.FC<EnrichmentErrorsProps> = ({
           {displayErrors.map((error) => (
             <div
               key={error}
-              className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-600/20 p-2 rounded"
+              className="text-sm text-error-600 dark:text-error-300 bg-error-50 dark:bg-error-600/20 p-2 rounded"
             >
               {error}
             </div>

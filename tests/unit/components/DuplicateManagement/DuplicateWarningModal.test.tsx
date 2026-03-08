@@ -291,8 +291,8 @@ describe('DuplicateWarningModal', () => {
       );
 
       const indicator = screen.getByText('Exact (95%)');
-      expect(indicator.className).toContain('text-red-600');
-      expect(indicator.className).toContain('bg-red-100');
+      expect(indicator.className).toContain('text-error-600');
+      expect(indicator.className).toContain('bg-error-100');
     });
 
     it('should apply yellow color for medium confidence (70-89%)', () => {
@@ -303,8 +303,8 @@ describe('DuplicateWarningModal', () => {
       );
 
       const indicator = screen.getByText('Similar (75%)');
-      expect(indicator.className).toContain('text-yellow-600');
-      expect(indicator.className).toContain('bg-yellow-100');
+      expect(indicator.className).toContain('text-warning-600');
+      expect(indicator.className).toContain('bg-warning-100');
     });
 
     it('should apply blue color for low confidence (<70%)', () => {
@@ -318,8 +318,8 @@ describe('DuplicateWarningModal', () => {
       );
 
       const indicator = screen.getByText('Possible (55%)');
-      expect(indicator.className).toContain('text-blue-600');
-      expect(indicator.className).toContain('bg-blue-100');
+      expect(indicator.className).toContain('text-info-600');
+      expect(indicator.className).toContain('bg-info-100');
     });
   });
 
@@ -626,7 +626,7 @@ describe('DuplicateWarningModal', () => {
       );
 
       const indicator = screen.getByText('Exact (90%)');
-      expect(indicator.className).toContain('text-red-600');
+      expect(indicator.className).toContain('text-error-600');
     });
 
     it('should handle confidence at exactly 70%', () => {
@@ -637,7 +637,7 @@ describe('DuplicateWarningModal', () => {
       );
 
       const indicator = screen.getByText('Similar (70%)');
-      expect(indicator.className).toContain('text-yellow-600');
+      expect(indicator.className).toContain('text-warning-600');
     });
 
     it('should handle unknown matchType gracefully', () => {

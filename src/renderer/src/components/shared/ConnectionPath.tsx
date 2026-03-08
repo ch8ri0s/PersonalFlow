@@ -144,7 +144,7 @@ const EntityCard = ({
         onClick &&
           'cursor-pointer hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring',
         isSource && 'border-primary bg-primary/5',
-        isTarget && 'border-green-500 bg-green-500/5'
+        isTarget && 'border-success-600 bg-success-600/5'
       )}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
@@ -157,7 +157,7 @@ const EntityCard = ({
         className={cn(
           'flex items-center justify-center w-12 h-12 rounded-full bg-muted',
           isSource && 'bg-primary/10 text-primary',
-          isTarget && 'bg-green-500/10 text-green-500'
+          isTarget && 'bg-success-600/10 text-success-600'
         )}
       >
         {getEntityIcon(entity.type)}

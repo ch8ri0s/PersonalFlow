@@ -36,7 +36,7 @@ export const MergeStrategySelector: React.FC<MergeStrategySelectorProps> = ({
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="merge_all" id="merge-all" />
               <Label htmlFor="merge-all" className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-blue-500" />
+                <Zap className="h-4 w-4 text-info-600" />
                 <span>Use AI Suggestions (Recommended)</span>
               </Label>
             </div>

@@ -29,23 +29,23 @@ export const BatchReviewError: React.FC<BatchReviewErrorProps> = ({
 
   return (
     <div
-      className="rounded-lg border border-red-200 bg-red-50 p-6"
+      className="rounded-lg border border-error-300 bg-error-50 p-6"
       role="alert"
       aria-labelledby={headingId}
       data-testid="batch-review-error"
     >
       <div className="flex items-start gap-3">
-        <FaTimes className="h-5 w-5 text-red-600 mt-0.5" aria-hidden="true" />
+        <FaTimes className="h-5 w-5 text-error-600 mt-0.5" aria-hidden="true" />
         <div className="flex-1">
           <h3
             id={headingId}
-            className="font-medium text-red-800"
+            className="font-medium text-error-700"
             data-testid="batch-review-error-title"
           >
             Error
           </h3>
           <p
-            className="mt-1 text-sm text-red-700"
+            className="mt-1 text-sm text-error-700"
             data-testid="batch-review-error-message"
           >
             {error}
@@ -53,7 +53,7 @@ export const BatchReviewError: React.FC<BatchReviewErrorProps> = ({
           <button
             type="button"
             onClick={onClearError}
-            className="mt-3 text-sm font-medium text-red-800 hover:text-red-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 rounded px-1"
+            className="mt-3 text-sm font-medium text-error-700 hover:text-error-700 focus:outline-none focus:ring-2 focus:ring-error-500 focus:ring-offset-2 rounded px-1"
             aria-label="Dismiss error message"
             data-testid="batch-review-error-dismiss-button"
           >
@@ -160,22 +160,22 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
   return (
     <div className="space-y-6" data-testid="batch-review-complete">
       <section
-        className="rounded-lg border bg-green-50 border-green-200 p-8 text-center"
+        className="rounded-lg border bg-success-50 border-success-200 p-8 text-center"
         aria-labelledby={headingId}
       >
         <FaCheck
-          className="mx-auto h-12 w-12 text-green-600"
+          className="mx-auto h-12 w-12 text-success-600"
           aria-hidden="true"
         />
         <h2
           id={headingId}
-          className="mt-4 text-xl font-semibold text-green-800"
+          className="mt-4 text-xl font-semibold text-success-800"
           data-testid="batch-review-complete-title"
         >
           Batch Review Complete
         </h2>
         <p
-          className="mt-2 text-sm text-green-700"
+          className="mt-2 text-sm text-success-700"
           data-testid="batch-review-complete-description"
         >
           You have reviewed all {totalGroups} duplicate group
@@ -194,7 +194,7 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
             data-testid="batch-review-complete-merged-stat"
           >
             <div
-              className="text-2xl font-bold text-green-600"
+              className="text-2xl font-bold text-success-600"
               aria-hidden="true"
             >
               {mergedCount}
@@ -207,7 +207,7 @@ export const BatchReviewComplete: React.FC<BatchReviewCompleteProps> = ({
             data-testid="batch-review-complete-skipped-stat"
           >
             <div
-              className="text-2xl font-bold text-yellow-600"
+              className="text-2xl font-bold text-warning-600"
               aria-hidden="true"
             >
               {skippedCount}

@@ -49,11 +49,11 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Valid</p>
-            <p className="text-2xl font-bold text-green-600 dark:text-green-400">
+            <p className="text-2xl font-bold text-success-600 dark:text-success-400">
               {validationResult.valid_count}
             </p>
           </div>
-          <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-500" />
+          <CheckCircle className="w-8 h-8 text-success-600 dark:text-success-400" />
         </div>
       </div>
 
@@ -64,11 +64,11 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Errors</p>
-            <p className="text-2xl font-bold text-red-600 dark:text-red-400">
+            <p className="text-2xl font-bold text-error-600 dark:text-error-300">
               {validationResult.error_count}
             </p>
           </div>
-          <AlertCircle className="w-8 h-8 text-red-600 dark:text-red-500" />
+          <AlertCircle className="w-8 h-8 text-error-600 dark:text-error-500" />
         </div>
       </div>
 
@@ -79,11 +79,11 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Duplicates</p>
-            <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
+            <p className="text-2xl font-bold text-warning-600 dark:text-warning-400">
               {validationResult.duplicate_count}
             </p>
           </div>
-          <AlertTriangle className="w-8 h-8 text-yellow-600 dark:text-yellow-500" />
+          <AlertTriangle className="w-8 h-8 text-warning-600 dark:text-warning-400" />
         </div>
       </div>
     </div>

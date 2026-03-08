@@ -229,7 +229,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                           className="flex items-center gap-2 text-xs text-muted-foreground"
                         >
                           <CheckCircle2
-                            className="h-3.5 w-3.5 text-green-500 shrink-0"
+                            className="h-3.5 w-3.5 text-success-600 shrink-0"
                             aria-hidden="true"
                           />
                           {t(`companies.${field.labelKey}`, {
@@ -253,7 +253,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                           className="flex items-center gap-2 text-xs text-muted-foreground"
                         >
                           <XCircle
-                            className="h-3.5 w-3.5 text-red-400 shrink-0"
+                            className="h-3.5 w-3.5 text-error-300 shrink-0"
                             aria-hidden="true"
                           />
                           {t(`companies.${field.labelKey}`, {
@@ -287,7 +287,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                         <div className="flex items-center gap-2">
                           {event.success ? (
                             <CheckCircle2
-                              className="h-3.5 w-3.5 text-green-500 shrink-0"
+                              className="h-3.5 w-3.5 text-success-600 shrink-0"
                               aria-hidden="true"
                             />
                           ) : (

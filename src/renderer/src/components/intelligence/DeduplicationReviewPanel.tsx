@@ -134,10 +134,10 @@ export const DeduplicationReviewPanel: React.FC<
 
   // Get similarity color based on score and confidence
   const getSimilarityColor = (score: number, confidence: string) => {
-    if (confidence === 'exact') return 'bg-red-100 text-red-800';
-    if (score >= 0.9) return 'bg-red-100 text-red-800';
-    if (score >= 0.7) return 'bg-amber-100 text-amber-800';
-    if (score >= 0.5) return 'bg-blue-100 text-blue-800';
+    if (confidence === 'exact') return 'bg-error-100 text-error-700';
+    if (score >= 0.9) return 'bg-error-100 text-error-700';
+    if (score >= 0.7) return 'bg-warning-100 text-warning-800';
+    if (score >= 0.5) return 'bg-info-100 text-info-700';
     return 'bg-gray-100 text-gray-600';
   };
 
@@ -145,11 +145,11 @@ export const DeduplicationReviewPanel: React.FC<
   const getConfidenceIcon = (confidence: string) => {
     switch (confidence) {
       case 'exact':
-        return <AlertTriangle className="h-4 w-4 text-red-600" />;
+        return <AlertTriangle className="h-4 w-4 text-error-600" />;
       case 'high':
-        return <AlertTriangle className="h-4 w-4 text-amber-600" />;
+        return <AlertTriangle className="h-4 w-4 text-warning-600" />;
       case 'medium':
-        return <Info className="h-4 w-4 text-blue-600" />;
+        return <Info className="h-4 w-4 text-info-600" />;
       case 'low':
         return <Eye className="h-4 w-4 text-gray-600" />;
       default:
@@ -250,9 +250,9 @@ export const DeduplicationReviewPanel: React.FC<
       <Card className={className}>
         <CardContent className="flex items-center justify-center py-8">
           <div className="text-center space-y-3">
-            <CheckCircle className="h-12 w-12 text-green-500 mx-auto" />
+            <CheckCircle className="h-12 w-12 text-success-600 mx-auto" />
             <div>
-              <h3 className="text-lg font-medium text-green-700">
+              <h3 className="text-lg font-medium text-success-700">
                 {t('duplicates.review.noDuplicates')}
               </h3>
               <p className="text-sm text-muted-foreground">
@@ -298,8 +298,8 @@ export const DeduplicationReviewPanel: React.FC<
 
       <CardContent className="space-y-4">
         {/* New Contact Data Preview */}
-        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-          <h4 className="font-medium text-green-800 mb-2 flex items-center gap-2">
+        <div className="p-4 bg-success-50 border border-success-200 rounded-lg">
+          <h4 className="font-medium text-success-800 mb-2 flex items-center gap-2">
             <Zap className="h-4 w-4" />
             {t('duplicates.review.newContactBeingAdded')}
           </h4>
@@ -348,10 +348,10 @@ export const DeduplicationReviewPanel: React.FC<
                 className={`border rounded-lg p-4 transition-all ${
                   decision
                     ? decision.action === 'merge'
-                      ? 'bg-blue-50 border-blue-200'
+                      ? 'bg-info-50 border-info-200'
                       : decision.action === 'skip'
                         ? 'bg-gray-50 border-gray-200'
-                        : 'bg-amber-50 border-amber-200'
+                        : 'bg-warning-50 border-warning-200'
                     : 'bg-white hover:bg-muted/50'
                 }`}
               >
@@ -579,7 +579,7 @@ export const DeduplicationReviewPanel: React.FC<
                               {duplicate.merge_conflicts.map((conflict) => (
                                 <div
                                   key={conflict.field}
-                                  className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200"
+                                  className="flex items-center justify-between text-sm bg-warning-50 p-2 rounded border border-warning-200"
                                 >
                                   <div className="font-medium">
                                     {conflict.field}
@@ -668,13 +668,13 @@ export const DeduplicationReviewPanel: React.FC<
 
         {/* Summary Actions */}
         {Object.keys(decisions).length === duplicates.length && (
-          <div className="pt-4 border-t bg-green-50 p-4 rounded-lg">
+          <div className="pt-4 border-t bg-success-50 p-4 rounded-lg">
             <div className="flex items-center justify-between">
               <div>
-                <h4 className="font-medium text-green-800">
+                <h4 className="font-medium text-success-800">
                   {t('duplicates.review.allReviewed')}
                 </h4>
-                <p className="text-sm text-green-600">
+                <p className="text-sm text-success-600">
                   {t('duplicates.review.summary', {
                     merges: Object.values(decisions).filter(
                       (d) => d.action === 'merge'
@@ -685,7 +685,7 @@ export const DeduplicationReviewPanel: React.FC<
                   })}
                 </p>
               </div>
-              <CheckCircle className="h-6 w-6 text-green-600" />
+              <CheckCircle className="h-6 w-6 text-success-600" />
             </div>
           </div>
         )}

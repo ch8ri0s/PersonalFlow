@@ -56,7 +56,7 @@ export const LinkedInSearchInput: React.FC<LinkedInSearchInputProps> = ({
 
       <div className="bg-muted p-3 rounded-lg">
         <div className="flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+          <AlertCircle className="w-4 h-4 text-info-600 mt-0.5 flex-shrink-0" />
           <div className="text-sm text-foreground">
             <p className="font-medium mb-1">What happens when you search:</p>
             <ul className="space-y-1 text-xs">

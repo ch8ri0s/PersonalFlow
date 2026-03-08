@@ -36,7 +36,10 @@ describe('SuggestionCard', () => {
   const mockOnDefer = vi.fn();
   const mockOnSelect = vi.fn();
 
-  const renderCard = (overrides: Partial<Suggestion> = {}, props: Record<string, unknown> = {}) =>
+  const renderCard = (
+    overrides: Partial<Suggestion> = {},
+    props: Record<string, unknown> = {}
+  ) =>
     render(
       <SuggestionCard
         suggestion={createMockSuggestion(overrides)}
@@ -136,7 +139,9 @@ describe('SuggestionCard', () => {
     it('should fallback to email when no name fields', () => {
       renderCard({ payload: { email: 'jane@example.com' } });
       // Email appears as both display name and secondary info
-      expect(screen.getAllByText('jane@example.com').length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText('jane@example.com').length
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it('should show Unknown Contact for empty contact payload', () => {
@@ -160,12 +165,18 @@ describe('SuggestionCard', () => {
   // ─────────────────────────────────────────────────────────────────────────
   describe('company name resolution', () => {
     it('should resolve company_name (snake_case)', () => {
-      renderCard({ suggestionType: 'company', payload: { company_name: 'Acme' } });
+      renderCard({
+        suggestionType: 'company',
+        payload: { company_name: 'Acme' },
+      });
       expect(screen.getByText('Acme')).toBeInTheDocument();
     });
 
     it('should resolve companyName (camelCase)', () => {
-      renderCard({ suggestionType: 'company', payload: { companyName: 'Acme' } });
+      renderCard({
+        suggestionType: 'company',
+        payload: { companyName: 'Acme' },
+      });
       expect(screen.getByText('Acme')).toBeInTheDocument();
     });
 
@@ -203,12 +214,18 @@ describe('SuggestionCard', () => {
     });
 
     it('should show default "email" as secondary for email type without explicit type', () => {
-      renderCard({ suggestionType: 'email', payload: { address: 'test@test.com' } });
+      renderCard({
+        suggestionType: 'email',
+        payload: { address: 'test@test.com' },
+      });
       expect(screen.getByText('email')).toBeInTheDocument();
     });
 
     it('should show default "phone" as secondary for phone type without explicit type', () => {
-      renderCard({ suggestionType: 'phone', payload: { number: '+1-555-0000' } });
+      renderCard({
+        suggestionType: 'phone',
+        payload: { number: '+1-555-0000' },
+      });
       expect(screen.getByText('phone')).toBeInTheDocument();
     });
   });
@@ -245,7 +262,9 @@ describe('SuggestionCard', () => {
     it('should not render secondary info when no relevant fields', () => {
       renderCard({ payload: { first_name: 'John' } });
       // Only the name and type badge should be visible - no secondary <p> text
-      const content = screen.getByText('John').closest('[class*="CardContent"]');
+      const content = screen
+        .getByText('John')
+        .closest('[class*="CardContent"]');
       // If content exists, there should be no paragraph with muted text other than source
       expect(screen.queryByText('null')).not.toBeInTheDocument();
     });
@@ -256,12 +275,16 @@ describe('SuggestionCard', () => {
   // ─────────────────────────────────────────────────────────────────────────
   describe('classification badges', () => {
     it('should show Business badge for business_contact classification', () => {
-      renderCard({ payload: { first_name: 'Sarah', classification: 'business_contact' } });
+      renderCard({
+        payload: { first_name: 'Sarah', classification: 'business_contact' },
+      });
       expect(screen.getByText('Business')).toBeInTheDocument();
     });
 
     it('should show Personal badge for personal_contact classification', () => {
-      renderCard({ payload: { first_name: 'Sarah', classification: 'personal_contact' } });
+      renderCard({
+        payload: { first_name: 'Sarah', classification: 'personal_contact' },
+      });
       expect(screen.getByText('Personal')).toBeInTheDocument();
     });
 
@@ -291,22 +314,22 @@ describe('SuggestionCard', () => {
 
     it('should apply yellow border for low confidence (<0.6)', () => {
       const { container } = renderCard({ confidence: 0.45 });
-      const card = container.querySelector('[class*="border-yellow"]');
+      const card = container.querySelector('[class*="border-warning"]');
       expect(card).toBeInTheDocument();
     });
 
     it('should NOT apply yellow border for high confidence (>=0.6)', () => {
       const { container } = renderCard({ confidence: 0.85 });
-      const card = container.querySelector('[class*="border-yellow"]');
+      const card = container.querySelector('[class*="border-warning"]');
       expect(card).not.toBeInTheDocument();
     });
 
     it('should NOT apply yellow border on card for exactly 0.6 confidence', () => {
       const { container } = renderCard({ confidence: 0.6 });
-      // The Card root element should NOT have border-yellow (condition is < 0.6)
-      // But the ConfidenceBadge inside may have border-yellow for "medium" level
+      // The Card root element should NOT have border-warning (condition is < 0.6)
+      // But the ConfidenceBadge inside may have border-warning for "medium" level
       const cardRoot = container.firstElementChild as HTMLElement;
-      expect(cardRoot.className).not.toContain('border-yellow');
+      expect(cardRoot.className).not.toContain('border-warning');
     });
   });
 
@@ -421,13 +444,19 @@ describe('SuggestionCard', () => {
     });
 
     it('should apply ring-primary styling when selected', () => {
-      const { container } = renderCard({}, { onSelect: mockOnSelect, isSelected: true });
+      const { container } = renderCard(
+        {},
+        { onSelect: mockOnSelect, isSelected: true }
+      );
       const cardRoot = container.firstElementChild as HTMLElement;
       expect(cardRoot.className).toContain('ring-primary');
     });
 
     it('should NOT apply ring-primary styling when not selected', () => {
-      const { container } = renderCard({}, { onSelect: mockOnSelect, isSelected: false });
+      const { container } = renderCard(
+        {},
+        { onSelect: mockOnSelect, isSelected: false }
+      );
       const cardRoot = container.firstElementChild as HTMLElement;
       expect(cardRoot.className).not.toContain('ring-primary');
     });
@@ -458,7 +487,9 @@ describe('SuggestionCard', () => {
 
     it('should have accessible defer button with aria-label', () => {
       renderCard();
-      expect(screen.getByRole('button', { name: /snooze/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /snooze/i })
+      ).toBeInTheDocument();
     });
 
     it('should render confidence badge with role=status for screen readers', () => {
@@ -476,14 +507,18 @@ describe('SuggestionCard', () => {
       const { container } = renderCard({ confidence: 0 });
       expect(screen.getByRole('status')).toBeInTheDocument();
       // Should have yellow border for very low confidence
-      expect(container.querySelector('[class*="border-yellow"]')).toBeInTheDocument();
+      expect(
+        container.querySelector('[class*="border-warning"]')
+      ).toBeInTheDocument();
     });
 
     it('should render with confidence exactly 1', () => {
       const { container } = renderCard({ confidence: 1 });
       expect(screen.getByRole('status')).toBeInTheDocument();
       // Should NOT have yellow border
-      expect(container.querySelector('[class*="border-yellow"]')).not.toBeInTheDocument();
+      expect(
+        container.querySelector('[class*="border-warning"]')
+      ).not.toBeInTheDocument();
     });
 
     it('should handle custom className prop', () => {

@@ -120,9 +120,9 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
                 step.status === 'completed'
                   ? 'text-foreground'
                   : step.status === 'running'
-                    ? 'text-blue-500 font-medium'
+                    ? 'text-info-600 font-medium'
                     : step.status === 'failed'
-                      ? 'text-red-500'
+                      ? 'text-error-500'
                       : 'text-muted-foreground'
               }
             >
@@ -140,7 +140,7 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
       {/* Error message below the failed step */}
       {isFailed && activity.errorMessage && (
         <li
-          className="text-xs text-red-500 pl-6 mt-0.5"
+          className="text-xs text-error-500 pl-6 mt-0.5"
           aria-label={activity.errorMessage}
         >
           {activity.errorMessage}
@@ -155,7 +155,7 @@ const StepIcon: React.FC<{ status: string }> = ({ status }) => {
     case 'completed':
       return (
         <span
-          className="text-green-500 w-3.5 text-center shrink-0"
+          className="text-success-600 w-3.5 text-center shrink-0"
           aria-hidden="true"
         >
           &#10003;
@@ -165,14 +165,14 @@ const StepIcon: React.FC<{ status: string }> = ({ status }) => {
       return (
         <Loader2
           size={12}
-          className="animate-spin text-blue-500 w-3.5 shrink-0"
+          className="animate-spin text-info-600 w-3.5 shrink-0"
           aria-hidden="true"
         />
       );
     case 'failed':
       return (
         <span
-          className="text-red-500 w-3.5 text-center shrink-0"
+          className="text-error-500 w-3.5 text-center shrink-0"
           aria-hidden="true"
         >
           &#10007;

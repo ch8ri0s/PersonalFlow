@@ -55,14 +55,14 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             Field
           </div>
           <div
-            className="border-l p-4 font-medium text-sm text-blue-700 dark:text-blue-400"
+            className="border-l p-4 font-medium text-sm text-info-700 dark:text-info-400"
             role="columnheader"
             data-testid="duplicates-comparison-entity-a-column-header"
           >
             Entity A
           </div>
           <div
-            className="border-l p-4 font-medium text-sm text-amber-700 dark:text-amber-400"
+            className="border-l p-4 font-medium text-sm text-warning-600 dark:text-warning-400"
             role="columnheader"
             data-testid="duplicates-comparison-entity-b-column-header"
           >

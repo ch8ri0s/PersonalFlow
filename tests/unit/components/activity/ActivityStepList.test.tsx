@@ -57,7 +57,7 @@ describe('ActivityStepList', () => {
       );
 
       const extractSpan = screen.getByText('Extract');
-      expect(extractSpan.className).toContain('text-blue-500');
+      expect(extractSpan.className).toContain('text-info-600');
     });
   });
 
@@ -189,10 +189,7 @@ describe('ActivityStepList', () => {
   describe('Accessibility', () => {
     it('renders as ordered list (ol)', () => {
       const { container } = render(
-        <ActivityStepList
-          activity={makeActivity()}
-          stageTimestamps={[]}
-        />
+        <ActivityStepList activity={makeActivity()} stageTimestamps={[]} />
       );
 
       expect(container.querySelector('ol')).toBeInTheDocument();

@@ -63,8 +63,8 @@ const ThresholdBar: FC<ThresholdBarProps> = ({
 }) => {
   const pct = Math.round(value * 100);
   const colorMap = {
-    success: 'bg-green-500',
-    warning: 'bg-yellow-500',
+    success: 'bg-success-600',
+    warning: 'bg-warning-600',
     muted: 'bg-muted-foreground/40',
   };
 

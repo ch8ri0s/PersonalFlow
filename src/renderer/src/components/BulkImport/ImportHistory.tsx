@@ -28,7 +28,7 @@ const LoadingState: React.FC<{ dataTestId?: string }> = ({ dataTestId }) => (
   >
     <div className="max-w-7xl mx-auto">
       <div className="text-center py-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-info-600 mx-auto" />
         <p className="text-sm text-muted-foreground mt-4">
           Loading import history...
         </p>

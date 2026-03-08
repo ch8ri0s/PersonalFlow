@@ -116,7 +116,7 @@ const ContactList: React.FC<ContactListProps> = ({
                         contact.emails[0]?.email}
                     </a>
                     {contact.emails.length > 1 && (
-                      <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
+                      <span className="px-2 py-0.5 text-xs bg-info-100 text-info-700 dark:bg-info-700 dark:text-info-200 rounded-full">
                         +{contact.emails.length - 1} more
                       </span>
                     )}
@@ -148,12 +148,12 @@ const ContactList: React.FC<ContactListProps> = ({
                         contact.phones[0]?.phone}
                     </a>
                     {contact.phones.length > 1 && (
-                      <span className="px-2 py-0.5 text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded-full">
+                      <span className="px-2 py-0.5 text-xs bg-success-100 text-success-800 dark:bg-success-950 dark:text-success-300 rounded-full">
                         +{contact.phones.length - 1} more
                       </span>
                     )}
                     {contact.phones.some((p) => p.isWhatsapp) && (
-                      <span className="px-2 py-0.5 text-xs bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200 rounded-full">
+                      <span className="px-2 py-0.5 text-xs bg-success-100 text-success-800 dark:bg-success-950 dark:text-success-300 rounded-full">
                         {tCommon('whatsApp')}
                       </span>
                     )}

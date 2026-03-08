@@ -23,7 +23,7 @@ export const NetworkAnalysisCard: React.FC<NetworkAnalysisCardProps> = ({
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-blue-600">
+            <div className="text-2xl font-bold text-info-600">
               {Math.round(networkAnalysis.connectionStrength * 100)}%
             </div>
             <div className="text-sm text-muted-foreground">
@@ -32,7 +32,7 @@ export const NetworkAnalysisCard: React.FC<NetworkAnalysisCardProps> = ({
           </div>
 
           <div className="text-center">
-            <div className="text-2xl font-bold text-green-600">
+            <div className="text-2xl font-bold text-success-600">
               {Math.round(networkAnalysis.centralityScore * 100)}%
             </div>
             <div className="text-sm text-muted-foreground">

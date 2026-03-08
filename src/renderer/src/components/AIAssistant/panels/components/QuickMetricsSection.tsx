@@ -35,7 +35,9 @@ export const QuickMetricsSection: React.FC<QuickMetricsSectionProps> = ({
                   {metric.change && (
                     <div
                       className={`text-xs flex items-center gap-1 ${
-                        metric.change > 0 ? 'text-green-600' : 'text-red-600'
+                        metric.change > 0
+                          ? 'text-success-600'
+                          : 'text-error-600'
                       }`}
                     >
                       <TrendingUp

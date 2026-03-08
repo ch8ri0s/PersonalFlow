@@ -42,9 +42,9 @@ const ConfidenceIndicator: React.FC<{
   const { t } = useTranslation();
 
   const getConfidenceColor = () => {
-    if (confidence >= 0.9) return 'text-red-600 bg-red-100';
-    if (confidence >= 0.7) return 'text-yellow-600 bg-yellow-100';
-    return 'text-blue-600 bg-blue-100';
+    if (confidence >= 0.9) return 'text-error-600 bg-error-100';
+    if (confidence >= 0.7) return 'text-warning-600 bg-warning-100';
+    return 'text-info-600 bg-info-100';
   };
 
   const getMatchTypeLabel = () => {
@@ -194,7 +194,7 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-full bg-yellow-100 text-yellow-600">
+            <div className="p-2 rounded-full bg-warning-100 text-warning-600">
               <FaExclamationTriangle className="h-5 w-5" />
             </div>
             <div>
@@ -221,7 +221,7 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-auto p-4 space-y-4">
           {/* Warning message */}
-          <div className="p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-sm text-yellow-800">
+          <div className="p-3 rounded-lg bg-warning-50 border border-warning-200 text-sm text-warning-800">
             <p>
               {matches.length === 1
                 ? t('duplicates.warning.foundOneSimilar')

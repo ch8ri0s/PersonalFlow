@@ -137,16 +137,16 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
           {/* Validation Errors */}
           {hasErrors && (
             <div
-              className="rounded-lg border border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30 p-4"
+              className="rounded-lg border border-error-300 bg-error-50 dark:border-error-700 dark:bg-error-950/30 p-4"
               data-testid="merge-preview-errors"
             >
               <div className="flex items-start gap-3">
-                <FaTimes className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0" />
+                <FaTimes className="h-5 w-5 text-error-600 dark:text-error-300 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-red-900 dark:text-red-200">
+                  <h3 className="font-medium text-error-950 dark:text-error-300">
                     {t('duplicates.preview.cannotMerge')}
                   </h3>
-                  <ul className="mt-2 text-sm text-red-800 dark:text-red-300 list-disc list-inside space-y-1">
+                  <ul className="mt-2 text-sm text-error-700 dark:text-error-300 list-disc list-inside space-y-1">
                     {validationErrors.map((error) => (
                       <li key={error}>{error}</li>
                     ))}
@@ -159,16 +159,16 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
           {/* Validation Warnings */}
           {validationWarnings.length > 0 && (
             <div
-              className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-950/30 p-4"
+              className="rounded-lg border border-warning-200 bg-warning-50 dark:border-warning-800 dark:bg-warning-800/30 p-4"
               data-testid="merge-preview-warnings"
             >
               <div className="flex items-start gap-3">
-                <FaExclamationTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400 mt-0.5 flex-shrink-0" />
+                <FaExclamationTriangle className="h-5 w-5 text-warning-600 dark:text-warning-400 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-yellow-900 dark:text-yellow-200">
+                  <h3 className="font-medium text-warning-800 dark:text-warning-400">
                     {t('duplicates.preview.warnings')}
                   </h3>
-                  <ul className="mt-2 text-sm text-yellow-800 dark:text-yellow-300 list-disc list-inside space-y-1">
+                  <ul className="mt-2 text-sm text-warning-800 dark:text-warning-400 list-disc list-inside space-y-1">
                     {validationWarnings.map((warning) => (
                       <li key={warning}>{warning}</li>
                     ))}
@@ -241,8 +241,8 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                     <span
                       className={`text-xs px-2 py-1 rounded font-medium ${
                         field.sourceEntityId === primaryEntity.id
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
+                          ? 'bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200'
+                          : 'bg-warning-100 text-warning-800 dark:bg-warning-800/30 dark:text-warning-400'
                       }`}
                     >
                       {field.sourceLabel}

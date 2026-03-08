@@ -29,7 +29,7 @@ const CommitmentItem: FC<{ title: string; description: string }> = ({
 }) => (
   <div className="flex items-start gap-3 py-2">
     <ShieldCheck
-      className="h-5 w-5 text-green-600 mt-0.5 shrink-0"
+      className="h-5 w-5 text-success-600 mt-0.5 shrink-0"
       aria-hidden="true"
     />
     <div>

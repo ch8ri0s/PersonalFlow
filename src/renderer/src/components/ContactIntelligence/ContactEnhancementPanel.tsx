@@ -149,7 +149,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             className="text-center py-8"
             data-testid="intelligence-enhancement-not-found"
           >
-            <AlertTriangle className="h-8 w-8 text-yellow-500 mx-auto mb-2" />
+            <AlertTriangle className="h-8 w-8 text-warning-600 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               {tIntelligence('contactNotFoundOrFailed')}
             </p>

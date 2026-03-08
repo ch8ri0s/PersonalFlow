@@ -113,7 +113,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
                   data-testid={`${testId}-copy-button`}
                 >
                   {copied ? (
-                    <Check className="h-4 w-4 text-green-500" />
+                    <Check className="h-4 w-4 text-success-600" />
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
@@ -121,7 +121,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
               </div>
               {copied && (
                 <p
-                  className="text-xs text-green-600"
+                  className="text-xs text-success-600"
                   data-testid={`${testId}-copied-message`}
                 >
                   {tSettings('pathCopied')}
@@ -248,7 +248,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
                     data-testid={`${testId}-notes-copy-button`}
                   >
                     {notesCopied ? (
-                      <Check className="h-4 w-4 text-green-500" />
+                      <Check className="h-4 w-4 text-success-600" />
                     ) : (
                       <Copy className="h-4 w-4" />
                     )}
@@ -256,7 +256,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
                 </div>
                 {notesCopied && (
                   <p
-                    className="text-xs text-green-600"
+                    className="text-xs text-success-600"
                     data-testid={`${testId}-notes-copied-message`}
                   >
                     {tSettings('pathCopied')}

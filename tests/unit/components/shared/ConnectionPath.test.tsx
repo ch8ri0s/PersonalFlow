@@ -15,16 +15,24 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ConnectionPath, PathEntity, PathRelation } from '../../../../src/renderer/src/components/shared/ConnectionPath';
+import {
+  ConnectionPath,
+  PathEntity,
+  PathRelation,
+} from '../../../../src/renderer/src/components/shared/ConnectionPath';
 
 // Mock i18n
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { count?: number; name?: string; type?: string }) => {
+    t: (
+      key: string,
+      options?: { count?: number; name?: string; type?: string }
+    ) => {
       const translations: Record<string, string> = {
         'connectionPath.searching': 'Finding connection path...',
         'connectionPath.noConnection': 'No direct connection found',
-        'connectionPath.noConnectionHint': 'These entities may not be connected within 3 degrees of separation',
+        'connectionPath.noConnectionHint':
+          'These entities may not be connected within 3 degrees of separation',
         'connectionPath.degreeOfSeparation': `${options?.count} degree${options?.count !== 1 ? 's' : ''} of separation`,
         'connectionPath.entityLabel': `${options?.name} (${options?.type})`,
       };
@@ -66,7 +74,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      expect(screen.getByText('Finding connection path...')).toBeInTheDocument();
+      expect(
+        screen.getByText('Finding connection path...')
+      ).toBeInTheDocument();
     });
 
     it('should show spinner animation during loading', () => {
@@ -95,7 +105,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      expect(screen.getByText('Database connection failed')).toBeInTheDocument();
+      expect(
+        screen.getByText('Database connection failed')
+      ).toBeInTheDocument();
     });
 
     it('should show error icon', () => {
@@ -116,25 +128,21 @@ describe('ConnectionPath', () => {
 
   describe('No Path Found State', () => {
     it('should display no connection message when found is false', () => {
-      render(
-        <ConnectionPath
-          entities={[]}
-          relations={[]}
-          found={false}
-        />
-      );
+      render(<ConnectionPath entities={[]} relations={[]} found={false} />);
 
-      expect(screen.getByText('No direct connection found')).toBeInTheDocument();
-      expect(screen.getByText('These entities may not be connected within 3 degrees of separation')).toBeInTheDocument();
+      expect(
+        screen.getByText('No direct connection found')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'These entities may not be connected within 3 degrees of separation'
+        )
+      ).toBeInTheDocument();
     });
 
     it('should show disconnected icon', () => {
       const { container } = render(
-        <ConnectionPath
-          entities={[]}
-          relations={[]}
-          found={false}
-        />
+        <ConnectionPath entities={[]} relations={[]} found={false} />
       );
 
       // Link2Off icon should be present (h-8 w-8 class)
@@ -266,7 +274,7 @@ describe('ConnectionPath', () => {
       );
 
       // Target entity should have green border color
-      const targetCard = container.querySelector('.border-green-500');
+      const targetCard = container.querySelector('.border-success-600');
       expect(targetCard).toBeInTheDocument();
     });
   });
@@ -321,7 +329,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen.getByText('John Doe').closest('[role="button"]');
+      const firstEntity = screen
+        .getByText('John Doe')
+        .closest('[role="button"]');
       fireEvent.keyDown(firstEntity!, { key: 'Enter' });
 
       expect(handleEntityClick).toHaveBeenCalledWith(mockEntities[0]);
@@ -340,7 +350,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen.getByText('John Doe').closest('[role="button"]');
+      const firstEntity = screen
+        .getByText('John Doe')
+        .closest('[role="button"]');
       fireEvent.keyDown(firstEntity!, { key: ' ' });
 
       expect(handleEntityClick).toHaveBeenCalledWith(mockEntities[0]);
@@ -462,7 +474,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen.getByText('John Doe').closest('[role="button"]');
+      const firstEntity = screen
+        .getByText('John Doe')
+        .closest('[role="button"]');
       expect(firstEntity).toHaveAttribute('aria-label', 'John Doe (Contact)');
     });
 
@@ -479,7 +493,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen.getByText('John Doe').closest('[role="button"]');
+      const firstEntity = screen
+        .getByText('John Doe')
+        .closest('[role="button"]');
       expect(firstEntity).toHaveAttribute('tabIndex', '0');
     });
   });

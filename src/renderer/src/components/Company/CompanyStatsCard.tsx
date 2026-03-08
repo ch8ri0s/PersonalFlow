@@ -49,7 +49,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
           </div>
         </div>
         <div data-testid="company-stats-card-strong" className="text-center">
-          <div className="text-2xl font-bold text-green-600">
+          <div className="text-2xl font-bold text-success-600">
             {strongHealthCount}
           </div>
           <div className="text-xs text-muted-foreground">

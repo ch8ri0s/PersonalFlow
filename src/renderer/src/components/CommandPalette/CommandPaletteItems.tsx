@@ -97,7 +97,7 @@ export const CommandListItem: React.FC<{
     key={command.id}
     value={command.id}
     onSelect={() => onSelect(command)}
-    className="flex items-center gap-2 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+    className="flex items-center gap-2 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
     data-testid={`command-item-${command.id}`}
   >
     {command.icon || <CommandIcon className="h-4 w-4" />}
@@ -123,7 +123,7 @@ export const RecentEntryItem: React.FC<{
     <Command.Item
       value={entry.entityId}
       onSelect={() => onSelect(entry.entityId, entry.entityType)}
-      className="flex items-center gap-3 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+      className="flex items-center gap-3 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
       data-testid={`recent-item-${entry.entityId}`}
     >
       <Avatar className="h-8 w-8">
@@ -165,7 +165,7 @@ export const ContactResultItem: React.FC<{
     <Command.Item
       value={entity.id}
       onSelect={() => onSelect(entity.id)}
-      className="flex items-center gap-3 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+      className="flex items-center gap-3 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
       data-testid={`contact-item-${entity.id}`}
     >
       <Avatar className="h-8 w-8">

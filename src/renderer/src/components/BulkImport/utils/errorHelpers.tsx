@@ -22,13 +22,13 @@ export const getErrorTypeLabel = (type: string): string => {
 export const getErrorTypeIcon = (type: string) => {
   switch (type) {
     case 'missing_required':
-      return <AlertCircle className="w-4 h-4 text-red-500" />;
+      return <AlertCircle className="w-4 h-4 text-error-500" />;
     case 'invalid_email':
     case 'invalid_phone':
     case 'invalid_format':
       return <XCircle className="w-4 h-4 text-orange-500" />;
     case 'duplicate':
-      return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
+      return <AlertTriangle className="w-4 h-4 text-warning-600" />;
     default:
       return <AlertCircle className="w-4 h-4 text-gray-500" />;
   }

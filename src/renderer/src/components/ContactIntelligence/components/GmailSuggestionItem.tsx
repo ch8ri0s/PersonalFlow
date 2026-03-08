@@ -113,7 +113,7 @@ export const GmailSuggestionItem: React.FC<GmailSuggestionItemProps> = ({
 
         <div className="flex items-center space-x-2 ml-4">
           <button
-            className="text-[var(--color-red-600)] hover:text-[var(--color-red-700)] p-1"
+            className="text-error-600 hover:text-error-700 p-1"
             onClick={() => onReject(suggestion)}
             aria-label="Reject suggestion"
             data-testid={`gmail-suggestion-${suggestion.id}-reject-button`}

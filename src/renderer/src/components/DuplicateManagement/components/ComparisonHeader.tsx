@@ -26,7 +26,7 @@ const getMatchTypeBadge = (
     case 'exact':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
+          className={`${badgeClasses} bg-success-100 text-success-800 dark:bg-success-950/30 dark:text-success-300`}
           data-testid="comparison-match-type-exact"
           title={t('matchType.exact')}
         >
@@ -37,7 +37,7 @@ const getMatchTypeBadge = (
     case 'email_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
+          className={`${badgeClasses} bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200`}
           data-testid="comparison-match-type-email"
           title={t('matchType.email_only')}
         >
@@ -48,7 +48,7 @@ const getMatchTypeBadge = (
     case 'phone_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
+          className={`${badgeClasses} bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200`}
           data-testid="comparison-match-type-phone"
           title={t('matchType.phone_only')}
         >

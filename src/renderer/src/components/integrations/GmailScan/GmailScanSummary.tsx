@@ -34,12 +34,12 @@ export const GmailScanSummary = ({
   if (isError) {
     return (
       <div className="space-y-3">
-        <div className="rounded-md bg-red-50 p-3 dark:bg-red-900/20">
-          <p className="text-sm font-medium text-red-800 dark:text-red-300">
+        <div className="rounded-md bg-error-50 p-3 dark:bg-error-950/20">
+          <p className="text-sm font-medium text-error-700 dark:text-error-300">
             {t('gmail.scan.error', { defaultValue: 'Scan failed' })}
           </p>
           {progress.errorMessage && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+            <p className="mt-1 text-xs text-error-600 dark:text-error-300">
               {progress.errorMessage}
             </p>
           )}
@@ -53,13 +53,13 @@ export const GmailScanSummary = ({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-md bg-green-50 p-3 dark:bg-green-900/20">
-        <p className="text-sm font-medium text-green-800 dark:text-green-300">
+      <div className="rounded-md bg-success-50 p-3 dark:bg-success-950/30">
+        <p className="text-sm font-medium text-success-800 dark:text-success-300">
           {isCancelled
             ? t('gmail.scan.cancelled', { defaultValue: 'Scan cancelled' })
             : t('gmail.scan.complete', { defaultValue: 'Scan complete' })}
         </p>
-        <div className="mt-2 space-y-1 text-xs text-green-700 dark:text-green-400">
+        <div className="mt-2 space-y-1 text-xs text-success-700 dark:text-success-400">
           <p>
             {t('gmail.scan.summary.emailsScanned', {
               defaultValue: `${progress.scannedEmails.toLocaleString()} emails scanned`,
@@ -84,8 +84,8 @@ export const GmailScanSummary = ({
       </div>
 
       {suggestionsCreated !== null && (
-        <div className="rounded-md bg-blue-50 p-3 dark:bg-blue-900/20">
-          <p className="text-sm text-blue-800 dark:text-blue-300">
+        <div className="rounded-md bg-info-50 p-3 dark:bg-info-700/20">
+          <p className="text-sm text-info-700 dark:text-info-400">
             {t('gmail.scan.suggestionsCreated', {
               defaultValue: `${suggestionsCreated} contact suggestions created`,
               count: suggestionsCreated,

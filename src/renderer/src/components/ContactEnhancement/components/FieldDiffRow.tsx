@@ -71,7 +71,7 @@ export const FieldDiffRow: React.FC<FieldDiffRowProps> = ({
 
         <span
           data-testid={getTestId(`field-${field}-enhanced`)}
-          className="suggested-value text-sm font-semibold bg-yellow-50 dark:bg-yellow-900/20 px-2 py-1 rounded"
+          className="suggested-value text-sm font-semibold bg-warning-50 dark:bg-warning-800/30 px-2 py-1 rounded"
         >
           {enhancedValue ?? <em>empty</em>}
         </span>

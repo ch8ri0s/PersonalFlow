@@ -138,7 +138,7 @@ export const LinkedInSearchTab: React.FC<LinkedInSearchTabProps> = ({
             onClick={onManualReset}
             variant="outline"
             size="sm"
-            className="w-full text-red-600 border-red-300 hover:bg-red-50"
+            className="w-full text-error-600 border-error-300 hover:bg-error-50"
           >
             <XCircle className="mr-2 h-4 w-4" />
             Reset Search (If Stuck)

@@ -2,20 +2,28 @@
 import { useState, useEffect } from 'react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type ColorPalette = 'navy' | 'default' | 'ocean' | 'slate';
+
+const VALID_PALETTES: ColorPalette[] = ['navy', 'default', 'ocean', 'slate'];
 
 export const useTheme = () => {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>('system');
+  const [palette, setPaletteState] = useState<ColorPalette>('default');
 
   // Initialize theme from localStorage or system preference
   useEffect(() => {
-    // Read from 'theme' key (used by theme-init.js), fallback to legacy 'themeMode' key
     const savedTheme = (localStorage.getItem('theme') ||
       localStorage.getItem('themeMode')) as ThemeMode;
     if (savedTheme && ['light', 'dark', 'system'].includes(savedTheme)) {
       setThemeMode(savedTheme);
     } else {
       setThemeMode('system');
+    }
+
+    const savedPalette = localStorage.getItem('palette') as ColorPalette;
+    if (savedPalette && VALID_PALETTES.includes(savedPalette)) {
+      setPaletteState(savedPalette);
     }
   }, []);
 
@@ -35,11 +43,9 @@ export const useTheme = () => {
       }
     };
 
-    // Write to 'theme' key (read by theme-init.js for pre-paint)
     localStorage.setItem('theme', themeMode);
     applyTheme();
 
-    // Set up listener for system preference changes
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = () => {
       if (themeMode === 'system') {
@@ -54,9 +60,27 @@ export const useTheme = () => {
     };
   }, [themeMode]);
 
+  // Apply palette to DOM
+  useEffect(() => {
+    if (palette === 'default') {
+      document.documentElement.removeAttribute('data-palette');
+    } else {
+      document.documentElement.setAttribute('data-palette', palette);
+    }
+    localStorage.setItem('palette', palette);
+  }, [palette]);
+
+  const setPalette = (newPalette: ColorPalette) => {
+    if (VALID_PALETTES.includes(newPalette)) {
+      setPaletteState(newPalette);
+    }
+  };
+
   return {
     isDarkMode,
     themeMode,
     setThemeMode,
+    palette,
+    setPalette,
   };
 };

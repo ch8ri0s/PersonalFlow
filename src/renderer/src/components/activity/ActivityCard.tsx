@@ -85,7 +85,7 @@ const StatusIcon: React.FC<{ status: ActivityItem['status'] }> = ({
       return (
         <Loader2
           size={14}
-          className="animate-spin text-blue-500 shrink-0"
+          className="animate-spin text-info-600 shrink-0"
           aria-hidden="true"
         />
       );
@@ -93,7 +93,7 @@ const StatusIcon: React.FC<{ status: ActivityItem['status'] }> = ({
       return (
         <CheckCircle2
           size={14}
-          className="text-green-500 shrink-0"
+          className="text-success-600 shrink-0"
           aria-hidden="true"
         />
       );
@@ -101,7 +101,7 @@ const StatusIcon: React.FC<{ status: ActivityItem['status'] }> = ({
       return (
         <XCircle
           size={14}
-          className="text-red-500 shrink-0"
+          className="text-error-500 shrink-0"
           aria-hidden="true"
         />
       );
@@ -175,7 +175,7 @@ const CompletedDetails: React.FC<{
             e.stopPropagation();
             onNavigate?.(artifact.path);
           }}
-          className="text-xs text-blue-500 hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded"
+          className="text-xs text-info-600 hover:text-info-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded"
           aria-label={`${t('activity.view')} ${activity.title}`}
         >
           {t(artifact.i18nKey, { count: artifact.count })} &rarr;{' '}
@@ -211,7 +211,7 @@ const StatusDetails: React.FC<{
   if (activity.status === 'failed') {
     return (
       <div className="flex items-center justify-between w-full">
-        <span className="text-xs text-red-500 truncate flex-1">
+        <span className="text-xs text-error-500 truncate flex-1">
           {activity.errorMessage || t('activity.failed')}
         </span>
         <div className="flex items-center gap-1 ml-2 shrink-0">
@@ -299,7 +299,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         'rounded-md border bg-card px-3 py-2 text-sm',
         activity.notificationTier === 'persistent' ||
           activity.status === 'failed'
-          ? 'border-red-500/50'
+          ? 'border-error-500/50'
           : 'border-border'
       )}
     >

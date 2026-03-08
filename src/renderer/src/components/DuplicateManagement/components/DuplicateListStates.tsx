@@ -29,26 +29,26 @@ export const DuplicateListError: React.FC<DuplicateListErrorProps> = ({
 
   return (
     <div
-      className="rounded-lg border border-red-200 bg-red-50 p-4"
+      className="rounded-lg border border-error-300 bg-error-50 p-4"
       role="alert"
       aria-labelledby={headingId}
       data-testid="duplicates-list-error-container"
     >
       <div className="flex items-start">
         <FaExclamationTriangle
-          className="mt-0.5 h-5 w-5 text-red-600"
+          className="mt-0.5 h-5 w-5 text-error-600"
           aria-hidden="true"
         />
         <div className="ml-3 flex-1">
           <h3
             id={headingId}
-            className="text-sm font-medium text-red-800"
+            className="text-sm font-medium text-error-700"
             data-testid="duplicates-list-error-title"
           >
             {tDuplicates('list.errorLoading')}
           </h3>
           <p
-            className="mt-1 text-sm text-red-700"
+            className="mt-1 text-sm text-error-700"
             data-testid="duplicates-list-error-message"
           >
             {error}
@@ -56,7 +56,7 @@ export const DuplicateListError: React.FC<DuplicateListErrorProps> = ({
           <button
             type="button"
             onClick={onClearError}
-            className="mt-2 text-sm font-medium text-red-800 hover:text-red-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 rounded px-1"
+            className="mt-2 text-sm font-medium text-error-700 hover:text-error-700 focus:outline-none focus:ring-2 focus:ring-error-500 focus:ring-offset-2 rounded px-1"
             aria-label={tAccessibility('dismissError')}
             data-testid="duplicates-list-error-dismiss-button"
           >

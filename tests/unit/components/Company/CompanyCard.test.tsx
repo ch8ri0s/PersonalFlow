@@ -55,14 +55,26 @@ describe('CompanyCard', () => {
   });
 
   it('renders analysis badge when analysis is provided', () => {
-    render(<CompanyCard company={mockCompany} analysis={mockAnalysis} onAnalyze={mockOnAnalyze} />);
+    render(
+      <CompanyCard
+        company={mockCompany}
+        analysis={mockAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
+    );
 
     expect(screen.getByText('Strong')).toBeInTheDocument();
     expect(screen.getByText('Startup')).toBeInTheDocument();
   });
 
   it('renders analysis description when provided', () => {
-    render(<CompanyCard company={mockCompany} analysis={mockAnalysis} onAnalyze={mockOnAnalyze} />);
+    render(
+      <CompanyCard
+        company={mockCompany}
+        analysis={mockAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
+    );
 
     expect(screen.getByText('An innovative tech startup')).toBeInTheDocument();
   });
@@ -91,7 +103,9 @@ describe('CompanyCard', () => {
 
   it('does not render external link button when domain is not provided', () => {
     const companyWithoutDomain = { ...mockCompany, domain: undefined };
-    render(<CompanyCard company={companyWithoutDomain} onAnalyze={mockOnAnalyze} />);
+    render(
+      <CompanyCard company={companyWithoutDomain} onAnalyze={mockOnAnalyze} />
+    );
 
     // Should only have one button (Analyze)
     const buttons = screen.getAllByRole('button');
@@ -112,26 +126,69 @@ describe('CompanyCard', () => {
   });
 
   it('applies correct financial health color classes', () => {
-    const strongHealthAnalysis = { ...mockAnalysis, financialHealth: 'strong' as const };
-    const moderateHealthAnalysis = { ...mockAnalysis, financialHealth: 'moderate' as const };
-    const weakHealthAnalysis = { ...mockAnalysis, financialHealth: 'weak' as const };
+    const strongHealthAnalysis = {
+      ...mockAnalysis,
+      financialHealth: 'strong' as const,
+    };
+    const moderateHealthAnalysis = {
+      ...mockAnalysis,
+      financialHealth: 'moderate' as const,
+    };
+    const weakHealthAnalysis = {
+      ...mockAnalysis,
+      financialHealth: 'weak' as const,
+    };
 
     const { rerender } = render(
-      <CompanyCard company={mockCompany} analysis={strongHealthAnalysis} onAnalyze={mockOnAnalyze} />
+      <CompanyCard
+        company={mockCompany}
+        analysis={strongHealthAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
     );
 
-    expect(screen.getByText('Strong')).toHaveClass('bg-green-50', 'text-green-800');
+    expect(screen.getByText('Strong')).toHaveClass(
+      'bg-success-50',
+      'text-success-800'
+    );
 
-    rerender(<CompanyCard company={mockCompany} analysis={moderateHealthAnalysis} onAnalyze={mockOnAnalyze} />);
-    expect(screen.getByText('Moderate')).toHaveClass('bg-yellow-50', 'text-yellow-800');
+    rerender(
+      <CompanyCard
+        company={mockCompany}
+        analysis={moderateHealthAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
+    );
+    expect(screen.getByText('Moderate')).toHaveClass(
+      'bg-warning-50',
+      'text-warning-800'
+    );
 
-    rerender(<CompanyCard company={mockCompany} analysis={weakHealthAnalysis} onAnalyze={mockOnAnalyze} />);
-    expect(screen.getByText('Weak')).toHaveClass('bg-red-50', 'text-red-800');
+    rerender(
+      <CompanyCard
+        company={mockCompany}
+        analysis={weakHealthAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
+    );
+    expect(screen.getByText('Weak')).toHaveClass(
+      'bg-error-50',
+      'text-error-700'
+    );
   });
 
   it('applies correct growth trend color classes', () => {
-    const growingAnalysis = { ...mockAnalysis, growthTrend: 'growing' as const };
-    render(<CompanyCard company={mockCompany} analysis={growingAnalysis} onAnalyze={mockOnAnalyze} />);
+    const growingAnalysis = {
+      ...mockAnalysis,
+      growthTrend: 'growing' as const,
+    };
+    render(
+      <CompanyCard
+        company={mockCompany}
+        analysis={growingAnalysis}
+        onAnalyze={mockOnAnalyze}
+      />
+    );
 
     // The trend color is applied to the TrendingUp icon, which is hard to test directly
     // We can at least verify the analysis is rendered

@@ -21,7 +21,6 @@ import type { IPlatformChecker } from '../../../utils/PlatformChecker';
 import { PlatformChecker } from '../../../utils/PlatformChecker';
 import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
 import type { SyncState, SyncOptions, SyncResult } from '../../../types/sync';
-import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge';
 import { MacContactsBridge } from '../../../electron/services/MacContactsBridge';
 import type { MacContactRecord } from '../../../electron/services/MacContactsBridge';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
@@ -109,7 +108,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     if (!this.isMacOS()) {
       return null;
     }
-    return getMacContactsBridge();
+    return MacContactsBridge.getInstance();
   }
 
   /**
@@ -138,11 +137,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     try {
-      // Check actual permission status using bridge
-      const bridge = getMacContactsBridge();
-      const permissionStatus = await bridge.getPermissionStatus();
+      // Check actual permission status using Swift bridge
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.getStatus();
 
-      const isAuthorized = permissionStatus.status === 'authorized';
+      const isAuthorized = status.authorized;
 
       // Get the most recent sync state to determine lastSync timestamp
       let lastSync: string | undefined;
@@ -179,9 +178,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
         success: true,
         data: {
           connected: isAuthorized,
-          available: true,
-          permission: permissionStatus.status,
-          canRequest: permissionStatus.canRequest,
+          available: status.supported,
+          permission: isAuthorized ? 'authorized' : 'notDetermined',
+          canRequest: !isAuthorized,
           lastSync,
         },
       };
@@ -214,17 +213,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     try {
-      // Use MacContactsBridge to get actual permission status
-      const bridge = getMacContactsBridge();
-      const permissionStatus = await bridge.getPermissionStatus();
+      // Use Swift MacContactsBridge to get actual permission status
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.getStatus();
 
-      logger.debug('Apple Contacts permission status:', permissionStatus);
+      logger.debug('Apple Contacts permission status:', status);
 
       return {
         success: true,
         data: {
-          status: permissionStatus.status,
-          canRequest: permissionStatus.canRequest,
+          status: status.authorized ? 'authorized' : 'notDetermined',
+          canRequest: !status.authorized,
         },
       };
     } catch (error) {
@@ -256,35 +255,24 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     try {
-      logger.info('[Service] Initializing MacContactsBridge...');
+      logger.info('[Service] Requesting permission via Swift bridge...');
 
-      // Use MacContactsBridge to request OS-level permission
-      const bridge = getMacContactsBridge();
-      logger.info(
-        '[Service] Bridge initialized, calling bridge.requestPermission()...'
-      );
+      // Use Swift MacContactsBridge to request OS-level permission
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.enable();
 
-      const granted = await bridge.requestPermission();
+      const granted = status.authorized;
 
       logger.info('[Service] Bridge returned permission result:', {
         granted,
-        type: typeof granted,
-        isBoolean: typeof granted === 'boolean',
+        supported: status.supported,
+        connected: status.connected,
       });
 
-      const result = {
+      return {
         success: true,
         data: { granted },
       };
-
-      logger.info('[Service] Returning ServiceResult:', {
-        success: result.success,
-        hasData: !!result.data,
-        grantedValue: result.data.granted,
-        fullResult: JSON.stringify(result),
-      });
-
-      return result;
     } catch (error) {
       logger.error('[Service] Failed to request permission:', {
         error: error as Error,

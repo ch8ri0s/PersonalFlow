@@ -1,6 +1,6 @@
 # Story 7.7: Automatic Updates
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -190,6 +190,15 @@ Claude Opus 4.6 (claude-opus-4-6)
 - M2: Fixed fire-and-forget `wireAutoUpdateSetting()` — added `.catch()` handler for unhandled promise rejection
 - M3: Updated File List to include `securityConfig.ts` and `updateHandlers.test.ts`
 
+**Code Review Fixes (review 2 — 2026-03-08):**
+
+- H1: Added `update-error` IPC listener to `useUpdateNotification` hook — renderer now shows error state with retry button (AC6 complete)
+- H2: Refactored `UpdateNotification.tsx` to use `useUpdateNotification()` hook — eliminated dead code and state duplication
+- H3: Removed duplicate `UpdateInfo` interface from `UpdateNotification.tsx` — now imports from hook
+- M1: Replaced duplicate `SimpleVersionCheckService` instance in `performSilentUpdateCheck()` with direct `autoUpdater.checkForUpdates()` — removed `savedAutoDownload` workaround
+- M2: Fixed `handleDismiss` clearing `updateInfo` permanently — now only hides visibility, preserves state
+- M3: Added 5 tests for `wireAutoUpdateSetting()` covering all settings paths (true, false, null, missing service, rejected)
+
 ### Change Log
 
 | File                                                 | Change Type | Description                                                                                                |
@@ -221,7 +230,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 **Pre-existing files (no changes needed):**
 
 - `src/services/update/SimpleVersionCheckService.ts` — Update check service
-- `src/renderer/src/hooks/app/useUpdateNotification.ts` — Update notification hook
+- `src/renderer/src/hooks/app/useUpdateNotification.ts` — Update notification hook (modified in review 2: added update-error handling, errorMessage state)
 - `src/renderer/src/hooks/app/useSettings.ts` — Settings with autoUpdate
 - `src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx` — Auto-update toggle
 - `src/renderer/src/components/AboutModal.tsx` — About modal with update checking

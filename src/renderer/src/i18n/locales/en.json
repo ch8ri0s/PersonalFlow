@@ -1333,7 +1333,9 @@
     "readyToInstall": "Update downloaded successfully. Ready to install.",
     "installing": "Installing...",
     "viewRelease": "View Release",
-    "downloadingMessage": "Downloading update... Please don't close the app."
+    "downloadingMessage": "Downloading update... Please don't close the app.",
+    "errorOccurred": "Update error: {{error}}",
+    "retry": "Retry"
   },
   "forms": {
     "required": "Required",

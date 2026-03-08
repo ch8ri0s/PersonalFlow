@@ -1,4 +1,4 @@
-# generated: 2026-02-07
+# generated: 2026-03-08
 # project: PersonalFlow
 # project_key: personalflow
 # tracking_system: file-system
@@ -33,7 +33,7 @@
 # - SM typically creates next story after previous one is 'done' to incorporate learnings
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
-generated: 2026-02-07
+generated: 2026-03-08
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -124,10 +124,10 @@ development_status:
   7-1-configure-application-preferences: done
   7-2-manage-integrations-panel: done
   7-3-manage-user-profile: done
-  7-4-view-graph-statistics: ready-for-dev
-  7-5-display-connectivity-status: ready-for-dev
+  7-4-view-graph-statistics: backlog # frozen — deprioritized
+  7-5-display-connectivity-status: backlog # frozen — deprioritized
   7-6-monitor-import-progress: done
-  7-7-automatic-updates: review
+  7-7-automatic-updates: done
   epic-7-retrospective: optional
 
   # Epic 8: Onboarding & First-Run Experience (5 stories)
@@ -144,12 +144,12 @@ development_status:
   9-1-import-contacts-from-mac-contacts: done
   9-2-detect-mac-contacts-changes: done
   9-3-bidirectional-sync-with-conflict-resolution: done
-  epic-9-retrospective: optional
+  epic-9-retrospective: done
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
-  epic-10: backlog
-  10-1-import-contacts-from-csv: backlog
-  10-2-export-contacts-to-csv: backlog
+  epic-10: in-progress
+  10-1-import-contacts-from-csv: ready-for-dev
+  10-2-export-contacts-to-csv: ready-for-dev
   epic-10-retrospective: optional
 
   # Epic 11: Relationship Intelligence - Growth (5 stories)
@@ -181,7 +181,7 @@ development_status:
   14-3-team-graph-sharing: backlog
   epic-14-retrospective: optional
 
-  # Epic 15: Activity Center — Unified Workflow Visibility (3 stories)
+  # Epic 15: Activity Center — Unified Workflow Visibility (4 stories)
   epic-15: done
   15-1-activity-registry-and-first-integration: done
   15-2-activity-center-ui: done
@@ -202,3 +202,25 @@ development_status:
   epic-17: in-progress
   17-1-rich-notes-with-markdown-and-backlinks: ready-for-dev
   epic-17-retrospective: optional
+
+  # Epic 18: Email Content Extraction (1 story)
+  epic-18: in-progress
+  18-1-email-content-extraction-pipeline: ready-for-dev
+  epic-18-retrospective: optional
+
+  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (4 stories)
+  epic-23: in-progress
+  23-1-swap-model-references-and-pipeline-type: ready-for-dev
+  23-2-optimize-prompts-for-gemma-chat-format: ready-for-dev
+  23-3-update-model-cache-for-dev-and-production: ready-for-dev
+  23-4-update-tests-and-verify-end-to-end: ready-for-dev
+  epic-23-retrospective: optional
+
+  # Epic 24: Premium Feature Licensing (5 stories)
+  epic-24: backlog
+  24-1-license-types-verification-service-and-ipc-handlers: backlog
+  24-2-license-settings-panel: backlog
+  24-3-premiumgate-component-and-feature-gating-hook: backlog
+  24-4-gate-existing-premium-features: backlog
+  24-5-data-aware-premium-previews: backlog
+  epic-24-retrospective: optional

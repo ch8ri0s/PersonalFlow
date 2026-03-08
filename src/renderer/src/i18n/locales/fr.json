@@ -1039,7 +1039,9 @@
     "readyToInstall": "Mise à jour téléchargée. Prête à installer.",
     "installing": "Installation...",
     "viewRelease": "Voir la version",
-    "downloadingMessage": "Téléchargement de la mise à jour... Ne fermez pas l'application."
+    "downloadingMessage": "Téléchargement de la mise à jour... Ne fermez pas l'application.",
+    "errorOccurred": "Erreur de mise à jour : {{error}}",
+    "retry": "Réessayer"
   },
   "forms": {
     "required": "Requis",

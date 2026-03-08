@@ -171,7 +171,27 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const disconnectIntegration = useCallback(
     async (serviceId: string) => {
       try {
-        const result = await window.kg.invoke(`${serviceId}:disconnect`, {});
+        let result;
+
+        if (serviceId === 'macContacts') {
+          // Mac Contacts uses TCC permissions — no OAuth to revoke.
+          // Clear all sync states to reset the integration.
+          const syncStates = await window.kg.invoke(
+            'macContacts:getSyncStates',
+            {}
+          );
+          if (syncStates.success && syncStates.data?.length) {
+            for (const state of syncStates.data) {
+              await window.kg.invoke('macContacts:deleteSyncState', {
+                syncStateId: state.id,
+              });
+            }
+          }
+          result = { success: true };
+        } else {
+          result = await window.kg.invoke(`${serviceId}:disconnect`, {});
+        }
+
         if (result.success) {
           if (serviceId === 'gmail') {
             setGmailStatus({ connected: false });
@@ -214,6 +234,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         if (serviceId === 'gmail') {
           logger.debug('Forcing Gmail credential reload');
           result = await window.kg.invoke('gmail:forceReloadCredentials', {});
+        } else if (serviceId === 'macContacts') {
+          logger.debug('Refreshing Mac Contacts status');
+          result = await window.kg.invoke('macContacts:getStatus', {});
         } else {
           result = await window.kg.invoke(`${serviceId}:refresh`);
         }

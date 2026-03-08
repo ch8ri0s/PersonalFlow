@@ -368,10 +368,14 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 /**
  * Perform a silent update check on startup (AC1)
  * Non-blocking - failures are logged but never prevent app usage (NFR-R2)
+ *
+ * Uses autoUpdater.checkForUpdates() directly instead of creating a separate
+ * SimpleVersionCheckService instance. The event handlers configured in
+ * updateHandlers.ts (configureAutoUpdater) will forward the result to the renderer.
  */
 function performSilentUpdateCheck(
   services: Services,
-  window: BrowserWindow
+  _window: BrowserWindow
 ): void {
   // Delay to let UI fully render before checking
   setTimeout(async () => {
@@ -387,37 +391,12 @@ function performSilentUpdateCheck(
         }
       }
 
-      // Use SimpleVersionCheckService directly from main process
-      // Note: initialize() sets autoDownload=false as a default.
-      // wireAutoUpdateSetting() in updateHandlers may have already set it
-      // from user preference, so we preserve that value across initialize().
-      const { SimpleVersionCheckService } =
-        await import('../services/update/SimpleVersionCheckService');
+      // Use the shared autoUpdater instance directly. The event handlers
+      // configured by configureAutoUpdater() in updateHandlers.ts will
+      // forward update-available / update-error events to the renderer.
       const { autoUpdater } = (await import('electron-updater')).default;
-      const savedAutoDownload = autoUpdater.autoDownload;
-      const checker = new SimpleVersionCheckService();
-      await checker.initialize();
-      // Restore autoDownload preference that may have been set by wireAutoUpdateSetting()
-      autoUpdater.autoDownload = savedAutoDownload;
-      const result = await checker.checkForUpdates();
-
-      if (
-        result.success &&
-        result.data?.updateAvailable &&
-        !window.isDestroyed()
-      ) {
-        logger.info(
-          `Update available: v${result.data.latest} (current: v${result.data.current})`
-        );
-        // Notify renderer about the available update
-        window.webContents.send('update-available', {
-          version: result.data.latest,
-          releaseNotes: result.data.releaseNotes,
-          releaseDate: result.data.releaseDate,
-        });
-      } else {
-        logger.info('No updates available');
-      }
+      logger.info('Starting silent update check via autoUpdater');
+      await autoUpdater.checkForUpdates();
     } catch (error) {
       // NFR-R2: update failure must not prevent app use
       logger.warn('Silent update check failed (non-blocking):', {

@@ -10,6 +10,7 @@ export interface UpdateInfo {
   version: string;
   releaseNotes?: string;
   releaseDate?: string;
+  releaseName?: string;
 }
 
 /**
@@ -33,6 +34,7 @@ export function useUpdateNotification() {
   const [isReady, setIsReady] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const cleanups: Array<() => void> = [];
@@ -60,6 +62,7 @@ export function useUpdateNotification() {
       setDownloadProgress(100);
       setIsReady(true);
       setIsVisible(true);
+      setErrorMessage(null);
       if (data?.version) {
         setUpdateInfo((prev) => ({
           ...(prev ?? { version: '' }),
@@ -69,6 +72,16 @@ export function useUpdateNotification() {
     });
     cleanups.push(offDownloaded);
 
+    const offError = window.kg.on('update-error', (data: any) => {
+      setIsDownloading(false);
+      setIsInstalling(false);
+      setErrorMessage(data?.error ?? 'An unknown error occurred');
+      logger.error('Update error received:', {
+        error: data?.error ?? 'unknown',
+      });
+    });
+    cleanups.push(offError);
+
     return () => {
       cleanups.forEach((cleanup) => cleanup());
     };
@@ -77,6 +90,7 @@ export function useUpdateNotification() {
   const handleDownload = useCallback(async () => {
     setIsDownloading(true);
     setDownloadProgress(0);
+    setErrorMessage(null);
     try {
       const result = await window.kg.version.download();
       if (result && !result.success) {
@@ -111,6 +125,10 @@ export function useUpdateNotification() {
     setIsVisible(false);
   }, []);
 
+  const clearError = useCallback(() => {
+    setErrorMessage(null);
+  }, []);
+
   return {
     updateInfo,
     isDownloading,
@@ -119,9 +137,11 @@ export function useUpdateNotification() {
     isReady,
     isInstalling,
     isVisible,
+    errorMessage,
     handleDownload,
     handleInstall,
     handleDismiss,
+    clearError,
     formatSpeed,
   };
 }

@@ -46,6 +46,8 @@ i18n.use(initReactI18next).init({
           viewRelease: 'View Release',
           downloadingMessage:
             "Downloading update... Please don't close the app.",
+          errorOccurred: 'Update error: {{error}}',
+          retry: 'Retry',
         },
         contacts: {
           title: 'Contacts',

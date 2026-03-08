@@ -2,10 +2,12 @@
  * Tests for UpdateNotification Component
  * Covers update notification UI functionality
  *
- * Note: The UpdateNotification uses window.kg API (KG-first architecture):
+ * Note: The UpdateNotification uses the useUpdateNotification hook which
+ * listens to window.kg IPC events:
  * - window.kg.on('update-available', callback) - Listen for updates
  * - window.kg.on('update-downloaded', callback) - Listen for download complete
  * - window.kg.on('download-progress', callback) - Listen for progress
+ * - window.kg.on('update-error', callback) - Listen for errors
  * - window.kg.version.download() - Download the update
  * - window.kg.version.install() - Install the update
  * - window.kg.version.openReleases() - Open releases page
@@ -122,6 +124,7 @@ describe('UpdateNotification', () => {
         'download-progress',
         expect.any(Function)
       );
+      expect(mockOn).toHaveBeenCalledWith('update-error', expect.any(Function));
     });
 
     it('should cleanup event listeners on unmount', () => {
@@ -333,24 +336,38 @@ describe('UpdateNotification', () => {
       });
     });
 
-    it('should dismiss notification on close button', async () => {
+    it('should dismiss notification on close button without clearing state', async () => {
       const user = userEvent.setup();
 
-      // Close button is a small X button
-      const closeButtons = screen.getAllByRole('button');
-      const closeButton = closeButtons.find(
-        (btn) =>
-          btn.querySelector('svg')?.classList.contains('lucide-x') ||
-          btn.textContent === '' ||
-          btn.getAttribute('data-testid')?.includes('dismiss')
+      const dismissButton = screen.getByTestId(
+        'update-notification-dismiss-button'
       );
+      await user.click(dismissButton);
 
-      if (closeButton) {
-        await user.click(closeButton);
-      }
-
+      // Notification should be hidden
       await waitFor(() => {
         expect(screen.queryByText(/Update Available/i)).not.toBeInTheDocument();
+      });
+    });
+
+    it('should re-show notification when new update event arrives after dismiss', async () => {
+      const user = userEvent.setup();
+
+      const dismissButton = screen.getByTestId(
+        'update-notification-dismiss-button'
+      );
+      await user.click(dismissButton);
+
+      expect(screen.queryByText(/Update Available/i)).not.toBeInTheDocument();
+
+      // New update event should re-show the notification
+      act(() => {
+        triggerEvent('update-available', { version: '1.2.0' });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Update Available/i)).toBeInTheDocument();
+        expect(screen.getByText(/1\.2\.0/)).toBeInTheDocument();
       });
     });
 
@@ -383,6 +400,132 @@ describe('UpdateNotification', () => {
           'openExternal',
           expect.stringContaining('github.com')
         );
+      });
+    });
+  });
+
+  describe('Update Error Handling (H1)', () => {
+    beforeEach(() => {
+      render(<UpdateNotification />);
+
+      act(() => {
+        triggerEvent('update-available', {
+          version: '1.1.0',
+          releaseNotes: 'New features',
+        });
+      });
+    });
+
+    it('should show error message when update-error event is received', async () => {
+      const user = userEvent.setup();
+
+      // Start download
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
+
+      // Simulate error from backend
+      act(() => {
+        triggerEvent('update-error', { error: 'Hash verification failed' });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('update-notification-error-message')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(/Hash verification failed/)
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should show retry button when error occurs', async () => {
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
+
+      act(() => {
+        triggerEvent('update-error', { error: 'Download failed' });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: /Retry/i })
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should clear error and retry download when retry button is clicked', async () => {
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
+
+      act(() => {
+        triggerEvent('update-error', { error: 'Network error' });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: /Retry/i })
+        ).toBeInTheDocument();
+      });
+
+      // Click retry
+      mockVersionDownload.mockResolvedValue({ success: true });
+      await user.click(screen.getByRole('button', { name: /Retry/i }));
+
+      await waitFor(() => {
+        expect(mockVersionDownload).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('should hide download button when error is shown', async () => {
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
+
+      act(() => {
+        triggerEvent('update-error', { error: 'Something went wrong' });
+      });
+
+      await waitFor(() => {
+        // Download button should not be visible, only retry
+        expect(
+          screen.queryByTestId('update-notification-download-button')
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByTestId('update-notification-retry-button')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should clear error when download succeeds after retry', async () => {
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: /Update Now/i }));
+
+      act(() => {
+        triggerEvent('update-error', { error: 'Temporary failure' });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('update-notification-error-message')
+        ).toBeInTheDocument();
+      });
+
+      // Retry and simulate successful download
+      await user.click(screen.getByRole('button', { name: /Retry/i }));
+
+      act(() => {
+        triggerEvent('update-downloaded', { version: '1.1.0' });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId('update-notification-error-message')
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: /Install & Restart/i })
+        ).toBeInTheDocument();
       });
     });
   });
@@ -466,7 +609,7 @@ describe('UpdateNotification', () => {
 
       await waitFor(() => {
         expect(logger.error).toHaveBeenCalledWith(
-          'Failed to download update:',
+          'Failed to download update',
           expect.any(Object)
         );
       });

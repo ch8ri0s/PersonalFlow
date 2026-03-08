@@ -25,6 +25,14 @@ export interface Settings {
   // Privacy Settings
   debugTraces: boolean;
   opikEnabled: boolean;
+
+  // Integration Settings — Mac Contacts
+  writeBackEnabled: boolean;
+  conflictResolutionPolicy:
+    | 'prefer_personalflow'
+    | 'prefer_apple'
+    | 'always_ask';
+  syncIntervalMinutes: number;
 }
 
 // Map UI setting keys to backend setting keys (dotted notation)
@@ -42,6 +50,9 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   customPrompts: 'ai.customPrompts',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
+  writeBackEnabled: 'macContacts.writeBackEnabled',
+  conflictResolutionPolicy: 'macContacts.conflictResolutionPolicy',
+  syncIntervalMinutes: 'macContacts.syncIntervalMinutes',
 };
 
 // Reverse map for loading: backend key -> UI key
@@ -78,6 +89,9 @@ export const useSettings = (
     aiModel: 'embedded',
     debugTraces: false,
     opikEnabled: false,
+    writeBackEnabled: false,
+    conflictResolutionPolicy: 'always_ask',
+    syncIntervalMinutes: 30,
   });
 
   const [isLoading, setIsLoading] = useState(true);

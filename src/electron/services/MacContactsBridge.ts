@@ -66,6 +66,7 @@ export class MacContactsBridge {
     { resolve: (v: any) => void; reject: (e: any) => void }
   >();
   private lastAuthorized = false;
+  private stdoutBuffer = '';
 
   private resolveHelperPath(): string | null {
     try {
@@ -156,6 +157,7 @@ export class MacContactsBridge {
       this.helper.on('exit', (code, signal) => {
         logger.warn('ContactsHelper exited', { code, signal });
         this.helper = undefined;
+        this.stdoutBuffer = '';
       });
       logger.info('ContactsHelper spawned', { helperPath });
     } catch (e: any) {
@@ -167,8 +169,12 @@ export class MacContactsBridge {
   }
 
   private onStdout(buf: Buffer): void {
-    const lines = buf.toString().split(/\r?\n/).filter(Boolean);
-    for (const line of lines) {
+    this.stdoutBuffer += buf.toString();
+    const parts = this.stdoutBuffer.split(/\r?\n/);
+    // Keep the last (possibly incomplete) chunk in the buffer
+    this.stdoutBuffer = parts.pop() ?? '';
+    for (const line of parts) {
+      if (!line) continue;
       try {
         const msg = JSON.parse(line) as RpcResponse;
         const pending = this.pending.get(msg.id);
@@ -178,23 +184,43 @@ export class MacContactsBridge {
           else pending.reject(new Error(msg.error || 'Unknown error'));
         }
       } catch {
-        logger.warn('ContactsHelper invalid JSON', { line });
+        logger.warn('ContactsHelper invalid JSON', {
+          line: line.slice(0, 200),
+        });
       }
     }
   }
 
   private async call<T = any>(
     method: RpcRequest['method'],
-    params?: Record<string, any>
+    params?: Record<string, any>,
+    timeoutMs = 30000
   ): Promise<T> {
     this.ensureHelper();
     if (!this.helper) throw new Error('ContactsHelper not available');
     const id = randomUUID();
     const req: RpcRequest = { id, method, params };
     const json = JSON.stringify(req) + '\n';
-    const result = new Promise<T>((resolve, reject) =>
-      this.pending.set(id, { resolve, reject })
-    );
+    const result = new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(
+          new Error(
+            `ContactsHelper RPC '${method}' timed out after ${timeoutMs}ms`
+          )
+        );
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
+    });
     this.helper.stdin.write(json, 'utf8');
     return result;
   }
@@ -252,14 +278,16 @@ export class MacContactsBridge {
 
   async getStatus(): Promise<MacContactsStatus> {
     const supported = process.platform === 'darwin';
-    if (!supported || !this.enabled) {
+    if (!supported) {
       return {
         platform: process.platform,
-        supported,
+        supported: false,
         authorized: false,
         connected: false,
       };
     }
+    // Auto-enable on macOS so status checks work after restart
+    this.enabled = true;
     try {
       const data = await this.call<{ authorized: boolean; connected: boolean }>(
         'status'

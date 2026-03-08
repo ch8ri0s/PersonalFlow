@@ -82,7 +82,7 @@ function registerStatusHandlers(
           return { success: false, error: 'MacContactsBridge not available' };
         }
 
-        const contacts = await bridge.getAllContacts();
+        const contacts = await bridge.list();
         return {
           success: true,
           data: {

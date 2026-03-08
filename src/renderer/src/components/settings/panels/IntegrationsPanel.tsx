@@ -22,6 +22,7 @@ import { IntegrationsPanelProps, IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
+import { useToast } from '../../../hooks/app/useToast';
 
 /** Action buttons shown for a connected integration */
 const ConnectedActions: FC<{
@@ -333,6 +334,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   onShowMessage,
 }) => {
   const { tCompanies, tCommon } = useTranslation();
+  const toast = useToast();
 
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
@@ -409,18 +411,14 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const result = await window.kg.invoke('macContacts:viewContacts', {});
       if (result.success) {
         logger.debug('Apple Contacts:', result.data);
-        onShowMessage(
-          'success',
-          tCompanies('foundContacts', { count: result.data.contacts.length })
+        toast.success(
+          tCompanies('foundContacts', { count: result.data.count })
         );
       } else {
         throw new Error(result.error || 'Failed to view contacts');
       }
     } catch {
-      onShowMessage(
-        'error',
-        tCompanies('failedToView', { service: 'Apple Contacts' })
-      );
+      toast.error(tCompanies('failedToView', { service: 'Apple Contacts' }));
     }
   };
 

@@ -17,7 +17,7 @@ export const TableHeaderCell = <TData, TValue>({
       key={header.id}
       className={`
         ${header.column.getCanSort() ? 'cursor-pointer select-none' : ''}
-        border-b bg-background
+        border-b border-border/40 text-xs uppercase tracking-wider font-semibold text-muted-foreground
       `}
       onClick={header.column.getToggleSortingHandler()}
       style={{

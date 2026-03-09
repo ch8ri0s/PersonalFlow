@@ -67,7 +67,7 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
   const isActive = currentPath?.startsWith(item.path);
   const sharedClassName = `h-10 w-10 rounded-md flex items-center justify-center transition-colors relative ${
     isActive
-      ? 'bg-[var(--blue-primary)] text-white'
+      ? 'bg-[var(--blue-primary)] text-[var(--blue-primary-foreground)]'
       : 'text-sidebar-foreground hover:bg-sidebar-accent'
   }`;
   const content = (
@@ -133,7 +133,7 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
   const isActive = currentPath?.startsWith(item.path);
   const sharedClassName = `relative h-9 mb-0.5 px-3 rounded-md flex items-center gap-2.5 transition-colors ${
     isActive
-      ? 'bg-[var(--blue-primary)] text-white'
+      ? 'bg-[var(--blue-primary)] text-[var(--blue-primary-foreground)]'
       : 'text-sidebar-foreground hover:bg-sidebar-accent'
   }`;
   const content = (

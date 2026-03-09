@@ -91,7 +91,7 @@ function renderPersonCell(contact: Contact): ReactElement {
               data-testid={`contact-table-row-tags-${contact.id}`}
             >
               {contact.tags?.map((tag) => (
-                <Badge key={tag} variant="outline" className="text-xs">
+                <Badge key={tag} variant="secondary" className="text-xs">
                   {tag}
                 </Badge>
               ))}

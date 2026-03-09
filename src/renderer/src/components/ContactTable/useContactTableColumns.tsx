@@ -343,8 +343,8 @@ export const useContactTableColumns = ({
               {tags.slice(0, 2).map((tag) => (
                 <Badge
                   key={tag}
-                  variant="outline"
-                  className={`text-xs${onTagClick ? ' cursor-pointer hover:bg-accent transition-colors' : ''}`}
+                  variant="secondary"
+                  className={`text-xs${onTagClick ? ' cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors' : ''}`}
                   onClick={
                     onTagClick
                       ? (e) => {
@@ -358,7 +358,7 @@ export const useContactTableColumns = ({
                 </Badge>
               ))}
               {tags.length > 2 && (
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="secondary" className="text-xs">
                   +{tags.length - 2}
                 </Badge>
               )}

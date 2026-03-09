@@ -9,7 +9,7 @@ export const getSourceIcon = (source: string): React.ReactNode => {
 };
 
 export const getSourceColor = (source: string): string => {
-  if (source === 'linkedin') return 'bg-blue-accent text-blue-primary';
+  if (source === 'linkedin') return 'bg-action-accent text-action-primary';
   if (source === 'google') return 'bg-green-accent text-green-primary';
   return 'bg-accent text-accent-foreground';
 };

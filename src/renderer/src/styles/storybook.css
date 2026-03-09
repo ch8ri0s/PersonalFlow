@@ -88,10 +88,10 @@
   --radius: 0.625rem;
 
   /* Action colors (Orange CTA) */
-  --blue-primary: #FA9819;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #FEF0DB;
-  --blue-accent: #FFF8EE;
+  --action-primary: #FA9819;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #FEF0DB;
+  --action-accent: #FFF8EE;
 
   /* Orange scale */
   --color-orange-50: #FFF8EE;
@@ -159,10 +159,10 @@
   --ring: #48749E;
   --input: transparent;
 
-  --blue-primary: #E88A0F;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #2A1A0A;
-  --blue-accent: #1A1208;
+  --action-primary: #E88A0F;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #2A1A0A;
+  --action-accent: #1A1208;
 
   --sidebar: #111D2E;
   --sidebar-foreground: #E8EBEF;

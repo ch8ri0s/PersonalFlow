@@ -105,7 +105,7 @@ export const useContactTableColumns = ({
           <input
             data-testid="virtualized-contact-table-select-all"
             type="checkbox"
-            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
+            className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
             checked={table.getIsAllPageRowsSelected()}
             onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
           />
@@ -114,7 +114,7 @@ export const useContactTableColumns = ({
           <input
             data-testid={`virtualized-contact-table-select-${row.original.id}`}
             type="checkbox"
-            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
+            className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
             checked={row.getIsSelected()}
             onChange={(e) => row.toggleSelected(e.target.checked)}
           />
@@ -147,7 +147,7 @@ export const useContactTableColumns = ({
                   src={contact.avatarUrl || undefined}
                   alt={getDisplayName(contact)}
                 />
-                <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
+                <AvatarFallback className="text-xs bg-action-accent text-action-primary dark:bg-action-primary/20 dark:text-action-primary">
                   {getInitials(contact)}
                 </AvatarFallback>
               </Avatar>
@@ -179,7 +179,7 @@ export const useContactTableColumns = ({
               <Link
                 data-testid={`virtualized-contact-table-name-${contact.id}`}
                 to={`/contacts/${contact.id}`}
-                className="font-medium text-foreground hover:text-blue-primary text-left transition-colors"
+                className="font-medium text-foreground hover:text-action-primary text-left transition-colors"
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey) {
                     e.preventDefault();
@@ -221,7 +221,7 @@ export const useContactTableColumns = ({
               <a
                 data-testid={`virtualized-contact-table-email-${contact.id}`}
                 href={`mailto:${email}`}
-                className="text-blue-primary hover:underline text-sm"
+                className="text-action-primary hover:underline text-sm"
                 onClick={(e) => e.stopPropagation()}
               >
                 {email}
@@ -247,7 +247,7 @@ export const useContactTableColumns = ({
               <a
                 data-testid={`virtualized-contact-table-phone-${contact.id}`}
                 href={`tel:${phone}`}
-                className="text-foreground hover:text-blue-primary text-sm"
+                className="text-foreground hover:text-action-primary text-sm"
                 onClick={(e) => e.stopPropagation()}
               >
                 {phone}
@@ -284,7 +284,7 @@ export const useContactTableColumns = ({
                 <Link
                   data-testid={`virtualized-contact-table-company-${contact.id}`}
                   to={`/companies/${contact.companyId}`}
-                  className="text-sm text-foreground hover:text-blue-primary transition-colors"
+                  className="text-sm text-foreground hover:text-action-primary transition-colors"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {companyContent}

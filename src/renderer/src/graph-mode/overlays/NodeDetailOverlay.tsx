@@ -207,7 +207,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       {/* Content */}
       {loading ? (
         <div className="flex items-center justify-center py-6">
-          <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-primary border-t-transparent" />
+          <div className="animate-spin rounded-full h-4 w-4 border-2 border-action-primary border-t-transparent" />
         </div>
       ) : entity ? (
         <>

@@ -107,7 +107,7 @@ export const ValidationResultsContent: React.FC<
           data-testid="validation-results-proceed"
           onClick={onProceedToImport}
           disabled={!canProceed}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {hasErrors
             ? `Configure Import (${validationResult.valid_count} Valid Rows)`

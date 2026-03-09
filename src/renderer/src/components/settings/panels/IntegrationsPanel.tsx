@@ -85,7 +85,7 @@ const ConnectedActions: FC<{
           tCompanies('remove')
         )}
       </Button>
-      <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
+      <Badge className="btn-action" data-testid={`${id}-status-badge`}>
         {tSettings('connected')}
       </Badge>
     </>
@@ -136,7 +136,7 @@ const LinkedInExtensionCard: FC<{
       <div className="flex items-center gap-2">
         {isServerReady ? (
           <Badge
-            className="btn-blue"
+            className="btn-action"
             data-testid="linkedin-extension-connected-badge"
           >
             <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -148,7 +148,7 @@ const LinkedInExtensionCard: FC<{
               onClick={handleOpenExtensionFolder}
               variant="outline"
               size="sm"
-              className="border-blue text-blue hover:bg-blue-accent"
+              className="border-action text-action hover:bg-action-accent"
               aria-label={tSettings('linkedinExtension.openExtensionFolder')}
               data-testid="linkedin-open-extension-folder"
             >
@@ -309,7 +309,7 @@ const IntegrationCard: FC<{
             variant="outline"
             size="sm"
             disabled={isLoading}
-            className="border-blue text-blue hover:bg-blue-accent"
+            className="border-action text-action hover:bg-action-accent"
             aria-label={tCompanies('connectTo', { name })}
             data-testid={`${id}-connect-button`}
           >

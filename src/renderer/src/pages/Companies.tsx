@@ -42,7 +42,7 @@ const Companies: React.FC = () => {
           <div className="flex gap-2">
             <Button
               onClick={() => setIsCreateModalOpen(true)}
-              className="h-9 px-4 btn-blue"
+              className="h-9 px-4 btn-action"
               data-testid="page-companies-create-button"
             >
               <Plus className="h-4 w-4 mr-2" />

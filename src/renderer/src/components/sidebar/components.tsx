@@ -155,7 +155,7 @@ export const SidebarLogo: React.FC<{
 }> = ({ isDev, testIdPrefix, fallbackPrefix }) => (
   <div
     data-testid={tid(testIdPrefix, 'logo', fallbackPrefix)}
-    className="w-8 h-8 rounded-md flex items-center justify-center bg-blue-primary text-white relative"
+    className="w-8 h-8 rounded-md flex items-center justify-center bg-action-primary text-action-primary-foreground relative"
   >
     <span className="font-bold">P</span>
     {isDev && (

@@ -262,7 +262,7 @@ export const ToastWithProgress: React.FC<ToastWithProgressProps> = ({
           <div
             style={{
               height: '100%',
-              background: 'var(--blue-primary)',
+              background: 'var(--action-primary)',
               width: `${(1 - progress) * 100}%`,
               transition: paused ? 'width 0.1s ease-out' : 'none',
             }}

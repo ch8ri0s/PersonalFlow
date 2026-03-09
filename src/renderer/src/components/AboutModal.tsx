@@ -273,7 +273,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-md bg-blue-primary text-white flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-action-primary text-action-primary-foreground flex items-center justify-center">
               <span className="font-bold text-sm">P</span>
             </div>
             About PersonalFLOW

@@ -77,7 +77,7 @@ export const VirtualizedTable = <TData,>({
         style={{ height: '600px' }}
       >
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-[var(--blue-accent)] dark:bg-[color-mix(in_oklab,var(--card)_80%,var(--primary))]">
+          <TableHeader className="sticky top-0 z-10 bg-[var(--action-accent)] dark:bg-[color-mix(in_oklab,var(--card)_80%,var(--primary))]">
             {headerGroups.map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header: any) => (

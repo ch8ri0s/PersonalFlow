@@ -31,7 +31,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       <button
         onClick={onSend}
         disabled={!value.trim() || isLoading}
-        className="px-3 py-2 bg-blue-primary hover:bg-blue-primary/90 disabled:bg-muted text-primary-foreground rounded-md transition-colors disabled:cursor-not-allowed"
+        className="px-3 py-2 bg-action-primary hover:bg-action-primary/90 disabled:bg-muted text-primary-foreground rounded-md transition-colors disabled:cursor-not-allowed"
       >
         <Send className="w-4 h-4" />
       </button>

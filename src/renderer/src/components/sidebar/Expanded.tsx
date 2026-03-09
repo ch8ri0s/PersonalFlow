@@ -49,7 +49,7 @@ const SidebarHeader: React.FC<HeaderPropsWithTranslation> = ({
         fallbackPrefix={FALLBACK_PREFIX}
       />
       <span className="text-[15px] font-medium text-sidebar-foreground">
-        Personal<span style={{ color: 'var(--blue-primary)' }}>FLOW</span>
+        Personal<span style={{ color: 'var(--action-primary)' }}>FLOW</span>
         {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
       </span>
     </div>

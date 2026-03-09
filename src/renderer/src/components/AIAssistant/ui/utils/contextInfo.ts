@@ -93,7 +93,7 @@ export const getStatusColor = (status: ContextInfo['status']): string => {
     case 'selected':
       return 'text-success-600 dark:text-success-400';
     case 'processing':
-      return 'text-blue-primary dark:text-info-400';
+      return 'text-action-primary dark:text-info-400';
     case 'waiting':
       return 'text-muted-foreground';
     case 'error':

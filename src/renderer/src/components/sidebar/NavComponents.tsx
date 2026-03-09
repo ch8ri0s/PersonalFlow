@@ -67,7 +67,7 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
   const isActive = currentPath?.startsWith(item.path);
   const sharedClassName = `h-10 w-10 rounded-md flex items-center justify-center transition-colors relative ${
     isActive
-      ? 'bg-[var(--blue-primary)] text-[var(--blue-primary-foreground)]'
+      ? 'bg-[var(--action-primary)] text-[var(--action-primary-foreground)]'
       : 'text-sidebar-foreground hover:bg-sidebar-accent'
   }`;
   const content = (
@@ -133,7 +133,7 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
   const isActive = currentPath?.startsWith(item.path);
   const sharedClassName = `relative h-9 mb-0.5 px-3 rounded-md flex items-center gap-2.5 transition-colors ${
     isActive
-      ? 'bg-[var(--blue-primary)] text-[var(--blue-primary-foreground)]'
+      ? 'bg-[var(--action-primary)] text-[var(--action-primary-foreground)]'
       : 'text-sidebar-foreground hover:bg-sidebar-accent'
   }`;
   const content = (
@@ -227,7 +227,7 @@ const UserMenuHeader: React.FC<UserMenuHeaderProps> = ({
     >
       <Avatar className="h-8 w-8 mr-3">
         {avatarPath ? <AvatarImage src={avatarPath} alt={displayName} /> : null}
-        <AvatarFallback className="bg-blue-accent text-blue-primary">
+        <AvatarFallback className="bg-action-accent text-action-primary">
           {initials}
         </AvatarFallback>
       </Avatar>
@@ -345,7 +345,7 @@ export const CollapsedUserTrigger: React.FC<{
         {avatarPath ? (
           <AvatarImage src={avatarPath} alt={userName || 'User'} />
         ) : null}
-        <AvatarFallback className="bg-blue-accent text-blue-primary">
+        <AvatarFallback className="bg-action-accent text-action-primary">
           {initials}
         </AvatarFallback>
       </Avatar>
@@ -369,7 +369,7 @@ export const ExpandedUserTrigger: React.FC<{
     >
       <Avatar className="h-8 w-8">
         {avatarPath ? <AvatarImage src={avatarPath} alt={displayName} /> : null}
-        <AvatarFallback className="bg-blue-accent text-blue-primary">
+        <AvatarFallback className="bg-action-accent text-action-primary">
           {initials}
         </AvatarFallback>
       </Avatar>

@@ -46,7 +46,7 @@ const AIContextBar: React.FC<AIContextBarProps> = ({
 
       {/* Active Mode Indicator */}
       <div className="mt-2 flex items-center space-x-2">
-        <div className="w-2 h-2 bg-blue-primary rounded-full"></div>
+        <div className="w-2 h-2 bg-action-primary rounded-full"></div>
         <span className="text-xs text-muted-foreground capitalize">
           {activeMode} mode active
         </span>

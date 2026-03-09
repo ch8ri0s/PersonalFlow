@@ -53,7 +53,7 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
         <div className="flex items-center gap-2">
           <Link
             to="/companies"
-            className="text-muted-foreground hover:bg-blue-accent p-1 rounded-md transition-colors"
+            className="text-muted-foreground hover:bg-action-accent p-1 rounded-md transition-colors"
             title={t('companies.backToCompanies')}
           >
             <ArrowLeft className="h-5 w-5" />
@@ -69,7 +69,7 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
             role="button"
             aria-label={t('companies.previousCompany')}
             onClick={handlePrevCompany}
-            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
+            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-action-primary transition-colors ${
               isNavigationDisabled || currentCompanyIndex <= 0
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
@@ -91,7 +91,7 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
             role="button"
             aria-label={t('companies.nextCompany')}
             onClick={handleNextCompany}
-            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
+            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-action-primary transition-colors ${
               isNavigationDisabled || currentCompanyIndex >= totalCompanies - 1
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'

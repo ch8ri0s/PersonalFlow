@@ -41,7 +41,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
           </div>
         </div>
         <div data-testid="company-stats-card-analyzed" className="text-center">
-          <div className="text-2xl font-bold text-blue-primary">
+          <div className="text-2xl font-bold text-action-primary">
             {analyzedCount}
           </div>
           <div className="text-xs text-muted-foreground">
@@ -60,7 +60,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
           data-testid="company-stats-card-industries"
           className="text-center"
         >
-          <div className="text-2xl font-bold text-blue-primary">
+          <div className="text-2xl font-bold text-action-primary">
             {industriesCount}
           </div>
           <div className="text-xs text-muted-foreground">

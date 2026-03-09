@@ -150,7 +150,7 @@ export const ContactsPage: React.FC = () => {
             />
             <Button
               onClick={handleAddContact}
-              className="h-9 px-4 btn-blue"
+              className="h-9 px-4 btn-action"
               data-testid="page-contacts-create-button"
             >
               <Plus className="h-4 w-4 mr-2" />

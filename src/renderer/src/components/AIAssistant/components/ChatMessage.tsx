@@ -28,7 +28,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       >
         <div className="flex-shrink-0">
           {message.type === 'user' ? (
-            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-blue-primary">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-action-primary">
               <User className="w-4 h-4 text-primary-foreground" />
             </div>
           ) : (
@@ -44,7 +44,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           <div
             className={`rounded-md px-3 py-2 text-sm ${
               message.type === 'user'
-                ? 'bg-blue-accent text-blue-primary'
+                ? 'bg-action-accent text-action-primary'
                 : 'bg-background text-foreground'
             }`}
           >
@@ -64,7 +64,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                 <button
                   key={index}
                   onClick={() => onSuggestionClick(suggestion)}
-                  className="block text-xs text-blue-primary hover:text-blue-primary/80 bg-blue-accent px-2 py-1 rounded-md hover:bg-blue-accent/80 transition-colors text-left"
+                  className="block text-xs text-action-primary hover:text-action-primary/80 bg-action-accent px-2 py-1 rounded-md hover:bg-action-accent/80 transition-colors text-left"
                 >
                   <Lightbulb className="w-3 h-3 inline mr-1" />
                   {suggestion}

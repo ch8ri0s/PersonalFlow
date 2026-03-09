@@ -50,10 +50,10 @@ const DebugPanelHeader: React.FC<{
     onClick={onToggle}
   >
     <div className="flex items-center space-x-2">
-      <Bug className="h-4 w-4 text-blue-400" />
+      <Bug className="h-4 w-4 text-action-400" />
       <span className="text-sm font-medium">Contact Creation Debug</span>
       {isSubmitting && (
-        <div className="h-3 w-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+        <div className="h-3 w-3 border-2 border-action-400 border-t-transparent rounded-full animate-spin" />
       )}
     </div>
     {isExpanded ? (
@@ -138,7 +138,7 @@ export const ContactCreationDebugPanel: React.FC<DebugPanelProps> = ({
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex-1 flex items-center justify-center space-x-1 p-2 text-xs transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-blue-primary text-blue-primary-foreground'
+                    ? 'bg-action-primary text-action-primary-foreground'
                     : 'text-gray-300 hover:bg-gray-800'
                 }`}
               >

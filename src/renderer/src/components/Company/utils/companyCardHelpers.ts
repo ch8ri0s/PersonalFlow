@@ -17,7 +17,7 @@ export const getTrendColor = (trend?: string): string => {
     case 'growing':
       return 'text-success-600';
     case 'stable':
-      return 'text-blue-primary';
+      return 'text-action-primary';
     case 'declining':
       return 'text-error-600';
     default:

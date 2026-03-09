@@ -90,7 +90,7 @@ const ViewModeSelector: React.FC<{
         onClick={() => setGraphViewMode('workRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
           graphViewMode === 'workRelationships'
-            ? 'border-blue-primary bg-blue-primary/5'
+            ? 'border-action-primary bg-action-primary/5'
             : 'border-border hover:border-foreground'
         }`}
         data-testid="graph-sidebar-viewmode-workRelationships"
@@ -111,7 +111,7 @@ const ViewModeSelector: React.FC<{
         onClick={() => setGraphViewMode('tagLinked')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
           graphViewMode === 'tagLinked'
-            ? 'border-blue-primary bg-blue-primary/5'
+            ? 'border-action-primary bg-action-primary/5'
             : 'border-border hover:border-foreground'
         }`}
         data-testid="graph-sidebar-viewmode-tagLinked"
@@ -182,7 +182,7 @@ const NetworkStatsCard: React.FC<{
         className="bg-muted/50 rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-nodes"
       >
-        <div className="text-xl font-bold text-blue-primary">
+        <div className="text-xl font-bold text-action-primary">
           {graphStats.nodeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">
@@ -193,7 +193,7 @@ const NetworkStatsCard: React.FC<{
         className="bg-muted/50 rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-links"
       >
-        <div className="text-xl font-bold text-blue-primary">
+        <div className="text-xl font-bold text-action-primary">
           {graphStats.edgeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">
@@ -252,7 +252,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         <div className="flex items-center gap-2">
           <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
           <span className="text-[15px] font-medium text-sidebar-foreground">
-            Personal<span style={{ color: 'var(--blue-primary)' }}>FLOW</span>
+            Personal<span style={{ color: 'var(--action-primary)' }}>FLOW</span>
             {isDev && (
               <span className="text-orange-500 text-xs ml-1">(Dev)</span>
             )}

@@ -194,7 +194,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   onClick={onToggleAiAssistant}
                   className={cn(
                     'h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground',
-                    aiAssistantOpen && 'bg-blue-accent text-blue-primary'
+                    aiAssistantOpen && 'bg-action-accent text-action-primary'
                   )}
                   aria-label={tAccessibility('toggleAiAssistant')}
                   data-testid="toolbar-ai-toggle-button"

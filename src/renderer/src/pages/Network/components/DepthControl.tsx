@@ -32,8 +32,8 @@ export const DepthControl: React.FC<DepthControlProps> = ({
               className={[
                 'h-7 px-2 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-ring transition-colors',
                 active
-                  ? 'bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary'
-                  : 'text-muted-foreground hover:bg-blue-accent/50 dark:hover:bg-blue-primary/10',
+                  ? 'bg-action-accent text-action-primary dark:bg-action-primary/20 dark:text-action-primary'
+                  : 'text-muted-foreground hover:bg-action-accent/50 dark:hover:bg-action-primary/10',
               ].join(' ')}
               data-testid={`page-network-depth-button-${d}`}
             >

@@ -740,8 +740,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   flex items-center space-x-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors
                   ${
                     activeMode === mode.key
-                      ? 'bg-blue-accent text-blue-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-blue-accent/50'
+                      ? 'bg-action-accent text-action-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-action-accent/50'
                   }
                 `}
               >
@@ -834,7 +834,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <config.icon
-              className="w-5 h-5 text-blue-primary"
+              className="w-5 h-5 text-action-primary"
               aria-hidden="true"
             />
             <h2 className="text-lg font-semibold text-foreground">
@@ -844,7 +844,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           <button
             onClick={onClose}
             aria-label={t('aiPanel.closePanel')}
-            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-blue-accent/50 transition-colors"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-action-accent/50 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

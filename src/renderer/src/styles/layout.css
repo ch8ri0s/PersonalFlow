@@ -29,9 +29,9 @@
 /* Sidebar variants and density tokens (Tailwind 4-compatible via CSS vars) */
 .sidebar {
   --sidebar-fg: var(--color-gray-700);
-  --sidebar-hover-bg: color-mix(in oklab, var(--blue-primary) 8%, transparent);
-  --sidebar-selected-bg: var(--blue-primary);
-  --sidebar-selected-fg: var(--blue-primary-foreground);
+  --sidebar-hover-bg: color-mix(in oklab, var(--action-primary) 8%, transparent);
+  --sidebar-selected-bg: var(--action-primary);
+  --sidebar-selected-fg: var(--action-primary-foreground);
   --sidebar-item-height: 2.25rem; /* 36px ~ h-9 */
   --sidebar-item-padding-x: 0.75rem; /* px-3 */
 
@@ -43,9 +43,9 @@
 
 .dark .sidebar {
   --sidebar-fg: var(--color-gray-300);
-  --sidebar-hover-bg: color-mix(in oklab, var(--blue-primary) 12%, transparent);
-  --sidebar-selected-bg: var(--blue-primary);
-  --sidebar-selected-fg: var(--blue-primary-foreground);
+  --sidebar-hover-bg: color-mix(in oklab, var(--action-primary) 12%, transparent);
+  --sidebar-selected-bg: var(--action-primary);
+  --sidebar-selected-fg: var(--action-primary-foreground);
   background: var(--sidebar);
   border-right: 1px solid var(--sidebar-border);
   box-shadow: 1px 0 3px rgba(0, 0, 0, 0.12), 4px 0 16px rgba(0, 0, 0, 0.08);

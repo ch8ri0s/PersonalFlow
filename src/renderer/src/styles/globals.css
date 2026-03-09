@@ -58,10 +58,10 @@
   --sidebar-ring: #3F88C5;
 
   /* Action Colors (Orange CTA) */
-  --blue-primary: #F2994A;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #FDE8D0;
-  --blue-accent: #FFF5EC;
+  --action-primary: #F2994A;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #FDE8D0;
+  --action-accent: #FFF5EC;
 
   /* Extended Gray Scale - Cool-tinted */
   --color-gray-50: #F8F9FB;
@@ -232,10 +232,10 @@
   --sidebar-ring: #3F88C5;
 
   /* Action Colors - Dark */
-  --blue-primary: #F2994A;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #2A1A0A;
-  --blue-accent: #1F150A;
+  --action-primary: #F2994A;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #2A1A0A;
+  --action-accent: #1F150A;
 
   /* Gray Scale - Dark Theme (inverted) */
   --color-gray-50: #111827;
@@ -307,10 +307,10 @@
   --input: transparent;
   --input-background: #F4F6F8;
   --ring: #48749E;
-  --blue-primary: #FA9819;
-  --blue-primary-foreground: #1E3D59;
-  --blue-secondary: #FEF0DB;
-  --blue-accent: #FFF8EE;
+  --action-primary: #FA9819;
+  --action-primary-foreground: #1E3D59;
+  --action-secondary: #FEF0DB;
+  --action-accent: #FFF8EE;
   --sidebar: #E6EAF0;
   --sidebar-foreground: #1E3D59;
   --sidebar-primary: #1E3D59;
@@ -349,10 +349,10 @@
   --input: #1A2A3D;
   --input-background: #1A2A3D;
   --ring: #6BA3D6;
-  --blue-primary: #E88A0F;
-  --blue-primary-foreground: #1E3D59;
-  --blue-secondary: #2A1F0F;
-  --blue-accent: #1F180A;
+  --action-primary: #E88A0F;
+  --action-primary-foreground: #1E3D59;
+  --action-secondary: #2A1F0F;
+  --action-accent: #1F180A;
   --sidebar: #111D2E;
   --sidebar-foreground: #E8EBEF;
   --sidebar-primary: #E88A0F;
@@ -391,10 +391,10 @@
   --input: transparent;
   --input-background: #F0F8FB;
   --ring: #3EBDC6;
-  --blue-primary: #3EBDC6;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #D4F0F2;
-  --blue-accent: #EEFAFB;
+  --action-primary: #3EBDC6;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #D4F0F2;
+  --action-accent: #EEFAFB;
   --sidebar: #F0F8FB;
   --sidebar-foreground: #005F85;
   --sidebar-primary: #0078A8;
@@ -433,10 +433,10 @@
   --input: #0C3040;
   --input-background: #0C3040;
   --ring: #3EBDC6;
-  --blue-primary: #3EBDC6;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #0A2A2C;
-  --blue-accent: #081F20;
+  --action-primary: #3EBDC6;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #0A2A2C;
+  --action-accent: #081F20;
   --sidebar: #082530;
   --sidebar-foreground: #E0F2F8;
   --sidebar-primary: #3EBDC6;
@@ -475,10 +475,10 @@
   --input: transparent;
   --input-background: #F1F5F9;
   --ring: #6366F1;
-  --blue-primary: #6366F1;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #E0E7FF;
-  --blue-accent: #EEF2FF;
+  --action-primary: #6366F1;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #E0E7FF;
+  --action-accent: #EEF2FF;
   --sidebar: #F1F5F9;
   --sidebar-foreground: #334155;
   --sidebar-primary: #334155;
@@ -517,10 +517,10 @@
   --input: #1E293B;
   --input-background: #1E293B;
   --ring: #6366F1;
-  --blue-primary: #818CF8;
-  --blue-primary-foreground: #ffffff;
-  --blue-secondary: #1E1B4B;
-  --blue-accent: #16143A;
+  --action-primary: #818CF8;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #1E1B4B;
+  --action-accent: #16143A;
   --sidebar: #1E293B;
   --sidebar-foreground: #E2E8F0;
   --sidebar-primary: #818CF8;
@@ -596,10 +596,10 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-blue-primary: var(--blue-primary);
-  --color-blue-primary-foreground: var(--blue-primary-foreground);
-  --color-blue-secondary: var(--blue-secondary);
-  --color-blue-accent: var(--blue-accent);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-foreground: var(--action-primary-foreground);
+  --color-action-secondary: var(--action-secondary);
+  --color-action-accent: var(--action-accent);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -655,24 +655,24 @@
 
 /* Blue Action Utilities */
 @layer utilities {
-  .btn-blue {
-    @apply bg-blue-primary text-blue-primary-foreground hover:bg-blue-primary/90 border-blue-primary;
+  .btn-action {
+    @apply bg-action-primary text-action-primary-foreground hover:bg-action-primary/90 border-action-primary;
   }
   
-  .border-blue {
-    @apply border-blue-primary;
+  .border-action {
+    @apply border-action-primary;
   }
   
-  .text-blue {
-    @apply text-blue-primary;
+  .text-action {
+    @apply text-action-primary;
   }
   
-  .bg-blue-accent {
-    @apply bg-blue-accent;
+  .bg-action-accent {
+    @apply bg-action-accent;
   }
   
-  .hover\:bg-blue-accent:hover {
-    @apply bg-blue-accent;
+  .hover\:bg-action-accent:hover {
+    @apply bg-action-accent;
   }
 }
 
@@ -761,25 +761,25 @@ html {
 }
 
 /* Blue action utilities */
-.btn-blue {
-  background-color: var(--color-blue-primary);
-  color: var(--color-blue-primary-foreground);
+.btn-action {
+  background-color: var(--color-action-primary);
+  color: var(--color-action-primary-foreground);
 }
 
-.btn-blue:hover {
-  background-color: color-mix(in oklab, var(--blue-primary) 85%, black);
+.btn-action:hover {
+  background-color: color-mix(in oklab, var(--action-primary) 85%, black);
 }
 
-.text-blue {
-  color: var(--color-blue-primary);
+.text-action {
+  color: var(--color-action-primary);
 }
 
-.border-blue {
-  border-color: var(--color-blue-secondary);
+.border-action {
+  border-color: var(--color-action-secondary);
 }
 
-.bg-blue-accent {
-  background-color: var(--color-blue-accent);
+.bg-action-accent {
+  background-color: var(--color-action-accent);
 }
 
 /* Text utilities */

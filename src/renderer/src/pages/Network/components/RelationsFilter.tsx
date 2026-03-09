@@ -52,7 +52,7 @@ export const RelationsFilter: React.FC<RelationsFilterProps> = ({
               >
                 <span className="flex-1 text-foreground">{opt.label}</span>
                 {active && (
-                  <span className="text-[10px] text-blue-primary">
+                  <span className="text-[10px] text-action-primary">
                     Selected
                   </span>
                 )}

@@ -8,7 +8,7 @@ const getDeduplicationStatusIcon = (deduplicationStatus: any) => {
   }
   if (deduplicationStatus.isChecking) {
     return (
-      <div className="h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="h-4 w-4 border-2 border-action-500 border-t-transparent rounded-full animate-spin" />
     );
   }
   if (deduplicationStatus.error) {
@@ -60,7 +60,7 @@ export const DeduplicationTab: React.FC<{ deduplicationStatus: any }> = ({
 
         {deduplicationStatus.result.reasoning && (
           <div>
-            <h4 className="text-sm font-medium text-blue-400 mb-1">
+            <h4 className="text-sm font-medium text-action-400 mb-1">
               Reasoning
             </h4>
             <div className="text-xs text-gray-300">

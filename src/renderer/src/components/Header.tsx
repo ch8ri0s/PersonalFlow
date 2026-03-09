@@ -27,7 +27,7 @@ const Header: React.FC<HeaderProps> = ({
     >
       <button
         onClick={toggleSidebar}
-        className="p-2 rounded-md hover:bg-blue-accent transition-colors"
+        className="p-2 rounded-md hover:bg-action-accent transition-colors"
         data-testid={
           dataTestId ? `${dataTestId}-sidebar-toggle` : 'header-sidebar-toggle'
         }
@@ -83,7 +83,7 @@ const Header: React.FC<HeaderProps> = ({
       >
         <button
           onClick={handleSync}
-          className="p-2 rounded-md hover:bg-blue-accent transition-colors"
+          className="p-2 rounded-md hover:bg-action-accent transition-colors"
           data-testid={
             dataTestId ? `${dataTestId}-sync-button` : 'header-sync-button'
           }

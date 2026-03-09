@@ -393,7 +393,7 @@ export const VirtualizedContactTable: React.FC<
         className="flex items-center justify-center h-64"
         data-testid="virtualized-contact-table-loading"
       >
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-primary"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-action-primary"></div>
         <span className="ml-2 text-muted-foreground">Loading contacts...</span>
       </div>
     );

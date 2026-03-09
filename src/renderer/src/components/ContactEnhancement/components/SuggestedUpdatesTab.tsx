@@ -90,7 +90,7 @@ export const SuggestedUpdatesTab: React.FC<SuggestedUpdatesTabProps> = ({
           {!acceptedFields[result.field] && !rejectedFields[result.field] && (
             <div className="enhancement-actions">
               <button
-                className="accept-btn bg-blue-primary hover:bg-blue-primary/90 text-primary-foreground"
+                className="accept-btn bg-action-primary hover:bg-action-primary/90 text-primary-foreground"
                 onClick={() => onFieldAccept(result.field, result.newValue)}
               >
                 Accept

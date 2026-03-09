@@ -20,7 +20,7 @@ export const AnalysisProgress: React.FC<AnalysisProgressProps> = ({
     >
       <div className="flex items-center justify-between text-sm mb-2">
         <div className="flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-blue-primary" />
+          <Loader2 className="w-4 h-4 animate-spin text-action-primary" />
           <span className="text-foreground font-medium">
             Processing Company Intelligence
           </span>
@@ -30,7 +30,7 @@ export const AnalysisProgress: React.FC<AnalysisProgressProps> = ({
 
       <div className="w-full bg-muted rounded-full h-2.5 mb-2">
         <div
-          className="bg-blue-primary h-2.5 rounded-full transition-all duration-500 ease-out"
+          className="bg-action-primary h-2.5 rounded-full transition-all duration-500 ease-out"
           style={{ width: `${analysisProgress}%` }}
         />
       </div>

@@ -56,14 +56,14 @@ export const FieldComparison: React.FC<FieldComparisonProps> = ({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="bg-blue-accent p-3 rounded-md">
+        <div className="bg-action-accent p-3 rounded-md">
           <div className="flex items-center gap-2 mb-1">
-            <Zap className="h-3 w-3 text-blue-primary" />
-            <span className="text-xs font-medium text-blue-primary">
+            <Zap className="h-3 w-3 text-action-primary" />
+            <span className="text-xs font-medium text-action-primary">
               AI Suggestion
             </span>
           </div>
-          <p className="text-xs text-blue-primary">{conflict.reasoning}</p>
+          <p className="text-xs text-action-primary">{conflict.reasoning}</p>
         </div>
         <RadioGroup
           value={currentResolution}
@@ -111,10 +111,10 @@ export const FieldComparison: React.FC<FieldComparisonProps> = ({
                   htmlFor={`${field}-suggested`}
                   className="text-sm font-medium flex items-center gap-1"
                 >
-                  <Zap className="h-3 w-3 text-blue-primary" /> Use AI
+                  <Zap className="h-3 w-3 text-action-primary" /> Use AI
                   Suggestion
                 </Label>
-                <div className="text-sm text-muted-foreground bg-blue-accent p-2 rounded border border-blue-primary">
+                <div className="text-sm text-muted-foreground bg-action-accent p-2 rounded border border-action-primary">
                   {conflict.suggested || (
                     <em className="text-muted-foreground">Empty</em>
                   )}

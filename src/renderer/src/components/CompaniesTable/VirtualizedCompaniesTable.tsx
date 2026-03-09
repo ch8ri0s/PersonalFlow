@@ -314,7 +314,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   className="h-8 w-8"
                   data-testid={`virtualized-companies-table-avatar-${company.id}`}
                 >
-                  <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
+                  <AvatarFallback className="text-xs bg-action-accent text-action-primary dark:bg-action-primary/20 dark:text-action-primary">
                     {company.name
                       ? company.name.substring(0, 2).toUpperCase()
                       : '??'}
@@ -383,7 +383,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-blue-primary hover:text-blue-primary/80 hover:bg-blue-accent/50 dark:hover:bg-blue-primary/20"
+                    className="h-8 px-3 text-action-primary hover:text-action-primary/80 hover:bg-action-accent/50 dark:hover:bg-action-primary/20"
                     onClick={() => {
                       setSelectedCompany({
                         id: company.id,

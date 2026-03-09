@@ -136,7 +136,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                 <dd>
                   <Badge
                     className={
-                      service.status.connected ? 'btn-blue' : undefined
+                      service.status.connected ? 'btn-action' : undefined
                     }
                     variant={service.status.connected ? undefined : 'secondary'}
                     data-testid="integration-detail-status-badge"

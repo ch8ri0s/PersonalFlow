@@ -18,7 +18,7 @@ export const EnhancementLoadingView: React.FC<EnhancementLoadingViewProps> = ({
     <Card data-testid={testId} className="mb-6">
       <CardContent className="p-6">
         <div className="flex items-center justify-center space-x-3">
-          <Loader2 className="w-5 h-5 animate-spin text-blue-primary" />
+          <Loader2 className="w-5 h-5 animate-spin text-action-primary" />
           <span className="text-muted-foreground">
             Searching Google and LinkedIn for profile data...
           </span>

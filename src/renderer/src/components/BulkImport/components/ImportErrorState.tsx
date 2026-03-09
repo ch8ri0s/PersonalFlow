@@ -49,7 +49,7 @@ export const ImportErrorState: React.FC<ImportErrorStateProps> = ({
         <button
           data-testid="import-execution-error-retry"
           onClick={onRetry}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90"
+          className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90"
         >
           Retry Import
         </button>

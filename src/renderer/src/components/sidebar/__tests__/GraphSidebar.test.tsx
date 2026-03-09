@@ -371,20 +371,20 @@ describe('GraphSidebar', () => {
       const workCard = screen.getByTestId(
         'graph-sidebar-viewmode-workRelationships'
       );
-      expect(workCard.className).toContain('border-blue-primary');
+      expect(workCard.className).toContain('border-action-primary');
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
-      expect(tagCard.className).not.toContain('border-blue-primary');
+      expect(tagCard.className).not.toContain('border-action-primary');
     });
 
     it('highlights tagLinked card when it is the active view mode', () => {
       mockGraphModeState.graphViewMode = 'tagLinked';
       renderGraphSidebar();
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
-      expect(tagCard.className).toContain('border-blue-primary');
+      expect(tagCard.className).toContain('border-action-primary');
       const workCard = screen.getByTestId(
         'graph-sidebar-viewmode-workRelationships'
       );
-      expect(workCard.className).not.toContain('border-blue-primary');
+      expect(workCard.className).not.toContain('border-action-primary');
     });
   });
 

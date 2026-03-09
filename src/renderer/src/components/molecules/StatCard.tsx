@@ -30,7 +30,7 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   const content = (
     <div className={cn('p-4 sm:p-5 flex items-center', className)}>
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-accent text-blue-primary">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-action-accent text-action-primary">
         {icon}
       </div>
       <div className="ml-4 min-w-0">
@@ -49,7 +49,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="w-full text-left rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="w-full text-left rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         {...rest}
       >
         <Card className="cursor-pointer">{content}</Card>

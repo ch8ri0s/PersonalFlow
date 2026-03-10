@@ -9,6 +9,14 @@
  * SECURITY: Platform detection uses injectable interface for testing
  */
 
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
@@ -168,10 +176,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
           }
         }
 
-        // If no sync states exist yet, use current time as connection time
-        if (!lastSync) {
-          lastSync = new Date().toISOString();
-        }
+        // If no sync states exist yet, leave lastSync as undefined
       }
 
       return {
@@ -222,7 +227,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
       return {
         success: true,
         data: {
-          status: status.authorized ? 'authorized' : 'notDetermined',
+          status: status.authorized
+            ? 'authorized'
+            : status.connected === false
+              ? 'denied'
+              : 'notDetermined',
           canRequest: !status.authorized,
         },
       };
@@ -559,8 +568,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
     try {
       logger.info('Starting Apple Contacts import', { options, batchSize });
 
-      // Fetch all contacts from Swift bridge
+      // Verify authorization before proceeding
       const bridge = MacContactsBridge.getInstance();
+      const bridgeStatus = await bridge.getStatus();
+      if (!bridgeStatus.authorized) {
+        return {
+          success: false,
+          error:
+            'Contacts access not authorized. Please grant permission in System Settings > Privacy > Contacts.',
+        };
+      }
+
       const macContacts = await bridge.list();
 
       logger.info(`Fetched ${macContacts.length} contacts from Apple Contacts`);
@@ -795,22 +813,23 @@ export class AppleContactsSyncService extends BaseServiceDB {
         appleContact.emailAddresses &&
         appleContact.emailAddresses.length > 0
       ) {
-        // First, find existing emails in batch
+        // First, find existing emails in batch (chunked to avoid SQLite variable limit)
         const emailAddresses = appleContact.emailAddresses.map((e) =>
           e.value.toLowerCase()
         );
-        const existingEmailsQuery = `
-          SELECT * FROM entities
-          WHERE type = 'Email'
-            AND LOWER(json_extract(properties, '$.address')) IN (${emailAddresses.map(() => '?').join(',')})
-            AND is_current = 1
-            AND deleted_at IS NULL
-        `;
-
-        const existingEmails = super.executeQuery<any>(
-          existingEmailsQuery,
-          emailAddresses
-        );
+        const existingEmails: any[] = [];
+        for (const chunk of chunkArray(emailAddresses, 500)) {
+          const existingEmailsQuery = `
+            SELECT * FROM entities
+            WHERE type = 'Email'
+              AND LOWER(json_extract(properties, '$.address')) IN (${chunk.map(() => '?').join(',')})
+              AND is_current = 1
+              AND deleted_at IS NULL
+          `;
+          existingEmails.push(
+            ...super.executeQuery<any>(existingEmailsQuery, chunk)
+          );
+        }
         const existingEmailMap = new Map(
           existingEmails.map((e) => [
             JSON.parse(e.properties).address.toLowerCase(),
@@ -883,18 +902,19 @@ export class AppleContactsSyncService extends BaseServiceDB {
           p.value.replace(/[\s\-()]/g, '')
         );
 
-        const existingPhonesQuery = `
-          SELECT * FROM entities
-          WHERE type = 'Phone'
-            AND REPLACE(REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', ''), ')', '') IN (${normalizedPhones.map(() => '?').join(',')})
-            AND is_current = 1
-            AND deleted_at IS NULL
-        `;
-
-        const existingPhones = super.executeQuery<any>(
-          existingPhonesQuery,
-          normalizedPhones
-        );
+        const existingPhones: any[] = [];
+        for (const chunk of chunkArray(normalizedPhones, 500)) {
+          const existingPhonesQuery = `
+            SELECT * FROM entities
+            WHERE type = 'Phone'
+              AND REPLACE(REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', ''), ')', '') IN (${chunk.map(() => '?').join(',')})
+              AND is_current = 1
+              AND deleted_at IS NULL
+          `;
+          existingPhones.push(
+            ...super.executeQuery<any>(existingPhonesQuery, chunk)
+          );
+        }
         const existingPhoneMap = new Map(
           existingPhones.map((p) => [
             JSON.parse(p.properties).number.replace(/[\s\-()]/g, ''),
@@ -1166,34 +1186,37 @@ export class AppleContactsSyncService extends BaseServiceDB {
         return { success: true, data: new Map() };
       }
 
-      // Create placeholders for the IN clause
-      const placeholders = contactIds.map(() => '?').join(',');
-
-      // Batch query to get all contact methods in one go
-      const batchSql = `
-        WITH contact_methods AS (
-          SELECT
-            e.*,
-            r.from_entity_id as contact_id,
-            r.relation_type,
-            r.properties as relation_properties,
-            ROW_NUMBER() OVER (
-              PARTITION BY r.from_entity_id, r.relation_type, e.id
-              ORDER BY r.created_at DESC
-            ) as rn
-          FROM entities e
-          INNER JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id IN (${placeholders})
-            AND r.relation_type IN ('has_email', 'has_phone')
-            AND r.deleted_at IS NULL
-            AND e.is_current = 1
+      // Process in chunks to avoid SQLite variable limit
+      const allResults: any[] = [];
+      for (const chunk of chunkArray(contactIds, 500)) {
+        const placeholders = chunk.map(() => '?').join(',');
+        const batchSql = `
+          WITH contact_methods AS (
+            SELECT
+              e.*,
+              r.from_entity_id as contact_id,
+              r.relation_type,
+              r.properties as relation_properties,
+              ROW_NUMBER() OVER (
+                PARTITION BY r.from_entity_id, r.relation_type, e.id
+                ORDER BY r.created_at DESC
+              ) as rn
+            FROM entities e
+            INNER JOIN relations r ON r.to_entity_id = e.id
+            WHERE r.from_entity_id IN (${placeholders})
+              AND r.relation_type IN ('has_email', 'has_phone')
+              AND r.deleted_at IS NULL
+              AND e.is_current = 1
             AND e.deleted_at IS NULL
         )
         SELECT * FROM contact_methods WHERE rn = 1
         ORDER BY contact_id, relation_type, created_at DESC
       `;
 
-      const rows = super.executeQuery<any>(batchSql, contactIds);
+        allResults.push(...super.executeQuery<any>(batchSql, chunk));
+      }
+
+      const rows = allResults;
 
       // Group results by contact ID
       const contactMethodsMap = new Map<
@@ -1347,7 +1370,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * Generate unique ID
    */
   private generateId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    return globalThis.crypto.randomUUID();
   }
 
   // ============================================================

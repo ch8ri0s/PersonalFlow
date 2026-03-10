@@ -20,6 +20,7 @@ export interface ChangeServiceDependencies {
   changeQueueRepo: ChangeQueueRepository;
   syncStateRepo: AppleSyncStateRepository;
   entityService: {
+    getById: (id: string) => Promise<any>;
     updateEntity: (id: string, updates: Record<string, any>) => Promise<any>;
     createEntity: (type: string, data: Record<string, any>) => Promise<any>;
     findByName: (type: string, name: string) => Promise<any>;
@@ -111,8 +112,12 @@ export class MacContactsChangeService {
         await this.applyCompanyChange(change);
       } else if (change.change_type === 'new_fields') {
         await this.applyFieldChange(change);
+      } else if (change.change_type === 'deleted') {
+        await this.deps.entityService.updateEntity(change.contact_id, {
+          is_current: 0,
+          valid_to: new Date().toISOString(),
+        });
       }
-      // 'deleted' changes are handled differently (soft-delete)
 
       await this.deps.changeQueueRepo.updateStatus(changeId, 'applied');
 
@@ -242,18 +247,14 @@ export class MacContactsChangeService {
     }
 
     if (Object.keys(updates).length > 0) {
-      // Build name if name fields changed
+      // Build name if name fields changed — fetch current entity for unchanged parts
       if (updates.given_name || updates.family_name) {
-        const givenName =
-          updates.given_name ??
-          change.field_diffs.find((d) => d.field_name === 'given_name')
-            ?.old_value ??
-          '';
-        const familyName =
-          updates.family_name ??
-          change.field_diffs.find((d) => d.field_name === 'family_name')
-            ?.old_value ??
-          '';
+        const currentEntity = await this.deps.entityService.getById(
+          change.contact_id
+        );
+        const currentProps = currentEntity?.data?.properties || {};
+        const givenName = updates.given_name ?? currentProps.first_name ?? '';
+        const familyName = updates.family_name ?? currentProps.last_name ?? '';
         updates.name = `${givenName} ${familyName}`.trim();
       }
 

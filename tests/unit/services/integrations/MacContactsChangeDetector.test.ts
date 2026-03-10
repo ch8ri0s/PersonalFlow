@@ -43,6 +43,7 @@ describe('MacContactsChangeDetector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSyncStateRepo.findAll.mockResolvedValue([]);
     detector = new MacContactsChangeDetector(
       mockBridge as any,
       mockSyncStateRepo as any,

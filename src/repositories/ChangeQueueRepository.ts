@@ -97,9 +97,11 @@ export class ChangeQueueRepository {
   async findByContactId(contactId: string): Promise<DetectedChange[]> {
     try {
       const sql = `
-        SELECT * FROM detected_changes
-        WHERE contact_id = ?
-        ORDER BY detected_at DESC
+        SELECT dc.*, COALESCE(e.name, 'Unknown') as contact_name
+        FROM detected_changes dc
+        LEFT JOIN entities e ON dc.contact_id = e.id
+        WHERE dc.contact_id = ?
+        ORDER BY dc.detected_at DESC
       `;
 
       const rows = this.db.prepare(sql).all(contactId) as any[];

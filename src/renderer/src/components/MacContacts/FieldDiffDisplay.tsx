@@ -29,7 +29,7 @@ export const FieldDiffDisplay: React.FC<FieldDiffDisplayProps> = ({ diff }) => {
       <span className="text-muted-foreground min-w-24 font-medium">
         {t(
           `settings.integrations.macContacts.changes.fields.${diff.fieldName}`,
-          diff.fieldName
+          { defaultValue: diff.fieldName }
         )}
       </span>
       <span className="line-through text-destructive/70">

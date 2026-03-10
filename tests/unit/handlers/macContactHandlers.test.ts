@@ -573,6 +573,9 @@ describe('macOS Contacts IPC Handlers', () => {
       (mockServices.appleSyncService as any).processWriteBackQueue = vi
         .fn()
         .mockResolvedValue(mockResult);
+      (mockServices as any).writeBackQueueService = {
+        retryFailed: vi.fn().mockResolvedValue(undefined),
+      };
 
       const handler = registeredHandlers.get(
         'macContacts:retryFailedWriteBacks'
@@ -581,8 +584,11 @@ describe('macOS Contacts IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
+        (mockServices as any).writeBackQueueService.retryFailed
+      ).toHaveBeenCalledWith(3);
+      expect(
         (mockServices.appleSyncService as any).processWriteBackQueue
-      ).toHaveBeenCalledWith({ batch_size: 3 });
+      ).toHaveBeenCalledWith();
     });
 
     it('should return error when service is not initialized', async () => {

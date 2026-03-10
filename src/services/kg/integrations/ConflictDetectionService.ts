@@ -78,10 +78,15 @@ interface ContactPair {
  * Conflict Detection Service
  */
 export class ConflictDetectionService {
+  private bridge: MacContactsBridge;
+
   constructor(
     private entityService: EntityService,
-    private syncStateRepo: AppleSyncStateRepository
-  ) {}
+    private syncStateRepo: AppleSyncStateRepository,
+    bridge?: MacContactsBridge
+  ) {
+    this.bridge = bridge || MacContactsBridge.getInstance();
+  }
 
   /**
    * Detect conflicts for a specific contact
@@ -141,12 +146,14 @@ export class ConflictDetectionService {
         return { success: false, applied_value: null, error: context.error };
       }
 
-      const appliedValue = pickValue(
+      const appliedValue = pickValue({
         resolution,
-        context.props,
-        context.appleContact,
-        context.appleField
-      );
+        props: context.props,
+        appleContact: context.appleContact,
+        appleField: context.appleField,
+        localModifiedAt: context.localModifiedAt,
+        appleModifiedAt: context.appleModifiedAt,
+      });
 
       await this.applyResolution(context, appliedValue, resolution);
 
@@ -211,12 +218,12 @@ export class ConflictDetectionService {
       throw new Error(`No sync state found for contact ${contactId}`);
     }
 
-    const entityResult = await this.entityService.getById(contactId);
+    const entityResult = await this.entityService.getEntity(contactId);
     if (!entityResult?.success || !entityResult.data) {
       throw new Error(`Contact entity not found: ${contactId}`);
     }
 
-    const bridge = MacContactsBridge.getInstance();
+    const bridge = this.bridge;
     const appleContact = await bridge.getById(syncState.apple_identifier);
     if (!appleContact) {
       throw new Error(`Apple contact not found: ${syncState.apple_identifier}`);
@@ -229,8 +236,24 @@ export class ConflictDetectionService {
       appleContact: appleContact as Record<string, any>,
       localModifiedAt:
         entity.valid_from?.toString() || new Date().toISOString(),
-      appleModifiedAt: new Date().toISOString(),
+      appleModifiedAt:
+        (appleContact as any).modification_date ||
+        (appleContact as any).modificationDate ||
+        new Date().toISOString(),
     };
+  }
+
+  /** Resolve field name from resolution input or sync state conflict data */
+  private resolveFieldMapping(
+    resolution: ResolutionInput,
+    syncState: any
+  ): { fieldName: string; appleField: string } | { error: string } {
+    const fieldName =
+      resolution.field_name || syncState.conflict_data?.field_name;
+    if (!fieldName) return { error: 'No field name specified' };
+    const appleField = FIELD_MAP[fieldName];
+    if (!appleField) return { error: `Unknown field: ${fieldName}` };
+    return { fieldName, appleField };
   }
 
   /** Load and validate all data needed for conflict resolution */
@@ -245,6 +268,8 @@ export class ConflictDetectionService {
         appleContact: Record<string, any>;
         fieldName: string;
         appleField: string;
+        localModifiedAt: string;
+        appleModifiedAt: string;
       }
     | { success: false; error: string }
   > {
@@ -253,30 +278,33 @@ export class ConflictDetectionService {
     if (!syncState.contact_id)
       return { success: false, error: 'No contact ID in sync state' };
 
-    const entityResult = await this.entityService.getById(syncState.contact_id);
+    const entityResult = await this.entityService.getEntity(
+      syncState.contact_id
+    );
     if (!entityResult?.success || !entityResult.data)
       return { success: false, error: 'Contact not found' };
 
-    const bridge = MacContactsBridge.getInstance();
-    const appleContact = await bridge.getById(syncState.apple_identifier);
+    const appleContact = await this.bridge.getById(syncState.apple_identifier);
     if (!appleContact)
       return { success: false, error: 'Apple contact not found' };
 
-    const fieldName =
-      resolution.field_name || syncState.conflict_data?.field_name;
-    if (!fieldName) return { success: false, error: 'No field name specified' };
-
-    const appleField = FIELD_MAP[fieldName];
-    if (!appleField)
-      return { success: false, error: `Unknown field: ${fieldName}` };
+    const fieldResult = this.resolveFieldMapping(resolution, syncState);
+    if ('error' in fieldResult)
+      return { success: false, error: fieldResult.error };
 
     return {
       success: true,
       syncState,
       props: entityResult.data.properties || {},
       appleContact: appleContact as Record<string, any>,
-      fieldName,
-      appleField,
+      fieldName: fieldResult.fieldName,
+      appleField: fieldResult.appleField,
+      localModifiedAt:
+        entityResult.data.valid_from?.toString() || new Date().toISOString(),
+      appleModifiedAt:
+        (appleContact as any).modification_date ||
+        (appleContact as any).modificationDate ||
+        new Date().toISOString(),
     };
   }
 
@@ -292,14 +320,14 @@ export class ConflictDetectionService {
     appliedValue: any,
     resolution: ResolutionInput
   ): Promise<void> {
-    const bridge = MacContactsBridge.getInstance();
+    const bridge = this.bridge;
 
     await bridge.update(context.syncState.apple_identifier, {
       [context.appleField]: appliedValue,
     } as Partial<MacContactRecord>);
 
-    await this.entityService.update(context.syncState.contact_id, {
-      properties: { ...context.props, [context.fieldName]: appliedValue },
+    await this.entityService.updateEntity(context.syncState.contact_id, {
+      [context.fieldName]: appliedValue,
     });
 
     await this.syncStateRepo.save({
@@ -365,20 +393,28 @@ function classifyFieldChange(
 }
 
 /** Pick the value to apply based on resolution strategy */
-function pickValue(
-  resolution: ResolutionInput,
-  props: Record<string, any>,
-  appleContact: Record<string, any>,
-  appleField: string
-): any {
-  const fieldName = resolution.field_name!;
-  switch (resolution.resolution_strategy) {
+function pickValue(opts: {
+  resolution: ResolutionInput;
+  props: Record<string, any>;
+  appleContact: Record<string, any>;
+  appleField: string;
+  localModifiedAt?: string;
+  appleModifiedAt?: string;
+}): any {
+  const fieldName = opts.resolution.field_name!;
+  switch (opts.resolution.resolution_strategy) {
     case 'prefer_local':
-    case 'newest':
-      return props[fieldName] || '';
+      return opts.props[fieldName] || '';
+    case 'newest': {
+      const localTime = new Date(opts.localModifiedAt || 0).getTime();
+      const appleTime = new Date(opts.appleModifiedAt || 0).getTime();
+      return appleTime > localTime
+        ? opts.appleContact[opts.appleField] || ''
+        : opts.props[fieldName] || '';
+    }
     case 'prefer_apple':
-      return appleContact[appleField] || '';
+      return opts.appleContact[opts.appleField] || '';
     case 'manual':
-      return resolution.manual_value;
+      return opts.resolution.manual_value;
   }
 }

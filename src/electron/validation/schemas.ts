@@ -1268,7 +1268,7 @@ export const macContactsGetConflictsSchema = z.object({}).strict();
 
 export const macContactsResolveConflictSchema = z
   .object({
-    syncStateId: z.string(),
+    syncStateId: uuidSchema,
     resolutionStrategy: z.enum([
       'prefer_local',
       'prefer_apple',
@@ -1276,13 +1276,21 @@ export const macContactsResolveConflictSchema = z
       'manual',
     ]),
     fieldName: z.string().optional(),
-    manualValue: z.any().optional(),
+    manualValue: z
+      .union([
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.array(z.string()),
+        z.null(),
+      ])
+      .optional(),
   })
   .strict();
 
 export const macContactsResolveAllConflictsSchema = z
   .object({
-    syncStateId: z.string(),
+    syncStateId: uuidSchema,
     strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
   })
   .strict();

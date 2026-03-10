@@ -122,30 +122,38 @@ export class WriteBackQueueRepository {
    */
   async dequeue(batchSize: number): Promise<WriteBackEntry[]> {
     try {
-      const selectSql = `
-        SELECT * FROM write_back_queue
-        WHERE status = 'pending'
-        ORDER BY queued_at ASC
-        LIMIT ?
-      `;
+      await this.db.beginTransaction();
+      try {
+        const selectSql = `
+          SELECT * FROM write_back_queue
+          WHERE status = 'pending'
+          ORDER BY queued_at ASC
+          LIMIT ?
+        `;
 
-      const rows = this.db.prepare(selectSql).all(batchSize) as any[];
+        const rows = this.db.prepare(selectSql).all(batchSize) as any[];
 
-      if (rows.length === 0) {
-        return [];
+        if (rows.length === 0) {
+          await this.db.commitTransaction();
+          return [];
+        }
+
+        const ids = rows.map((r) => r.id);
+        const placeholders = ids.map(() => '?').join(',');
+        const updateSql = `
+          UPDATE write_back_queue
+          SET status = 'processing'
+          WHERE id IN (${placeholders})
+        `;
+
+        this.db.prepare(updateSql).run(...ids);
+        await this.db.commitTransaction();
+
+        return rows.map((row: any) => this.rowToEntry(row));
+      } catch (innerError) {
+        await this.db.rollbackTransaction();
+        throw innerError;
       }
-
-      const ids = rows.map((r) => r.id);
-      const placeholders = ids.map(() => '?').join(',');
-      const updateSql = `
-        UPDATE write_back_queue
-        SET status = 'processing'
-        WHERE id IN (${placeholders})
-      `;
-
-      this.db.prepare(updateSql).run(...ids);
-
-      return rows.map((row) => this.rowToEntry(row));
     } catch (error) {
       logger.error('Failed to dequeue write-back entries:', {
         error: error instanceof Error ? error.message : 'Unknown error',

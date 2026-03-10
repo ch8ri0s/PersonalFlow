@@ -70,7 +70,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getStatus');
+      const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
         setStatus(result.data);
       } else {
@@ -85,7 +85,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadSyncStates = async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getSyncStates');
+      const result = await window.kg.invoke('macContacts:getSyncStates', {});
       if (result.success) {
         const states = (result.data || []).map(
           (s: Record<string, unknown>) => ({
@@ -107,7 +107,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadWriteBackStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getWriteBackStatus');
+      const result = await window.kg.invoke(
+        'macContacts:getWriteBackStatus',
+        {}
+      );
       if (result.success && result.data) {
         setQueueStats(result.data);
       }
@@ -208,7 +211,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const requestPermission = async () => {
     try {
-      const result = await window.kg.invoke('macContacts:requestPermission');
+      const result = await window.kg.invoke(
+        'macContacts:requestPermission',
+        {}
+      );
       if (result.success) {
         await loadStatus();
       } else {
@@ -425,16 +431,6 @@ export const AppleContactsSyncPanel: React.FC = () => {
               </p>
             </div>
           </div>
-          {conflictCount(importSummary.conflicts) > 0 && (
-            <button
-              onClick={() => {
-                /* Navigate to duplicates page - Epic 4 */
-              }}
-              className="mt-4 w-full px-4 py-2 bg-warning-600 text-white rounded-lg hover:bg-warning-800 transition-colors"
-            >
-              {t('settings.integrations.macContacts.reviewDuplicates')}
-            </button>
-          )}
         </div>
       )}
 

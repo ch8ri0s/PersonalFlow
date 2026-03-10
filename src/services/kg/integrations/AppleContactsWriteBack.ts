@@ -58,7 +58,7 @@ export function computeFieldDiff(
   for (const [kgField, appleField] of Object.entries(FIELD_MAP)) {
     const kgValue = kgProps[kgField] || '';
     const appleValue =
-      (appleContact as Record<string, unknown>)[appleField] || '';
+      (appleContact as unknown as Record<string, unknown>)[appleField] || '';
     if (kgValue !== appleValue) {
       (changedFields as Record<string, unknown>)[appleField] = kgValue;
       syncedFieldNames.push(kgField);
@@ -73,7 +73,7 @@ async function executeSyncToApple(
   deps: Pick<WriteBackDeps, 'entityService' | 'syncStateRepo'>,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
-  const entityResult = await deps.entityService.getById(contactId);
+  const entityResult = await deps.entityService.getEntity(contactId);
   if (!entityResult?.success || !entityResult.data) {
     return { success: false, error: `Contact not found: ${contactId}` };
   }

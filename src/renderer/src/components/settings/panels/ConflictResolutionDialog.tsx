@@ -166,7 +166,7 @@ export const ConflictResolutionDialog: React.FC<
                     <td className="py-3 pr-4 font-medium text-gray-900">
                       {t(
                         `settings.integrations.macContacts.conflict.fields.${conflict.fieldName}`,
-                        conflict.fieldName
+                        { defaultValue: conflict.fieldName }
                       )}
                     </td>
                     <td className="py-3 pr-4 text-gray-700">

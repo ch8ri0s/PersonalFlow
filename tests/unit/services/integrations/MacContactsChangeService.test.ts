@@ -73,6 +73,13 @@ describe('MacContactsChangeService', () => {
         updateStatus: vi.fn(),
       } as any,
       entityService: {
+        getById: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            id: 'entity-1',
+            properties: { first_name: 'John', last_name: 'Doe' },
+          },
+        }),
         updateEntity: vi.fn().mockResolvedValue({ id: 'entity-1' }),
         createEntity: vi.fn().mockResolvedValue({ id: 'company-new' }),
         findByName: vi.fn().mockResolvedValue(null),

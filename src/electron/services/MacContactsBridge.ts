@@ -158,6 +158,12 @@ export class MacContactsBridge {
         logger.warn('ContactsHelper exited', { code, signal });
         this.helper = undefined;
         this.stdoutBuffer = '';
+        for (const [, entry] of this.pending) {
+          entry.reject(
+            new Error(`ContactsHelper exited (code=${code}, signal=${signal})`)
+          );
+        }
+        this.pending.clear();
       });
       logger.info('ContactsHelper spawned', { helperPath });
     } catch (e: any) {
@@ -286,8 +292,14 @@ export class MacContactsBridge {
         connected: false,
       };
     }
-    // Auto-enable on macOS so status checks work after restart
-    this.enabled = true;
+    if (!this.enabled) {
+      return {
+        platform: process.platform,
+        supported,
+        authorized: this.lastAuthorized,
+        connected: false,
+      };
+    }
     try {
       const data = await this.call<{ authorized: boolean; connected: boolean }>(
         'status'
@@ -297,7 +309,7 @@ export class MacContactsBridge {
         typeof data.authorized === 'boolean'
           ? data.authorized
           : this.lastAuthorized;
-      this.lastAuthorized = authorized || this.lastAuthorized;
+      this.lastAuthorized = authorized;
       return {
         platform: process.platform,
         supported,
@@ -327,15 +339,19 @@ export class MacContactsBridge {
 
   async search(query: string): Promise<MacContactRecord[]> {
     if (!query || !(await this.getStatus()).authorized) return [];
-    // For now, reuse list and filter client-side until search implemented in helper
-    const all = await this.list();
-    const q = query.toLowerCase();
-    return all.filter(
-      (c) =>
-        (c.first_name || '').toLowerCase().includes(q) ||
-        (c.last_name || '').toLowerCase().includes(q) ||
-        (c.organization || '').toLowerCase().includes(q)
-    );
+    try {
+      const data = await this.call<MacContactRecord[]>('search', { query });
+      return Array.isArray(data) ? data : [];
+    } catch {
+      const all = await this.list();
+      const q = query.toLowerCase();
+      return all.filter(
+        (c) =>
+          (c.first_name || '').toLowerCase().includes(q) ||
+          (c.last_name || '').toLowerCase().includes(q) ||
+          (c.organization || '').toLowerCase().includes(q)
+      );
+    }
   }
 
   async getById(id: string): Promise<MacContactRecord | null> {

@@ -121,19 +121,10 @@ function registerPermissionHandlers(
           };
         }
 
-        logger.info(
-          '[IPC Handler] Calling appleSyncService.requestPermission()...'
-        );
         const result = await services.appleSyncService.requestPermission();
-
-        logger.info('[IPC Handler] Raw result from service:', {
+        logger.debug('macContacts:requestPermission result', {
           success: result.success,
-          hasData: !!result.data,
-          data: result.data,
-          error: result.error,
-          fullResult: JSON.stringify(result),
         });
-
         return result;
       } catch (error: any) {
         logger.error(
@@ -540,10 +531,11 @@ function registerWriteBackHandlers(
         if (!(await isWriteBackEnabled(services))) {
           return { success: false, error: 'Write-back is not enabled' };
         }
-        // Retry processes failed entries - maxRetries controls batch_size for retry processing
-        return await services.appleSyncService.processWriteBackQueue({
-          batch_size: params.maxRetries ?? 10,
-        });
+        const maxRetries = params.maxRetries ?? 3;
+        if (services.writeBackQueueService) {
+          await services.writeBackQueueService.retryFailed(maxRetries);
+        }
+        return await services.appleSyncService.processWriteBackQueue();
       } catch (error: any) {
         logger.error('macContacts:retryFailedWriteBacks error:', error);
         return { success: false, error: error.message };

@@ -152,7 +152,19 @@ export class MacContactsChangeDetector {
     const changes: DetectedChange[] = [];
 
     try {
-      const bridgeResult = await this.bridge.getChanges();
+      // Load the most recent change token for incremental sync
+      const syncStates = await this.syncStateRepo.findAll({});
+      const latestToken = syncStates
+        .filter((s) => s.change_token)
+        .sort(
+          (a, b) =>
+            new Date(b.last_synced || 0).getTime() -
+            new Date(a.last_synced || 0).getTime()
+        )[0]?.change_token;
+
+      const bridgeResult = await this.bridge.getChanges(
+        latestToken || undefined
+      );
 
       // Process changed contacts in batches
       const contacts = bridgeResult.contacts || [];

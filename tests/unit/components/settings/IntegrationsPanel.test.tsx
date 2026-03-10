@@ -22,43 +22,48 @@ vi.mock('lucide-react', () => ({
 }));
 
 // Mock IntegrationDetailDialog
-vi.mock('../../../../src/renderer/src/components/settings/panels/IntegrationDetailDialog', () => ({
-  default: ({ open, onOpenChange, service, onRefresh, onDisconnect }: any) =>
-    open && service ? (
-      <div data-testid="integration-detail-dialog">
-        <div data-testid="detail-service-name">{service.name}</div>
-        <button
-          data-testid="integration-detail-refresh-button"
-          onClick={() => {
-            onRefresh(service.id);
-            onOpenChange(false);
-          }}
-        >
-          Refresh
-        </button>
-        <button
-          data-testid="integration-detail-disconnect-button"
-          onClick={() => {
-            onDisconnect(service.id);
-            onOpenChange(false);
-          }}
-        >
-          Disconnect
-        </button>
-        <button
-          data-testid="detail-close-button"
-          onClick={() => onOpenChange(false)}
-        >
-          Close
-        </button>
-      </div>
-    ) : null,
-}));
+vi.mock(
+  '../../../../src/renderer/src/components/settings/panels/IntegrationDetailDialog',
+  () => ({
+    default: ({ open, onOpenChange, service, onRefresh, onDisconnect }: any) =>
+      open && service ? (
+        <div data-testid="integration-detail-dialog">
+          <div data-testid="detail-service-name">{service.name}</div>
+          <button
+            data-testid="integration-detail-refresh-button"
+            onClick={() => {
+              onRefresh(service.id);
+              onOpenChange(false);
+            }}
+          >
+            Refresh
+          </button>
+          <button
+            data-testid="integration-detail-disconnect-button"
+            onClick={() => {
+              onDisconnect(service.id);
+              onOpenChange(false);
+            }}
+          >
+            Disconnect
+          </button>
+          <button
+            data-testid="detail-close-button"
+            onClick={() => onOpenChange(false)}
+          >
+            Close
+          </button>
+        </div>
+      ) : null,
+  })
+);
 
 // Mock UI components
 vi.mock('../../../../src/renderer/src/ui/Card', () => ({
   Card: ({ children, className, ...props }: any) => (
-    <div className={className} {...props}>{children}</div>
+    <div className={className} {...props}>
+      {children}
+    </div>
   ),
   CardContent: ({ children, className }: any) => (
     <div className={className}>{children}</div>
@@ -75,7 +80,15 @@ vi.mock('../../../../src/renderer/src/ui/Card', () => ({
 }));
 
 vi.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
-  Button: ({ children, onClick, disabled, variant, className, 'aria-label': ariaLabel, ...props }: any) => (
+  Button: ({
+    children,
+    onClick,
+    disabled,
+    variant,
+    className,
+    'aria-label': ariaLabel,
+    ...props
+  }: any) => (
     <button
       onClick={onClick}
       disabled={disabled}
@@ -114,9 +127,13 @@ vi.mock('../../../../src/renderer/src/ui/shadcn/alert-dialog', () => {
   return {
     AlertDialog: ({ open, onOpenChange, children }: any) => {
       onOpenChangeRef = onOpenChange;
-      return open ? <div data-testid="alert-dialog-root">{children}</div> : null;
+      return open ? (
+        <div data-testid="alert-dialog-root">{children}</div>
+      ) : null;
     },
-    AlertDialogContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+    AlertDialogContent: ({ children, ...props }: any) => (
+      <div {...props}>{children}</div>
+    ),
     AlertDialogHeader: ({ children }: any) => <div>{children}</div>,
     AlertDialogFooter: ({ children }: any) => <div>{children}</div>,
     AlertDialogTitle: ({ children }: any) => <div>{children}</div>,
@@ -310,7 +327,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /Connect to Gmail/i }));
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
 
       expect(mockActions.onConnect).toHaveBeenCalledWith('gmail');
     });
@@ -391,7 +410,9 @@ describe('IntegrationsPanel', () => {
       fireEvent.click(screen.getByText('Remove'));
 
       // Disconnect confirmation dialog should be shown
-      expect(screen.getByTestId('disconnect-confirmation-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('disconnect-confirmation-dialog')
+      ).toBeInTheDocument();
       expect(screen.getByText('Disconnect Gmail?')).toBeInTheDocument();
     });
 
@@ -406,7 +427,9 @@ describe('IntegrationsPanel', () => {
 
       // Click Remove to open confirmation
       fireEvent.click(screen.getByText('Remove'));
-      expect(screen.getByTestId('disconnect-confirmation-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('disconnect-confirmation-dialog')
+      ).toBeInTheDocument();
 
       // Click Disconnect to confirm
       fireEvent.click(screen.getByTestId('disconnect-confirm-button'));
@@ -470,8 +493,12 @@ describe('IntegrationsPanel', () => {
 
       fireEvent.click(screen.getByText('Remove'));
 
-      expect(screen.getByTestId('disconnect-cancel-button')).toBeInTheDocument();
-      expect(screen.getByTestId('disconnect-confirm-button')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('disconnect-cancel-button')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('disconnect-confirm-button')
+      ).toBeInTheDocument();
     });
 
     it('should show error message on disconnect failure', async () => {
@@ -506,11 +533,15 @@ describe('IntegrationsPanel', () => {
       );
 
       fireEvent.click(screen.getByText('Remove'));
-      expect(screen.getByTestId('disconnect-confirmation-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('disconnect-confirmation-dialog')
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('disconnect-cancel-button'));
 
-      expect(screen.queryByTestId('disconnect-confirmation-dialog')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('disconnect-confirmation-dialog')
+      ).not.toBeInTheDocument();
       expect(mockActions.onDisconnect).not.toHaveBeenCalled();
     });
   });
@@ -537,8 +568,12 @@ describe('IntegrationsPanel', () => {
       const detailTrigger = screen.getByTestId('gmail-view-details-trigger');
       fireEvent.click(detailTrigger);
 
-      expect(screen.getByTestId('integration-detail-dialog')).toBeInTheDocument();
-      expect(screen.getByTestId('detail-service-name')).toHaveTextContent('Gmail');
+      expect(
+        screen.getByTestId('integration-detail-dialog')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('detail-service-name')).toHaveTextContent(
+        'Gmail'
+      );
     });
 
     it('should NOT have a detail trigger for disconnected integrations', () => {
@@ -550,7 +585,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.queryByTestId('gmail-view-details-trigger')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-view-details-trigger')
+      ).not.toBeInTheDocument();
     });
 
     it('should close detail dialog when close button is clicked', () => {
@@ -563,10 +600,14 @@ describe('IntegrationsPanel', () => {
       );
 
       fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
-      expect(screen.getByTestId('integration-detail-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-detail-dialog')
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('detail-close-button'));
-      expect(screen.queryByTestId('integration-detail-dialog')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('integration-detail-dialog')
+      ).not.toBeInTheDocument();
     });
 
     it('should use a semantic button element for detail trigger', () => {
@@ -595,7 +636,9 @@ describe('IntegrationsPanel', () => {
       const detailTrigger = screen.getByTestId('gmail-view-details-trigger');
       fireEvent.click(detailTrigger);
 
-      expect(screen.getByTestId('integration-detail-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-detail-dialog')
+      ).toBeInTheDocument();
     });
   });
 
@@ -679,7 +722,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Connected as test@gmail.com')).toBeInTheDocument();
+      expect(
+        screen.getByText('Connected as test@gmail.com')
+      ).toBeInTheDocument();
       expect(screen.getAllByText('Coming Soon')).toHaveLength(2);
     });
   });
@@ -790,7 +835,7 @@ describe('IntegrationsPanel', () => {
         ...mockGmailService,
         status: {
           connected: true,
-          email: 'test@gmail.com'
+          email: 'test@gmail.com',
         },
       };
 
@@ -825,7 +870,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /Connect to Gmail/i }));
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
 
       await waitFor(() => {
         expect(mockActions.onConnect).toHaveBeenCalledWith('gmail');
@@ -922,113 +969,6 @@ describe('IntegrationsPanel', () => {
       expect(screen.queryByText(/Last sync:/)).not.toBeInTheDocument();
       // Should show "Access granted:" instead
       expect(screen.getByText(/Access granted:/)).toBeInTheDocument();
-    });
-
-    it('should show View Contacts button in development mode for connected macContacts', () => {
-      // Mock NODE_ENV for this test
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'development';
-
-      render(
-        <IntegrationsPanel
-          services={[connectedMacContactsService]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      expect(screen.getByText('View Contacts')).toBeInTheDocument();
-
-      // Restore original env
-      process.env.NODE_ENV = originalEnv;
-    });
-
-    it('should NOT show View Contacts button in production mode', () => {
-      // Mock NODE_ENV for this test
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'production';
-
-      render(
-        <IntegrationsPanel
-          services={[connectedMacContactsService]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
-
-      // Restore original env
-      process.env.NODE_ENV = originalEnv;
-    });
-
-    it('should NOT show View Contacts button for disconnected macContacts', () => {
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'development';
-
-      render(
-        <IntegrationsPanel
-          services={[mockMacContactsService]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
-
-      process.env.NODE_ENV = originalEnv;
-    });
-
-    it('should NOT show View Contacts button for non-macContacts services', () => {
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'development';
-
-      const connectedGmail = {
-        ...mockGmailService,
-        status: { connected: true, email: 'test@gmail.com' },
-      };
-
-      render(
-        <IntegrationsPanel
-          services={[connectedGmail]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      // View Contacts button should only appear for macContacts
-      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
-
-      process.env.NODE_ENV = originalEnv;
-    });
-
-    it('should call IPC handler when View Contacts button is clicked', async () => {
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'development';
-
-      // Mock window.kg.invoke
-      const mockInvoke = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contacts: [], count: 0 }
-      });
-      (window as any).kg = { invoke: mockInvoke };
-
-      render(
-        <IntegrationsPanel
-          services={[connectedMacContactsService]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      const viewButton = screen.getByText('View Contacts');
-      fireEvent.click(viewButton);
-
-      await waitFor(() => {
-        expect(mockInvoke).toHaveBeenCalledWith('macContacts:viewContacts', {});
-      });
-
-      process.env.NODE_ENV = originalEnv;
     });
   });
 });

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { FC, useState, useCallback } from 'react';
 import { Loader2, FolderOpen, CheckCircle } from 'lucide-react';
-import { logger } from '../../../utils/logger';
 import {
   Button,
   Card,
@@ -22,7 +21,6 @@ import { IntegrationsPanelProps, IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
-import { useToast } from '../../../hooks/app/useToast';
 
 /** Action buttons shown for a connected integration */
 const ConnectedActions: FC<{
@@ -31,27 +29,11 @@ const ConnectedActions: FC<{
   isLoading?: boolean;
   onDisconnect: (id: string) => void;
   onRefresh: (id: string) => void;
-  onViewContacts?: () => void;
-}> = ({ id, name, isLoading, onDisconnect, onRefresh, onViewContacts }) => {
+}> = ({ id, name, isLoading, onDisconnect, onRefresh }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
 
   return (
     <>
-      {process.env.NODE_ENV === 'development' &&
-        id === 'macContacts' &&
-        onViewContacts && (
-          <Button
-            onClick={onViewContacts}
-            variant="ghost"
-            size="sm"
-            disabled={isLoading}
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={`View ${name} contacts (Debug)`}
-            data-testid={`${id}-view-contacts-button`}
-          >
-            {tCompanies('viewContacts')}
-          </Button>
-        )}
       <Button
         onClick={() => onRefresh(id)}
         variant="ghost"
@@ -183,16 +165,8 @@ const IntegrationCard: FC<{
   onConnect: (serviceId: string) => void;
   onDisconnect: (serviceId: string) => void;
   onRefresh: (serviceId: string) => void;
-  onViewContacts?: () => void;
   onViewDetails: (service: IntegrationService) => void;
-}> = ({
-  service,
-  onConnect,
-  onDisconnect,
-  onRefresh,
-  onViewContacts,
-  onViewDetails,
-}) => {
+}> = ({ service, onConnect, onDisconnect, onRefresh, onViewDetails }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const {
     id,
@@ -301,7 +275,6 @@ const IntegrationCard: FC<{
             isLoading={isLoading}
             onDisconnect={onDisconnect}
             onRefresh={onRefresh}
-            onViewContacts={onViewContacts}
           />
         ) : (
           <Button
@@ -334,7 +307,6 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   onShowMessage,
 }) => {
   const { tCompanies, tCommon } = useTranslation();
-  const toast = useToast();
 
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
@@ -406,22 +378,6 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
-  const handleViewContacts = async () => {
-    try {
-      const result = await window.kg.invoke('macContacts:viewContacts', {});
-      if (result.success) {
-        logger.debug('Apple Contacts:', result.data);
-        toast.success(
-          tCompanies('foundContacts', { count: result.data.count })
-        );
-      } else {
-        throw new Error(result.error || 'Failed to view contacts');
-      }
-    } catch {
-      toast.error(tCompanies('failedToView', { service: 'Apple Contacts' }));
-    }
-  };
-
   const handleViewDetails = (service: IntegrationService) => {
     setDetailService(service);
     setDetailOpen(true);
@@ -446,7 +402,6 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               onConnect={handleConnect}
               onDisconnect={handleDisconnectRequest}
               onRefresh={handleRefresh}
-              onViewContacts={handleViewContacts}
               onViewDetails={handleViewDetails}
             />
           ))}

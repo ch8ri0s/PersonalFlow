@@ -7,6 +7,7 @@
  * - Sync history (last 10 sync operations)
  * - Permissions/scopes granted (from integration manifest)
  * - Configuration options
+ * - Apple Contacts import & sync panel (Story 9-1)
  */
 
 import React, { FC, useState, useEffect, useCallback } from 'react';
@@ -32,6 +33,7 @@ import type { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
 import { useConsent } from '../../../hooks/useConsent';
+import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -104,10 +106,14 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
       <ArrowRight className="h-4 w-4" aria-hidden="true" />
     );
 
+  const isMacContacts = service.id === 'macContacts';
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-w-md"
+        className={
+          isMacContacts ? 'max-w-2xl max-h-[85vh] overflow-y-auto' : 'max-w-md'
+        }
         data-testid="integration-detail-dialog"
       >
         <DialogHeader>
@@ -335,8 +341,8 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             </>
           )}
 
-          {/* Configuration Options (AC4: configuration options) */}
-          {service.status.connected && (
+          {/* Configuration Options (AC4: configuration options) — non-macContacts only */}
+          {service.status.connected && !isMacContacts && (
             <>
               <Separator />
               <div data-testid="integration-detail-configuration">
@@ -350,6 +356,14 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   </div>
                 </div>
               </div>
+            </>
+          )}
+
+          {/* Apple Contacts Import & Sync (Story 9-1) */}
+          {isMacContacts && (
+            <>
+              <Separator />
+              <AppleContactsSyncPanel />
             </>
           )}
 

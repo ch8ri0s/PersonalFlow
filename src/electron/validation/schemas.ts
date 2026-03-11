@@ -1184,9 +1184,7 @@ export const macContactsRequestPermissionSchema = z.object({});
 
 export const macContactsImportSchema = z
   .object({
-    direction: z
-      .enum(['to_apple', 'from_apple', 'bidirectional'])
-      .optional(),
+    direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional(),
     merge_duplicates: z.boolean().optional().default(true),
     selected_contacts: z.array(appleIdentifierSchema).optional(),
     batch_size: z.number().min(1).max(500).optional().default(50),

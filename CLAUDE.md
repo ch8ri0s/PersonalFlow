@@ -160,6 +160,9 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 - ALWAYS prefer editing existing files over creating new ones
 - NEVER proactively create documentation files unless explicitly requested
 - All changes MUST pass TypeScript and ESLint checks before commit
+- **Verify before done**: Run `npm run typecheck`, `npm run lint`, and affected tests before claiming work is complete
+- **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding
+- **Self-improvement**: After any user correction, update MEMORY.md with a rule that prevents repeating the mistake
 
 ---
 

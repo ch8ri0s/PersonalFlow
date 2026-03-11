@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import symbolSvg from '../../assets/symbol.svg';
 import {
   Users,
   Building2,
@@ -155,9 +156,9 @@ export const SidebarLogo: React.FC<{
 }> = ({ isDev, testIdPrefix, fallbackPrefix }) => (
   <div
     data-testid={tid(testIdPrefix, 'logo', fallbackPrefix)}
-    className="w-8 h-8 rounded-md flex items-center justify-center bg-action-primary text-action-primary-foreground relative"
+    className="w-8 h-8 relative flex items-center justify-center"
   >
-    <span className="font-bold">P</span>
+    <img src={symbolSvg} alt="PersonalFLOW" className="w-8 h-8" />
     {isDev && (
       <span
         data-testid={tid(testIdPrefix, 'dev-badge', fallbackPrefix)}

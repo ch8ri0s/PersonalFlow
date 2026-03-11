@@ -15,8 +15,14 @@ const sharp = require('sharp');
 const isDev = process.env.NODE_ENV === 'development';
 const projectRoot = path.join(__dirname, '..');
 const assetsDir = path.join(projectRoot, 'assets');
+const sourceSvg = path.join(assetsDir, 'symbol.svg');
+// Fallback to PNG if SVG not found
 const sourcePng = path.join(assetsDir, 'personalFlow.png');
 const tempDir = path.join(assetsDir, '.temp-icons');
+
+// Additional output directories
+const extensionIconsDir = path.join(projectRoot, 'extensions', 'linkedin', 'icons');
+const rendererPublicDir = path.join(projectRoot, 'src', 'renderer', 'public');
 
 // Icon sizes for different platforms
 const ICON_SIZES = {
@@ -50,41 +56,18 @@ function cleanupTempDir() {
   }
 }
 
-// Add DEV overlay to an image
-async function addDevOverlay(inputPath, outputPath, size) {
-  const sharp = require('sharp');
+// Dev icons are distinguished by CTA color (#FA9819) — no overlay needed
 
-  // Only add overlay for sizes 64px and larger
-  if (size < 64) {
-    await sharp(inputPath).toFile(outputPath);
-    return;
-  }
-
-  // Calculate overlay dimensions
-  const overlaySize = Math.max(20, Math.round(size * 0.25));
-  const fontSize = Math.max(12, Math.round(overlaySize * 0.6));
-  const padding = Math.round(size * 0.05);
-
-  // Create DEV overlay SVG
-  const devOverlaySvg = `
-    <svg width="${overlaySize}" height="${overlaySize}">
-      <rect x="0" y="0" width="${overlaySize}" height="${overlaySize}"
-            rx="4" ry="4" fill="rgba(255, 69, 0, 0.9)" />
-      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle"
-            fill="white" font-family="Arial, sans-serif" font-weight="bold"
-            font-size="${fontSize}">DEV</text>
-    </svg>
-  `;
-
-  // Apply overlay to the image
-  await sharp(inputPath)
-    .composite([{
-      input: Buffer.from(devOverlaySvg),
-      gravity: 'southeast',
-      blend: 'over'
-    }])
-    .toFile(outputPath);
+// Resolve source file (prefer SVG, fallback to PNG)
+function getSourceFile() {
+  if (fs.existsSync(sourceSvg)) return sourceSvg;
+  if (fs.existsSync(sourcePng)) return sourcePng;
+  return null;
 }
+
+// Brand colors
+const BRAND_COLOR = '#48749e';   // Production icon color (blue)
+const CTA_COLOR = '#FA9819';     // Dev icon color (orange CTA)
 
 // Generate PNG icon at specific size
 async function generatePngIcon(size, isDevMode = false) {
@@ -92,20 +75,29 @@ async function generatePngIcon(size, isDevMode = false) {
   const outputName = `icon_${size}x${size}${isDevMode ? '_dev' : ''}.png`;
   const outputPath = path.join(tempDir, outputName);
 
-  // Resize the source image
+  const sourceFile = getSourceFile();
+  // Resize the source image (sharp handles SVG natively via librsvg)
   const tempPath = path.join(tempDir, `temp_${size}.png`);
-  await sharp(sourcePng)
+  let inputBuffer;
+  if (sourceFile.endsWith('.svg') && isDevMode) {
+    // Swap brand color to CTA color for dev icons
+    const svgContent = fs.readFileSync(sourceFile, 'utf8');
+    inputBuffer = Buffer.from(svgContent.replace(new RegExp(BRAND_COLOR, 'gi'), CTA_COLOR));
+  }
+  const sharpInput = inputBuffer
+    ? sharp(inputBuffer, { density: Math.max(72, Math.round(72 * size / 256)) })
+    : sourceFile.endsWith('.svg')
+      ? sharp(sourceFile, { density: Math.max(72, Math.round(72 * size / 256)) })
+      : sharp(sourceFile);
+  await sharpInput
     .resize(size, size, {
       kernel: sharp.kernel.lanczos3,
       withoutEnlargement: false
     })
     .toFile(tempPath);
 
-  // Add DEV overlay if in development mode
-  if (isDevMode) {
-    await addDevOverlay(tempPath, outputPath, size);
-    fs.unlinkSync(tempPath);
-  } else {
+  // Dev icons are distinguished by CTA color — no overlay needed
+  {
     fs.renameSync(tempPath, outputPath);
   }
 
@@ -207,6 +199,38 @@ async function generateLinuxIcons(isDevMode = false) {
   }
 }
 
+// Generate Chrome extension icons
+async function generateExtensionIcons() {
+  console.log('🧩 Generating Chrome extension icons...');
+
+  fs.mkdirSync(extensionIconsDir, { recursive: true });
+
+  for (const size of [16, 32, 48, 128]) {
+    const iconPath = await generatePngIcon(size, false);
+    const destPath = path.join(extensionIconsDir, `icon-${size}.png`);
+    fs.copyFileSync(iconPath, destPath);
+    console.log(`  ✅ Created icon-${size}.png`);
+  }
+}
+
+// Generate favicon for renderer (Electron tab/window icon)
+async function generateFavicon() {
+  console.log('🌐 Generating favicon...');
+
+  fs.mkdirSync(rendererPublicDir, { recursive: true });
+
+  // Generate multi-size ICO favicon
+  const sharp = require('sharp');
+  const sourceFile = getSourceFile();
+  const sizes = [16, 32, 48];
+  const faviconPath = path.join(rendererPublicDir, 'favicon.ico');
+
+  // Use the 32x32 PNG as favicon.ico (browsers handle PNG-in-ICO fine)
+  const iconPath = await generatePngIcon(32, false);
+  fs.copyFileSync(iconPath, faviconPath);
+  console.log('  ✅ Created favicon.ico');
+}
+
 // Main execution
 async function main() {
   console.log('🎨 PersonalFlow Icon Generator');
@@ -214,10 +238,12 @@ async function main() {
   console.log('');
 
   // Check source file
-  if (!fs.existsSync(sourcePng)) {
-    console.error(`❌ Source PNG not found: ${sourcePng}`);
+  const sourceFile = getSourceFile();
+  if (!sourceFile) {
+    console.error(`❌ Source file not found. Looked for:\n  ${sourceSvg}\n  ${sourcePng}`);
     process.exit(1);
   }
+  console.log(`📄 Source: ${path.basename(sourceFile)}`);
 
   try {
     // Ensure dependencies
@@ -236,6 +262,12 @@ async function main() {
     await generateLinuxIcons(false);  // Production
     await generateLinuxIcons(true);   // Development
 
+    // Generate Chrome extension icons
+    await generateExtensionIcons();
+
+    // Generate favicon
+    await generateFavicon();
+
     // Cleanup
     cleanupTempDir();
 
@@ -252,6 +284,10 @@ async function main() {
     console.log('  Linux:');
     console.log('    • assets/icon.png (Production)');
     console.log('    • assets/icon-dev.png (Development)');
+    console.log('  Chrome Extension:');
+    console.log('    • extensions/linkedin/icons/icon-{16,32,48,128}.png');
+    console.log('  Favicon:');
+    console.log('    • src/renderer/public/favicon.ico');
 
   } catch (error) {
     console.error('❌ Error generating icons:', error);
@@ -265,4 +301,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { generatePngIcon, addDevOverlay };
+module.exports = { generatePngIcon };

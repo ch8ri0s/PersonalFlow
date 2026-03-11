@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { ChevronLeft } from 'lucide-react';
+import logoColor from '../../assets/logo-color.png';
 import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -10,7 +11,6 @@ import {
   tid,
   buildNavItems,
   getNavSection,
-  SidebarLogo,
   ExpandedNavItem,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
@@ -43,15 +43,20 @@ const SidebarHeader: React.FC<HeaderPropsWithTranslation> = ({
       data-testid={tid(testIdPrefix, 'branding', FALLBACK_PREFIX)}
       className="flex items-center gap-2"
     >
-      <SidebarLogo
-        isDev={isDev}
-        testIdPrefix={testIdPrefix}
-        fallbackPrefix={FALLBACK_PREFIX}
+      <img
+        src={logoColor}
+        alt="PersonalFLOW"
+        className="h-7"
+        data-testid={tid(testIdPrefix, 'logo', FALLBACK_PREFIX)}
       />
-      <span className="text-[15px] font-medium text-sidebar-foreground">
-        Personal<span style={{ color: 'var(--action-primary)' }}>FLOW</span>
-        {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
-      </span>
+      {isDev && (
+        <span
+          data-testid={tid(testIdPrefix, 'dev-badge', FALLBACK_PREFIX)}
+          className="text-orange-500 text-xs font-bold"
+        >
+          (Dev)
+        </span>
+      )}
     </div>
     <button
       data-testid={tid(testIdPrefix, 'collapse-button', FALLBACK_PREFIX)}

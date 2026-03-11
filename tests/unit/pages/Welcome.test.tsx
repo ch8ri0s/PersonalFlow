@@ -64,10 +64,9 @@ describe('Welcome page', () => {
   });
 
   describe('AC1: Welcome Screen Rendering', () => {
-    it('renders the PersonalFLOW title', () => {
+    it('renders the PersonalFLOW logo', () => {
       render(<Welcome />);
-      expect(screen.getByText('Personal')).toBeInTheDocument();
-      expect(screen.getByText('FLOW')).toBeInTheDocument();
+      expect(screen.getByAltText('PersonalFLOW')).toBeInTheDocument();
     });
 
     it('renders the subtitle/value proposition', () => {

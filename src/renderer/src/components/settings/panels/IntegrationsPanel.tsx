@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { FC, useState, useCallback } from 'react';
-import { Loader2, FolderOpen, CheckCircle } from 'lucide-react';
+import { Loader2, FolderOpen, CheckCircle, ChevronRight } from 'lucide-react';
 import {
   Button,
   Card,
@@ -21,58 +21,6 @@ import { IntegrationsPanelProps, IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
-
-/** Action buttons shown for a connected integration */
-const ConnectedActions: FC<{
-  id: string;
-  name: string;
-  isLoading?: boolean;
-  onDisconnect: (id: string) => void;
-  onRefresh: (id: string) => void;
-}> = ({ id, name, isLoading, onDisconnect, onRefresh }) => {
-  const { tCompanies, tSettings, tCommon } = useTranslation();
-
-  return (
-    <>
-      <Button
-        onClick={() => onRefresh(id)}
-        variant="ghost"
-        size="sm"
-        disabled={isLoading}
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={tCompanies('refreshConnection', { name })}
-        data-testid={`${id}-refresh-button`}
-      >
-        {isLoading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          tCommon('refresh')
-        )}
-      </Button>
-      <Button
-        onClick={() => onDisconnect(id)}
-        variant="outline"
-        size="sm"
-        disabled={isLoading}
-        className="text-destructive border-destructive hover:bg-destructive/10"
-        aria-label={tCompanies('removeConnection', { name })}
-        data-testid={`${id}-remove-button`}
-      >
-        {isLoading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            {tCompanies('removing')}
-          </>
-        ) : (
-          tCompanies('remove')
-        )}
-      </Button>
-      <Badge className="btn-action" data-testid={`${id}-status-badge`}>
-        {tSettings('connected')}
-      </Badge>
-    </>
-  );
-};
 
 /** LinkedIn extension card — sideloading UI instead of OAuth */
 const LinkedInExtensionCard: FC<{
@@ -163,10 +111,8 @@ const LinkedInExtensionCard: FC<{
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
-  onDisconnect: (serviceId: string) => void;
-  onRefresh: (serviceId: string) => void;
   onViewDetails: (service: IntegrationService) => void;
-}> = ({ service, onConnect, onDisconnect, onRefresh, onViewDetails }) => {
+}> = ({ service, onConnect, onViewDetails }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const {
     id,
@@ -232,70 +178,77 @@ const IntegrationCard: FC<{
       ? tCompanies('accessGranted', { date: status.lastSync.toLocaleString() })
       : null;
 
-  const infoContent = (
-    <>
-      <Icon className="h-8 w-8 text-foreground shrink-0" aria-hidden="true" />
-      <div className="text-left">
-        <h4 className="text-foreground font-medium">{name}</h4>
-        <p className="text-sm text-muted-foreground">{description}</p>
-        <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
-        {lastSyncLine && id !== 'macContacts' && (
-          <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
-        )}
-        {consentLine && (
-          <p className="text-xs text-muted-foreground">{consentLine}</p>
-        )}
-      </div>
-    </>
-  );
+  if (status.connected) {
+    return (
+      <button
+        type="button"
+        className="flex items-center justify-between w-full p-3 border rounded-lg cursor-pointer bg-transparent text-left transition-colors hover:bg-accent/50 hover:border-accent-foreground/20 group"
+        onClick={() => onViewDetails(service)}
+        aria-label={tCompanies('viewDetails') + ': ' + name}
+        data-testid={`${id}-view-details-trigger`}
+      >
+        <div className="flex items-center gap-3">
+          <Icon
+            className="h-8 w-8 text-foreground shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <div className="flex items-center gap-2">
+              <h4 className="text-foreground font-medium">{name}</h4>
+              <Badge className="btn-action" data-testid={`${id}-status-badge`}>
+                {tSettings('connected')}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">{description}</p>
+            <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
+            {lastSyncLine && id !== 'macContacts' && (
+              <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
+            )}
+            {consentLine && (
+              <p className="text-xs text-muted-foreground">{consentLine}</p>
+            )}
+          </div>
+        </div>
+        <ChevronRight
+          className="h-5 w-5 text-muted-foreground shrink-0 transition-transform group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </button>
+    );
+  }
 
   return (
     <div
       className="flex items-center justify-between p-3 border rounded-lg"
       data-testid={`${id}-integration-card`}
     >
-      {status.connected ? (
-        <button
-          type="button"
-          className="flex items-center gap-3 cursor-pointer bg-transparent border-none p-0 m-0"
-          onClick={() => onViewDetails(service)}
-          aria-label={tCompanies('viewDetails') + ': ' + name}
-          data-testid={`${id}-view-details-trigger`}
-        >
-          {infoContent}
-        </button>
-      ) : (
-        <div className="flex items-center gap-3">{infoContent}</div>
-      )}
+      <div className="flex items-center gap-3">
+        <Icon className="h-8 w-8 text-foreground shrink-0" aria-hidden="true" />
+        <div className="text-left">
+          <h4 className="text-foreground font-medium">{name}</h4>
+          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
+        </div>
+      </div>
       <div className="flex items-center gap-2">
-        {status.connected ? (
-          <ConnectedActions
-            id={id}
-            name={name}
-            isLoading={isLoading}
-            onDisconnect={onDisconnect}
-            onRefresh={onRefresh}
-          />
-        ) : (
-          <Button
-            onClick={() => onConnect(id)}
-            variant="outline"
-            size="sm"
-            disabled={isLoading}
-            className="border-action text-action hover:bg-action-accent"
-            aria-label={tCompanies('connectTo', { name })}
-            data-testid={`${id}-connect-button`}
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                {tCompanies('connecting')}
-              </>
-            ) : (
-              tSettings('connect')
-            )}
-          </Button>
-        )}
+        <Button
+          onClick={() => onConnect(id)}
+          variant="outline"
+          size="sm"
+          disabled={isLoading}
+          className="border-action text-action hover:bg-action-accent"
+          aria-label={tCompanies('connectTo', { name })}
+          data-testid={`${id}-connect-button`}
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              {tCompanies('connecting')}
+            </>
+          ) : (
+            tSettings('connect')
+          )}
+        </Button>
       </div>
     </div>
   );
@@ -400,8 +353,6 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               key={service.id}
               service={service}
               onConnect={handleConnect}
-              onDisconnect={handleDisconnectRequest}
-              onRefresh={handleRefresh}
               onViewDetails={handleViewDetails}
             />
           ))}

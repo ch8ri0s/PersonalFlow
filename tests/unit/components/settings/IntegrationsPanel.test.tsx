@@ -14,11 +14,14 @@ vi.mock('lucide-react', () => ({
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
   AlertCircle: () => <div data-testid="alert-icon" />,
-  CheckCircle2: () => <div data-testid="check-circle-icon" />,
+  CheckCircle: () => <div data-testid="check-circle-icon" />,
+  CheckCircle2: () => <div data-testid="check-circle2-icon" />,
   XCircle: () => <div data-testid="x-circle-icon" />,
   Info: () => <div data-testid="info-icon" />,
   ArrowRight: () => <div data-testid="arrow-right-icon" />,
   RefreshCw: () => <div data-testid="refresh-cw-icon" />,
+  ChevronRight: () => <div data-testid="chevron-right-icon" />,
+  FolderOpen: () => <div data-testid="folder-open-icon" />,
 }));
 
 // Mock IntegrationDetailDialog
@@ -385,7 +388,7 @@ describe('IntegrationsPanel', () => {
       expect(screen.getByText(/Last sync:/)).toBeInTheDocument();
     });
 
-    it('should show Remove and Refresh buttons when connected', () => {
+    it('should show Connected badge on the card when connected', () => {
       render(
         <IntegrationsPanel
           services={[connectedGmailService]}
@@ -394,11 +397,10 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Remove')).toBeInTheDocument();
-      expect(screen.getByText('Refresh')).toBeInTheDocument();
+      expect(screen.getByText('Connected')).toBeInTheDocument();
     });
 
-    it('should open disconnect confirmation dialog when Remove is clicked', () => {
+    it('should show chevron icon indicating clickability', () => {
       render(
         <IntegrationsPanel
           services={[connectedGmailService]}
@@ -407,31 +409,45 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Remove'));
+      expect(screen.getByTestId('chevron-right-icon')).toBeInTheDocument();
+    });
 
-      // Disconnect confirmation dialog should be shown
+    it('should open detail dialog when connected card is clicked', () => {
+      render(
+        <IntegrationsPanel
+          services={[connectedGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
+
+      expect(
+        screen.getByTestId('integration-detail-dialog')
+      ).toBeInTheDocument();
+    });
+
+    it('should call onDisconnect via detail dialog disconnect button', async () => {
+      render(
+        <IntegrationsPanel
+          services={[connectedGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      // Open detail dialog
+      fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
+      // Click disconnect in detail dialog (opens confirmation)
+      fireEvent.click(
+        screen.getByTestId('integration-detail-disconnect-button')
+      );
       expect(
         screen.getByTestId('disconnect-confirmation-dialog')
       ).toBeInTheDocument();
-      expect(screen.getByText('Disconnect Gmail?')).toBeInTheDocument();
-    });
 
-    it('should call onDisconnect when disconnect is confirmed', async () => {
-      render(
-        <IntegrationsPanel
-          services={[connectedGmailService]}
-          actions={mockActions}
-          onShowMessage={mockOnShowMessage}
-        />
-      );
-
-      // Click Remove to open confirmation
-      fireEvent.click(screen.getByText('Remove'));
-      expect(
-        screen.getByTestId('disconnect-confirmation-dialog')
-      ).toBeInTheDocument();
-
-      // Click Disconnect to confirm
+      // Confirm disconnect
       fireEvent.click(screen.getByTestId('disconnect-confirm-button'));
 
       await waitFor(() => {
@@ -439,7 +455,7 @@ describe('IntegrationsPanel', () => {
       });
     });
 
-    it('should call onRefresh when Refresh button is clicked', () => {
+    it('should call onRefresh via detail dialog refresh button', () => {
       render(
         <IntegrationsPanel
           services={[connectedGmailService]}
@@ -448,7 +464,10 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Refresh'));
+      // Open detail dialog
+      fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
+      // Click refresh in detail dialog
+      fireEvent.click(screen.getByTestId('integration-detail-refresh-button'));
 
       expect(mockActions.onRefresh).toHaveBeenCalledWith('gmail');
     });
@@ -463,6 +482,14 @@ describe('IntegrationsPanel', () => {
       },
     };
 
+    /** Helper: open detail dialog then click disconnect to trigger confirmation */
+    const openDisconnectDialog = () => {
+      fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
+      fireEvent.click(
+        screen.getByTestId('integration-detail-disconnect-button')
+      );
+    };
+
     it('should show confirmation dialog with service name', () => {
       render(
         <IntegrationsPanel
@@ -472,7 +499,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Remove'));
+      openDisconnectDialog();
 
       expect(screen.getByText('Disconnect Gmail?')).toBeInTheDocument();
       expect(
@@ -491,7 +518,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Remove'));
+      openDisconnectDialog();
 
       expect(
         screen.getByTestId('disconnect-cancel-button')
@@ -512,7 +539,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Remove'));
+      openDisconnectDialog();
       fireEvent.click(screen.getByTestId('disconnect-confirm-button'));
 
       await waitFor(() => {
@@ -532,7 +559,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Remove'));
+      openDisconnectDialog();
       expect(
         screen.getByTestId('disconnect-confirmation-dialog')
       ).toBeInTheDocument();
@@ -847,16 +874,16 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      // Disconnect now goes through confirmation dialog
-      fireEvent.click(screen.getByText('Remove'));
+      // Open detail dialog, then disconnect via confirmation
+      fireEvent.click(screen.getByTestId('gmail-view-details-trigger'));
+      fireEvent.click(
+        screen.getByTestId('integration-detail-disconnect-button')
+      );
       fireEvent.click(screen.getByTestId('disconnect-confirm-button'));
 
       await waitFor(() => {
         expect(mockActions.onDisconnect).toHaveBeenCalledWith('gmail');
       });
-
-      fireEvent.click(screen.getByText('Refresh'));
-      expect(mockActions.onRefresh).toHaveBeenCalledWith('gmail');
     });
 
     it('should handle action errors gracefully', async () => {

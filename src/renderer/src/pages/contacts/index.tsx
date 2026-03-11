@@ -137,7 +137,7 @@ export const ContactsPage: React.FC = () => {
   return (
     <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
       <PageHeader
-        title={`${tContacts('title')} · ${displayContacts?.length ?? 0}`}
+        title={`${tContacts('title')} · ${searchQuery ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
         actions={
           <div className="flex items-center gap-4">
             <CompanyFilterDropdown
@@ -190,6 +190,15 @@ export const ContactsPage: React.FC = () => {
               isLoading={isLoadingContacts}
               error={localError}
               highlightMap={searchHighlightMap}
+              totalContacts={
+                searchQuery ? undefined : contactsLogic.totalContacts
+              }
+              serverPagination={
+                searchQuery ? undefined : contactsLogic.pagination
+              }
+              onServerPaginationChange={
+                searchQuery ? undefined : contactsLogic.setPagination
+              }
               data-testid="page-contacts-table"
             />
           )}

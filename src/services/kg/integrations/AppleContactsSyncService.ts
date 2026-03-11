@@ -97,6 +97,34 @@ export class AppleContactsSyncService extends BaseServiceDB {
   protected async initializeService(): Promise<void> {
     // Service initialized - sync state stored as Knowledge Graph entities
     this.initialized = true;
+
+    // Auto-enable bridge on macOS if user previously connected successfully.
+    // First connection must be a manual trigger (requestPermission). Subsequent
+    // app restarts auto-reconnect by checking for existing sync states.
+    if (this.isMacOS()) {
+      try {
+        const existingStates = await this.syncStateRepo.findAll();
+        if (existingStates.length > 0) {
+          const bridge = MacContactsBridge.getInstance();
+          const status = await bridge.enable();
+          logger.info('MacContactsBridge auto-reconnected on startup', {
+            authorized: status.authorized,
+            connected: status.connected,
+            previousSyncStates: existingStates.length,
+          });
+        } else {
+          logger.info(
+            'MacContactsBridge: no previous sync states, skipping auto-connect'
+          );
+        }
+      } catch (error) {
+        // Non-fatal: bridge may not be available in all environments
+        logger.warn('MacContactsBridge auto-enable failed (non-fatal)', {
+          error: (error as Error).message,
+        });
+      }
+    }
+
     logger.info('AppleContactsSyncService initialized');
   }
 

@@ -31,12 +31,12 @@ export interface ChangeServiceDependencies {
       filter?: Record<string, any>
     ) => Promise<any[]>;
     updateRelation: (id: string, updates: Record<string, any>) => Promise<any>;
-    createRelation: (
-      fromId: string,
-      toId: string,
-      type: string,
-      data?: Record<string, any>
-    ) => Promise<any>;
+    createRelation: (options: {
+      from: string;
+      to: string;
+      type: string;
+      properties?: Record<string, any>;
+    }) => Promise<any>;
   };
   auditLogService?: {
     logEvent: (
@@ -314,12 +314,12 @@ export class MacContactsChangeService {
         relationData.job_title = newJobTitle;
       }
 
-      await this.deps.relationshipService.createRelation(
-        change.contact_id,
-        company.id,
-        'works_at',
-        relationData
-      );
+      await this.deps.relationshipService.createRelation({
+        from: change.contact_id,
+        to: company.id,
+        type: 'works_at',
+        properties: relationData,
+      });
     }
 
     // Also apply any non-company field changes

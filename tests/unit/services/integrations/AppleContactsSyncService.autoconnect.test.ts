@@ -3,10 +3,11 @@
 /**
  * Tests for AppleContactsSyncService auto-reconnect on startup
  * Verifies that:
- * - Bridge auto-enables when previous sync states exist (returning user)
- * - Bridge does NOT auto-enable on first launch (no sync states)
+ * - Bridge auto-enables when connection flag is set (returning user)
+ * - Bridge does NOT auto-enable on first launch (no connection flag)
  * - Bridge does NOT auto-enable on non-macOS platforms
  * - Auto-enable failures are non-fatal
+ * - requestPermission saves the connection flag on success
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -55,13 +56,37 @@ vi.mock('../../../../src/utils/logger', () => ({
 
 import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
 
-function createMockDb(syncStates: unknown[] = []) {
+/**
+ * Create a minimal mock DB (still needed for AppleSyncStateRepository in constructor)
+ */
+function createMockDb() {
+  const mockPrepare = vi.fn().mockReturnValue({
+    get: vi.fn(),
+    run: vi.fn(),
+    all: vi.fn().mockReturnValue([]),
+  });
+
   return {
     isConnected: vi.fn().mockReturnValue(true),
-    prepare: vi.fn().mockReturnValue({
-      all: vi.fn().mockReturnValue(syncStates),
-      run: vi.fn(),
-      get: vi.fn(),
+    db: {
+      prepare: mockPrepare,
+      exec: vi.fn(),
+    },
+    prepare: mockPrepare,
+  };
+}
+
+/**
+ * Create a mock SettingsService that returns the given connected state
+ */
+function createMockSettingsService(connected: boolean) {
+  return {
+    getSetting: vi.fn().mockResolvedValue({
+      success: true,
+      data: connected,
+    }),
+    setSetting: vi.fn().mockResolvedValue({
+      success: true,
     }),
   };
 }
@@ -74,7 +99,14 @@ function createMockServices() {
       getEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
     },
     relationshipService: {
-      createRelation: vi.fn().mockResolvedValue({ success: true }),
+      createRelation: vi.fn().mockImplementation((options) => {
+        if (typeof options === 'string') {
+          throw new Error(
+            'createRelation expects CreateRelationOptions object, not positional args'
+          );
+        }
+        return Promise.resolve({ success: true });
+      }),
       relationExists: vi.fn().mockResolvedValue(false),
     },
     searchService: {
@@ -92,22 +124,11 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     vi.clearAllMocks();
   });
 
-  describe('when previous sync states exist (returning user)', () => {
+  describe('when connection flag is set (returning user)', () => {
     it('should auto-enable the bridge on initialize', async () => {
-      const existingSyncStates = [
-        {
-          id: 'sync-1',
-          contact_id: 'contact-1',
-          apple_identifier: 'apple-1',
-          last_synced: '2026-03-01T00:00:00Z',
-          sync_status: 'synced',
-          sync_direction: 'from_apple',
-          metadata: '{}',
-        },
-      ];
-
-      const mockDb = createMockDb(existingSyncStates);
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(true);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
       const service = new AppleContactsSyncService(
@@ -118,6 +139,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
@@ -125,20 +147,9 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
 
     it('should report authorized status after auto-reconnect', async () => {
-      const existingSyncStates = [
-        {
-          id: 'sync-1',
-          contact_id: 'contact-1',
-          apple_identifier: 'apple-1',
-          last_synced: '2026-03-01T00:00:00Z',
-          sync_status: 'synced',
-          sync_direction: 'from_apple',
-          metadata: '{}',
-        },
-      ];
-
-      const mockDb = createMockDb(existingSyncStates);
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(true);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
       const service = new AppleContactsSyncService(
@@ -149,6 +160,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
@@ -160,10 +172,11 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
   });
 
-  describe('when no previous sync states exist (first-time user)', () => {
+  describe('when no connection flag exists (first-time user)', () => {
     it('should NOT auto-enable the bridge', async () => {
-      const mockDb = createMockDb([]); // No sync states
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
       const service = new AppleContactsSyncService(
@@ -174,6 +187,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
@@ -181,8 +195,9 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
 
     it('should report notDetermined permission for first-time user', async () => {
-      const mockDb = createMockDb([]);
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
       // Bridge not enabled → getStatus returns authorized: false
@@ -201,6 +216,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
@@ -212,22 +228,33 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
   });
 
+  describe('when no settingsService is injected', () => {
+    it('should NOT auto-enable the bridge (graceful degradation)', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      // No setSettingsService call
+
+      await service.initialize();
+
+      expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
+    });
+  });
+
   describe('on non-macOS platforms', () => {
     it('should NOT attempt to enable the bridge', async () => {
-      const existingSyncStates = [
-        {
-          id: 'sync-1',
-          contact_id: 'contact-1',
-          apple_identifier: 'apple-1',
-          last_synced: '2026-03-01T00:00:00Z',
-          sync_status: 'synced',
-          sync_direction: 'from_apple',
-          metadata: '{}',
-        },
-      ];
-
-      const mockDb = createMockDb(existingSyncStates);
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(true);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(false) };
 
       const service = new AppleContactsSyncService(
@@ -238,6 +265,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
@@ -245,26 +273,11 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
   });
 
-  describe('error resilience', () => {
-    it('should not fail initialization if bridge enable throws', async () => {
-      const existingSyncStates = [
-        {
-          id: 'sync-1',
-          contact_id: 'contact-1',
-          apple_identifier: 'apple-1',
-          last_synced: '2026-03-01T00:00:00Z',
-          sync_status: 'synced',
-          sync_direction: 'from_apple',
-          metadata: '{}',
-        },
-      ];
-
-      mockSwiftBridge.enable.mockRejectedValueOnce(
-        new Error('ContactsHelper not available')
-      );
-
-      const mockDb = createMockDb(existingSyncStates);
+  describe('requestPermission saves connection flag', () => {
+    it('should save connection flag when permission is granted', async () => {
+      const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
       const service = new AppleContactsSyncService(
@@ -275,23 +288,87 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
+
+      await service.initialize();
+
+      await service.requestPermission();
+
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.connected',
+          value: true,
+        })
+      );
+    });
+
+    it('should NOT save connection flag when permission is denied', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: false,
+        connected: false,
+      });
+
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+
+      await service.initialize();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(true);
+      expect(result.data?.granted).toBe(false);
+      expect(mockSettings.setSetting).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('error resilience', () => {
+    it('should not fail initialization if bridge enable throws', async () => {
+      mockSwiftBridge.enable.mockRejectedValueOnce(
+        new Error('ContactsHelper not available')
+      );
+
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(true);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
 
       // Should not throw
       await expect(service.initialize()).resolves.not.toThrow();
     });
 
-    it('should not fail initialization if syncStateRepo query throws', async () => {
-      const mockDb = {
-        isConnected: vi.fn().mockReturnValue(true),
-        prepare: vi.fn().mockReturnValue({
-          all: vi.fn().mockImplementation(() => {
-            throw new Error('SQLITE_ERROR: no such table: apple_sync_state');
-          }),
-          run: vi.fn(),
-          get: vi.fn(),
-        }),
+    it('should not fail initialization if getSetting throws', async () => {
+      const mockSettings = {
+        getSetting: vi
+          .fn()
+          .mockRejectedValue(new Error('SettingsService not ready')),
+        setSetting: vi.fn(),
       };
 
+      const mockDb = createMockDb();
       const mocks = createMockServices();
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
@@ -303,6 +380,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.transactionManager as any,
         platformChecker
       );
+      service.setSettingsService(mockSettings as any);
 
       // Should not throw — error is caught and logged
       await expect(service.initialize()).resolves.not.toThrow();

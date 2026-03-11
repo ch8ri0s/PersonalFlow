@@ -49,13 +49,13 @@ export interface RelationshipServiceLike {
       | 'both'
       | Partial<QueryRelationOptions>
   ): Promise<ServiceResult<Relation[]>>;
-  createRelation(
-    from: string,
-    to: string,
-    type: string,
-    properties?: Record<string, unknown>,
-    userId?: string
-  ): Promise<ServiceResult<unknown>>;
+  createRelation(options: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+    userId?: string;
+  }): Promise<ServiceResult<unknown>>;
 }
 
 /** Minimal interface for SearchService dependency */

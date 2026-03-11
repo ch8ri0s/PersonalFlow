@@ -541,12 +541,12 @@ export class EntityExtractionService extends BaseService {
         company_name: exp.company,
       });
 
-      await this.relationshipService.createRelation(
-        contactId,
-        companyEntity.data!.id,
-        'works_at',
-        { title: exp.title, duration: exp.duration }
-      );
+      await this.relationshipService.createRelation({
+        from: contactId,
+        to: companyEntity.data!.id,
+        type: 'works_at',
+        properties: { title: exp.title, duration: exp.duration },
+      });
     }
   }
 }

@@ -87,7 +87,14 @@ describe('MacContactsChangeService', () => {
       relationshipService: {
         getRelations: vi.fn().mockResolvedValue([]),
         updateRelation: vi.fn(),
-        createRelation: vi.fn(),
+        createRelation: vi.fn().mockImplementation((options) => {
+          if (typeof options === 'string') {
+            throw new Error(
+              'createRelation expects CreateRelationOptions object, not positional args'
+            );
+          }
+          return Promise.resolve({ success: true });
+        }),
       },
       auditLogService: {
         logEvent: vi.fn().mockResolvedValue({ success: true }),
@@ -181,10 +188,12 @@ describe('MacContactsChangeService', () => {
       });
       // New relationship created
       expect(deps.relationshipService.createRelation).toHaveBeenCalledWith(
-        'entity-1',
-        'company-new',
-        'works_at',
-        expect.objectContaining({ is_current: true })
+        expect.objectContaining({
+          from: 'entity-1',
+          to: 'company-new',
+          type: 'works_at',
+          properties: expect.objectContaining({ is_current: true }),
+        })
       );
     });
 
@@ -209,10 +218,12 @@ describe('MacContactsChangeService', () => {
 
       expect(deps.entityService.createEntity).not.toHaveBeenCalled();
       expect(deps.relationshipService.createRelation).toHaveBeenCalledWith(
-        'entity-1',
-        'company-existing',
-        'works_at',
-        expect.any(Object)
+        expect.objectContaining({
+          from: 'entity-1',
+          to: 'company-existing',
+          type: 'works_at',
+          properties: expect.any(Object),
+        })
       );
     });
 

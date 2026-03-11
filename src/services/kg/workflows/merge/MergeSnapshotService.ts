@@ -37,13 +37,13 @@ interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string
   ): Promise<ServiceResult<SnapshotRelation[]>>;
-  createRelation(
-    from: string,
-    to: string,
-    type: string,
-    properties?: Record<string, unknown>,
-    userId?: string
-  ): Promise<ServiceResult<unknown>>;
+  createRelation(options: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+    userId?: string;
+  }): Promise<ServiceResult<unknown>>;
 }
 
 export class MergeSnapshotService {
@@ -214,13 +214,13 @@ export class MergeSnapshotService {
     )) {
       for (const relation of relations as SnapshotRelation[]) {
         try {
-          await this.relationshipService.createRelation(
-            relation.from_entity_id,
-            relation.to_entity_id,
-            relation.relation_type,
-            relation.properties,
-            userId
-          );
+          await this.relationshipService.createRelation({
+            from: relation.from_entity_id,
+            to: relation.to_entity_id,
+            type: relation.relation_type,
+            properties: relation.properties,
+            userId,
+          });
         } catch (error) {
           logger.warn('Failed to restore relationship during undo', {
             entityId: snapshot.entity_id,

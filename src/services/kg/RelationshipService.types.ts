@@ -139,11 +139,7 @@ export interface RelationshipService {
 
   // CRUD operations
   createRelation(
-    from: string,
-    to: string,
-    type: RelationType | string,
-    properties?: Record<string, any>,
-    userId?: string
+    options: CreateRelationOptions
   ): Promise<ServiceResult<Relation>>;
   getRelation(id: string): Promise<ServiceResult<Relation | null>>;
   updateRelation(

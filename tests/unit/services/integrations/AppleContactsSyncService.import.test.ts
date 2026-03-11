@@ -70,7 +70,14 @@ function createMockServices() {
   };
 
   const mockRelationshipService = {
-    createRelation: vi.fn().mockResolvedValue({ success: true }),
+    createRelation: vi.fn().mockImplementation((options) => {
+      if (typeof options === 'string') {
+        throw new Error(
+          'createRelation expects CreateRelationOptions object, not positional args'
+        );
+      }
+      return Promise.resolve({ success: true });
+    }),
     relationExists: vi.fn().mockResolvedValue(false),
   };
 
@@ -252,10 +259,12 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
 
       // Should create works_at relation
       expect(mocks.relationshipService.createRelation).toHaveBeenCalledWith(
-        expect.any(String),
-        'company-1',
-        'works_at',
-        expect.objectContaining({ is_current: true })
+        expect.objectContaining({
+          from: expect.any(String),
+          to: 'company-1',
+          type: 'works_at',
+          properties: expect.objectContaining({ is_current: true }),
+        })
       );
     });
 
@@ -448,12 +457,14 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       await service.syncFromApple();
 
       expect(mocks.relationshipService.createRelation).toHaveBeenCalledWith(
-        expect.any(String), // contact ID
-        expect.any(String), // company ID
-        'works_at',
         expect.objectContaining({
-          job_title: 'CTO',
-          is_current: true,
+          from: expect.any(String),
+          to: expect.any(String),
+          type: 'works_at',
+          properties: expect.objectContaining({
+            job_title: 'CTO',
+            is_current: true,
+          }),
         })
       );
     });
@@ -486,7 +497,7 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       // Should NOT create a duplicate works_at relation
       const worksAtCalls =
         mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[2] === 'works_at'
+          (call: any[]) => call[0]?.type === 'works_at'
         );
       expect(worksAtCalls.length).toBe(0);
     });
@@ -522,7 +533,7 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       // Should NOT create a duplicate works_at relation
       const worksAtCalls =
         mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[2] === 'works_at'
+          (call: any[]) => call[0]?.type === 'works_at'
         );
       expect(worksAtCalls.length).toBe(0);
     });
@@ -573,7 +584,7 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       // SHOULD create works_at relation since data is false
       const worksAtCalls =
         mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[2] === 'works_at'
+          (call: any[]) => call[0]?.type === 'works_at'
         );
       expect(worksAtCalls.length).toBe(1);
     });

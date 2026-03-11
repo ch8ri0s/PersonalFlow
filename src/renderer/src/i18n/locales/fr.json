@@ -654,6 +654,17 @@
         "importing": "Importation en cours…",
         "importButton": "Importer depuis Contacts Apple",
         "importingProgress": "Lecture des contacts depuis Contacts Apple…",
+        "confirmImport": {
+          "title": "Confirmer l'importation",
+          "description": "Les contacts de votre application Contacts Mac seront importés dans PersonalFLOW.",
+          "descriptionWithCount": "{{count}} contacts de votre application Contacts Mac seront importés dans PersonalFLOW.",
+          "bulletCreate": "Les nouveaux contacts seront créés, les existants mis à jour",
+          "bulletUpdate": "E-mails, téléphones et entreprises seront liés automatiquement",
+          "bulletPrivacy": "Toutes les données restent sur votre appareil — rien n'est envoyé à l'extérieur",
+          "showSamples": "Voir des exemples de contacts",
+          "andMore": "…et {{count}} de plus",
+          "confirm": "Lancer l'importation"
+        },
         "importComplete": "Importation terminée",
         "created": "Créés",
         "updated": "Mis à jour",

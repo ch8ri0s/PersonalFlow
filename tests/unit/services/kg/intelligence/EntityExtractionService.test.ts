@@ -12,10 +12,19 @@ describe('EntityExtractionService', () => {
   beforeEach(async () => {
     mockDb = createMockDatabase();
     mockEntityService = {
-      createEntity: vi.fn().mockResolvedValue({ success: true, data: { id: 'new-1' } }),
+      createEntity: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'new-1' } }),
     };
     mockRelationshipService = {
-      createRelation: vi.fn().mockResolvedValue({ success: true, data: { id: 'rel-1' } }),
+      createRelation: vi.fn().mockImplementation((options) => {
+        if (typeof options === 'string') {
+          throw new Error(
+            'createRelation expects CreateRelationOptions object, not positional args'
+          );
+        }
+        return Promise.resolve({ success: true, data: { id: 'rel-1' } });
+      }),
     };
     service = new EntityExtractionService(
       mockDb as DatabaseService,

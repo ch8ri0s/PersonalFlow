@@ -148,7 +148,7 @@ export function registerSystemHandlers(
             type: params.type,
           },
           {
-            limit: params.limit || 100,
+            limit: params.limit || 5000,
             offset: params.offset || 0,
             order_by: params.sort?.[0]?.field,
             order_direction: params.sort?.[0]?.direction,
@@ -156,7 +156,13 @@ export function registerSystemHandlers(
         );
 
         // Transform Contact and Company entities to include camelCase properties
-        if (result.success && result.data?.entities && services.db) {
+        // Skip hydration/transformation when lightweight=true (used by graph view)
+        if (
+          result.success &&
+          result.data?.entities &&
+          services.db &&
+          !params.lightweight
+        ) {
           if (params.type === 'Contact') {
             // Auto-hydrate contacts with emails/phones using batch hydration
             let entitiesToTransform = result.data.entities;

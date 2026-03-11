@@ -32,6 +32,7 @@ import type { SyncState, SyncOptions, SyncResult } from '../../../types/sync';
 import { MacContactsBridge } from '../../../electron/services/MacContactsBridge';
 import type { MacContactRecord } from '../../../electron/services/MacContactsBridge';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
+import type { SettingsService } from '../SettingsService';
 import type {
   WriteBackQueueRepository,
   WriteBackQueueStats,
@@ -54,6 +55,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private platformChecker: IPlatformChecker;
   private syncStateRepo: AppleSyncStateRepository;
   private activityRegistryService?: ActivityRegistryService;
+  private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
   protected initialized: boolean = false;
 
@@ -88,6 +90,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
+   * Set optional SettingsService for KG-based persistence (connection flags)
+   */
+  setSettingsService(settingsService: SettingsService): void {
+    this.settingsService = settingsService;
+  }
+
+  /**
    * Set optional WriteBackQueueRepository for write-back operations (Story 9.3)
    */
   setWriteBackRepo(repo: WriteBackQueueRepository): void {
@@ -100,21 +109,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
 
     // Auto-enable bridge on macOS if user previously connected successfully.
     // First connection must be a manual trigger (requestPermission). Subsequent
-    // app restarts auto-reconnect by checking for existing sync states.
+    // app restarts auto-reconnect by checking the persisted connection flag.
     if (this.isMacOS()) {
       try {
-        const existingStates = await this.syncStateRepo.findAll();
-        if (existingStates.length > 0) {
+        const wasConnected = await this.getConnectionFlag();
+        if (wasConnected) {
           const bridge = MacContactsBridge.getInstance();
           const status = await bridge.enable();
           logger.info('MacContactsBridge auto-reconnected on startup', {
             authorized: status.authorized,
             connected: status.connected,
-            previousSyncStates: existingStates.length,
           });
         } else {
           logger.info(
-            'MacContactsBridge: no previous sync states, skipping auto-connect'
+            'MacContactsBridge: no previous connection, skipping auto-connect'
           );
         }
       } catch (error) {
@@ -126,6 +134,35 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     logger.info('AppleContactsSyncService initialized');
+  }
+
+  /** Persist that the user has connected Apple Contacts */
+  private async saveConnectionFlag(): Promise<void> {
+    if (!this.settingsService) return;
+    try {
+      await this.settingsService.setSetting({
+        key: 'macContacts.connected',
+        value: true,
+        category: 'integrations',
+      });
+    } catch (error) {
+      logger.warn('saveConnectionFlag failed (non-fatal)', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  /** Check if the user previously connected Apple Contacts */
+  private async getConnectionFlag(): Promise<boolean> {
+    if (!this.settingsService) return false;
+    try {
+      const result = await this.settingsService.getSetting(
+        'macContacts.connected'
+      );
+      return result.success && result.data === true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -158,6 +195,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
       permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
       canRequest?: boolean;
       lastSync?: string;
+      contactCount?: number;
+      sampleNames?: string[];
       reason?: string;
     }>
   > {
@@ -178,6 +217,22 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const status = await bridge.getStatus();
 
       const isAuthorized = status.authorized;
+
+      // Get contact count and samples for confirmation screen
+      let contactCount: number | undefined;
+      let sampleNames: string[] | undefined;
+      if (isAuthorized) {
+        try {
+          const macContacts = await bridge.list();
+          contactCount = macContacts.length;
+          sampleNames = macContacts
+            .slice(0, 3)
+            .map((c) => [c.first_name, c.last_name].filter(Boolean).join(' '))
+            .filter((name) => name.length > 0);
+        } catch {
+          // Non-blocking — count/samples are optional
+        }
+      }
 
       // Get the most recent sync state to determine lastSync timestamp
       let lastSync: string | undefined;
@@ -215,6 +270,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
           permission: isAuthorized ? 'authorized' : 'notDetermined',
           canRequest: !isAuthorized,
           lastSync,
+          contactCount,
+          sampleNames,
         },
       };
     } catch (error) {
@@ -305,6 +362,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
         supported: status.supported,
         connected: status.connected,
       });
+
+      // Persist connection flag so we auto-reconnect on next startup
+      if (granted) {
+        await this.saveConnectionFlag();
+      }
 
       return {
         success: true,
@@ -436,15 +498,15 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     // Create works_at relation
-    await this.relationshipService.createRelation(
-      contactId,
-      companyId,
-      'works_at',
-      {
+    await this.relationshipService.createRelation({
+      from: contactId,
+      to: companyId,
+      type: 'works_at',
+      properties: {
         job_title: jobTitle || undefined,
         is_current: true,
-      }
-    );
+      },
+    });
 
     return companyId;
   }
@@ -906,18 +968,18 @@ export class AppleContactsSyncService extends BaseServiceDB {
                 : ((emailExistsRaw as unknown as ServiceResult<boolean>)
                     ?.data ?? false);
             if (!emailLinked) {
-              await this.relationshipService.createRelation(
-                contactId,
-                existing.id,
-                'has_email',
-                {
+              await this.relationshipService.createRelation({
+                from: contactId,
+                to: existing.id,
+                type: 'has_email',
+                properties: {
                   type: this.mapAppleLabelToType(emailData.label),
                   is_primary:
                     emailData.label.toLowerCase().includes('main') ||
                     emailData.label.toLowerCase().includes('primary'),
                   source: 'apple_contacts',
-                }
-              );
+                },
+              });
             }
           }
         }
@@ -990,18 +1052,18 @@ export class AppleContactsSyncService extends BaseServiceDB {
                 : ((phoneExistsRaw as unknown as ServiceResult<boolean>)
                     ?.data ?? false);
             if (!phoneLinked) {
-              await this.relationshipService.createRelation(
-                contactId,
-                existing.id,
-                'has_phone',
-                {
+              await this.relationshipService.createRelation({
+                from: contactId,
+                to: existing.id,
+                type: 'has_phone',
+                properties: {
                   type: this.mapAppleLabelToType(phoneData.label),
                   is_primary:
                     phoneData.label.toLowerCase().includes('main') ||
                     phoneData.label.toLowerCase().includes('primary'),
                   source: 'apple_contacts',
-                }
-              );
+                },
+              });
             }
           }
         }
@@ -1014,12 +1076,12 @@ export class AppleContactsSyncService extends BaseServiceDB {
           op.entity.data
         );
         if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation(
-            contactId,
-            createResult.data.id,
-            op.relation.type,
-            op.relation.properties
-          );
+          await this.relationshipService.createRelation({
+            from: contactId,
+            to: createResult.data.id,
+            type: op.relation.type,
+            properties: op.relation.properties,
+          });
         }
       }
 
@@ -1029,12 +1091,12 @@ export class AppleContactsSyncService extends BaseServiceDB {
           op.entity.data
         );
         if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation(
-            contactId,
-            createResult.data.id,
-            op.relation.type,
-            op.relation.properties
-          );
+          await this.relationshipService.createRelation({
+            from: contactId,
+            to: createResult.data.id,
+            type: op.relation.type,
+            properties: op.relation.properties,
+          });
         }
       }
 

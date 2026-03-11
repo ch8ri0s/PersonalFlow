@@ -16,6 +16,8 @@ interface SyncStatus {
   permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
   canRequest?: boolean;
   lastSync?: string;
+  contactCount?: number;
+  sampleNames?: string[];
   reason?: string;
 }
 
@@ -53,6 +55,8 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const toast = useToast();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [importing, setImporting] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [syncStates, setSyncStates] = useState<SyncState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(
@@ -234,7 +238,20 @@ export const AppleContactsSyncPanel: React.FC = () => {
     });
   };
 
+  const startImport = () => {
+    setError(null);
+    setImportSummary(null);
+    setPreviewCount(status?.contactCount ?? null);
+    setShowConfirmation(true);
+  };
+
+  const cancelImport = () => {
+    setShowConfirmation(false);
+    setPreviewCount(null);
+  };
+
   const importContacts = async () => {
+    setShowConfirmation(false);
     setImporting(true);
     setError(null);
     setImportSummary(null);
@@ -363,14 +380,98 @@ export const AppleContactsSyncPanel: React.FC = () => {
           </h3>
 
           <button
-            onClick={importContacts}
-            disabled={importing}
+            onClick={startImport}
+            disabled={importing || showConfirmation}
             className="w-full px-4 py-2 bg-success-600 text-white rounded-lg hover:bg-success-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
           >
             {importing
               ? t('settings.integrations.macContacts.importing')
               : t('settings.integrations.macContacts.importButton')}
           </button>
+
+          {showConfirmation && !importing && (
+            <div className="mt-4 bg-info-50 border border-info-200 rounded-lg p-4">
+              <h4 className="text-sm font-medium text-info-800 mb-2">
+                {t('settings.integrations.macContacts.confirmImport.title')}
+              </h4>
+              <p className="text-sm text-info-700 mb-1">
+                {previewCount != null
+                  ? t(
+                      'settings.integrations.macContacts.confirmImport.descriptionWithCount',
+                      { count: previewCount }
+                    )
+                  : t(
+                      'settings.integrations.macContacts.confirmImport.description'
+                    )}
+              </p>
+              <ul className="text-xs text-info-600 mb-3 list-disc list-inside space-y-0.5">
+                <li>
+                  {t(
+                    'settings.integrations.macContacts.confirmImport.bulletCreate'
+                  )}
+                </li>
+                <li>
+                  {t(
+                    'settings.integrations.macContacts.confirmImport.bulletUpdate'
+                  )}
+                </li>
+                <li>
+                  {t(
+                    'settings.integrations.macContacts.confirmImport.bulletPrivacy'
+                  )}
+                </li>
+              </ul>
+              {status?.sampleNames && status.sampleNames.length > 0 && (
+                <details className="mb-3 text-xs">
+                  <summary className="cursor-pointer text-info-700 hover:text-info-800 font-medium select-none">
+                    {t(
+                      'settings.integrations.macContacts.confirmImport.showSamples'
+                    )}
+                  </summary>
+                  <ul className="mt-1.5 space-y-1 pl-1">
+                    {status.sampleNames.map((name) => (
+                      <li
+                        key={name}
+                        className="flex items-center gap-2 text-info-600"
+                      >
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-info-200 text-info-800 text-[10px] font-medium shrink-0">
+                          {name
+                            .split(' ')
+                            .map((w) => w[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </span>
+                        {name}
+                      </li>
+                    ))}
+                    {previewCount != null && previewCount > 3 && (
+                      <li className="text-info-500 pl-7">
+                        {t(
+                          'settings.integrations.macContacts.confirmImport.andMore',
+                          { count: previewCount - 3 }
+                        )}
+                      </li>
+                    )}
+                  </ul>
+                </details>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={importContacts}
+                  className="flex-1 px-3 py-2 text-sm bg-success-600 text-white rounded-lg hover:bg-success-700 transition-colors"
+                >
+                  {t('settings.integrations.macContacts.confirmImport.confirm')}
+                </button>
+                <button
+                  onClick={cancelImport}
+                  className="flex-1 px-3 py-2 text-sm bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {importing && (
             <div className="mt-4">

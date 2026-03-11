@@ -67,7 +67,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onRefresh,
   onDisconnect,
 }) => {
-  const { tCompanies, tSettings, tCommon, t } = useTranslation();
+  const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
 
   const integrationType = service
@@ -217,9 +217,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   {syncDirectionIcon}
                   <span>
                     {tCompanies('syncDirection')}:{' '}
-                    {t(`companies.${manifest.syncDirectionKey}`, {
-                      keySeparator: false,
-                    })}
+                    {tSettings(manifest.syncDirectionKey)}
                   </span>
                 </div>
 
@@ -238,9 +236,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                             className="h-3.5 w-3.5 text-success-600 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(`companies.${field.labelKey}`, {
-                            keySeparator: false,
-                          })}
+                          {tSettings(field.labelKey)}
                         </li>
                       ))}
                     </ul>
@@ -262,9 +258,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                             className="h-3.5 w-3.5 text-error-300 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(`companies.${field.labelKey}`, {
-                            keySeparator: false,
-                          })}
+                          {tSettings(field.labelKey)}
                         </li>
                       ))}
                     </ul>

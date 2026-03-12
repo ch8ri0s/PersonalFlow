@@ -25,6 +25,8 @@ interface TableLayoutProps<TData> {
   pagination: boolean;
   paginationState: { pageIndex: number; pageSize: number };
   totalPages: number;
+  /** Total row count (may differ from rows.length in server-side pagination) */
+  totalRows?: number;
   goToFirstPage: () => void;
   goToPreviousPage: () => void;
   goToNextPage: () => void;
@@ -59,6 +61,7 @@ export const TableLayout = <TData,>({
   pagination,
   paginationState,
   totalPages,
+  totalRows: totalRowsProp,
   goToFirstPage,
   goToPreviousPage,
   goToNextPage,
@@ -69,9 +72,13 @@ export const TableLayout = <TData,>({
   noResultsMessage,
   clearSearchLabel,
 }: TableLayoutProps<TData>) => {
+  const effectiveTotalRows = totalRowsProp ?? rows.length;
+  const isServerSide = totalRowsProp !== undefined;
   const showPagination =
-    pagination && (!virtualized || rows.length <= 50) && totalPages > 1;
-  const showVirtualizedInfo = virtualized && rows.length > 50;
+    pagination &&
+    (isServerSide || !virtualized || rows.length <= 50) &&
+    totalPages > 1;
+  const showVirtualizedInfo = !isServerSide && virtualized && rows.length > 50;
 
   return (
     <div className="space-y-4">
@@ -110,7 +117,7 @@ export const TableLayout = <TData,>({
           pageIndex={paginationState.pageIndex}
           totalPages={totalPages}
           currentPageSize={currentPageSize}
-          totalRows={rows.length}
+          totalRows={effectiveTotalRows}
           selectedRowsCount={table.getFilteredSelectedRowModel().rows.length}
           onFirstPage={goToFirstPage}
           onPreviousPage={goToPreviousPage}

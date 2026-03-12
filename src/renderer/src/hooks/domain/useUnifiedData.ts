@@ -48,6 +48,12 @@ interface UseUnifiedDataOptions {
   blockOnServices?: boolean;
 }
 
+interface PaginationMeta {
+  total?: number;
+  limit?: number;
+  offset?: number;
+}
+
 interface UseUnifiedDataResult<T> {
   data: T | null;
   loading: boolean;
@@ -55,6 +61,7 @@ interface UseUnifiedDataResult<T> {
   refetch: () => Promise<void>;
   clearCache: () => void;
   isStale?: boolean; // Indicates if data might be stale due to services not ready
+  meta?: PaginationMeta;
 }
 
 /**
@@ -333,6 +340,7 @@ export function useUnifiedData<T = any>(
   const [loading, setLoading] = useState(!skip);
   const [error, setError] = useState<string | null>(null);
   const [isStale, setIsStale] = useState(false);
+  const [meta, setMeta] = useState<PaginationMeta | undefined>(undefined);
 
   const { ready: servicesReady, checkServicesReady } = useServiceReadiness();
   const fetchIdRef = useRef(
@@ -357,6 +365,7 @@ export function useUnifiedData<T = any>(
         setLoading(false);
         setError(null);
         setIsStale(false);
+        setMeta(undefined);
         logger.debug('Using cached data for query:', query);
         return;
       }
@@ -383,6 +392,7 @@ export function useUnifiedData<T = any>(
       if (result.success) {
         startTransition(() => {
           setData(result.data);
+          setMeta(result.meta);
           setError(null);
           setIsStale(false);
           retryCountRef.current = 0;
@@ -458,6 +468,7 @@ export function useUnifiedData<T = any>(
     refetch: fetchData,
     clearCache,
     isStale,
+    meta,
   };
 }
 
@@ -527,13 +538,21 @@ export function useUnifiedMutation<T = any>() {
  */
 export function useContacts(
   filters?: Record<string, any>,
-  relations?: string[]
+  relations?: string[],
+  pagination?: {
+    limit?: number;
+    offset?: number;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  }
 ) {
   return useUnifiedData({
     entityType: 'contact',
     operation: 'get',
     filters,
     relations,
+    limit: pagination?.limit,
+    offset: pagination?.offset,
+    sort: pagination?.sort,
   });
 }
 
@@ -553,13 +572,21 @@ export function useContact(id: string, relations?: string[]) {
 
 export function useCompanies(
   filters?: Record<string, any>,
-  relations?: string[]
+  relations?: string[],
+  pagination?: {
+    limit?: number;
+    offset?: number;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  }
 ) {
   return useUnifiedData({
     entityType: 'company',
     operation: 'get',
     filters,
     relations,
+    limit: pagination?.limit,
+    offset: pagination?.offset,
+    sort: pagination?.sort,
   });
 }
 

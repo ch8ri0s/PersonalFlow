@@ -18,7 +18,16 @@ const Companies: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // Use unified companies logic hook (aligned with useContactsLogic pattern)
-  const { companies, loading, error, refetch } = useCompaniesLogic();
+  const companiesLogic = useCompaniesLogic();
+  const {
+    companies,
+    loading,
+    error,
+    refetch,
+    totalCompanies,
+    pagination,
+    setPagination,
+  } = companiesLogic;
 
   // Track page view on mount
   useEffect(() => {
@@ -37,7 +46,7 @@ const Companies: React.FC = () => {
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto" data-testid="page-companies">
       <PageHeader
-        title={`${tCompanies('tableTitle')} · ${companies?.length ?? 0}`}
+        title={`${tCompanies('tableTitle')} · ${totalCompanies}`}
         actions={
           <div className="flex gap-2">
             <Button
@@ -71,6 +80,9 @@ const Companies: React.FC = () => {
           isLoading={loading}
           error={error}
           onRetry={refetch}
+          totalCompanies={totalCompanies}
+          serverPagination={pagination}
+          onServerPaginationChange={setPagination}
           data-testid="page-companies-table"
         />
       </TableCard>

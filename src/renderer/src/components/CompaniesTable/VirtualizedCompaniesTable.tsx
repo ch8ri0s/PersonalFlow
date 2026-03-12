@@ -62,6 +62,15 @@ interface VirtualizedCompaniesTableProps {
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** Total companies from server (enables server-side pagination) */
+  totalCompanies?: number;
+  /** Server-side pagination state */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback for server-side pagination changes */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
 }
 
 interface CompaniesTableRef {
@@ -112,6 +121,9 @@ export const VirtualizedCompaniesTable = forwardRef<
       isLoading: propLoading,
       error: propError,
       onRetry,
+      totalCompanies,
+      serverPagination,
+      onServerPaginationChange,
     },
     ref
   ) => {
@@ -575,8 +587,11 @@ export const VirtualizedCompaniesTable = forwardRef<
           pagination={true}
           pageSize={pageSize}
           emptyMessage={tCompanies('noCompaniesFound')}
-          virtualized={true}
+          virtualized={totalCompanies === undefined}
           estimatedRowHeight={60}
+          serverRowCount={totalCompanies}
+          serverPagination={serverPagination}
+          onServerPaginationChange={onServerPaginationChange}
           persistentSettings={{
             key: 'company-table',
             onSettingsChange: async (settings: any) => {

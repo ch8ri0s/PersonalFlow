@@ -241,7 +241,13 @@ class UnifiedDataService {
       result.data.entities &&
       Array.isArray(result.data.entities)
     ) {
+      const paginationMeta = {
+        total: result.data.total,
+        limit: result.data.limit,
+        offset: result.data.offset,
+      };
       result.data = result.data.entities;
+      result.meta = paginationMeta;
     }
 
     // Transform KG entities to domain models if needed

@@ -57,6 +57,15 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   rowSelection?: RowSelectionState;
   /** Callback when row selection changes */
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /** Total row count from server (enables server-side pagination mode) */
+  serverRowCount?: number;
+  /** Callback when page changes in server-side mode */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
+  /** External pagination state for server-side mode */
+  serverPagination?: { pageIndex: number; pageSize: number };
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -81,6 +90,9 @@ export const VirtualizedDataTable = <TData, TValue>({
   clearSearchLabel,
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
+  serverRowCount,
+  onServerPaginationChange,
+  serverPagination,
 }: VirtualizedDataTableProps<TData, TValue>) => {
   // Table settings persistence (localStorage + backend sync)
   const {
@@ -126,11 +138,16 @@ export const VirtualizedDataTable = <TData, TValue>({
 
   const { rows } = table.getRowModel();
 
+  // In server-side mode, disable virtualization (small page sizes don't need it)
+  const effectiveVirtualized =
+    serverRowCount !== undefined ? false : virtualized;
+
   // Pagination state and navigation
   const {
     paginationState,
     currentPageData,
     totalPages,
+    totalRows,
     goToFirstPage,
     goToPreviousPage,
     goToNextPage,
@@ -138,8 +155,11 @@ export const VirtualizedDataTable = <TData, TValue>({
   } = usePaginationState({
     rows,
     currentPageSize,
-    virtualized,
+    virtualized: effectiveVirtualized,
     pagination,
+    serverRowCount,
+    serverPagination,
+    onServerPaginationChange,
   });
 
   // Clear search handler
@@ -161,13 +181,14 @@ export const VirtualizedDataTable = <TData, TValue>({
       hasSearchFilter={hasSearchFilter(searchColumn)}
       emptyMessage={emptyMessage}
       onClearSearch={handleClearSearch}
-      virtualized={virtualized}
+      virtualized={effectiveVirtualized}
       estimatedRowHeight={estimatedRowHeight}
       overscan={overscan}
       currentPageData={currentPageData}
       pagination={pagination}
       paginationState={paginationState}
       totalPages={totalPages}
+      totalRows={totalRows}
       goToFirstPage={goToFirstPage}
       goToPreviousPage={goToPreviousPage}
       goToNextPage={goToNextPage}

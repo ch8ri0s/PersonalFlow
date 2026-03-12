@@ -18,13 +18,31 @@ export interface UseCompaniesLogicReturn {
   error: string | null;
   isProcessingAI: boolean;
 
+  // Server-side pagination
+  totalCompanies: number;
+  pagination: { pageIndex: number; pageSize: number };
+  setPagination: (pagination: { pageIndex: number; pageSize: number }) => void;
+
   // Handlers
   handleAIRefresh: () => Promise<void>;
   refetch: () => void;
 }
 
 export function useCompaniesLogic(): UseCompaniesLogicReturn {
-  const { data: companies = [], loading, error, refetch } = useCompanies();
+  // Server-side pagination state
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 });
+
+  const {
+    data: companies = [],
+    loading,
+    error,
+    refetch,
+    meta,
+  } = useCompanies(undefined, undefined, {
+    limit: pagination.pageSize,
+    offset: pagination.pageIndex * pagination.pageSize,
+  });
+  const totalCompanies = meta?.total ?? companies.length;
   const { trackFeatureUsage } = useAnalytics();
   const { trackEvent } = usePostHogAnalytics();
 
@@ -98,6 +116,9 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
     loading,
     error,
     isProcessingAI,
+    totalCompanies,
+    pagination,
+    setPagination,
     handleAIRefresh,
     refetch,
   };

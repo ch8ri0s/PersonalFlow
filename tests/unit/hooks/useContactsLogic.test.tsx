@@ -346,8 +346,8 @@ describe('useContactsLogic', () => {
       expect(typeof result.current.handleCompanyFilterChange).toBe('function');
     });
 
-    it('should filter contacts by companyId when filter is set', () => {
-      const contactsWithCompany = [
+    it('should pass company filter to useContacts for server-side filtering', () => {
+      const filteredContacts = [
         {
           id: '1',
           first_name: 'John',
@@ -355,17 +355,10 @@ describe('useContactsLogic', () => {
           companyId: 'company-1',
           company: 'Acme Corp',
         },
-        {
-          id: '2',
-          first_name: 'Jane',
-          last_name: 'Smith',
-          companyId: 'company-2',
-          company: 'Other Corp',
-        },
       ];
 
       (useContacts as any).mockReturnValue({
-        data: contactsWithCompany,
+        data: filteredContacts,
         loading: false,
         error: null,
         refetch: vi.fn(),
@@ -387,7 +380,13 @@ describe('useContactsLogic', () => {
       });
 
       expect(result.current.companyFilter).toBe('company-1');
-      // Contacts should be filtered to only include company-1
+      // useContacts is called with company_id filter for server-side filtering
+      expect(useContacts).toHaveBeenCalledWith(
+        { company_id: 'company-1' },
+        undefined,
+        expect.objectContaining({ limit: 20, offset: 0 })
+      );
+      // Contacts returned from backend are passed through as-is
       expect(result.current.contacts.length).toBe(1);
       expect(result.current.contacts[0].id).toBe('1');
     });

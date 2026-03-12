@@ -42,6 +42,15 @@ interface VirtualizedContactTableProps {
   onBulkOperationComplete?: () => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
   highlightMap?: Map<string, HighlightRanges>;
+  /** Total contacts from server (enables server-side pagination) */
+  totalContacts?: number;
+  /** Server-side pagination state */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback for server-side pagination changes */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -57,6 +66,9 @@ export const VirtualizedContactTable: React.FC<
   onCreateFromSearch,
   onBulkOperationComplete,
   highlightMap,
+  totalContacts,
+  serverPagination,
+  onServerPaginationChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -435,8 +447,11 @@ export const VirtualizedContactTable: React.FC<
         data={contacts}
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
-        virtualized={true}
+        virtualized={totalContacts === undefined}
         estimatedRowHeight={64}
+        serverRowCount={totalContacts}
+        serverPagination={serverPagination}
+        onServerPaginationChange={onServerPaginationChange}
         overscan={5}
         pageSize={pageSize}
         showColumnStats={false}

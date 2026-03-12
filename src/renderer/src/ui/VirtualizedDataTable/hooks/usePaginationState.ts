@@ -35,12 +35,16 @@ export const usePaginationState = <TData>({
   });
 
   useEffect(() => {
-    setPaginationState((prev) => ({
-      ...prev,
-      pageSize: currentPageSize,
-      pageIndex: 0,
-    }));
-  }, [currentPageSize]);
+    if (isServerSide && onServerPaginationChange) {
+      onServerPaginationChange({ pageIndex: 0, pageSize: currentPageSize });
+    } else {
+      setPaginationState((prev) => ({
+        ...prev,
+        pageSize: currentPageSize,
+        pageIndex: 0,
+      }));
+    }
+  }, [currentPageSize, isServerSide, onServerPaginationChange]);
 
   // In server-side mode, data IS the current page — no slicing needed
   const currentPageData = useMemo(() => {

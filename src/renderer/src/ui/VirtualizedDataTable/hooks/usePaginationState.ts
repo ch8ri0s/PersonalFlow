@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Row } from '@tanstack/react-table';
 
 interface UsePaginationStateProps<TData> {
@@ -28,6 +28,12 @@ export const usePaginationState = <TData>({
   onServerPaginationChange,
 }: UsePaginationStateProps<TData>) => {
   const isServerSide = serverRowCount !== undefined;
+  const safePageSize = currentPageSize || 1;
+
+  // Stabilize callback ref to avoid re-triggering effects when parent
+  // passes an unstable (inline) function reference
+  const serverPaginationChangeRef = useRef(onServerPaginationChange);
+  serverPaginationChangeRef.current = onServerPaginationChange;
 
   const [paginationState, setPaginationState] = useState({
     pageIndex: 0,
@@ -35,8 +41,11 @@ export const usePaginationState = <TData>({
   });
 
   useEffect(() => {
-    if (isServerSide && onServerPaginationChange) {
-      onServerPaginationChange({ pageIndex: 0, pageSize: currentPageSize });
+    if (isServerSide && serverPaginationChangeRef.current) {
+      serverPaginationChangeRef.current({
+        pageIndex: 0,
+        pageSize: currentPageSize,
+      });
     } else {
       setPaginationState((prev) => ({
         ...prev,
@@ -44,7 +53,7 @@ export const usePaginationState = <TData>({
         pageIndex: 0,
       }));
     }
-  }, [currentPageSize, isServerSide, onServerPaginationChange]);
+  }, [currentPageSize, isServerSide]);
 
   // In server-side mode, data IS the current page — no slicing needed
   const currentPageData = useMemo(() => {
@@ -57,37 +66,59 @@ export const usePaginationState = <TData>({
   const activePagination =
     isServerSide && serverPagination ? serverPagination : paginationState;
   const totalRows = isServerSide ? serverRowCount : rows.length;
-  const totalPages = Math.ceil(totalRows / currentPageSize);
+  const totalPages = Math.ceil(totalRows / safePageSize);
 
-  const setPage = (
-    updater: (prev: { pageIndex: number; pageSize: number }) => {
-      pageIndex: number;
-      pageSize: number;
-    }
-  ) => {
-    if (isServerSide && onServerPaginationChange) {
-      onServerPaginationChange(updater(activePagination));
-    } else {
-      setPaginationState(updater);
-    }
-  };
+  // Use ref for totalPages so navigation closures always read the latest value
+  const totalPagesRef = useRef(totalPages);
+  totalPagesRef.current = totalPages;
 
-  const goToFirstPage = () => setPage((prev) => ({ ...prev, pageIndex: 0 }));
+  const setPage = useCallback(
+    (
+      updater: (prev: { pageIndex: number; pageSize: number }) => {
+        pageIndex: number;
+        pageSize: number;
+      }
+    ) => {
+      if (isServerSide && serverPaginationChangeRef.current) {
+        serverPaginationChangeRef.current(updater(activePagination));
+      } else {
+        setPaginationState(updater);
+      }
+    },
+    [isServerSide, activePagination]
+  );
 
-  const goToPreviousPage = () =>
-    setPage((prev) => ({
-      ...prev,
-      pageIndex: Math.max(0, prev.pageIndex - 1),
-    }));
+  const goToFirstPage = useCallback(
+    () => setPage((prev) => ({ ...prev, pageIndex: 0 })),
+    [setPage]
+  );
 
-  const goToNextPage = () =>
-    setPage((prev) => ({
-      ...prev,
-      pageIndex: Math.min(totalPages - 1, prev.pageIndex + 1),
-    }));
+  const goToPreviousPage = useCallback(
+    () =>
+      setPage((prev) => ({
+        ...prev,
+        pageIndex: Math.max(0, prev.pageIndex - 1),
+      })),
+    [setPage]
+  );
 
-  const goToLastPage = () =>
-    setPage((prev) => ({ ...prev, pageIndex: totalPages - 1 }));
+  const goToNextPage = useCallback(
+    () =>
+      setPage((prev) => ({
+        ...prev,
+        pageIndex: Math.min(totalPagesRef.current - 1, prev.pageIndex + 1),
+      })),
+    [setPage]
+  );
+
+  const goToLastPage = useCallback(
+    () =>
+      setPage((prev) => ({
+        ...prev,
+        pageIndex: totalPagesRef.current - 1,
+      })),
+    [setPage]
+  );
 
   return {
     paginationState: activePagination,

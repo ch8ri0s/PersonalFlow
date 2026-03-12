@@ -38,7 +38,11 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const { data: companiesData, loading, error } = useCompanies();
+  const {
+    data: companiesData,
+    loading,
+    error,
+  } = useCompanies(undefined, undefined, { limit: 10000 });
   // Handle null data from useCompanies hook - provide empty array fallback
   // Memoize to prevent useEffect dependency issues
   const companies = useMemo(() => companiesData ?? [], [companiesData]);

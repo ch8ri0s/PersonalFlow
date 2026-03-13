@@ -21,7 +21,6 @@ import {
   Panel,
   NodeProps,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
 import { HelpCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import {
@@ -307,6 +306,35 @@ export interface GraphOptions {
   useForceLayout?: boolean; // Use force-directed layout instead of circular
 }
 
+// Inner component that uses hooks requiring ReactFlow provider context
+const ReactFlowChildren: React.FC<{ flowReady: boolean }> = ({ flowReady }) => {
+  const getNodeColor = useCallback((node: FlowNode) => {
+    return (
+      ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] ||
+      '#64748b'
+    );
+  }, []);
+
+  return (
+    <>
+      {flowReady && <Background className="bg-muted/30" gap={20} size={0.5} />}
+      <Controls showInteractive={false} />
+      {flowReady && (
+        <MiniMap
+          nodeColor={getNodeColor}
+          nodeStrokeWidth={0}
+          nodeBorderRadius={50}
+          zoomable
+          pannable
+          className="bg-background border"
+        />
+      )}
+      <GraphLegend />
+      <GraphHelpButton />
+    </>
+  );
+};
+
 interface ReactFlowGraphProps {
   data: GraphData;
   options?: GraphOptions;
@@ -324,6 +352,50 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     null
   );
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerReady, setContainerReady] = useState(false);
+  const [flowReady, setFlowReady] = useState(false);
+
+  const handleInit = useCallback(() => {
+    setFlowReady(true);
+  }, []);
+
+  // Reset flowReady when data changes so the viewport recalculates cleanly.
+  // Without this, stale viewport transforms from a previous empty-node state
+  // can produce NaN in Background / MiniMap / edge SVG attributes.
+  const prevNodeCountRef = useRef(data.nodes.length);
+  useEffect(() => {
+    const prev = prevNodeCountRef.current;
+    prevNodeCountRef.current = data.nodes.length;
+    // Reset when transitioning from empty → populated data
+    if (prev === 0 && data.nodes.length > 0) {
+      setFlowReady(false);
+    }
+  }, [data.nodes.length]);
+
+  // Wait for container to have non-zero dimensions before rendering ReactFlow.
+  // ReactFlow's internal viewport computes NaN when the container is 0×0,
+  // which cascades into Background, MiniMap, and edge SVG attributes.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const check = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width > 0 && height > 0) {
+        setContainerReady(true);
+      }
+    };
+
+    // Check immediately (container may already be sized)
+    check();
+    if (containerReady) return;
+
+    // Observe resize in case the container is laid out asynchronously
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [containerReady]);
 
   // Use custom hooks for data transformation and interactions
   const { nodes: initialNodes, edges: initialEdges } = useGraphData(
@@ -385,60 +457,41 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     }
   }, [contextMenu.node, navigateToEntity, closeContextMenu]);
 
-  // Get node color for minimap
-  const getNodeColor = useCallback((node: FlowNode) => {
-    return (
-      ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] ||
-      '#64748b'
-    );
-  }, []);
-
   return (
     <div
+      ref={containerRef}
       style={{ width: '100%', height: '100%' }}
       className="bg-background"
       role="region"
       aria-label="Knowledge Graph Visualization"
     >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={handleNodeClick}
-        onNodeDoubleClick={handleNodeDoubleClick}
-        onNodeContextMenu={handleNodeContextMenu}
-        onPaneClick={handlePaneClick}
-        nodeTypes={nodeTypes}
-        connectionMode={ConnectionMode.Loose}
-        fitView
-        fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
-        minZoom={0.05}
-        maxZoom={2}
-        defaultEdgeOptions={{
-          type: 'straight',
-        }}
-        proOptions={{ hideAttribution: true }}
-        className="bg-background"
-        aria-label={`Graph with ${nodes.length} nodes and ${edges.length} connections`}
-      >
-        <Background className="bg-muted/30" gap={20} size={0.5} />
-        <Controls showInteractive={false} />
-        <MiniMap
-          nodeColor={getNodeColor}
-          nodeStrokeWidth={0}
-          nodeBorderRadius={50}
-          zoomable
-          pannable
-          className="bg-background border"
-        />
-
-        {/* Legend Panel */}
-        <GraphLegend />
-
-        {/* Help Button */}
-        <GraphHelpButton />
-      </ReactFlow>
+      {containerReady && nodes.length > 0 && (
+        <ReactFlow
+          nodes={nodes}
+          edges={flowReady ? edges : []}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onNodeClick={handleNodeClick}
+          onNodeDoubleClick={handleNodeDoubleClick}
+          onNodeContextMenu={handleNodeContextMenu}
+          onPaneClick={handlePaneClick}
+          onInit={handleInit}
+          nodeTypes={nodeTypes}
+          connectionMode={ConnectionMode.Loose}
+          fitView
+          fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
+          minZoom={0.05}
+          maxZoom={2}
+          defaultEdgeOptions={{
+            type: 'straight',
+          }}
+          proOptions={{ hideAttribution: true }}
+          className="bg-background"
+          aria-label={`Graph with ${nodes.length} nodes and ${edges.length} connections`}
+        >
+          <ReactFlowChildren flowReady={flowReady} />
+        </ReactFlow>
+      )}
 
       {/* Custom Context Menu */}
       {contextMenu.node &&

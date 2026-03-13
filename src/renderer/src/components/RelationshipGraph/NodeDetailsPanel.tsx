@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from '../../hooks';
 import { GraphNode, GraphEdge } from './types';
 
 interface NodeDetailsPanelProps {
@@ -16,6 +17,8 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
   connections,
   onClose,
 }) => {
+  const { tGraphMode } = useTranslation();
+
   // Get a formatted connection label
   const getConnectionLabel = (edge: GraphEdge, connectedNode: GraphNode) => {
     // Set default label based on edge type
@@ -56,10 +59,15 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
       {connections.length > 0 && (
         <div className="connections-list">
           <div className="connections-header">
-            Connections ({connections.length})
+            {tGraphMode('nodeDetails.connections', {
+              count: connections.length,
+            })}
           </div>
-          {connections.map((conn, index) => (
-            <div key={index} className="connection-item">
+          {connections.map((conn) => (
+            <div
+              key={`${conn.edge.source}-${conn.edge.target}-${conn.edge.type}`}
+              className="connection-item"
+            >
               • {getConnectionLabel(conn.edge, conn.node)}
             </div>
           ))}

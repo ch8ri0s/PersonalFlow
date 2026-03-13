@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '../../ui/shadcn/dialog';
-import type { EntityNodeData } from '../../hooks';
+import { useTranslation, type EntityNodeData } from '../../hooks';
 import { ENTITY_COLORS } from './GraphLegend';
 import { getEntityIcon } from './entityIcons';
 
@@ -31,6 +31,8 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { tGraphMode } = useTranslation();
+
   if (!entity) return null;
 
   const Icon = getEntityIcon(entity.entityType);
@@ -53,7 +55,9 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
             <span>{entity.label}</span>
           </DialogTitle>
           <DialogDescription>
-            {entity.entityType} entity details
+            {tGraphMode('entityDetails.description', {
+              type: entity.entityType,
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -61,21 +65,27 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
           {/* Basic Information */}
           <div>
             <h4 className="text-sm font-semibold mb-2 text-foreground">
-              Basic Information
+              {tGraphMode('entityDetails.basicInfo')}
             </h4>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Type:</span>
+                <span className="text-muted-foreground">
+                  {tGraphMode('entityDetails.type')}
+                </span>
                 <Badge variant="outline">{entity.entityType}</Badge>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Name:</span>
+                <span className="text-muted-foreground">
+                  {tGraphMode('entityDetails.name')}
+                </span>
                 <span className="font-medium text-foreground">
                   {entity.label}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Relationships:</span>
+                <span className="text-muted-foreground">
+                  {tGraphMode('entityDetails.relationships')}
+                </span>
                 <span className="font-medium text-foreground">
                   {entity.relationCount}
                 </span>
@@ -87,15 +97,15 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
           {entity.worksAt && (
             <div>
               <h4 className="text-sm font-semibold mb-2 text-foreground">
-                Employment
+                {tGraphMode('entityDetails.employment')}
               </h4>
               <div className="space-y-2 text-sm">
                 <div className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-muted-foreground" />
                   <span className="text-muted-foreground">
                     {entity.employmentStatus === 'former'
-                      ? 'Worked at:'
-                      : 'Works at:'}
+                      ? tGraphMode('entityDetails.workedAt')
+                      : tGraphMode('entityDetails.worksAt')}
                   </span>
                   <span className="font-medium text-foreground">
                     {entity.worksAt}
@@ -108,7 +118,9 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
                 </div>
                 {entity.jobTitle && (
                   <div className="flex items-center gap-2 ml-6">
-                    <span className="text-muted-foreground">Title:</span>
+                    <span className="text-muted-foreground">
+                      {tGraphMode('entityDetails.title')}
+                    </span>
                     <span className="font-medium text-foreground">
                       {entity.jobTitle}
                     </span>
@@ -123,12 +135,14 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
             entity.employeesWithTitles.length > 0 && (
               <div>
                 <h4 className="text-sm font-semibold mb-2 text-foreground">
-                  Employees ({entity.employeesWithTitles.length})
+                  {tGraphMode('entityDetails.employees', {
+                    count: entity.employeesWithTitles.length,
+                  })}
                 </h4>
                 <div className="space-y-2 text-sm max-h-60 overflow-y-auto">
-                  {entity.employeesWithTitles.map((employee) => (
+                  {entity.employeesWithTitles.map((employee, idx) => (
                     <div
-                      key={employee.name}
+                      key={`${employee.name}-${employee.title ?? ''}-${idx}`}
                       className="flex items-start gap-2 p-2 rounded hover:bg-muted/50"
                     >
                       <Users className="h-4 w-4 text-muted-foreground mt-0.5" />
@@ -157,7 +171,7 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
           {entity.tags && entity.tags.length > 0 && (
             <div>
               <h4 className="text-sm font-semibold mb-2 text-foreground">
-                Tags
+                {tGraphMode('entityDetails.tags')}
               </h4>
               <div className="flex flex-wrap gap-2">
                 {entity.tags.map((tag) => (
@@ -173,7 +187,7 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
           {entity.properties && Object.keys(entity.properties).length > 0 && (
             <div>
               <h4 className="text-sm font-semibold mb-2 text-foreground">
-                Properties
+                {tGraphMode('entityDetails.properties')}
               </h4>
               <div className="space-y-2 text-sm">
                 {Object.entries(entity.properties).map(([key, value]) => (

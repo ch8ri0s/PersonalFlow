@@ -16,8 +16,8 @@ import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 
-/** Map graphViewMode to the relation types to filter by */
-const VIEW_MODE_RELATIONS: Record<GraphViewMode, string[]> = {
+/** Map graphViewMode to the relation types to filter by (empty = no filter) */
+const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
   workRelationships: ['works_at'],
   tagLinked: ['tagged_with'],
 };

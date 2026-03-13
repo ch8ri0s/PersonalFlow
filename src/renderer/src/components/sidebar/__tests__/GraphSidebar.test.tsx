@@ -98,6 +98,7 @@ vi.mock('lucide-react', () => ({
   ChevronsRight: (props: any) => (
     <svg data-testid="chevrons-right" {...props} />
   ),
+  Globe: (props: any) => <svg data-testid="icon-globe" {...props} />,
   Network: (props: any) => <svg data-testid="icon-network" {...props} />,
   Tag: (props: any) => <svg data-testid="icon-tag" {...props} />,
 }));

@@ -994,6 +994,8 @@
     "telemetry.disabled": "Désactivé",
     "telemetry.optedInAt": "Activé le {{date}}",
     "telemetry.loading": "Chargement du statut de télémétrie...",
+    "telemetry.providerActive": "Fournisseur d'analytiques actif",
+    "telemetry.providerNotConfigured": "La télémétrie est activée mais le fournisseur d'analytiques n'est pas configuré. Votre préférence est enregistrée et prendra effet une fois le fournisseur configuré.",
     "privacy.commitments.title": "Engagements de confidentialité",
     "privacy.commitments.description": "Nos garanties explicites de confidentialité pour vos données",
     "privacy.commitments.noDataSold": "Vos données ne sont jamais vendues",
@@ -2477,6 +2479,8 @@
       "degree2Desc": "Connexions et leurs connexions",
       "degree3Desc": "Réseau étendu",
       "viewMode": "Mode de vue",
+      "allRelationships": "Toutes les relations",
+      "allRelationshipsDesc": "Voir toutes les connexions",
       "workRelationships": "Relations professionnelles",
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
@@ -2504,6 +2508,31 @@
       "drag": "Cliquez et faites glisser les nœuds pour les repositionner",
       "zoom": "Défilez pour zoomer",
       "click": "Cliquez sur un nœud pour voir les détails"
+    },
+    "loading": "Chargement du graphe de relations...",
+    "goBack": "Retour",
+    "entityDetails": {
+      "description": "Détails de l'entité {{type}}",
+      "basicInfo": "Informations de base",
+      "type": "Type :",
+      "name": "Nom :",
+      "relationships": "Relations :",
+      "employment": "Emploi",
+      "workedAt": "A travaillé chez :",
+      "worksAt": "Travaille chez :",
+      "title": "Titre :",
+      "employees": "Employés ({{count}})",
+      "tags": "Tags",
+      "properties": "Propriétés"
+    },
+    "contextMenu": {
+      "viewDetails": "Voir les détails",
+      "openIn": "Ouvrir dans {{type}}",
+      "edit": "Modifier",
+      "delete": "Supprimer"
+    },
+    "nodeDetails": {
+      "connections": "Connexions ({{count}})"
     }
   },
   "onboarding": {

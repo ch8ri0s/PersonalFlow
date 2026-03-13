@@ -1288,6 +1288,8 @@
     "telemetry.disabled": "Disabled",
     "telemetry.optedInAt": "Opted in on {{date}}",
     "telemetry.loading": "Loading telemetry status...",
+    "telemetry.providerActive": "Analytics provider active",
+    "telemetry.providerNotConfigured": "Telemetry enabled but analytics provider not configured. Your preference is saved and will take effect once the provider is set up.",
     "privacy.commitments.title": "Privacy Commitments",
     "privacy.commitments.description": "Our explicit privacy guarantees for your data",
     "privacy.commitments.noDataSold": "Your data is never sold",
@@ -2479,6 +2481,8 @@
       "degree2Desc": "Connections and their connections",
       "degree3Desc": "Extended network",
       "viewMode": "View Mode",
+      "allRelationships": "All Relationships",
+      "allRelationshipsDesc": "See all connections at once",
       "workRelationships": "Work Relationships",
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
@@ -2506,6 +2510,31 @@
       "drag": "Click and drag nodes to reposition",
       "zoom": "Scroll to zoom in/out",
       "click": "Click a node to view details"
+    },
+    "loading": "Loading relationship graph...",
+    "goBack": "Go Back",
+    "entityDetails": {
+      "description": "{{type}} entity details",
+      "basicInfo": "Basic Information",
+      "type": "Type:",
+      "name": "Name:",
+      "relationships": "Relationships:",
+      "employment": "Employment",
+      "workedAt": "Worked at:",
+      "worksAt": "Works at:",
+      "title": "Title:",
+      "employees": "Employees ({{count}})",
+      "tags": "Tags",
+      "properties": "Properties"
+    },
+    "contextMenu": {
+      "viewDetails": "View Details",
+      "openIn": "Open in {{type}}",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "nodeDetails": {
+      "connections": "Connections ({{count}})"
     }
   },
   "onboarding": {

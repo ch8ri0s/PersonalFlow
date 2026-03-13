@@ -20,7 +20,10 @@ import { devtools } from 'zustand/middleware';
 
 export type ViewMode = 'classic' | 'graph';
 
-export type GraphViewMode = 'workRelationships' | 'tagLinked';
+export type GraphViewMode =
+  | 'allRelationships'
+  | 'workRelationships'
+  | 'tagLinked';
 
 export interface GraphStats {
   nodeCount: number;
@@ -164,7 +167,7 @@ const initialGraphMode: GraphModeState = {
   filterPanelOpen: false,
   nodeDetailOpen: false,
   degrees: 2,
-  graphViewMode: 'workRelationships',
+  graphViewMode: 'allRelationships',
   selectedRelations: [],
   selectedTags: [],
   graphStats: {

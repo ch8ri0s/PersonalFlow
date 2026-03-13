@@ -299,8 +299,8 @@ async function initializeServicesAndHandlers(
       }
     }
 
-    // Phase 5: Log platform-specific status
-    await logAppleContactsStatus(services!);
+    // Phase 5: Log platform-specific status (non-blocking — don't delay handler registration)
+    void logAppleContactsStatus(services!);
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where

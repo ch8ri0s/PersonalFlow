@@ -25,7 +25,12 @@ describe('useTelemetry', () => {
     it('should default telemetry to disabled (off by default)', async () => {
       mockInvoke.mockResolvedValueOnce({
         success: true,
-        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+        data: {
+          enabled: false,
+          opted_in_at: null,
+          opted_out_at: null,
+          provider_configured: false,
+        },
       });
       mockInvoke.mockResolvedValueOnce({
         success: true,
@@ -37,6 +42,7 @@ describe('useTelemetry', () => {
       expect(result.current.status.enabled).toBe(false);
       expect(result.current.status.optedInAt).toBeNull();
       expect(result.current.status.optedOutAt).toBeNull();
+      expect(result.current.status.providerConfigured).toBe(false);
     });
 
     it('should start in loading state', () => {
@@ -48,7 +54,10 @@ describe('useTelemetry', () => {
     });
 
     it('should start with no error', async () => {
-      mockInvoke.mockResolvedValue({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } });
+      mockInvoke.mockResolvedValue({
+        success: true,
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
 
       const { result } = renderHook(() => useTelemetry());
 
@@ -74,6 +83,43 @@ describe('useTelemetry', () => {
       expect(result.current.status.optedInAt).toBe(optedInAt);
     });
 
+    it('should transform provider_configured to providerConfigured', async () => {
+      mockInvoke.mockResolvedValueOnce({
+        success: true,
+        data: {
+          enabled: true,
+          opted_in_at: '2026-02-15T10:00:00.000Z',
+          opted_out_at: null,
+          provider_configured: true,
+        },
+      });
+      mockInvoke.mockResolvedValueOnce({ success: false });
+
+      const { result } = renderHook(() => useTelemetry());
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+
+      expect(result.current.status.providerConfigured).toBe(true);
+    });
+
+    it('should default providerConfigured to false when not present in response', async () => {
+      mockInvoke.mockResolvedValueOnce({
+        success: true,
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
+      mockInvoke.mockResolvedValueOnce({ success: false });
+
+      const { result } = renderHook(() => useTelemetry());
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+
+      expect(result.current.status.providerConfigured).toBe(false);
+    });
+
     it('should transform opted_out_at to optedOutAt', async () => {
       const optedOutAt = '2026-02-16T10:00:00.000Z';
       mockInvoke.mockResolvedValueOnce({
@@ -94,7 +140,10 @@ describe('useTelemetry', () => {
 
   describe('fetchStatus', () => {
     it('should call kg:privacy:getTelemetryStatus on mount', async () => {
-      mockInvoke.mockResolvedValue({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } });
+      mockInvoke.mockResolvedValue({
+        success: true,
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
 
       renderHook(() => useTelemetry());
 
@@ -106,7 +155,10 @@ describe('useTelemetry', () => {
     });
 
     it('should set loading to false after fetch completes', async () => {
-      mockInvoke.mockResolvedValue({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } });
+      mockInvoke.mockResolvedValue({
+        success: true,
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
 
       const { result } = renderHook(() => useTelemetry());
 
@@ -119,7 +171,10 @@ describe('useTelemetry', () => {
 
     it('should set error when fetch fails', async () => {
       mockInvoke.mockRejectedValueOnce(new Error('Network error'));
-      mockInvoke.mockResolvedValueOnce({ success: true, data: { categories: [], notice: '' } });
+      mockInvoke.mockResolvedValueOnce({
+        success: true,
+        data: { categories: [], notice: '' },
+      });
 
       const { result } = renderHook(() => useTelemetry());
 
@@ -127,16 +182,24 @@ describe('useTelemetry', () => {
         await new Promise((r) => setTimeout(r, 0));
       });
 
-      expect(result.current.error).toBe('Network error');
+      expect(result.current.error).toBe('telemetry_load_failed');
     });
   });
 
   describe('fetchDataDescription', () => {
     it('should call kg:privacy:getTelemetryDataDescription on mount', async () => {
-      mockInvoke.mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } });
       mockInvoke.mockResolvedValueOnce({
         success: true,
-        data: { categories: [{ name: 'feature_usage', description: 'desc', examples: [] }], notice: 'No personal data' },
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
+      mockInvoke.mockResolvedValueOnce({
+        success: true,
+        data: {
+          categories: [
+            { name: 'feature_usage', description: 'desc', examples: [] },
+          ],
+          notice: 'No personal data',
+        },
       });
 
       const { result } = renderHook(() => useTelemetry());
@@ -145,12 +208,17 @@ describe('useTelemetry', () => {
         await new Promise((r) => setTimeout(r, 0));
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('kg:privacy:getTelemetryDataDescription');
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'kg:privacy:getTelemetryDataDescription'
+      );
       expect(result.current.dataDescription).not.toBeNull();
     });
 
     it('should not throw when data description fetch fails silently', async () => {
-      mockInvoke.mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } });
+      mockInvoke.mockResolvedValueOnce({
+        success: true,
+        data: { enabled: false, opted_in_at: null, opted_out_at: null },
+      });
       mockInvoke.mockRejectedValueOnce(new Error('Description unavailable'));
 
       const { result } = renderHook(() => useTelemetry());
@@ -168,9 +236,22 @@ describe('useTelemetry', () => {
   describe('setTelemetryEnabled', () => {
     it('should call kg:privacy:setTelemetryEnabled with enabled=true', async () => {
       mockInvoke
-        .mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } })
-        .mockResolvedValueOnce({ success: true, data: { categories: [], notice: '' } })
-        .mockResolvedValueOnce({ success: true, data: { enabled: true, opted_in_at: '2026-02-17T00:00:00.000Z', opted_out_at: null } });
+        .mockResolvedValueOnce({
+          success: true,
+          data: { enabled: false, opted_in_at: null, opted_out_at: null },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { categories: [], notice: '' },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            enabled: true,
+            opted_in_at: '2026-02-17T00:00:00.000Z',
+            opted_out_at: null,
+          },
+        });
 
       const { result } = renderHook(() => useTelemetry());
 
@@ -182,14 +263,27 @@ describe('useTelemetry', () => {
         await result.current.setTelemetryEnabled(true);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('kg:privacy:setTelemetryEnabled', { enabled: true });
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'kg:privacy:setTelemetryEnabled',
+        { enabled: true }
+      );
     });
 
     it('should update status after enabling telemetry', async () => {
-      const enabledStatus = { enabled: true, opted_in_at: '2026-02-17T00:00:00.000Z', opted_out_at: null };
+      const enabledStatus = {
+        enabled: true,
+        opted_in_at: '2026-02-17T00:00:00.000Z',
+        opted_out_at: null,
+      };
       mockInvoke
-        .mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } })
-        .mockResolvedValueOnce({ success: true, data: { categories: [], notice: '' } })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { enabled: false, opted_in_at: null, opted_out_at: null },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { categories: [], notice: '' },
+        })
         .mockResolvedValueOnce({ success: true, data: enabledStatus });
 
       const { result } = renderHook(() => useTelemetry());
@@ -210,10 +304,19 @@ describe('useTelemetry', () => {
       // The hook sets error, then calls fetchStatus() which clears error on success.
       // We verify setTelemetryEnabled was attempted and the re-fetch sync happened.
       mockInvoke
-        .mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } }) // initial fetchStatus
-        .mockResolvedValueOnce({ success: true, data: { categories: [], notice: '' } }) // initial fetchDataDescription
+        .mockResolvedValueOnce({
+          success: true,
+          data: { enabled: false, opted_in_at: null, opted_out_at: null },
+        }) // initial fetchStatus
+        .mockResolvedValueOnce({
+          success: true,
+          data: { categories: [], notice: '' },
+        }) // initial fetchDataDescription
         .mockRejectedValueOnce(new Error('Failed to update')) // setTelemetryEnabled fails
-        .mockResolvedValueOnce({ success: true, data: { enabled: false, opted_in_at: null, opted_out_at: null } }); // re-fetch after error
+        .mockResolvedValueOnce({
+          success: true,
+          data: { enabled: false, opted_in_at: null, opted_out_at: null },
+        }); // re-fetch after error
 
       const { result } = renderHook(() => useTelemetry());
 
@@ -229,7 +332,10 @@ describe('useTelemetry', () => {
       // So status should remain disabled since re-fetch returned disabled
       expect(result.current.status.enabled).toBe(false);
       // Verify the set call was made despite error
-      expect(mockInvoke).toHaveBeenCalledWith('kg:privacy:setTelemetryEnabled', { enabled: true });
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'kg:privacy:setTelemetryEnabled',
+        { enabled: true }
+      );
     });
   });
 

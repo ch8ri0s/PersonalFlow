@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function */
 import { useCallback, useEffect } from 'react';
-import { usePostHogAnalytics } from '../hooks';
 import { Contact } from '../types/contacts';
 import { logger } from '../utils/logger';
+import { analyticsService } from '../services/AnalyticsService';
 
 interface ContactTableAnalyticsProps {
   contacts: Contact[];
@@ -24,7 +24,6 @@ export const useContactTableAnalytics = ({
   sortField,
   sortDirection,
 }: ContactTableAnalyticsProps) => {
-  const { trackEvent, trackPageView } = usePostHogAnalytics();
   const contactCount = contacts?.length || 0;
 
   // Track page view when component mounts
@@ -39,7 +38,7 @@ export const useContactTableAnalytics = ({
       sortDirection,
     });
 
-    trackPageView('/contacts', {
+    analyticsService.trackPageView('/contacts', {
       contactCount: contactCount,
       currentPage,
       itemsPerPage,
@@ -49,7 +48,6 @@ export const useContactTableAnalytics = ({
       sortDirection,
     });
   }, [
-    trackPageView,
     contactCount,
     currentPage,
     itemsPerPage,
@@ -70,7 +68,7 @@ export const useContactTableAnalytics = ({
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
 
-      trackEvent('contact_viewed', {
+      analyticsService.trackEvent('contact_viewed', {
         contactId,
         source: 'contact_table',
         currentPage,
@@ -78,7 +76,7 @@ export const useContactTableAnalytics = ({
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
     },
-    [trackEvent, currentPage, searchQuery, appliedFilters]
+    [currentPage, searchQuery, appliedFilters]
   );
 
   // Track contact field edit
@@ -98,7 +96,7 @@ export const useContactTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
 
-      trackEvent('contact_field_edited', {
+      analyticsService.trackEvent('contact_field_edited', {
         contactId,
         fieldName,
         oldValue,
@@ -107,7 +105,7 @@ export const useContactTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track contact actions
@@ -117,14 +115,14 @@ export const useContactTableAnalytics = ({
       contactId: string,
       additionalData?: Record<string, any>
     ) => {
-      trackEvent('contact_action', {
+      analyticsService.trackEvent('contact_action', {
         action,
         contactId,
         source: 'contact_table_dropdown',
         ...additionalData,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track search activity
@@ -137,14 +135,14 @@ export const useContactTableAnalytics = ({
         isEmpty: query.trim().length === 0,
       });
 
-      trackEvent('contact_search_performed', {
+      analyticsService.trackEvent('contact_search_performed', {
         query,
         resultsCount,
         searchLength: query.length,
         isEmpty: query.trim().length === 0,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track filter application
@@ -154,52 +152,49 @@ export const useContactTableAnalytics = ({
       filterValue: string | string[],
       resultsCount: number
     ) => {
-      trackEvent('contact_filtered', {
+      analyticsService.trackEvent('contact_filtered', {
         filterType,
         filterValue,
         resultsCount,
         isMultiValue: Array.isArray(filterValue),
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track sorting
   const trackContactSort = useCallback(
     (field: string, direction: 'asc' | 'desc') => {
-      trackEvent('contact_sorted', {
+      analyticsService.trackEvent('contact_sorted', {
         field,
         direction,
         contactCount,
       });
     },
-    [trackEvent, contactCount]
+    [contactCount]
   );
 
   // Track pagination
   const trackContactPagination = useCallback(
     (page: number, itemsPerPage: number) => {
-      trackEvent('contact_paginated', {
+      analyticsService.trackEvent('contact_paginated', {
         page,
         itemsPerPage,
         totalContacts: contactCount,
         totalPages: Math.ceil(contactCount / itemsPerPage),
       });
     },
-    [trackEvent, contactCount]
+    [contactCount]
   );
 
   // Track AI enhancement request
-  const trackContactEnhancement = useCallback(
-    (contactId: string) => {
-      trackEvent('contact_enhancement_started', {
-        contactId,
-        source: 'contact_table',
-        hasExistingData: true, // Could be computed based on contact data
-      });
-    },
-    [trackEvent]
-  );
+  const trackContactEnhancement = useCallback((contactId: string) => {
+    analyticsService.trackEvent('contact_enhancement_requested', {
+      contactId,
+      source: 'contact_table',
+      hasExistingData: true,
+    });
+  }, []);
 
   return {
     trackContactView,
@@ -212,35 +207,3 @@ export const useContactTableAnalytics = ({
     trackContactEnhancement,
   };
 };
-
-// Example usage in ContactTable component:
-/*
-const ContactTable: React.FC<ContactTableProps> = ({ contacts, ...props }) => {
-  const analytics = useContactTableAnalytics({
-    contacts,
-    currentPage: props.currentPage,
-    itemsPerPage: props.itemsPerPage,
-    searchQuery: props.searchQuery,
-    appliedFilters: props.appliedFilters,
-    sortField: props.sortField,
-    sortDirection: props.sortDirection
-  })
-
-  const handleContactClick = (contactId: string) => {
-    analytics.trackContactView(contactId)
-    // Navigate to contact...
-  }
-
-  const handleFieldEdit = (contactId: string, field: string, oldValue: string, newValue: string) => {
-    analytics.trackContactFieldEdit(contactId, field, oldValue, newValue)
-    // Update contact...
-  }
-
-  const handleEnhanceContact = (contactId: string) => {
-    analytics.trackContactEnhancement(contactId)
-    // Start enhancement...
-  }
-
-  // ... rest of component
-}
-*/

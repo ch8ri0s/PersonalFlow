@@ -11,12 +11,6 @@ vi.mock('../../../src/renderer/src/hooks/ui/useSettingsSearch', () => ({
   useSettingsSearch: vi.fn(),
 }));
 
-vi.mock('../../../src/renderer/src/hooks/app/usePostHogAnalytics', () => ({
-  usePostHogAnalytics: vi.fn(() => ({
-    trackEvent: vi.fn(),
-  })),
-}));
-
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -33,7 +27,6 @@ vi.mock('../../../src/renderer/src/hooks/app/useIntegrationStatus', () => ({
 
 import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
 import { useSettingsSearch } from '../../../src/renderer/src/hooks/ui/useSettingsSearch';
-import { usePostHogAnalytics } from '../../../src/renderer/src/hooks/app/usePostHogAnalytics';
 import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
 
 describe('useSettingsLogic', () => {
@@ -45,8 +38,8 @@ describe('useSettingsLogic', () => {
 
   const mockUpdateSetting = vi.fn();
   const mockShowMessage = vi.fn();
-  const mockTrackEvent = vi.fn();
   const mockSetThemeMode = vi.fn();
+  const mockInvoke = vi.fn();
   const mockConnectIntegration = vi.fn().mockResolvedValue(undefined);
   const mockDisconnectIntegration = vi.fn().mockResolvedValue(undefined);
   const mockRefreshIntegration = vi.fn().mockResolvedValue(undefined);
@@ -54,6 +47,13 @@ describe('useSettingsLogic', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // Mock window.kg.invoke for analytics tracking
+    Object.defineProperty(window, 'kg', {
+      value: { invoke: mockInvoke },
+      writable: true,
+      configurable: true,
+    });
 
     (useSettings as any).mockReturnValue({
       settings: mockSettings,
@@ -69,10 +69,6 @@ describe('useSettingsLogic', () => {
       searchResults: [],
       handleSearch: vi.fn(),
       activeTabIds: [],
-    });
-
-    (usePostHogAnalytics as any).mockReturnValue({
-      trackEvent: mockTrackEvent,
     });
 
     (useIntegrationStatus as any).mockReturnValue({
@@ -107,19 +103,17 @@ describe('useSettingsLogic', () => {
     });
 
     expect(result.current.activeTab).toBe('privacy');
-    expect(mockTrackEvent).toHaveBeenCalledWith('settings_tab_changed', {
-      from: 'general',
-      to: 'privacy',
+    expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+      event: 'settings_tab_changed',
+      properties: { from: 'general', to: 'privacy' },
     });
   });
 
-  it('should track tab view on mount', async () => {
+  it('should load integration statuses on mount', async () => {
     renderHook(() => useSettingsLogic('light', mockSetThemeMode));
 
     await waitFor(() => {
-      expect(mockTrackEvent).toHaveBeenCalledWith('settings_tab_viewed', {
-        tab: 'general',
-      });
+      expect(mockLoadAllStatuses).toHaveBeenCalled();
     });
   });
 
@@ -133,9 +127,9 @@ describe('useSettingsLogic', () => {
     });
 
     expect(mockUpdateSetting).toHaveBeenCalledWith('notifications', false);
-    expect(mockTrackEvent).toHaveBeenCalledWith('setting_changed', {
-      setting: 'notifications',
-      value: false,
+    expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+      event: 'setting_changed',
+      properties: { setting: 'notifications', value: false },
     });
   });
 
@@ -149,8 +143,9 @@ describe('useSettingsLogic', () => {
     });
 
     expect(mockSetThemeMode).toHaveBeenCalledWith('dark');
-    expect(mockTrackEvent).toHaveBeenCalledWith('theme_changed', {
-      theme: 'dark',
+    expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+      event: 'theme_changed',
+      properties: { theme: 'dark' },
     });
   });
 
@@ -215,6 +210,7 @@ describe('useSettingsLogic', () => {
     const originalWindow = global.window;
     global.window = {
       ...originalWindow,
+      kg: { invoke: mockInvoke },
       electron: {
         ...originalWindow?.electron,
         platform: 'darwin',

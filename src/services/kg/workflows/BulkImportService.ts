@@ -13,8 +13,7 @@ import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';
 import { BulkImportDuplication } from './helpers/BulkImportDuplication';
-import { BulkImportCSV } from './helpers/BulkImportCSV';
-import type { CSVImportSummary } from './helpers/BulkImportCSV';
+import { BulkImportCSV, type CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
@@ -510,21 +509,15 @@ export class BulkImportService extends BaseService {
   }
 
   /** Get import statistics */
-  getImportStatistics(result: BulkImportResult): {
-    success_rate: number;
-    average_processing_time_per_item: number;
-    total_entities_affected: number;
-  } {
-    const totalSuccessful =
+  getImportStatistics(result: BulkImportResult) {
+    const total =
       result.created.length + result.updated.length + result.merged.length;
-    const success_rate = totalSuccessful / result.total_processed;
-    const average_processing_time_per_item =
-      result.processing_time_ms / result.total_processed;
-
+    const processed = result.total_processed;
     return {
-      success_rate,
-      average_processing_time_per_item,
-      total_entities_affected: totalSuccessful,
+      success_rate: processed > 0 ? total / processed : 0,
+      average_processing_time_per_item:
+        processed > 0 ? result.processing_time_ms / processed : 0,
+      total_entities_affected: total,
     };
   }
 

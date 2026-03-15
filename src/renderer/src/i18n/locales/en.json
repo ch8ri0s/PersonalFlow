@@ -856,6 +856,10 @@
     "enableCloudSync": "Enable Cloud Synchronization",
     "syncDescription": "Sync your data across devices using cloud storage",
     "syncFrequency": "Sync Frequency (minutes)",
+    "prompts": {
+      "resetSuccess": "Prompts reset to defaults successfully",
+      "resetError": "Failed to reset prompts"
+    },
     "enableAI": "Enable AI Features",
     "aiDescription": "Use AI to enhance your contact management",
     "aiProvider": "AI Provider",
@@ -1277,7 +1281,7 @@
     "telemetry.title": "Usage Analytics",
     "telemetry.description": "Control anonymous usage data collection",
     "telemetry.toggleLabel": "Share anonymous usage analytics",
-    "telemetry.toggleDescription": "Help improve PersonalFlow by sharing anonymous usage data. This is completely optional and disabled by default.",
+    "telemetry.toggleDescription": "Help improve PersonalFLOW by sharing anonymous usage data. This is completely optional and disabled by default.",
 
     "telemetry.changeAnytime": "You can change this setting at any time.",
     "telemetry.whatIsCollected": "What data is collected",
@@ -1290,6 +1294,8 @@
     "telemetry.loading": "Loading telemetry status...",
     "telemetry.providerActive": "Analytics provider active",
     "telemetry.providerNotConfigured": "Telemetry enabled but analytics provider not configured. Your preference is saved and will take effect once the provider is set up.",
+    "prompts.resetSuccess": "Prompts reset to defaults successfully",
+    "prompts.resetError": "Failed to reset prompts",
     "privacy.commitments.title": "Privacy Commitments",
     "privacy.commitments.description": "Our explicit privacy guarantees for your data",
     "privacy.commitments.noDataSold": "Your data is never sold",
@@ -2701,6 +2707,13 @@
       "createContact": "Click here to add a new contact to your network",
       "networkGraph": "Explore your network graph to visualize relationships between contacts",
       "dismiss": "Got it"
+    }
+  },
+  "contactIntelligence": {
+    "enhancement": {
+      "enhancing": "Enhancing contact...",
+      "noData": "No enhancement data",
+      "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
   }
 }

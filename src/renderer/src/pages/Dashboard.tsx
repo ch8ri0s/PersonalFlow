@@ -25,22 +25,26 @@ export const Dashboard: React.FC = () => {
   // Use recent entities hook for top 10 most recently modified contacts and companies
   const { entities: recentEntities, loading, error } = useRecentEntities(10);
 
-  // Use unified data interface for all contacts count
-  const { data: allContacts } = useUnifiedData({
+  // Use unified data interface for contacts count (limit: 1 to avoid loading all entities)
+  const { meta: contactsMeta } = useUnifiedData({
     entityType: 'contact',
     operation: 'get',
+    limit: 1,
+    offset: 0,
   });
 
-  // Use unified data interface for companies
-  const { data: companies } = useUnifiedData({
+  // Use unified data interface for companies count
+  const { meta: companiesMeta } = useUnifiedData({
     entityType: 'company',
     operation: 'get',
+    limit: 1,
+    offset: 0,
   });
 
-  // Calculate metrics from unified data
+  // Calculate metrics from pagination metadata (total count from backend)
   const metrics: DashboardMetrics = {
-    totalContacts: allContacts?.length || 0,
-    totalCompanies: companies?.length || 0,
+    totalContacts: contactsMeta?.total || 0,
+    totalCompanies: companiesMeta?.total || 0,
   };
 
   if (loading) return <LoadingSpinner />;

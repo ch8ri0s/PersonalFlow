@@ -194,6 +194,8 @@ export function registerSystemHandlers(
               data: {
                 entities: transformedEntities,
                 total: result.data.total,
+                limit: result.data.limit,
+                offset: result.data.offset,
               },
             };
           } else if (params.type === 'Company') {
@@ -214,6 +216,8 @@ export function registerSystemHandlers(
               data: {
                 entities: transformedEntities,
                 total: result.data.total,
+                limit: result.data.limit,
+                offset: result.data.offset,
               },
             };
           }

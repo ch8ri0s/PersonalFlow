@@ -10,7 +10,7 @@ import {
   useSettings,
   useIntegrationStatus,
   useSettingsSearch,
-  usePostHogAnalytics,
+  useTranslation,
 } from '../../hooks';
 import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
@@ -325,6 +325,7 @@ export function useSettingsLogic(
     updateSetting,
     showMessage,
   } = useSettings();
+  const { tSettings } = useTranslation();
 
   const {
     gmailStatus,
@@ -338,7 +339,6 @@ export function useSettingsLogic(
 
   const { searchQuery, searchResults, handleSearch, activeTabIds } =
     useSettingsSearch(SETTINGS_ITEMS);
-  const { trackEvent } = usePostHogAnalytics();
 
   // Local state
   const [activeTab, setActiveTab] = useState<string>('general');
@@ -353,13 +353,6 @@ export function useSettingsLogic(
   useEffect(() => {
     loadAllStatuses();
   }, [loadAllStatuses]);
-
-  // Track tab changes
-  useEffect(() => {
-    if (activeTab) {
-      trackEvent('settings_tab_viewed', { tab: activeTab });
-    }
-  }, [activeTab, trackEvent]);
 
   // Handle search navigation — switch to the first matching tab
   useEffect(() => {
@@ -391,9 +384,12 @@ export function useSettingsLogic(
   const handleTabChange = useCallback(
     (tab: string) => {
       setActiveTab(tab);
-      trackEvent('settings_tab_changed', { from: activeTab, to: tab });
+      window.kg?.invoke('analytics:track', {
+        event: 'settings_tab_changed',
+        properties: { from: activeTab, to: tab },
+      });
     },
-    [activeTab, trackEvent]
+    [activeTab]
   );
 
   const handleUpdateSetting = useCallback(
@@ -403,17 +399,23 @@ export function useSettingsLogic(
         unknown
       >);
       updateSetting(key, value);
-      trackEvent('setting_changed', { setting: key, value });
+      window.kg?.invoke('analytics:track', {
+        event: 'setting_changed',
+        properties: { setting: key, value },
+      });
     },
-    [updateSetting, trackEvent]
+    [updateSetting]
   );
 
   const handleThemeModeChange = useCallback(
     (mode: 'light' | 'dark' | 'system') => {
       setThemeMode(mode);
-      trackEvent('theme_changed', { theme: mode });
+      window.kg?.invoke('analytics:track', {
+        event: 'theme_changed',
+        properties: { theme: mode },
+      });
     },
-    [setThemeMode, trackEvent]
+    [setThemeMode]
   );
 
   // Prompt management functions
@@ -432,7 +434,10 @@ export function useSettingsLogic(
             updatePromptInCategory(prev, category, key, template)
           );
 
-          trackEvent('prompt_saved', { category, key });
+          window.kg?.invoke('analytics:track', {
+            event: 'prompt_saved',
+            properties: { category, key },
+          });
         } else {
           throw new Error(result.error || 'Failed to save prompt');
         }
@@ -441,7 +446,7 @@ export function useSettingsLogic(
         throw error;
       }
     },
-    [trackEvent]
+    []
   );
 
   const handleResetPrompts = useCallback(async () => {
@@ -454,17 +459,19 @@ export function useSettingsLogic(
       if (result.success) {
         // Reset local state to defaults
         setAvailablePrompts(DEFAULT_PROMPTS);
-        trackEvent('prompts_reset');
-        showMessage('success', 'Prompts reset to defaults successfully');
+        window.kg?.invoke('analytics:track', {
+          event: 'prompts_reset',
+        });
+        showMessage('success', tSettings('prompts.resetSuccess'));
       } else {
         throw new Error(result.error || 'Failed to reset prompts');
       }
     } catch (error) {
       logger.error('Failed to reset prompts:', error as Record<string, any>);
-      showMessage('error', 'Failed to reset prompts');
+      showMessage('error', tSettings('prompts.resetError'));
       throw error;
     }
-  }, [trackEvent, showMessage]);
+  }, [showMessage, tSettings]);
 
   return {
     // State

@@ -563,6 +563,10 @@
     "enableCloudSync": "Activer la synchronisation cloud",
     "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
     "syncFrequency": "Fréquence de synchronisation (minutes)",
+    "prompts": {
+      "resetSuccess": "Invites réinitialisées avec succès",
+      "resetError": "Échec de la réinitialisation des invites"
+    },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
     "aiProvider": "Fournisseur d'IA",
@@ -983,7 +987,7 @@
     "telemetry.title": "Analytiques d'utilisation",
     "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
     "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",
-    "telemetry.toggleDescription": "Aidez à améliorer PersonalFlow en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
+    "telemetry.toggleDescription": "Aidez à améliorer PersonalFLOW en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
 
     "telemetry.changeAnytime": "Vous pouvez modifier ce paramètre à tout moment.",
     "telemetry.whatIsCollected": "Quelles données sont collectées",
@@ -996,6 +1000,8 @@
     "telemetry.loading": "Chargement du statut de télémétrie...",
     "telemetry.providerActive": "Fournisseur d'analytiques actif",
     "telemetry.providerNotConfigured": "La télémétrie est activée mais le fournisseur d'analytiques n'est pas configuré. Votre préférence est enregistrée et prendra effet une fois le fournisseur configuré.",
+    "prompts.resetSuccess": "Prompts réinitialisés avec succès",
+    "prompts.resetError": "Échec de la réinitialisation des prompts",
     "privacy.commitments.title": "Engagements de confidentialité",
     "privacy.commitments.description": "Nos garanties explicites de confidentialité pour vos données",
     "privacy.commitments.noDataSold": "Vos données ne sont jamais vendues",
@@ -2699,6 +2705,13 @@
       "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
       "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
       "dismiss": "Compris"
+    }
+  },
+  "contactIntelligence": {
+    "enhancement": {
+      "enhancing": "Amélioration du contact en cours...",
+      "noData": "Aucune donnée d'amélioration",
+      "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
     }
   }
 }

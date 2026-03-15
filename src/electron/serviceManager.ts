@@ -333,9 +333,9 @@ async function shutdownAIProcessManager(services: Services): Promise<void> {
 async function shutdownIntegrationServices(services: Services): Promise<void> {
   if (
     services.postHogAnalyticsService &&
-    typeof services.postHogAnalyticsService.flush === 'function'
+    typeof services.postHogAnalyticsService.stop === 'function'
   ) {
-    await services.postHogAnalyticsService.flush();
+    services.postHogAnalyticsService.stop();
   }
   if (
     services.opikService &&

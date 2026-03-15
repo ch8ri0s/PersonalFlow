@@ -13,13 +13,8 @@ class AnalyticsService implements IAnalyticsService {
     event: string,
     properties?: Record<string, any>
   ): Promise<void> {
-    if (!window.kg?.analyticsTrack) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsTrack(event, properties);
+      await window.kg?.invoke('analytics:track', { event, properties });
     } catch (error) {
       logger.error('Failed to track event:', { error });
     }
@@ -29,42 +24,24 @@ class AnalyticsService implements IAnalyticsService {
     url: string,
     properties?: Record<string, any>
   ): Promise<void> {
-    if (!window.kg?.analyticsPage) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsPage(url, properties);
+      await window.kg?.invoke('analytics:page', { page: url, properties });
     } catch (error) {
       logger.error('Failed to track page view:', { error });
     }
   }
 
   async identifyUser(
-    userId: string,
-    properties?: Record<string, any>
+    _userId: string,
+    _properties?: Record<string, any>
   ): Promise<void> {
-    if (!window.kg?.analyticsIdentify) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
-    try {
-      await window.kg.analyticsIdentify(userId, properties);
-    } catch (error) {
-      logger.error('Failed to identify user:', { error });
-    }
+    // identify is no longer supported in dumb-pipe mode
+    logger.debug('identifyUser is a no-op in dumb-pipe analytics mode');
   }
 
   async flush(): Promise<void> {
-    if (!window.kg?.analyticsFlush) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsFlush();
+      await window.kg?.invoke('analytics:flush', {});
     } catch (error) {
       logger.error('Failed to flush analytics:', { error });
     }

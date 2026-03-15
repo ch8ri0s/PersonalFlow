@@ -8,7 +8,7 @@
  * Shows confirmation dialog when enabling telemetry
  */
 import React, { FC, useState } from 'react';
-import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import {
   Card,
   CardContent,
@@ -64,9 +64,49 @@ const TelemetryDataCategories: FC<{
   );
 };
 
-const TelemetrySettings: FC = () => {
+/** Confirmation dialog shown when enabling telemetry */
+const TelemetryConfirmDialog: FC<{
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  dataDescription: {
+    categories: { name: string; description: string; examples: string[] }[];
+    notice: string;
+  } | null;
+}> = ({ open, onOpenChange, onConfirm, dataDescription }) => {
   const { tSettings, tCommon } = useTranslation();
-  const { status, dataDescription, loading, setTelemetryEnabled } =
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="telemetry-confirm-dialog">
+        <DialogHeader>
+          <DialogTitle>{tSettings('telemetry.enableConfirmTitle')}</DialogTitle>
+          <DialogDescription>
+            {tSettings('telemetry.enableConfirmDescription')}
+          </DialogDescription>
+        </DialogHeader>
+        {dataDescription && (
+          <TelemetryDataCategories
+            categories={dataDescription.categories}
+            notice={dataDescription.notice}
+            variant="dialog"
+          />
+        )}
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {tCommon('cancel')}
+          </Button>
+          <Button onClick={onConfirm} data-testid="telemetry-confirm-enable">
+            {tSettings('telemetry.enableConfirmButton')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const TelemetrySettings: FC = () => {
+  const { tSettings } = useTranslation();
+  const { status, dataDescription, loading, error, setTelemetryEnabled } =
     useTelemetry();
   const [showDataDescription, setShowDataDescription] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -126,6 +166,20 @@ const TelemetrySettings: FC = () => {
                   ? tSettings('telemetry.enabled')
                   : tSettings('telemetry.disabled')}
               </Badge>
+              {status.enabled && status.providerConfigured && (
+                <>
+                  <span
+                    className="inline-block w-2 h-2 bg-green-500 rounded-full"
+                    data-testid="telemetry-provider-active"
+                    role="img"
+                    aria-label={tSettings('telemetry.providerActive')}
+                    title={tSettings('telemetry.providerActive')}
+                  />
+                  <span className="sr-only">
+                    {tSettings('telemetry.providerActive')}
+                  </span>
+                </>
+              )}
               <Switch
                 checked={status.enabled}
                 onCheckedChange={handleToggle}
@@ -133,6 +187,22 @@ const TelemetrySettings: FC = () => {
               />
             </div>
           </div>
+
+          {status.enabled && !status.providerConfigured && (
+            <Alert variant="warning" data-testid="telemetry-provider-warning">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription className="text-sm">
+                {tSettings('telemetry.providerNotConfigured')}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {error && (
+            <Alert variant="destructive" data-testid="telemetry-error">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription className="text-sm">{error}</AlertDescription>
+            </Alert>
+          )}
 
           {status.enabled && status.optedInAt && (
             <p
@@ -175,39 +245,12 @@ const TelemetrySettings: FC = () => {
         </CardContent>
       </Card>
 
-      <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
-        <DialogContent data-testid="telemetry-confirm-dialog">
-          <DialogHeader>
-            <DialogTitle>
-              {tSettings('telemetry.enableConfirmTitle')}
-            </DialogTitle>
-            <DialogDescription>
-              {tSettings('telemetry.enableConfirmDescription')}
-            </DialogDescription>
-          </DialogHeader>
-          {dataDescription && (
-            <TelemetryDataCategories
-              categories={dataDescription.categories}
-              notice={dataDescription.notice}
-              variant="dialog"
-            />
-          )}
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setShowConfirmDialog(false)}
-            >
-              {tCommon('cancel')}
-            </Button>
-            <Button
-              onClick={confirmEnable}
-              data-testid="telemetry-confirm-enable"
-            >
-              {tSettings('telemetry.enableConfirmButton')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <TelemetryConfirmDialog
+        open={showConfirmDialog}
+        onOpenChange={setShowConfirmDialog}
+        onConfirm={confirmEnable}
+        dataDescription={dataDescription}
+      />
     </>
   );
 };

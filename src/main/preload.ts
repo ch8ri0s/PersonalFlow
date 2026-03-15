@@ -30,8 +30,6 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'mac-contacts:',
   'macContacts:',
   'analytics:',
-  'opik:',
-  'posthog:',
   'settings:',
   'user:',
   'intelligence:',
@@ -146,7 +144,7 @@ const entityAPI = {
   restore: (params: { id: string; deletedAt: string }) =>
     ipcRenderer.invoke('kg:entity:restore', params),
   search: (params: { query: any }) =>
-    ipcRenderer.invoke('kg:entity:search', params.query),
+    ipcRenderer.invoke('kg:entity:search', params),
   getByType: (params: {
     type: string;
     filters?: any;

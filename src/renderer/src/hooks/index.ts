@@ -25,7 +25,6 @@ export {
   useConnectors,
   useIntegrationStatus,
   useAnalytics,
-  usePostHogAnalytics,
   useToast,
   useTranslation,
   truncate,

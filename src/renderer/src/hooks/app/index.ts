@@ -21,7 +21,6 @@ export { useIntegrationStatus } from './useIntegrationStatus';
 
 // Analytics & Tracking
 export { useAnalytics } from './useAnalytics';
-export { usePostHogAnalytics } from './usePostHogAnalytics';
 
 // UI Feedback
 export { useToast, truncate } from './useToast';

@@ -275,6 +275,7 @@ describe('TelemetryService', () => {
         enabled: false,
         opted_in_at: null,
         opted_out_at: null,
+        provider_configured: false,
       });
     });
 
@@ -308,6 +309,7 @@ describe('TelemetryService', () => {
         enabled: true,
         opted_in_at: optedInAt,
         opted_out_at: null,
+        provider_configured: false,
       });
     });
   });
@@ -334,9 +336,7 @@ describe('TelemetryService', () => {
 
     it('should include app_info category', () => {
       const description = telemetryService.getTelemetryDataDescription();
-      const appInfo = description.categories.find(
-        (c) => c.name === 'app_info'
-      );
+      const appInfo = description.categories.find((c) => c.name === 'app_info');
 
       expect(appInfo).toBeDefined();
       expect(appInfo?.examples).toContain('App version number');

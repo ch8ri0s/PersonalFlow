@@ -15,12 +15,15 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
 import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
+import type { PostHogAnalyticsService } from '../../../types/services';
+import type { SecureConfigService } from '../SecureConfigService';
 
 /** Telemetry status as returned by the service */
 export interface TelemetryStatus {
   enabled: boolean;
   opted_in_at: string | null;
   opted_out_at: string | null;
+  provider_configured: boolean;
 }
 
 /** Description of what telemetry data is collected */
@@ -86,13 +89,39 @@ export class TelemetryService extends BaseService {
   constructor(
     db: DatabaseService,
     private entityService: EntityServiceFacade,
-    private auditLogService?: AuditLogService
+    private auditLogService?: AuditLogService,
+    private postHogService?: PostHogAnalyticsService,
+    private secureConfigService?: SecureConfigService
   ) {
     super('TelemetryService', db);
   }
 
   protected async initializeService(): Promise<void> {
-    // No initialization required
+    // Boot-time reconciliation: start PostHog if telemetry was previously enabled
+    if (!this.postHogService || !this.secureConfigService) {
+      return;
+    }
+
+    try {
+      const result = await this.isTelemetryEnabled();
+      if (result.success && result.data === true) {
+        const credentials = await this.getPostHogCredentials();
+        if (credentials) {
+          await this.postHogService.start(
+            credentials.api_key,
+            credentials.host
+          );
+          logger.info('PostHog started via boot-time reconciliation');
+        } else {
+          logger.info('Telemetry enabled but PostHog API key not configured');
+        }
+      }
+    } catch (error) {
+      // Boot must not fail due to telemetry issues
+      logger.warn('Boot-time telemetry reconciliation failed', {
+        error: (error as Error).message,
+      });
+    }
   }
 
   /**
@@ -133,14 +162,41 @@ export class TelemetryService extends BaseService {
           await this.createNewSetting(enabled, now);
         }
 
+        // Start or stop PostHog based on consent decision
+        if (this.postHogService) {
+          try {
+            if (enabled) {
+              const credentials = await this.getPostHogCredentials();
+              if (credentials) {
+                await this.postHogService.start(
+                  credentials.api_key,
+                  credentials.host
+                );
+              }
+            } else if (this.postHogService.isClientLoaded()) {
+              this.postHogService.stop();
+            }
+          } catch (error) {
+            // Log but don't fail the main operation
+            logger.warn('Failed to start/stop PostHog provider', {
+              error: (error as Error).message,
+            });
+          }
+        }
+
         await this.logConsentChange(enabled);
+
+        const provider_configured = await this.isProviderConfigured();
 
         return {
           enabled,
           opted_in_at: enabled
             ? now
             : existing?.properties?.opted_in_at || null,
-          opted_out_at: !enabled ? now : null,
+          opted_out_at: !enabled
+            ? now
+            : existing?.properties?.opted_out_at || null,
+          provider_configured,
         };
       },
       {
@@ -157,12 +213,14 @@ export class TelemetryService extends BaseService {
     return safeExecute(
       async () => {
         const existing = await this.findTelemetrySetting();
+        const provider_configured = await this.isProviderConfigured();
 
         if (!existing) {
           return {
             enabled: false,
             opted_in_at: null,
             opted_out_at: null,
+            provider_configured,
           };
         }
 
@@ -170,6 +228,7 @@ export class TelemetryService extends BaseService {
           enabled: existing.properties?.value === true,
           opted_in_at: existing.properties?.opted_in_at || null,
           opted_out_at: existing.properties?.opted_out_at || null,
+          provider_configured,
         };
       },
       {
@@ -189,6 +248,48 @@ export class TelemetryService extends BaseService {
   // ==================== Private Helpers ====================
 
   /**
+   * Check if the analytics provider (PostHog) is configured.
+   * Returns only a boolean — never exposes the actual API key or host.
+   */
+  private async isProviderConfigured(): Promise<boolean> {
+    if (!this.secureConfigService) {
+      return false;
+    }
+    const api_key = await this.secureConfigService.getOAuthCredential(
+      'posthog',
+      'api_key'
+    );
+    return !!api_key;
+  }
+
+  /**
+   * Retrieve PostHog credentials from SecureConfigService.
+   * Returns null if secureConfigService is not injected or no API key is configured.
+   */
+  private async getPostHogCredentials(): Promise<{
+    api_key: string;
+    host: string;
+  } | null> {
+    if (!this.secureConfigService) {
+      return null;
+    }
+
+    const api_key = await this.secureConfigService.getOAuthCredential(
+      'posthog',
+      'api_key'
+    );
+    if (!api_key) {
+      return null;
+    }
+
+    const host =
+      (await this.secureConfigService.getOAuthCredential('posthog', 'host')) ||
+      'https://app.posthog.com';
+
+    return { api_key, host };
+  }
+
+  /**
    * Update an existing telemetry setting entity
    */
   private async updateExistingSetting(
@@ -202,7 +303,9 @@ export class TelemetryService extends BaseService {
         value: enabled,
         category: 'privacy',
         opted_in_at: enabled ? now : existing.properties?.opted_in_at || null,
-        opted_out_at: !enabled ? now : null,
+        opted_out_at: !enabled
+          ? now
+          : existing.properties?.opted_out_at || null,
         last_modified: now,
       },
     });

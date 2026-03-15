@@ -81,6 +81,7 @@ interface EntityOperations {
     sort?: any;
     limit?: number;
     offset?: number;
+    lightweight?: boolean;
   }) => Promise<ServiceResult>;
   query: (params: {
     type?: string;
@@ -863,11 +864,6 @@ interface KGApi {
   removeAllListeners: (channel?: string) => void;
 
   // Legacy API methods (forwarded via invoke)
-  analytics?: {
-    track: (event: string, properties?: any) => Promise<void>;
-    identify: (userId?: string, properties?: any) => Promise<void>;
-    page: (pageName: string, properties?: any) => Promise<void>;
-  };
   publicLinkedIn?: {
     searchLinkedInProfile: (query: string) => Promise<any>;
     enhanceContact: (contactData: any) => Promise<any>;
@@ -877,20 +873,6 @@ interface KGApi {
   };
   'gmail:submitFeedback': (...args: any[]) => Promise<any>;
 
-  // Legacy direct-access methods (TODO: migrate to invoke pattern)
-  analyticsTrack?: (...args: any[]) => Promise<any>;
-  analyticsPage?: (...args: any[]) => Promise<any>;
-  analyticsIdentify?: (...args: any[]) => Promise<any>;
-  analyticsFlush?: (...args: any[]) => Promise<any>;
-  analyticsGetStatus?: (...args: any[]) => Promise<any>;
-  posthogTrackEvent?: (...args: any[]) => Promise<any>;
-  posthogTrackPageView?: (...args: any[]) => Promise<any>;
-  posthogTrackBatch?: (...args: any[]) => Promise<any>;
-  posthogFlush?: (...args: any[]) => Promise<any>;
-  posthogIdentifyUser?: (...args: any[]) => Promise<any>;
-  posthogSetOrganizationContext?: (...args: any[]) => Promise<any>;
-  posthogIsFeatureEnabled?: (...args: any[]) => Promise<any>;
-  posthogGetStatus?: (...args: any[]) => Promise<any>;
   searchEntities?: (...args: any[]) => Promise<any>;
   getEntityStats?: (...args: any[]) => Promise<any>;
   saveSettings: (...args: any[]) => Promise<any>;

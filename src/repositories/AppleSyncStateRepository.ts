@@ -140,20 +140,23 @@ export class AppleSyncStateRepository {
     direction?: 'to_apple' | 'from_apple' | 'bidirectional';
   }): Promise<SyncState[]> {
     try {
-      let sql = 'SELECT * FROM apple_sync_state WHERE 1=1';
+      let sql = `SELECT s.*, e.name AS contact_name
+        FROM apple_sync_state s
+        LEFT JOIN entities e ON s.contact_id = e.id
+        WHERE 1=1`;
       const params: any[] = [];
 
       if (filter?.status) {
-        sql += ' AND sync_status = ?';
+        sql += ' AND s.sync_status = ?';
         params.push(filter.status);
       }
 
       if (filter?.direction) {
-        sql += ' AND sync_direction = ?';
+        sql += ' AND s.sync_direction = ?';
         params.push(filter.direction);
       }
 
-      sql += ' ORDER BY last_synced DESC';
+      sql += ' ORDER BY s.last_synced DESC';
 
       const rows = this.db.prepare(sql).all(...params) as any[];
 
@@ -398,6 +401,7 @@ export class AppleSyncStateRepository {
       metadata: row.metadata ? JSON.parse(row.metadata) : {},
       created_at: row.created_at ? new Date(row.created_at) : undefined,
       updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      contact_name: row.contact_name ?? null,
     };
   }
 }

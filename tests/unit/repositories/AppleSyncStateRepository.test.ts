@@ -11,7 +11,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
-import { AppleSyncStateRepository, type SyncState } from '../../../src/repositories/AppleSyncStateRepository';
+import {
+  AppleSyncStateRepository,
+  type SyncState,
+} from '../../../src/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../../src/types/services';
 import { randomUUID } from 'crypto';
 
@@ -45,9 +48,15 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     shutdown: async () => {
       if (db.open) db.close();
     },
-    beginTransaction: async () => { db.prepare('BEGIN TRANSACTION').run(); },
-    commitTransaction: async () => { db.prepare('COMMIT').run(); },
-    rollbackTransaction: async () => { db.prepare('ROLLBACK').run(); },
+    beginTransaction: async () => {
+      db.prepare('BEGIN TRANSACTION').run();
+    },
+    commitTransaction: async () => {
+      db.prepare('COMMIT').run();
+    },
+    rollbackTransaction: async () => {
+      db.prepare('ROLLBACK').run();
+    },
     dbGet: async (sql: string, params?: any[]) => {
       const stmt = db.prepare(sql);
       return params ? stmt.get(...params) : stmt.get();
@@ -59,22 +68,39 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     dbRun: async (sql: string, params?: any[]) => {
       const stmt = db.prepare(sql);
       const result = params ? stmt.run(...params) : stmt.run();
-      return { changes: result.changes, lastID: result.lastInsertRowid as number };
+      return {
+        changes: result.changes,
+        lastID: result.lastInsertRowid as number,
+      };
     },
-    dbExec: async (sql: string) => { db.exec(sql); },
-    backup: async () => { throw new Error('Not implemented'); },
-    restore: async () => { throw new Error('Not implemented'); },
-    vacuum: async () => { db.exec('VACUUM'); },
-    getTableInfo: async (tableName: string) => db.pragma(`table_info(${tableName})`),
+    dbExec: async (sql: string) => {
+      db.exec(sql);
+    },
+    backup: async () => {
+      throw new Error('Not implemented');
+    },
+    restore: async () => {
+      throw new Error('Not implemented');
+    },
+    vacuum: async () => {
+      db.exec('VACUUM');
+    },
+    getTableInfo: async (tableName: string) =>
+      db.pragma(`table_info(${tableName})`),
     getTableNames: async () => {
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
-      return tables.map(t => t.name);
+      const tables = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all() as Array<{ name: string }>;
+      return tables.map((t) => t.name);
     },
-    getIndexes: async (tableName: string) => db.pragma(`index_list(${tableName})`),
+    getIndexes: async (tableName: string) =>
+      db.pragma(`index_list(${tableName})`),
     createIndex: async () => {},
     dropIndex: async () => {},
     getVersion: async () => {
-      const result = db.prepare('SELECT sqlite_version() as version').get() as { version: string };
+      const result = db.prepare('SELECT sqlite_version() as version').get() as {
+        version: string;
+      };
       return result.version;
     },
     migrate: async () => {},
@@ -84,12 +110,22 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     getPendingMigrations: async () => [],
     getExecutedMigrations: async () => [],
     getDatabaseStats: async () => ({
-      page_count: 0, page_size: 4096, freelist_count: 0, schema_version: 0,
-      user_version: 0, application_id: 0, auto_vacuum: 0, incremental_vacuum: 0, wal_autocheckpoint: 0
+      page_count: 0,
+      page_size: 4096,
+      freelist_count: 0,
+      schema_version: 0,
+      user_version: 0,
+      application_id: 0,
+      auto_vacuum: 0,
+      incremental_vacuum: 0,
+      wal_autocheckpoint: 0,
     }),
     getRawDatabase: () => db,
     getEncryptionKeyStatus: async () => ({
-      isSecureStorageAvailable: false, hasSecureKey: false, hasLegacyKey: false, storageMethod: 'none' as const
+      isSecureStorageAvailable: false,
+      hasSecureKey: false,
+      hasLegacyKey: false,
+      storageMethod: 'none' as const,
     }),
     migrateLegacyEncryptionKey: async () => false,
     regenerateEncryptionKey: async () => {},
@@ -99,6 +135,14 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
 
 // Test database schema
 const SYNC_STATE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS entities (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    name TEXT,
+    properties JSON,
+    is_current INTEGER DEFAULT 1
+  );
+
   CREATE TABLE IF NOT EXISTS apple_sync_state (
     id TEXT PRIMARY KEY,
     contact_id TEXT,
@@ -127,6 +171,22 @@ describe('AppleSyncStateRepository', () => {
     // Create in-memory database for each test
     db = new Database(':memory:');
     db.exec(SYNC_STATE_SCHEMA);
+    // Seed entity rows so findAll JOIN can resolve contact names
+    db.prepare('INSERT INTO entities (id, type, name) VALUES (?, ?, ?)').run(
+      TEST_UUIDS.contact1,
+      'person',
+      'Alice Smith'
+    );
+    db.prepare('INSERT INTO entities (id, type, name) VALUES (?, ?, ?)').run(
+      TEST_UUIDS.contact2,
+      'person',
+      'Bob Jones'
+    );
+    db.prepare('INSERT INTO entities (id, type, name) VALUES (?, ?, ?)').run(
+      TEST_UUIDS.contact3,
+      'person',
+      'Carol White'
+    );
     dbService = createAppleSyncTestDbService(db);
     repository = new AppleSyncStateRepository(dbService);
   });
@@ -147,8 +207,8 @@ describe('AppleSyncStateRepository', () => {
         sync_direction: 'bidirectional',
         metadata: {
           sync_started_at: '2025-01-01T00:00:00Z',
-          sync_completed_at: '2025-01-01T00:01:00Z'
-        }
+          sync_completed_at: '2025-01-01T00:01:00Z',
+        },
       };
 
       await repository.save(syncState);
@@ -171,7 +231,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date('2025-01-01T00:00:00Z'),
         sync_status: 'pending',
         sync_direction: 'to_apple',
-        metadata: {}
+        metadata: {},
       };
 
       // Save initial
@@ -182,7 +242,7 @@ describe('AppleSyncStateRepository', () => {
         ...syncState,
         sync_status: 'synced',
         change_token: 'token-xyz',
-        last_synced: new Date('2025-01-02T00:00:00Z')
+        last_synced: new Date('2025-01-02T00:00:00Z'),
       };
       await repository.save(updated);
 
@@ -199,10 +259,12 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date(),
         sync_status: 'invalid_status', // Invalid enum value
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       } as any;
 
-      await expect(repository.save(invalidState)).rejects.toThrow(/validation failed/);
+      await expect(repository.save(invalidState)).rejects.toThrow(
+        /validation failed/
+      );
     });
 
     it('should handle conflict data correctly', async () => {
@@ -217,9 +279,9 @@ describe('AppleSyncStateRepository', () => {
           local_value: { name: 'John Doe' },
           apple_value: { name: 'J. Doe' },
           field_name: 'name',
-          resolution_strategy: 'manual'
+          resolution_strategy: 'manual',
         },
-        metadata: {}
+        metadata: {},
       };
 
       await repository.save(syncState);
@@ -241,7 +303,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date('2025-01-01T00:00:00Z'),
         sync_status: 'synced',
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       };
       await repository.save(syncState);
     });
@@ -261,7 +323,9 @@ describe('AppleSyncStateRepository', () => {
     });
 
     it('should validate Apple identifier format', async () => {
-      await expect(repository.findByAppleId('invalid identifier!')).rejects.toThrow();
+      await expect(
+        repository.findByAppleId('invalid identifier!')
+      ).rejects.toThrow();
     });
 
     it('should parse JSON fields correctly', async () => {
@@ -275,8 +339,8 @@ describe('AppleSyncStateRepository', () => {
         metadata: {
           error_count: 3,
           last_error: 'Connection timeout',
-          retry_count: 2
-        }
+          retry_count: 2,
+        },
       };
       await repository.save(syncStateWithMetadata);
 
@@ -295,7 +359,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date(),
         sync_status: 'synced',
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       });
     });
 
@@ -324,7 +388,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date('2025-01-01T00:00:00Z'),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync2,
@@ -333,7 +397,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date('2025-01-02T00:00:00Z'),
           sync_status: 'pending',
           sync_direction: 'to_apple',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync3,
@@ -342,8 +406,8 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date('2025-01-03T00:00:00Z'),
           sync_status: 'conflict',
           sync_direction: 'from_apple',
-          metadata: {}
-        }
+          metadata: {},
+        },
       ];
 
       for (const state of states) {
@@ -355,9 +419,9 @@ describe('AppleSyncStateRepository', () => {
       const all = await repository.findAll();
 
       expect(all).toHaveLength(3);
-      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync1);
-      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync2);
-      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync3);
+      expect(all.map((s) => s.id)).toContain(TEST_UUIDS.sync1);
+      expect(all.map((s) => s.id)).toContain(TEST_UUIDS.sync2);
+      expect(all.map((s) => s.id)).toContain(TEST_UUIDS.sync3);
     });
 
     it('should filter by status', async () => {
@@ -378,7 +442,7 @@ describe('AppleSyncStateRepository', () => {
     it('should filter by both status and direction', async () => {
       const filtered = await repository.findAll({
         status: 'synced',
-        direction: 'bidirectional'
+        direction: 'bidirectional',
       });
 
       expect(filtered).toHaveLength(1);
@@ -404,7 +468,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date('2025-01-01T00:00:00Z'),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync2,
@@ -415,9 +479,9 @@ describe('AppleSyncStateRepository', () => {
           conflict_data: {
             local_value: 'A',
             apple_value: 'B',
-            field_name: 'name'
+            field_name: 'name',
           },
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync3,
@@ -428,10 +492,10 @@ describe('AppleSyncStateRepository', () => {
           conflict_data: {
             local_value: 'X',
             apple_value: 'Y',
-            field_name: 'email'
+            field_name: 'email',
           },
-          metadata: {}
-        }
+          metadata: {},
+        },
       ];
 
       for (const state of states) {
@@ -443,7 +507,7 @@ describe('AppleSyncStateRepository', () => {
       const conflicts = await repository.findPendingConflicts();
 
       expect(conflicts).toHaveLength(2);
-      expect(conflicts.every(c => c.sync_status === 'conflict')).toBe(true);
+      expect(conflicts.every((c) => c.sync_status === 'conflict')).toBe(true);
     });
 
     it('should order conflicts by last_synced DESC', async () => {
@@ -462,7 +526,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date(),
         sync_status: 'pending',
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       });
     });
 
@@ -476,7 +540,7 @@ describe('AppleSyncStateRepository', () => {
     it('should update status with metadata', async () => {
       await repository.updateStatus(TEST_UUIDS.sync1, 'error', {
         error_count: 1,
-        last_error: 'Network timeout'
+        last_error: 'Network timeout',
       });
 
       const updated = await repository.findByAppleId('ABPerson:12345');
@@ -494,7 +558,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date(),
         sync_status: 'synced',
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       });
     });
 
@@ -519,7 +583,7 @@ describe('AppleSyncStateRepository', () => {
         last_synced: new Date(),
         sync_status: 'synced',
         sync_direction: 'bidirectional',
-        metadata: {}
+        metadata: {},
       });
     });
 
@@ -540,7 +604,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync2,
@@ -548,7 +612,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: 'pending',
           sync_direction: 'to_apple',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync3,
@@ -556,7 +620,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: 'conflict',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync4,
@@ -564,7 +628,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: 'error',
           sync_direction: 'from_apple',
-          metadata: {}
+          metadata: {},
         },
         {
           id: TEST_UUIDS.sync5,
@@ -572,8 +636,8 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
-        }
+          metadata: {},
+        },
       ];
 
       for (const state of states) {
@@ -620,7 +684,7 @@ describe('AppleSyncStateRepository', () => {
           last_synced: new Date(),
           sync_status: i % 2 === 0 ? 'synced' : 'pending',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
 

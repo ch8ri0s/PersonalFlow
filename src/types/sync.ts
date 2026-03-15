@@ -19,6 +19,8 @@ export interface SyncState {
   metadata: SyncMetadata;
   created_at?: Date;
   updated_at?: Date;
+  /** Resolved contact name from the entities table (populated by findAll JOIN) */
+  contact_name?: string | null;
 }
 
 /**

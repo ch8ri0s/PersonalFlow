@@ -29,6 +29,18 @@ export const ConflictDataSchema = z
   .strict();
 
 /**
+ * Contact snapshot validation for field diff comparison
+ */
+export const ContactSnapshotSchema = z.object({
+  given_name: z.string(),
+  family_name: z.string(),
+  organization_name: z.string(),
+  job_title: z.string(),
+  emails: z.array(z.string()),
+  phones: z.array(z.string()),
+});
+
+/**
  * Sync metadata validation
  */
 export const SyncMetadataSchema = z
@@ -40,6 +52,7 @@ export const SyncMetadataSchema = z
     retry_count: z.number().optional(),
     last_retry: z.string().optional(),
     source: z.string().optional(),
+    field_snapshot: ContactSnapshotSchema.optional(),
   })
   .strict();
 

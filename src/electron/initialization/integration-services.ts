@@ -75,7 +75,7 @@ export async function initializeIntegrationServices(
     kgSettingsService
   );
   const opikService = new OpikService(kgEntityService, kgSettingsService);
-  const postHogService = new PostHogService(kgEntityService, kgSettingsService);
+  const postHogService = new PostHogService();
   const appleSyncService = new AppleContactsSyncService(
     db as any,
     kgEntityService,
@@ -84,6 +84,7 @@ export async function initializeIntegrationServices(
     transactionManager,
     new PlatformChecker()
   );
+  appleSyncService.setSettingsService(kgSettingsService);
   // Story 9-2: Change detection services
   const appleSyncStateRepo = new AppleSyncStateRepository(db as any);
   const changeQueueRepo = new ChangeQueueRepository(db as any);
@@ -123,7 +124,6 @@ export async function initializeIntegrationServices(
     gmailService.initialize(),
     linkedinService.initialize(),
     opikService.initialize(),
-    postHogService.initialize(),
     appleSyncService.initialize(),
     navigationTrackingService.initialize(),
   ]);

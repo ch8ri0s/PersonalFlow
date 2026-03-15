@@ -213,16 +213,11 @@ describe('Story 6-9: No Account Required', () => {
 
   describe('AC #2: UserService creates default user without sign-up', () => {
     it('should auto-create a local user via initializeDefaultAdminUser', async () => {
-      const {
-        initializeDefaultAdminUser,
-      } = await import(
-        '../../../src/services/kg/helpers/UserServiceHelpers'
-      );
+      const { initializeDefaultAdminUser } =
+        await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn().mockResolvedValue({ success: true });
-      const findUserByUsernameFn = vi
-        .fn()
-        .mockResolvedValue({ data: null });
+      const findUserByUsernameFn = vi.fn().mockResolvedValue({ data: null });
 
       await initializeDefaultAdminUser(createUserFn, findUserByUsernameFn);
 
@@ -236,11 +231,8 @@ describe('Story 6-9: No Account Required', () => {
     });
 
     it('should not create duplicate user if one already exists', async () => {
-      const {
-        initializeDefaultAdminUser,
-      } = await import(
-        '../../../src/services/kg/helpers/UserServiceHelpers'
-      );
+      const { initializeDefaultAdminUser } =
+        await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn();
       const findUserByUsernameFn = vi.fn().mockResolvedValue({
@@ -256,15 +248,17 @@ describe('Story 6-9: No Account Required', () => {
     });
   });
 
-  describe('AC #2: IpcHandlerFactory isAuthenticated always returns true', () => {
-    it('should have isAuthenticated method that returns true', () => {
+  describe('AC #2: IpcHandlerFactory isAuthenticated validates origin', () => {
+    it('should have isAuthenticated method that validates senderFrame URL', () => {
       const factoryContent = readSourceFile(
         '../../../src/electron/handlers/ipcHandlerFactory.ts'
       );
 
-      expect(factoryContent).toMatch(
-        /private isAuthenticated\(.*\).*boolean[\s\S]*?return true/
-      );
+      expect(factoryContent).toMatch(/private isAuthenticated\(.*\).*boolean/);
+      // Verify it checks senderFrame.url against app:// and file:// origins
+      expect(factoryContent).toMatch(/senderFrame/);
+      expect(factoryContent).toMatch(/app:/);
+      expect(factoryContent).toMatch(/file:/);
     });
   });
 
@@ -324,9 +318,7 @@ describe('Story 6-9: No Account Required', () => {
     });
 
     it('should have no-account-required policy in UserService.ts', () => {
-      const content = readSourceFile(
-        '../../../src/services/kg/UserService.ts'
-      );
+      const content = readSourceFile('../../../src/services/kg/UserService.ts');
 
       expect(content).toMatch(/NO ACCOUNT REQUIRED/);
       expect(content).toMatch(/auto-provisions/i);

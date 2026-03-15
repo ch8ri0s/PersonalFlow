@@ -399,13 +399,21 @@ export class EntitySearchService extends BaseService {
       async () => {
         const sanitizedPath =
           EntitySearchHelpers.validatePropertyPath(property_path);
-        const allOfType = this.fetchEntitiesByType(entity_type);
-        const rows = this.filterByPropertyValue(
-          allOfType,
-          sanitizedPath,
-          value
-        );
-
+        // SQLite json_extract returns 1/0 for booleans — coerce JS booleans
+        const sql_value = typeof value === 'boolean' ? (value ? 1 : 0) : value;
+        const sql = `
+          SELECT * FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND json_extract(properties, ?) = ?
+          ORDER BY created_at DESC
+        `;
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(
+          entity_type,
+          '$.' + sanitizedPath,
+          sql_value
+        ) as any[];
         return rows.map(RowTransformers.rowToEntity);
       },
       'findByProperty',
@@ -446,41 +454,6 @@ export class EntitySearchService extends BaseService {
       'searchByExactName',
       reqContext
     );
-  }
-
-  private fetchEntitiesByType(entityType: EntityType): any[] {
-    const typeFilterSql = `
-      SELECT * FROM entities
-      WHERE type = ?
-        AND is_current = 1
-      ORDER BY created_at DESC
-    `;
-
-    const stmt = this.db!.db.prepare(typeFilterSql);
-    return stmt.all(entityType) as any[];
-  }
-
-  private filterByPropertyValue(
-    rows: any[],
-    propertyPath: string,
-    value: any
-  ): any[] {
-    return rows.filter((row: any) => {
-      try {
-        const properties =
-          typeof row.properties === 'string'
-            ? JSON.parse(row.properties)
-            : row.properties;
-
-        const actualValue = EntitySearchHelpers.navigatePropertyPath(
-          properties,
-          propertyPath
-        );
-        return actualValue === value;
-      } catch {
-        return false;
-      }
-    });
   }
 
   /**

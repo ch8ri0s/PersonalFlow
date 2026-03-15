@@ -806,6 +806,19 @@ export const entityGetByTypeSchema = z.object({
   lightweight: z.boolean().optional(),
 });
 
+const ALLOWED_EXTERNAL_HOSTNAMES = new Set([
+  'linkedin.com',
+  'www.linkedin.com',
+  'github.com',
+  'www.github.com',
+  'accounts.google.com',
+  'mail.google.com',
+  'calendar.google.com',
+  'support.google.com',
+  'personalflow.app',
+  'www.personalflow.app',
+]);
+
 export const systemOpenExternalSchema = z.object({
   url: z
     .string()
@@ -830,6 +843,26 @@ export const systemOpenExternalSchema = z.object({
       {
         message:
           'Only https, http, and mailto URLs are allowed. mailto: URIs must not contain query parameters.',
+      }
+    )
+    .refine(
+      (url) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === 'mailto:') return true;
+          const hostname = parsed.hostname.toLowerCase();
+          return (
+            ALLOWED_EXTERNAL_HOSTNAMES.has(hostname) ||
+            hostname.endsWith('.linkedin.com') ||
+            hostname.endsWith('.google.com')
+          );
+        } catch {
+          return false;
+        }
+      },
+      {
+        message:
+          'URL hostname is not on the allowlist of permitted external destinations.',
       }
     ),
 });

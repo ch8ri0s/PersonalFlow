@@ -127,222 +127,120 @@ export class EntityCacheService extends BaseDatabaseService {
   }
 
   private async recalculateAllCacheFields(contactId: string): Promise<void> {
-    await this.updateEmailFields(contactId);
-    await this.updatePhoneFields(contactId);
-    await this.updateCompanyFields(contactId);
-    await this.updateTagFields(contactId);
-    await this.updateInteractionFields(contactId);
-    await this.updateCacheTimestamp(contactId);
+    this.recalculateContactFields(contactId);
+    this.recalculateActivityFields(contactId);
   }
 
-  private async updateEmailFields(contactId: string): Promise<void> {
+  private recalculateContactFields(contactId: string): void {
     this.executeStatement(
       `
       UPDATE contact_list_cache
       SET
         primary_email = (
           SELECT e.properties->>'$.address'
-          FROM entities e
-          JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_email'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Email'
+          FROM entities e JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Email'
             AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
           LIMIT 1
         ),
         email_count = (
-          SELECT COUNT(*)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_email'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Email'
-        )
-      WHERE id = ?
-    `,
-      [contactId, contactId, contactId]
-    );
-  }
-
-  private async updatePhoneFields(contactId: string): Promise<void> {
-    this.executeStatement(
-      `
-      UPDATE contact_list_cache
-      SET
+          SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Email'
+        ),
         primary_phone = (
           SELECT p.properties->>'$.number'
-          FROM entities p
-          JOIN relations r ON r.to_entity_id = p.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_phone'
-            AND r.is_current = 1
-            AND p.is_current = 1
-            AND p.type = 'Phone'
+          FROM entities p JOIN relations r ON r.to_entity_id = p.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'
+            AND r.is_current = 1 AND p.is_current = 1 AND p.type = 'Phone'
             AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
           LIMIT 1
         ),
         phone_count = (
-          SELECT COUNT(*)
-          FROM relations r
-          JOIN entities p ON r.to_entity_id = p.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_phone'
-            AND r.is_current = 1
-            AND p.is_current = 1
-            AND p.type = 'Phone'
-        )
-      WHERE id = ?
-    `,
-      [contactId, contactId, contactId]
-    );
-  }
-
-  private async updateCompanyFields(contactId: string): Promise<void> {
-    this.executeStatement(
-      `
-      UPDATE contact_list_cache
-      SET
+          SELECT COUNT(*) FROM relations r JOIN entities p ON r.to_entity_id = p.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'
+            AND r.is_current = 1 AND p.is_current = 1 AND p.type = 'Phone'
+        ),
         current_company = (
-          SELECT e.name
-          FROM entities e
-          JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'works_at'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Company'
+          SELECT e.name FROM entities e JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
             AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
-          ORDER BY r.created_at DESC
-          LIMIT 1
+          ORDER BY r.created_at DESC LIMIT 1
         ),
         current_company_id = (
-          SELECT r.to_entity_id
-          FROM entities e
-          JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'works_at'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Company'
+          SELECT r.to_entity_id FROM entities e JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
             AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
-          ORDER BY r.created_at DESC
-          LIMIT 1
+          ORDER BY r.created_at DESC LIMIT 1
         ),
         current_position = (
           SELECT json_extract(r.properties, '$.position')
-          FROM entities e
-          JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'works_at'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Company'
+          FROM entities e JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
             AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
-          ORDER BY r.created_at DESC
-          LIMIT 1
-        )
-      WHERE id = ?
-    `,
-      [contactId, contactId, contactId, contactId]
-    );
-  }
-
-  private async updateTagFields(contactId: string): Promise<void> {
-    this.executeStatement(
-      `
-      UPDATE contact_list_cache
-      SET
+          ORDER BY r.created_at DESC LIMIT 1
+        ),
         tags = (
-          SELECT json_group_array(e.name)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_tag'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Tag'
+          SELECT json_group_array(e.name) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         ),
         tag_count = (
-          SELECT COUNT(*)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_tag'
-            AND r.is_current = 1
-            AND e.is_current = 1
-            AND e.type = 'Tag'
+          SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+            AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         )
       WHERE id = ?
     `,
-      [contactId, contactId, contactId]
+      [
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+        contactId,
+      ]
     );
   }
 
-  private async updateInteractionFields(contactId: string): Promise<void> {
+  private recalculateActivityFields(contactId: string): void {
     this.executeStatement(
       `
       UPDATE contact_list_cache
       SET
         last_interaction_date = (
-          SELECT MAX(e.created_at)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type IN ('participated_in', 'has_note')
-            AND r.is_current = 1
-            AND e.type IN ('Meeting', 'Call', 'Note')
-            AND e.is_current = 1
+          SELECT MAX(e.created_at) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('participated_in', 'has_note')
+            AND r.is_current = 1 AND e.type IN ('Meeting', 'Call', 'Note') AND e.is_current = 1
         ),
         last_interaction_type = (
-          SELECT e.type
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type IN ('participated_in', 'has_note')
-            AND r.is_current = 1
-            AND e.type IN ('Meeting', 'Call', 'Note')
-            AND e.is_current = 1
-          ORDER BY e.created_at DESC
-          LIMIT 1
+          SELECT e.type FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('participated_in', 'has_note')
+            AND r.is_current = 1 AND e.type IN ('Meeting', 'Call', 'Note') AND e.is_current = 1
+          ORDER BY e.created_at DESC LIMIT 1
         ),
         meeting_count = (
-          SELECT COUNT(*)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'participated_in'
-            AND e.type = 'Meeting'
-            AND r.is_current = 1
-            AND e.is_current = 1
+          SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'participated_in'
+            AND e.type = 'Meeting' AND r.is_current = 1 AND e.is_current = 1
         ),
         note_count = (
-          SELECT COUNT(*)
-          FROM relations r
-          JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type = 'has_note'
-            AND e.type = 'Note'
-            AND r.is_current = 1
-            AND e.is_current = 1
-        )
+          SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ? AND r.relation_type = 'has_note'
+            AND e.type = 'Note' AND r.is_current = 1 AND e.is_current = 1
+        ),
+        cached_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `,
       [contactId, contactId, contactId, contactId, contactId]
-    );
-  }
-
-  private async updateCacheTimestamp(contactId: string): Promise<void> {
-    this.executeStatement(
-      `
-      UPDATE contact_list_cache
-      SET cached_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `,
-      [contactId]
     );
   }
 

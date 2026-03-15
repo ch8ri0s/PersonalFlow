@@ -388,13 +388,32 @@ export class IPCHandlerFactory {
   }
 
   /**
-   * Check if request is authenticated
+   * Check if request is authenticated.
+   *
+   * Validates that the IPC message originates from the app's own renderer
+   * process by checking the sender frame URL against known app origins.
+   * app:// is used in production builds; file:// covers development mode.
    */
-  private isAuthenticated(_event: IpcMainInvokeEvent): boolean {
-    // In a desktop app, we typically trust the renderer process
-    // But we can add additional checks here if needed
-    // For example, checking if a user session exists
-    return true; // For now, always authenticated
+  private isAuthenticated(event: IpcMainInvokeEvent): boolean {
+    try {
+      const senderUrl = event.senderFrame?.url ?? '';
+      if (!senderUrl) {
+        logger.warn('IPC auth rejected: empty sender URL');
+        return false;
+      }
+      const parsed = new URL(senderUrl);
+      const is_valid_origin =
+        parsed.protocol === 'app:' || parsed.protocol === 'file:';
+      if (!is_valid_origin) {
+        logger.warn('IPC auth rejected: unexpected sender origin', {
+          origin: parsed.origin,
+        });
+      }
+      return is_valid_origin;
+    } catch {
+      logger.warn('IPC auth rejected: failed to parse sender URL');
+      return false;
+    }
   }
 
   /**

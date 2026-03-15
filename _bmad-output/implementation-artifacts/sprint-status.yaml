@@ -139,11 +139,13 @@ development_status:
   8-5-linkedin-extension-onboarding: done
   epic-8-retrospective: done
 
-  # Epic 9: Mac Contacts Sync - Growth (3 stories)
-  epic-9: done
+  # Epic 9: Mac Contacts Sync - Growth (5 stories)
+  epic-9: in-progress
   9-1-import-contacts-from-mac-contacts: done
   9-2-detect-mac-contacts-changes: done
   9-3-bidirectional-sync-with-conflict-resolution: done
+  9-4-apple-contacts-import-deduplication: ready-for-dev
+  9-5-apple-contacts-connection-ux: ready-for-dev
   epic-9-retrospective: done
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
@@ -225,3 +227,12 @@ development_status:
   24-4-gate-existing-premium-features: backlog
   24-5-data-aware-premium-previews: backlog
   epic-24-retrospective: optional
+
+  # Epic 28: PostHog Telemetry Integration (5 stories)
+  epic-28: in-progress
+  28-1-strip-posthog-service-to-dumb-pipe: done
+  28-2-wire-telemetry-service-as-consent-authority: done
+  28-3-fix-analytics-ipc-bridge-and-preload: done
+  28-4-privacy-settings-provider-status-indicator: review
+  28-5-verification-zero-network-calls-when-disabled: review
+  epic-28-retrospective: optional

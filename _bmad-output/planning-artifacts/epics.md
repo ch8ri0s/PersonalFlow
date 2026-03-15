@@ -1,5 +1,17 @@
 ---
-stepsCompleted: [1, 2, 3, 4, 'epic24-stories', 'epic24-validated']
+stepsCompleted:
+  [
+    1,
+    2,
+    3,
+    4,
+    'epic24-stories',
+    'epic24-validated',
+    'epic25-27-graph-intelligence',
+    'epic28-posthog-design',
+    'epic28-stories',
+    'epic28-validated',
+  ]
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
@@ -215,96 +227,96 @@ FR74: Users can create a new entity directly from a search context when no exist
 
 ### FR Coverage Map
 
-| FR     | Epic    | Description                                                                                    |
-| ------ | ------- | ---------------------------------------------------------------------------------------------- |
-| FR1    | Epic 1  | Create contacts with structured fields                                                         |
-| FR2    | Epic 1  | Edit contact fields                                                                            |
-| FR3    | Epic 1  | Delete contact with cascade                                                                    |
-| FR4    | Epic 4  | Merge duplicate contacts                                                                       |
-| FR5    | Epic 4  | View AI-detected duplicates                                                                    |
-| FR6    | Epic 3  | Text search for contacts                                                                       |
-| FR7    | Epic 3  | Semantic search across KG                                                                      |
-| FR8    | Epic 1  | View complete contact profile                                                                  |
-| FR9    | Epic 4  | Undo contact merge                                                                             |
-| FR10   | Epic 5  | Extract companies from Gmail                                                                   |
-| FR11   | Epic 1  | Create/edit company entities                                                                   |
-| FR12   | Epic 1  | Link contacts to companies                                                                     |
-| FR13   | Epic 1  | View contacts by company                                                                       |
-| FR14   | Epic 1  | Company classification                                                                         |
-| FR15   | Epic 1  | Record job history                                                                             |
-| FR16   | Epic 1  | View career history                                                                            |
-| FR17   | Epic 1  | Add observations to entities                                                                   |
-| FR18   | Epic 1  | View observations                                                                              |
-| FR19   | Epic 3  | View last interaction date                                                                     |
-| FR20   | Epic 3  | Traverse KG for connections                                                                    |
-| FR21   | Epic 3  | Explore multi-degree connections                                                               |
-| FR22   | Epic 3  | View relationship chain                                                                        |
-| FR23   | Epic 3  | Graph traversal results                                                                        |
-| FR24   | Epic 5  | Gmail OAuth connection                                                                         |
-| FR25   | Epic 5  | Discover contacts from Gmail                                                                   |
-| FR26   | Epic 5  | Review Gmail suggestions                                                                       |
-| FR27   | Epic 5  | Revoke Gmail access                                                                            |
-| FR28   | Epic 5  | Refresh Gmail import                                                                           |
-| FR29   | Epic 2  | AI entity extraction                                                                           |
-| FR30   | Epic 2  | AI similarity computation                                                                      |
-| FR31   | Epic 4  | AI duplicate detection                                                                         |
-| FR32   | Epic 2  | On-device AI operation                                                                         |
-| FR33   | Epic 2  | AI provider fallback                                                                           |
-| FR34   | Epic 2  | AI requires user confirmation                                                                  |
-| FR35   | Epic 6  | View data storage location                                                                     |
-| FR36   | Epic 6  | View encryption status                                                                         |
-| FR37   | Epic 6  | Manage consent per integration                                                                 |
-| FR38   | Epic 6  | View audit log                                                                                 |
-| FR39   | Epic 6  | Export contact graph                                                                           |
-| FR40   | Epic 6  | Offline operation                                                                              |
-| FR41   | Epic 6  | Secure local storage                                                                           |
-| FR42   | Epic 1  | View recent entities                                                                           |
-| FR43   | Epic 7  | Configure preferences                                                                          |
-| FR44   | Epic 7  | Manage integrations panel                                                                      |
-| FR45   | Epic 7  | Manage user profile                                                                            |
-| FR46   | Epic 7  | Auto-updates                                                                                   |
-| FR47   | Epic 9  | Import Mac Contacts                                                                            |
-| FR48   | Epic 9  | Detect Mac Contacts changes                                                                    |
-| FR49   | Epic 10 | CSV import                                                                                     |
-| FR50   | Epic 10 | CSV export                                                                                     |
-| FR51   | Epic 11 | View meeting history                                                                           |
-| FR52   | Epic 11 | Relationship strength score                                                                    |
-| FR53   | Epic 11 | Interaction timeline                                                                           |
-| FR54   | Epic 11 | Network visualization                                                                          |
-| FR55   | Epic 9  | Bidirectional Mac Contacts sync                                                                |
-| FR56   | Epic 11 | Company inference from email                                                                   |
-| FR57   | Epic 3  | Recent/frequent navigation                                                                     |
-| FR58   | Epic 3  | Save relationship paths                                                                        |
-| FR59   | Epic 12 | LinkedIn enrichment                                                                            |
-| FR60   | Epic 13 | MCP server interface                                                                           |
-| FR61   | Epic 13 | Proactive AI suggestions                                                                       |
-| FR62   | Epic 14 | Interactive graph visualization                                                                |
-| FR63   | Epic 14 | Android sync                                                                                   |
-| FR64   | Epic 14 | Team graph sharing                                                                             |
-| FR65   | Epic 6  | No account required                                                                            |
-| FR66   | Epic 7  | Graph statistics                                                                               |
-| FR67   | Epic 6  | No telemetry by default                                                                        |
-| FR68   | Epic 6  | Integration descriptions                                                                       |
-| FR69   | Epic 2  | AI confidence indicators                                                                       |
-| FR70   | Epic 7  | Connectivity status                                                                            |
-| FR71   | Epic 6  | No third-party transmission                                                                    |
-| FR72   | Epic 7  | Import progress monitoring                                                                     |
-| FR73   | Epic 8  | First-run onboarding                                                                           |
-| FR74   | Epic 1  | Create entity from search                                                                      |
-| FR72   | Epic 15 | Unified workflow progress monitoring (extends Epic 7 coverage)                                 |
-| FR38   | Epic 15 | Activity Center provides transparent background operation visibility (extends Epic 6 coverage) |
-| FR-WO1 | Epic 15 | View all active background workflows with real-time progress                                   |
-| FR-WO2 | Epic 15 | View recently completed and failed workflow activities                                         |
-| FR-WO3 | Epic 15 | Cancel an active background workflow                                                           |
-| FR-WO4 | Epic 15 | Retry a failed workflow                                                                        |
-| FR-WO5 | Epic 15 | Navigate to workflow results via artifact links                                                |
-| FR-WO6 | Epic 15 | Persist workflow activity history to SQLite                                                    |
-| FR54   | Epic 16 | Network visualization with Tag nodes (extends Epic 11 coverage)                                |
-| FR62   | Epic 16 | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                 |
-| FR66   | Epic 16 | Graph statistics in sidebar (extends Epic 7 coverage)                                          |
-| FR7    | Epic 16 | Semantic search in command palette (extends Epic 3 coverage)                                   |
-| FR29   | Epic 23 | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                        |
-| FR30   | Epic 23 | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)               |
+| FR     | Epic            | Description                                                                                      |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------ |
+| FR1    | Epic 1          | Create contacts with structured fields                                                           |
+| FR2    | Epic 1          | Edit contact fields                                                                              |
+| FR3    | Epic 1          | Delete contact with cascade                                                                      |
+| FR4    | Epic 4          | Merge duplicate contacts                                                                         |
+| FR5    | Epic 4          | View AI-detected duplicates                                                                      |
+| FR6    | Epic 3          | Text search for contacts                                                                         |
+| FR7    | Epic 3          | Semantic search across KG                                                                        |
+| FR8    | Epic 1          | View complete contact profile                                                                    |
+| FR9    | Epic 4          | Undo contact merge                                                                               |
+| FR10   | Epic 5          | Extract companies from Gmail                                                                     |
+| FR11   | Epic 1          | Create/edit company entities                                                                     |
+| FR12   | Epic 1          | Link contacts to companies                                                                       |
+| FR13   | Epic 1          | View contacts by company                                                                         |
+| FR14   | Epic 1          | Company classification                                                                           |
+| FR15   | Epic 1          | Record job history                                                                               |
+| FR16   | Epic 1          | View career history                                                                              |
+| FR17   | Epic 1          | Add observations to entities                                                                     |
+| FR18   | Epic 1          | View observations                                                                                |
+| FR19   | Epic 3          | View last interaction date                                                                       |
+| FR20   | Epic 3          | Traverse KG for connections                                                                      |
+| FR21   | Epic 3          | Explore multi-degree connections                                                                 |
+| FR22   | Epic 3          | View relationship chain                                                                          |
+| FR23   | Epic 3          | Graph traversal results                                                                          |
+| FR24   | Epic 5          | Gmail OAuth connection                                                                           |
+| FR25   | Epic 5          | Discover contacts from Gmail                                                                     |
+| FR26   | Epic 5          | Review Gmail suggestions                                                                         |
+| FR27   | Epic 5          | Revoke Gmail access                                                                              |
+| FR28   | Epic 5          | Refresh Gmail import                                                                             |
+| FR29   | Epic 2          | AI entity extraction                                                                             |
+| FR30   | Epic 2          | AI similarity computation                                                                        |
+| FR31   | Epic 4          | AI duplicate detection                                                                           |
+| FR32   | Epic 2          | On-device AI operation                                                                           |
+| FR33   | Epic 2          | AI provider fallback                                                                             |
+| FR34   | Epic 2          | AI requires user confirmation                                                                    |
+| FR35   | Epic 6          | View data storage location                                                                       |
+| FR36   | Epic 6          | View encryption status                                                                           |
+| FR37   | Epic 6          | Manage consent per integration                                                                   |
+| FR38   | Epic 6          | View audit log                                                                                   |
+| FR39   | Epic 6          | Export contact graph                                                                             |
+| FR40   | Epic 6          | Offline operation                                                                                |
+| FR41   | Epic 6          | Secure local storage                                                                             |
+| FR42   | Epic 1          | View recent entities                                                                             |
+| FR43   | Epic 7          | Configure preferences                                                                            |
+| FR44   | Epic 7          | Manage integrations panel                                                                        |
+| FR45   | Epic 7          | Manage user profile                                                                              |
+| FR46   | Epic 7          | Auto-updates                                                                                     |
+| FR47   | Epic 9          | Import Mac Contacts                                                                              |
+| FR48   | Epic 9          | Detect Mac Contacts changes                                                                      |
+| FR49   | Epic 10         | CSV import                                                                                       |
+| FR50   | Epic 10         | CSV export                                                                                       |
+| FR51   | Epic 11         | View meeting history                                                                             |
+| FR52   | Epic 11         | Relationship strength score                                                                      |
+| FR53   | Epic 11         | Interaction timeline                                                                             |
+| FR54   | Epic 11         | Network visualization                                                                            |
+| FR55   | Epic 9          | Bidirectional Mac Contacts sync                                                                  |
+| FR56   | Epic 11         | Company inference from email                                                                     |
+| FR57   | Epic 3          | Recent/frequent navigation                                                                       |
+| FR58   | Epic 3          | Save relationship paths                                                                          |
+| FR59   | Epic 12         | LinkedIn enrichment                                                                              |
+| FR60   | Epic 13         | MCP server interface                                                                             |
+| FR61   | Epic 13         | Proactive AI suggestions                                                                         |
+| FR62   | Epic 14         | Interactive graph visualization                                                                  |
+| FR63   | Epic 14         | Android sync                                                                                     |
+| FR64   | Epic 14         | Team graph sharing                                                                               |
+| FR65   | Epic 6          | No account required                                                                              |
+| FR66   | Epic 7          | Graph statistics                                                                                 |
+| FR67   | Epic 6, Epic 28 | No telemetry by default (Epic 6: UI toggle + policy; Epic 28: end-to-end PostHog implementation) |
+| FR68   | Epic 6          | Integration descriptions                                                                         |
+| FR69   | Epic 2          | AI confidence indicators                                                                         |
+| FR70   | Epic 7          | Connectivity status                                                                              |
+| FR71   | Epic 6          | No third-party transmission                                                                      |
+| FR72   | Epic 7          | Import progress monitoring                                                                       |
+| FR73   | Epic 8          | First-run onboarding                                                                             |
+| FR74   | Epic 1          | Create entity from search                                                                        |
+| FR72   | Epic 15         | Unified workflow progress monitoring (extends Epic 7 coverage)                                   |
+| FR38   | Epic 15         | Activity Center provides transparent background operation visibility (extends Epic 6 coverage)   |
+| FR-WO1 | Epic 15         | View all active background workflows with real-time progress                                     |
+| FR-WO2 | Epic 15         | View recently completed and failed workflow activities                                           |
+| FR-WO3 | Epic 15         | Cancel an active background workflow                                                             |
+| FR-WO4 | Epic 15         | Retry a failed workflow                                                                          |
+| FR-WO5 | Epic 15         | Navigate to workflow results via artifact links                                                  |
+| FR-WO6 | Epic 15         | Persist workflow activity history to SQLite                                                      |
+| FR54   | Epic 16         | Network visualization with Tag nodes (extends Epic 11 coverage)                                  |
+| FR62   | Epic 16         | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                   |
+| FR66   | Epic 16         | Graph statistics in sidebar (extends Epic 7 coverage)                                            |
+| FR7    | Epic 16         | Semantic search in command palette (extends Epic 3 coverage)                                     |
+| FR29   | Epic 23         | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                          |
+| FR30   | Epic 23         | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)                 |
 
 ## Identified Gaps (Out of Current Scope)
 
@@ -408,6 +420,15 @@ Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, c
 Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
 **FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
+
+### Epic 28: PostHog Telemetry Integration
+
+Users who opt in to anonymous usage analytics via the Privacy Settings toggle get their consent honored end-to-end — PostHog initializes when enabled, shuts down when disabled, and the frontend can instrument feature usage through a working analytics pipeline. No data leaves the device unless the user has explicitly opted in. Telemetry is OFF by default.
+
+**Architecture:** TelemetryService (consent authority) → PostHogService (dumb pipe provider). Single consent source via Setting entity. PostHog SDK lazy-loaded only on opt-in. Frontend never touches PostHog directly — events flow through IPC `analytics:*` channels.
+
+**FRs covered:** FR67 (end-to-end implementation), NFR-S4, NFR-S10
+**Depends on:** Epic 6 (Stories 6.10, 6.11 — telemetry toggle UI and no-third-party guarantees already implemented)
 
 ---
 
@@ -2235,6 +2256,40 @@ So that both systems stay synchronized.
 
 ---
 
+### Story 9.5: Apple Contacts Connection UX Redesign
+
+As a user,
+I want a guided first-connection experience for Apple Contacts with a welcome modal showing contact previews, and a smart integration card that shows import/sync stats,
+so that I understand what will happen before importing, can defer the import, and can quickly see the status of my Apple Contacts integration at a glance.
+
+**Acceptance Criteria:**
+
+**Given** Apple Contacts permission is granted for the first time (no prior import)
+**When** permission transitions to authorized
+**Then** a welcome modal appears with privacy reassurance, 3 sample contacts, total count, and import/defer options
+
+**Given** the user clicks "Import Contacts" in the welcome modal
+**When** import completes
+**Then** the modal shows a 3-bucket summary: Created (new), Matched (email match), Needs Review (fuzzy match)
+
+**Given** the user clicks "Not Now"
+**When** the modal closes
+**Then** the preference is saved and the modal does not reappear; the card shows a pre-import state with import CTA
+
+**Given** Apple Contacts is connected with no completed import
+**When** the user views the Integrations panel
+**Then** the card shows contact count available and a prominent "Import Contacts" button
+
+**Given** at least one import has been completed
+**When** the user views the Integrations panel
+**Then** the card shows last operation timestamp (relative), stats summary (created/matched/to review), and clickable details
+
+**Given** the import summary is displayed (modal or detail panel)
+**When** conflicts > 0
+**Then** a "Review Duplicates" link navigates to the duplicate review UI
+
+---
+
 ## Epic 10: CSV Import/Export (Growth)
 
 Users can import contacts from CSV files with intelligent field mapping and export contacts to CSV with configurable field selection.
@@ -3776,3 +3831,531 @@ So that I understand the concrete value of upgrading before I purchase.
 - [ ] 5.6: Wire Apple Contacts PremiumGate to use preview data with graceful fallback
 - [ ] 5.7: Write unit tests for `getContactCount()` (returns count, no side effects)
 - [ ] 5.8: Write unit tests for `PremiumGate` with preview data (count shown, fallback on error, platform check)
+
+---
+
+## Epic 25: Expressive Graph Queries
+
+Developers can write graph traversal queries using a fluent, composable DSL with `.toSQL()` and `.explain()` transparency, replacing hand-crafted recursive CTEs. Includes performance baseline.
+
+**Architecture:** Layered Hybrid (ADR-001) — CTEBuilder (L1) → GraphQuery (L2) → GraphRecipes (L3)
+
+**FRs:** FR1-FR8, FR12, FR13 | **NFRs:** NFR1-NFR4
+
+**Context:** PersonalFLOW's KG operations use hand-written recursive CTEs spread across 4 files (~450 lines). An assessment of swapping SQLite for Kuzu graph DB found it not viable (deprecated npm package, no encryption, no FTS/vector). This epic builds better abstractions over SQLite instead.
+
+**Elicitation findings applied:**
+
+1. Pre-mortem: DSL must expose `.toSQL()` and `.explain()` for debugging transparency
+2. War Room: Profiling embedded as Story 25.1 (not a standalone epic)
+3. ADR-001: Layered Hybrid architecture chosen over SQL-Transparent and Graph-Semantic alternatives
+
+**Target files for refactoring:**
+
+- `src/services/kg/search/helpers/DegreeConnectionHelper.ts` (291 lines)
+- `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (182 lines)
+- `src/services/kg/relationship/helpers/EntityNetworkQueryBuilder.ts` (133 lines)
+- `src/services/kg/relationship/RelationshipNetworkService.ts` (570 lines)
+
+### Story 25.1: Performance Baseline & Benchmark Suite
+
+As a **developer**,
+I want a benchmark test suite that measures P50/P95 timing for the top 10 graph queries against a 10K-entity fixture,
+So that I have data-driven evidence of current bottlenecks before refactoring.
+
+**Acceptance Criteria:**
+
+**Given** a test database seeded with 10,000 entities and 50,000 relations
+**When** I run `npm run test:benchmark`
+**Then** P50 and P95 execution times are reported for: degree-1/2/3 counts, degree-2/3 connections with pagination, entity network (depth 1-3), network graph (depth 1-3), and path finding
+**And** EXPLAIN QUERY PLAN output is captured for each query
+**And** results are saved to a JSON fixture for comparison after refactoring
+
+**Tasks:**
+
+- [ ] 1.1: Create benchmark test fixture with seed script for 10K entities + 50K relations
+- [ ] 1.2: Write benchmark harness that runs each graph query 100 times and computes P50/P95
+- [ ] 1.3: Add EXPLAIN QUERY PLAN capture for each query
+- [ ] 1.4: Save baseline results to `tests/benchmarks/graph-baseline.json`
+- [ ] 1.5: Add `npm run test:benchmark` script to package.json
+
+### Story 25.2: CTEBuilder — Recursive CTE Building Blocks
+
+As a **developer**,
+I want a `CTEBuilder` class that generates type-safe recursive CTE SQL fragments with direction, depth, and cycle detection support,
+So that I can compose graph queries from reusable building blocks instead of writing raw SQL.
+
+**Acceptance Criteria:**
+
+**Given** a CTEBuilder instance
+**When** I call `.recursive('network').base(entityId).traverse({ direction: 'both' }).maxDepth(3).cycleDetection('json_array').build()`
+**Then** it generates SQL identical to the current `NetworkCTEQueryBuilder.buildNetworkCTEQuery()` output
+**And** `.toSQL()` returns the raw SQL string for debugging
+**And** `.explain()` returns the EXPLAIN QUERY PLAN output
+**And** all three directions (incoming, outgoing, both) produce correct SQL
+**And** the generated SQL passes the benchmark suite from Story 25.1 with no regression (±5%)
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/services/kg/graph/CTEBuilder.ts` with fluent API
+- [ ] 2.2: Implement base case generation (entity_id, depth 0, optional path tracking)
+- [ ] 2.3: Implement recursive case for outgoing, incoming, and bidirectional directions
+- [ ] 2.4: Implement cycle detection via `json_array` path tracking
+- [ ] 2.5: Add `.toSQL()` and `.explain(db)` methods
+- [ ] 2.6: Write unit tests comparing output to `NetworkCTEQueryBuilder` for all directions
+- [ ] 2.7: Run benchmark suite to verify no regression
+
+### Story 25.3: GraphQuery — Fluent Graph Traversal API
+
+As a **developer**,
+I want a `GraphQuery` fluent API that builds on `CTEBuilder` to express graph traversals with filtering, pagination, and path tracking,
+So that I can write degree-2/3 queries in 3 lines instead of 70.
+
+**Acceptance Criteria:**
+
+**Given** a GraphQuery instance
+**When** I call `GraphQuery.from(entityId).traverse({ direction: 'both', maxDepth: 3 }).filterRelations(['works_at']).filterEntityTypes(['Contact']).paginate(20, 0).build()`
+**Then** it generates SQL equivalent to the current `DegreeConnectionHelper` and `EntityNetworkQueryBuilder` outputs
+**And** `.atExactDepth(2)` generates a query returning only 2nd-degree connections (excluding depth 0 and 1)
+**And** `.withPathTracking()` includes via-entity path information in results
+**And** `.count()` generates a COUNT query variant from the same configuration
+**And** `.toSQL()` is available at this layer
+
+**Tasks:**
+
+- [ ] 3.1: Create `src/services/kg/graph/GraphQuery.ts` with fluent API wrapping CTEBuilder
+- [ ] 3.2: Implement `.traverse()`, `.filterRelations()`, `.filterEntityTypes()`, `.paginate()`
+- [ ] 3.3: Implement `.atExactDepth(n)` for degree-specific queries
+- [ ] 3.4: Implement `.withPathTracking()` for via-entity inclusion
+- [ ] 3.5: Implement `.count()` variant that generates COUNT SQL
+- [ ] 3.6: Write unit tests comparing output to `DegreeConnectionHelper` for degree 1/2/3
+- [ ] 3.7: Write unit tests comparing output to `EntityNetworkQueryBuilder`
+
+### Story 25.4: GraphRecipes — Drop-In Replacements
+
+As a **developer**,
+I want pre-built `GraphRecipes` that are drop-in replacements for the 4 existing CTE query files,
+So that the refactor is complete and the old code can be deleted.
+
+**Acceptance Criteria:**
+
+**Given** the existing `DegreeConnectionHelper`, `NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, and `RelationshipNetworkService` graph methods
+**When** they are replaced with `GraphRecipes.degreeStats()`, `GraphRecipes.degreeConnections()`, `GraphRecipes.entityNetwork()`, and `GraphRecipes.networkGraph()`
+**Then** all existing integration tests pass without modification
+**And** the benchmark suite shows no performance regression (±5%)
+**And** the 4 original CTE builder files are deleted
+**And** `RelationshipNetworkService` is updated to use GraphRecipes internally
+
+**Tasks:**
+
+- [ ] 4.1: Create `src/services/kg/graph/GraphRecipes.ts` with static methods
+- [ ] 4.2: Implement `degreeStats(db, entityId)` replacing `DegreeConnectionHelper.getDegreeStats()`
+- [ ] 4.3: Implement `degreeConnections(db, entityId, degree, options)` replacing degree-specific methods
+- [ ] 4.4: Implement `entityNetwork(db, entityId, options)` replacing `buildEntityNetworkQuery()`
+- [ ] 4.5: Implement `networkGraph(db, options)` replacing `buildNetworkCTEQuery()`
+- [ ] 4.6: Update `RelationshipNetworkService` to use GraphRecipes internally
+- [ ] 4.7: Verify all integration tests pass without modification
+- [ ] 4.8: Run benchmark suite to confirm no regression
+- [ ] 4.9: Delete `DegreeConnectionHelper.ts`, `NetworkCTEQueryBuilder.ts`, `EntityNetworkQueryBuilder.ts`
+
+### Story 25.5: Query Instrumentation & Slow Query Detection
+
+As a **developer**,
+I want all graph queries instrumented with execution timing and slow query detection (>100ms),
+So that I can identify performance bottlenecks in production.
+
+**Acceptance Criteria:**
+
+**Given** any graph query executed via GraphRecipes or GraphQuery
+**When** the query executes
+**Then** execution time is logged via the existing logger
+**And** queries exceeding 100ms are logged at WARN level with the SQL, params, and EXPLAIN QUERY PLAN output
+**And** query timing metrics are accessible via `GraphQuery.getMetrics()` for the last N queries
+**And** the instrumentation adds <1ms overhead per query
+
+**Tasks:**
+
+- [ ] 5.1: Add timing wrapper to `GraphQuery.execute()` and `GraphRecipes` methods
+- [ ] 5.2: Implement slow query detection with WARN-level logging (threshold: 100ms)
+- [ ] 5.3: Add `GraphQuery.getMetrics()` returning last 100 query timings
+- [ ] 5.4: Write unit tests for timing instrumentation
+- [ ] 5.5: Verify instrumentation overhead is <1ms via benchmark suite
+
+---
+
+## Epic 26: Instant Graph Navigation
+
+Multi-hop traversals respond in microseconds via in-memory adjacency list index. Scoped based on baseline data from Epic 25.
+
+**FRs:** FR9-FR11 | **NFRs:** NFR5
+
+### Story 26.1: In-Memory Adjacency List — Build & Populate
+
+As a **developer**,
+I want an `InMemoryGraphIndex` class that builds an adjacency list from the SQLite `relations` table on initialization,
+So that neighbor lookups are O(1) instead of requiring database queries.
+
+**Acceptance Criteria:**
+
+**Given** a database with N entities and M relations
+**When** `InMemoryGraphIndex.build(db)` is called
+**Then** an adjacency list is populated with all `is_current = 1` relations
+**And** soft-deleted relations (`is_current = 0`) are excluded
+**And** memory usage is logged (must be <20MB for 100K entities)
+**And** build time is <2 seconds for 100K entities
+**And** the index exposes `getNeighbors(entityId, direction)` returning entity IDs in O(1)
+**And** the index exposes `getMemoryUsage()` returning bytes used
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/services/kg/graph/InMemoryGraphIndex.ts`
+- [ ] 1.2: Implement `build(db)` that loads relations into Map-based adjacency list
+- [ ] 1.3: Implement `getNeighbors(entityId, direction)` with O(1) lookup
+- [ ] 1.4: Implement `getMemoryUsage()` tracking bytes used
+- [ ] 1.5: Add soft-delete filtering (only `is_current = 1` relations)
+- [ ] 1.6: Write unit tests for build, neighbor lookup, and memory budget
+- [ ] 1.7: Write benchmark test for build time with 100K entities
+
+### Story 26.2: Multi-Hop Traversal on In-Memory Index
+
+As a **user exploring my contact network**,
+I want multi-hop graph traversals (2-3 degrees) to respond instantly,
+So that navigating relationships feels interactive, not sluggish.
+
+**Acceptance Criteria:**
+
+**Given** an initialized `InMemoryGraphIndex`
+**When** `index.traverse(entityId, { maxDepth: 3, direction: 'both' })` is called
+**Then** all reachable entities within 3 hops are returned with their depth and path
+**And** cycle detection prevents infinite loops
+**And** traversal completes in <1ms for graphs with <100K entities
+**And** results are identical to the SQLite CTE queries from Epic 25 (verified by comparison tests)
+**And** the traversal supports relation type filtering
+
+**Tasks:**
+
+- [ ] 2.1: Implement `traverse(entityId, options)` using BFS on adjacency list
+- [ ] 2.2: Add cycle detection via visited set
+- [ ] 2.3: Add relation type filtering during traversal
+- [ ] 2.4: Write comparison tests verifying results match SQLite CTE output
+- [ ] 2.5: Write benchmark test confirming <1ms for 100K-entity graph
+
+### Story 26.3: Incremental Index Updates
+
+As a **developer**,
+I want the in-memory index to update incrementally when entities or relations are created, updated, or soft-deleted,
+So that the index stays fresh without requiring a full rebuild.
+
+**Acceptance Criteria:**
+
+**Given** an initialized `InMemoryGraphIndex`
+**When** a new relation is created via `RelationshipCRUDService`
+**Then** the index adds the new adjacency entry without rebuilding
+**When** a relation is soft-deleted (`is_current` set to 0)
+**Then** the index removes the adjacency entry
+**When** an entity is soft-deleted
+**Then** all adjacency entries for that entity are removed
+**And** incremental updates complete in <0.1ms each
+**And** a `rebuild()` method is available as a fallback if the index drifts
+
+**Tasks:**
+
+- [ ] 3.1: Implement `addRelation(fromId, toId, relationType)` for incremental add
+- [ ] 3.2: Implement `removeRelation(fromId, toId, relationType)` for soft-delete
+- [ ] 3.3: Implement `removeEntity(entityId)` removing all adjacency entries
+- [ ] 3.4: Implement `rebuild()` full rebuild from SQLite
+- [ ] 3.5: Write unit tests for each incremental operation
+- [ ] 3.6: Write consistency test: compare index state after incremental updates vs full rebuild
+
+### Story 26.4: Integration with GraphRecipes
+
+As a **developer**,
+I want `GraphRecipes` to automatically use the in-memory index when available, falling back to SQLite CTEs when not,
+So that the performance improvement is transparent to all consumers.
+
+**Acceptance Criteria:**
+
+**Given** `InMemoryGraphIndex` is initialized
+**When** `GraphRecipes.entityNetwork()` or `GraphRecipes.degreeConnections()` is called
+**Then** it uses the in-memory index for traversal instead of generating SQL CTEs
+**And** when the index is not available (e.g., during startup), it falls back to SQL CTEs
+**And** the benchmark suite from Story 25.1 shows >10x improvement for depth-3 queries
+**And** results are identical between index and CTE paths (verified by comparison tests)
+
+**Tasks:**
+
+- [ ] 4.1: Add optional `index` parameter to `GraphRecipes` methods
+- [ ] 4.2: Implement index-based traversal path in `entityNetwork()` and `degreeConnections()`
+- [ ] 4.3: Implement automatic fallback to SQL CTE when index is null
+- [ ] 4.4: Write comparison tests verifying identical results between paths
+- [ ] 4.5: Run benchmark suite showing >10x improvement for depth-3
+
+---
+
+## Epic 27: Smart Graph Visualization
+
+Knowledge Graph view loads faster with server-side filtering and optimized rendering. Includes frontend perf baseline.
+
+**FRs:** FR14-FR16 | **NFRs:** NFR6
+
+**Target files:**
+
+- `src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx` (731 lines)
+- `src/renderer/src/components/RelationshipGraph/graphFilters.ts`
+
+### Story 27.1: Frontend Performance Baseline
+
+As a **developer**,
+I want React.Profiler and performance.measure() instrumentation around the graph view,
+So that I know whether the bottleneck is backend query time, data transformation, or React rendering.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component
+**When** graph data is loaded and rendered
+**Then** three timing phases are measured: (1) IPC/data fetch, (2) data transformation (entity→node, relation→edge), (3) React render/layout
+**And** timings are logged to console in development mode
+**And** the baseline measurements are documented for comparison after optimization
+**And** the instrumentation identifies which phase dominates (fetch vs transform vs render)
+
+**Tasks:**
+
+- [ ] 1.1: Add `performance.mark()` / `performance.measure()` around IPC fetch in `fetchGraphData`
+- [ ] 1.2: Add timing around data transformation (entity→GraphNode, relation→GraphEdge)
+- [ ] 1.3: Add `React.Profiler` wrapper around `ReactFlowGraph` component
+- [ ] 1.4: Log phase timings to console in development mode
+- [ ] 1.5: Document baseline measurements in `.scratch/graph-perf-baseline.md`
+
+### Story 27.2: Backend Graph Query Endpoint
+
+As a **user viewing the full network graph**,
+I want the graph to load from a single optimized backend query instead of 3 parallel fetches,
+So that the graph appears faster and the frontend does less work.
+
+**Acceptance Criteria:**
+
+**Given** a new IPC channel `kg:graph:visualize` with options `{ entityTypes, relationTypes, limit, filters }`
+**When** called with `{ entityTypes: ['Contact', 'Company', 'Tag'], limit: 200 }`
+**Then** it returns pre-assembled `{ nodes: GraphNode[], edges: GraphEdge[] }` ready for rendering
+**And** response time is <200ms for databases with <50K entities
+**And** server-side filtering supports: relation type, entity type, employment status (`is_current`), and tag filtering
+**And** the endpoint uses `GraphRecipes` from Epic 25 internally
+**And** only relations where both endpoints are in the result set are included (no dangling edges)
+
+**Tasks:**
+
+- [ ] 2.1: Create IPC handler for `kg:graph:visualize` channel
+- [ ] 2.2: Create `GraphVisualizationService` using `GraphRecipes` for data assembly
+- [ ] 2.3: Implement server-side filtering (relation type, entity type, employment, tags)
+- [ ] 2.4: Implement synthetic tag creation server-side (moved from frontend)
+- [ ] 2.5: Implement `removeInsignificantHubs` and `removeOrphanedNodes` server-side
+- [ ] 2.6: Add Zod validation schema for the IPC channel
+- [ ] 2.7: Add preload bridge for the new channel
+- [ ] 2.8: Write integration tests for the endpoint
+- [ ] 2.9: Write benchmark test confirming <200ms response
+
+### Story 27.3: KnowledgeGraphView Migration to Backend Query
+
+As a **user viewing the network graph**,
+I want the graph view to use the new backend endpoint,
+So that loading is faster and the component code is simpler.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component in `showAll` mode
+**When** it renders
+**Then** it calls `kg:graph:visualize` instead of the 3 parallel `getByType` + `kg:relation:query` calls
+**And** client-side synthetic tag creation is moved server-side
+**And** client-side relation filtering is replaced by server-side filtering params
+**And** the component's `fetchGraphData` function is reduced by >50% in lines of code
+**And** `removeInsignificantHubs` and `removeOrphanedNodes` logic moves server-side
+**And** existing graph filter UI controls (`filterByRelationType`, `filterByJobTitle`, etc.) continue working by passing params to the backend
+
+**Tasks:**
+
+- [ ] 3.1: Update `KnowledgeGraphView` showAll mode to call `kg:graph:visualize`
+- [ ] 3.2: Remove client-side synthetic tag creation code
+- [ ] 3.3: Replace client-side `applyGraphFilters` with server-side filter params
+- [ ] 3.4: Remove `removeInsignificantHubs` / `removeOrphanedNodes` from frontend
+- [ ] 3.5: Verify all existing graph filter UI controls work via backend params
+- [ ] 3.6: Update existing component tests
+- [ ] 3.7: Verify `fetchGraphData` LOC reduced by >50%
+
+### Story 27.4: Entity-Centered Graph Optimization
+
+As a **user viewing a specific contact's network**,
+I want the entity-centered graph mode to also use the optimized backend pipeline,
+So that both graph modes benefit from the same performance improvements.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component in entity-centered mode (with `entityId` prop)
+**When** it renders
+**Then** it calls `kg:graph:visualize` with `{ centerEntityId, depth, relationTypes, entityTypes }`
+**And** the backend uses `GraphRecipes.entityNetwork()` or the in-memory index (if available from Epic 26)
+**And** response time is <100ms for depth-2 graphs
+**And** the `centerNodeId` and node sizing logic remains consistent with the current behavior
+
+---
+
+## Epic 28: PostHog Telemetry Integration
+
+Users who opt in to anonymous usage analytics via the Privacy Settings toggle get their consent honored end-to-end — PostHog initializes when enabled, shuts down when disabled, and the frontend can instrument feature usage through a working analytics pipeline. No data leaves the device unless the user has explicitly opted in. Telemetry is OFF by default.
+
+**Architecture:** TelemetryService (consent authority) → PostHogService (dumb pipe provider). Single consent source via Setting entity. PostHog SDK lazy-loaded only on opt-in. Frontend never touches PostHog directly — events flow through IPC `analytics:*` channels.
+
+**FRs covered:** FR67 (end-to-end implementation), NFR-S4, NFR-S10
+**Depends on:** Epic 6 (Stories 6.10, 6.11 — telemetry toggle UI and no-third-party guarantees already implemented)
+
+### Story 28.1: Strip PostHogService to Dumb Pipe
+
+As a developer,
+I want PostHogService to be a minimal analytics provider with no consent logic,
+So that consent responsibility is cleanly separated from the analytics transport.
+
+**Acceptance Criteria:**
+
+**Given** the PostHogService class exists
+**When** it is refactored
+**Then** it exposes exactly 4 public methods: `start(apiKey, host)`, `stop()`, `capture(event, properties)`, `identify(userId, properties)`
+**And** the constructor performs zero network activity and does not import `posthog-node`
+**And** `start()` lazy-loads `posthog-node`, creates the client, and returns a `ServiceResult<boolean>` indicating success/failure
+**And** `stop()` destroys the client without flushing the event queue (no data sent after stop)
+**And** `capture()` and `identify()` are no-ops when the client is not started
+**And** all `Consent` entity logic (`checkOrCreateConsent`, `hasConsent`, `revokeConsent`) is deleted
+**And** auto-granted consent creation is removed entirely
+**And** existing unit tests are updated to match the new 4-method API
+
+---
+
+### Story 28.2: Wire TelemetryService as Consent Authority over PostHogService
+
+As a user,
+I want the telemetry toggle in Privacy Settings to actually control whether PostHog runs,
+So that my consent decision is honored end-to-end.
+
+**Acceptance Criteria:**
+
+**Given** TelemetryService exists and manages the `telemetry_enabled` Setting entity
+**When** `setTelemetryEnabled(true)` is called
+**Then** TelemetryService retrieves the PostHog API key from SecureConfigService
+**And** if an API key exists, it calls `PostHogService.start(apiKey, host)`
+**And** if no API key exists, the Setting is still saved but TelemetryService returns a status indicating `providerConfigured: false`
+**And** the audit log records the consent change
+
+**Given** `setTelemetryEnabled(false)` is called
+**When** PostHogService is currently running
+**Then** TelemetryService calls `PostHogService.stop()` (which discards the queue, sends zero additional events)
+**And** the Setting entity is updated to `telemetry_enabled = false`
+**And** the audit log records the revocation
+
+**Given** the application starts
+**When** both TelemetryService and PostHogService are initialized
+**Then** a boot-time reconciliation checks: if `telemetry_enabled = true` AND API key exists, call `PostHogService.start()`
+**And** if `telemetry_enabled = false` or no Setting exists, PostHogService remains stopped
+**And** the app starts normally without network access — PostHog is not loaded if consent is off
+
+**Given** TelemetryService is constructed
+**When** it receives its dependencies
+**Then** it accepts a PostHogService reference via constructor injection
+**And** service initialization passes PostHogService to TelemetryService
+
+---
+
+### Story 28.3: Fix Analytics IPC Bridge and Preload
+
+As a user,
+I want frontend analytics events to reach PostHog when I've opted in,
+So that my usage data is actually collected as promised.
+
+**Acceptance Criteria:**
+
+**Given** the preload script exposes IPC channels
+**When** the analytics channels are defined
+**Then** `analytics:getStatus`, `analytics:track`, `analytics:page`, and `analytics:flush` are exposed via `window.kg.invoke()`
+**And** no PostHog-specific channels exist (delete any `posthogGetStatus`, `posthogTrackEvent` etc.)
+
+**Given** `analyticsHandlers.ts` checks consent before tracking
+**When** it verifies consent status
+**Then** it calls `TelemetryService.isTelemetryEnabled()` (reads the Setting entity)
+**And** it does NOT check `Consent` entities directly (single source of truth)
+
+**Given** `analytics:getStatus` is called
+**When** the handler returns the status
+**Then** the response contains `{ enabled: boolean, providerConfigured: boolean }` only
+**And** the API key is never included in the IPC response (never crosses the process boundary)
+
+**Given** the `usePostHogAnalytics` hook exists
+**When** the codebase is cleaned up
+**Then** the hook is deleted (both `src/renderer/src/hooks/usePostHogAnalytics.ts` and `src/renderer/src/hooks/app/usePostHogAnalytics.ts`)
+**And** all files importing `usePostHogAnalytics` are identified and updated (verified by grep showing zero remaining imports)
+**And** all imports are replaced with direct `window.kg.invoke('analytics:track', ...)` calls or a simplified `useAnalytics` hook that uses the `analytics:*` IPC channels
+
+---
+
+### Story 28.4: Privacy Settings Provider Status Indicator
+
+As a user,
+I want to see whether the analytics provider is properly configured when I enable telemetry,
+So that I know if my opt-in is actually working.
+
+**Acceptance Criteria:**
+
+**Given** I am in Settings > Privacy > Telemetry
+**When** I toggle telemetry ON and the PostHog API key is configured
+**Then** the status badge shows "Enabled" (existing behavior)
+**And** a subtle indicator confirms the analytics provider is active
+
+**Given** I toggle telemetry ON but no PostHog API key is configured
+**When** the toggle saves successfully
+**Then** I see a warning: "Telemetry enabled but analytics provider not configured"
+**And** the Setting is saved as `telemetry_enabled = true` (user intent is preserved)
+
+**Given** I toggle telemetry OFF
+**When** the change is saved
+**Then** the status badge shows "Disabled"
+**And** no warning is shown regardless of API key status
+
+**Given** the analytics status is fetched via IPC
+**When** the response is rendered
+**Then** no API key, host URL, or provider credentials are displayed in the UI
+
+---
+
+### Story 28.5: Verification — Zero Network Calls When Telemetry Disabled
+
+As a user,
+I want proof that no analytics data leaves my device when telemetry is off,
+So that I can trust the privacy guarantee.
+
+**Acceptance Criteria:**
+
+**Given** telemetry is disabled (default state)
+**When** the app runs and I use features (navigate, create contacts, search)
+**Then** zero HTTP requests are made to PostHog endpoints (or any analytics endpoint)
+**And** this is verified by an integration test that monitors outbound network calls
+
+**Given** telemetry is enabled and I use features
+**When** I then disable telemetry
+**Then** `PostHogService.stop()` is called, which destroys the client without flushing
+**And** zero additional events are sent after the toggle is turned off
+**And** this is verified by a test confirming no flush on revocation
+
+**Given** the app starts without network connectivity
+**When** telemetry is disabled
+**Then** the app starts normally with zero errors related to PostHog or analytics
+**And** no PostHog SDK is loaded into memory
+
+**Given** a test environment with a real PostHogService instance
+**When** an integration test enables telemetry and captures events
+**Then** the test uses HTTP-level interception (e.g., `nock`) to verify `posthog-node` SDK sends correct `capture()` calls with expected payload structure — the SDK itself is NOT mocked
+**And** when telemetry is disabled, the SDK client is destroyed and subsequent captures are no-ops
+
+**Tasks:**
+
+- [ ] 4.1: Add `centerEntityId` and `depth` params to `kg:graph:visualize` handler
+- [ ] 4.2: Implement entity-centered mode in `GraphVisualizationService`
+- [ ] 4.3: Update `KnowledgeGraphView` entity-centered mode to use backend endpoint
+- [ ] 4.4: Verify center node marking and sizing behavior preserved
+- [ ] 4.5: Write integration test confirming <100ms for depth-2
+- [ ] 4.6: Compare frontend perf measurements with Story 27.1 baseline

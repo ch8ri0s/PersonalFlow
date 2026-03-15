@@ -23,12 +23,10 @@ vi.mock('../../../utils/logger', () => ({
 }));
 
 // Hoisted mock functions for use in vi.mock
-const { mockUseCompanies, mockUseAnalytics, mockUsePostHogAnalytics } =
-  vi.hoisted(() => ({
-    mockUseCompanies: vi.fn(),
-    mockUseAnalytics: vi.fn(),
-    mockUsePostHogAnalytics: vi.fn(),
-  }));
+const { mockUseCompanies, mockUseAnalytics } = vi.hoisted(() => ({
+  mockUseCompanies: vi.fn(),
+  mockUseAnalytics: vi.fn(),
+}));
 
 // Mock the barrel export (../../hooks in useCompaniesLogic.ts)
 vi.mock('../../../hooks', async (importOriginal) => {
@@ -37,23 +35,17 @@ vi.mock('../../../hooks', async (importOriginal) => {
     ...actual,
     useCompanies: mockUseCompanies,
     useAnalytics: mockUseAnalytics,
-    usePostHogAnalytics: mockUsePostHogAnalytics,
   };
 });
 
 // Import mocked modules
-import {
-  useCompanies,
-  useAnalytics,
-  usePostHogAnalytics,
-} from '../../../hooks';
+import { useCompanies, useAnalytics } from '../../../hooks';
 import { logger } from '../../../utils/logger';
 
 describe('useCompaniesLogic', () => {
   // Mock functions
   const mockRefetch = vi.fn();
   const mockTrackFeatureUsage = vi.fn();
-  const mockTrackEvent = vi.fn();
   const mockInvoke = vi.fn();
 
   // Test data
@@ -93,10 +85,6 @@ describe('useCompaniesLogic', () => {
 
     mockUseAnalytics.mockReturnValue({
       trackFeatureUsage: mockTrackFeatureUsage,
-    });
-
-    mockUsePostHogAnalytics.mockReturnValue({
-      trackEvent: mockTrackEvent,
     });
 
     // Setup window.kg mock - extend existing window.kg with our mock
@@ -573,13 +561,13 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_started',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_started',
+        properties: {
           source: 'companies_overview',
           processingType: 'extract_from_contacts',
-        }
-      );
+        },
+      });
     });
 
     it('should track completion event on success', async () => {
@@ -600,16 +588,16 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_completed',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_completed',
+        properties: {
           source: 'companies_overview',
           processed: 10,
           companiesCreated: 3,
           employmentsCreated: 7,
           success: true,
-        }
-      );
+        },
+      });
     });
 
     it('should track failure event on error', async () => {
@@ -622,14 +610,14 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_failed',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_failed',
+        properties: {
           source: 'companies_overview',
           error: errorMessage,
           success: false,
-        }
-      );
+        },
+      });
     });
 
     it('should track failure with error message from non-Error', async () => {
@@ -642,14 +630,14 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_failed',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_failed',
+        properties: {
           source: 'companies_overview',
           error: 'String error',
           success: false,
-        }
-      );
+        },
+      });
     });
 
     it('should track all events in correct order', async () => {
@@ -675,9 +663,11 @@ describe('useCompaniesLogic', () => {
         'ai_company_processing'
       );
 
-      const trackEventCalls = mockTrackEvent.mock.calls;
-      expect(trackEventCalls[0][0]).toBe('company_ai_processing_started');
-      expect(trackEventCalls[1][0]).toBe('company_ai_processing_completed');
+      const trackCalls = mockInvoke.mock.calls.filter(
+        (c: any[]) => c[0] === 'analytics:track'
+      );
+      expect(trackCalls[0][1].event).toBe('company_ai_processing_started');
+      expect(trackCalls[1][1].event).toBe('company_ai_processing_completed');
     });
   });
 
@@ -848,16 +838,16 @@ describe('useCompaniesLogic', () => {
       });
 
       // Should complete successfully
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_completed',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_completed',
+        properties: {
           source: 'companies_overview',
           processed: 0,
           companiesCreated: 0,
           employmentsCreated: 0,
           success: true,
-        }
-      );
+        },
+      });
     });
   });
 });

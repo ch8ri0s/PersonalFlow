@@ -27,13 +27,6 @@ vi.mock('../../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   })),
 }));
 
-vi.mock('../../../../src/renderer/src/hooks/app/usePostHogAnalytics', () => ({
-  usePostHogAnalytics: vi.fn(() => ({
-    trackEvent: vi.fn(),
-    trackPageView: vi.fn(),
-  })),
-}));
-
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: {
     info: vi.fn(),

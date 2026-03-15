@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-// @ts-nocheck
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import type {
@@ -24,15 +22,19 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   /**
    * Track analytics events safely
    */
-  const safeTrackEvent = useCallback((eventName: string, data: any) => {
-    try {
-      if (window.kg?.analytics?.track) {
-        window.kg.analytics.track(eventName, data);
+  const safeTrackEvent = useCallback(
+    (eventName: string, data?: Record<string, any>) => {
+      try {
+        window.kg?.invoke('analytics:track', {
+          event: eventName,
+          properties: data,
+        });
+      } catch (error) {
+        logger.warn('Analytics tracking failed:', { error });
       }
-    } catch (error) {
-      logger.warn('Analytics tracking failed:', error);
-    }
-  }, []);
+    },
+    []
+  );
 
   /**
    * Scan for duplicate contacts across the database
@@ -100,8 +102,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         safeTrackEvent('duplicate_detection_completed', {
           duplicates_found: duplicates.length,
           average_confidence:
-            duplicates.reduce((sum, d) => sum + d.confidence, 0) /
-              duplicates.length || 0,
+            duplicates.reduce(
+              (sum: number, d: DuplicateContact) => sum + d.confidence,
+              0
+            ) / duplicates.length || 0,
           source: 'contact_intelligence_panel',
         });
       } else {
@@ -134,7 +138,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel',
       });
 
-      logger.error('Duplicate detection error:', error);
+      logger.error('Duplicate detection error:', error as Record<string, any>);
     }
   }, [safeTrackEvent]);
 
@@ -239,7 +243,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     (duplicateId: string) => {
       const duplicate = state.duplicates.find((d) => d.id === duplicateId);
       if (!duplicate) {
-        logger.warn('Duplicate contact not found for preview:', duplicateId);
+        logger.warn('Duplicate contact not found for preview:', {
+          duplicateId,
+        });
         return;
       }
 

@@ -413,6 +413,41 @@ export class EntitySearchService extends BaseService {
     );
   }
 
+  /**
+   * Search for entities by exact first + last name (case-insensitive, trimmed).
+   */
+  async searchByExactName(
+    firstName: string,
+    lastName: string,
+    entityType: EntityType = 'Contact',
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>> {
+    const reqContext =
+      context || this.createDefaultContext('searchByExactName');
+
+    return this.withRetryAndContext(
+      async () => {
+        const sql = `
+          SELECT * FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND LOWER(json_extract(properties, '$.first_name')) = LOWER(?)
+            AND LOWER(json_extract(properties, '$.last_name')) = LOWER(?)
+          ORDER BY created_at DESC
+        `;
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(
+          entityType,
+          firstName.trim(),
+          lastName.trim()
+        ) as any[];
+        return rows.map(RowTransformers.rowToEntity);
+      },
+      'searchByExactName',
+      reqContext
+    );
+  }
+
   private fetchEntitiesByType(entityType: EntityType): any[] {
     const typeFilterSql = `
       SELECT * FROM entities

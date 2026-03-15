@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { logger } from '../../../utils/logger';
 import type {
   UseContactEnhancementReturn,
@@ -16,6 +17,7 @@ import {
  * Handles LinkedIn/Wikipedia profile enhancement with debug tracking
  */
 export const useContactEnhancement = (): UseContactEnhancementReturn => {
+  const { t } = useTranslation();
   const [contact, setContact] = useState<any>(null);
   const [enhancement, setEnhancement] = useState<EnhancementState>({
     loading: false,
@@ -29,9 +31,10 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      if (window.kg?.analytics?.track) {
-        window.kg.analytics.track(eventName, data);
-      }
+      window.kg?.invoke('analytics:track', {
+        event: eventName,
+        properties: data,
+      });
     } catch (error) {
       logger.warn('Analytics tracking failed:', { error });
     }
@@ -230,7 +233,10 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
     const { profileData, loading, error } = enhancement;
 
     if (loading) {
-      return { status: 'loading', message: 'Enhancing contact...' };
+      return {
+        status: 'loading',
+        message: t('contactIntelligence.enhancement.enhancing'),
+      };
     }
 
     if (error) {
@@ -238,7 +244,10 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
     }
 
     if (!profileData) {
-      return { status: 'idle', message: 'No enhancement data' };
+      return {
+        status: 'idle',
+        message: t('contactIntelligence.enhancement.noData'),
+      };
     }
 
     const sources = profileData.sources.length;
@@ -246,7 +255,10 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
 
     return {
       status: 'success',
-      message: `Enhanced with ${sources} source${sources !== 1 ? 's' : ''} (${confidence}% confidence)`,
+      message: t('contactIntelligence.enhancement.successSummary', {
+        sources,
+        confidence,
+      }),
       data: {
         hasLinkedIn: !!profileData.linkedin,
         hasWikipedia: !!profileData.wikipedia,
@@ -254,7 +266,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
         sources: profileData.sources,
       },
     };
-  }, [enhancement]);
+  }, [enhancement, t]);
 
   /**
    * Get debug information as formatted string

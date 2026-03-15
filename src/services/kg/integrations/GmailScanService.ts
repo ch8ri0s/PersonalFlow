@@ -38,8 +38,6 @@ export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
 
 export class GmailScanService {
-  private gmailService: GmailService;
-  private entityService: EntityService;
   private companyExtractionService: CompanyExtractionService;
   private scanProgress: ScanProgress | null = null;
   private cancelled = false;
@@ -54,9 +52,10 @@ export class GmailScanService {
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
 
-  constructor(gmailService: GmailService, entityService: EntityService) {
-    this.gmailService = gmailService;
-    this.entityService = entityService;
+  constructor(
+    private gmailService: GmailService,
+    private entityService: EntityService
+  ) {
     this.companyExtractionService = new CompanyExtractionService();
   }
 
@@ -212,8 +211,9 @@ export class GmailScanService {
 
   /** Get all discovered contacts from the last scan */
   getDiscoveredContacts(): ServiceResult<DiscoveredContact[]> {
-    const contacts = Array.from(this.discoveredContacts.values());
-    contacts.sort((a, b) => b.occurrence_count - a.occurrence_count);
+    const contacts = Array.from(this.discoveredContacts.values()).sort(
+      (a, b) => b.occurrence_count - a.occurrence_count
+    );
     return { success: true, data: contacts };
   }
 
@@ -241,15 +241,11 @@ export class GmailScanService {
 
     // Story 15.1: Forward progress to ActivityRegistry
     if (this.activityRegistryService && this.activityId && this.scanProgress) {
-      const totalEmails = this.scanProgress.total_emails || 0;
-      const scannedEmails = this.scanProgress.scanned_emails || 0;
-      const percent =
-        totalEmails > 0 ? Math.round((scannedEmails / totalEmails) * 100) : 0;
-
+      const { total_emails: t = 0, scanned_emails: s = 0 } = this.scanProgress;
       this.activityRegistryService.updateActivity(this.activityId, {
-        items_total: totalEmails,
-        items_processed: scannedEmails,
-        progress_percent: percent,
+        items_total: t,
+        items_processed: s,
+        progress_percent: t > 0 ? Math.round((s / t) * 100) : 0,
       });
     }
   }
@@ -504,22 +500,22 @@ export class GmailScanService {
     this.finalizeActivityRegistration();
 
     if (!this.cancelled) {
-      await this.persistLastScanTimestamp();
+      await storeLastScanTimestamp(this.entityService);
     }
 
     // Story 5.6 Task 6: Persist scan history record
     await this.persistScanHistory();
 
-    logger.info('Gmail scan completed', {
-      totalEmails: this.scanProgress?.scanned_emails || 0,
-      discoveredContacts: this.discoveredContacts.size,
-      duplicatesSkipped: this.scanProgress?.duplicates_skipped || 0,
-      status: this.scanProgress?.status,
-    });
-
     const scanStatus = this.scanProgress?.status ?? 'completed';
     const scannedEmails = this.scanProgress?.scanned_emails ?? 0;
     const duplicatesSkipped = this.scanProgress?.duplicates_skipped ?? 0;
+    logger.info('Gmail scan completed', {
+      totalEmails: scannedEmails,
+      discoveredContacts: this.discoveredContacts.size,
+      duplicatesSkipped,
+      status: scanStatus,
+    });
+
     await this.logAuditEvent(
       `Gmail scan ${scanStatus}: ${this.discoveredContacts.size} contacts discovered`,
       {
@@ -598,9 +594,5 @@ export class GmailScanService {
       this.scanProgress,
       this.discoveredContacts.size
     );
-  }
-
-  private async persistLastScanTimestamp(): Promise<void> {
-    await storeLastScanTimestamp(this.entityService);
   }
 }

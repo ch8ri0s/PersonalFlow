@@ -486,6 +486,10 @@ export class SettingsService extends BaseService {
     const isCorrupted = keys.length > 0 && keys.every((k) => /^\d+$/.test(k));
 
     if (isCorrupted) {
+      logger.warn(
+        'Detected corrupted entity properties (numeric keys), returning minimal safe object',
+        { category }
+      );
       return { category, user_id };
     }
 
@@ -1120,6 +1124,14 @@ export class SettingsService extends BaseService {
         category: 'integrations',
         description: 'Interval in minutes between Mac Contacts sync checks',
         is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.connected',
+        value: false,
+        category: 'integrations',
+        description:
+          'Whether user has previously connected Apple Contacts (for auto-reconnect)',
+        is_user_configurable: false,
       },
       {
         key: 'app.autoUpdate',

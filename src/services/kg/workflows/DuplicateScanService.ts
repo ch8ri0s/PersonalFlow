@@ -6,7 +6,7 @@
  * Extracted from DuplicateDetectionService to respect max-lines constraint.
  */
 
-import { BaseService } from '../../BaseService';
+import { DatabaseService as DatabaseServiceBase } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../types/kg';
 import type {
@@ -38,7 +38,7 @@ interface DuplicateSuggestionRow {
   reviewed_by?: string;
 }
 
-export class DuplicateScanService extends BaseService {
+export class DuplicateScanService extends DatabaseServiceBase {
   constructor(db: DatabaseService) {
     super('DuplicateScanService', db);
   }
@@ -193,7 +193,7 @@ export class DuplicateScanService extends BaseService {
       ORDER BY id
     `;
 
-    const contacts = await (this.db as any).all(query, sanitizedTypes);
+    const contacts = this.executeQuery<Entity>(query, sanitizedTypes);
     return contacts.map((contact: Entity) =>
       this.parseEntityProperties(contact)
     );
@@ -386,13 +386,11 @@ export class DuplicateScanService extends BaseService {
       embedding_similar: 0.8,
     };
 
-    let totalWeight = 0;
-    let weightedSum = 0;
-
+    let totalWeight = 0,
+      weightedSum = 0;
     for (const reason of reasons) {
       const weight = weights[reason.type] || 0.5;
-      const similarity = reason.similarity || 0.5;
-      weightedSum += similarity * weight;
+      weightedSum += (reason.similarity || 0.5) * weight;
       totalWeight += weight;
     }
 
@@ -441,7 +439,7 @@ export class DuplicateScanService extends BaseService {
     `;
 
     for (const suggestion of suggestions) {
-      await (this.db as any).run(stmt, [
+      this.executeStatement(stmt, [
         suggestion.id,
         suggestion.contact1_id,
         suggestion.contact2_id,
@@ -472,7 +470,7 @@ export class DuplicateScanService extends BaseService {
 
         query += ' ORDER BY confidence DESC, created_at DESC';
 
-        const rows = await (this.db as any).all(query, params);
+        const rows = this.executeQuery<DuplicateSuggestionRow>(query, params);
 
         return rows.map((row: DuplicateSuggestionRow) => ({
           ...row,
@@ -506,7 +504,7 @@ export class DuplicateScanService extends BaseService {
           time_window_days = 90,
         } = options;
 
-        const contact = await (this.db as any).get(
+        const contact = this.executeQuerySingle<Entity>(
           'SELECT * FROM entities WHERE id = ? AND is_current = 1',
           [contact_id]
         );
@@ -552,7 +550,9 @@ export class DuplicateScanService extends BaseService {
   }
 
   private async wasRecentlyChecked(contactId: string): Promise<boolean> {
-    const recentCheck = await (this.db as any).get(
+    const recentCheck = this.executeQuerySingle<{
+      last_checked: string | null;
+    }>(
       `SELECT MAX(created_at) as last_checked
        FROM duplicate_suggestions
        WHERE contact1_id = ? OR contact2_id = ?`,
@@ -560,10 +560,7 @@ export class DuplicateScanService extends BaseService {
     );
 
     if (!recentCheck?.last_checked) return false;
-
-    const lastChecked = new Date(recentCheck.last_checked);
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    return lastChecked > oneHourAgo;
+    return new Date(recentCheck.last_checked) > new Date(Date.now() - 3600000);
   }
 
   private async getRecentContacts(
@@ -574,7 +571,7 @@ export class DuplicateScanService extends BaseService {
     cutoffDate.setDate(cutoffDate.getDate() - timeWindowDays);
     const cutoffISO = cutoffDate.toISOString();
 
-    return (this.db as any).all(
+    return this.executeQuery<Entity>(
       `SELECT * FROM entities
        WHERE type = ?
          AND id != ?

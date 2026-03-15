@@ -414,11 +414,11 @@ export class DedupeKeyService extends DatabaseService {
         sql,
         [entityId]
       );
-      const hasKeys = !!(row && row.generated_at);
+      const has = !!(row && row.generated_at);
       return {
         success: true,
-        data: hasKeys,
-        message: hasKeys ? 'Has keys' : 'No keys',
+        data: has,
+        message: has ? 'Has keys' : 'No keys',
       };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -530,20 +530,12 @@ export class DedupeKeyService extends DatabaseService {
     if (!row) return null;
 
     return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
+      ...row,
       properties:
         typeof row.properties === 'string'
           ? JSON.parse(row.properties)
           : row.properties,
-      confidence: row.confidence,
-      source: row.source,
-      encrypted_properties: row.encrypted_properties,
-      embedding: row.embedding,
       is_current: row.is_current ? 1 : 0,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
       deleted_at: row.deleted_at || null,
       created_by: row.created_by || '',
       updated_by: row.updated_by || '',

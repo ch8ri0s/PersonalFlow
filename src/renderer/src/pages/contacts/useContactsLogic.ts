@@ -116,7 +116,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
 
   // Fetch contacts with server-side pagination
   const {
-    data: contacts = [],
+    data: rawContacts,
     loading,
     error,
     refetch,
@@ -125,6 +125,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
   });
+  const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;
 
   const { data: companies = [] } = useCompanies();

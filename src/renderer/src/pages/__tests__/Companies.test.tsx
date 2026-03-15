@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import Companies from '../Companies';
@@ -21,10 +21,9 @@ vi.mock('../../pages/companies/useCompaniesLogic', () => ({
 }));
 
 // Mock hooks - use hoisted to ensure proper initialization order
-const { mockTCompanies, mockTCommon, mockTrackPageView } = vi.hoisted(() => ({
+const { mockTCompanies, mockTCommon } = vi.hoisted(() => ({
   mockTCompanies: vi.fn(),
   mockTCommon: vi.fn(),
-  mockTrackPageView: vi.fn(),
 }));
 
 vi.mock('../../hooks', async (importOriginal) => {
@@ -34,9 +33,6 @@ vi.mock('../../hooks', async (importOriginal) => {
     useTranslation: () => ({
       tCompanies: mockTCompanies,
       tCommon: mockTCommon,
-    }),
-    usePostHogAnalytics: () => ({
-      trackPageView: mockTrackPageView,
     }),
   };
 });
@@ -420,7 +416,7 @@ describe('Companies Page', () => {
       expect(screen.queryByTestId('company-modal')).not.toBeInTheDocument();
 
       const button = screen.getByTestId('page-companies-create-button');
-      const { fireEvent } = await import('@testing-library/react');
+
       fireEvent.click(button);
 
       expect(screen.getByTestId('company-modal')).toBeInTheDocument();
@@ -428,8 +424,6 @@ describe('Companies Page', () => {
 
     it('should close CompanyModal via close button', async () => {
       render(<Companies />);
-
-      const { fireEvent } = await import('@testing-library/react');
 
       // Open modal
       fireEvent.click(screen.getByTestId('page-companies-create-button'));
@@ -442,8 +436,6 @@ describe('Companies Page', () => {
 
     it('should call refetch on successful company creation', async () => {
       render(<Companies />);
-
-      const { fireEvent } = await import('@testing-library/react');
 
       // Open modal and submit
       fireEvent.click(screen.getByTestId('page-companies-create-button'));
@@ -466,44 +458,36 @@ describe('Companies Page', () => {
     it('should track page view on mount', () => {
       render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
-    });
-
-    it('should track page view with correct path', () => {
-      render(<Companies />);
-
-      expect(mockTrackPageView).toHaveBeenCalledWith(
-        '/companies',
-        expect.any(Object)
-      );
-    });
-
-    it('should track page view with correct metadata', () => {
-      render(<Companies />);
-
-      expect(mockTrackPageView).toHaveBeenCalledWith('/companies', {
-        source: 'companies_overview',
+      expect(window.kg.invoke).toHaveBeenCalledWith('analytics:page', {
+        page: '/companies',
+        properties: { source: 'companies_overview' },
       });
     });
 
     it('should only track page view once on mount', () => {
       const { rerender } = render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
+      const pageCallCount = (window.kg.invoke as any).mock.calls.filter(
+        (c: any[]) => c[0] === 'analytics:page'
+      ).length;
+      expect(pageCallCount).toBe(1);
 
       rerender(<Companies />);
 
-      // Should still be 1 because trackPageView is in dependency array
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
+      const pageCallCount2 = (window.kg.invoke as any).mock.calls.filter(
+        (c: any[]) => c[0] === 'analytics:page'
+      ).length;
+      expect(pageCallCount2).toBe(1);
     });
   });
 
   describe('logger integration', () => {
     it('should log debug message on page view', async () => {
+      const { logger } = await import('../../utils/logger');
       render(<Companies />);
 
       await waitFor(() => {
-        expect(true).toBe(true);
+        expect(logger.debug).toHaveBeenCalledWith('Companies page viewed');
       });
     });
   });
@@ -580,7 +564,6 @@ describe('Companies Page', () => {
 
       const retryButton = screen.getByTestId('companies-table-retry');
 
-      const { fireEvent } = await import('@testing-library/react');
       fireEvent.click(retryButton);
 
       await waitFor(() => {
@@ -657,10 +640,13 @@ describe('Companies Page', () => {
       expect(mockTCompanies).toHaveBeenCalled();
     });
 
-    it('should call usePostHogAnalytics hook for tracking', () => {
+    it('should track page view via analytics IPC', () => {
       render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalled();
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:page',
+        expect.objectContaining({ page: '/companies' })
+      );
     });
   });
 

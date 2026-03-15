@@ -265,6 +265,22 @@ export class SearchServiceFacade extends BaseService {
   }
 
   /**
+   * Search by exact first + last name (case-insensitive)
+   * Delegates to EntitySearchService
+   */
+  async searchByExactName(
+    firstName: string,
+    lastName: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<Entity[]>> {
+    return this.entitySearchService.searchByExactName(
+      firstName,
+      lastName,
+      entityType
+    );
+  }
+
+  /**
    * Get company dashboard data with aggregated metrics
    * Delegates to EntitySearchService
    */

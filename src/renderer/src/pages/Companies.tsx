@@ -3,7 +3,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { VirtualizedCompaniesTable } from '../components/CompaniesTable';
 import { Button } from '../ui';
 import { Plus } from 'lucide-react';
-import { useTranslation, usePostHogAnalytics } from '../hooks';
+import { useTranslation } from '../hooks';
 import { logger } from '../utils/logger';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
@@ -12,7 +12,6 @@ import { CompanyModal } from '../components/CompanyModal';
 
 const Companies: React.FC = () => {
   const { tCompanies, tCommon } = useTranslation();
-  const { trackPageView } = usePostHogAnalytics();
 
   // Modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -31,11 +30,16 @@ const Companies: React.FC = () => {
 
   // Track page view on mount
   useEffect(() => {
-    trackPageView('/companies', {
-      source: 'companies_overview',
-    });
+    try {
+      window.kg?.invoke('analytics:page', {
+        page: '/companies',
+        properties: { source: 'companies_overview' },
+      });
+    } catch {
+      /* analytics must not crash the app */
+    }
     logger.debug('Companies page viewed');
-  }, [trackPageView]);
+  }, []);
 
   // Handle company creation success
   const handleCreateSuccess = useCallback(() => {

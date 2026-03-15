@@ -12,24 +12,9 @@ vi.mock('../../../utils/logger', () => ({
   },
 }));
 
-// Mock usePostHogAnalytics - must use hoisted mocks for proper initialization
-const { mockTrackEvent, mockTrackPageView } = vi.hoisted(() => ({
-  mockTrackEvent: vi.fn(),
-  mockTrackPageView: vi.fn(),
-}));
-
-vi.mock('../../../hooks', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../hooks')>();
-  return {
-    ...actual,
-    usePostHogAnalytics: () => ({
-      trackEvent: mockTrackEvent,
-      trackPageView: mockTrackPageView,
-    }),
-  };
-});
-
 describe('useCompaniesTableAnalytics', () => {
+  const mockInvoke = vi.fn();
+
   const defaultProps = {
     companies: [
       { id: '1', name: 'Company A' },
@@ -45,20 +30,29 @@ describe('useCompaniesTableAnalytics', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Mock window.kg.invoke
+    Object.defineProperty(window, 'kg', {
+      value: { invoke: mockInvoke },
+      writable: true,
+      configurable: true,
+    });
   });
 
   describe('initialization and page view tracking', () => {
     it('should track page view on mount', () => {
       renderHook(() => useCompaniesTableAnalytics(defaultProps));
 
-      expect(mockTrackPageView).toHaveBeenCalledWith('/companies', {
-        companyCount: 2,
-        currentPage: 1,
-        itemsPerPage: 10,
-        hasSearch: false,
-        hasFilters: false,
-        sortField: 'name',
-        sortDirection: 'asc',
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
+        page: '/companies',
+        properties: {
+          companyCount: 2,
+          currentPage: 1,
+          itemsPerPage: 10,
+          hasSearch: false,
+          hasFilters: false,
+          sortField: 'name',
+          sortDirection: 'asc',
+        },
       });
     });
 
@@ -70,14 +64,17 @@ describe('useCompaniesTableAnalytics', () => {
         })
       );
 
-      expect(mockTrackPageView).toHaveBeenCalledWith('/companies', {
-        companyCount: 2,
-        currentPage: 1,
-        itemsPerPage: 10,
-        hasSearch: true,
-        hasFilters: false,
-        sortField: 'name',
-        sortDirection: 'asc',
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
+        page: '/companies',
+        properties: {
+          companyCount: 2,
+          currentPage: 1,
+          itemsPerPage: 10,
+          hasSearch: true,
+          hasFilters: false,
+          sortField: 'name',
+          sortDirection: 'asc',
+        },
       });
     });
 
@@ -89,14 +86,17 @@ describe('useCompaniesTableAnalytics', () => {
         })
       );
 
-      expect(mockTrackPageView).toHaveBeenCalledWith('/companies', {
-        companyCount: 2,
-        currentPage: 1,
-        itemsPerPage: 10,
-        hasSearch: false,
-        hasFilters: true,
-        sortField: 'name',
-        sortDirection: 'asc',
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
+        page: '/companies',
+        properties: {
+          companyCount: 2,
+          currentPage: 1,
+          itemsPerPage: 10,
+          hasSearch: false,
+          hasFilters: true,
+          sortField: 'name',
+          sortDirection: 'asc',
+        },
       });
     });
   });
@@ -111,12 +111,15 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyView('company-123');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_viewed', {
-        companyId: 'company-123',
-        source: 'companies_table',
-        currentPage: 1,
-        searchQuery: undefined,
-        filtersApplied: false,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_viewed',
+        properties: {
+          companyId: 'company-123',
+          source: 'companies_table',
+          currentPage: 1,
+          searchQuery: undefined,
+          filtersApplied: false,
+        },
       });
     });
 
@@ -132,12 +135,15 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyView('company-123');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_viewed', {
-        companyId: 'company-123',
-        source: 'companies_table',
-        currentPage: 1,
-        searchQuery: 'test',
-        filtersApplied: false,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_viewed',
+        properties: {
+          companyId: 'company-123',
+          source: 'companies_table',
+          currentPage: 1,
+          searchQuery: 'test',
+          filtersApplied: false,
+        },
       });
     });
 
@@ -153,12 +159,15 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyView('company-123');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_viewed', {
-        companyId: 'company-123',
-        source: 'companies_table',
-        currentPage: 1,
-        searchQuery: undefined,
-        filtersApplied: true,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_viewed',
+        properties: {
+          companyId: 'company-123',
+          source: 'companies_table',
+          currentPage: 1,
+          searchQuery: undefined,
+          filtersApplied: true,
+        },
       });
     });
   });
@@ -178,13 +187,16 @@ describe('useCompaniesTableAnalytics', () => {
         );
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_field_edited', {
-        companyId: 'company-123',
-        fieldName: 'name',
-        oldValue: 'Old Name',
-        newValue: 'New Name',
-        source: 'inline_edit',
-        hasChanged: true,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_field_edited',
+        properties: {
+          companyId: 'company-123',
+          fieldName: 'name',
+          oldValue: 'Old Name',
+          newValue: 'New Name',
+          source: 'inline_edit',
+          hasChanged: true,
+        },
       });
     });
 
@@ -202,13 +214,16 @@ describe('useCompaniesTableAnalytics', () => {
         );
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_field_edited', {
-        companyId: 'company-123',
-        fieldName: 'name',
-        oldValue: 'Same Name',
-        newValue: 'Same Name',
-        source: 'inline_edit',
-        hasChanged: false,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_field_edited',
+        properties: {
+          companyId: 'company-123',
+          fieldName: 'name',
+          oldValue: 'Same Name',
+          newValue: 'Same Name',
+          source: 'inline_edit',
+          hasChanged: false,
+        },
       });
     });
   });
@@ -223,10 +238,13 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyAction('delete', 'company-123');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_action', {
-        action: 'delete',
-        companyId: 'company-123',
-        source: 'companies_table_dropdown',
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_action',
+        properties: {
+          action: 'delete',
+          companyId: 'company-123',
+          source: 'companies_table_dropdown',
+        },
       });
     });
 
@@ -242,12 +260,15 @@ describe('useCompaniesTableAnalytics', () => {
         });
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_action', {
-        action: 'archive',
-        companyId: 'company-123',
-        source: 'companies_table_dropdown',
-        reason: 'inactive',
-        daysInactive: 90,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_action',
+        properties: {
+          action: 'archive',
+          companyId: 'company-123',
+          source: 'companies_table_dropdown',
+          reason: 'inactive',
+          daysInactive: 90,
+        },
       });
     });
   });
@@ -262,11 +283,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanySearch('tech companies', 15);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_search_performed', {
-        query: 'tech companies',
-        resultsCount: 15,
-        searchLength: 14,
-        isEmpty: false,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_search_performed',
+        properties: {
+          query: 'tech companies',
+          resultsCount: 15,
+          searchLength: 14,
+          isEmpty: false,
+        },
       });
     });
 
@@ -279,11 +303,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanySearch('', 50);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_search_performed', {
-        query: '',
-        resultsCount: 50,
-        searchLength: 0,
-        isEmpty: true,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_search_performed',
+        properties: {
+          query: '',
+          resultsCount: 50,
+          searchLength: 0,
+          isEmpty: true,
+        },
       });
     });
 
@@ -296,11 +323,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanySearch('   ', 50);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_search_performed', {
-        query: '   ',
-        resultsCount: 50,
-        searchLength: 3,
-        isEmpty: true,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_search_performed',
+        properties: {
+          query: '   ',
+          resultsCount: 50,
+          searchLength: 3,
+          isEmpty: true,
+        },
       });
     });
   });
@@ -315,11 +345,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyFilter('industry', 'Technology', 25);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_filtered', {
-        filterType: 'industry',
-        filterValue: 'Technology',
-        resultsCount: 25,
-        isMultiValue: false,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_filtered',
+        properties: {
+          filterType: 'industry',
+          filterValue: 'Technology',
+          resultsCount: 25,
+          isMultiValue: false,
+        },
       });
     });
 
@@ -332,11 +365,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyFilter('status', ['active', 'pending'], 30);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_filtered', {
-        filterType: 'status',
-        filterValue: ['active', 'pending'],
-        resultsCount: 30,
-        isMultiValue: true,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_filtered',
+        properties: {
+          filterType: 'status',
+          filterValue: ['active', 'pending'],
+          resultsCount: 30,
+          isMultiValue: true,
+        },
       });
     });
   });
@@ -351,10 +387,13 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanySort('name', 'asc');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_sorted', {
-        field: 'name',
-        direction: 'asc',
-        companyCount: 2,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_sorted',
+        properties: {
+          field: 'name',
+          direction: 'asc',
+          companyCount: 2,
+        },
       });
     });
 
@@ -367,10 +406,13 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanySort('created_at', 'desc');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_sorted', {
-        field: 'created_at',
-        direction: 'desc',
-        companyCount: 2,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_sorted',
+        properties: {
+          field: 'created_at',
+          direction: 'desc',
+          companyCount: 2,
+        },
       });
     });
   });
@@ -388,11 +430,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyPagination(3, 10);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_paginated', {
-        page: 3,
-        itemsPerPage: 10,
-        totalCompanies: 50,
-        totalPages: 5,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_paginated',
+        properties: {
+          page: 3,
+          itemsPerPage: 10,
+          totalCompanies: 50,
+          totalPages: 5,
+        },
       });
     });
 
@@ -408,11 +453,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyPagination(1, 10);
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith('company_paginated', {
-        page: 1,
-        itemsPerPage: 10,
-        totalCompanies: 53,
-        totalPages: 6,
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_paginated',
+        properties: {
+          page: 1,
+          itemsPerPage: 10,
+          totalCompanies: 53,
+          totalPages: 6,
+        },
       });
     });
   });
@@ -427,14 +475,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyAIProcessing('enrichment');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_started',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_started',
+        properties: {
           processingType: 'enrichment',
           source: 'companies_table',
           existingCompanyCount: 2,
-        }
-      );
+        },
+      });
     });
 
     it('should track different processing types', () => {
@@ -446,14 +494,14 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackCompanyAIProcessing('deduplication');
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_ai_processing_started',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_ai_processing_started',
+        properties: {
           processingType: 'deduplication',
           source: 'companies_table',
           existingCompanyCount: 2,
-        }
-      );
+        },
+      });
     });
   });
 
@@ -467,13 +515,13 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackSectorClustering();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_sector_clustering_started',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_sector_clustering_started',
+        properties: {
           companyCount: 2,
           source: 'companies_overview',
-        }
-      );
+        },
+      });
     });
 
     it('should reflect current company count', () => {
@@ -488,13 +536,13 @@ describe('useCompaniesTableAnalytics', () => {
         result.current.trackSectorClustering();
       });
 
-      expect(mockTrackEvent).toHaveBeenCalledWith(
-        'company_sector_clustering_started',
-        {
+      expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
+        event: 'company_sector_clustering_started',
+        properties: {
           companyCount: 100,
           source: 'companies_overview',
-        }
-      );
+        },
+      });
     });
   });
 

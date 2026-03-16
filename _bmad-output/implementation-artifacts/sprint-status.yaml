@@ -140,12 +140,12 @@ development_status:
   epic-8-retrospective: done
 
   # Epic 9: Mac Contacts Sync - Growth (5 stories)
-  epic-9: in-progress
+  epic-9: done
   9-1-import-contacts-from-mac-contacts: done
   9-2-detect-mac-contacts-changes: done
   9-3-bidirectional-sync-with-conflict-resolution: done
   9-4-apple-contacts-import-deduplication: done
-  9-5-apple-contacts-connection-ux: in-progress
+  9-5-apple-contacts-connection-ux: done
   epic-9-retrospective: done
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
@@ -236,3 +236,12 @@ development_status:
   28-4-privacy-settings-provider-status-indicator: review
   28-5-verification-zero-network-calls-when-disabled: review
   epic-28-retrospective: optional
+
+  # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
+  epic-29: in-progress
+  29-1-llm-provider-registry-foundation: ready-for-dev
+  29-2-privacy-middleware-and-audit-logging: ready-for-dev
+  29-3-natural-language-knowledge-graph-query: ready-for-dev
+  29-4-cloud-ai-provider-settings-ui: ready-for-dev
+  29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
+  epic-29-retrospective: optional

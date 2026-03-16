@@ -200,7 +200,7 @@ describe('AppleContactsSyncPanel', () => {
         expect(screen.getByText('35')).toBeTruthy();
         expect(screen.getByText('5')).toBeTruthy();
         expect(screen.getByText('2')).toBeTruthy();
-        expect(screen.getByText('0')).toBeTruthy();
+        // Error bucket is hidden when errors === 0 (Story 9-5)
       });
     });
 

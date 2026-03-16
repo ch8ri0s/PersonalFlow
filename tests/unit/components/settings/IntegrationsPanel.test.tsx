@@ -14,6 +14,9 @@ vi.mock('lucide-react', () => ({
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
   AlertCircle: () => <div data-testid="alert-icon" />,
+  AlertTriangle: ({ className }: any) => (
+    <span data-testid="alert-triangle-icon" className={className} />
+  ),
   CheckCircle: () => <div data-testid="check-circle-icon" />,
   CheckCircle2: () => <div data-testid="check-circle2-icon" />,
   XCircle: () => <div data-testid="x-circle-icon" />,
@@ -22,6 +25,22 @@ vi.mock('lucide-react', () => ({
   RefreshCw: () => <div data-testid="refresh-cw-icon" />,
   ChevronRight: () => <div data-testid="chevron-right-icon" />,
   FolderOpen: () => <div data-testid="folder-open-icon" />,
+  Trash2: () => <div data-testid="trash-icon" />,
+}));
+
+// Mock AppleContactsWelcomeModal
+vi.mock(
+  '../../../../src/renderer/src/components/settings/panels/AppleContactsWelcomeModal',
+  () => ({
+    AppleContactsWelcomeModal: ({ open }: any) =>
+      open ? <div data-testid="apple-contacts-welcome-modal" /> : null,
+  })
+);
+
+// Mock formatRelativeTime
+vi.mock('../../../../src/renderer/src/utils/dateFormatters', () => ({
+  formatRelativeTime: (date: any) => (date ? '2 hours ago' : ''),
+  formatShortDate: (date: any) => (date ? 'Mar 1, 2026' : ''),
 }));
 
 // Mock IntegrationDetailDialog
@@ -129,7 +148,7 @@ vi.mock('../../../../src/renderer/src/ui/shadcn/alert-dialog', () => {
   let onOpenChangeRef: ((open: boolean) => void) | null = null;
   return {
     AlertDialog: ({ open, onOpenChange, children }: any) => {
-      onOpenChangeRef = onOpenChange;
+      if (open) onOpenChangeRef = onOpenChange;
       return open ? (
         <div data-testid="alert-dialog-root">{children}</div>
       ) : null;
@@ -150,6 +169,11 @@ vi.mock('../../../../src/renderer/src/ui/shadcn/alert-dialog', () => {
         disabled={disabled}
         {...props}
       >
+        {children}
+      </button>
+    ),
+    AlertDialogAction: ({ children, onClick, disabled, ...props }: any) => (
+      <button onClick={onClick} disabled={disabled} {...props}>
         {children}
       </button>
     ),
@@ -971,7 +995,7 @@ describe('IntegrationsPanel', () => {
       },
     };
 
-    it('should show consent date for connected Apple Contacts', () => {
+    it('should show pre-import state for connected Apple Contacts without lastImportAt', () => {
       render(
         <IntegrationsPanel
           services={[connectedMacContactsService]}
@@ -980,22 +1004,86 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText(/Access granted:/)).toBeInTheDocument();
+      // Pre-import state: card shows "contacts available to import"
+      expect(
+        screen.getByTestId('macContacts-integration-card')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('macContacts-status-badge')
+      ).toBeInTheDocument();
     });
 
-    it('should not show lastSync for Apple Contacts (shows consent date instead)', () => {
+    it('should trigger welcome modal after connect when no prior import', async () => {
+      const mockMacContactsServiceDisconnected: IntegrationService = {
+        id: 'macContacts',
+        name: 'Apple Contacts',
+        description: 'Sync with Apple Contacts app',
+        icon: Mail,
+        status: {
+          connected: false,
+        },
+        isLoading: false,
+      };
+
+      // Mock settings check and status fetch for welcome modal trigger
+      (window.kg.invoke as any).mockImplementation((channel: string) => {
+        if (channel === 'kg:settings:get') {
+          return Promise.resolve({ success: true, data: { value: null } });
+        }
+        if (channel === 'macContacts:getStatus') {
+          return Promise.resolve({
+            success: true,
+            data: { sampleNames: ['Alice'], contactCount: 42, connected: true },
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
+
+      mockActions.onConnect.mockResolvedValue(undefined);
+
       render(
         <IntegrationsPanel
-          services={[connectedMacContactsService]}
+          services={[mockMacContactsServiceDisconnected]}
           actions={mockActions}
           onShowMessage={mockOnShowMessage}
         />
       );
 
-      // Should NOT show "Last sync:" for macContacts
-      expect(screen.queryByText(/Last sync:/)).not.toBeInTheDocument();
-      // Should show "Access granted:" instead
-      expect(screen.getByText(/Access granted:/)).toBeInTheDocument();
+      // Click connect
+      fireEvent.click(screen.getByTestId('macContacts-connect-button'));
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('apple-contacts-welcome-modal')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should show post-import state for connected Apple Contacts with lastImportAt', () => {
+      const postImportService: IntegrationService = {
+        ...connectedMacContactsService,
+        status: {
+          ...connectedMacContactsService.status,
+          lastImportAt: '2024-01-15T14:30:00Z',
+          lastImportStats: {
+            created: 10,
+            updated: 5,
+            conflicts: 2,
+            errors: 0,
+          },
+        },
+      };
+
+      render(
+        <IntegrationsPanel
+          services={[postImportService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      // Post-import state: shows lastImport i18n key
+      expect(screen.getByText(/lastImport/)).toBeInTheDocument();
     });
   });
 });

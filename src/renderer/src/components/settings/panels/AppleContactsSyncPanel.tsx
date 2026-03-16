@@ -52,6 +52,11 @@ interface WriteBackQueueStats {
 
 type ConflictPolicy = 'prefer_personalflow' | 'prefer_apple' | 'always_ask';
 
+const conflictCount = (c: number | unknown[]) =>
+  typeof c === 'number' ? c : Array.isArray(c) ? c.length : 0;
+const errorCount = (e: number | string[]) =>
+  typeof e === 'number' ? e : Array.isArray(e) ? e.length : 0;
+
 export const AppleContactsSyncPanel: React.FC = () => {
   const { t } = useTranslation();
   const toast = useToast();
@@ -73,6 +78,35 @@ export const AppleContactsSyncPanel: React.FC = () => {
     null
   );
   const [processingQueue, setProcessingQueue] = useState(false);
+
+  // Auto-sync state (Story 9-5)
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+
+  const loadAutoSyncSetting = useCallback(async () => {
+    try {
+      const result = await window.kg.invoke('kg:settings:get', {
+        key: 'macContacts.autoSyncEnabled',
+      });
+      if (result.success && result.data?.value !== undefined) {
+        setAutoSyncEnabled(!!result.data.value);
+      }
+    } catch (err) {
+      logger.error('Failed to load auto-sync setting:', { error: err });
+    }
+  }, []);
+
+  const handleAutoSyncToggle = async () => {
+    const newValue = !autoSyncEnabled;
+    try {
+      await window.kg.invoke('kg:settings:update', {
+        key: 'macContacts.autoSyncEnabled',
+        value: newValue,
+      });
+      setAutoSyncEnabled(newValue);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   const loadStatus = useCallback(async () => {
     try {
@@ -214,7 +248,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
     loadSyncStates();
     loadWriteBackStatus();
     loadWriteBackSettings();
-  }, [loadStatus, loadSyncStates, loadWriteBackStatus, loadWriteBackSettings]);
+    loadAutoSyncSetting();
+  }, [
+    loadStatus,
+    loadSyncStates,
+    loadWriteBackStatus,
+    loadWriteBackSettings,
+    loadAutoSyncSetting,
+  ]);
 
   const requestPermission = async () => {
     try {
@@ -267,14 +308,38 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       if (result.success && result.data) {
         const d = result.data;
-        setImportSummary({
+        const summary: ImportSummary = {
           totalProcessed: d.total_processed ?? d.totalProcessed,
           created: d.created,
           updated: d.updated,
           conflicts: d.conflicts,
           errors: d.errors,
           processingTimeMs: d.processing_time_ms ?? d.processingTimeMs,
-        });
+        };
+        setImportSummary(summary);
+
+        // Persist import stats (Story 9-5, Task 7)
+        try {
+          const now = new Date().toISOString();
+          await Promise.all([
+            window.kg.invoke('kg:settings:update', {
+              key: 'macContacts.lastImportAt',
+              value: now,
+            }),
+            window.kg.invoke('kg:settings:update', {
+              key: 'macContacts.lastImportStats',
+              value: JSON.stringify({
+                created: summary.created,
+                updated: summary.updated,
+                conflicts: conflictCount(summary.conflicts),
+                errors: errorCount(summary.errors),
+              }),
+            }),
+          ]);
+        } catch (settingsErr) {
+          logger.error('Failed to save import stats:', { error: settingsErr });
+        }
+
         await loadSyncStates();
         await loadStatus();
       } else {
@@ -288,11 +353,6 @@ export const AppleContactsSyncPanel: React.FC = () => {
       setImporting(false);
     }
   };
-
-  const conflictCount = (c: number | unknown[]) =>
-    typeof c === 'number' ? c : Array.isArray(c) ? c.length : 0;
-  const errorCount = (e: number | string[]) =>
-    typeof e === 'number' ? e : Array.isArray(e) ? e.length : 0;
 
   // AC6: Hide entirely on non-macOS
   if (!status && !error) {
@@ -495,18 +555,18 @@ export const AppleContactsSyncPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Import Summary (AC4) */}
+      {/* Import Summary — 3-bucket display (Story 9-5, AC6) */}
       {importSummary && (
         <div className="bg-success-50 border border-success-200 rounded-lg p-6">
           <h3 className="text-lg font-medium text-success-800 mb-3">
             {t('settings.integrations.macContacts.importComplete')}
           </h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div className="text-center p-3 bg-white rounded-lg">
               <p className="text-2xl font-bold text-success-700">
                 {importSummary.created}
               </p>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-success-600">
                 {t('settings.integrations.macContacts.created')}
               </p>
             </div>
@@ -514,26 +574,72 @@ export const AppleContactsSyncPanel: React.FC = () => {
               <p className="text-2xl font-bold text-info-700">
                 {importSummary.updated}
               </p>
-              <p className="text-xs text-gray-500">
-                {t('settings.integrations.macContacts.updated')}
+              <p className="text-xs text-info-600">
+                {t('settings.integrations.macContacts.matched')}
               </p>
             </div>
             <div className="text-center p-3 bg-white rounded-lg">
               <p className="text-2xl font-bold text-warning-600">
                 {conflictCount(importSummary.conflicts)}
               </p>
-              <p className="text-xs text-gray-500">
-                {t('settings.integrations.macContacts.duplicatesFlagged')}
+              <p className="text-xs text-warning-600">
+                {t('settings.integrations.macContacts.needsReview')}
               </p>
             </div>
-            <div className="text-center p-3 bg-white rounded-lg">
+          </div>
+          {/* Error bucket — only if errors > 0 */}
+          {errorCount(importSummary.errors) > 0 && (
+            <div className="text-center p-3 bg-white rounded-lg mt-3">
               <p className="text-2xl font-bold text-error-700">
                 {errorCount(importSummary.errors)}
               </p>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-error-600">
                 {t('settings.integrations.macContacts.errors')}
               </p>
             </div>
+          )}
+          {/* Review Duplicates link */}
+          {conflictCount(importSummary.conflicts) > 0 && (
+            <p className="mt-3 text-sm text-warning-600">
+              <a
+                href="#duplicates"
+                className="underline hover:text-warning-700"
+                data-testid="review-duplicates-link"
+              >
+                {t('settings.integrations.macContacts.reviewDuplicates')}
+              </a>
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Auto-sync Toggle (Story 9-5, AC7) */}
+      {status?.permission === 'authorized' && (
+        <div className="bg-white border border-gray-200 rounded-lg p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-medium text-gray-900">
+                {t('settings.integrations.macContacts.autoSyncLabel')}
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {t('settings.integrations.macContacts.autoSyncDescription')}
+              </p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={autoSyncEnabled}
+              onClick={handleAutoSyncToggle}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                autoSyncEnabled ? 'bg-success-600' : 'bg-gray-200'
+              }`}
+              data-testid="auto-sync-toggle"
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  autoSyncEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         </div>
       )}
@@ -553,40 +659,48 @@ export const AppleContactsSyncPanel: React.FC = () => {
         />
       )}
 
-      {/* Connection Status */}
+      {/* Connection Status (collapsible) */}
       {status?.permission === 'authorized' && (
-        <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">
-            {t('settings.integrations.macContacts.connectionStatus')}
-          </h3>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">{t('common.status')}</span>
-            <span className="px-3 py-1 rounded-full text-sm font-medium bg-success-100 text-success-800">
-              {t('settings.integrations.macContacts.connected')}
-            </span>
-          </div>
-          {status.lastSync && (
-            <div className="flex items-center justify-between mt-2">
+        <details className="bg-white border border-gray-200 rounded-lg">
+          <summary className="p-6 cursor-pointer select-none">
+            <h3 className="text-lg font-medium text-gray-900 inline">
+              {t('settings.integrations.macContacts.connectionStatus')}
+            </h3>
+          </summary>
+          <div className="px-6 pb-6 space-y-2">
+            <div className="flex items-center justify-between">
               <span className="text-sm text-gray-600">
-                {t('settings.integrations.macContacts.lastSync')}
+                {t('common.status')}
               </span>
-              <span className="text-sm text-gray-900">
-                {new Date(status.lastSync).toLocaleString()}
+              <span className="px-3 py-1 rounded-full text-sm font-medium bg-success-100 text-success-800">
+                {t('settings.integrations.macContacts.connected')}
               </span>
             </div>
-          )}
-        </div>
+            {status.lastSync && (
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">
+                  {t('settings.integrations.macContacts.lastSync')}
+                </span>
+                <span className="text-sm text-gray-900">
+                  {new Date(status.lastSync).toLocaleString()}
+                </span>
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
-      {/* Sync States */}
+      {/* Sync States (collapsible) */}
       {syncStates.length > 0 && (
-        <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">
-            {t('settings.integrations.macContacts.recentSyncs', {
-              count: syncStates.length,
-            })}
-          </h3>
-          <div className="space-y-2 max-h-96 overflow-y-auto">
+        <details className="bg-white border border-gray-200 rounded-lg">
+          <summary className="p-6 cursor-pointer select-none">
+            <h3 className="text-lg font-medium text-gray-900 inline">
+              {t('settings.integrations.macContacts.recentSyncs', {
+                count: syncStates.length,
+              })}
+            </h3>
+          </summary>
+          <div className="px-6 pb-6 space-y-2 max-h-96 overflow-y-auto">
             {syncStates.slice(0, 20).map((state) => (
               <div
                 key={state.id}
@@ -618,7 +732,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
   );

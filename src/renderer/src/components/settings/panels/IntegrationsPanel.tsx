@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { FC, useState, useCallback } from 'react';
-import { Loader2, FolderOpen, CheckCircle, ChevronRight } from 'lucide-react';
+import {
+  Loader2,
+  FolderOpen,
+  CheckCircle,
+  ChevronRight,
+  AlertTriangle,
+  Trash2,
+} from 'lucide-react';
 import {
   Button,
   Card,
@@ -16,11 +23,14 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
+  AlertDialogAction,
 } from '../../../ui';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
+import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
+import { formatRelativeTime } from '../../../utils/dateFormatters';
 
 /** LinkedIn extension card — sideloading UI instead of OAuth */
 const LinkedInExtensionCard: FC<{
@@ -112,8 +122,10 @@ const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
   onViewDetails: (service: IntegrationService) => void;
-}> = ({ service, onConnect, onViewDetails }) => {
-  const { tCompanies, tSettings, tCommon } = useTranslation();
+  onImportClick?: () => void;
+  onResetClick?: () => void;
+}> = ({ service, onConnect, onViewDetails, onImportClick, onResetClick }) => {
+  const { t, tCompanies, tSettings, tCommon } = useTranslation();
   const {
     id,
     name,
@@ -177,6 +189,111 @@ const IntegrationCard: FC<{
     status.connected && status.lastSync && id === 'macContacts'
       ? tCompanies('accessGranted', { date: status.lastSync.toLocaleString() })
       : null;
+
+  // macContacts pre/post-import card
+  if (status.connected && id === 'macContacts') {
+    const isPreImport = !status.lastImportAt;
+    const stats = status.lastImportStats;
+
+    return (
+      <div
+        className="flex items-center justify-between p-3 border rounded-lg"
+        data-testid="macContacts-integration-card"
+      >
+        <div className="flex items-center gap-3">
+          <Icon
+            className="h-8 w-8 text-foreground shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <div className="flex items-center gap-2">
+              <h4 className="text-foreground font-medium">{name}</h4>
+              <Badge
+                className="btn-action"
+                data-testid="macContacts-status-badge"
+              >
+                {tSettings('connected')}
+              </Badge>
+            </div>
+            {isPreImport ? (
+              <p className="text-sm text-muted-foreground mt-1">
+                {t('settings.integrations.macContacts.contactsAvailable', {
+                  count: status.contactCount ?? 0,
+                })}
+              </p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {t('settings.integrations.macContacts.lastImport', {
+                    time: formatRelativeTime(status.lastImportAt),
+                  })}
+                </p>
+                {stats && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {stats.created}{' '}
+                    {t('settings.integrations.macContacts.created')}
+                    {' · '}
+                    {stats.updated}{' '}
+                    {t('settings.integrations.macContacts.matched')}
+                    {stats.conflicts > 0 && (
+                      <>
+                        {' · '}
+                        <span className="text-warning-600">
+                          <AlertTriangle
+                            className="inline h-3 w-3 mr-0.5"
+                            aria-hidden="true"
+                          />
+                          {stats.conflicts}{' '}
+                          {t('settings.integrations.macContacts.toReview')}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {isPreImport && onImportClick && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onImportClick}
+              className="border-action text-action hover:bg-action-accent"
+              data-testid="macContacts-import-button"
+            >
+              {t('settings.integrations.macContacts.importContacts')}
+            </Button>
+          )}
+          {!isPreImport && onResetClick && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onResetClick}
+              className="text-destructive hover:bg-destructive/10"
+              aria-label={t('settings.integrations.macContacts.resetImports')}
+              data-testid="macContacts-reset-button"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={() => onViewDetails(service)}
+            className="p-1 rounded-md hover:bg-accent/50 transition-colors"
+            aria-label={t('settings.integrations.macContacts.syncSettings')}
+            data-testid="macContacts-view-details-trigger"
+          >
+            <ChevronRight
+              className="h-5 w-5 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (status.connected) {
     return (
@@ -259,7 +376,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   actions,
   onShowMessage,
 }) => {
-  const { tCompanies, tCommon } = useTranslation();
+  const { t, tCompanies, tCommon } = useTranslation();
 
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
@@ -273,9 +390,78 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
 
+  // Reset imports confirmation state
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  // Welcome modal state (Task 4)
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const [welcomeModalData, setWelcomeModalData] = useState<{
+    sampleNames: string[];
+    contactCount: number;
+  }>({ sampleNames: [], contactCount: 0 });
+
+  const handleMacContactsImport = useCallback(async () => {
+    try {
+      const result = await window.kg.invoke('macContacts:getStatus', {});
+      if (result.success) {
+        setWelcomeModalData({
+          sampleNames: result.data.sampleNames || [],
+          contactCount: result.data.contactCount || 0,
+        });
+      } else {
+        const fallbackCount =
+          services.find((s) => s.id === 'macContacts')?.status.contactCount ??
+          0;
+        setWelcomeModalData({ sampleNames: [], contactCount: fallbackCount });
+      }
+    } catch {
+      const fallbackCount =
+        services.find((s) => s.id === 'macContacts')?.status.contactCount ?? 0;
+      setWelcomeModalData({ sampleNames: [], contactCount: fallbackCount });
+    }
+    setShowWelcomeModal(true);
+  }, [services]);
+
   const handleConnect = async (serviceId: string) => {
     try {
       await actions.onConnect(serviceId);
+
+      // After macContacts connect, check if welcome modal should show
+      if (serviceId === 'macContacts') {
+        try {
+          const [importAtResult, dismissedResult] = await Promise.all([
+            window.kg.invoke('kg:settings:get', {
+              key: 'macContacts.lastImportAt',
+            }),
+            window.kg.invoke('kg:settings:get', {
+              key: 'macContacts.importDismissed',
+            }),
+          ]);
+
+          const hasImported =
+            importAtResult.success && importAtResult.data?.value;
+          const wasDismissed =
+            dismissedResult.success && dismissedResult.data?.value === true;
+
+          if (!hasImported && !wasDismissed) {
+            // Load status for sample names and count
+            const statusResult = await window.kg.invoke(
+              'macContacts:getStatus',
+              {}
+            );
+            if (statusResult.success) {
+              setWelcomeModalData({
+                sampleNames: statusResult.data.sampleNames || [],
+                contactCount: statusResult.data.contactCount || 0,
+              });
+              setShowWelcomeModal(true);
+            }
+          }
+        } catch {
+          // Best-effort — modal is supplemental
+        }
+      }
     } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
@@ -336,6 +522,36 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     setDetailOpen(true);
   };
 
+  const handleResetConfirm = async () => {
+    setResetting(true);
+    try {
+      const result = await window.kg.invoke('macContacts:resetAllImports', {});
+      if (result.success) {
+        onShowMessage(
+          'success',
+          t('settings.integrations.macContacts.resetComplete', {
+            contacts: result.data.deletedContacts,
+            syncStates: result.data.deletedSyncStates,
+          })
+        );
+        actions.onRefresh('macContacts').catch(() => {});
+      } else {
+        onShowMessage(
+          'error',
+          result.error || t('settings.integrations.macContacts.resetFailed')
+        );
+      }
+    } catch {
+      onShowMessage(
+        'error',
+        t('settings.integrations.macContacts.resetFailed')
+      );
+    } finally {
+      setResetting(false);
+      setResetOpen(false);
+    }
+  };
+
   return (
     <>
       <Card data-testid="integrations-panel">
@@ -354,6 +570,16 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               service={service}
               onConnect={handleConnect}
               onViewDetails={handleViewDetails}
+              onImportClick={
+                service.id === 'macContacts'
+                  ? handleMacContactsImport
+                  : undefined
+              }
+              onResetClick={
+                service.id === 'macContacts'
+                  ? () => setResetOpen(true)
+                  : undefined
+              }
             />
           ))}
         </CardContent>
@@ -366,6 +592,22 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         service={detailService}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnectRequest}
+      />
+
+      {/* Apple Contacts Welcome Modal (Story 9-5) */}
+      <AppleContactsWelcomeModal
+        open={showWelcomeModal}
+        onOpenChange={setShowWelcomeModal}
+        sampleNames={welcomeModalData.sampleNames}
+        contactCount={welcomeModalData.contactCount}
+        onImportComplete={() => {
+          setShowWelcomeModal(false);
+          // Refresh the macContacts service status to update the card
+          actions.onRefresh('macContacts').catch(() => {});
+        }}
+        onDismiss={() => {
+          setShowWelcomeModal(false);
+        }}
       />
 
       {/* Disconnect Confirmation Dialog (Task 4.4) */}
@@ -405,6 +647,47 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
                 tCompanies('disconnect')
               )}
             </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Reset Apple Contacts Import Confirmation */}
+      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+        <AlertDialogContent data-testid="reset-imports-confirmation-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('settings.integrations.macContacts.resetConfirm.title')}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('settings.integrations.macContacts.resetConfirm.description', {
+                count:
+                  services.find((s) => s.id === 'macContacts')?.status
+                    .lastImportStats?.created ?? 0,
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={resetting}
+              data-testid="reset-cancel-button"
+            >
+              {tCommon('cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleResetConfirm}
+              disabled={resetting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="reset-confirm-button"
+            >
+              {resetting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  {t('settings.integrations.macContacts.resetting')}
+                </>
+              ) : (
+                t('settings.integrations.macContacts.resetConfirm.confirm')
+              )}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

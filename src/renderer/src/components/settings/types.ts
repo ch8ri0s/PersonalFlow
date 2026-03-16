@@ -12,6 +12,15 @@ export interface IntegrationStatus {
   email?: string;
   lastSync?: Date;
   error?: string;
+  // Apple Contacts specific — populated from settings on load
+  contactCount?: number;
+  lastImportAt?: string;
+  lastImportStats?: {
+    created: number;
+    updated: number;
+    conflicts: number;
+    errors: number;
+  };
 }
 
 export interface IntegrationService {

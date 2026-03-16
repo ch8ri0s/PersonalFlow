@@ -88,11 +88,48 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     try {
       const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
+        // Load import stats from settings
+        let lastImportAt: string | undefined;
+        let lastImportStats:
+          | {
+              created: number;
+              updated: number;
+              conflicts: number;
+              errors: number;
+            }
+          | undefined;
+
+        try {
+          const [importAtResult, statsResult] = await Promise.all([
+            window.kg.invoke('kg:settings:get', {
+              key: 'macContacts.lastImportAt',
+            }),
+            window.kg.invoke('kg:settings:get', {
+              key: 'macContacts.lastImportStats',
+            }),
+          ]);
+          if (importAtResult.success && importAtResult.data?.value) {
+            lastImportAt = importAtResult.data.value as string;
+          }
+          if (statsResult.success && statsResult.data?.value) {
+            const raw = statsResult.data.value;
+            lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          }
+        } catch (settingsErr) {
+          logger.debug(
+            'Mac Contacts import settings not available:',
+            settingsErr as any
+          );
+        }
+
         setMacContactsStatus({
           connected: result.data.connected,
           lastSync: result.data.lastSync
             ? new Date(result.data.lastSync)
             : undefined,
+          contactCount: result.data.contactCount,
+          lastImportAt,
+          lastImportStats,
         });
       }
     } catch (error) {
@@ -187,6 +224,21 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
               });
             }
           }
+          // Clear import-related settings
+          await Promise.all([
+            window.kg.invoke('kg:settings:update', {
+              key: 'macContacts.lastImportAt',
+              value: null,
+            }),
+            window.kg.invoke('kg:settings:update', {
+              key: 'macContacts.lastImportStats',
+              value: null,
+            }),
+            window.kg.invoke('kg:settings:update', {
+              key: 'macContacts.importDismissed',
+              value: false,
+            }),
+          ]);
           result = { success: true };
         } else {
           result = await window.kg.invoke(`${serviceId}:disconnect`, {});

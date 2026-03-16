@@ -415,6 +415,42 @@ i18n.use(initReactI18next).init({
                 queueFailed: 'Failed',
                 processQueue: 'Process Queue',
               },
+              welcome: {
+                title: 'Import Apple Contacts',
+                description: 'Bring your contacts into PersonalFLOW',
+                privacy:
+                  'Everything stays on your Mac — no data is sent externally.',
+                contactsFound: '{{count}} contacts found in Apple Contacts',
+                howItWorks: "Here's what happens when you import:",
+                bulletCreated: 'New contacts are created in PersonalFLOW',
+                bulletMatched:
+                  'Existing contacts with matching emails are updated',
+                bulletReview:
+                  'Similar names without email matches are flagged for review',
+                importButton: 'Import Contacts',
+                notNow: 'Not Now',
+                footnote: 'You can always import later from Settings.',
+                importing: 'Importing {{count}} contacts…',
+                importComplete: 'Import Complete',
+                doneButton: 'Done',
+                noContacts: 'No contacts found in Apple Contacts',
+                possibleDuplicates:
+                  '{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.',
+                reviewDuplicates: 'Review Duplicates',
+                andMore: 'and {{count}} more',
+              },
+              contactsAvailable: '{{count}} contacts available to import',
+              lastImport: 'Last import · {{time}}',
+              lastSyncOp: 'Last sync · {{time}}',
+              matched: 'matched',
+              needsReview: 'Needs Review',
+              toReview: 'to review',
+              importContacts: 'Import Contacts',
+              syncSettings: 'Sync Settings',
+              reImportNow: 'Re-import Now',
+              autoSyncLabel: 'Auto-sync',
+              autoSyncDescription:
+                'Automatically detect changes from Apple Contacts',
               conflict: {
                 title: 'Resolve Sync Conflicts',
                 description:

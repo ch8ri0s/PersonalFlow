@@ -265,6 +265,16 @@ async function initializeServicesAndHandlers(
           }
           return null;
         },
+        searchByName: async (firstName: string, lastName: string) => {
+          const result = await services!.kgSearchService.searchByExactName(
+            firstName,
+            lastName,
+            'Contact'
+          );
+          return result.data || [];
+        },
+        updateContact: (contactId: string, options: any) =>
+          services!.kgContactWorkflowService.updateContact(contactId, options),
       });
     } catch (error) {
       logger.warn('Failed to wire LinkedIn services (non-critical)', {

@@ -46,8 +46,8 @@ vi.mock('../../../src/electron/services/MacContactsBridge', () => ({
 
 function createMockEntityService(): any {
   return {
-    getById: vi.fn(),
-    update: vi.fn().mockResolvedValue({ success: true }),
+    getEntity: vi.fn(),
+    updateEntity: vi.fn().mockResolvedValue({ success: true }),
   };
 }
 
@@ -110,7 +110,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -145,7 +145,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -182,7 +182,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -218,7 +218,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -260,7 +260,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       });
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -294,7 +294,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState({ sync_status: 'conflict' });
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -330,7 +330,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(syncState);
 
       // Entity with two fields changed from baseline
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -385,7 +385,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(syncState);
 
       // No changes from baseline
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -424,7 +424,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(syncState);
 
       // Only Apple changed first_name (auto-apply, not a conflict)
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -479,7 +479,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,
@@ -533,7 +533,7 @@ describe('ConflictDetectionService — Audit Logging', () => {
       const syncState = makeSyncState();
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: syncState.contact_id,

@@ -33,7 +33,7 @@ vi.mock('posthog-node', () => ({
     }
     capture = mockCapture;
     identify = mockIdentify;
-    shutdown = mockShutdown;
+    shutdown = mockShutdown.mockReturnValue(Promise.resolve());
   },
 }));
 
@@ -91,7 +91,7 @@ describe('TelemetryService + PostHogService Coordination (Story 28.5)', () => {
       service.capture('feature_used', { feature: 'search' });
       expect(mockCapture).toHaveBeenCalledTimes(1);
       expect(mockCapture).toHaveBeenCalledWith({
-        distinctId: 'app',
+        distinctId: 'anonymous',
         event: 'feature_used',
         properties: { feature: 'search' },
       });
@@ -99,7 +99,7 @@ describe('TelemetryService + PostHogService Coordination (Story 28.5)', () => {
       // Phase 4: User disables telemetry → orchestration calls stop()
       service.stop();
       expect(service.isClientLoaded()).toBe(false);
-      expect(mockShutdown).not.toHaveBeenCalled(); // No flush on stop
+      expect(mockShutdown).toHaveBeenCalledTimes(1); // shutdown() is called to cancel timers
 
       // Phase 5: Capture after disable — should be no-op
       mockCapture.mockClear();

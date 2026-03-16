@@ -15,14 +15,22 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BulkImportService } from '../../../../../src/services/kg/workflows/BulkImportService';
-import type { BulkImportItem, BulkImportOptions } from '../../../../../src/services/kg/workflows/helpers/types';
+import type {
+  BulkImportItem,
+  BulkImportOptions,
+} from '../../../../../src/services/kg/workflows/helpers/types';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/types/kg';
 
 // Helper to create test entities
-function createTestEntity(type: string, overrides: Partial<Entity> = {}): Entity {
+function createTestEntity(
+  type: string,
+  overrides: Partial<Entity> = {}
+): Entity {
   return {
-    id: overrides.id || `${type.toLowerCase()}-${Math.random().toString(36).substr(2, 9)}`,
+    id:
+      overrides.id ||
+      `${type.toLowerCase()}-${Math.random().toString(36).substr(2, 9)}`,
     type,
     properties: overrides.properties || {},
     confidence: overrides.confidence || 1.0,
@@ -108,18 +116,25 @@ describe('BulkImportService', () => {
     });
 
     it('should reject undefined data', async () => {
-      const result = await bulkImportService.bulkImport({} as BulkImportOptions);
+      const result = await bulkImportService.bulkImport(
+        {} as BulkImportOptions
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('No data or items provided');
     });
 
     it('should accept both "items" and "data" parameter names', async () => {
-      const item = createImportItem('Contact', { first_name: 'John', last_name: 'Doe' });
+      const item = createImportItem('Contact', {
+        first_name: 'John',
+        last_name: 'Doe',
+      });
 
       mockEntityService.createEntity.mockResolvedValue({
         success: true,
-        data: createTestEntity('Contact', { properties: { first_name: 'John', last_name: 'Doe' } }),
+        data: createTestEntity('Contact', {
+          properties: { first_name: 'John', last_name: 'Doe' },
+        }),
       });
 
       // Test with 'items' parameter
@@ -149,15 +164,15 @@ describe('BulkImportService', () => {
     });
 
     it('should reject items with non-object data', async () => {
-      const items = [
-        { entity_type: 'Contact', data: 'invalid' as any },
-      ];
+      const items = [{ entity_type: 'Contact', data: 'invalid' as any }];
 
       const result = await bulkImportService.bulkImport({ items });
 
       expect(result.success).toBe(true);
       expect(result.data?.errors.length).toBeGreaterThan(0);
-      expect(result.data?.errors[0].error).toContain('Entity data must be an object');
+      expect(result.data?.errors[0].error).toContain(
+        'Entity data must be an object'
+      );
     });
 
     it('should reject Contact without name or email', async () => {
@@ -169,7 +184,9 @@ describe('BulkImportService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data?.errors.length).toBeGreaterThan(0);
-      expect(result.data?.errors[0].error).toContain('must have at least first_name, last_name, or email');
+      expect(result.data?.errors[0].error).toContain(
+        'must have at least first_name, last_name, or email'
+      );
     });
 
     it('should accept Contact with only email', async () => {
@@ -179,7 +196,9 @@ describe('BulkImportService', () => {
 
       mockEntityService.createEntity.mockResolvedValue({
         success: true,
-        data: createTestEntity('Contact', { properties: { email: 'test@example.com' } }),
+        data: createTestEntity('Contact', {
+          properties: { email: 'test@example.com' },
+        }),
       });
 
       const result = await bulkImportService.bulkImport({ items });
@@ -197,7 +216,9 @@ describe('BulkImportService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data?.errors.length).toBeGreaterThan(0);
-      expect(result.data?.errors[0].error).toContain('Company must have a name');
+      expect(result.data?.errors[0].error).toContain(
+        'Company must have a name'
+      );
     });
 
     it('should reject Tag without name', async () => {
@@ -268,7 +289,10 @@ describe('BulkImportService', () => {
   describe('Batch Processing', () => {
     it('should process items in batches', async () => {
       const items = Array.from({ length: 150 }, (_, i) =>
-        createImportItem('Contact', { first_name: `User${i}`, email: `user${i}@example.com` })
+        createImportItem('Contact', {
+          first_name: `User${i}`,
+          email: `user${i}@example.com`,
+        })
       );
 
       let entityCreateCount = 0;
@@ -276,7 +300,9 @@ describe('BulkImportService', () => {
         entityCreateCount++;
         return {
           success: true,
-          data: createTestEntity('Contact', { id: `contact-${entityCreateCount}` }),
+          data: createTestEntity('Contact', {
+            id: `contact-${entityCreateCount}`,
+          }),
         };
       });
 
@@ -294,7 +320,10 @@ describe('BulkImportService', () => {
 
     it('should use default batch_size of 50', async () => {
       const items = Array.from({ length: 75 }, (_, i) =>
-        createImportItem('Contact', { first_name: `User${i}`, email: `user${i}@example.com` })
+        createImportItem('Contact', {
+          first_name: `User${i}`,
+          email: `user${i}@example.com`,
+        })
       );
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -310,7 +339,10 @@ describe('BulkImportService', () => {
 
     it('should track processing time', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -328,7 +360,10 @@ describe('BulkImportService', () => {
   describe('Progress Callbacks', () => {
     it('should notify progress callbacks during import', async () => {
       const items = Array.from({ length: 100 }, (_, i) =>
-        createImportItem('Contact', { first_name: `User${i}`, email: `user${i}@example.com` })
+        createImportItem('Contact', {
+          first_name: `User${i}`,
+          email: `user${i}@example.com`,
+        })
       );
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -365,7 +400,10 @@ describe('BulkImportService', () => {
 
     it('should allow removing progress callbacks', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -384,7 +422,10 @@ describe('BulkImportService', () => {
 
     it('should handle errors in progress callbacks gracefully', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -410,11 +451,20 @@ describe('BulkImportService', () => {
     it('should merge with existing entity when duplicate found (auto_deduplicate=true)', async () => {
       const existingEntity = createTestEntity('Contact', {
         id: 'existing-contact-1',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
       });
 
       const items = [
-        createImportItem('Contact', { first_name: 'John', last_name: 'Doe', email: 'john@example.com', phone: '+1-555-0123' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          phone: '+1-555-0123',
+        }),
       ];
 
       mockSearchService.findDuplicates.mockResolvedValue({
@@ -424,7 +474,10 @@ describe('BulkImportService', () => {
 
       mockEntityService.updateEntity.mockResolvedValue({
         success: true,
-        data: { ...existingEntity, properties: { ...existingEntity.properties, phone: '+1-555-0123' } },
+        data: {
+          ...existingEntity,
+          properties: { ...existingEntity.properties, phone: '+1-555-0123' },
+        },
       });
 
       const result = await bulkImportService.bulkImport({
@@ -444,7 +497,11 @@ describe('BulkImportService', () => {
 
     it('should create new entity when no duplicate found', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'Jane', last_name: 'Smith', email: 'jane@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'Jane',
+          last_name: 'Smith',
+          email: 'jane@example.com',
+        }),
       ];
 
       mockSearchService.findDuplicates.mockResolvedValue({
@@ -454,7 +511,9 @@ describe('BulkImportService', () => {
 
       mockEntityService.createEntity.mockResolvedValue({
         success: true,
-        data: createTestEntity('Contact', { properties: { first_name: 'Jane' } }),
+        data: createTestEntity('Contact', {
+          properties: { first_name: 'Jane' },
+        }),
       });
 
       const result = await bulkImportService.bulkImport({
@@ -469,7 +528,10 @@ describe('BulkImportService', () => {
 
     it('should skip deduplication when auto_deduplicate=false', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -494,7 +556,10 @@ describe('BulkImportService', () => {
       });
 
       const items = [
-        createImportItem('Company', { name: 'Acme Corp', website: 'https://acme.com' }),
+        createImportItem('Company', {
+          name: 'Acme Corp',
+          website: 'https://acme.com',
+        }),
       ];
 
       mockSearchService.searchByName.mockResolvedValue({
@@ -504,7 +569,10 @@ describe('BulkImportService', () => {
 
       mockEntityService.updateEntity.mockResolvedValue({
         success: true,
-        data: { ...existingCompany, properties: { name: 'Acme Corp', website: 'https://acme.com' } },
+        data: {
+          ...existingCompany,
+          properties: { name: 'Acme Corp', website: 'https://acme.com' },
+        },
       });
 
       const result = await bulkImportService.bulkImport({
@@ -520,15 +588,30 @@ describe('BulkImportService', () => {
   describe('Error Handling', () => {
     it('should continue processing when fail_on_error=false (default)', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
-        createImportItem('Contact', { first_name: 'Jane', email: 'jane@example.com' }),
-        createImportItem('Contact', { first_name: 'Bob', email: 'bob@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
+        createImportItem('Contact', {
+          first_name: 'Jane',
+          email: 'jane@example.com',
+        }),
+        createImportItem('Contact', {
+          first_name: 'Bob',
+          email: 'bob@example.com',
+        }),
       ];
 
       mockEntityService.createEntity
-        .mockResolvedValueOnce({ success: true, data: createTestEntity('Contact') })
+        .mockResolvedValueOnce({
+          success: true,
+          data: createTestEntity('Contact'),
+        })
         .mockResolvedValueOnce({ success: false, error: 'Database error' })
-        .mockResolvedValueOnce({ success: true, data: createTestEntity('Contact') });
+        .mockResolvedValueOnce({
+          success: true,
+          data: createTestEntity('Contact'),
+        });
 
       const result = await bulkImportService.bulkImport({ items });
 
@@ -540,11 +623,19 @@ describe('BulkImportService', () => {
 
     it('should stop processing when fail_on_error=true and error occurs', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
-        createImportItem('Contact', { first_name: 'Jane', email: 'jane@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
+        createImportItem('Contact', {
+          first_name: 'Jane',
+          email: 'jane@example.com',
+        }),
       ];
 
-      mockTransactionManager.withTransaction.mockRejectedValue(new Error('Critical error'));
+      mockTransactionManager.withTransaction.mockRejectedValue(
+        new Error('Critical error')
+      );
 
       const result = await bulkImportService.bulkImport({
         items,
@@ -557,11 +648,19 @@ describe('BulkImportService', () => {
 
     it('should record batch failure errors when transaction fails', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
-        createImportItem('Contact', { first_name: 'Jane', email: 'jane@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
+        createImportItem('Contact', {
+          first_name: 'Jane',
+          email: 'jane@example.com',
+        }),
       ];
 
-      mockTransactionManager.withTransaction.mockRejectedValue(new Error('Transaction failed'));
+      mockTransactionManager.withTransaction.mockRejectedValue(
+        new Error('Transaction failed')
+      );
 
       const result = await bulkImportService.bulkImport({
         items,
@@ -575,7 +674,10 @@ describe('BulkImportService', () => {
 
     it('should handle entity creation failure gracefully', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -595,11 +697,19 @@ describe('BulkImportService', () => {
     it('should create relations when create_relations=true for Contact', async () => {
       const createdContact = createTestEntity('Contact', {
         id: 'new-contact-1',
-        properties: { first_name: 'John', email: 'john@example.com', company: 'Acme' },
+        properties: {
+          first_name: 'John',
+          email: 'john@example.com',
+          company: 'Acme',
+        },
       });
 
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com', company: 'Acme' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+          company: 'Acme',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -619,7 +729,10 @@ describe('BulkImportService', () => {
 
     it('should skip relation creation when create_relations=false', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -644,7 +757,10 @@ describe('BulkImportService', () => {
       });
 
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -670,7 +786,11 @@ describe('BulkImportService', () => {
         created: Array(80).fill(createTestEntity('Contact')),
         updated: Array(10).fill(createTestEntity('Contact')),
         merged: Array(5).fill(createTestEntity('Contact')),
-        errors: Array(5).fill({ index: 0, item: {} as BulkImportItem, error: 'Error' }),
+        errors: Array(5).fill({
+          index: 0,
+          item: {} as BulkImportItem,
+          error: 'Error',
+        }),
         warnings: [],
         processing_time_ms: 1000,
       };
@@ -695,7 +815,7 @@ describe('BulkImportService', () => {
 
       const stats = bulkImportService.getImportStatistics(mockResult);
 
-      expect(stats.success_rate).toBeNaN(); // 0/0
+      expect(stats.success_rate).toBe(0); // 0/0 guarded
       expect(stats.total_entities_affected).toBe(0);
     });
   });
@@ -703,7 +823,10 @@ describe('BulkImportService', () => {
   describe('Source Tracking', () => {
     it('should apply default source to created entities', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -722,7 +845,10 @@ describe('BulkImportService', () => {
 
     it('should apply custom source when provided', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -744,7 +870,11 @@ describe('BulkImportService', () => {
 
     it('should use item-level source when provided', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John' }, { source: 'linkedin' }),
+        createImportItem(
+          'Contact',
+          { first_name: 'John' },
+          { source: 'linkedin' }
+        ),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -765,7 +895,10 @@ describe('BulkImportService', () => {
   describe('User ID Propagation', () => {
     it('should pass user_id to entity creation', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -859,12 +992,15 @@ describe('BulkImportService', () => {
         data: createTestEntity('ImportSession'),
       });
 
-      const result = await bulkImportService.updateSessionProgress('session-1', {
-        status: 'processing',
-        processed_rows: 50,
-        successful_rows: 48,
-        failed_rows: 2,
-      });
+      const result = await bulkImportService.updateSessionProgress(
+        'session-1',
+        {
+          status: 'processing',
+          processed_rows: 50,
+          successful_rows: 48,
+          failed_rows: 2,
+        }
+      );
 
       expect(result.success).toBe(true);
       // BulkImportCSV.updateSessionProgress calls updateEntity(sessionId, data) with positional args
@@ -881,7 +1017,10 @@ describe('BulkImportService', () => {
   describe('Edge Cases', () => {
     it('should handle very large batch sizes', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -900,7 +1039,10 @@ describe('BulkImportService', () => {
 
     it('should handle mixed entity types in single import', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John', email: 'john@example.com' }),
+        createImportItem('Contact', {
+          first_name: 'John',
+          email: 'john@example.com',
+        }),
         createImportItem('Company', { name: 'Acme Corp' }),
         createImportItem('Tag', { name: 'VIP' }),
       ];
@@ -918,7 +1060,11 @@ describe('BulkImportService', () => {
 
     it('should preserve external_id in import items', async () => {
       const items = [
-        createImportItem('Contact', { first_name: 'John' }, { external_id: 'ext-123' }),
+        createImportItem(
+          'Contact',
+          { first_name: 'John' },
+          { external_id: 'ext-123' }
+        ),
       ];
 
       mockEntityService.createEntity.mockResolvedValue({
@@ -945,15 +1091,15 @@ describe('BulkImportService', () => {
     });
 
     it('should handle null data property', async () => {
-      const items = [
-        { entity_type: 'Contact', data: null } as any,
-      ];
+      const items = [{ entity_type: 'Contact', data: null } as any];
 
       const result = await bulkImportService.bulkImport({ items });
 
       expect(result.success).toBe(true);
       expect(result.data?.errors.length).toBeGreaterThan(0);
-      expect(result.data?.errors[0].error).toContain('Entity data must be an object');
+      expect(result.data?.errors[0].error).toContain(
+        'Entity data must be an object'
+      );
     });
   });
 });

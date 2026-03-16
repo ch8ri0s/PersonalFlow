@@ -93,7 +93,8 @@ describe('AppleContactsSyncPanel', () => {
 
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith(
-          'macContacts:requestPermission'
+          'macContacts:requestPermission',
+          {}
         );
       });
     });
@@ -188,6 +189,12 @@ describe('AppleContactsSyncPanel', () => {
 
       fireEvent.click(screen.getByText('Import from Apple Contacts'));
 
+      // Confirm the import
+      await waitFor(() => {
+        expect(screen.getByText('Start Import')).toBeTruthy();
+      });
+      fireEvent.click(screen.getByText('Start Import'));
+
       await waitFor(() => {
         expect(screen.getByText('Import Complete')).toBeTruthy();
         expect(screen.getByText('35')).toBeTruthy();
@@ -197,7 +204,7 @@ describe('AppleContactsSyncPanel', () => {
       });
     });
 
-    it('should show Review Duplicates button when conflicts > 0', async () => {
+    it('should show conflict count when conflicts > 0', async () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
@@ -206,8 +213,15 @@ describe('AppleContactsSyncPanel', () => {
 
       fireEvent.click(screen.getByText('Import from Apple Contacts'));
 
+      // Confirm the import
       await waitFor(() => {
-        expect(screen.getByText('Review Duplicates')).toBeTruthy();
+        expect(screen.getByText('Start Import')).toBeTruthy();
+      });
+      fireEvent.click(screen.getByText('Start Import'));
+
+      await waitFor(() => {
+        // 2 conflicts were returned in mock data
+        expect(screen.getByText('2')).toBeTruthy();
       });
     });
   });
@@ -246,6 +260,12 @@ describe('AppleContactsSyncPanel', () => {
       });
 
       fireEvent.click(screen.getByText('Import from Apple Contacts'));
+
+      // Confirm the import
+      await waitFor(() => {
+        expect(screen.getByText('Start Import')).toBeTruthy();
+      });
+      fireEvent.click(screen.getByText('Start Import'));
 
       await waitFor(() => {
         expect(screen.getByText('Permission revoked')).toBeTruthy();

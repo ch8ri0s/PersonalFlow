@@ -387,7 +387,7 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         (mockServices.appleSyncService as any).processWriteBackQueue
-      ).toHaveBeenCalledWith({ batch_size: 5 });
+      ).toHaveBeenCalledWith();
     });
 
     it('should return error when appleSyncService is not initialized', async () => {

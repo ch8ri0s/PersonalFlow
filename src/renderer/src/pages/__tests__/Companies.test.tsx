@@ -219,6 +219,9 @@ describe('Companies Page', () => {
       loading: false,
       error: null,
       refetch: mockRefetch,
+      totalCompanies: mockCompanies.length,
+      pagination: { pageIndex: 0, pageSize: 20 },
+      setPagination: vi.fn(),
     });
   });
 
@@ -318,6 +321,9 @@ describe('Companies Page', () => {
         loading: false,
         error: null,
         refetch: mockRefetch,
+        totalCompanies: 0,
+        pagination: { pageIndex: 0, pageSize: 20 },
+        setPagination: vi.fn(),
       });
 
       render(<Companies />);

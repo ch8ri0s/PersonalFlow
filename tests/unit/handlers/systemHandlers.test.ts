@@ -271,7 +271,7 @@ describe('System IPC Handlers', () => {
 
       expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
         { type: 'Contact' },
-        expect.objectContaining({ limit: 100, offset: 0 })
+        expect.objectContaining({ limit: 5000, offset: 0 })
       );
     });
 

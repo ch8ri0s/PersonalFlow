@@ -295,7 +295,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
     expect(statsBeforeProcess.pending).toBe(1);
 
     // Step 2: Set up mocks for syncContactToApple (called by processWriteBackQueue)
-    mockEntityService.getById.mockResolvedValue({
+    mockEntityService.getEntity.mockResolvedValue({
       success: true,
       data: {
         id: CONTACT_ID,
@@ -369,7 +369,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
     expect(stats.pending).toBe(2);
 
     // Set up mocks for processing
-    mockEntityService.getById.mockResolvedValue({
+    mockEntityService.getEntity.mockResolvedValue({
       success: true,
       data: {
         id: CONTACT_ID,
@@ -414,7 +414,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
     );
 
     // Entity not found causes syncContactToApple to return success: false
-    mockEntityService.getById.mockResolvedValue({
+    mockEntityService.getEntity.mockResolvedValue({
       success: false,
       error: 'Contact not found',
     });
@@ -482,7 +482,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       'NewCorp'
     );
 
-    mockEntityService.getById.mockResolvedValue({
+    mockEntityService.getEntity.mockResolvedValue({
       success: true,
       data: {
         id: CONTACT_ID,
@@ -536,7 +536,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
     await writeBackQueueService.enqueue(contact2, 'first_name', 'C', 'D');
 
     // First succeeds
-    mockEntityService.getById
+    mockEntityService.getEntity
       .mockResolvedValueOnce({
         success: true,
         data: { id: CONTACT_ID, properties: { first_name: 'B' } },

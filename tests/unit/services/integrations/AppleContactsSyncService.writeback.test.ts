@@ -84,9 +84,9 @@ function createMockDb(): any {
 
 function createMockEntityService(): any {
   return {
-    getById: vi.fn(),
+    getEntity: vi.fn(),
     create: vi.fn(),
-    update: vi.fn(),
+    updateEntity: vi.fn(),
   };
 }
 
@@ -145,7 +145,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
 
   describe('syncContactToApple', () => {
     it('should sync changed fields to Apple Contacts', async () => {
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -197,7 +197,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
     });
 
     it('should return empty synced_fields when nothing changed', async () => {
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -229,7 +229,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
     });
 
     it('should fail if contact not found', async () => {
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: false,
         error: 'Not found',
       });
@@ -241,7 +241,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
     });
 
     it('should fail if no sync state', async () => {
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: { id: 'c1', properties: {} },
       });
@@ -254,7 +254,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
     });
 
     it('should handle permission revocation error', async () => {
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: { id: 'c1', properties: { first_name: 'X' } },
       });
@@ -299,7 +299,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       vi.mocked(mockWriteBackRepo.dequeue).mockResolvedValue(entries);
 
       // Mock successful sync
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -381,7 +381,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       vi.mocked(mockWriteBackRepo.dequeue).mockResolvedValue(entries);
 
       // First succeeds, second fails
-      mockEntityService.getById
+      mockEntityService.getEntity
         .mockResolvedValueOnce({
           success: true,
           data: { id: 'contact-ok', properties: { first_name: 'B' } },

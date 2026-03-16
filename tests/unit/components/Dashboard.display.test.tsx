@@ -109,6 +109,7 @@ describe('Dashboard - Data Display Validation', () => {
             data: Array(mockDashboardMetrics.totalContacts).fill(
               mockContactsUIList[0]
             ),
+            meta: { total: mockDashboardMetrics.totalContacts },
             loading: false,
             error: null,
             refetch: vi.fn(),
@@ -118,6 +119,7 @@ describe('Dashboard - Data Display Validation', () => {
         if (query.entityType === 'company') {
           return {
             data: Array(mockDashboardMetrics.totalCompanies).fill({}),
+            meta: { total: mockDashboardMetrics.totalCompanies },
             loading: false,
             error: null,
             refetch: vi.fn(),
@@ -126,6 +128,7 @@ describe('Dashboard - Data Display Validation', () => {
         }
         return {
           data: [],
+          meta: { total: 0 },
           loading: false,
           error: null,
           refetch: vi.fn(),

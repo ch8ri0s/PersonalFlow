@@ -287,7 +287,8 @@ describe('useCompaniesLogic', () => {
 
       // Verify IPC call
       expect(mockInvoke).toHaveBeenCalledWith('company:processAllContacts');
-      expect(mockInvoke).toHaveBeenCalledTimes(1);
+      // 3 calls: analytics:track (start), company:processAllContacts, analytics:track (completed)
+      expect(mockInvoke).toHaveBeenCalledTimes(3);
 
       // Verify refetch was called
       expect(mockRefetch).toHaveBeenCalledTimes(1);
@@ -790,8 +791,8 @@ describe('useCompaniesLogic', () => {
         ]);
       });
 
-      // Both should complete
-      expect(mockInvoke).toHaveBeenCalledTimes(2);
+      // Both should complete (3 invoke calls per handleAIRefresh × 2 = 6)
+      expect(mockInvoke).toHaveBeenCalledTimes(6);
       expect(result.current.isProcessingAI).toBe(false);
     });
 

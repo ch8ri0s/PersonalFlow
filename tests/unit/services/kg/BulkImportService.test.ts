@@ -80,38 +80,48 @@ describe('BulkImportService - Comprehensive Tests', () => {
     mockDb.rollback.mockImplementation(() => {});
 
     // Support both signatures: createEntity(type, data) and createEntity({ type, data, userId })
-    mockEntityService.createEntity.mockImplementation((typeOrOptions: any, data?: any) => {
-      const type = typeof typeOrOptions === 'string' ? typeOrOptions : typeOrOptions.type;
-      const entityData = typeof typeOrOptions === 'string' ? data : typeOrOptions.data;
+    mockEntityService.createEntity.mockImplementation(
+      (typeOrOptions: any, data?: any) => {
+        const type =
+          typeof typeOrOptions === 'string'
+            ? typeOrOptions
+            : typeOrOptions.type;
+        const entityData =
+          typeof typeOrOptions === 'string' ? data : typeOrOptions.data;
 
-      return Promise.resolve({
-        success: true,
-        data: {
-          id: `${type.toLowerCase()}-${Date.now()}-${Math.random()}`,
-          type,
-          name: entityData.first_name || entityData.name || 'Entity',
-          properties: entityData,
-          created_at: new Date().toISOString(),
-        },
-      });
-    });
+        return Promise.resolve({
+          success: true,
+          data: {
+            id: `${type.toLowerCase()}-${Date.now()}-${Math.random()}`,
+            type,
+            name: entityData.first_name || entityData.name || 'Entity',
+            properties: entityData,
+            created_at: new Date().toISOString(),
+          },
+        });
+      }
+    );
 
     // Support both signatures: updateEntity(id, data) and updateEntity({ id, data, userId })
-    mockEntityService.updateEntity.mockImplementation((idOrOptions: any, updates?: any) => {
-      const id = typeof idOrOptions === 'string' ? idOrOptions : idOrOptions.id;
-      const data = typeof idOrOptions === 'string' ? updates : idOrOptions.data;
+    mockEntityService.updateEntity.mockImplementation(
+      (idOrOptions: any, updates?: any) => {
+        const id =
+          typeof idOrOptions === 'string' ? idOrOptions : idOrOptions.id;
+        const data =
+          typeof idOrOptions === 'string' ? updates : idOrOptions.data;
 
-      return Promise.resolve({
-        success: true,
-        data: {
-          id,
-          type: 'Contact',
-          name: data.first_name || 'Updated',
-          properties: data,
-          updated_at: new Date().toISOString(),
-        },
-      });
-    });
+        return Promise.resolve({
+          success: true,
+          data: {
+            id,
+            type: 'Contact',
+            name: data.first_name || 'Updated',
+            properties: data,
+            updated_at: new Date().toISOString(),
+          },
+        });
+      }
+    );
 
     mockSearchService.findByEmail.mockResolvedValue({
       success: true,
@@ -204,9 +214,18 @@ describe('BulkImportService - Comprehensive Tests', () => {
 
       // Verify the object signatures used
       const calls = mockEntityService.createEntity.mock.calls;
-      expect(calls[0][0]).toMatchObject({ type: 'Contact', data: expect.any(Object) });
-      expect(calls[1][0]).toMatchObject({ type: 'Company', data: expect.any(Object) });
-      expect(calls[2][0]).toMatchObject({ type: 'Email', data: expect.any(Object) });
+      expect(calls[0][0]).toMatchObject({
+        type: 'Contact',
+        data: expect.any(Object),
+      });
+      expect(calls[1][0]).toMatchObject({
+        type: 'Company',
+        data: expect.any(Object),
+      });
+      expect(calls[2][0]).toMatchObject({
+        type: 'Email',
+        data: expect.any(Object),
+      });
     });
 
     it('should handle empty data array gracefully', async () => {
@@ -563,10 +582,11 @@ describe('BulkImportService - Comprehensive Tests', () => {
       // This happens when withTransaction itself throws (e.g., database locked)
 
       // Mock transaction failure
-      const originalWithTransaction = transactionManager.withTransaction.bind(transactionManager);
-      transactionManager.withTransaction = vi.fn().mockRejectedValueOnce(
-        new Error('Database transaction failed')
-      );
+      const originalWithTransaction =
+        transactionManager.withTransaction.bind(transactionManager);
+      transactionManager.withTransaction = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Database transaction failed'));
 
       const data: BulkImportItem[] = [
         {
@@ -775,7 +795,7 @@ describe('BulkImportService - Comprehensive Tests', () => {
 
       const stats = bulkImportService.getImportStatistics(importResult);
 
-      expect(stats.success_rate).toBe(NaN); // 0/0
+      expect(stats.success_rate).toBe(0); // 0/0 guarded
       expect(stats.total_entities_affected).toBe(0);
     });
   });

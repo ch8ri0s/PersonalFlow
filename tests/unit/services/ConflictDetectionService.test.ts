@@ -27,8 +27,8 @@ vi.mock('../../../src/electron/services/MacContactsBridge', () => ({
 
 function createMockEntityService(): any {
   return {
-    getById: vi.fn(),
-    update: vi.fn().mockResolvedValue({ success: true }),
+    getEntity: vi.fn(),
+    updateEntity: vi.fn().mockResolvedValue({ success: true }),
   };
 }
 
@@ -78,7 +78,7 @@ describe('ConflictDetectionService', () => {
     it('should detect conflicts when both sides changed same field', async () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(makeSyncState());
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -108,7 +108,7 @@ describe('ConflictDetectionService', () => {
     it('should return empty array when no conflicts', async () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(makeSyncState());
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -144,7 +144,7 @@ describe('ConflictDetectionService', () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(makeSyncState());
 
       // Local unchanged
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -177,7 +177,7 @@ describe('ConflictDetectionService', () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(makeSyncState());
 
       // Local changed company
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -209,7 +209,7 @@ describe('ConflictDetectionService', () => {
     it('should handle mixed scenarios', async () => {
       mockSyncStateRepo.findByContactId.mockResolvedValue(makeSyncState());
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -252,7 +252,7 @@ describe('ConflictDetectionService', () => {
         })
       );
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -282,7 +282,7 @@ describe('ConflictDetectionService', () => {
     it('should resolve with prefer_apple strategy', async () => {
       mockSyncStateRepo.findById.mockResolvedValue(makeSyncState());
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -303,18 +303,16 @@ describe('ConflictDetectionService', () => {
 
       expect(result.success).toBe(true);
       expect(result.applied_value).toBe('Johnny');
-      expect(mockEntityService.update).toHaveBeenCalledWith(
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         'contact-1',
-        expect.objectContaining({
-          properties: expect.objectContaining({ first_name: 'Johnny' }),
-        })
+        expect.objectContaining({ first_name: 'Johnny' })
       );
     });
 
     it('should resolve with manual value', async () => {
       mockSyncStateRepo.findById.mockResolvedValue(makeSyncState());
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',
@@ -357,7 +355,7 @@ describe('ConflictDetectionService', () => {
       mockSyncStateRepo.findById.mockResolvedValue(syncState);
       mockSyncStateRepo.findByContactId.mockResolvedValue(syncState);
 
-      mockEntityService.getById.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: {
           id: 'contact-1',

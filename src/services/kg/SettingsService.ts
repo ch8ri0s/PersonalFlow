@@ -993,80 +993,8 @@ export class SettingsService extends BaseService {
 
   private get defaultSettingsConfig() {
     return [
-      {
-        key: 'app.theme',
-        value: 'light',
-        category: 'ui',
-        description: 'Application theme (light/dark)',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.language',
-        value: 'en',
-        category: 'ui',
-        description: 'Application language',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.contactsPerPage',
-        value: 20,
-        category: 'ui',
-        description: 'Number of contacts per page',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.companiesPerPage',
-        value: 20,
-        category: 'ui',
-        description: 'Number of companies per page',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.displayDensity',
-        value: 'comfortable',
-        category: 'ui',
-        description: 'Display density (comfortable/compact)',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.showColumnStats',
-        value: true,
-        category: 'ui',
-        description: 'Show column statistics in tables',
-        is_user_configurable: true,
-      },
-      {
-        key: 'privacy.analytics_enabled',
-        value: false,
-        category: 'privacy',
-        description: 'Enable analytics tracking',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.crash_reporting_enabled',
-        value: true,
-        category: 'privacy',
-        description: 'Enable crash reporting',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.debugTraces',
-        value: false,
-        category: 'privacy',
-        description: 'Enable debug traces',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.opikEnabled',
-        value: false,
-        category: 'privacy',
-        description: 'Enable Opik tracing',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
+      ...this.defaultUiSettings,
+      ...this.defaultPrivacySettings,
       {
         key: 'contacts.auto_deduplicate',
         value: true,
@@ -1143,6 +1071,90 @@ export class SettingsService extends BaseService {
     ];
   }
 
+  private get defaultUiSettings() {
+    return [
+      {
+        key: 'app.theme',
+        value: 'light',
+        category: 'ui',
+        description: 'Application theme (light/dark)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.language',
+        value: 'en',
+        category: 'ui',
+        description: 'Application language',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.contactsPerPage',
+        value: 20,
+        category: 'ui',
+        description: 'Number of contacts per page',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.companiesPerPage',
+        value: 20,
+        category: 'ui',
+        description: 'Number of companies per page',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.displayDensity',
+        value: 'comfortable',
+        category: 'ui',
+        description: 'Display density (comfortable/compact)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.showColumnStats',
+        value: true,
+        category: 'ui',
+        description: 'Show column statistics in tables',
+        is_user_configurable: true,
+      },
+    ];
+  }
+
+  private get defaultPrivacySettings() {
+    return [
+      {
+        key: 'privacy.analytics_enabled',
+        value: false,
+        category: 'privacy',
+        description: 'Enable analytics tracking',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+      {
+        key: 'privacy.crash_reporting_enabled',
+        value: true,
+        category: 'privacy',
+        description: 'Enable crash reporting',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+      {
+        key: 'privacy.debugTraces',
+        value: false,
+        category: 'privacy',
+        description: 'Enable debug traces',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+      {
+        key: 'privacy.opikEnabled',
+        value: false,
+        category: 'privacy',
+        description: 'Enable Opik tracing',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+    ];
+  }
+
   private async initializeDefaultSettings(): Promise<void> {
     for (const defaultSetting of this.defaultSettingsConfig) {
       const existsResult = await this.getSetting(defaultSetting.key);
@@ -1153,7 +1165,10 @@ export class SettingsService extends BaseService {
           value: defaultSetting.value,
           category: defaultSetting.category,
           description: defaultSetting.description,
-          is_sensitive: defaultSetting.is_sensitive,
+          is_sensitive:
+            'is_sensitive' in defaultSetting
+              ? (defaultSetting as { is_sensitive: boolean }).is_sensitive
+              : undefined,
         });
       }
     }

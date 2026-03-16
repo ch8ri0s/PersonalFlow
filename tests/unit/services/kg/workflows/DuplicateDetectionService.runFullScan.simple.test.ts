@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { DuplicateScanService } from '../../../../../src/services/kg/workflows/DuplicateScanService';
+import { calculateMultiStrategyConfidence } from '../../../../../src/services/kg/workflows/duplicateMatchStrategies';
 import type { Entity } from '../../../../../src/types/kg';
 
 describe('DuplicateScanService - Full Scan Logic', () => {
@@ -23,7 +24,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c1',
           type: 'Contact',
-          properties: { email: 'user1@company-a.com', first_name: 'John', last_name: 'Doe' },
+          properties: {
+            email: 'user1@company-a.com',
+            first_name: 'John',
+            last_name: 'Doe',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -31,7 +36,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c2',
           type: 'Contact',
-          properties: { email: 'user2@company-a.com', first_name: 'Jane', last_name: 'Doe' },
+          properties: {
+            email: 'user2@company-a.com',
+            first_name: 'Jane',
+            last_name: 'Doe',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -39,7 +48,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c3',
           type: 'Contact',
-          properties: { email: 'user3@company-b.com', first_name: 'Bob', last_name: 'Smith' },
+          properties: {
+            email: 'user3@company-b.com',
+            first_name: 'Bob',
+            last_name: 'Smith',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -75,7 +88,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c1',
           type: 'Contact',
-          properties: { first_name: 'Alice', last_name: 'Anderson', email: 'a1@ex.com' },
+          properties: {
+            first_name: 'Alice',
+            last_name: 'Anderson',
+            email: 'a1@ex.com',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -83,7 +100,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c2',
           type: 'Contact',
-          properties: { first_name: 'Albert', last_name: 'Andrews', email: 'a2@ex.com' },
+          properties: {
+            first_name: 'Albert',
+            last_name: 'Andrews',
+            email: 'a2@ex.com',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -91,7 +112,11 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         {
           id: 'c3',
           type: 'Contact',
-          properties: { first_name: 'Bob', last_name: 'Brown', email: 'b1@ex.com' },
+          properties: {
+            first_name: 'Bob',
+            last_name: 'Brown',
+            email: 'b1@ex.com',
+          },
           is_current: 1,
           created_at: '2024-01-01',
           updated_at: '2024-01-01',
@@ -122,7 +147,7 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         },
       ];
 
-      const confidence = (service as any).calculateMultiStrategyConfidence(matchReasons);
+      const confidence = calculateMultiStrategyConfidence(matchReasons);
 
       expect(confidence).toBeGreaterThan(0.9); // High confidence for email match
     });
@@ -141,7 +166,7 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         },
       ];
 
-      const confidence = (service as any).calculateMultiStrategyConfidence(matchReasons);
+      const confidence = calculateMultiStrategyConfidence(matchReasons);
 
       expect(confidence).toBeGreaterThan(0.5);
       expect(confidence).toBeLessThan(0.9);
@@ -167,7 +192,7 @@ describe('DuplicateScanService - Full Scan Logic', () => {
         },
       ];
 
-      const confidence = (service as any).calculateMultiStrategyConfidence(matchReasons);
+      const confidence = calculateMultiStrategyConfidence(matchReasons);
 
       // Should be very high with both email and name matches
       expect(confidence).toBeGreaterThan(0.9);

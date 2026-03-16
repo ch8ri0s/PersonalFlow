@@ -162,17 +162,19 @@ describe('Dashboard', () => {
       if (options.entityType === 'contact') {
         return {
           data: mockAllContacts,
+          meta: { total: mockAllContacts.length },
           loading: false,
           error: null,
         };
       } else if (options.entityType === 'company') {
         return {
           data: mockCompanies,
+          meta: { total: mockCompanies.length },
           loading: false,
           error: null,
         };
       }
-      return { data: null, loading: false, error: null };
+      return { data: null, meta: null, loading: false, error: null };
     });
   });
 
@@ -225,6 +227,7 @@ describe('Dashboard', () => {
     it('should show zero when no data is available', () => {
       mockUseUnifiedData.mockReturnValue({
         data: null,
+        meta: null,
         loading: false,
         error: null,
       });
@@ -239,6 +242,7 @@ describe('Dashboard', () => {
     it('should handle empty arrays', () => {
       mockUseUnifiedData.mockReturnValue({
         data: [],
+        meta: { total: 0 },
         loading: false,
         error: null,
       });
@@ -360,12 +364,16 @@ describe('Dashboard', () => {
       expect(mockUseUnifiedData).toHaveBeenCalledWith({
         entityType: 'contact',
         operation: 'get',
+        limit: 1,
+        offset: 0,
       });
 
       // Companies query for metrics
       expect(mockUseUnifiedData).toHaveBeenCalledWith({
         entityType: 'company',
         operation: 'get',
+        limit: 1,
+        offset: 0,
       });
     });
 

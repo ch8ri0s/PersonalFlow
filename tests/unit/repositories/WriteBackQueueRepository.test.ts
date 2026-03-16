@@ -69,6 +69,9 @@ function createTestDb(): any {
   // Wrap as DatabaseService-like object
   return {
     prepare: (sql: string) => db.prepare(sql),
+    beginTransaction: async () => db.exec('BEGIN'),
+    commitTransaction: async () => db.exec('COMMIT'),
+    rollbackTransaction: async () => db.exec('ROLLBACK'),
   };
 }
 

@@ -1556,9 +1556,8 @@ describe('AppleContactsSyncService — 2000 contact import', () => {
       expect(result.success).toBe(true);
       expect(result.data!.errors).toBe(200); // 10% of 2000
       expect(result.data!.created).toBe(1800); // 90% succeeded
-      // total_processed only counts contacts that reach the end of processImportContact
-      // (early returns from failed createEntity are not counted)
-      expect(result.data!.total_processed).toBe(1800);
+      // total_processed counts all contacts including failed ones (incremented before early return)
+      expect(result.data!.total_processed).toBe(2000);
     });
 
     it('should continue importing when createRelation throws for some contacts', async () => {

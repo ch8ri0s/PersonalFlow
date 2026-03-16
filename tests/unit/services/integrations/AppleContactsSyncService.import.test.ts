@@ -54,18 +54,34 @@ import type { MacContactRecord } from '../../../../src/electron/services/MacCont
 
 // Helper: create mock services
 function createMockServices() {
+  const defaultEntityId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
   const mockEntityService = {
     createEntity: vi.fn().mockResolvedValue({
       success: true,
-      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+      data: {
+        id: defaultEntityId,
+        type: 'Contact',
+        name: 'Test',
+        properties: {},
+      },
     }),
     updateEntity: vi.fn().mockResolvedValue({
       success: true,
-      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+      data: {
+        id: defaultEntityId,
+        type: 'Contact',
+        name: 'Test',
+        properties: {},
+      },
     }),
     getEntity: vi.fn().mockResolvedValue({
       success: true,
-      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
+      data: {
+        id: defaultEntityId,
+        type: 'Contact',
+        name: 'Test',
+        properties: {},
+      },
     }),
   };
 
@@ -312,18 +328,29 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
     });
   });
 
-  describe('Task 3: Duplicate detection during import', () => {
-    it('3.1: should check for existing duplicates before creating', async () => {
+  describe('Task 3: Duplicate detection during import (Story 9-4)', () => {
+    it('3.1: should call findDuplicates when no sync state exists', async () => {
       const contact = createSampleMacContact({ methods: [] });
       mockSwiftBridge.list.mockResolvedValueOnce([contact]);
 
+      // No sync state exists (default mock returns null from db.prepare().get())
       await service.syncFromApple();
 
-      // Should have checked for duplicates (via searchByText or findDuplicates)
-      // The implementation will use email-first matching
+      // Should have called findDuplicates with name and email
+      expect(mocks.searchService.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entity_type: 'Contact',
+          properties: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+          }),
+          similarity_threshold: 0.7,
+          max_results: 1,
+        })
+      );
     });
 
-    it('3.3: should update existing contact when exact email match found', async () => {
+    it('3.2: should update existing contact when email-matching duplicate found (AC #2)', async () => {
       const contact = createSampleMacContact({
         id: 'apple-new',
         methods: [
@@ -337,33 +364,173 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       });
       mockSwiftBridge.list.mockResolvedValueOnce([contact]);
 
-      // Mock: existing entity found by apple_identifier
+      // No sync state — triggers dedup
+      // findDuplicates returns a match with email overlap (similarity=1.0 + highlights=['email'])
+      // In real KG, emails are separate entities — properties.email is NOT on Contact
+      const existingContactId = '11111111-1111-4111-a111-111111111111';
+      mocks.searchService.findDuplicates.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: existingContactId,
+              type: 'Contact',
+              name: 'John Doe',
+              properties: { first_name: 'John', last_name: 'Doe' },
+            },
+            similarity: 1.0,
+            highlights: ['email'],
+          },
+        ],
+      });
+
+      const result = await service.syncFromApple();
+
+      // Verify findDuplicates was called
+      expect(mocks.searchService.findDuplicates).toHaveBeenCalled();
+
+      // Should update the existing contact rather than creating new
+      expect(mocks.entityService.updateEntity).toHaveBeenCalledWith(
+        existingContactId,
+        expect.objectContaining({
+          first_name: 'John',
+          last_name: 'Doe',
+          apple_identifier: 'apple-new',
+        })
+      );
+      expect(mocks.entityService.createEntity).not.toHaveBeenCalledWith(
+        'Contact',
+        expect.objectContaining({ apple_identifier: 'apple-new' })
+      );
+      expect(result.data!.updated).toBe(1);
+      expect(result.data!.created).toBe(0);
+    });
+
+    it('3.3: should flag fuzzy name match as conflict but still create contact (AC #3)', async () => {
+      const contact = createSampleMacContact({
+        id: 'apple-fuzzy',
+        first_name: 'Jon',
+        last_name: 'Doe',
+        methods: [],
+      });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      // findDuplicates returns a name-only fuzzy match (no email overlap)
+      const existingContactId = '22222222-2222-4222-a222-222222222222';
+      mocks.searchService.findDuplicates.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: existingContactId,
+              type: 'Contact',
+              name: 'John Doe',
+              properties: { first_name: 'John', last_name: 'Doe' },
+            },
+            similarity: 0.8,
+          },
+        ],
+      });
+
+      const result = await service.syncFromApple();
+
+      expect(result.success).toBe(true);
+      // Contact should still be created
+      expect(mocks.entityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.objectContaining({ first_name: 'Jon', last_name: 'Doe' })
+      );
+      expect(result.data!.created).toBe(1);
+      // Conflicts should be an array with structured record
+      expect(Array.isArray(result.data!.conflicts)).toBe(true);
+      const conflicts = result.data!.conflicts as any[];
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]).toMatchObject({
+        apple_identifier: 'apple-fuzzy',
+        existing_contact_id: existingContactId,
+        similarity_score: 0.8,
+        match_reason: expect.any(String),
+      });
+    });
+
+    it('3.4: should NOT call findDuplicates when sync state already exists (AC #5)', async () => {
+      const contact = createSampleMacContact({
+        id: 'apple-existing',
+        methods: [],
+      });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      // Sync state EXISTS — contact was previously imported
       mocks.db.prepare.mockReturnValue({
         all: vi.fn().mockReturnValue([]),
         run: vi.fn(),
         get: vi.fn().mockReturnValue({
-          id: 'sync-1',
-          contact_id: 'existing-contact-1',
-          apple_identifier: 'apple-new',
+          id: '33333333-3333-4333-a333-333333333333',
+          contact_id: '44444444-4444-4444-a444-444444444444',
+          apple_identifier: 'apple-existing',
           sync_status: 'synced',
         }),
       });
 
       await service.syncFromApple();
 
-      // Should update the existing contact rather than creating new
+      // Should NOT have called findDuplicates since sync state exists
+      expect(mocks.searchService.findDuplicates).not.toHaveBeenCalled();
+      // Should have updated the existing contact
       expect(mocks.entityService.updateEntity).toHaveBeenCalled();
     });
 
-    it('3.5: should collect flagged duplicates in import result', async () => {
+    it('3.5: should create contact normally when dedup fails (fail-open) (AC #7)', async () => {
+      const contact = createSampleMacContact({ methods: [] });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      // findDuplicates throws an error
+      mocks.searchService.findDuplicates.mockRejectedValueOnce(
+        new Error('Search service unavailable')
+      );
+
+      const result = await service.syncFromApple();
+
+      expect(result.success).toBe(true);
+      // Should have fallen through to create
+      expect(mocks.entityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.objectContaining({ first_name: 'John', last_name: 'Doe' })
+      );
+      expect(result.data!.created).toBe(1);
+      // Errors should NOT be incremented for dedup failures
+      expect(result.data!.errors).toBe(0);
+    });
+
+    it('3.6: should create new contact when findDuplicates returns no matches (AC #4)', async () => {
+      const contact = createSampleMacContact({ methods: [] });
+      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+
+      // findDuplicates returns no matches
+      mocks.searchService.findDuplicates.mockResolvedValueOnce({
+        success: true,
+        data: [],
+      });
+
+      const result = await service.syncFromApple();
+
+      expect(result.success).toBe(true);
+      expect(mocks.entityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.objectContaining({ first_name: 'John', last_name: 'Doe' })
+      );
+      expect(result.data!.created).toBe(1);
+    });
+
+    it('3.7: should initialize conflicts as empty array in SyncResult', async () => {
       const contact = createSampleMacContact({ methods: [] });
       mockSwiftBridge.list.mockResolvedValueOnce([contact]);
 
       const result = await service.syncFromApple();
 
       expect(result.success).toBe(true);
-      // conflicts should be trackable (number or array)
-      expect(result.data!.conflicts).toBeDefined();
+      // conflicts should be an array (not a number)
+      expect(Array.isArray(result.data!.conflicts)).toBe(true);
     });
   });
 

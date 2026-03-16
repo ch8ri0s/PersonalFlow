@@ -1,6 +1,6 @@
 # Story 9.4: Apple Contacts Import Deduplication
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -65,29 +65,29 @@ so that I don't end up with duplicate entries when importing contacts that alrea
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Add dedup check to `processImportContact` in `AppleContactsImportSync.ts` (AC: #1, #2, #3, #4, #5, #7)
-  - [ ] 1.1: Add `searchService` to `ImportSyncDeps` interface (already present — verify)
-  - [ ] 1.2: In `processImportContact`, after the sync-state check returns null (no existing sync), call `deps.searchService.findDuplicates()` with the contact's `first_name`, `last_name`, and first email
-  - [ ] 1.3: Extract first email from `appleContact.emailAddresses[0]?.value` for the dedup query properties
-  - [ ] 1.4: If `findDuplicates` returns a match with email overlap, treat as "update existing" — call `updateEntity` on the matched entity and save a new sync state linking `apple_identifier` to the matched `contact_id`
-  - [ ] 1.5: If `findDuplicates` returns a name-only fuzzy match (no email overlap), create the contact normally but push a conflict record to `result.conflicts` (change `conflicts` from `number` to an array)
-  - [ ] 1.6: If `findDuplicates` fails or returns no matches, proceed with `createEntity` (current behavior)
-  - [ ] 1.7: Wrap the dedup call in try/catch — on error, log and fall through to create (fail-open)
+- [x] Task 1: Add dedup check to `processImportContact` in `AppleContactsImportSync.ts` (AC: #1, #2, #3, #4, #5, #7)
+  - [x] 1.1: Add `searchService` to `ImportSyncDeps` interface (already present — verified)
+  - [x] 1.2: In `processImportContact`, after the sync-state check returns null (no existing sync), call `deps.searchService.findDuplicates()` with the contact's `first_name`, `last_name`, and first email
+  - [x] 1.3: Extract first email from `appleContact.emailAddresses[0]?.value` for the dedup query properties
+  - [x] 1.4: If `findDuplicates` returns a match with email overlap, treat as "update existing" — call `updateEntity` on the matched entity and save a new sync state linking `apple_identifier` to the matched `contact_id`
+  - [x] 1.5: If `findDuplicates` returns a name-only fuzzy match (no email overlap), create the contact normally but push a conflict record to `result.conflicts` (change `conflicts` from `number` to an array)
+  - [x] 1.6: If `findDuplicates` fails or returns no matches, proceed with `createEntity` (current behavior)
+  - [x] 1.7: Wrap the dedup call in try/catch — on error, log and fall through to create (fail-open)
 
-- [ ] Task 2: Update `SyncResult` type for structured conflicts (AC: #3, #6)
-  - [ ] 2.1: In `src/types/sync.ts`, change `conflicts` field from `number` to `number | ImportConflict[]`
-  - [ ] 2.2: Define `ImportConflict` interface: `{ apple_identifier: string; existing_contact_id: string; similarity_score: number; match_reason: string }`
-  - [ ] 2.3: Update `processBatches` and `syncFromApple` to initialize `conflicts` as `[]` instead of `0`
-  - [ ] 2.4: Keep backward compat: any code reading `result.conflicts` as a number should handle both (use `Array.isArray()` guard or keep a separate `conflict_count` field)
+- [x] Task 2: Update `SyncResult` type for structured conflicts (AC: #3, #6)
+  - [x] 2.1: In `src/types/sync.ts`, change `conflicts` field from `number` to `number | ImportConflict[]`
+  - [x] 2.2: Define `ImportConflict` interface: `{ apple_identifier: string; existing_contact_id: string; similarity_score: number; match_reason: string }`
+  - [x] 2.3: Update `processBatches` and `syncFromApple` to initialize `conflicts` as `[]` instead of `0`
+  - [x] 2.4: Keep backward compat: any code reading `result.conflicts` as a number should handle both (use `Array.isArray()` guard or keep a separate `conflict_count` field)
 
-- [ ] Task 3: Update tests to verify dedup behavior (AC: #1-#7)
-  - [ ] 3.1: In `AppleContactsSyncService.import.test.ts`, update test 3.1 to assert `searchService.findDuplicates` is called when no sync state exists
-  - [ ] 3.2: Update test 3.3 to verify that an email-matching duplicate triggers `updateEntity` on the existing contact (not `createEntity`)
-  - [ ] 3.3: Update test 3.5 to verify conflicts array contains structured records with `apple_identifier`, `existing_contact_id`, `similarity_score`
-  - [ ] 3.4: Add test: dedup is NOT called when sync state already exists (AC #5)
-  - [ ] 3.5: Add test: dedup failure (searchService throws) falls through to create (AC #7)
-  - [ ] 3.6: Add test: no match from findDuplicates proceeds to create new contact (AC #4)
-  - [ ] 3.7: Verify `import-2000.test.ts` still passes (large batch test — dedup adds per-contact overhead)
+- [x] Task 3: Update tests to verify dedup behavior (AC: #1-#7)
+  - [x] 3.1: In `AppleContactsSyncService.import.test.ts`, update test 3.1 to assert `searchService.findDuplicates` is called when no sync state exists
+  - [x] 3.2: Update test 3.3 to verify that an email-matching duplicate triggers `updateEntity` on the existing contact (not `createEntity`)
+  - [x] 3.3: Update test 3.5 to verify conflicts array contains structured records with `apple_identifier`, `existing_contact_id`, `similarity_score`
+  - [x] 3.4: Add test: dedup is NOT called when sync state already exists (AC #5)
+  - [x] 3.5: Add test: dedup failure (searchService throws) falls through to create (AC #7)
+  - [x] 3.6: Add test: no match from findDuplicates proceeds to create new contact (AC #4)
+  - [x] 3.7: Verify `import-2000.test.ts` still passes (large batch test — dedup adds per-contact overhead)
 
 ## Dev Notes
 
@@ -172,8 +172,40 @@ findDuplicates(options: DuplicateSearchOptions): Promise<ServiceResult<SearchRes
 
 ### Agent Model Used
 
+Claude Opus 4.6 (1M context)
+
 ### Debug Log References
+
+- Zod UUID v4 validation issue: `SyncStateSchema.strict()` rejects non-v4 UUIDs for `contact_id`. Test mocks updated to use proper v4 format (`xxxxxxxx-xxxx-4xxx-axxx-xxxxxxxxxxxx`).
+- ESLint complexity limit (15): `checkForDuplicate` refactored by extracting `handleEmailMatch()` and `classifyMatch()` helpers.
 
 ### Completion Notes List
 
+- **Task 1**: Added `checkForDuplicate()`, `handleEmailMatch()`, and `classifyMatch()` helper functions to `AppleContactsImportSync.ts`. The dedup check runs after sync-state lookup returns null; email matches update existing entities with sync state linkage; fuzzy name matches push structured `ImportConflict` records; errors fail-open.
+- **Task 2**: Added `ImportConflict` interface to `src/types/sync.ts`. Updated `SyncResult.conflicts` type to `number | ConflictData[] | ImportConflict[]`. Changed `syncFromApple` to initialize `conflicts: []`. Frontend `conflictCount()` helper already handles both number and array — no frontend changes needed.
+- **Task 3**: Rewrote tests 3.1–3.3 with proper assertions; added tests 3.4 (sync state skip), 3.5 (fail-open), 3.6 (no match → create), 3.7 (array initialization). All 21 import tests + 53 large-batch tests pass. No regressions.
+
+### Change Log
+
+- 2026-03-15: Implemented Story 9-4 — Apple Contacts import deduplication with pre-import duplicate check, email match update, fuzzy name conflict flagging, fail-open error handling, and structured ImportConflict records.
+- 2026-03-16: **Code review fixes** — 2 HIGH, 3 MEDIUM issues fixed:
+  - H1: `classifyMatch` now uses `match.similarity` + `match.highlights` instead of `properties.email` (emails are separate KG entities, not Contact properties)
+  - H2: Added `total_processed++` on error early returns in `resolveContactId`
+  - M1: Email-match path now continues to sync contact methods and company relationships (previously returned early)
+  - M2: Simplified `SyncResult.conflicts` type from `number | ConflictData[] | ImportConflict[]` to `ConflictData[] | ImportConflict[]`
+  - M3: Test 3.2 mock data updated to realistic KG structure (no `properties.email`)
+  - Refactored `processImportContact` → extracted `resolveContactId` helper to stay under ESLint cognitive complexity limit
+
+### Senior Developer Review (AI)
+
+- **Reviewer**: Olivier (via BMAD code review workflow)
+- **Date**: 2026-03-16
+- **Outcome**: Approved with fixes applied
+- **Issues found**: 2 HIGH, 3 MEDIUM, 1 LOW — all HIGH and MEDIUM fixed
+- **Tests**: 21/21 passing, typecheck clean, lint clean
+
 ### File List
+
+- `src/services/kg/integrations/AppleContactsImportSync.ts` (modified) — dedup logic with `checkForDuplicate`, `handleEmailMatch`, `classifyMatch`, `resolveContactId` helpers; email match classification uses search result hints
+- `src/types/sync.ts` (modified) — `ImportConflict` interface; `SyncResult.conflicts` simplified to `ConflictData[] | ImportConflict[]`
+- `tests/unit/services/integrations/AppleContactsSyncService.import.test.ts` (modified) — dedup tests 3.1–3.7 with realistic mock data

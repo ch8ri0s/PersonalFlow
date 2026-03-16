@@ -12,7 +12,12 @@ import type { RelationshipService } from '../RelationshipService.types';
 import type { SearchService } from '../SearchService.types';
 import type { TransactionManager } from '../TransactionManager';
 import type { AppleContact } from './AppleContactsSyncService.types';
-import type { SyncState, SyncResult, SyncOptions } from '../../../types/sync';
+import type {
+  SyncState,
+  SyncResult,
+  SyncOptions,
+  ImportConflict,
+} from '../../../types/sync';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 import { MacContactsBridge } from '../../../electron/services/MacContactsBridge';
 import { logger } from '../../../utils/logger';
@@ -42,6 +47,172 @@ export interface ImportSyncDeps {
   }) => Promise<ServiceResult<SyncState[]>>;
 }
 
+/** Update existing contact when email match found (AC #2).
+ * Returns true if update succeeded. Caller is responsible for sync state and counters. */
+async function handleEmailMatch(
+  deps: ImportSyncDeps,
+  appleContact: AppleContact,
+  matchedEntityId: string,
+  result: SyncResult
+): Promise<boolean> {
+  const updateResult = await deps.entityService.updateEntity(matchedEntityId, {
+    first_name: appleContact.givenName,
+    last_name: appleContact.familyName,
+    company: appleContact.organizationName,
+    title: appleContact.jobTitle,
+    apple_identifier: appleContact.identifier,
+    last_apple_sync: new Date(),
+  });
+
+  if (!updateResult.success || !updateResult.data) {
+    return false;
+  }
+
+  (result.updated as number)++;
+  return true;
+}
+
+/** Classify a dedup match as email-overlap or name-only.
+ * DuplicateSearchService returns similarity=1.0 + highlights=['email'] for email matches
+ * (emails are separate KG entities — properties.email is not populated on Contact). */
+function classifyMatch(match: {
+  similarity?: number;
+  score?: number;
+  highlights?: string[];
+}): boolean {
+  return (
+    (match.similarity === 1.0 || match.score === 1.0) &&
+    !!match.highlights?.includes('email')
+  );
+}
+
+/** Dedup check result — includes contactId when email match updated an existing contact */
+interface DedupResult {
+  outcome: 'updated' | 'conflict' | 'none';
+  contactId?: string;
+}
+
+/**
+ * Check for duplicate contact in KG before creating (Story 9-4).
+ * Returns 'updated' with contactId if email match found and existing contact was updated,
+ * 'conflict' if fuzzy name match flagged, or 'none' if no match.
+ * Fail-open: errors fall through to 'none' (AC #7).
+ */
+async function checkForDuplicate(
+  deps: ImportSyncDeps,
+  appleContact: AppleContact,
+  result: SyncResult
+): Promise<DedupResult> {
+  try {
+    const email = appleContact.emailAddresses?.[0]?.value;
+
+    const duplicateResult = await deps.searchService.findDuplicates({
+      entity_type: 'Contact',
+      properties: {
+        first_name: appleContact.givenName,
+        last_name: appleContact.familyName,
+        ...(email ? { email } : {}),
+      },
+      similarity_threshold: 0.7,
+      max_results: 1,
+    });
+
+    const matches = duplicateResult.success ? duplicateResult.data : null;
+    if (!matches || matches.length === 0) return { outcome: 'none' };
+
+    const match = matches[0];
+    const matchedEntity = match.entity;
+    const hasEmailOverlap = classifyMatch(match);
+
+    if (hasEmailOverlap) {
+      const updated = await handleEmailMatch(
+        deps,
+        appleContact,
+        matchedEntity.id,
+        result
+      );
+      if (updated) return { outcome: 'updated', contactId: matchedEntity.id };
+    }
+
+    // AC #3: Fuzzy name match (no email overlap) — flag as conflict, still create
+    const conflicts = result.conflicts as ImportConflict[];
+    conflicts.push({
+      apple_identifier: appleContact.identifier,
+      existing_contact_id: matchedEntity.id,
+      similarity_score: match.similarity ?? match.score ?? 0,
+      match_reason: hasEmailOverlap ? 'email' : 'name',
+    });
+
+    return { outcome: 'conflict' };
+  } catch (error) {
+    // AC #7: Fail-open — log and fall through to create
+    logger.warn('Dedup check failed, proceeding with create (fail-open)', {
+      identifier: appleContact.identifier,
+      error: (error as Error).message,
+    });
+    return { outcome: 'none' };
+  }
+}
+
+/** Resolve or create the contact entity, returning its ID (or null on error) */
+async function resolveContactId(
+  deps: ImportSyncDeps,
+  appleContact: AppleContact,
+  existingState: SyncState | null,
+  result: SyncResult
+): Promise<string | null> {
+  if (existingState && existingState.contact_id) {
+    // AC #5: Sync state exists — update directly, skip dedup
+    const updateResult = await deps.entityService.updateEntity(
+      existingState.contact_id,
+      {
+        first_name: appleContact.givenName,
+        last_name: appleContact.familyName,
+        company: appleContact.organizationName,
+        title: appleContact.jobTitle,
+        apple_identifier: appleContact.identifier,
+        last_apple_sync: new Date(),
+      }
+    );
+
+    if (!updateResult.success || !updateResult.data) {
+      (result.errors as number)++;
+      result.total_processed++;
+      return null;
+    }
+
+    (result.updated as number)++;
+    return updateResult.data.id;
+  }
+
+  // AC #1: No sync state — run dedup check before creating
+  const dedupResult = await checkForDuplicate(deps, appleContact, result);
+
+  if (dedupResult.outcome === 'updated') {
+    // AC #2: Email match — contact was updated inside checkForDuplicate
+    return dedupResult.contactId!;
+  }
+
+  // AC #4 / AC #3 conflict-but-create: proceed with new entity
+  const createResult = await deps.entityService.createEntity('Contact', {
+    first_name: appleContact.givenName,
+    last_name: appleContact.familyName,
+    company: appleContact.organizationName,
+    title: appleContact.jobTitle,
+    apple_identifier: appleContact.identifier,
+    last_apple_sync: new Date(),
+  });
+
+  if (!createResult.success || !createResult.data) {
+    (result.errors as number)++;
+    result.total_processed++;
+    return null;
+  }
+
+  (result.created as number)++;
+  return createResult.data.id;
+}
+
 /** Process a single contact during import */
 async function processImportContact(
   deps: ImportSyncDeps,
@@ -53,46 +224,13 @@ async function processImportContact(
       appleContact.identifier
     );
 
-    let contactId: string;
-
-    if (existingState && existingState.contact_id) {
-      const updateResult = await deps.entityService.updateEntity(
-        existingState.contact_id,
-        {
-          first_name: appleContact.givenName,
-          last_name: appleContact.familyName,
-          company: appleContact.organizationName,
-          title: appleContact.jobTitle,
-          apple_identifier: appleContact.identifier,
-          last_apple_sync: new Date(),
-        }
-      );
-
-      if (!updateResult.success || !updateResult.data) {
-        (result.errors as number)++;
-        return;
-      }
-
-      contactId = updateResult.data.id;
-      (result.updated as number)++;
-    } else {
-      const createResult = await deps.entityService.createEntity('Contact', {
-        first_name: appleContact.givenName,
-        last_name: appleContact.familyName,
-        company: appleContact.organizationName,
-        title: appleContact.jobTitle,
-        apple_identifier: appleContact.identifier,
-        last_apple_sync: new Date(),
-      });
-
-      if (!createResult.success || !createResult.data) {
-        (result.errors as number)++;
-        return;
-      }
-
-      contactId = createResult.data.id;
-      (result.created as number)++;
-    }
+    const contactId = await resolveContactId(
+      deps,
+      appleContact,
+      existingState,
+      result
+    );
+    if (!contactId) return;
 
     // Sync contact methods (emails, phones) — isolated error handling
     try {
@@ -237,7 +375,7 @@ export async function syncFromApple(
       total_processed: 0,
       created: 0,
       updated: 0,
-      conflicts: 0,
+      conflicts: [],
       errors: 0,
       sync_states: [],
       processing_time_ms: 0,

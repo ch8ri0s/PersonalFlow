@@ -69,13 +69,23 @@ export interface SyncConfig {
 }
 
 /**
+ * Conflict record from import deduplication (Story 9-4)
+ */
+export interface ImportConflict {
+  apple_identifier: string;
+  existing_contact_id: string;
+  similarity_score: number;
+  match_reason: string;
+}
+
+/**
  * Sync operation result
  */
 export interface SyncResult {
   total_processed: number;
   created: number;
   updated: number;
-  conflicts: number | ConflictData[];
+  conflicts: ConflictData[] | ImportConflict[];
   errors: number | string[];
   sync_states?: SyncState[];
   processing_time_ms?: number;

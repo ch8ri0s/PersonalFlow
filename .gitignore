@@ -243,3 +243,4 @@ native/mac/ContactsHelper/.build/
 ~$*.pptx
 ~$*.docx
 ~$*.xlsx
+.superpowers/

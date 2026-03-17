@@ -46,6 +46,17 @@ export interface GraphModeState {
   graphStats: GraphStats;
 }
 
+export type PaginationSort = {
+  field: string;
+  direction: 'asc' | 'desc';
+} | null;
+
+export interface TablePaginationState {
+  pageIndex: number;
+  pageSize: number;
+  sort: PaginationSort;
+}
+
 export interface ConfirmationOptions {
   title: string;
   message: string;
@@ -92,6 +103,12 @@ interface UIState {
 
   // Graph refresh trigger (incremented to force re-fetch)
   graphRefreshTrigger: number;
+
+  // Pagination state per table (persists across route changes)
+  paginationState: {
+    contacts: TablePaginationState;
+    companies: TablePaginationState;
+  };
 }
 
 interface UIActions {
@@ -151,6 +168,13 @@ interface UIActions {
 
   // Graph refresh
   triggerGraphRefresh: () => void;
+
+  // Pagination actions
+  setPaginationFor: (
+    table: 'contacts' | 'companies',
+    state: TablePaginationState
+  ) => void;
+  resetPaginationFor: (table: 'contacts' | 'companies') => void;
 }
 
 export type UIStore = UIState & UIActions;
@@ -186,6 +210,27 @@ const getInitialViewMode = (): ViewMode => {
     // localStorage may be unavailable
   }
   return 'classic';
+};
+
+const defaultPaginationState = {
+  contacts: { pageIndex: 0, pageSize: 20, sort: null as PaginationSort },
+  companies: { pageIndex: 0, pageSize: 20, sort: null as PaginationSort },
+};
+
+const getInitialPaginationState = () => {
+  try {
+    const stored = localStorage.getItem('paginationState');
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return {
+        contacts: { ...defaultPaginationState.contacts, ...parsed.contacts },
+        companies: { ...defaultPaginationState.companies, ...parsed.companies },
+      };
+    }
+  } catch {
+    // localStorage may be unavailable or corrupted
+  }
+  return defaultPaginationState;
 };
 
 const initialState: UIState = {
@@ -224,6 +269,9 @@ const initialState: UIState = {
 
   // Graph refresh
   graphRefreshTrigger: 0,
+
+  // Pagination
+  paginationState: getInitialPaginationState(),
 };
 
 // =============================================================================
@@ -278,6 +326,17 @@ export const useUIStore = create<UIStore>()(
           false,
           'switchToClassic'
         );
+
+        // Reset pagination for the table the user is returning to
+        if (lastClassicRoute.startsWith('/contacts')) {
+          get().resetPaginationFor('contacts');
+        } else if (lastClassicRoute.startsWith('/companies')) {
+          get().resetPaginationFor('companies');
+        } else {
+          get().resetPaginationFor('contacts');
+          get().resetPaginationFor('companies');
+        }
+
         return lastClassicRoute;
       },
 
@@ -577,6 +636,68 @@ export const useUIStore = create<UIStore>()(
           false,
           'triggerGraphRefresh'
         ),
+
+      // Pagination actions
+      setPaginationFor: (table, paginationUpdate) => {
+        set(
+          (state) => {
+            const newPaginationState = {
+              contacts:
+                table === 'contacts'
+                  ? paginationUpdate
+                  : state.paginationState.contacts,
+              companies:
+                table === 'companies'
+                  ? paginationUpdate
+                  : state.paginationState.companies,
+            };
+            try {
+              localStorage.setItem(
+                'paginationState',
+                JSON.stringify(newPaginationState)
+              );
+            } catch {
+              // localStorage may be unavailable
+            }
+            return { paginationState: newPaginationState };
+          },
+          false,
+          'setPaginationFor'
+        );
+      },
+
+      resetPaginationFor: (table) => {
+        set(
+          (state) => {
+            const current =
+              table === 'contacts'
+                ? state.paginationState.contacts
+                : state.paginationState.companies;
+            const reset = {
+              pageIndex: 0,
+              pageSize: current.pageSize,
+              sort: null as PaginationSort,
+            };
+            const newPaginationState = {
+              contacts:
+                table === 'contacts' ? reset : state.paginationState.contacts,
+              companies:
+                table === 'companies' ? reset : state.paginationState.companies,
+            };
+            try {
+              localStorage.setItem(
+                'paginationState',
+                JSON.stringify(newPaginationState)
+              );
+            } catch {
+              // localStorage may be unavailable
+            }
+            return { paginationState: newPaginationState };
+          },
+          false,
+          'resetPaginationFor'
+        );
+      },
     }),
     { name: 'ui-store' }
   )

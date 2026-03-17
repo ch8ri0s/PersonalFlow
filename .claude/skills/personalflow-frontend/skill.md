@@ -1,6 +1,6 @@
 ---
 name: personalflow-frontend
-description: PersonalFlow frontend patterns. Auto-generates React components, hooks, and IPC calls with correct camelCase conventions and shadcn/ui patterns. Use for UI development in this project.
+description: Use when building React components, hooks, modals, or pages in PersonalFlow's Electron renderer. Enforces camelCase, i18n, accessibility (DialogDescription, aria-label), stable React keys, and shadcn/ui patterns.
 allowed-tools: Read, Write, Edit
 ---
 
@@ -293,6 +293,10 @@ src/renderer/src/
 ├── stores/              # Zustand stores
 └── ui/                  # shadcn/ui components
 ```
+
+## Gotchas
+
+> **MUST READ before frontend work.** See [gotchas.md](gotchas.md) for React keys, accessibility, i18n, and modal data flow pitfalls.
 
 ## Escalation
 

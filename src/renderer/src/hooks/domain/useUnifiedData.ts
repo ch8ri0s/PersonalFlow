@@ -227,7 +227,6 @@ function handleSubscriptionChanges(
   );
 
   if (relevantChange) {
-    logger.debug('Real-time update triggered for query:', query);
     fetchData();
   }
 }
@@ -400,10 +399,7 @@ export function useUnifiedData<T = any>(
           retryCountRef.current = 0;
         });
 
-        logger.debug('Fetched data successfully:', {
-          query,
-          dataCount: Array.isArray(result.data) ? result.data.length : 1,
-        });
+        // Verbose fetch logging removed — was triggering rate limiter (100/min)
       } else {
         const errorMessage = result.error || 'Unknown error occurred';
         handleFetchError({

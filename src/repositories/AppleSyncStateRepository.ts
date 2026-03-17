@@ -327,6 +327,31 @@ export class AppleSyncStateRepository {
   }
 
   /**
+   * Delete all sync states and return affected contact IDs
+   * @returns Array of contact IDs that had sync states
+   */
+  async deleteAll(): Promise<string[]> {
+    try {
+      const rows = this.db
+        .prepare(
+          'SELECT DISTINCT contact_id FROM apple_sync_state WHERE contact_id IS NOT NULL'
+        )
+        .all() as Array<{ contact_id: string }>;
+      const contactIds = rows.map((r) => r.contact_id);
+
+      this.db.prepare('DELETE FROM apple_sync_state').run();
+
+      logger.info('All sync states deleted', { count: contactIds.length });
+      return contactIds;
+    } catch (error) {
+      logger.error('Failed to delete all sync states:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Delete sync state by contact ID
    * @param contactId - Contact entity ID
    */

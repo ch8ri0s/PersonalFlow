@@ -27,7 +27,7 @@ function parseTags(tags: unknown): string[] {
 
 // Define minimal types needed for transformation
 interface DatabaseService {
-  all<T>(query: string, params?: any[]): Promise<T[]>;
+  dbAll<T = any>(query: string, params?: any[]): Promise<T[]>;
 }
 
 interface ContactEmail {
@@ -246,7 +246,7 @@ async function fetchRelatedEntities(
       WHERE e.type = ? AND r.is_current = 1 AND e.is_current = 1 AND e.deleted_at IS NULL
     `;
 
-    return await db.all<Entity>(query, [
+    return await db.dbAll<Entity>(query, [
       entityId,
       relatedType,
       entityId,

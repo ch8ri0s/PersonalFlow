@@ -120,6 +120,17 @@ export const usePaginationState = <TData>({
     [setPage]
   );
 
+  const goToPage = useCallback(
+    (targetPage: number) => {
+      const clampedPage = Math.max(
+        0,
+        Math.min(totalPagesRef.current - 1, targetPage)
+      );
+      setPage((prev) => ({ ...prev, pageIndex: clampedPage }));
+    },
+    [setPage]
+  );
+
   return {
     paginationState: activePagination,
     currentPageData,
@@ -129,5 +140,6 @@ export const usePaginationState = <TData>({
     goToPreviousPage,
     goToNextPage,
     goToLastPage,
+    goToPage,
   };
 };

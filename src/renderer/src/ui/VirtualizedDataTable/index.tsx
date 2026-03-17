@@ -116,6 +116,7 @@ export const VirtualizedDataTable = <TData, TValue>({
     persistentKey: persistentSettings?.key,
     defaultPageSize,
     onSettingsChange: persistentSettings?.onSettingsChange,
+    skipPageSizeSync: isServerSide,
   });
 
   // Wrap setSorting to propagate sort changes to server-side parent

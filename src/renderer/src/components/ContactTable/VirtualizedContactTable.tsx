@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useRef,
-} from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
@@ -91,10 +85,6 @@ export const VirtualizedContactTable: React.FC<
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
-  // Page size: Zustand store (via serverPagination) is the single source of truth.
-  // We only keep a ref to debounce IPC writes in persistentSettings.onSettingsChange.
-  const lastSavedPageSize = useRef(serverPagination?.pageSize ?? 20);
-
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
@@ -450,26 +440,7 @@ export const VirtualizedContactTable: React.FC<
             [columnId]: calculationType,
           }));
         }}
-        persistentSettings={{
-          key: 'contact-table',
-          onSettingsChange: async (settings) => {
-            // Only persist to IPC when pageSize actually changed (prevents render loops)
-            if (
-              settings.pageSize &&
-              settings.pageSize !== lastSavedPageSize.current
-            ) {
-              lastSavedPageSize.current = settings.pageSize;
-              try {
-                await window.kg.invoke('kg:settings:update', {
-                  contactsPerPage: settings.pageSize,
-                  companiesPerPage: settings.pageSize,
-                });
-              } catch {
-                logger.error('Failed to save page size setting');
-              }
-            }
-          },
-        }}
+        persistentSettings={{ key: 'contact-table' }}
         onCreateFromSearch={onCreateFromSearch}
         createFromSearchLabel={t('accessibility.createAsNewContact')}
         noResultsMessage={t('accessibility.noResultsMatchSearch')}

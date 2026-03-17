@@ -37,7 +37,6 @@ import {
 
 import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
 import { useTranslation } from '../../hooks';
-import { logger } from '../../utils/logger';
 import { Company as EntityCompany } from '../../types';
 
 // Internal company type for display - extends Entity type with display fields
@@ -149,10 +148,6 @@ export const VirtualizedCompaniesTable = forwardRef<
       name: string;
     } | null>(null);
     const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
-
-    // Page size: Zustand store (via serverPagination) is the single source of truth.
-    // We only keep a ref to debounce IPC writes in persistentSettings.onSettingsChange.
-    const lastSavedPageSize = useRef(serverPagination?.pageSize ?? 20);
 
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
@@ -471,29 +466,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           serverPagination={serverPagination}
           onServerPaginationChange={onServerPaginationChange}
           onSortChange={onSortChange}
-          persistentSettings={{
-            key: 'company-table',
-            onSettingsChange: async (settings: any) => {
-              // Only persist to IPC when pageSize actually changed (prevents render loops)
-              if (
-                settings.pageSize &&
-                settings.pageSize !== lastSavedPageSize.current
-              ) {
-                lastSavedPageSize.current = settings.pageSize;
-                try {
-                  await window.kg.settings.update({
-                    companiesPerPage: settings.pageSize,
-                    contactsPerPage: settings.pageSize,
-                  });
-                } catch (error: any) {
-                  logger.error(
-                    'Failed to save company page size setting:',
-                    error
-                  );
-                }
-              }
-            },
-          }}
+          persistentSettings={{ key: 'company-table' }}
         />
 
         {/* Contacts Modal */}

@@ -13,12 +13,15 @@ interface UseTableSettingsProps {
   persistentKey?: string;
   defaultPageSize: number;
   onSettingsChange?: (settings: TableSettings) => void;
+  /** When true, skip backend page size load/sync (used in server-side pagination mode where Zustand owns pageSize) */
+  skipPageSizeSync?: boolean;
 }
 
 export const useTableSettings = ({
   persistentKey,
   defaultPageSize,
   onSettingsChange,
+  skipPageSizeSync = false,
 }: UseTableSettingsProps) => {
   const savedSettings = loadSettings(persistentKey);
 
@@ -40,8 +43,12 @@ export const useTableSettings = ({
     [persistentKey, onSettingsChange]
   );
 
-  // Load backend settings on mount
+  // Load backend settings on mount (skip when Zustand owns pageSize in server-side mode)
   useEffect(() => {
+    if (skipPageSizeSync) {
+      setIsLoadingSettings(false);
+      return;
+    }
     const loadBackendSettingsAsync = async () => {
       const backendPageSize = await loadBackendSettings(defaultPageSize);
       setCurrentPageSize(backendPageSize);
@@ -56,7 +63,7 @@ export const useTableSettings = ({
     };
 
     loadBackendSettingsAsync();
-  }, [defaultPageSize, persistentKey, saveSettings]);
+  }, [defaultPageSize, persistentKey, saveSettings, skipPageSizeSync]);
 
   // Save sorting changes
   useEffect(() => {
@@ -72,13 +79,13 @@ export const useTableSettings = ({
     }
   }, [columnVisibility, isLoadingSettings, saveSettings]);
 
-  // Sync page size changes
+  // Sync page size changes (skip when Zustand owns pageSize in server-side mode)
   useEffect(() => {
-    if (isLoadingSettings) return;
+    if (isLoadingSettings || skipPageSizeSync) return;
 
     saveSettings({ pageSize: currentPageSize });
     updateBackendPageSize(currentPageSize);
-  }, [currentPageSize, isLoadingSettings, saveSettings]);
+  }, [currentPageSize, isLoadingSettings, saveSettings, skipPageSizeSync]);
 
   return {
     sorting,

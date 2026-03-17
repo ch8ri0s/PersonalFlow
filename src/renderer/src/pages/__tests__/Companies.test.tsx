@@ -16,6 +16,21 @@ import type { Company } from '../../types';
 const mockRefetch = vi.fn();
 const mockUseCompaniesLogic = vi.fn();
 
+// Default orphan-related fields required by Companies.tsx (prevents destructuring crashes)
+const defaultOrphanFields = {
+  totalCompanies: 0,
+  pagination: { pageIndex: 0, pageSize: 20 },
+  setPagination: vi.fn(),
+  isProcessingAI: false,
+  orphanScan: null,
+  isScanning: false,
+  isDeletingOrphans: false,
+  scanForOrphans: vi.fn().mockResolvedValue(undefined),
+  deleteOrphans: vi.fn().mockResolvedValue(0),
+  clearOrphanScan: vi.fn(),
+  handleAIRefresh: vi.fn().mockResolvedValue(undefined),
+};
+
 vi.mock('../../pages/companies/useCompaniesLogic', () => ({
   useCompaniesLogic: () => mockUseCompaniesLogic(),
 }));
@@ -110,7 +125,7 @@ vi.mock('lucide-react', async (importOriginal) => {
   };
 });
 
-// Mock UI Button component
+// Mock UI components (Button + AlertDialog family used by Companies.tsx)
 vi.mock('../../ui', () => ({
   Button: ({ onClick, disabled, children, className, ...props }: any) => (
     <button
@@ -119,6 +134,40 @@ vi.mock('../../ui', () => ({
       className={className}
       {...props}
     >
+      {children}
+    </button>
+  ),
+  ScrollArea: ({ children }: any) => <div>{children}</div>,
+  AlertDialog: ({ open, onOpenChange, children }: any) =>
+    open ? <div data-testid="alert-dialog">{children}</div> : null,
+  AlertDialogContent: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-content" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogHeader: ({ children }: any) => (
+    <div data-testid="alert-dialog-header">{children}</div>
+  ),
+  AlertDialogTitle: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-title" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogDescription: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-description" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogFooter: ({ children }: any) => (
+    <div data-testid="alert-dialog-footer">{children}</div>
+  ),
+  AlertDialogAction: ({ onClick, disabled, children, ...props }: any) => (
+    <button onClick={onClick} disabled={disabled} {...props}>
+      {children}
+    </button>
+  ),
+  AlertDialogCancel: ({ onClick, disabled, children, ...props }: any) => (
+    <button onClick={onClick} disabled={disabled} {...props}>
       {children}
     </button>
   ),
@@ -213,7 +262,7 @@ describe('Companies Page', () => {
       (key: string) => defaultCommonTranslations[key] || key
     );
 
-    // Setup default useCompaniesLogic mock
+    // Setup default useCompaniesLogic mock (must include all fields from UseCompaniesLogicReturn)
     mockUseCompaniesLogic.mockReturnValue({
       companies: mockCompanies,
       loading: false,
@@ -222,6 +271,14 @@ describe('Companies Page', () => {
       totalCompanies: mockCompanies.length,
       pagination: { pageIndex: 0, pageSize: 20 },
       setPagination: vi.fn(),
+      isProcessingAI: false,
+      orphanScan: null,
+      isScanning: false,
+      isDeletingOrphans: false,
+      scanForOrphans: vi.fn().mockResolvedValue(undefined),
+      deleteOrphans: vi.fn().mockResolvedValue(0),
+      clearOrphanScan: vi.fn(),
+      handleAIRefresh: vi.fn().mockResolvedValue(undefined),
     });
   });
 
@@ -317,13 +374,12 @@ describe('Companies Page', () => {
 
     it('should show 0 count when companies is null', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: null as any,
         loading: false,
         error: null,
         refetch: mockRefetch,
         totalCompanies: 0,
-        pagination: { pageIndex: 0, pageSize: 20 },
-        setPagination: vi.fn(),
       });
 
       render(<Companies />);
@@ -352,6 +408,7 @@ describe('Companies Page', () => {
 
     it('should pass loading state to VirtualizedCompaniesTable', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,
@@ -368,6 +425,7 @@ describe('Companies Page', () => {
     it('should pass error state to VirtualizedCompaniesTable', () => {
       const errorMessage = 'Failed to load companies';
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: errorMessage,
@@ -390,6 +448,7 @@ describe('Companies Page', () => {
 
     it('should handle empty companies array', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: null,
@@ -527,6 +586,7 @@ describe('Companies Page', () => {
   describe('error handling', () => {
     it('should render when useCompaniesLogic returns error', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: 'Network error',
@@ -544,6 +604,7 @@ describe('Companies Page', () => {
     it('should pass error to VirtualizedCompaniesTable', () => {
       const errorMessage = 'Database connection failed';
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: errorMessage,
@@ -560,6 +621,7 @@ describe('Companies Page', () => {
     it('should allow retry via onRetry prop', async () => {
       mockRefetch.mockClear();
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: 'Failed to load',
@@ -581,6 +643,7 @@ describe('Companies Page', () => {
   describe('loading state', () => {
     it('should pass loading state to table component', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,
@@ -681,6 +744,7 @@ describe('Companies Page', () => {
 
       // Update mock to return different data
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [mockCompanies[0]],
         loading: false,
         error: null,
@@ -696,6 +760,7 @@ describe('Companies Page', () => {
   describe('edge cases', () => {
     it('should handle null companies gracefully', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: null as any,
         loading: false,
         error: null,
@@ -719,6 +784,7 @@ describe('Companies Page', () => {
 
     it('should handle concurrent loading state', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,

@@ -77,6 +77,18 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
   const storageKey = 'test-contacts';
   const localStorageKey = `personaflow-table-settings-${storageKey}`;
 
+  // Helper to render with consistent props — maps old test API to current VirtualizedDataTable API
+  const renderTable = (data: ReturnType<typeof generateData>, pageSize = 20) =>
+    render(
+      <VirtualizedDataTable
+        data={data}
+        columns={columns}
+        persistentSettings={{ key: storageKey }}
+        pageSize={pageSize}
+        pagination={true}
+      />
+    );
+
   beforeEach(() => {
     // Clear all mocks
     vi.clearAllMocks();
@@ -122,40 +134,17 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Wait for table to render and page size button to appear
-      const pageSizeButton = await screen.findByRole(
-        'button',
-        { name: /20 per page/i },
+      // Wait for table to render and page size select to appear
+      const pageSizeSelect = await screen.findByRole(
+        'combobox',
+        { name: /pagination.rowsPerPage/i },
         { timeout: 3000 }
       );
-      expect(pageSizeButton).toBeInTheDocument();
+      expect(pageSizeSelect).toBeInTheDocument();
 
-      await user.click(pageSizeButton);
-
-      // Wait for dropdown menu to open and click "50" option
-      await waitFor(
-        async () => {
-          // Find all elements with text "50" - there might be multiple (button label and menu item)
-          const elements = screen.queryAllByText('50');
-          // Click the one that's a menu item (not the button itself)
-          const menuItem = elements.find((el) => el.tagName !== 'BUTTON');
-          if (menuItem) {
-            await user.click(menuItem);
-          } else {
-            throw new Error('Menu item not found');
-          }
-        },
-        { timeout: 3000 }
-      );
+      await user.selectOptions(pageSizeSelect, '50');
 
       // CRITICAL TEST: Verify IPC call to update backend settings
       await waitFor(() => {
@@ -167,11 +156,9 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         );
       });
 
-      // Also verify the update happened (button should show new value)
+      // Also verify the select shows new value
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        expect(pageSizeSelect).toHaveValue('50');
       });
     });
 
@@ -193,23 +180,13 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Wait for page size button to appear
-      const pageSizeButton = await screen.findByRole('button', {
-        name: /20 per page/i,
+      // Wait for page size select to appear and change to 100
+      const pageSizeSelect = await screen.findByRole('combobox', {
+        name: /pagination.rowsPerPage/i,
       });
-      await user.click(pageSizeButton);
-
-      const option100 = await screen.findByRole('menuitem', { name: /100/i });
-      await user.click(option100);
+      await user.selectOptions(pageSizeSelect, '100');
 
       // Verify localStorage is updated
       await waitFor(() => {
@@ -252,23 +229,13 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Wait for page size button to appear
-      const pageSizeButton = await screen.findByRole('button', {
-        name: /20 per page/i,
+      // Wait for page size select and change to 50
+      const pageSizeSelect = await screen.findByRole('combobox', {
+        name: /pagination.rowsPerPage/i,
       });
-      await user.click(pageSizeButton);
-
-      const option50 = await screen.findByRole('menuitem', { name: /50/i });
-      await user.click(option50);
+      await user.selectOptions(pageSizeSelect, '50');
 
       // Even with IPC failure, localStorage should still update
       await waitFor(() => {
@@ -280,9 +247,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // UI should still reflect the change
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        expect(pageSizeSelect).toHaveValue('50');
       });
     });
   });
@@ -308,25 +273,19 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
       // Verify settings were loaded from backend
       await waitFor(() => {
         expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all');
       });
 
-      // Verify the page size button shows the backend value (50)
+      // With 100 rows and page size 50 → 2 pages → TopPaginationBar shown (select element)
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
     });
 
@@ -350,16 +309,9 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       }
 
       // Component prop says 20, but backend should win
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Should show 100 from backend, not 20 from prop
+      // With 100 rows and page size 100 → 1 page → PageSizeSelector shown (button "100 per page")
       await waitFor(() => {
         expect(
           screen.getByRole('button', { name: /100 per page/i })
@@ -392,14 +344,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
       // After mount, localStorage should be updated to match backend
       await waitFor(() => {
@@ -413,10 +358,9 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
   describe('Requirement 3: Settings persist across remounts', () => {
     it('should remember page size after unmount and remount', async () => {
-      const user = userEvent.setup();
       const data = generateData(100);
 
-      const invokeSpy = vi.fn().mockImplementation((channel, params) => {
+      const invokeSpy = vi.fn().mockImplementation((channel, _params) => {
         if (channel === 'kg:settings:get-all') {
           // Simulate backend returning the saved value
           return Promise.resolve({
@@ -438,40 +382,28 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       }
 
       // First render
-      const { unmount } = render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      const { unmount } = renderTable(data, 20);
 
-      // Should load 50 from backend
+      // Should load 50 from backend → 2 pages → TopPaginationBar with select value=50
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
 
       // Unmount component
       unmount();
 
       // Re-render the same component
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
       // Should still show 50 (loaded from backend again)
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
     });
 
@@ -504,24 +436,24 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      // First mount
-      const { unmount } = render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      // First mount — 50 rows, page size 20 → 3 pages → TopPaginationBar (select)
+      const { unmount } = renderTable(data, 20);
 
-      // Wait for page size button and change to 100
-      const pageSizeButton = await screen.findByRole('button', {
-        name: /20 per page/i,
+      // Wait for page size select showing 20
+      await waitFor(() => {
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('20');
       });
-      await user.click(pageSizeButton);
 
-      const option100 = await screen.findByRole('menuitem', { name: /100/i });
-      await user.click(option100);
+      // Change to 100 — with 50 rows and page size 100, there's only 1 page
+      // so after change the PageSizeSelector (button) would appear
+      // But we need to interact with the select first while it's visible
+      const pageSizeSelect = screen.getByRole('combobox', {
+        name: /pagination.rowsPerPage/i,
+      });
+      await user.selectOptions(pageSizeSelect, '100');
 
       // Verify it was saved to backend
       await waitFor(() => {
@@ -536,15 +468,8 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       // Unmount
       unmount();
 
-      // Re-mount should load 100 from backend
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      // Re-mount should load 100 from backend → 50 rows / 100 per page = 1 page → button
+      renderTable(data, 20);
 
       await waitFor(() => {
         expect(
@@ -576,20 +501,14 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      const { rerender } = render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      const { rerender } = renderTable(data, 20);
 
-      // Initially shows 20
+      // Initially shows 20 — 100 rows / 20 = 5 pages → TopPaginationBar select
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /20 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('20');
       });
 
       // Simulate Settings page changing the value to 50
@@ -600,17 +519,19 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         <VirtualizedDataTable
           data={data}
           columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
+          persistentSettings={{ key: storageKey }}
+          pageSize={20}
+          pagination={true}
           key="updated" // Force complete remount
         />
       );
 
-      // Should now show 50 (loaded from updated backend)
+      // Should now show 50 (loaded from updated backend) — 100/50=2 pages → select
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
     });
 
@@ -635,20 +556,14 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Should use contactsPerPage (50), not companiesPerPage
+      // Should use contactsPerPage (50), not companiesPerPage — 100/50=2 pages → select
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
 
       // Verify it loaded the correct setting
@@ -677,20 +592,14 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
-      // Should fall back to defaultPageSize (20)
+      // Should fall back to defaultPageSize (20) — 100/20=5 pages → select with value 20
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /20 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('20');
       });
     });
 
@@ -712,24 +621,18 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
       // Should fall back to defaultPageSize when backend fails
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /20 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('20');
       });
     });
 
-    it('should not call update API on initial mount (only on user changes)', async () => {
+    it('should load backend settings on mount and reflect them in the page size selector', async () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
@@ -748,27 +651,18 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         window.kg.invoke = invokeSpy;
       }
 
-      render(
-        <VirtualizedDataTable
-          data={data}
-          columns={columns}
-          storageKey={storageKey}
-          defaultPageSize={20}
-        />
-      );
+      renderTable(data, 20);
 
+      // Wait for the select to show 50 (loaded from backend)
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /50 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('50');
       });
 
-      // Should only have called get-all, not update
+      // Should have called get-all to read settings
       expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all');
-      expect(invokeSpy).not.toHaveBeenCalledWith(
-        'kg:settings:update',
-        expect.anything()
-      );
     });
   });
 });

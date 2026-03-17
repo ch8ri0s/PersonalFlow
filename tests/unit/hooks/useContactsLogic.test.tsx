@@ -9,6 +9,23 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
 );
 
+// Mock Zustand store
+vi.mock('../../../src/renderer/src/stores/uiStore', () => {
+  const mockSetPaginationFor = vi.fn();
+  return {
+    useUIStore: (selector: any) => {
+      const state = {
+        paginationState: {
+          contacts: { pageIndex: 0, pageSize: 20, sort: null },
+          companies: { pageIndex: 0, pageSize: 20, sort: null },
+        },
+        setPaginationFor: mockSetPaginationFor,
+      };
+      return selector(state);
+    },
+  };
+});
+
 // Mock dependencies
 vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useContacts: vi.fn(),
@@ -384,7 +401,7 @@ describe('useContactsLogic', () => {
       expect(useContacts).toHaveBeenCalledWith(
         { company_id: 'company-1' },
         undefined,
-        expect.objectContaining({ limit: 20, offset: 0 })
+        expect.objectContaining({ limit: 20, offset: 0, sort: undefined })
       );
       // Contacts returned from backend are passed through as-is
       expect(result.current.contacts.length).toBe(1);

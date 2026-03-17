@@ -12,8 +12,10 @@ import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
+import { analyticsService } from '../../services/AnalyticsService';
 import { Company } from '../../types/entities';
 import { parseNameFromSearch } from '../../utils/nameParser';
+import { useUIStore } from '../../stores/uiStore';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -105,8 +107,20 @@ export function useContactsLogic(): UseContactsLogicReturn {
     null
   );
 
-  // Server-side pagination state
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 });
+  // Server-side pagination state from Zustand store (persists across route changes)
+  const paginationState = useUIStore((state) => state.paginationState.contacts);
+  const setPaginationFor = useUIStore((state) => state.setPaginationFor);
+
+  const pagination = paginationState;
+  const setPagination = useCallback(
+    (newState: { pageIndex: number; pageSize: number }) => {
+      setPaginationFor('contacts', {
+        ...newState,
+        sort: paginationState.sort,
+      });
+    },
+    [setPaginationFor, paginationState.sort]
+  );
 
   // Build backend filters including company filter
   const filters = useMemo(() => {
@@ -124,6 +138,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
   } = useContacts(filters, undefined, {
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
+    sort: paginationState.sort ? [paginationState.sort] : undefined,
   });
   const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;
@@ -142,6 +157,11 @@ export function useContactsLogic(): UseContactsLogicReturn {
     clearSearch,
   } = useContactTextSearch({ debounceMs: 100, limit: 50 });
 
+  // Track contacts page view on mount
+  useEffect(() => {
+    analyticsService.trackPageView('contacts');
+  }, []);
+
   // Look up company name when filter is set but name is not known
   useEffect(() => {
     if (companyFilter && !companyFilterName && companies.length > 0) {
@@ -155,18 +175,29 @@ export function useContactsLogic(): UseContactsLogicReturn {
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(
     (companyId: string | null, companyName?: string) => {
-      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+      setPaginationFor('contacts', { ...paginationState, pageIndex: 0 });
       if (companyId) {
-        setSearchParams({ company: companyId });
+        setSearchParams(
+          (prev) => {
+            prev.set('company', companyId);
+            return prev;
+          },
+          { replace: true }
+        );
         setCompanyFilterName(companyName || null);
         trackFeatureUsage('contacts_filtered_by_company');
       } else {
-        searchParams.delete('company');
-        setSearchParams(searchParams);
+        setSearchParams(
+          (prev) => {
+            prev.delete('company');
+            return prev;
+          },
+          { replace: true }
+        );
         setCompanyFilterName(null);
       }
     },
-    [searchParams, setSearchParams, trackFeatureUsage]
+    [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]
   );
 
   // Modal state

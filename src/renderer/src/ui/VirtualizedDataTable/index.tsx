@@ -152,6 +152,7 @@ export const VirtualizedDataTable = <TData, TValue>({
     goToPreviousPage,
     goToNextPage,
     goToLastPage,
+    goToPage,
   } = usePaginationState({
     rows,
     currentPageSize,
@@ -193,6 +194,7 @@ export const VirtualizedDataTable = <TData, TValue>({
       goToPreviousPage={goToPreviousPage}
       goToNextPage={goToNextPage}
       goToLastPage={goToLastPage}
+      goToPage={goToPage}
       searchTerm={currentSearchTerm}
       onCreateFromSearch={onCreateFromSearch}
       createFromSearchLabel={createFromSearchLabel}

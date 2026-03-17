@@ -2755,6 +2755,17 @@
       "dismiss": "Compris"
     }
   },
+  "pagination": {
+    "page": "Page",
+    "of": "sur",
+    "rowsPerPage": "Lignes",
+    "firstPage": "Premi\u00e8re page",
+    "previousPage": "Page pr\u00e9c\u00e9dente",
+    "nextPage": "Page suivante",
+    "lastPage": "Derni\u00e8re page",
+    "goToPage": "Aller \u00e0 la page",
+    "showingRange": "{{start}}\u2013{{end}} sur {{total}}"
+  },
   "contactIntelligence": {
     "enhancement": {
       "enhancing": "Amélioration du contact en cours...",

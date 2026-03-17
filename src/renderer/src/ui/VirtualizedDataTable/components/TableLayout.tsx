@@ -4,7 +4,7 @@ import { Row, Table as ReactTable } from '@tanstack/react-table';
 
 import { DataTableToolbar } from '../../DataTableToolbar';
 import { PageSizeSelector } from './PageSizeSelector';
-import { Pagination } from './Pagination';
+import { TopPaginationBar } from './TopPaginationBar';
 import { VirtualizedTable } from '../VirtualizedTable';
 
 interface TableLayoutProps<TData> {
@@ -31,6 +31,7 @@ interface TableLayoutProps<TData> {
   goToPreviousPage: () => void;
   goToNextPage: () => void;
   goToLastPage: () => void;
+  goToPage: (pageIndex: number) => void;
   /** Current search term for create-from-search feature */
   searchTerm?: string;
   /** Callback when user wants to create entity from search term */
@@ -66,6 +67,7 @@ export const TableLayout = <TData,>({
   goToPreviousPage,
   goToNextPage,
   goToLastPage,
+  goToPage,
   searchTerm,
   onCreateFromSearch,
   createFromSearchLabel,
@@ -88,10 +90,25 @@ export const TableLayout = <TData,>({
           searchColumn={searchColumn}
           searchPlaceholder={searchPlaceholder}
         />
-        <PageSizeSelector
-          currentPageSize={currentPageSize}
-          onPageSizeChange={onPageSizeChange}
-        />
+        {showPagination ? (
+          <TopPaginationBar
+            pageIndex={paginationState.pageIndex}
+            totalPages={totalPages}
+            pageSize={currentPageSize}
+            totalRows={effectiveTotalRows}
+            onFirstPage={goToFirstPage}
+            onPreviousPage={goToPreviousPage}
+            onNextPage={goToNextPage}
+            onLastPage={goToLastPage}
+            onGoToPage={goToPage}
+            onPageSizeChange={onPageSizeChange}
+          />
+        ) : (
+          <PageSizeSelector
+            currentPageSize={currentPageSize}
+            onPageSizeChange={onPageSizeChange}
+          />
+        )}
       </div>
 
       <VirtualizedTable
@@ -111,20 +128,6 @@ export const TableLayout = <TData,>({
         noResultsMessage={noResultsMessage}
         clearSearchLabel={clearSearchLabel}
       />
-
-      {showPagination && (
-        <Pagination
-          pageIndex={paginationState.pageIndex}
-          totalPages={totalPages}
-          currentPageSize={currentPageSize}
-          totalRows={effectiveTotalRows}
-          selectedRowsCount={table.getFilteredSelectedRowModel().rows.length}
-          onFirstPage={goToFirstPage}
-          onPreviousPage={goToPreviousPage}
-          onNextPage={goToNextPage}
-          onLastPage={goToLastPage}
-        />
-      )}
 
       {showVirtualizedInfo && (
         <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">

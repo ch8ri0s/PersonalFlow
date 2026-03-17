@@ -726,6 +726,17 @@ i18n.use(initReactI18next).init({
             expand: 'Expand sidebar',
           },
         },
+        pagination: {
+          page: 'Page',
+          of: 'of',
+          rowsPerPage: 'Rows',
+          firstPage: 'First page',
+          previousPage: 'Previous page',
+          nextPage: 'Next page',
+          lastPage: 'Last page',
+          goToPage: 'Go to page',
+          showingRange: '{{start}}\u2013{{end}} of {{total}}',
+        },
         onboarding: {
           welcome: {
             title: 'Welcome to PersonalFLOW',

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
-import { useTranslation, useAnalytics } from '../hooks';
+import { useTranslation } from '../hooks';
+import { analyticsService } from '../services/AnalyticsService';
 import { useUnifiedData } from '../hooks/domain/useUnifiedData';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -19,14 +20,17 @@ interface DashboardMetrics {
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { tDashboard, tNavigation } = useTranslation();
-  // This will automatically track the dashboard page view
-  useAnalytics();
+
+  // Track dashboard page view on mount
+  useEffect(() => {
+    analyticsService.trackPageView('dashboard');
+  }, []);
 
   // Use recent entities hook for top 10 most recently modified contacts and companies
   const { entities: recentEntities, loading, error } = useRecentEntities(10);
 
   // Use unified data interface for contacts count (limit: 1 to avoid loading all entities)
-  const { meta: contactsMeta } = useUnifiedData({
+  const { data: contactsData, meta: contactsMeta } = useUnifiedData({
     entityType: 'contact',
     operation: 'get',
     limit: 1,
@@ -34,7 +38,7 @@ export const Dashboard: React.FC = () => {
   });
 
   // Use unified data interface for companies count
-  const { meta: companiesMeta } = useUnifiedData({
+  const { data: companiesData, meta: companiesMeta } = useUnifiedData({
     entityType: 'company',
     operation: 'get',
     limit: 1,
@@ -42,9 +46,10 @@ export const Dashboard: React.FC = () => {
   });
 
   // Calculate metrics from pagination metadata (total count from backend)
+  // Use nullish coalescing (??) so total:0 is preserved; fall back to data.length if meta is missing
   const metrics: DashboardMetrics = {
-    totalContacts: contactsMeta?.total || 0,
-    totalCompanies: companiesMeta?.total || 0,
+    totalContacts: contactsMeta?.total ?? contactsData?.length ?? 0,
+    totalCompanies: companiesMeta?.total ?? companiesData?.length ?? 0,
   };
 
   if (loading) return <LoadingSpinner />;
@@ -59,14 +64,14 @@ export const Dashboard: React.FC = () => {
 
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <StatCard
-          icon={<Users className="h-6 w-6" />}
+          icon={<Users className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalContacts}
           label={tDashboard('totalContacts')}
           onClick={() => navigate('/contacts')}
           data-testid="stat-contacts"
         />
         <StatCard
-          icon={<Building2 className="h-6 w-6" />}
+          icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalCompanies}
           label={tNavigation('companies')}
           onClick={() => navigate('/companies')}

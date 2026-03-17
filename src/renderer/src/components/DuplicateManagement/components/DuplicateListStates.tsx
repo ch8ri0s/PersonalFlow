@@ -11,6 +11,7 @@
 import React from 'react';
 import { FaExclamationTriangle, FaCheck } from 'react-icons/fa';
 import { useTranslation } from '../../../hooks';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface DuplicateListErrorProps {
   error: string;
@@ -83,10 +84,7 @@ export const DuplicateListLoading: React.FC = () => {
       data-testid="duplicates-list-loading-spinner"
     >
       <div className="text-center">
-        <div
-          className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent"
-          aria-hidden="true"
-        />
+        <LoadingSpinner size="md" centered={false} />
         <p
           className="mt-4 text-sm text-muted-foreground"
           data-testid="duplicates-list-loading-text"

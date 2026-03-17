@@ -24,6 +24,7 @@ import { Separator } from '../../ui/shadcn/separator';
 import { Badge } from '../../ui/shadcn/badge';
 import { ArrowLeft, AlertCircle, Loader2, Users, Merge } from 'lucide-react';
 import { useMergeFieldSelection } from './hooks/useMergeFieldSelection';
+import { LoadingSpinner } from '../LoadingSpinner';
 import {
   FieldSelectionPanel,
   EmailPhoneSelector,
@@ -145,7 +146,7 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-12 space-y-4">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <LoadingSpinner size="md" centered={false} />
         <p className="text-sm text-muted-foreground">
           {t('duplicates.fieldSelection.loading')}
         </p>

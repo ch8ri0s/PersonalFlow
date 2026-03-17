@@ -24,6 +24,7 @@ import {
   AlertDescription,
 } from '../../ui';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import type {
   DuplicateGroup,
   DuplicateGroupMember,
@@ -93,8 +94,8 @@ const PanelLoading: React.FC<{ t: TranslationFn }> = ({ t }) => (
     className="flex items-center justify-center py-8"
     data-testid="company-duplicate-loading"
   >
-    <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-    <span className="text-muted-foreground">{t('loadingDuplicates')}</span>
+    <LoadingSpinner size="sm" centered={false} />
+    <span className="text-muted-foreground ml-2">{t('loadingDuplicates')}</span>
   </div>
 );
 

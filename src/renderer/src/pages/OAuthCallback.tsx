@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2, CheckCircle, XCircle } from 'lucide-react';
+import { CheckCircle, XCircle } from 'lucide-react';
 import { logger } from '../utils/logger';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const OAuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -81,7 +82,11 @@ export const OAuthCallback: React.FC = () => {
       <div className="max-w-md w-full p-8 text-center">
         {status === 'processing' && (
           <div data-testid="page-oauth-callback-processing">
-            <Loader2 className="w-16 h-16 mx-auto mb-4 animate-spin text-info-600" />
+            <LoadingSpinner
+              size="xl"
+              centered={false}
+              className="mx-auto mb-4"
+            />
             <h2 className="text-2xl font-semibold mb-2">Connecting to Gmail</h2>
             <p className="text-muted-foreground">
               Please wait while we complete the authentication...

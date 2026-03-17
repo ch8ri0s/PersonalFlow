@@ -24,6 +24,7 @@ import {
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -405,7 +406,7 @@ export const VirtualizedContactTable: React.FC<
         className="flex items-center justify-center h-64"
         data-testid="virtualized-contact-table-loading"
       >
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-action-primary"></div>
+        <LoadingSpinner size="md" centered={false} />
         <span className="ml-2 text-muted-foreground">Loading contacts...</span>
       </div>
     );

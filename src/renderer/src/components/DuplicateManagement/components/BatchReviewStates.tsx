@@ -12,6 +12,7 @@
 import React from 'react';
 import { FaArrowLeft, FaTimes, FaCheck } from 'react-icons/fa';
 import type { BatchProgress } from '../hooks/useBatchReviewState';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface BatchReviewErrorProps {
   error: string;
@@ -77,10 +78,7 @@ export const BatchReviewLoading: React.FC = () => (
     data-testid="batch-review-loading"
   >
     <div className="text-center">
-      <div
-        className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"
-        aria-hidden="true"
-      />
+      <LoadingSpinner size="md" centered={false} />
       <p
         className="mt-4 text-sm text-muted-foreground"
         data-testid="batch-review-loading-text"

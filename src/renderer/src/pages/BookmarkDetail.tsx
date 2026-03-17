@@ -24,6 +24,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useToast } from '../hooks/app/useToast';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Button } from '../ui/shadcn/button';
 import {
   Tooltip,
@@ -250,7 +251,7 @@ const BookmarkDetail: React.FC = () => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <LoadingSpinner size="md" centered={false} />
       </div>
     );
   }

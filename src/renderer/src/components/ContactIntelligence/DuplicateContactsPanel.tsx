@@ -10,6 +10,7 @@ import {
   Eye,
   RefreshCw,
 } from 'lucide-react';
+import { LoadingSpinner } from '../LoadingSpinner';
 import {
   Button,
   Card,
@@ -129,8 +130,8 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             className="flex items-center justify-center py-8"
             data-testid="intelligence-duplicates-panel-loading"
           >
-            <Loader2 className="h-6 w-6 animate-spin mr-2" />
-            <span className="text-muted-foreground">
+            <LoadingSpinner size="sm" centered={false} />
+            <span className="text-muted-foreground ml-2">
               {tIntelligence('loadingDuplicates')}
             </span>
           </div>

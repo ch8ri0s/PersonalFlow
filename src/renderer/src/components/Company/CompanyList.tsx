@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Building2, Loader2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
+import { LoadingSpinner } from '../LoadingSpinner';
 import CompanyCard from './CompanyCard';
 import { useTranslation } from '../../hooks';
 
@@ -59,8 +60,8 @@ const CompanyList: React.FC<CompanyListProps> = ({
         data-testid={`${dataTestId || 'company-list'}-loading`}
         className="flex items-center justify-center py-8"
       >
-        <Loader2 className="w-6 h-6 animate-spin mr-2" />
-        {tCompanies('loadingCompanies')}
+        <LoadingSpinner size="sm" centered={false} />
+        <span className="ml-2">{tCompanies('loadingCompanies')}</span>
       </div>
     );
   }

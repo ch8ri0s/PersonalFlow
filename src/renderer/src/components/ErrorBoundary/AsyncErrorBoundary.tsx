@@ -15,7 +15,8 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { logger } from '../../utils/logger';
-import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 export interface AsyncErrorBoundaryProps {
   children: ReactNode;
@@ -98,7 +99,7 @@ export class AsyncErrorBoundary extends Component<
       return (
         <div className="flex items-center justify-center p-8">
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">Loading...</p>
           </div>
         </div>

@@ -24,6 +24,7 @@ import {
   Badge,
 } from '../ui';
 import { logger } from '../utils/logger';
+import { LoadingSpinner } from './LoadingSpinner';
 
 interface ConnectorAnalytics {
   connectorName: string;
@@ -304,7 +305,7 @@ export const ConnectorAnalyticsDashboard: FC = () => {
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center py-8">
-            <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
+            <LoadingSpinner size="md" centered={false} />
           </div>
         </CardContent>
       </Card>

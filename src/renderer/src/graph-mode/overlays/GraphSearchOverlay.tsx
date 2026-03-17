@@ -12,6 +12,7 @@ import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 
 export const GraphSearchOverlay: React.FC = () => {
   const { tGraphMode } = useTranslation();
@@ -99,8 +100,8 @@ export const GraphSearchOverlay: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-2">
           {isSearching && (
             <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-              <div className="animate-spin rounded-full h-4 w-4 border-2 border-action-primary border-t-transparent mr-2" />
-              {tGraphMode('search.searching')}
+              <LoadingSpinner size="xs" centered={false} />
+              <span className="ml-2">{tGraphMode('search.searching')}</span>
             </div>
           )}
 

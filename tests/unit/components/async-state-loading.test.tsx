@@ -48,31 +48,29 @@ describe('LoadingSpinner Component', () => {
     render(<LoadingSpinner />);
 
     expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
-    expect(screen.getByTestId('loading-spinner-spinner')).toBeInTheDocument();
   });
 
   it('should render loading spinner with custom testid', () => {
     render(<LoadingSpinner data-testid="custom-loading" />);
 
     expect(screen.getByTestId('custom-loading')).toBeInTheDocument();
-    expect(screen.getByTestId('custom-loading-spinner')).toBeInTheDocument();
   });
 
-  it('should have proper spinning animation classes', () => {
+  it('should have proper role for accessibility', () => {
     render(<LoadingSpinner />);
 
-    const spinner = screen.getByTestId('loading-spinner-spinner');
-    expect(spinner).toHaveClass('animate-spin');
-    expect(spinner).toHaveClass('rounded-full');
+    const spinner = screen.getByTestId('loading-spinner');
+    expect(spinner).toHaveAttribute('role', 'status');
   });
 
   it('should have proper centering classes', () => {
     render(<LoadingSpinner />);
 
-    const container = screen.getByTestId('loading-spinner');
-    expect(container).toHaveClass('flex');
-    expect(container).toHaveClass('justify-center');
-    expect(container).toHaveClass('items-center');
+    // The centered wrapper contains the spinner
+    const wrapper = screen.getByTestId('loading-spinner').parentElement!;
+    expect(wrapper).toHaveClass('flex');
+    expect(wrapper).toHaveClass('justify-center');
+    expect(wrapper).toHaveClass('items-center');
   });
 });
 
@@ -109,7 +107,7 @@ describe('CompanyList Loading States', () => {
       );
 
       const loadingContainer = screen.getByTestId('company-list-loading');
-      const spinner = loadingContainer.querySelector('.animate-spin');
+      const spinner = loadingContainer.querySelector('[role="status"]');
       expect(spinner).toBeInTheDocument();
     });
 
@@ -179,7 +177,9 @@ describe('CompanyList Loading States', () => {
         />
       );
 
-      expect(screen.queryByTestId('company-list-loading')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('company-list-loading')
+      ).not.toBeInTheDocument();
       expect(screen.queryByTestId('company-list')).not.toBeInTheDocument();
     });
   });
@@ -210,7 +210,9 @@ describe('CompanyList Loading States', () => {
         />
       );
 
-      expect(screen.queryByTestId('company-list-loading')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('company-list-loading')
+      ).not.toBeInTheDocument();
     });
 
     it('should not show empty state when companies exist', () => {
@@ -223,7 +225,9 @@ describe('CompanyList Loading States', () => {
         />
       );
 
-      expect(screen.queryByTestId('company-list-empty')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('company-list-empty')
+      ).not.toBeInTheDocument();
     });
 
     it('should render all companies with proper testids', () => {
@@ -264,7 +268,9 @@ describe('CompanyList Loading States', () => {
       );
 
       await waitFor(() => {
-        expect(screen.queryByTestId('company-list-loading')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('company-list-loading')
+        ).not.toBeInTheDocument();
         expect(screen.getByTestId('company-list')).toBeInTheDocument();
       });
     });
@@ -291,7 +297,9 @@ describe('CompanyList Loading States', () => {
       );
 
       await waitFor(() => {
-        expect(screen.queryByTestId('company-list-loading')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('company-list-loading')
+        ).not.toBeInTheDocument();
         expect(screen.getByTestId('company-list-empty')).toBeInTheDocument();
       });
     });
@@ -386,7 +394,9 @@ describe('CompanyList Loading States', () => {
         />
       );
 
-      expect(screen.getByTestId('custom-company-list-loading')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('custom-company-list-loading')
+      ).toBeInTheDocument();
     });
 
     it('should support custom data-testid for empty state', () => {
@@ -400,7 +410,9 @@ describe('CompanyList Loading States', () => {
         />
       );
 
-      expect(screen.getByTestId('custom-company-list-empty')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('custom-company-list-empty')
+      ).toBeInTheDocument();
     });
 
     it('should support custom data-testid for loaded state', () => {
@@ -556,7 +568,9 @@ describe('Async Data Fetching Patterns', () => {
       const loaded = screen.queryByTestId('company-list');
       const empty = screen.queryByTestId('company-list-empty');
 
-      const visibleStates = [loading, loaded, empty].filter(el => el !== null);
+      const visibleStates = [loading, loaded, empty].filter(
+        (el) => el !== null
+      );
       expect(visibleStates.length).toBeLessThanOrEqual(1);
     });
   });
@@ -673,7 +687,9 @@ describe('Error State Handling', () => {
       );
 
       await waitFor(() => {
-        expect(screen.queryByTestId('company-list-loading')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('company-list-loading')
+        ).not.toBeInTheDocument();
         expect(screen.getByTestId('company-list')).toBeInTheDocument();
       });
     });

@@ -5,7 +5,8 @@
  */
 
 import React from 'react';
-import { Loader2, Network } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Props for GraphLoadingState component
@@ -50,19 +51,7 @@ export const GraphLoadingState: React.FC<GraphLoadingStateProps> = ({
     <div className="flex flex-col items-center justify-center h-full w-full bg-background">
       <div className="flex flex-col items-center gap-6 max-w-md text-center p-8">
         {/* Animated icon */}
-        <div className="relative">
-          {/* Spinning outer ring */}
-          <div className="absolute inset-0 border-4 border-primary/20 rounded-full" />
-          <div className="absolute inset-0 border-4 border-t-primary rounded-full animate-spin" />
-
-          {/* Inner icon */}
-          <div className="relative bg-background rounded-full p-6">
-            <Network
-              className="h-12 w-12 text-primary animate-pulse"
-              strokeWidth={1.5}
-            />
-          </div>
-        </div>
+        <LoadingSpinner size="lg" centered={false} />
 
         {/* Message */}
         <div className="space-y-2">

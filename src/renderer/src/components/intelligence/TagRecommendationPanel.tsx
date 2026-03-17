@@ -26,6 +26,7 @@ import {
   Brain,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Tag recommendation from backend intelligence service
@@ -298,7 +299,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
         </CardHeader>
         <CardContent className="flex items-center justify-center h-64">
           <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">
               Analyzing content for tag suggestions...
             </p>

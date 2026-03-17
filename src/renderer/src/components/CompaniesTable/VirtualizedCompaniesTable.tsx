@@ -26,6 +26,7 @@ import { SimpleTooltip } from '../../ui';
 import { VirtualizedDataTable } from '../../ui';
 import ContactsModal from '../ContactsModal';
 import { useNavigate } from 'react-router-dom';
+import { LoadingSpinner } from '../LoadingSpinner';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -526,11 +527,8 @@ export const VirtualizedCompaniesTable = forwardRef<
           aria-busy="true"
         >
           <div className="text-center">
-            <div
-              className="animate-spin h-8 w-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto mb-4"
-              aria-hidden="true"
-            ></div>
-            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+            <LoadingSpinner size="md" centered={false} />
+            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mt-4">
               Loading companies...
             </p>
           </div>

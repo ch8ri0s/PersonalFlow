@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { MappingTableRow } from './MappingTableRow';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface ColumnMapping {
   csv_column_name: string;
@@ -68,7 +69,7 @@ export const MappingTable: React.FC<MappingTableProps> = ({
             <tr className="bg-background">
               <td colSpan={5} className="px-6 py-8 text-center">
                 <div className="flex items-center justify-center space-x-2">
-                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-info-600" />
+                  <LoadingSpinner size="sm" centered={false} />
                   <span className="text-sm text-muted-foreground">
                     Auto-detecting column mappings...
                   </span>

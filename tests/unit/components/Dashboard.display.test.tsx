@@ -312,8 +312,8 @@ describe('Dashboard - Data Display Validation', () => {
         </MemoryRouter>
       );
 
-      // LoadingSpinner component renders an animated div with class animate-spin
-      const spinner = document.querySelector('.animate-spin');
+      // LoadingSpinner component renders with role="status"
+      const spinner = document.querySelector('[role="status"]');
       expect(spinner).toBeTruthy();
     });
 
@@ -326,7 +326,7 @@ describe('Dashboard - Data Display Validation', () => {
 
       await waitFor(() => {
         // When data is loaded, the spinner should not be present
-        expect(document.querySelector('.animate-spin')).toBeNull();
+        expect(document.querySelector('[role="status"]')).toBeNull();
       });
     });
   });

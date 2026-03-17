@@ -17,6 +17,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import AIContextBar from './ui/AIContextBar';
 import AIProcessingDashboard from './components/AIProcessingDashboard';
 import AIContextualChat from './components/AIContextualChat';
@@ -410,8 +411,8 @@ const GmailSyncPanel: React.FC = () => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-6">
-        <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-        <span>{t('aiPanel.loadingGmail')}</span>
+        <LoadingSpinner size="sm" centered={false} />
+        <span className="ml-2">{t('aiPanel.loadingGmail')}</span>
       </div>
     );
   }

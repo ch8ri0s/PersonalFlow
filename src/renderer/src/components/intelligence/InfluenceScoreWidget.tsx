@@ -24,6 +24,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Influence metrics from backend intelligence service
@@ -195,7 +196,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       <Card className={className}>
         <CardContent className="p-6">
           <div className="flex items-center gap-3">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+            <LoadingSpinner size="sm" centered={false} />
             <span className="text-sm text-muted-foreground">
               Calculating influence...
             </span>

@@ -7,6 +7,7 @@
 import React, { useEffect } from 'react';
 import { RefreshCw, CheckCheck, Inbox } from 'lucide-react';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import { useMacContactsChanges } from '../../hooks/integrations/useMacContactsChanges';
 import { ChangeReviewCard } from './ChangeReviewCard';
 
@@ -80,10 +81,7 @@ export const ChangeReviewQueue: React.FC = () => {
 
       {loading && (
         <div className="flex items-center justify-center py-8">
-          <RefreshCw
-            className="h-6 w-6 animate-spin text-muted-foreground"
-            aria-hidden="true"
-          />
+          <LoadingSpinner size="sm" centered={false} />
           <span className="sr-only">
             {t('settings.integrations.macContacts.changes.loading')}
           </span>

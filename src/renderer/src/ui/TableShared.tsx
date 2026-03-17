@@ -14,6 +14,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Button } from './shadcn/button';
 import { Input } from './shadcn/input';
 import { Alert, AlertDescription } from './Alert';
@@ -394,12 +395,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 export const TableLoadingState: React.FC<TableLoadingStateProps> = ({
   message = 'Loading...',
 }) => (
-  <div className="flex flex-col items-center justify-center py-12 space-y-4">
-    <Loader2
-      className="h-10 w-10 animate-spin text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]"
-      aria-hidden="true"
-    />
-    <p className="text-[var(--color-gray-500)] text-sm">{message}</p>
+  <div className="flex flex-col items-center justify-center py-12">
+    <LoadingSpinner size="lg" message={message} centered={false} />
   </div>
 );
 

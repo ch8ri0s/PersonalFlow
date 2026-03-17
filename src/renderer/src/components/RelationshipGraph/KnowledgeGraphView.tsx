@@ -25,6 +25,7 @@ import {
 } from './graphFilters';
 import { getMockGraphData } from './knowledgeGraphHelpers';
 import type { GraphNode, GraphEdge } from './types';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /** Maximum number of contacts rendered in the "show all" graph view. */
 const MAX_GRAPH_CONTACTS = 200;
@@ -686,7 +687,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         role="status"
         aria-live="polite"
       >
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+        <LoadingSpinner size="md" centered={false} />
         <div className="text-sm text-muted-foreground">
           {tGraphMode('loading')}
         </div>

@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
@@ -291,9 +292,10 @@ export const LinkedInOnboarding: React.FC = () => {
         >
           {isPolling && !extensionError && (
             <div aria-live="polite">
-              <Loader2
-                className="w-16 h-16 mx-auto mb-4 animate-spin text-primary"
-                aria-hidden="true"
+              <LoadingSpinner
+                size="xl"
+                centered={false}
+                className="mx-auto mb-4"
               />
               <h2 className="text-2xl font-semibold text-foreground mb-2">
                 {t('onboarding.linkedin.connect.waiting')}

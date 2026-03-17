@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Upload, File, CheckCircle } from 'lucide-react';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface UploadDropZoneProps {
   isDragging: boolean;
@@ -83,7 +84,7 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
       {isUploading && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/80 rounded-lg">
           <div className="flex flex-col items-center space-y-2">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-info-600" />
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">
               Uploading and parsing CSV...
             </p>

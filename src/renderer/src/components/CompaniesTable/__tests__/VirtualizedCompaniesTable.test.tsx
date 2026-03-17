@@ -198,8 +198,7 @@ describe('VirtualizedCompaniesTable', () => {
 
       expect(screen.getByText('Loading companies...')).toBeInTheDocument();
       // Should show loading spinner
-      const spinner = document.querySelector('.animate-spin');
-      expect(spinner).toBeInTheDocument();
+      expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
     });
 
     it('should not render data table when loading', () => {

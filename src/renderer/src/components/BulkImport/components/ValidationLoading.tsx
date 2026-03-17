@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface ValidationLoadingProps {
   'data-testid'?: string;
@@ -21,8 +22,8 @@ export const ValidationLoading: React.FC<ValidationLoadingProps> = ({
       className="space-y-6"
     >
       <div className="text-center py-12">
-        <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-primary mx-auto mb-4" />
-        <h3 className="text-lg font-semibold text-foreground mb-2">
+        <LoadingSpinner size="xl" centered={false} />
+        <h3 className="text-lg font-semibold text-foreground mb-2 mt-4">
           Validating Data...
         </h3>
         <p className="text-sm text-muted-foreground">

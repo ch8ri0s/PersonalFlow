@@ -13,6 +13,7 @@ import {
 } from '../ui';
 import { AlertTriangle, Activity, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 import { getHealthColor } from './utils/healthDashboardHelpers';
 import { HealthScoreCard } from './components/HealthScoreCard';
 import { OverviewTab } from './components/OverviewTab';
@@ -118,7 +119,7 @@ const LoadingState: React.FC<{ className?: string }> = ({ className }) => (
     </CardHeader>
     <CardContent className="flex items-center justify-center h-96">
       <div className="text-center space-y-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto" />
+        <LoadingSpinner size="lg" centered={false} />
         <p className="text-sm text-muted-foreground">
           Analyzing your network health...
         </p>

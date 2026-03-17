@@ -19,7 +19,8 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, Loader2 } from 'lucide-react';
+import { Bookmark } from 'lucide-react';
+import { LoadingSpinner } from '../LoadingSpinner';
 import { cn } from '../../lib/utils';
 import { SavedPathItem } from './SavedPathItem';
 import type { SavedPathSummary } from '../../types/domain/savedPath';
@@ -75,8 +76,10 @@ const LoadingState = (): React.ReactElement => {
 
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-4" />
-      <p className="text-sm text-muted-foreground">{t('savedPaths.loading')}</p>
+      <LoadingSpinner size="md" centered={false} />
+      <p className="text-sm text-muted-foreground mt-4">
+        {t('savedPaths.loading')}
+      </p>
     </div>
   );
 };

@@ -68,7 +68,6 @@ vi.mock('../../../services/AnalyticsService', () => ({
     trackError: vi.fn(),
     flush: vi.fn(),
     getStatus: vi.fn(),
-    identifyUser: vi.fn(),
   },
 }));
 

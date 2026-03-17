@@ -594,33 +594,16 @@ describe('VirtualizedCompaniesTable', () => {
     });
   });
 
-  describe('Fallback Data Fetching', () => {
-    it('should fetch companies when no props provided', async () => {
-      const mockCompanies = [
-        {
-          id: '1',
-          name: 'Fetched Company',
-          industry: 'Technology',
-          contact_count: 5,
-        },
-      ];
+  describe('Controlled Component (no fallback fetch)', () => {
+    it('should render empty state when no companies provided', () => {
+      renderWithRouter(<VirtualizedCompaniesTable companies={[]} />);
 
-      mockSearchCompanyDashboard.mockResolvedValue({
-        success: true,
-        data: mockCompanies,
-      });
-
-      renderWithRouter(<VirtualizedCompaniesTable />);
-
-      await waitFor(() => {
-        expect(mockSearchCompanyDashboard).toHaveBeenCalledWith({
-          orderBy: 'contact_count',
-          orderDirection: 'DESC',
-        });
-      });
+      expect(screen.getByTestId('empty-state')).toBeInTheDocument();
+      // Should NOT self-fetch — component is fully controlled by props
+      expect(mockSearchCompanyDashboard).not.toHaveBeenCalled();
     });
 
-    it('should not fetch companies when props are provided', async () => {
+    it('should not fetch companies — data comes from props', async () => {
       renderWithRouter(
         <VirtualizedCompaniesTable
           companies={mockCompaniesWithCamelCase}
@@ -628,62 +611,28 @@ describe('VirtualizedCompaniesTable', () => {
         />
       );
 
-      // Wait a bit to ensure no fetch happens
       await waitFor(() => {
         expect(screen.getByText('Acme Corporation')).toBeInTheDocument();
       });
 
       expect(mockSearchCompanyDashboard).not.toHaveBeenCalled();
     });
-
-    it('should handle fetch errors gracefully', async () => {
-      mockSearchCompanyDashboard.mockResolvedValue({
-        success: false,
-        error: 'Database connection failed',
-      });
-
-      renderWithRouter(<VirtualizedCompaniesTable />);
-
-      await waitFor(() => {
-        expect(mockSearchCompanyDashboard).toHaveBeenCalled();
-      });
-
-      // Component should handle error internally
-      // Error would be set in component state
-    });
-
-    it('should handle API exceptions during fetch', async () => {
-      mockSearchCompanyDashboard.mockRejectedValue(
-        new Error('Network timeout')
-      );
-
-      renderWithRouter(<VirtualizedCompaniesTable />);
-
-      await waitFor(() => {
-        expect(mockSearchCompanyDashboard).toHaveBeenCalled();
-      });
-
-      // Component should catch exception and set error state
-    });
   });
 
   describe('Settings Integration', () => {
-    it('should load page size from settings on mount', async () => {
-      mockGetAllSettings.mockResolvedValue({
-        success: true,
-        data: { companiesPerPage: 50 },
-      });
-
+    it('should use serverPagination pageSize when provided (Zustand is source of truth)', async () => {
       renderWithRouter(
         <VirtualizedCompaniesTable
           companies={mockCompaniesWithCamelCase}
           isLoading={false}
+          serverPagination={{ pageIndex: 0, pageSize: 50 }}
+          onServerPaginationChange={vi.fn()}
         />
       );
 
-      await waitFor(() => {
-        expect(mockGetAllSettings).toHaveBeenCalled();
-      });
+      // Component should NOT call getAll settings on mount — Zustand store owns pageSize
+      expect(mockGetAllSettings).not.toHaveBeenCalled();
+      expect(screen.getByText('Acme Corporation')).toBeInTheDocument();
     });
 
     it('should use default page size when settings fail to load', async () => {
@@ -725,8 +674,7 @@ describe('VirtualizedCompaniesTable', () => {
         <VirtualizedCompaniesTable companies={undefined} isLoading={false} />
       );
 
-      // Should attempt to fetch data
-      // Component should not crash
+      // Component should not crash — renders empty state
       expect(
         screen.queryByText('Loading companies...')
       ).not.toBeInTheDocument();
@@ -856,11 +804,6 @@ describe('VirtualizedCompaniesTable', () => {
     it('should expose refreshData method via ref', async () => {
       const ref = { current: null as any };
 
-      mockSearchCompanyDashboard.mockResolvedValue({
-        success: true,
-        data: mockCompaniesWithSnakeCase,
-      });
-
       renderWithRouter(
         <VirtualizedCompaniesTable
           ref={ref as any}
@@ -877,33 +820,27 @@ describe('VirtualizedCompaniesTable', () => {
       expect(typeof ref.current.refreshData).toBe('function');
     });
 
-    it('should refetch data when refreshData is called', async () => {
+    it('should call onRetry when refreshData is called', async () => {
       const ref = { current: null as any };
-
-      mockSearchCompanyDashboard.mockResolvedValue({
-        success: true,
-        data: mockCompaniesWithSnakeCase,
-      });
+      const mockOnRetry = vi.fn();
 
       renderWithRouter(
-        <VirtualizedCompaniesTable ref={ref as any} isLoading={false} />
+        <VirtualizedCompaniesTable
+          ref={ref as any}
+          companies={mockCompaniesWithCamelCase}
+          isLoading={false}
+          onRetry={mockOnRetry}
+        />
       );
 
       await waitFor(() => {
         expect(ref.current).toBeTruthy();
       });
 
-      // Clear previous calls
-      mockSearchCompanyDashboard.mockClear();
+      // Call refreshData — should delegate to onRetry
+      ref.current.refreshData();
 
-      // Call refreshData
-      await ref.current.refreshData();
-
-      expect(mockSearchCompanyDashboard).toHaveBeenCalledTimes(1);
-      expect(mockSearchCompanyDashboard).toHaveBeenCalledWith({
-        orderBy: 'contact_count',
-        orderDirection: 'DESC',
-      });
+      expect(mockOnRetry).toHaveBeenCalledTimes(1);
     });
   });
 });

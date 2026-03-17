@@ -145,21 +145,9 @@ export const VirtualizedCompaniesTable = forwardRef<
     } | null>(null);
     const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
 
-    // Pagination state
-    const [pageSize, setPageSize] = useState(20);
-
-    // Sync internal pageSize with server pagination (Zustand store is source of truth)
-    const effectivePageSize = serverPagination?.pageSize ?? pageSize;
-
-    useEffect(() => {
-      if (
-        serverPagination?.pageSize &&
-        serverPagination.pageSize !== pageSize
-      ) {
-        setPageSize(serverPagination.pageSize);
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [serverPagination?.pageSize]);
+    // Page size: Zustand store (via serverPagination) is the single source of truth.
+    // We only keep a ref to debounce IPC writes in persistentSettings.onSettingsChange.
+    const lastSavedPageSize = useRef(serverPagination?.pageSize ?? 20);
 
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
@@ -179,47 +167,11 @@ export const VirtualizedCompaniesTable = forwardRef<
       },
     }));
 
-    // Load initial settings
-    useEffect(() => {
-      const loadSettings = async () => {
-        try {
-          const response = await window.kg.settings.getAll();
-          // Only update if still mounted
-          if (
-            mountedRef.current &&
-            response?.success &&
-            response.data?.companiesPerPage
-          ) {
-            setPageSize(response.data.companiesPerPage);
-          }
-        } catch (error) {
-          if (mountedRef.current) {
-            logger.error('Failed to load settings:', error as any);
-          }
-        }
-      };
-
-      loadSettings();
-    }, []);
-
-    // Listen for page size changes from Settings page or other tables
-    useEffect(() => {
-      const handler = (e: Event) => {
-        const { key, value } = (e as CustomEvent).detail;
-        if (key === 'companiesPerPage' && mountedRef.current) {
-          setPageSize(value);
-        }
-      };
-      window.addEventListener('personalflow:page-size-changed', handler);
-      return () =>
-        window.removeEventListener('personalflow:page-size-changed', handler);
-    }, []);
-
     // Analytics tracking
     useCompaniesTableAnalytics({
       companies,
       currentPage: 1,
-      itemsPerPage: pageSize,
+      itemsPerPage: serverPagination?.pageSize ?? 20,
       searchQuery: '',
       appliedFilters: {},
       sortField: 'contact_count',
@@ -506,7 +458,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           searchColumn="name"
           searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}
-          pageSize={effectivePageSize}
+          pageSize={serverPagination?.pageSize ?? 20}
           emptyMessage={tCompanies('noCompaniesFound')}
           virtualized={false}
           estimatedRowHeight={60}
@@ -516,22 +468,17 @@ export const VirtualizedCompaniesTable = forwardRef<
           persistentSettings={{
             key: 'company-table',
             onSettingsChange: async (settings: any) => {
-              // Save page size changes to settings using typed API
-              if (settings.pageSize && settings.pageSize !== pageSize) {
+              // Only persist to IPC when pageSize actually changed (prevents render loops)
+              if (
+                settings.pageSize &&
+                settings.pageSize !== lastSavedPageSize.current
+              ) {
+                lastSavedPageSize.current = settings.pageSize;
                 try {
                   await window.kg.settings.update({
                     companiesPerPage: settings.pageSize,
                     contactsPerPage: settings.pageSize,
                   });
-                  setPageSize(settings.pageSize);
-                  window.dispatchEvent(
-                    new CustomEvent('personalflow:page-size-changed', {
-                      detail: {
-                        key: 'contactsPerPage',
-                        value: settings.pageSize,
-                      },
-                    })
-                  );
                 } catch (error: any) {
                   logger.error(
                     'Failed to save company page size setting:',

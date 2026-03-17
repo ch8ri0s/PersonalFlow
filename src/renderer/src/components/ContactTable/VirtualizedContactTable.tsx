@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
@@ -80,17 +86,9 @@ export const VirtualizedContactTable: React.FC<
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
-  const [pageSize, setPageSize] = useState(20);
-
-  // Sync internal pageSize with server pagination (Zustand store is source of truth)
-  const effectivePageSize = serverPagination?.pageSize ?? pageSize;
-
-  useEffect(() => {
-    if (serverPagination?.pageSize && serverPagination.pageSize !== pageSize) {
-      setPageSize(serverPagination.pageSize);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverPagination?.pageSize]);
+  // Page size: Zustand store (via serverPagination) is the single source of truth.
+  // We only keep a ref to debounce IPC writes in persistentSettings.onSettingsChange.
+  const lastSavedPageSize = useRef(serverPagination?.pageSize ?? 20);
 
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
@@ -305,35 +303,6 @@ export const VirtualizedContactTable: React.FC<
     [selectedContactIds, bulkOps, tContacts, handleClearSelection, toast]
   );
 
-  // Load page size from settings using IPC
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const response = await window.kg.invoke('kg:settings:get-all');
-        if (response?.success && response.data?.contactsPerPage) {
-          setPageSize(response.data.contactsPerPage);
-        }
-      } catch {
-        logger.error('Failed to load settings');
-      }
-    };
-
-    loadSettings();
-  }, []);
-
-  // Listen for page size changes from Settings page or other tables
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const { key, value } = (e as CustomEvent).detail;
-      if (key === 'contactsPerPage') {
-        setPageSize(value);
-      }
-    };
-    window.addEventListener('personalflow:page-size-changed', handler);
-    return () =>
-      window.removeEventListener('personalflow:page-size-changed', handler);
-  }, []);
-
   // Column persistence
   useColumnPersistence({
     key: 'contact-table',
@@ -465,7 +434,7 @@ export const VirtualizedContactTable: React.FC<
         serverPagination={serverPagination}
         onServerPaginationChange={onServerPaginationChange}
         overscan={5}
-        pageSize={effectivePageSize}
+        pageSize={serverPagination?.pageSize ?? 20}
         showColumnStats={false}
         showFooterStats={true}
         columnCalculations={columnCalculations}
@@ -478,22 +447,17 @@ export const VirtualizedContactTable: React.FC<
         persistentSettings={{
           key: 'contact-table',
           onSettingsChange: async (settings) => {
-            // Save page size changes to settings using IPC
-            if (settings.pageSize && settings.pageSize !== pageSize) {
+            // Only persist to IPC when pageSize actually changed (prevents render loops)
+            if (
+              settings.pageSize &&
+              settings.pageSize !== lastSavedPageSize.current
+            ) {
+              lastSavedPageSize.current = settings.pageSize;
               try {
                 await window.kg.invoke('kg:settings:update', {
                   contactsPerPage: settings.pageSize,
                   companiesPerPage: settings.pageSize,
                 });
-                setPageSize(settings.pageSize);
-                window.dispatchEvent(
-                  new CustomEvent('personalflow:page-size-changed', {
-                    detail: {
-                      key: 'companiesPerPage',
-                      value: settings.pageSize,
-                    },
-                  })
-                );
               } catch {
                 logger.error('Failed to save page size setting');
               }

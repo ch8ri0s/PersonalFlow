@@ -29,6 +29,12 @@ async function transformMixedEntities(
     }
   }
 
+  if (!services.db) {
+    logger.error('Cannot transform entities: database not initialized');
+    return entities;
+  }
+  const db = services.db;
+
   const { transformEntityToContact } =
     await import('../../../services/transformers/entityToContact.js');
   const { transformEntityToCompany } =
@@ -40,7 +46,7 @@ async function transformMixedEntities(
   const companyIds = entities
     .filter((e: any) => e.type === 'Company')
     .map((e: any) => e.id);
-  const relationRepo = new RelationRepository(services.db!);
+  const relationRepo = new RelationRepository(db);
   const companyCountsMap = await relationRepo.batchCountRelatedEntities(
     companyIds,
     'Contact'
@@ -50,15 +56,12 @@ async function transformMixedEntities(
     entities.map(async (entity: any) => {
       if (entity.type === 'Contact') {
         const hydratedEntity = hydratedContacts.get(entity.id) || entity;
-        return await transformEntityToContact(
-          hydratedEntity,
-          services.db! as any
-        );
+        return await transformEntityToContact(hydratedEntity, db);
       }
       if (entity.type === 'Company') {
         return await transformEntityToCompany(
           entity,
-          services.db! as any,
+          db,
           companyCountsMap.get(entity.id) ?? 0
         );
       }
@@ -146,6 +149,7 @@ export function registerEntityHandlers(
         result.data.type === 'Contact' &&
         services.db
       ) {
+        const db = services.db;
         // Auto-hydrate contact with emails/phones
         let entityToTransform = result.data;
         if (services.contactHydrationService) {
@@ -162,7 +166,7 @@ export function registerEntityHandlers(
           await import('../../../services/transformers/entityToContact.js');
         const transformedContact = await transformEntityToContact(
           entityToTransform,
-          services.db as any
+          db
         );
         return {
           ...result,
@@ -177,11 +181,12 @@ export function registerEntityHandlers(
         result.data.type === 'Company' &&
         services.db
       ) {
+        const db = services.db;
         const { transformEntityToCompany } =
           await import('../../../services/transformers/entityToCompany.js');
         const transformedCompany = await transformEntityToCompany(
           result.data,
-          services.db as any
+          db
         );
         return {
           ...result,

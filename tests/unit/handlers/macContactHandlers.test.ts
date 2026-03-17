@@ -54,8 +54,8 @@ describe('macOS Contacts IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 21 macContacts handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(21);
+    it('should register all 23 macContacts handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(23);
     });
 
     it('should register macContacts:getStatus handler', () => {
@@ -111,6 +111,13 @@ describe('macOS Contacts IPC Handlers', () => {
 
     it('should register macContacts:deleteSyncState handler', () => {
       expect(registeredHandlers.has('macContacts:deleteSyncState')).toBe(true);
+    });
+
+    it('should register macContacts:setAutoSync handler', () => {
+      expect(registeredHandlers.has('macContacts:setAutoSync')).toBe(true);
+      expect(
+        registeredHandlers.get('macContacts:setAutoSync').rateLimit
+      ).toEqual({ maxRequests: 10, windowMs: 60000 });
     });
   });
 

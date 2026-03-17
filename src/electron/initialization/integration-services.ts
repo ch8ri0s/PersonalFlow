@@ -29,6 +29,7 @@ import { TransactionManager } from '../../services/kg/TransactionManager';
 import { PlatformChecker } from '../../utils/PlatformChecker';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
+import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 
 /**
  * Initialize integration services
@@ -55,6 +56,7 @@ export async function initializeIntegrationServices(
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
+  autoSyncScheduler: AppleContactsAutoSyncScheduler;
 }> {
   const {
     kgEntityService,
@@ -103,6 +105,13 @@ export async function initializeIntegrationServices(
     relationshipService: kgRelationshipService as any,
   });
 
+  // Story 9-5: Auto-sync scheduler
+  const autoSyncScheduler = new AppleContactsAutoSyncScheduler({
+    changeService: macContactsChangeService,
+    settingsService: kgSettingsService as any,
+    syncService: appleSyncService as any,
+  });
+
   // Story 9-3: Write-back and conflict services
   const writeBackQueueRepo = new WriteBackQueueRepository(db as any);
   const writeBackQueueService = new WriteBackQueueService(
@@ -132,8 +141,11 @@ export async function initializeIntegrationServices(
   networkStatusService.start();
   offlineQueueService.start();
 
+  // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
+  await autoSyncScheduler.start();
+
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking, NetworkStatus, OfflineQueue'
+    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue'
   );
 
   return {
@@ -149,5 +161,6 @@ export async function initializeIntegrationServices(
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
+    autoSyncScheduler,
   };
 }

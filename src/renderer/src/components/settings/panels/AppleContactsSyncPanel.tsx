@@ -98,9 +98,8 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const handleAutoSyncToggle = async () => {
     const newValue = !autoSyncEnabled;
     try {
-      await window.kg.invoke('kg:settings:update', {
-        key: 'macContacts.autoSyncEnabled',
-        value: newValue,
+      await window.kg.invoke('macContacts:setAutoSync', {
+        enabled: newValue,
       });
       setAutoSyncEnabled(newValue);
     } catch (err) {
@@ -359,9 +358,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
     return (
       <div className="p-6">
         <div className="animate-pulse">
-          <div className="h-8 bg-gray-200 rounded w-1/4 mb-4"></div>
-          <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
-          <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+          <div className="h-8 bg-muted rounded w-1/4 mb-4"></div>
+          <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
+          <div className="h-4 bg-muted rounded w-1/2"></div>
         </div>
       </div>
     );
@@ -375,10 +374,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">
+        <h2 className="text-2xl font-bold text-foreground">
           {t('settings.integrations.macContacts.title')}
         </h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-muted-foreground">
           {t('settings.integrations.macContacts.description')}
         </p>
       </div>
@@ -435,125 +434,129 @@ export const AppleContactsSyncPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Import Action (AC1, AC3) */}
-      {status?.permission === 'authorized' && (
-        <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">
-            {t('settings.integrations.macContacts.importSection')}
-          </h3>
+      {/* Import Action (AC1, AC3) — only show for first import */}
+      {status?.permission === 'authorized' &&
+        syncStates.length === 0 &&
+        !importSummary && (
+          <div className="bg-card border border-border rounded-lg p-6">
+            <h3 className="text-lg font-medium text-foreground mb-4">
+              {t('settings.integrations.macContacts.importSection')}
+            </h3>
 
-          <button
-            onClick={startImport}
-            disabled={importing || showConfirmation}
-            className="w-full px-4 py-2 bg-success-600 text-white rounded-lg hover:bg-success-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-          >
-            {importing
-              ? t('settings.integrations.macContacts.importing')
-              : t('settings.integrations.macContacts.importButton')}
-          </button>
+            <button
+              onClick={startImport}
+              disabled={importing || showConfirmation}
+              className="w-full px-4 py-2 bg-success-600 text-white rounded-lg hover:bg-success-700 disabled:bg-muted-foreground/50 disabled:cursor-not-allowed transition-colors"
+            >
+              {importing
+                ? t('settings.integrations.macContacts.importing')
+                : t('settings.integrations.macContacts.importButton')}
+            </button>
 
-          {showConfirmation && !importing && (
-            <div className="mt-4 bg-info-50 border border-info-200 rounded-lg p-4">
-              <h4 className="text-sm font-medium text-info-800 mb-2">
-                {t('settings.integrations.macContacts.confirmImport.title')}
-              </h4>
-              <p className="text-sm text-info-700 mb-1">
-                {previewCount != null
-                  ? t(
-                      'settings.integrations.macContacts.confirmImport.descriptionWithCount',
-                      { count: previewCount }
-                    )
-                  : t(
-                      'settings.integrations.macContacts.confirmImport.description'
-                    )}
-              </p>
-              <ul className="text-xs text-info-600 mb-3 list-disc list-inside space-y-0.5">
-                <li>
-                  {t(
-                    'settings.integrations.macContacts.confirmImport.bulletCreate'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'settings.integrations.macContacts.confirmImport.bulletUpdate'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'settings.integrations.macContacts.confirmImport.bulletPrivacy'
-                  )}
-                </li>
-              </ul>
-              {status?.sampleNames && status.sampleNames.length > 0 && (
-                <details className="mb-3 text-xs">
-                  <summary className="cursor-pointer text-info-700 hover:text-info-800 font-medium select-none">
+            {showConfirmation && !importing && (
+              <div className="mt-4 bg-info-50 border border-info-200 rounded-lg p-4">
+                <h4 className="text-sm font-medium text-info-800 mb-2">
+                  {t('settings.integrations.macContacts.confirmImport.title')}
+                </h4>
+                <p className="text-sm text-info-700 mb-1">
+                  {previewCount != null
+                    ? t(
+                        'settings.integrations.macContacts.confirmImport.descriptionWithCount',
+                        { count: previewCount }
+                      )
+                    : t(
+                        'settings.integrations.macContacts.confirmImport.description'
+                      )}
+                </p>
+                <ul className="text-xs text-info-600 mb-3 list-disc list-inside space-y-0.5">
+                  <li>
                     {t(
-                      'settings.integrations.macContacts.confirmImport.showSamples'
+                      'settings.integrations.macContacts.confirmImport.bulletCreate'
                     )}
-                  </summary>
-                  <ul className="mt-1.5 space-y-1 pl-1">
-                    {status.sampleNames.map((name) => (
-                      <li
-                        key={name}
-                        className="flex items-center gap-2 text-info-600"
-                      >
-                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-info-200 text-info-800 text-[10px] font-medium shrink-0">
-                          {name
-                            .split(' ')
-                            .map((w) => w[0])
-                            .join('')
-                            .slice(0, 2)
-                            .toUpperCase()}
-                        </span>
-                        {name}
-                      </li>
-                    ))}
-                    {previewCount != null && previewCount > 3 && (
-                      <li className="text-info-500 pl-7">
-                        {t(
-                          'settings.integrations.macContacts.confirmImport.andMore',
-                          { count: previewCount - 3 }
-                        )}
-                      </li>
+                  </li>
+                  <li>
+                    {t(
+                      'settings.integrations.macContacts.confirmImport.bulletUpdate'
                     )}
-                  </ul>
-                </details>
-              )}
-              <div className="flex gap-2">
-                <button
-                  onClick={importContacts}
-                  className="flex-1 px-3 py-2 text-sm bg-success-600 text-white rounded-lg hover:bg-success-700 transition-colors"
-                >
-                  {t('settings.integrations.macContacts.confirmImport.confirm')}
-                </button>
-                <button
-                  onClick={cancelImport}
-                  className="flex-1 px-3 py-2 text-sm bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {importing && (
-            <div className="mt-4">
-              <div
-                role="progressbar"
-                aria-label={t(
-                  'settings.integrations.macContacts.importingProgress'
+                  </li>
+                  <li>
+                    {t(
+                      'settings.integrations.macContacts.confirmImport.bulletPrivacy'
+                    )}
+                  </li>
+                </ul>
+                {status?.sampleNames && status.sampleNames.length > 0 && (
+                  <details className="mb-3 text-xs">
+                    <summary className="cursor-pointer text-info-700 hover:text-info-800 font-medium select-none">
+                      {t(
+                        'settings.integrations.macContacts.confirmImport.showSamples'
+                      )}
+                    </summary>
+                    <ul className="mt-1.5 space-y-1 pl-1">
+                      {status.sampleNames.map((name) => (
+                        <li
+                          key={name}
+                          className="flex items-center gap-2 text-info-600"
+                        >
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-info-200 text-info-800 text-[10px] font-medium shrink-0">
+                            {name
+                              .split(' ')
+                              .map((w) => w[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase()}
+                          </span>
+                          {name}
+                        </li>
+                      ))}
+                      {previewCount != null && previewCount > 3 && (
+                        <li className="text-info-500 pl-7">
+                          {t(
+                            'settings.integrations.macContacts.confirmImport.andMore',
+                            { count: previewCount - 3 }
+                          )}
+                        </li>
+                      )}
+                    </ul>
+                  </details>
                 )}
-                className="w-full bg-gray-200 rounded-full h-2"
-              >
-                <div className="bg-success-600 h-2 rounded-full animate-pulse w-2/3"></div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={importContacts}
+                    className="flex-1 px-3 py-2 text-sm bg-success-600 text-white rounded-lg hover:bg-success-700 transition-colors"
+                  >
+                    {t(
+                      'settings.integrations.macContacts.confirmImport.confirm'
+                    )}
+                  </button>
+                  <button
+                    onClick={cancelImport}
+                    className="flex-1 px-3 py-2 text-sm bg-card text-foreground border border-border rounded-lg hover:bg-muted/50 transition-colors"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
               </div>
-              <p className="mt-2 text-sm text-gray-500">
-                {t('settings.integrations.macContacts.importingProgress')}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+
+            {importing && (
+              <div className="mt-4">
+                <div
+                  role="progressbar"
+                  aria-label={t(
+                    'settings.integrations.macContacts.importingProgress'
+                  )}
+                  className="w-full bg-muted rounded-full h-2"
+                >
+                  <div className="bg-success-600 h-2 rounded-full animate-pulse w-2/3"></div>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {t('settings.integrations.macContacts.importingProgress')}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Import Summary — 3-bucket display (Story 9-5, AC6) */}
       {importSummary && (
@@ -562,7 +565,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
             {t('settings.integrations.macContacts.importComplete')}
           </h3>
           <div className="grid grid-cols-3 gap-3">
-            <div className="text-center p-3 bg-white rounded-lg">
+            <div className="text-center p-3 bg-card rounded-lg">
               <p className="text-2xl font-bold text-success-700">
                 {importSummary.created}
               </p>
@@ -570,7 +573,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
                 {t('settings.integrations.macContacts.created')}
               </p>
             </div>
-            <div className="text-center p-3 bg-white rounded-lg">
+            <div className="text-center p-3 bg-card rounded-lg">
               <p className="text-2xl font-bold text-info-700">
                 {importSummary.updated}
               </p>
@@ -578,7 +581,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
                 {t('settings.integrations.macContacts.matched')}
               </p>
             </div>
-            <div className="text-center p-3 bg-white rounded-lg">
+            <div className="text-center p-3 bg-card rounded-lg">
               <p className="text-2xl font-bold text-warning-600">
                 {conflictCount(importSummary.conflicts)}
               </p>
@@ -589,7 +592,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
           </div>
           {/* Error bucket — only if errors > 0 */}
           {errorCount(importSummary.errors) > 0 && (
-            <div className="text-center p-3 bg-white rounded-lg mt-3">
+            <div className="text-center p-3 bg-card rounded-lg mt-3">
               <p className="text-2xl font-bold text-error-700">
                 {errorCount(importSummary.errors)}
               </p>
@@ -615,13 +618,13 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Auto-sync Toggle (Story 9-5, AC7) */}
       {status?.permission === 'authorized' && (
-        <div className="bg-white border border-gray-200 rounded-lg p-6">
+        <div className="bg-card border border-border rounded-lg p-6">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-medium text-gray-900">
+              <h3 className="text-sm font-medium text-foreground">
                 {t('settings.integrations.macContacts.autoSyncLabel')}
               </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {t('settings.integrations.macContacts.autoSyncDescription')}
               </p>
             </div>
@@ -630,7 +633,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               aria-checked={autoSyncEnabled}
               onClick={handleAutoSyncToggle}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                autoSyncEnabled ? 'bg-success-600' : 'bg-gray-200'
+                autoSyncEnabled ? 'bg-success-600' : 'bg-muted'
               }`}
               data-testid="auto-sync-toggle"
             >
@@ -661,15 +664,15 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Connection Status (collapsible) */}
       {status?.permission === 'authorized' && (
-        <details className="bg-white border border-gray-200 rounded-lg">
+        <details className="bg-card border border-border rounded-lg">
           <summary className="p-6 cursor-pointer select-none">
-            <h3 className="text-lg font-medium text-gray-900 inline">
+            <h3 className="text-lg font-medium text-foreground inline">
               {t('settings.integrations.macContacts.connectionStatus')}
             </h3>
           </summary>
           <div className="px-6 pb-6 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-600">
+              <span className="text-sm text-muted-foreground">
                 {t('common.status')}
               </span>
               <span className="px-3 py-1 rounded-full text-sm font-medium bg-success-100 text-success-800">
@@ -678,10 +681,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
             </div>
             {status.lastSync && (
               <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-600">
+                <span className="text-sm text-muted-foreground">
                   {t('settings.integrations.macContacts.lastSync')}
                 </span>
-                <span className="text-sm text-gray-900">
+                <span className="text-sm text-foreground">
                   {new Date(status.lastSync).toLocaleString()}
                 </span>
               </div>
@@ -692,9 +695,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Sync States (collapsible) */}
       {syncStates.length > 0 && (
-        <details className="bg-white border border-gray-200 rounded-lg">
+        <details className="bg-card border border-border rounded-lg">
           <summary className="p-6 cursor-pointer select-none">
-            <h3 className="text-lg font-medium text-gray-900 inline">
+            <h3 className="text-lg font-medium text-foreground inline">
               {t('settings.integrations.macContacts.recentSyncs', {
                 count: syncStates.length,
               })}
@@ -704,13 +707,13 @@ export const AppleContactsSyncPanel: React.FC = () => {
             {syncStates.slice(0, 20).map((state) => (
               <div
                 key={state.id}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
               >
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-gray-900">
+                  <p className="text-sm font-medium text-foreground">
                     {state.contactName || state.appleIdentifier}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted-foreground">
                     {new Date(state.lastSynced).toLocaleString()}
                   </p>
                 </div>
@@ -722,7 +725,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
                         ? 'bg-warning-100 text-warning-800'
                         : state.syncStatus === 'error'
                           ? 'bg-error-100 text-error-700'
-                          : 'bg-gray-100 text-gray-800'
+                          : 'bg-muted text-foreground'
                   }`}
                 >
                   {t(

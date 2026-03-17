@@ -2209,6 +2209,7 @@ export const schemas = {
     resolveConflict: macContactsResolveConflictSchema,
     resolveAllConflicts: macContactsResolveAllConflictsSchema,
     retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+    setAutoSync: z.object({ enabled: z.boolean() }),
   },
   ai: {
     getLocalModelInfo: aiGetLocalModelInfoSchema,

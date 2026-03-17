@@ -234,6 +234,26 @@ function registerSyncStateHandlers(
   });
 
   factory.register({
+    channel: 'macContacts:resetAllImports',
+    schema: schemas.macContacts.resetAllImports,
+    rateLimit: { maxRequests: 2, windowMs: 60000 },
+    handler: async () => {
+      try {
+        if (!services || !services.appleSyncService) {
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
+        }
+        return await services.appleSyncService.resetAllImports();
+      } catch (error: any) {
+        logger.error('macContacts:resetAllImports error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  factory.register({
     channel: 'macContacts:deleteSyncState',
     schema: schemas.macContacts.deleteSyncState,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
@@ -250,6 +270,45 @@ function registerSyncStateHandlers(
         );
       } catch (error: any) {
         logger.error('macContacts:deleteSyncState error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+}
+
+// Helper function for auto-sync scheduler handler (Story 9-5)
+function registerAutoSyncHandler(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  factory.register({
+    channel: 'macContacts:setAutoSync',
+    schema: schemas.macContacts.setAutoSync,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      try {
+        if (!services?.kgSettingsService) {
+          return {
+            success: false,
+            error: 'SettingsService not initialized',
+          };
+        }
+        const settingResult = await services.kgSettingsService.setSetting({
+          key: 'macContacts.autoSyncEnabled',
+          value: params.enabled,
+        });
+        if (!settingResult?.success) {
+          return {
+            success: false,
+            error: settingResult?.error || 'Failed to update setting',
+          };
+        }
+        if (services.autoSyncScheduler) {
+          await services.autoSyncScheduler.onSettingChanged(params.enabled);
+        }
+        return { success: true, data: { enabled: params.enabled } };
+      } catch (error: any) {
+        logger.error('macContacts:setAutoSync error:', error);
         return { success: false, error: error.message };
       }
     },
@@ -552,6 +611,7 @@ export function registerMacContactHandlers(
   registerPermissionHandlers(factory, services);
   registerSyncHandlers(factory, services);
   registerSyncStateHandlers(factory, services);
+  registerAutoSyncHandler(factory, services);
   registerChangeDetectionHandlers(factory, services);
   registerWriteBackHandlers(factory, services);
   logger.info('macOS Contact handlers registered with factory');

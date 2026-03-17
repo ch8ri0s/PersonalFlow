@@ -332,6 +332,12 @@ async function shutdownAIProcessManager(services: Services): Promise<void> {
  */
 async function shutdownIntegrationServices(services: Services): Promise<void> {
   if (
+    services.autoSyncScheduler &&
+    typeof services.autoSyncScheduler.stop === 'function'
+  ) {
+    services.autoSyncScheduler.stop();
+  }
+  if (
     services.postHogAnalyticsService &&
     typeof services.postHogAnalyticsService.stop === 'function'
   ) {

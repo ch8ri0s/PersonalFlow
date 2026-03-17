@@ -38,13 +38,6 @@ export function mapAppleLabelToType(label: string): string {
   return 'other';
 }
 
-function isPrimaryLabel(label: string): boolean {
-  const lower = label.toLowerCase();
-  return lower.includes('main') || lower.includes('primary');
-}
-
-const PHONE_STRIP_REGEX = /[\s\-()]/g;
-
 // eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Complex sync logic with batch operations
 export async function syncContactMethods(
   deps: ContactMethodSyncDeps,
@@ -61,7 +54,7 @@ export async function syncContactMethods(
     // Process emails in batch
     if (appleContact.emailAddresses && appleContact.emailAddresses.length > 0) {
       // Intra-contact dedup: keep first occurrence per normalized email
-      const seenEmails = new Set<string>();
+      const seenEmails = new Map<string, string>();
       const uniqueEmailEntries: Array<{
         value: string;
         label: string;
@@ -69,9 +62,20 @@ export async function syncContactMethods(
       }> = [];
       for (const e of appleContact.emailAddresses) {
         const normalized = e.value.toLowerCase();
-        if (!seenEmails.has(normalized)) {
-          seenEmails.add(normalized);
-          uniqueEmailEntries.push({ ...e, normalized });
+        if (seenEmails.has(normalized)) {
+          logger.debug('Intra-contact email dedup: skipping duplicate', {
+            contactId,
+            email: normalized,
+            skippedLabel: e.label,
+            keptLabel: seenEmails.get(normalized),
+          });
+        } else {
+          seenEmails.set(normalized, e.label);
+          uniqueEmailEntries.push({
+            value: e.value,
+            label: e.label,
+            normalized,
+          });
         }
       }
 
@@ -100,6 +104,9 @@ export async function syncContactMethods(
 
       for (const emailData of uniqueEmailEntries) {
         const existing = existingEmailMap.get(emailData.normalized);
+        const isPrimary =
+          emailData.label.toLowerCase().includes('main') ||
+          emailData.label.toLowerCase().includes('primary');
 
         if (!existing) {
           emailOperations.push({
@@ -115,7 +122,7 @@ export async function syncContactMethods(
               type: 'has_email',
               properties: {
                 type: mapAppleLabelToType(emailData.label),
-                is_primary: isPrimaryLabel(emailData.label),
+                is_primary: isPrimary,
                 source: 'apple_contacts',
               },
             },
@@ -138,7 +145,7 @@ export async function syncContactMethods(
               type: 'has_email',
               properties: {
                 type: mapAppleLabelToType(emailData.label),
-                is_primary: isPrimaryLabel(emailData.label),
+                is_primary: isPrimary,
                 source: 'apple_contacts',
               },
             });
@@ -150,17 +157,28 @@ export async function syncContactMethods(
     // Process phones in batch
     if (appleContact.phoneNumbers && appleContact.phoneNumbers.length > 0) {
       // Intra-contact dedup: keep first occurrence per normalized phone
-      const seenPhones = new Set<string>();
+      const seenPhones = new Map<string, string>();
       const uniquePhoneEntries: Array<{
         value: string;
         label: string;
         normalized: string;
       }> = [];
       for (const p of appleContact.phoneNumbers) {
-        const normalized = p.value.replace(PHONE_STRIP_REGEX, '');
-        if (!seenPhones.has(normalized)) {
-          seenPhones.add(normalized);
-          uniquePhoneEntries.push({ ...p, normalized });
+        const normalized = p.value.replace(/[\s\-.()]/g, '');
+        if (seenPhones.has(normalized)) {
+          logger.debug('Intra-contact phone dedup: skipping duplicate', {
+            contactId,
+            phone: normalized,
+            skippedLabel: p.label,
+            keptLabel: seenPhones.get(normalized),
+          });
+        } else {
+          seenPhones.set(normalized, p.label);
+          uniquePhoneEntries.push({
+            value: p.value,
+            label: p.label,
+            normalized,
+          });
         }
       }
 
@@ -172,7 +190,7 @@ export async function syncContactMethods(
         const existingPhonesQuery = `
             SELECT * FROM entities
             WHERE type = 'Phone'
-              AND REPLACE(REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', ''), ')', '') IN (${chunk.map(() => '?').join(',')})
+              AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', ''), ')', ''), '.', '') IN (${chunk.map(() => '?').join(',')})
               AND is_current = 1
               AND deleted_at IS NULL
           `;
@@ -182,13 +200,16 @@ export async function syncContactMethods(
       }
       const existingPhoneMap = new Map(
         existingPhones.map((p) => [
-          JSON.parse(p.properties).number.replace(PHONE_STRIP_REGEX, ''),
+          JSON.parse(p.properties).number.replace(/[\s\-.()]/g, ''),
           p,
         ])
       );
 
       for (const phoneData of uniquePhoneEntries) {
         const existing = existingPhoneMap.get(phoneData.normalized);
+        const isPrimary =
+          phoneData.label.toLowerCase().includes('main') ||
+          phoneData.label.toLowerCase().includes('primary');
 
         if (!existing) {
           phoneOperations.push({
@@ -204,7 +225,7 @@ export async function syncContactMethods(
               type: 'has_phone',
               properties: {
                 type: mapAppleLabelToType(phoneData.label),
-                is_primary: isPrimaryLabel(phoneData.label),
+                is_primary: isPrimary,
                 source: 'apple_contacts',
               },
             },
@@ -227,7 +248,7 @@ export async function syncContactMethods(
               type: 'has_phone',
               properties: {
                 type: mapAppleLabelToType(phoneData.label),
-                is_primary: isPrimaryLabel(phoneData.label),
+                is_primary: isPrimary,
                 source: 'apple_contacts',
               },
             });
@@ -267,13 +288,19 @@ export async function syncContactMethods(
       }
     }
 
+    const rawEmailCount = appleContact.emailAddresses?.length || 0;
+    const rawPhoneCount = appleContact.phoneNumbers?.length || 0;
+    const dedupedEmailCount = emailOperations.length;
+    const dedupedPhoneCount = phoneOperations.length;
     const duration = performance.now() - startTime;
     logger.info(`Contact methods sync completed in ${duration.toFixed(2)}ms`, {
       contactId,
-      emailCount: appleContact.emailAddresses?.length || 0,
-      phoneCount: appleContact.phoneNumbers?.length || 0,
-      newEmails: emailOperations.length,
-      newPhones: phoneOperations.length,
+      rawEmailCount,
+      rawPhoneCount,
+      dedupedEmails: rawEmailCount - dedupedEmailCount,
+      dedupedPhones: rawPhoneCount - dedupedPhoneCount,
+      newEmails: dedupedEmailCount,
+      newPhones: dedupedPhoneCount,
     });
   } catch (error) {
     const duration = performance.now() - startTime;

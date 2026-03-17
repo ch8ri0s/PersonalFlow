@@ -132,6 +132,20 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
       expect(addresses).toContain('john@example.com');
       expect(addresses).toContain('jane@example.com');
     });
+
+    it('should use the first label when deduping (first-wins)', async () => {
+      const contact = makeAppleContact({
+        emailAddresses: [
+          { label: 'Home', value: 'john@example.com' },
+          { label: 'Work', value: 'john@example.com' },
+        ],
+      });
+
+      await syncContactMethods(deps, contactId, contact);
+
+      // Entity type comes from the first (Home) label
+      expect(deps.createdEntities[0].data.type).toBe('home');
+    });
   });
 
   describe('Intra-contact phone dedup', () => {
@@ -149,11 +163,11 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
       expect(deps.createdEntities[0].type).toBe('Phone');
     });
 
-    it('should normalize phone numbers by stripping spaces, dashes, and parentheses', async () => {
+    it('should normalize phone numbers by stripping spaces, dashes, dots, and parentheses', async () => {
       const contact = makeAppleContact({
         phoneNumbers: [
           { label: 'Home', value: '(555) 123-4567' },
-          { label: 'Work', value: '555-123-4567' },
+          { label: 'Work', value: '555.123.4567' },
           { label: 'Mobile', value: '5551234567' },
         ],
       });
@@ -289,6 +303,46 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
     });
   });
 
+  describe('Intra + cross-contact combined dedup', () => {
+    it('should dedup within contact AND link to existing DB entity', async () => {
+      // Email already exists in DB from another contact
+      const existingEmailEntity = {
+        id: 'existing-email-1',
+        type: 'Email',
+        properties: JSON.stringify({ address: 'john@example.com' }),
+        is_current: 1,
+        deleted_at: null,
+      };
+
+      (deps.executeQuery as any).mockImplementation((sql: string) => {
+        if (sql.includes("type = 'Email'")) {
+          return [existingEmailEntity];
+        }
+        return [];
+      });
+
+      // Same email listed twice on this contact (Home + Work)
+      const contact = makeAppleContact({
+        emailAddresses: [
+          { label: 'Home', value: 'john@example.com' },
+          { label: 'Work', value: 'john@example.com' },
+        ],
+      });
+
+      await syncContactMethods(deps, contactId, contact);
+
+      // No new entity — it already exists in DB
+      expect(deps.createdEntities).toHaveLength(0);
+      // Only 1 relation link (not 2) — intra-contact dedup collapsed the duplicates first
+      expect(deps.createdRelations).toHaveLength(1);
+      expect(deps.createdRelations[0]).toEqual({
+        from: contactId,
+        to: 'existing-email-1',
+        type: 'has_email',
+      });
+    });
+  });
+
   describe('Mixed scenarios', () => {
     it('should handle mix of emails and phones with duplicates', async () => {
       const contact = makeAppleContact({
@@ -310,6 +364,12 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
       const types = deps.createdEntities.map((e) => e.type);
       expect(types.filter((t) => t === 'Email')).toHaveLength(2);
       expect(types.filter((t) => t === 'Phone')).toHaveLength(1);
+
+      // Each entity gets exactly one relation
+      expect(deps.createdRelations).toHaveLength(3);
+      const relationTypes = deps.createdRelations.map((r) => r.type);
+      expect(relationTypes.filter((t) => t === 'has_email')).toHaveLength(2);
+      expect(relationTypes.filter((t) => t === 'has_phone')).toHaveLength(1);
     });
 
     it('should handle contact with no emails or phones', async () => {

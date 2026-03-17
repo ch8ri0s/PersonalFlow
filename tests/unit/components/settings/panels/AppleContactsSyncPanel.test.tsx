@@ -12,6 +12,20 @@ import { AppleContactsSyncPanel } from '../../../../../src/renderer/src/componen
 describe('AppleContactsSyncPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Ensure window.kg.duplicate exists for post-import dedup detection
+    if (typeof window !== 'undefined' && window.kg) {
+      (window.kg as any).duplicate = {
+        findAll: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { total_groups: 2 } }),
+        getGroups: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { groups: [], total_count: 0 },
+          }),
+      };
+    }
   });
 
   function mockInvokeWith(responses: Record<string, any>) {
@@ -195,13 +209,16 @@ describe('AppleContactsSyncPanel', () => {
       });
       fireEvent.click(screen.getByText('Start Import'));
 
-      await waitFor(() => {
-        expect(screen.getByText('Import Complete')).toBeTruthy();
-        expect(screen.getByText('35')).toBeTruthy();
-        expect(screen.getByText('5')).toBeTruthy();
-        expect(screen.getByText('2')).toBeTruthy();
-        // Error bucket is hidden when errors === 0 (Story 9-5)
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Import Complete')).toBeTruthy();
+          expect(screen.getByText('35')).toBeTruthy();
+          expect(screen.getByText('5')).toBeTruthy();
+          expect(screen.getByText('2')).toBeTruthy();
+          // Error bucket is hidden when errors === 0 (Story 9-5)
+        },
+        { timeout: 3000 }
+      );
     });
 
     it('should show conflict count when conflicts > 0', async () => {

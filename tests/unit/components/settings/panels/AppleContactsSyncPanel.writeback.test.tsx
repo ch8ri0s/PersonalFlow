@@ -56,6 +56,14 @@ function mockAuthorizedWithWriteBack(overrides: Record<string, unknown> = {}) {
 describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Ensure window.kg.duplicate exists for post-import dedup detection
+    if (typeof window !== 'undefined' && window.kg) {
+      (window.kg as any).duplicate = {
+        findAll: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { total_groups: 0 } }),
+      };
+    }
   });
 
   describe('Visibility', () => {
@@ -126,10 +134,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
-        expect(screen.getByTestId('writeback-toggle')).toBeTruthy();
+        expect(document.getElementById('writeBackToggle')!).toBeTruthy();
       });
 
-      const toggle = screen.getByTestId('writeback-toggle');
+      const toggle = document.getElementById('writeBackToggle')!;
       expect(toggle.getAttribute('aria-checked')).toBe('false');
     });
 
@@ -165,7 +173,7 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
-        const toggle = screen.getByTestId('writeback-toggle');
+        const toggle = document.getElementById('writeBackToggle')!;
         expect(toggle.getAttribute('aria-checked')).toBe('true');
       });
     });
@@ -176,10 +184,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
-        expect(screen.getByTestId('writeback-toggle')).toBeTruthy();
+        expect(document.getElementById('writeBackToggle')!).toBeTruthy();
       });
 
-      fireEvent.click(screen.getByTestId('writeback-toggle'));
+      fireEvent.click(document.getElementById('writeBackToggle')!);
 
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
@@ -216,11 +224,13 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByTestId('writeback-toggle').getAttribute('aria-checked')
+          document
+            .getElementById('writeBackToggle')!
+            .getAttribute('aria-checked')
         ).toBe('true');
       });
 
-      fireEvent.click(screen.getByTestId('writeback-toggle'));
+      fireEvent.click(document.getElementById('writeBackToggle')!);
 
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
@@ -286,7 +296,7 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
-        expect(screen.getByTestId('writeback-toggle')).toBeTruthy();
+        expect(document.getElementById('writeBackToggle')!).toBeTruthy();
       });
 
       // Write-back is off by default — dropdown should not be visible
@@ -699,10 +709,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       render(<AppleContactsSyncPanel />);
 
       await waitFor(() => {
-        expect(screen.getByTestId('writeback-toggle')).toBeTruthy();
+        expect(document.getElementById('writeBackToggle')!).toBeTruthy();
       });
 
-      fireEvent.click(screen.getByTestId('writeback-toggle'));
+      fireEvent.click(document.getElementById('writeBackToggle')!);
 
       await waitFor(() => {
         expect(screen.getByText('Settings update failed')).toBeTruthy();

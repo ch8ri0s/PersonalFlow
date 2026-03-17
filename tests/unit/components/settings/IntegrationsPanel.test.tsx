@@ -1004,9 +1004,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      // Pre-import state: card shows "contacts available to import"
+      // Pre-import state: connected card shows trigger button
       expect(
-        screen.getByTestId('macContacts-integration-card')
+        screen.getByTestId('macContacts-view-details-trigger')
       ).toBeInTheDocument();
       expect(
         screen.getByTestId('macContacts-status-badge')

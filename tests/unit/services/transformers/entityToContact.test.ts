@@ -13,13 +13,15 @@ import { transformEntityToContact } from '../../../../src/services/transformers/
 import type { Entity } from '../../../../src/types/database';
 
 // Mock DatabaseService
-const createMockDb = (mockRelatedData: { emails?: Entity[]; phones?: Entity[] } = {}) => ({
-  all: vi.fn().mockImplementation(async (query: string, params?: any[]) => {
-    // Check the third parameter (entity type) instead of the query string
-    if (params && params[2] === 'Email') {
+const createMockDb = (
+  mockRelatedData: { emails?: Entity[]; phones?: Entity[] } = {}
+) => ({
+  dbAll: vi.fn().mockImplementation(async (query: string, params?: any[]) => {
+    // Check the second parameter (entity type) — params are [entityId, type, entityId, type]
+    if (params && params[1] === 'Email') {
       return mockRelatedData.emails || [];
     }
-    if (params && params[2] === 'Phone') {
+    if (params && params[1] === 'Phone') {
       return mockRelatedData.phones || [];
     }
     return [];
@@ -34,7 +36,7 @@ describe('transformEntityToContact', () => {
         type: 'Contact',
         name: 'John Doe',
         properties: {
-          first_name: 'John',        // snake_case input
+          first_name: 'John', // snake_case input
           last_name: 'Doe',
           job_title: 'Engineer',
           company: 'Acme Corp',
@@ -63,7 +65,7 @@ describe('transformEntityToContact', () => {
       const contact = await transformEntityToContact(entity, mockDb);
 
       // Verify camelCase output
-      expect(contact.firstName).toBe('John');          // camelCase
+      expect(contact.firstName).toBe('John'); // camelCase
       expect(contact.lastName).toBe('Doe');
       expect(contact.jobTitle).toBe('Engineer');
       expect(contact.displayName).toBe('Johnny');
@@ -104,8 +106,8 @@ describe('transformEntityToContact', () => {
       const contact = await transformEntityToContact(entity, mockDb);
 
       expect(contact.firstName).toBe('Jane');
-      expect(contact.lastName).toBe('');        // Default empty string
-      expect(contact.jobTitle).toBeNull();      // Optional fields are null
+      expect(contact.lastName).toBe(''); // Default empty string
+      expect(contact.jobTitle).toBeNull(); // Optional fields are null
       expect(contact.company).toBeNull();
       expect(contact.email).toBeNull();
       expect(contact.phone).toBeNull();
@@ -179,7 +181,7 @@ describe('transformEntityToContact', () => {
             email: 'work@example.com',
             address: 'work@example.com',
             type: 'work',
-            is_primary: 1,           // snake_case
+            is_primary: 1, // snake_case
           },
           created_at: '2024-01-01T00:00:00Z',
           updated_at: '2024-01-01T00:00:00Z',
@@ -194,7 +196,7 @@ describe('transformEntityToContact', () => {
             email: 'personal@example.com',
             address: 'personal@example.com',
             type: 'personal',
-            is_primary: false,        // snake_case
+            is_primary: false, // snake_case
           },
           created_at: '2024-01-02T00:00:00Z',
           updated_at: '2024-01-02T00:00:00Z',
@@ -210,10 +212,10 @@ describe('transformEntityToContact', () => {
 
       // Verify first email (camelCase)
       expect(contact.emails![0].id).toBe('email-1');
-      expect(contact.emails![0].contactId).toBe('contact-email');  // camelCase
+      expect(contact.emails![0].contactId).toBe('contact-email'); // camelCase
       expect(contact.emails![0].email).toBe('work@example.com');
       expect(contact.emails![0].type).toBe('work');
-      expect(contact.emails![0].isPrimary).toBe(true);             // camelCase
+      expect(contact.emails![0].isPrimary).toBe(true); // camelCase
       expect(contact.emails![0].createdAt).toBe('2024-01-01T00:00:00Z');
 
       // Verify snake_case properties are NOT present
@@ -258,8 +260,8 @@ describe('transformEntityToContact', () => {
 
       expect(contact.emails).toHaveLength(1);
       expect(contact.emails![0].email).toBe('test@example.com');
-      expect(contact.emails![0].type).toBe('work');      // Default
-      expect(contact.emails![0].isPrimary).toBe(true);   // First email is primary
+      expect(contact.emails![0].type).toBe('work'); // Default
+      expect(contact.emails![0].isPrimary).toBe(true); // First email is primary
     });
   });
 
@@ -288,8 +290,8 @@ describe('transformEntityToContact', () => {
             phone: '+1-555-0100',
             number: '+1-555-0100',
             type: 'mobile',
-            is_primary: 1,           // snake_case
-            is_whatsapp: 1,          // snake_case
+            is_primary: 1, // snake_case
+            is_whatsapp: 1, // snake_case
           },
           created_at: '2024-01-01T00:00:00Z',
           updated_at: '2024-01-01T00:00:00Z',
@@ -303,8 +305,8 @@ describe('transformEntityToContact', () => {
           properties: {
             phone: '+1-555-0200',
             type: 'work',
-            is_primary: false,        // snake_case
-            is_whatsapp: false,       // snake_case
+            is_primary: false, // snake_case
+            is_whatsapp: false, // snake_case
           },
           created_at: '2024-01-02T00:00:00Z',
           updated_at: '2024-01-02T00:00:00Z',
@@ -320,11 +322,11 @@ describe('transformEntityToContact', () => {
 
       // Verify first phone (camelCase)
       expect(contact.phones![0].id).toBe('phone-1');
-      expect(contact.phones![0].contactId).toBe('contact-phone');  // camelCase
+      expect(contact.phones![0].contactId).toBe('contact-phone'); // camelCase
       expect(contact.phones![0].phone).toBe('+1-555-0100');
       expect(contact.phones![0].type).toBe('mobile');
-      expect(contact.phones![0].isPrimary).toBe(true);             // camelCase
-      expect(contact.phones![0].isWhatsapp).toBe(true);            // camelCase
+      expect(contact.phones![0].isPrimary).toBe(true); // camelCase
+      expect(contact.phones![0].isWhatsapp).toBe(true); // camelCase
       expect(contact.phones![0].createdAt).toBe('2024-01-01T00:00:00Z');
 
       // Verify snake_case properties are NOT present
@@ -402,7 +404,7 @@ describe('transformEntityToContact', () => {
         properties: {
           first_name: 'LinkedIn',
           last_name: 'User',
-          linkedin_url: 'https://linkedin.com/in/testuser',  // Alternative name
+          linkedin_url: 'https://linkedin.com/in/testuser', // Alternative name
         },
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
@@ -502,11 +504,13 @@ describe('transformEntityToContact', () => {
       const mockDb = createMockDb();
       await transformEntityToContact(entity, mockDb);
 
-      // Verify database was queried for emails (params: [entityId, entityId, 'Email'])
-      expect(mockDb.all).toHaveBeenCalledWith(
-        expect.any(String),
-        ['contact-query', 'contact-query', 'Email']
-      );
+      // Verify database was queried for emails (params: [entityId, type, entityId, type])
+      expect(mockDb.dbAll).toHaveBeenCalledWith(expect.any(String), [
+        'contact-query',
+        'Email',
+        'contact-query',
+        'Email',
+      ]);
     });
 
     it('should query for related Phone entities', async () => {
@@ -524,11 +528,13 @@ describe('transformEntityToContact', () => {
       const mockDb = createMockDb();
       await transformEntityToContact(entity, mockDb);
 
-      // Verify database was queried for phones (params: [entityId, entityId, 'Phone'])
-      expect(mockDb.all).toHaveBeenCalledWith(
-        expect.any(String),
-        ['contact-query-phone', 'contact-query-phone', 'Phone']
-      );
+      // Verify database was queried for phones (params: [entityId, type, entityId, type])
+      expect(mockDb.dbAll).toHaveBeenCalledWith(expect.any(String), [
+        'contact-query-phone',
+        'Phone',
+        'contact-query-phone',
+        'Phone',
+      ]);
     });
 
     it('should handle database query errors gracefully', async () => {
@@ -544,7 +550,7 @@ describe('transformEntityToContact', () => {
       };
 
       const mockDb = {
-        all: vi.fn().mockRejectedValue(new Error('Database error')),
+        dbAll: vi.fn().mockRejectedValue(new Error('Database error')),
       };
 
       // Should not throw, should return empty arrays

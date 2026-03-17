@@ -100,6 +100,8 @@ describe('Dashboard - Data Display Validation', () => {
       loading: false,
       error: null,
       refetch: vi.fn(),
+      totalContacts: mockDashboardMetrics.totalContacts,
+      totalCompanies: mockDashboardMetrics.totalCompanies,
     });
 
     vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation(
@@ -174,6 +176,14 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should display zero when no contacts exist', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
+      });
       vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
         data: [],
         loading: false,
@@ -195,6 +205,14 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should handle undefined data gracefully', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
+      });
       vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
         data: undefined,
         loading: false,

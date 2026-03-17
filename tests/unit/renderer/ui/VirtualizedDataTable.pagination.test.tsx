@@ -277,7 +277,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Verify settings were loaded from backend
       await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all');
+        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
       });
 
       // With 100 rows and page size 50 → 2 pages → TopPaginationBar shown (select element)
@@ -311,11 +311,12 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       // Component prop says 20, but backend should win
       renderTable(data, 20);
 
-      // With 100 rows and page size 100 → 1 page → PageSizeSelector shown (button "100 per page")
+      // With 100 rows and page size 100 → TopPaginationBar select shows value 100
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /100 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('100');
       });
     });
 
@@ -468,13 +469,14 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       // Unmount
       unmount();
 
-      // Re-mount should load 100 from backend → 50 rows / 100 per page = 1 page → button
+      // Re-mount should load 100 from backend → 50 rows / 100 per page → select shows 100
       renderTable(data, 20);
 
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /100 per page/i })
-        ).toBeInTheDocument();
+        const select = screen.getByRole('combobox', {
+          name: /pagination.rowsPerPage/i,
+        });
+        expect(select).toHaveValue('100');
       });
     });
   });
@@ -567,7 +569,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Verify it loaded the correct setting
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all');
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
     });
   });
 
@@ -662,7 +664,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Should have called get-all to read settings
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all');
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
     });
   });
 });

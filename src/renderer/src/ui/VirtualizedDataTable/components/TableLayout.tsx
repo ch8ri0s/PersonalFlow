@@ -77,7 +77,9 @@ export const TableLayout = <TData,>({
   const effectiveTotalRows = totalRowsProp ?? rows.length;
   const isServerSide = totalRowsProp !== undefined;
   const showPagination =
-    pagination && (isServerSide || (!virtualized && totalPages > 1));
+    pagination &&
+    (isServerSide || !virtualized || rows.length <= 50) &&
+    totalPages > 1;
   const showVirtualizedInfo = !isServerSide && virtualized && rows.length > 50;
 
   return (

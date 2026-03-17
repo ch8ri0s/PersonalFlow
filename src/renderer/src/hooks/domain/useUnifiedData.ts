@@ -105,7 +105,9 @@ function getCachedDataIfAvailable<T>(
   useCache: boolean,
   query: UnifiedQuery
 ): T | null {
-  if (useCache && query.operation === 'get') {
+  // Skip cache for paginated queries — cache doesn't carry meta (total count),
+  // so a cache hit would lose the total and break pagination display
+  if (useCache && query.operation === 'get' && !query.limit && !query.offset) {
     const cached = dataService.getCached<T>(query);
     if (cached) {
       return cached;

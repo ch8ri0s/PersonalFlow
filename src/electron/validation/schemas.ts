@@ -815,6 +815,8 @@ const ALLOWED_EXTERNAL_HOSTNAMES = new Set([
   'mail.google.com',
   'calendar.google.com',
   'support.google.com',
+  'docs.google.com',
+  'drive.google.com',
   'personalflow.app',
   'www.personalflow.app',
 ]);
@@ -851,11 +853,7 @@ export const systemOpenExternalSchema = z.object({
           const parsed = new URL(url);
           if (parsed.protocol === 'mailto:') return true;
           const hostname = parsed.hostname.toLowerCase();
-          return (
-            ALLOWED_EXTERNAL_HOSTNAMES.has(hostname) ||
-            hostname.endsWith('.linkedin.com') ||
-            hostname.endsWith('.google.com')
-          );
+          return ALLOWED_EXTERNAL_HOSTNAMES.has(hostname);
         } catch {
           return false;
         }

@@ -134,6 +134,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     loading,
     error,
     refetch,
+    clearCache,
     meta,
   } = useContacts(filters, undefined, {
     limit: pagination.pageSize,
@@ -217,6 +218,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     handleUpdateContact,
   } = useContactsCRUD({
     refetch,
+    clearCache,
     trackFeatureUsage,
     setShowAddModal,
     setShowEditModal,

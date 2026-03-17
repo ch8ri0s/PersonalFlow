@@ -3,9 +3,35 @@
  * Tests handler registration, validation, rate limiting, and error handling
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
 import { z } from 'zod';
 import type { IpcMainInvokeEvent } from 'electron';
+
+// Control app.isPackaged via this variable — set before importing IPCHandlerFactory
+let mockIsPackaged = false;
+
+vi.mock('electron', () => ({
+  app: {
+    get isPackaged() {
+      return mockIsPackaged;
+    },
+    getPath: vi.fn((name: string) => `/mock-path/${name}`),
+    getVersion: vi.fn(() => '1.0.0'),
+    getName: vi.fn(() => 'PersonalFlow'),
+    isReady: vi.fn(() => true),
+    whenReady: vi.fn().mockResolvedValue(undefined),
+    quit: vi.fn(),
+    on: vi.fn(),
+    once: vi.fn(),
+  },
+  ipcMain: {
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeHandler: vi.fn(),
+    removeAllListeners: vi.fn(),
+  },
+}));
+
+import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
 
 // Mock UserSessionManager
 class MockUserSessionManager {
@@ -40,6 +66,7 @@ describe('IPCHandlerFactory Unit Tests', () => {
   let userSessionManager: MockUserSessionManager;
 
   beforeEach(() => {
+    mockIsPackaged = false; // default to dev mode
     userSessionManager = new MockUserSessionManager();
     factory = new IPCHandlerFactory(userSessionManager);
   });
@@ -569,7 +596,8 @@ describe('IPCHandlerFactory Unit Tests', () => {
   });
 
   describe('Authentication Checks', () => {
-    it('should authenticate requests from app:// origin', () => {
+    it('should authenticate requests from app:// origin in dev mode', () => {
+      mockIsPackaged = false;
       const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
       const mockEvent = createMockEvent(1, 'app://./index.html');
 
@@ -577,7 +605,17 @@ describe('IPCHandlerFactory Unit Tests', () => {
       expect(result).toBe(true);
     });
 
-    it('should authenticate requests from file:// origin', () => {
+    it('should authenticate requests from app:// origin in production mode', () => {
+      mockIsPackaged = true;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'app://./index.html');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(true);
+    });
+
+    it('should authenticate requests from file:// origin in dev mode', () => {
+      mockIsPackaged = false;
       const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
       const mockEvent = createMockEvent(999, 'file:///path/to/index.html');
 
@@ -585,9 +623,58 @@ describe('IPCHandlerFactory Unit Tests', () => {
       expect(result).toBe(true);
     });
 
-    it('should reject requests from unknown origins', () => {
+    it('should reject requests from file:// origin in production mode', () => {
+      mockIsPackaged = true;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(999, 'file:///path/to/index.html');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from http:// origin always (dev mode)', () => {
+      mockIsPackaged = false;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'http://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from http:// origin always (production mode)', () => {
+      mockIsPackaged = true;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'http://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from https:// origin always', () => {
       const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
       const mockEvent = createMockEvent(1, 'https://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests with empty sender URL', () => {
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = {
+        sender: { id: 1 },
+        senderFrame: { url: '' },
+      } as IpcMainInvokeEvent;
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests with null senderFrame', () => {
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = {
+        sender: { id: 1 },
+        senderFrame: null,
+      } as IpcMainInvokeEvent;
 
       const result = isAuthenticated(mockEvent);
       expect(result).toBe(false);

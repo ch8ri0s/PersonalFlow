@@ -5,7 +5,7 @@
  * Eliminates code duplication across handlers
  */
 
-import { ipcMain, IpcMainInvokeEvent } from 'electron';
+import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
@@ -402,11 +402,13 @@ export class IPCHandlerFactory {
         return false;
       }
       const parsed = new URL(senderUrl);
+      const isDev = !app.isPackaged;
       const is_valid_origin =
-        parsed.protocol === 'app:' || parsed.protocol === 'file:';
+        parsed.protocol === 'app:' || (isDev && parsed.protocol === 'file:');
       if (!is_valid_origin) {
         logger.warn('IPC auth rejected: unexpected sender origin', {
           origin: parsed.origin,
+          isDev,
         });
       }
       return is_valid_origin;

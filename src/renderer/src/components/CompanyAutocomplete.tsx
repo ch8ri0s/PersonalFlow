@@ -5,9 +5,15 @@ import { CompanyInput } from './CompanyAutocomplete/components/CompanyInput';
 import { DropdownContent } from './CompanyAutocomplete/components/DropdownContent';
 import { getTestIds } from './CompanyAutocomplete/utils/testIds';
 
-interface CompanyAutocompleteProps {
+export interface CompanyAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
+  /** Callback when a company is selected from the dropdown */
+  onCompanySelect?: (option: {
+    id?: string;
+    name: string;
+    isNew?: boolean;
+  }) => void;
   emails?: string[];
   className?: string;
   placeholder?: string;
@@ -22,6 +28,7 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = (
   const {
     value,
     onChange,
+    onCompanySelect,
     emails = [],
     className = '',
     placeholder = 'Company name',
@@ -32,6 +39,7 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = (
   const state = useCompanyAutocompleteState({
     value,
     onChange,
+    onCompanySelect,
     emails,
     onCreateNew,
   });

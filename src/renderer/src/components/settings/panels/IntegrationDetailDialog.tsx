@@ -51,6 +51,8 @@ export interface IntegrationDetailDialogProps {
   service: IntegrationService | null;
   onRefresh: (serviceId: string) => void;
   onDisconnect: (serviceId: string) => void;
+  onTriggerImport?: () => Promise<void>;
+  onResetImports?: () => void;
 }
 
 /** Map service IDs to integration_type values used by consent/manifest */

@@ -148,6 +148,19 @@ export const VirtualizedCompaniesTable = forwardRef<
     // Pagination state
     const [pageSize, setPageSize] = useState(20);
 
+    // Sync internal pageSize with server pagination (Zustand store is source of truth)
+    const effectivePageSize = serverPagination?.pageSize ?? pageSize;
+
+    useEffect(() => {
+      if (
+        serverPagination?.pageSize &&
+        serverPagination.pageSize !== pageSize
+      ) {
+        setPageSize(serverPagination.pageSize);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [serverPagination?.pageSize]);
+
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
     const abortControllerRef = useRef<AbortController | null>(null);
@@ -583,7 +596,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           searchColumn="name"
           searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}
-          pageSize={pageSize}
+          pageSize={effectivePageSize}
           emptyMessage={tCompanies('noCompaniesFound')}
           virtualized={totalCompanies === undefined}
           estimatedRowHeight={60}

@@ -81,6 +81,17 @@ export const VirtualizedContactTable: React.FC<
     (state) => state.setGraphCenterEntity
   );
   const [pageSize, setPageSize] = useState(20);
+
+  // Sync internal pageSize with server pagination (Zustand store is source of truth)
+  const effectivePageSize = serverPagination?.pageSize ?? pageSize;
+
+  useEffect(() => {
+    if (serverPagination?.pageSize && serverPagination.pageSize !== pageSize) {
+      setPageSize(serverPagination.pageSize);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverPagination?.pageSize]);
+
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
@@ -454,7 +465,7 @@ export const VirtualizedContactTable: React.FC<
         serverPagination={serverPagination}
         onServerPaginationChange={onServerPaginationChange}
         overscan={5}
-        pageSize={pageSize}
+        pageSize={effectivePageSize}
         showColumnStats={false}
         showFooterStats={true}
         columnCalculations={columnCalculations}

@@ -146,7 +146,7 @@ development_status:
   9-3-bidirectional-sync-with-conflict-resolution: done
   9-4-apple-contacts-import-deduplication: done
   9-5-apple-contacts-connection-ux: done
-  9-6-intra-contact-method-deduplication: in-progress
+  9-6-intra-contact-method-deduplication: review
   epic-9-retrospective: done
 
   # Epic 10: CSV Import/Export - Growth (2 stories)

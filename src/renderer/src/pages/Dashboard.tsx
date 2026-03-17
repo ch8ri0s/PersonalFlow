@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { analyticsService } from '../services/AnalyticsService';
-import { useUnifiedData } from '../hooks/domain/useUnifiedData';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
@@ -26,30 +25,18 @@ export const Dashboard: React.FC = () => {
     analyticsService.trackPageView('dashboard');
   }, []);
 
-  // Use recent entities hook for top 10 most recently modified contacts and companies
-  const { entities: recentEntities, loading, error } = useRecentEntities(10);
+  // Use recent entities hook — also provides total counts, eliminating separate count queries
+  const {
+    entities: recentEntities,
+    loading,
+    error,
+    totalContacts,
+    totalCompanies,
+  } = useRecentEntities(10);
 
-  // Use unified data interface for contacts count (limit: 1 to avoid loading all entities)
-  const { data: contactsData, meta: contactsMeta } = useUnifiedData({
-    entityType: 'contact',
-    operation: 'get',
-    limit: 1,
-    offset: 0,
-  });
-
-  // Use unified data interface for companies count
-  const { data: companiesData, meta: companiesMeta } = useUnifiedData({
-    entityType: 'company',
-    operation: 'get',
-    limit: 1,
-    offset: 0,
-  });
-
-  // Calculate metrics from pagination metadata (total count from backend)
-  // Use nullish coalescing (??) so total:0 is preserved; fall back to data.length if meta is missing
   const metrics: DashboardMetrics = {
-    totalContacts: contactsMeta?.total ?? contactsData?.length ?? 0,
-    totalCompanies: companiesMeta?.total ?? companiesData?.length ?? 0,
+    totalContacts,
+    totalCompanies,
   };
 
   if (loading) return <LoadingSpinner />;

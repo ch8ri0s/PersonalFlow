@@ -8,11 +8,12 @@
  * 4 public methods: start, stop, capture, identify.
  */
 
+import type { PostHog } from 'posthog-node';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 export class PostHogService {
-  private client: any | null = null;
+  private client: PostHog | null = null;
   private distinctId: string = 'anonymous';
 
   /**
@@ -64,7 +65,21 @@ export class PostHogService {
   }
 
   /**
+   * Flush any queued events to PostHog immediately.
+   * No-op when client is not started.
+   */
+  async flush(): Promise<void> {
+    if (!this.client) return;
+    try {
+      await this.client.flush();
+    } catch (error) {
+      logger.error('PostHogService flush error', error as Error);
+    }
+  }
+
+  /**
    * Capture an analytics event. No-op when client is not started.
+   * Must remain synchronous — analyticsHandlers depend on this.
    */
   capture(event: string, properties?: Record<string, any>): void {
     if (!this.client) return;

@@ -13,6 +13,7 @@ const mockPostHogInstance = vi.hoisted(() => ({
   capture: vi.fn(),
   identify: vi.fn(),
   shutdown: vi.fn(),
+  flush: vi.fn(),
 }));
 
 const mockPostHogConstructor = vi.hoisted(() => vi.fn());
@@ -26,6 +27,7 @@ vi.mock('posthog-node', () => ({
     capture = mockPostHogInstance.capture;
     identify = mockPostHogInstance.identify;
     shutdown = mockPostHogInstance.shutdown;
+    flush = mockPostHogInstance.flush;
 
     constructor(...args: any[]) {
       mockPostHogConstructor(...args);
@@ -190,6 +192,37 @@ describe('PostHogService', () => {
     it('is a no-op and does not throw when not started', () => {
       expect(() => service.identify('user_123')).not.toThrow();
       expect(mockPostHogInstance.identify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('flush()', () => {
+    it('calls client.flush() when started', async () => {
+      mockPostHogInstance.flush.mockResolvedValue(undefined);
+      await service.start('key', 'https://host.com');
+
+      await service.flush();
+
+      expect(mockPostHogInstance.flush).toHaveBeenCalledOnce();
+    });
+
+    it('is a no-op when client is null (not started)', async () => {
+      await service.flush();
+
+      expect(mockPostHogInstance.flush).not.toHaveBeenCalled();
+    });
+
+    it('catches and logs errors without throwing', async () => {
+      await service.start('key', 'https://host.com');
+      mockPostHogInstance.flush.mockRejectedValueOnce(
+        new Error('Network error')
+      );
+
+      await expect(service.flush()).resolves.toBeUndefined();
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'PostHogService flush error',
+        expect.any(Error)
+      );
     });
   });
 

@@ -201,12 +201,23 @@ export function registerSystemHandlers(
           } else if (params.type === 'Company') {
             const { transformEntityToCompany } =
               await import('../../../services/transformers/entityToCompany.js');
+            const { RelationRepository } =
+              await import('../../../repositories/RelationRepository.js');
+
+            // Batch-fetch company contact counts to avoid N+1
+            const relationRepo = new RelationRepository(services.db!);
+            const companyCountsMap =
+              await relationRepo.batchCountRelatedEntities(
+                result.data.entities.map((e: any) => e.id),
+                'Contact'
+              );
 
             const transformedEntities = await Promise.all(
               result.data.entities.map(async (entity: any) => {
                 return await transformEntityToCompany(
                   entity,
-                  services.db! as any
+                  services.db! as any,
+                  companyCountsMap.get(entity.id) ?? 0
                 );
               })
             );

@@ -43,7 +43,8 @@ interface Company {
 // eslint-disable-next-line complexity
 export async function transformEntityToCompany(
   entity: Entity,
-  db: DatabaseService
+  db: DatabaseService,
+  preloadedContactCount?: number
 ): Promise<Company> {
   // Parse properties if it's a JSON string (EntityService returns string, not object)
   let properties: any = {};
@@ -59,8 +60,9 @@ export async function transformEntityToCompany(
     properties = (entity.properties as any) || {};
   }
 
-  // Count related contacts
-  const contactCount = await getCompanyContactCount(db, entity.id);
+  // Use preloaded count if available, otherwise fetch individually
+  const contactCount =
+    preloadedContactCount ?? (await getCompanyContactCount(db, entity.id));
 
   // Base company from entity data
   // Convert snake_case (backend) to camelCase (frontend)
@@ -94,6 +96,7 @@ export async function transformEntityToCompany(
 
 /**
  * Get count of contacts related to this company
+ * Uses UNION instead of OR for efficient index usage
  */
 async function getCompanyContactCount(
   db: DatabaseService,
@@ -101,15 +104,17 @@ async function getCompanyContactCount(
 ): Promise<number> {
   try {
     const query = `
-      SELECT COUNT(*) as count
-      FROM entities e
-      INNER JOIN relations r ON (
-        (r.from_entity_id = ? AND r.to_entity_id = e.id) OR
-        (r.to_entity_id = ? AND r.from_entity_id = e.id)
+      SELECT COUNT(*) as count FROM (
+        SELECT DISTINCT e.id
+        FROM entities e
+        INNER JOIN relations r ON r.from_entity_id = ? AND r.to_entity_id = e.id
+        WHERE e.type = 'Contact' AND e.is_current = 1 AND r.is_current = 1
+        UNION
+        SELECT DISTINCT e.id
+        FROM entities e
+        INNER JOIN relations r ON r.to_entity_id = ? AND r.from_entity_id = e.id
+        WHERE e.type = 'Contact' AND e.is_current = 1 AND r.is_current = 1
       )
-      WHERE e.type = 'Contact'
-        AND e.is_current = 1
-        AND r.is_current = 1
     `;
 
     const result = await db.all<{ count: number }>(query, [

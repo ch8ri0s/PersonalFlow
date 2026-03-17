@@ -459,7 +459,7 @@ export const VirtualizedContactTable: React.FC<
         data={contacts}
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
-        virtualized={totalContacts === undefined}
+        virtualized={false}
         estimatedRowHeight={64}
         serverRowCount={totalContacts}
         serverPagination={serverPagination}

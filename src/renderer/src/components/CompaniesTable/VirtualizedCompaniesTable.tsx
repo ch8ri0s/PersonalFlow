@@ -5,7 +5,6 @@ import React, {
   useState,
   useEffect,
   useRef,
-  useCallback,
   forwardRef,
   useImperativeHandle,
 } from 'react';
@@ -131,12 +130,13 @@ export const VirtualizedCompaniesTable = forwardRef<
     const navigate = useNavigate();
     const { tCompanies, tContacts } = useTranslation();
 
-    // Internal state for companies data - normalize prop data
-    const [companies, setCompanies] = useState<DisplayCompany[]>(
-      propCompanies ? propCompanies.map(normalizeCompany) : []
+    // Normalize prop data via useMemo — no internal state copy
+    const companies = useMemo<DisplayCompany[]>(
+      () => (propCompanies ? propCompanies.map(normalizeCompany) : []),
+      [propCompanies]
     );
-    const [loading, setLoading] = useState(propLoading ?? false);
-    const [error, setError] = useState<string | null>(propError ?? null);
+    const loading = propLoading ?? false;
+    const error = propError ?? null;
 
     // Modal state
     const [selectedCompany, setSelectedCompany] = useState<{
@@ -163,107 +163,20 @@ export const VirtualizedCompaniesTable = forwardRef<
 
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
-    const abortControllerRef = useRef<AbortController | null>(null);
 
     // Cleanup on unmount
     useEffect(() => {
       mountedRef.current = true;
       return () => {
         mountedRef.current = false;
-        // Cancel any in-flight requests
-        if (abortControllerRef.current) {
-          abortControllerRef.current.abort();
-        }
       };
     }, []);
 
-    // Helper to cancel previous request and create new AbortController
-    const prepareRequest = useCallback(() => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      abortControllerRef.current = new AbortController();
-    }, []);
-
-    // Helper to handle successful fetch response
-    const handleFetchSuccess = useCallback((response: any) => {
-      if (!mountedRef.current) return;
-      if (response.success && response.data) {
-        setCompanies((response.data as any[]).map(normalizeCompany));
-      } else {
-        throw new Error(response.error || 'Failed to fetch companies');
-      }
-    }, []);
-
-    // Helper to handle fetch errors
-    const handleFetchError = useCallback((err: unknown) => {
-      if (err instanceof Error && err.name === 'AbortError') return;
-      if (!mountedRef.current) return;
-      const errorMsg = err instanceof Error ? err.message : 'Unknown error';
-      setError(errorMsg);
-      logger.error('Failed to fetch companies:', err as any);
-    }, []);
-
-    // Fetch companies from database using optimized dashboard query with contact counts
-    // Only used as fallback when props are not provided
-    const fetchCompanies = useCallback(async () => {
-      prepareRequest();
-
-      try {
-        if (mountedRef.current) {
-          setLoading(true);
-          setError(null);
-        }
-        const response = await window.kg.search.companyDashboard({
-          orderBy: 'contact_count',
-          orderDirection: 'DESC',
-        });
-        handleFetchSuccess(response);
-      } catch (err) {
-        handleFetchError(err);
-      } finally {
-        if (mountedRef.current) {
-          setLoading(false);
-        }
-      }
-    }, [prepareRequest, handleFetchSuccess, handleFetchError]);
-
-    // Fetch on mount if no prop companies provided (backward compatibility)
-    // Note: propCompanies intentionally excluded - we only check on initial mount
-    useEffect(
-      () => {
-        if (!propCompanies) {
-          fetchCompanies();
-        }
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [fetchCompanies]
-    );
-
-    // Sync with prop changes - normalize incoming data
-    useEffect(() => {
-      if (propCompanies) {
-        setCompanies(propCompanies.map(normalizeCompany));
-      }
-    }, [propCompanies]);
-
-    // Sync loading state from props
-    useEffect(() => {
-      if (propLoading !== undefined) {
-        setLoading(propLoading);
-      }
-    }, [propLoading]);
-
-    // Sync error state from props
-    useEffect(() => {
-      if (propError !== undefined) {
-        setError(propError);
-      }
-    }, [propError]);
-
-    // Expose refresh function via ref
+    // Expose refresh function via ref — calls parent's onRetry if available
     useImperativeHandle(ref, () => ({
-      refreshData: fetchCompanies,
+      refreshData: () => {
+        if (onRetry) onRetry();
+      },
     }));
 
     // Load initial settings
@@ -527,9 +440,6 @@ export const VirtualizedCompaniesTable = forwardRef<
       [navigate, tCompanies, tContacts]
     );
 
-    // No client-side filtering - use server-side search via VirtualizedDataTable
-    const filteredData = companies;
-
     if (loading) {
       return (
         <div
@@ -592,13 +502,13 @@ export const VirtualizedCompaniesTable = forwardRef<
       >
         <VirtualizedDataTable
           columns={columns}
-          data={filteredData}
+          data={companies}
           searchColumn="name"
           searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}
           pageSize={effectivePageSize}
           emptyMessage={tCompanies('noCompaniesFound')}
-          virtualized={totalCompanies === undefined}
+          virtualized={false}
           estimatedRowHeight={60}
           serverRowCount={totalCompanies}
           serverPagination={serverPagination}

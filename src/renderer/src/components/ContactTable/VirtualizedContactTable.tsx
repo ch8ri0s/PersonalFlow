@@ -58,6 +58,10 @@ interface VirtualizedContactTableProps {
     pageIndex: number;
     pageSize: number;
   }) => void;
+  /** Callback when column sort changes (for server-side sorting) */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -76,6 +80,7 @@ export const VirtualizedContactTable: React.FC<
   totalContacts,
   serverPagination,
   onServerPaginationChange,
+  onSortChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -433,6 +438,7 @@ export const VirtualizedContactTable: React.FC<
         serverRowCount={totalContacts}
         serverPagination={serverPagination}
         onServerPaginationChange={onServerPaginationChange}
+        onSortChange={onSortChange}
         overscan={5}
         pageSize={serverPagination?.pageSize ?? 20}
         showColumnStats={false}

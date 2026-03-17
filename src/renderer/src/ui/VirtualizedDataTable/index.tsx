@@ -13,10 +13,11 @@
  * - helpers.ts - Utility functions
  */
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import type {
   ColumnDef,
   RowSelectionState,
+  SortingState,
   OnChangeFn,
 } from '@tanstack/react-table';
 
@@ -66,6 +67,10 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   }) => void;
   /** External pagination state for server-side mode */
   serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback when sort changes in server-side mode */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -93,7 +98,11 @@ export const VirtualizedDataTable = <TData, TValue>({
   serverRowCount,
   onServerPaginationChange,
   serverPagination,
+  onSortChange,
 }: VirtualizedDataTableProps<TData, TValue>) => {
+  // Server-side mode: sorting is handled by the backend
+  const isServerSide = serverRowCount !== undefined;
+
   // Table settings persistence (localStorage + backend sync)
   const {
     sorting,
@@ -109,17 +118,38 @@ export const VirtualizedDataTable = <TData, TValue>({
     onSettingsChange: persistentSettings?.onSettingsChange,
   });
 
+  // Wrap setSorting to propagate sort changes to server-side parent
+  const handleSortingChange = useCallback(
+    (updaterOrValue: SortingState | ((prev: SortingState) => SortingState)) => {
+      setSorting(updaterOrValue);
+      if (onSortChange) {
+        const newSorting =
+          typeof updaterOrValue === 'function'
+            ? updaterOrValue(sorting)
+            : updaterOrValue;
+        if (newSorting.length > 0) {
+          const s = newSorting[0];
+          onSortChange({ field: s.id, direction: s.desc ? 'desc' : 'asc' });
+        } else {
+          onSortChange(null);
+        }
+      }
+    },
+    [setSorting, onSortChange, sorting]
+  );
+
   // TanStack Table instance
   const { table, hasSearchFilter, columnFilters } = useTableInstance({
     columns,
     data,
     sorting,
-    setSorting,
+    setSorting: handleSortingChange,
     columnVisibility,
     setColumnVisibility,
     columnSizing: savedSettings.columnSizing || {},
     rowSelection: externalRowSelection,
     onRowSelectionChange: externalOnRowSelectionChange,
+    manualSorting: isServerSide,
   });
 
   // Get current search term from column filters

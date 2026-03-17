@@ -4,7 +4,7 @@
  * Main container for contact management
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
@@ -20,6 +20,7 @@ import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
 import { Contact } from '../../types';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
+import { useUIStore } from '../../stores/uiStore';
 
 /**
  * Contacts Page Component
@@ -50,6 +51,18 @@ export const ContactsPage: React.FC = () => {
     hasSearched,
     clearSearch,
   } = contactsLogic;
+
+  // Sort change handler — updates Zustand store and resets to page 1
+  const handleSortChange = useCallback(
+    (sort: { field: string; direction: 'asc' | 'desc' } | null) => {
+      useUIStore.getState().setPaginationFor('contacts', {
+        pageIndex: 0,
+        pageSize: contactsLogic.pagination.pageSize,
+        sort,
+      });
+    },
+    [contactsLogic.pagination.pageSize]
+  );
 
   // Transform search results to Contact[] format for the table
   const searchResultContacts = useMemo<Contact[]>(() => {
@@ -199,6 +212,7 @@ export const ContactsPage: React.FC = () => {
               onServerPaginationChange={
                 searchQuery ? undefined : contactsLogic.setPagination
               }
+              onSortChange={searchQuery ? undefined : handleSortChange}
               data-testid="page-contacts-table"
             />
           )}

@@ -71,6 +71,10 @@ interface VirtualizedCompaniesTableProps {
     pageIndex: number;
     pageSize: number;
   }) => void;
+  /** Callback when column sort changes (for server-side sorting) */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 interface CompaniesTableRef {
@@ -124,6 +128,7 @@ export const VirtualizedCompaniesTable = forwardRef<
       totalCompanies,
       serverPagination,
       onServerPaginationChange,
+      onSortChange,
     },
     ref
   ) => {
@@ -465,6 +470,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           serverRowCount={totalCompanies}
           serverPagination={serverPagination}
           onServerPaginationChange={onServerPaginationChange}
+          onSortChange={onSortChange}
           persistentSettings={{
             key: 'company-table',
             onSettingsChange: async (settings: any) => {

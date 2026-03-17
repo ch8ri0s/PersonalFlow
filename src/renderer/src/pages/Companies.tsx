@@ -21,6 +21,7 @@ import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 import { useCompaniesLogic } from './companies/useCompaniesLogic';
 import { CompanyModal } from '../components/CompanyModal';
+import { useUIStore } from '../stores/uiStore';
 
 const Companies: React.FC = () => {
   const { tCompanies, tCommon } = useTranslation();
@@ -46,6 +47,18 @@ const Companies: React.FC = () => {
     deleteOrphans,
     clearOrphanScan,
   } = companiesLogic;
+
+  // Sort change handler — updates Zustand store and resets to page 1
+  const handleSortChange = useCallback(
+    (sort: { field: string; direction: 'asc' | 'desc' } | null) => {
+      useUIStore.getState().setPaginationFor('companies', {
+        pageIndex: 0,
+        pageSize: pagination.pageSize,
+        sort,
+      });
+    },
+    [pagination.pageSize]
+  );
 
   // Track page view on mount
   useEffect(() => {
@@ -223,6 +236,7 @@ const Companies: React.FC = () => {
           totalCompanies={totalCompanies}
           serverPagination={pagination}
           onServerPaginationChange={setPagination}
+          onSortChange={handleSortChange}
           data-testid="page-companies-table"
         />
       </TableCard>

@@ -113,9 +113,9 @@ describe('Company IPC Handlers', () => {
       );
     });
 
-    it('should register all 4 company handlers', () => {
-      // 3 original + 1 (company:getContacts) from Story 1-7
-      expect(factory.register).toHaveBeenCalledTimes(4);
+    it('should register all 5 company handlers', () => {
+      // 3 original + 1 (company:getContacts) + 1 (company:deleteOrphans)
+      expect(factory.register).toHaveBeenCalledTimes(5);
     });
   });
 

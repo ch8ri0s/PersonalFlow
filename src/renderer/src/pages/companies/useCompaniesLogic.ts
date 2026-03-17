@@ -66,7 +66,6 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
     loading,
     error,
     refetch,
-    clearCache,
     meta,
   } = useCompanies(undefined, undefined, {
     limit: pagination.pageSize,
@@ -116,7 +115,6 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
       if (result.success) {
         const deleted = result.data.deleted ?? 0;
         setOrphanScan(null);
-        clearCache();
         await refetch();
         return deleted;
       }
@@ -127,7 +125,7 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
     } finally {
       setIsDeletingOrphans(false);
     }
-  }, [clearCache, refetch]);
+  }, [refetch]);
 
   const clearOrphanScan = useCallback(() => {
     setOrphanScan(null);

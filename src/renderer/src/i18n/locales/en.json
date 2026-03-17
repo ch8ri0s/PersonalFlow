@@ -12,7 +12,6 @@
     "sort": "Sort",
     "loading": "Loading...",
     "error": "Error",
-    "errorWithMessage": "Error: {{message}}",
     "success": "Success",
     "warning": "Warning",
     "info": "Information",
@@ -459,32 +458,6 @@
     "enterPhoneNumber": "Enter phone number",
     "match": "match",
     "confirmMerge": "Confirm Merge",
-    "form": {
-      "firstName": "First Name",
-      "lastName": "Last Name",
-      "firstNamePlaceholder": "John",
-      "lastNamePlaceholder": "Doe",
-      "jobTitle": "Job Title",
-      "jobTitlePlaceholder": "Software Engineer",
-      "company": "Company",
-      "companyPlaceholder": "Search or enter company name",
-      "emailAddresses": "Email Addresses",
-      "addEmail": "Add Email",
-      "removeEmail": "Remove email",
-      "emailPlaceholder": "john@example.com",
-      "emailIndex": "Email {{index}}",
-      "phoneNumbers": "Phone Numbers",
-      "addPhone": "Add Phone",
-      "removePhone": "Remove phone",
-      "phonePlaceholder": "+41 79 123 45 67"
-    },
-    "workflow": {
-      "failedToCreate": "Failed to create contact",
-      "failedToUpdate": "Failed to update contact",
-      "failedToCreateAfterConfirmation": "Failed to create contact after confirmation",
-      "failedToCreateMerged": "Failed to create merged contact",
-      "failedToCreateWithCompany": "Failed to create contact with company confirmation"
-    },
     "bulkActions": {
       "toolbar": "Bulk actions toolbar",
       "selected": "{{count}} selected",
@@ -664,8 +637,7 @@
     "searchCompanies": "Search companies...",
     "deleteOrphans": "Delete Orphans",
     "deleteOrphansConfirmTitle": "Delete {{count}} orphan companies?",
-    "deleteOrphansConfirmDescription": "These companies have no linked contacts. They will be soft-deleted and can be restored during the undo period.",
-    "deleteOrphansAndMore": "… and {{count}} more",
+    "deleteOrphansConfirmDescription": "These companies have no linked contacts. They will be soft-deleted and can be restored within the undo window.",
     "deleteOrphansNoneFound": "No orphan companies found. All companies have at least one linked contact.",
     "deleteOrphansSuccess": "{{count}} orphan companies deleted",
     "deleteOrphansFailed": "Failed to delete orphan companies",
@@ -875,77 +847,6 @@
     "darkMode": "Dark",
     "systemMode": "System",
     "themeDescription": "Choose how PersonalFlow appears",
-    "items": {
-      "theme": {
-        "title": "Theme",
-        "description": "Light, dark, or system theme"
-      },
-      "language": { "title": "Language", "description": "Display language" },
-      "displayDensity": {
-        "title": "Display Density",
-        "description": "Spacing between interface elements"
-      },
-      "pagination": {
-        "title": "Table Pagination",
-        "description": "Items per page in tables"
-      },
-      "autoUpdate": {
-        "title": "Auto Update",
-        "description": "Automatic application updates"
-      },
-      "profileName": {
-        "title": "Display Name",
-        "description": "Your profile name"
-      },
-      "profileEmail": { "title": "Email", "description": "Your profile email" },
-      "profileAvatar": { "title": "Avatar", "description": "Profile picture" },
-      "dataStorage": {
-        "title": "Data Storage",
-        "description": "Local data storage settings"
-      },
-      "consent": {
-        "title": "Consent Management",
-        "description": "Integration consent controls"
-      },
-      "telemetry": {
-        "title": "Telemetry",
-        "description": "Analytics and telemetry settings"
-      },
-      "auditLog": { "title": "Audit Log", "description": "Activity audit log" },
-      "gmail": { "title": "Gmail", "description": "Gmail integration" },
-      "linkedin": {
-        "title": "LinkedIn",
-        "description": "LinkedIn integration"
-      },
-      "appleContacts": {
-        "title": "Apple Contacts",
-        "description": "macOS Contacts sync"
-      },
-      "aiModel": { "title": "AI Model", "description": "AI model selection" },
-      "apiKey": {
-        "title": "API Key",
-        "description": "OpenAI API key configuration"
-      },
-      "prompts": {
-        "title": "Prompt Management",
-        "description": "AI prompt templates"
-      },
-      "deduplication": {
-        "title": "Deduplication",
-        "description": "Duplicate detection thresholds"
-      }
-    },
-    "integrationServices": {
-      "gmail": { "name": "Gmail", "description": "Sync contacts and emails" },
-      "linkedin": {
-        "name": "LinkedIn",
-        "description": "Capture LinkedIn profiles with Chrome extension"
-      },
-      "appleContacts": {
-        "name": "Apple Contacts",
-        "description": "Sync with Apple Contacts app"
-      }
-    },
     "colorPalette": "Color Palette",
     "colorPaletteDescription": "Choose a color scheme for the interface",
     "paletteNavy": "Navy",
@@ -1167,8 +1068,6 @@
         "lastSyncOp": "Last sync · {{time}}",
         "matched": "matched",
         "needsReview": "Needs Review",
-        "duplicateGroups": "Duplicate Groups",
-        "detectingDuplicates": "Detecting…",
         "toReview": "to review",
         "importContacts": "Import Contacts",
         "syncSettings": "Sync Settings",
@@ -2875,10 +2774,5 @@
       "noData": "No enhancement data",
       "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
-  },
-  "table": {
-    "selectedOfTotal": "{{selected}} of {{total}} row(s) selected",
-    "showingVirtualized": "Showing {{count}} rows (virtualized)",
-    "scrollToSeeMore": "Scroll to see more"
   }
 }

@@ -6,7 +6,6 @@ interface ContactOperationOptions {
   setSubmitting: (submitting: boolean) => void;
   setLocalError: (error: string | null) => void;
   trackFeatureUsage: (event: string, data?: any) => void;
-  clearCache?: () => void;
   refetch: () => void;
 }
 
@@ -15,13 +14,7 @@ export async function executeDeleteContact(
   deleteContact: (data: any) => Promise<void>,
   options: ContactOperationOptions
 ) {
-  const {
-    setSubmitting,
-    setLocalError,
-    trackFeatureUsage,
-    clearCache,
-    refetch,
-  } = options;
+  const { setSubmitting, setLocalError, trackFeatureUsage, refetch } = options;
   try {
     setSubmitting(true);
     setLocalError(null);
@@ -31,7 +24,6 @@ export async function executeDeleteContact(
       id: contactId,
     });
     trackFeatureUsage('contact_deleted');
-    clearCache?.();
     await refetch();
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to delete contact';
@@ -66,7 +58,6 @@ export async function executeCreateContact(
     });
     trackFeatureUsage('contact_created');
     setShowAddModal(false);
-    options.clearCache?.();
     await refetch();
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to create contact';
@@ -107,7 +98,6 @@ export async function executeUpdateContact(
     trackFeatureUsage('contact_updated');
     setShowEditModal(false);
     setEditingContact(null);
-    options.clearCache?.();
     await refetch();
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to update contact';

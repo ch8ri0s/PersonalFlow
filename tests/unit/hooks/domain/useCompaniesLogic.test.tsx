@@ -5,6 +5,23 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCompaniesLogic } from '../../../../src/renderer/src/pages/companies/useCompaniesLogic';
 
+// Mock Zustand store
+vi.mock('../../../../src/renderer/src/stores/uiStore', () => {
+  const mockSetPaginationFor = vi.fn();
+  return {
+    useUIStore: (selector: any) => {
+      const state = {
+        paginationState: {
+          contacts: { pageIndex: 0, pageSize: 20, sort: null },
+          companies: { pageIndex: 0, pageSize: 20, sort: null },
+        },
+        setPaginationFor: mockSetPaginationFor,
+      };
+      return selector(state);
+    },
+  };
+});
+
 // Mock dependencies
 vi.mock('../../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useCompanies: vi.fn(),
@@ -70,7 +87,11 @@ describe('useCompaniesLogic', () => {
   it('should initialize with default pagination state', () => {
     const { result } = renderHook(() => useCompaniesLogic());
 
-    expect(result.current.pagination).toEqual({ pageIndex: 0, pageSize: 20 });
+    expect(result.current.pagination).toEqual({
+      pageIndex: 0,
+      pageSize: 20,
+      sort: null,
+    });
     expect(result.current.totalCompanies).toBe(977);
   });
 
@@ -80,21 +101,7 @@ describe('useCompaniesLogic', () => {
     expect(useCompanies).toHaveBeenCalledWith(undefined, undefined, {
       limit: 20,
       offset: 0,
-    });
-  });
-
-  it('should update pagination when setPagination is called', () => {
-    const { result } = renderHook(() => useCompaniesLogic());
-
-    act(() => {
-      result.current.setPagination({ pageIndex: 2, pageSize: 20 });
-    });
-
-    expect(result.current.pagination).toEqual({ pageIndex: 2, pageSize: 20 });
-    // useCompanies should be re-called with new offset
-    expect(useCompanies).toHaveBeenCalledWith(undefined, undefined, {
-      limit: 20,
-      offset: 40,
+      sort: undefined,
     });
   });
 

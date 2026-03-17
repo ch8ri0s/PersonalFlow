@@ -7,11 +7,11 @@
  */
 
 import { useState, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { Company } from '../../types';
 import { useCompanies } from '../../hooks';
 import { analyticsService } from '../../services/AnalyticsService';
 import { logger } from '../../utils/logger';
+import { useUIStore } from '../../stores/uiStore';
 
 export interface OrphanScanResult {
   count: number;
@@ -44,38 +44,21 @@ export interface UseCompaniesLogicReturn {
 }
 
 export function useCompaniesLogic(): UseCompaniesLogicReturn {
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Server-side pagination state from Zustand store (persists across route changes)
+  const paginationState = useUIStore(
+    (state) => state.paginationState.companies
+  );
+  const setPaginationFor = useUIStore((state) => state.setPaginationFor);
 
-  // Server-side pagination state — restore from URL search params
-  const initialPage = parseInt(searchParams.get('page') || '0', 10);
-  const initialPageSize = parseInt(searchParams.get('pageSize') || '20', 10);
-  const [pagination, setPaginationState] = useState({
-    pageIndex: isNaN(initialPage) ? 0 : initialPage,
-    pageSize: isNaN(initialPageSize) ? 20 : initialPageSize,
-  });
-
-  // Sync pagination to URL
+  const pagination = paginationState;
   const setPagination = useCallback(
-    (next: { pageIndex: number; pageSize: number }) => {
-      setPaginationState(next);
-      setSearchParams(
-        (prev) => {
-          if (next.pageIndex > 0) {
-            prev.set('page', String(next.pageIndex));
-          } else {
-            prev.delete('page');
-          }
-          if (next.pageSize !== 20) {
-            prev.set('pageSize', String(next.pageSize));
-          } else {
-            prev.delete('pageSize');
-          }
-          return prev;
-        },
-        { replace: true }
-      );
+    (newState: { pageIndex: number; pageSize: number }) => {
+      setPaginationFor('companies', {
+        ...newState,
+        sort: paginationState.sort,
+      });
     },
-    [setSearchParams]
+    [setPaginationFor, paginationState.sort]
   );
 
   const {
@@ -87,6 +70,7 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   } = useCompanies(undefined, undefined, {
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
+    sort: paginationState.sort ? [paginationState.sort] : undefined,
   });
   const companies = rawCompanies ?? [];
   const totalCompanies = meta?.total ?? companies.length;

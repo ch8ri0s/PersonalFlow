@@ -12,9 +12,31 @@ export interface SearchQuery {
 }
 
 export class SearchQueryBuilder {
+  private static readonly VALID_TABLES = new Set([
+    'entities',
+    'relations',
+    'entities_fts',
+    'observations',
+  ]);
+
+  private static readonly VALID_ORDER_FIELDS = new Set([
+    'created_at',
+    'updated_at',
+    'name',
+    'type',
+    'id',
+    'valid_from',
+    'rank',
+    'similarity',
+    'depth',
+  ]);
+
+  private static readonly VALID_ALIASES = new Set(['e', 'r', 'fts', 'o', 'n']);
+
   private whereClauses: WhereClause[] = [];
   private baseQuery: string = '';
   private orderBy: string = '';
+  private orderByParams: any[] = [];
   private limitValue: number | null = null;
   private offsetValue: number | null = null;
 
@@ -25,11 +47,21 @@ export class SearchQueryBuilder {
   }
 
   from(table: string, alias?: string): this {
+    if (!SearchQueryBuilder.VALID_TABLES.has(table)) {
+      throw new Error(`Invalid table name: ${table}`);
+    }
+    if (alias && !SearchQueryBuilder.VALID_ALIASES.has(alias)) {
+      throw new Error(`Invalid table alias: ${alias}`);
+    }
     this.baseQuery = `SELECT * FROM ${table}${alias ? ` ${alias}` : ''}`;
     return this;
   }
 
   select(fields: string): this {
+    // Validate that fields only contain safe characters (alphanumeric, underscore, dot, comma, space, star, parens, single-quote, AS keyword)
+    if (!/^[a-zA-Z0-9_.,* ()']+$/.test(fields)) {
+      throw new Error(`Invalid select fields: ${fields}`);
+    }
     this.baseQuery = this.baseQuery.replace('SELECT *', `SELECT ${fields}`);
     return this;
   }
@@ -70,6 +102,9 @@ export class SearchQueryBuilder {
   }
 
   orderByField(field: string, direction: 'ASC' | 'DESC' = 'ASC'): this {
+    if (!SearchQueryBuilder.VALID_ORDER_FIELDS.has(field)) {
+      throw new Error(`Invalid order field: ${field}`);
+    }
     this.orderBy = `ORDER BY ${field} ${direction}`;
     return this;
   }
@@ -110,14 +145,19 @@ export class SearchQueryBuilder {
       sql += ` ${this.orderBy}`;
     }
 
+    // Add ORDER BY params (currently none, but reserved for future use)
+    params.push(...this.orderByParams);
+
     // Add LIMIT
     if (this.limitValue !== null) {
-      sql += ` LIMIT ${this.limitValue}`;
+      sql += ` LIMIT ?`;
+      params.push(this.limitValue);
     }
 
     // Add OFFSET
     if (this.offsetValue !== null) {
-      sql += ` OFFSET ${this.offsetValue}`;
+      sql += ` OFFSET ?`;
+      params.push(this.offsetValue);
     }
 
     return { sql, params };
@@ -151,8 +191,10 @@ export class SearchQueryBuilder {
       WHERE r.to_entity_id = ?
         AND r.relation_type = 'works_at'
         AND r.is_current = 1
+        AND r.deleted_at IS NULL
         AND e.type = 'Contact'
         AND e.is_current = 1
+        AND e.deleted_at IS NULL
       ORDER BY e.name ASC
     `;
     return { sql, params: [companyId] };
@@ -274,23 +316,27 @@ export class SearchQueryBuilder {
     relationType: string,
     targetType?: EntityType
   ): SearchQuery {
+    const typeFilter = targetType ? 'AND e.type = ?' : '';
+    // Uses UNION instead of OR for efficient index usage on relations table.
+    // UNION already deduplicates across branches, so DISTINCT is unnecessary.
     const sql = `
-      SELECT DISTINCT e.*
+      SELECT e.*
       FROM entities e
-      JOIN relations r ON (
-        (r.from_entity_id = ? AND r.to_entity_id = e.id) OR
-        (r.to_entity_id = ? AND r.from_entity_id = e.id)
-      )
-      WHERE r.relation_type = ?
-        AND r.is_current = 1
-        AND e.is_current = 1
-        ${targetType ? 'AND e.type = ?' : ''}
-      ORDER BY r.created_at DESC
+      JOIN relations r ON r.from_entity_id = ? AND r.to_entity_id = e.id
+      WHERE r.relation_type = ? AND r.is_current = 1 AND r.deleted_at IS NULL AND e.is_current = 1 AND e.deleted_at IS NULL ${typeFilter}
+      UNION
+      SELECT e.*
+      FROM entities e
+      JOIN relations r ON r.to_entity_id = ? AND r.from_entity_id = e.id
+      WHERE r.relation_type = ? AND r.is_current = 1 AND r.deleted_at IS NULL AND e.is_current = 1 AND e.deleted_at IS NULL ${typeFilter}
+      ORDER BY created_at DESC
     `;
 
-    const params = targetType
-      ? [entityId, entityId, relationType, targetType]
-      : [entityId, entityId, relationType];
+    const branchParams = targetType
+      ? [entityId, relationType, targetType]
+      : [entityId, relationType];
+
+    const params = [...branchParams, ...branchParams];
 
     return { sql, params };
   }

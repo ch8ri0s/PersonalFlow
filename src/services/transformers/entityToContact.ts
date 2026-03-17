@@ -5,6 +5,7 @@
  */
 
 import type { Entity } from '../../types/database';
+import { logger } from '../../utils/logger';
 
 /**
  * Safely parse tags from any format into a string array.
@@ -92,8 +93,7 @@ export async function transformEntityToContact(
     try {
       properties = JSON.parse(entity.properties);
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to parse entity properties:', error);
+      logger.error('Failed to parse entity properties:', error as Error);
       properties = {};
     }
   } else {
@@ -233,23 +233,30 @@ async function fetchRelatedEntities(
   relatedType: string
 ): Promise<Entity[]> {
   try {
-    // Query without is_deleted check since that column doesn't exist yet
-    // The schema uses is_current for soft deletes
+    // Uses UNION instead of OR for efficient index usage on relations table
     const query = `
       SELECT e.*
       FROM entities e
-      INNER JOIN relations r ON (
-        (r.from_entity_id = ? AND r.to_entity_id = e.id) OR
-        (r.to_entity_id = ? AND r.from_entity_id = e.id)
-      )
-      WHERE e.type = ?
-        AND r.is_current = 1
+      INNER JOIN relations r ON r.from_entity_id = ? AND r.to_entity_id = e.id
+      WHERE e.type = ? AND r.is_current = 1 AND e.is_current = 1 AND e.deleted_at IS NULL
+      UNION
+      SELECT e.*
+      FROM entities e
+      INNER JOIN relations r ON r.to_entity_id = ? AND r.from_entity_id = e.id
+      WHERE e.type = ? AND r.is_current = 1 AND e.is_current = 1 AND e.deleted_at IS NULL
     `;
 
-    return await db.all<Entity>(query, [entityId, entityId, relatedType]);
+    return await db.all<Entity>(query, [
+      entityId,
+      relatedType,
+      entityId,
+      relatedType,
+    ]);
   } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error(`Failed to fetch related ${relatedType} entities:`, error);
+    logger.error(
+      `Failed to fetch related ${relatedType} entities:`,
+      error as Error
+    );
     return [];
   }
 }

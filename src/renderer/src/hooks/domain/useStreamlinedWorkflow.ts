@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
 import type {
@@ -214,6 +215,8 @@ export interface UseStreamlinedWorkflowReturn {
 }
 
 export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
+  const { t } = useTranslation();
+
   // State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
@@ -325,7 +328,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
             confirmationData: result.confirmationData,
           };
         } else {
-          throw new Error('Failed to create contact');
+          throw new Error(t('contacts.workflow.failedToCreate'));
         }
       } catch (error: any) {
         logger.error('useStreamlinedWorkflow: Contact creation failed', {
@@ -333,7 +336,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         });
         return {
           success: false,
-          error: error.message || 'Failed to create contact',
+          error: error.message || t('contacts.workflow.failedToCreate'),
         };
       } finally {
         setIsSubmitting(false);
@@ -394,27 +397,60 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           update_phones: phoneDiff.update.length ? phoneDiff.update : undefined,
         });
 
-        if (result.success) {
-          return {
-            success: true,
-            contactId: contactId,
-          };
-        } else {
-          throw new Error(result.error || 'Failed to update contact');
+        if (!result.success) {
+          throw new Error(
+            result.error || t('contacts.workflow.failedToUpdate')
+          );
         }
+
+        // If company changed, trigger the changeCompany workflow
+        // This closes previous employment (worked_at) and creates new (works_at)
+        const companyChanged =
+          originalData &&
+          (formData.companyName !== originalData.companyName ||
+            formData.companyId !== originalData.companyId);
+
+        if (companyChanged && formData.companyName?.trim()) {
+          try {
+            await window.kg.contact.changeCompany({
+              contactId,
+              companyId: formData.companyId || undefined,
+              companyName: !formData.companyId
+                ? formData.companyName
+                : undefined,
+            });
+            logger.info('useStreamlinedWorkflow: Company change processed', {
+              contactId,
+              newCompany: formData.companyName,
+              newCompanyId: formData.companyId,
+            });
+          } catch (companyError: any) {
+            logger.error('useStreamlinedWorkflow: Company change failed', {
+              contactId,
+              error: companyError.message,
+            });
+            // Don't fail the entire update — contact data was saved successfully
+          }
+        }
+
+        return {
+          success: true,
+          contactId: contactId,
+        };
       } catch (error: any) {
         logger.error('useStreamlinedWorkflow: Contact update failed', {
           error,
         });
         return {
           success: false,
-          error: error.message || 'Failed to update contact',
+          error: error.message || t('contacts.workflow.failedToUpdate'),
         };
       } finally {
         setIsSubmitting(false);
       }
     },
-    []
+
+    [t]
   );
 
   // Handle confirmation proceed (create anyway, ignoring duplicates)
@@ -450,7 +486,9 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           resetWorkflow();
           return result;
         } else {
-          throw new Error('Failed to create contact after confirmation');
+          throw new Error(
+            t('contacts.workflow.failedToCreateAfterConfirmation')
+          );
         }
       } catch (error: any) {
         logger.error(
@@ -504,7 +542,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           resetWorkflow();
           return result;
         } else {
-          throw new Error('Failed to create merged contact');
+          throw new Error(t('contacts.workflow.failedToCreateMerged'));
         }
       } catch (error: any) {
         logger.error('useStreamlinedWorkflow: Merged contact creation failed', {
@@ -550,7 +588,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           resetWorkflow();
           return result;
         } else {
-          throw new Error('Failed to create contact');
+          throw new Error(t('contacts.workflow.failedToCreate'));
         }
       } catch (error: any) {
         logger.error(
@@ -606,7 +644,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           resetWorkflow();
           return result;
         } else {
-          throw new Error('Failed to create contact with company confirmation');
+          throw new Error(t('contacts.workflow.failedToCreateWithCompany'));
         }
       } catch (error: any) {
         logger.error('useStreamlinedWorkflow: Company confirmation failed', {

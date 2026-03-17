@@ -18,23 +18,31 @@ export function registerAnalyticsHandlers(
   factory.register({
     channel: 'analytics:getStatus',
     schema: schemas.analytics.getStatus,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (): Promise<any> => {
-      const svc = await getSharedTelemetryService();
-      const result = await svc.getTelemetryStatus();
-      if (!result.success) {
+      try {
+        const svc = await getSharedTelemetryService();
+        const result = await svc.getTelemetryStatus();
+        if (!result.success) {
+          return {
+            success: false,
+            error: result.error || 'Failed to get telemetry status',
+          };
+        }
         return {
           success: true,
-          data: { enabled: false, providerConfigured: false },
+          data: {
+            enabled: result.data!.enabled,
+            providerConfigured: result.data!.provider_configured,
+          },
+        };
+      } catch (error) {
+        logger.error('Failed to get telemetry status', error as Error);
+        return {
+          success: false,
+          error: (error as Error).message,
         };
       }
-      return {
-        success: true,
-        data: {
-          enabled: result.data!.enabled,
-          providerConfigured: result.data!.provider_configured,
-        },
-      };
     },
   });
 
@@ -47,10 +55,12 @@ export function registerAnalyticsHandlers(
       const postHogService = services.postHogAnalyticsService;
       // O(1) consent check: TelemetryService controls start/stop lifecycle,
       // so isClientLoaded() being true means consent was granted and PostHog started.
+      // This avoids a DB round-trip on every page view — the client is only loaded
+      // when TelemetryService has confirmed consent and called PostHogService.start().
       if (!postHogService?.isClientLoaded()) {
         return {
           success: true,
-          data: { tracked: false, reason: 'telemetry_disabled' },
+          data: { tracked: false, reason: 'provider_not_active' },
         };
       }
 
@@ -73,11 +83,11 @@ export function registerAnalyticsHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params): Promise<any> => {
       const postHogService = services.postHogAnalyticsService;
-      // O(1) consent check via client loaded state
+      // O(1) consent check via client loaded state (no DB round-trip)
       if (!postHogService?.isClientLoaded()) {
         return {
           success: true,
-          data: { tracked: false, reason: 'telemetry_disabled' },
+          data: { tracked: false, reason: 'provider_not_active' },
         };
       }
 
@@ -90,19 +100,35 @@ export function registerAnalyticsHandlers(
     },
   });
 
-  // Analytics: Flush Events
+  // Analytics: Flush Events — forward to PostHogService.flush()
   factory.register({
     channel: 'analytics:flush',
     schema: schemas.analytics.flush,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async (): Promise<any> => {
-      return {
-        success: true,
-        data: {
-          flushed: false,
-          reason: 'Flush not supported in dumb pipe mode',
-        },
-      };
+      const postHogService = services.postHogAnalyticsService;
+      if (!postHogService) {
+        return {
+          success: true,
+          data: { flushed: false, reason: 'analytics_service_not_available' },
+        };
+      }
+      try {
+        await postHogService.flush();
+        return {
+          success: true,
+          data: { flushed: true },
+        };
+      } catch (error) {
+        logger.error('Analytics flush failed', error as Error);
+        return {
+          success: true,
+          data: {
+            flushed: false,
+            reason: error instanceof Error ? error.message : 'flush_failed',
+          },
+        };
+      }
     },
   });
 

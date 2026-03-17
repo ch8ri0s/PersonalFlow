@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines, max-lines-per-function -- Complex sync UI with multiple states; extraction planned */
 /**
  * Apple Contacts Sync Panel
  * UI for managing Apple Contacts synchronization
@@ -69,6 +70,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(
     null
   );
+  const [duplicateGroupCount, setDuplicateGroupCount] = useState<number | null>(
+    null
+  );
+  const [detectingDuplicates, setDetectingDuplicates] = useState(false);
 
   // Write-back state (Story 9.3)
   const [writeBackEnabled, setWriteBackEnabled] = useState(false);
@@ -341,6 +346,25 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
         await loadSyncStates();
         await loadStatus();
+
+        // Auto-trigger dedup pipeline to get accurate group count (not raw conflict flags)
+        if (conflictCount(summary.conflicts) > 0) {
+          setDetectingDuplicates(true);
+          try {
+            const dedupResult = await window.kg.duplicate.findAll({
+              entityType: 'Contact',
+            });
+            if (dedupResult.success && dedupResult.data) {
+              setDuplicateGroupCount(dedupResult.data.total_groups ?? 0);
+            }
+          } catch (dedupErr) {
+            logger.warn('Post-import dedup detection failed:', {
+              error: dedupErr,
+            });
+          } finally {
+            setDetectingDuplicates(false);
+          }
+        }
       } else {
         setError(
           result.error || t('settings.integrations.macContacts.importFailed')
@@ -583,10 +607,17 @@ export const AppleContactsSyncPanel: React.FC = () => {
             </div>
             <div className="text-center p-3 bg-card rounded-lg">
               <p className="text-2xl font-bold text-warning-600">
-                {conflictCount(importSummary.conflicts)}
+                {detectingDuplicates
+                  ? '…'
+                  : (duplicateGroupCount ??
+                    conflictCount(importSummary.conflicts))}
               </p>
               <p className="text-xs text-warning-600">
-                {t('settings.integrations.macContacts.needsReview')}
+                {detectingDuplicates
+                  ? t('settings.integrations.macContacts.detectingDuplicates')
+                  : duplicateGroupCount !== null
+                    ? t('settings.integrations.macContacts.duplicateGroups')
+                    : t('settings.integrations.macContacts.needsReview')}
               </p>
             </div>
           </div>
@@ -602,17 +633,19 @@ export const AppleContactsSyncPanel: React.FC = () => {
             </div>
           )}
           {/* Review Duplicates link */}
-          {conflictCount(importSummary.conflicts) > 0 && (
-            <p className="mt-3 text-sm text-warning-600">
-              <a
-                href="#duplicates"
-                className="underline hover:text-warning-700"
-                data-testid="review-duplicates-link"
-              >
-                {t('settings.integrations.macContacts.reviewDuplicates')}
-              </a>
-            </p>
-          )}
+          {(duplicateGroupCount ?? conflictCount(importSummary.conflicts)) >
+            0 &&
+            !detectingDuplicates && (
+              <p className="mt-3 text-sm text-warning-600">
+                <a
+                  href="#duplicates"
+                  className="underline hover:text-warning-700"
+                  data-testid="review-duplicates-link"
+                >
+                  {t('settings.integrations.macContacts.reviewDuplicates')}
+                </a>
+              </p>
+            )}
         </div>
       )}
 

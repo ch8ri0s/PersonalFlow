@@ -6,7 +6,6 @@ import {
   CheckCircle,
   ChevronRight,
   AlertTriangle,
-  Trash2,
 } from 'lucide-react';
 import {
   Button,
@@ -122,9 +121,7 @@ const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
   onViewDetails: (service: IntegrationService) => void;
-  onImportClick?: () => void;
-  onResetClick?: () => void;
-}> = ({ service, onConnect, onViewDetails, onImportClick, onResetClick }) => {
+}> = ({ service, onConnect, onViewDetails }) => {
   const { t, tCompanies, tSettings, tCommon } = useTranslation();
   const {
     id,
@@ -177,7 +174,7 @@ const IntegrationCard: FC<{
       ? tCompanies('connectedAs', { email: status.email })
       : tSettings('connected')
     : status.error
-      ? `Error: ${status.error}`
+      ? t('common.errorWithMessage', { message: status.error })
       : tCompanies('notConnectedTo', { name });
 
   const lastSyncLine =
@@ -190,112 +187,30 @@ const IntegrationCard: FC<{
       ? tCompanies('accessGranted', { date: status.lastSync.toLocaleString() })
       : null;
 
-  // macContacts pre/post-import card
-  if (status.connected && id === 'macContacts') {
-    const isPreImport = !status.lastImportAt;
-    const stats = status.lastImportStats;
-
-    return (
-      <div
-        className="flex items-center justify-between p-3 border rounded-lg"
-        data-testid="macContacts-integration-card"
-      >
-        <div className="flex items-center gap-3">
-          <Icon
-            className="h-8 w-8 text-foreground shrink-0"
-            aria-hidden="true"
-          />
-          <div>
-            <div className="flex items-center gap-2">
-              <h4 className="text-foreground font-medium">{name}</h4>
-              <Badge
-                className="btn-action"
-                data-testid="macContacts-status-badge"
-              >
-                {tSettings('connected')}
-              </Badge>
-            </div>
-            {isPreImport ? (
-              <p className="text-sm text-muted-foreground mt-1">
-                {t('settings.integrations.macContacts.contactsAvailable', {
-                  count: status.contactCount ?? 0,
-                })}
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {t('settings.integrations.macContacts.lastImport', {
-                    time: formatRelativeTime(status.lastImportAt),
-                  })}
-                </p>
-                {stats && (
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {stats.created}{' '}
-                    {t('settings.integrations.macContacts.created')}
-                    {' · '}
-                    {stats.updated}{' '}
-                    {t('settings.integrations.macContacts.matched')}
-                    {stats.conflicts > 0 && (
-                      <>
-                        {' · '}
-                        <span className="text-warning-600">
-                          <AlertTriangle
-                            className="inline h-3 w-3 mr-0.5"
-                            aria-hidden="true"
-                          />
-                          {stats.conflicts}{' '}
-                          {t('settings.integrations.macContacts.toReview')}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {isPreImport && onImportClick && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onImportClick}
-              className="border-action text-action hover:bg-action-accent"
-              data-testid="macContacts-import-button"
-            >
-              {t('settings.integrations.macContacts.importContacts')}
-            </Button>
-          )}
-          {!isPreImport && onResetClick && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onResetClick}
-              className="text-destructive hover:bg-destructive/10"
-              aria-label={t('settings.integrations.macContacts.resetImports')}
-              data-testid="macContacts-reset-button"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={() => onViewDetails(service)}
-            className="p-1 rounded-md hover:bg-accent/50 transition-colors"
-            aria-label={t('settings.integrations.macContacts.syncSettings')}
-            data-testid="macContacts-view-details-trigger"
-          >
-            <ChevronRight
-              className="h-5 w-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (status.connected) {
+    // macContacts-specific status lines
+    // Pre-import = no lastImportAt AND no lastSync (sync states exist = imported)
+    const macContactsIsPreImport =
+      id === 'macContacts' && !status.lastImportAt && !status.lastSync;
+    const macContactsStatusLine =
+      id === 'macContacts'
+        ? macContactsIsPreImport
+          ? t('settings.integrations.macContacts.contactsAvailable', {
+              count: status.contactCount ?? 0,
+            })
+          : status.lastImportAt
+            ? t('settings.integrations.macContacts.lastImport', {
+                time: formatRelativeTime(status.lastImportAt),
+              })
+            : t('settings.integrations.macContacts.lastSyncOp', {
+                time: formatRelativeTime(status.lastSync?.toISOString() ?? ''),
+              })
+        : null;
+
+    const macContactsStats =
+      id === 'macContacts' && !macContactsIsPreImport && status.lastImportStats
+        ? status.lastImportStats
+        : null;
     return (
       <button
         type="button"
@@ -316,13 +231,49 @@ const IntegrationCard: FC<{
                 {tSettings('connected')}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground">{description}</p>
-            <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
-            {lastSyncLine && id !== 'macContacts' && (
-              <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
-            )}
-            {consentLine && (
-              <p className="text-xs text-muted-foreground">{consentLine}</p>
+            {macContactsStatusLine ? (
+              <>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {macContactsStatusLine}
+                </p>
+                {macContactsStats && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {macContactsStats.created}{' '}
+                    {t('settings.integrations.macContacts.created')}
+                    {' · '}
+                    {macContactsStats.updated}{' '}
+                    {t('settings.integrations.macContacts.matched')}
+                    {macContactsStats.conflicts > 0 && (
+                      <>
+                        {' · '}
+                        <span className="text-warning-600">
+                          <AlertTriangle
+                            className="inline h-3 w-3 mr-0.5"
+                            aria-hidden="true"
+                          />
+                          {macContactsStats.conflicts}{' '}
+                          {t('settings.integrations.macContacts.toReview')}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">{description}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {statusLine}
+                </p>
+                {lastSyncLine && (
+                  <p className="text-xs text-muted-foreground">
+                    {lastSyncLine}
+                  </p>
+                )}
+                {consentLine && (
+                  <p className="text-xs text-muted-foreground">{consentLine}</p>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -530,8 +481,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         onShowMessage(
           'success',
           t('settings.integrations.macContacts.resetComplete', {
-            contacts: result.data.deletedContacts,
-            syncStates: result.data.deletedSyncStates,
+            contacts: result.data.deleted_contacts,
+            syncStates: result.data.deleted_sync_states,
+            companies: result.data.deleted_orphan_companies ?? 0,
           })
         );
         actions.onRefresh('macContacts').catch(() => {});
@@ -570,16 +522,6 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               service={service}
               onConnect={handleConnect}
               onViewDetails={handleViewDetails}
-              onImportClick={
-                service.id === 'macContacts'
-                  ? handleMacContactsImport
-                  : undefined
-              }
-              onResetClick={
-                service.id === 'macContacts'
-                  ? () => setResetOpen(true)
-                  : undefined
-              }
             />
           ))}
         </CardContent>
@@ -592,6 +534,16 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         service={detailService}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnectRequest}
+        onTriggerImport={
+          detailService?.id === 'macContacts'
+            ? handleMacContactsImport
+            : undefined
+        }
+        onResetImports={
+          detailService?.id === 'macContacts'
+            ? () => setResetOpen(true)
+            : undefined
+        }
       />
 
       {/* Apple Contacts Welcome Modal (Story 9-5) */}

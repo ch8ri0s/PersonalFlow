@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Row, Table as ReactTable } from '@tanstack/react-table';
+import { useTranslation } from 'react-i18next';
 
 import { DataTableToolbar } from '../../DataTableToolbar';
 import { PageSizeSelector } from './PageSizeSelector';
@@ -74,12 +75,13 @@ export const TableLayout = <TData,>({
   noResultsMessage,
   clearSearchLabel,
 }: TableLayoutProps<TData>) => {
+  const { t } = useTranslation();
   const effectiveTotalRows = totalRowsProp ?? rows.length;
   const isServerSide = totalRowsProp !== undefined;
   const showPagination =
     pagination &&
     (isServerSide || !virtualized || rows.length <= 50) &&
-    totalPages > 1;
+    (isServerSide || totalPages > 1);
   const showVirtualizedInfo = !isServerSide && virtualized && rows.length > 50;
 
   return (
@@ -132,26 +134,15 @@ export const TableLayout = <TData,>({
       {showVirtualizedInfo && (
         <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
           <span>
-            {table.getFilteredSelectedRowModel().rows.length > 0 ? (
-              <>
-                <span className="font-medium">
-                  {table.getFilteredSelectedRowModel().rows.length}
-                </span>{' '}
-                of{' '}
-                <span className="font-medium">
-                  {table.getFilteredRowModel().rows.length}
-                </span>{' '}
-                row(s) selected
-              </>
-            ) : (
-              <>
-                Showing <span className="font-medium">{rows.length}</span> rows
-                (virtualized)
-              </>
-            )}
+            {table.getFilteredSelectedRowModel().rows.length > 0
+              ? t('table.selectedOfTotal', {
+                  selected: table.getFilteredSelectedRowModel().rows.length,
+                  total: table.getFilteredRowModel().rows.length,
+                })
+              : t('table.showingVirtualized', { count: rows.length })}
           </span>
           <span className="text-xs text-[var(--color-gray-500)]">
-            Scroll to see more
+            {t('table.scrollToSeeMore')}
           </span>
         </div>
       )}

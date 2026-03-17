@@ -104,6 +104,7 @@ function createMockServices() {
 
   const mockTransactionManager = {
     executeWithRetry: vi.fn().mockImplementation(async (fn: any) => fn()),
+    withTransaction: vi.fn().mockImplementation(async (fn: any) => fn()),
   };
 
   const mockPlatformChecker = {
@@ -754,6 +755,327 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
           (call: any[]) => call[0]?.type === 'works_at'
         );
       expect(worksAtCalls.length).toBe(1);
+    });
+  });
+
+  describe('resetAllImports — orphan company cleanup', () => {
+    function setupResetTest() {
+      // The base class uses this.db.db.prepare — set up the nested mock
+      const innerPrepare = vi.fn().mockReturnValue({
+        all: vi.fn().mockReturnValue([]),
+        run: vi.fn(),
+        get: vi.fn(),
+      });
+      (service as any).db = { db: { prepare: innerPrepare } };
+      return innerPrepare;
+    }
+
+    it('should soft-delete orphan companies when all their contacts are removed', async () => {
+      const contactId1 = 'contact-1';
+      const contactId2 = 'contact-2';
+      const companyId = 'company-orphan';
+
+      const mockDeleteAll = vi.fn().mockResolvedValue([contactId1, contactId2]);
+      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
+
+      const innerPrepare = setupResetTest();
+      innerPrepare.mockImplementation((sql: string) => {
+        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
+          // collectLinkedCompanyIds query
+          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
+        }
+        if (sql.includes('NOT IN') && sql.includes('is_current')) {
+          // deleteOrphanCompanies batch query — company is orphan
+          return { all: (..._args: any[]) => [{ id: companyId }] };
+        }
+        return { all: (..._args: any[]) => [] };
+      });
+
+      mocks.entityService.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await service.resetAllImports();
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBeDefined();
+      expect(result.data!.deleted_contacts).toBe(2);
+      expect(result.data!.deleted_orphan_companies).toBe(1);
+      expect(result.data!.deleted_sync_states).toBe(2);
+
+      // deleteEntity called for 2 contacts + 1 orphan company = 3 total
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledTimes(3);
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledWith(contactId1);
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledWith(contactId2);
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledWith(companyId);
+    });
+
+    it('should NOT delete companies that still have active relations to other contacts', async () => {
+      const contactId = 'contact-1';
+      const companyId = 'company-shared';
+
+      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
+      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
+
+      const innerPrepare = setupResetTest();
+      innerPrepare.mockImplementation((sql: string) => {
+        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
+          // collectLinkedCompanyIds query
+          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
+        }
+        if (sql.includes('NOT IN') && sql.includes('is_current')) {
+          // deleteOrphanCompanies batch query — company is NOT orphan (has active relations)
+          return { all: (..._args: any[]) => [] };
+        }
+        return { all: (..._args: any[]) => [] };
+      });
+
+      mocks.entityService.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await service.resetAllImports();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.deleted_orphan_companies).toBe(0);
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledTimes(1);
+      expect(mocks.entityService.deleteEntity).toHaveBeenCalledWith(contactId);
+    });
+
+    it('should handle contacts with no company relations gracefully', async () => {
+      const contactId = 'contact-no-company';
+
+      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
+      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
+
+      const innerPrepare = setupResetTest();
+      innerPrepare.mockImplementation(() => ({
+        all: (..._args: any[]) => [],
+      }));
+
+      mocks.entityService.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await service.resetAllImports();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.deleted_orphan_companies).toBe(0);
+      expect(result.data!.deleted_contacts).toBe(1);
+    });
+
+    it('should handle company delete failure gracefully', async () => {
+      const contactId = 'contact-1';
+      const companyId = 'company-orphan';
+
+      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
+      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
+
+      const innerPrepare = setupResetTest();
+      innerPrepare.mockImplementation((sql: string) => {
+        if (sql.includes('works_at') && sql.includes('DISTINCT')) {
+          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
+        }
+        if (sql.includes('works_at') && sql.includes('COUNT')) {
+          return { all: (..._args: any[]) => [{ cnt: 0 }] };
+        }
+        return { all: (..._args: any[]) => [] };
+      });
+
+      let callCount = 0;
+      mocks.entityService.deleteEntity = vi.fn().mockImplementation(() => {
+        callCount++;
+        if (callCount === 2) {
+          return Promise.reject(new Error('DB error'));
+        }
+        return Promise.resolve({ success: true });
+      });
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await service.resetAllImports();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.deleted_contacts).toBe(1);
+      expect(result.data!.deleted_orphan_companies).toBe(0);
+    });
+
+    it('should include count field equal to deleted_contacts + deleted_orphan_companies', async () => {
+      const contactId1 = 'contact-1';
+      const contactId2 = 'contact-2';
+      const companyId = 'company-orphan';
+
+      const mockDeleteAll = vi.fn().mockResolvedValue([contactId1, contactId2]);
+      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
+
+      const innerPrepare = vi.fn().mockReturnValue({
+        all: vi.fn().mockReturnValue([]),
+        run: vi.fn(),
+        get: vi.fn(),
+      });
+      (service as any).db = { db: { prepare: innerPrepare } };
+      innerPrepare.mockImplementation((sql: string) => {
+        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
+          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
+        }
+        if (sql.includes('NOT IN') && sql.includes('is_current')) {
+          return { all: (..._args: any[]) => [{ id: companyId }] };
+        }
+        return { all: (..._args: any[]) => [] };
+      });
+
+      mocks.entityService.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await service.resetAllImports();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.count).toBe(3); // 2 contacts + 1 orphan company
+      expect(result.data!.deleted_contacts).toBe(2);
+      expect(result.data!.deleted_orphan_companies).toBe(1);
+    });
+  });
+
+  describe('initializeService — retry with exponential backoff (Task 14)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should succeed on first attempt when bridge.enable() resolves', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+      service.setSettingsService(mockSettingsService as any);
+
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+      });
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      expect(mockSwiftBridge.enable).toHaveBeenCalledTimes(1);
+    });
+
+    it('should retry on failure and succeed on second attempt', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+      service.setSettingsService(mockSettingsService as any);
+
+      mockSwiftBridge.enable
+        .mockRejectedValueOnce(new Error('Bridge unavailable'))
+        .mockResolvedValueOnce({
+          platform: 'darwin',
+          supported: true,
+          authorized: true,
+          connected: true,
+        });
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      expect(mockSwiftBridge.enable).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry up to MAX_RETRIES (3) times then log warning', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+      service.setSettingsService(mockSettingsService as any);
+
+      const { logger: mockLogger } =
+        await import('../../../../src/utils/logger');
+
+      mockSwiftBridge.enable.mockRejectedValue(new Error('Persistent failure'));
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      expect(mockSwiftBridge.enable).toHaveBeenCalledTimes(3);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        'MacContactsBridge auto-enable failed after retries (non-fatal)',
+        expect.objectContaining({
+          error: 'Persistent failure',
+          attempts: 3,
+        })
+      );
+    });
+
+    it('should use exponential backoff delays between retries', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+      service.setSettingsService(mockSettingsService as any);
+
+      const { logger: mockLogger } =
+        await import('../../../../src/utils/logger');
+
+      mockSwiftBridge.enable.mockRejectedValue(new Error('Always fails'));
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      // Should log debug for attempts 1 and 2 (not the last attempt)
+      expect(mockLogger.debug).toHaveBeenCalledWith(
+        'MacContactsBridge retry 1/3 in 1000ms'
+      );
+      expect(mockLogger.debug).toHaveBeenCalledWith(
+        'MacContactsBridge retry 2/3 in 2000ms'
+      );
+    });
+
+    it('should skip retry logic when wasConnected is false', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: false }),
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
+      service.setSettingsService(mockSettingsService as any);
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
+    });
+
+    it('should skip retry logic when not on macOS', async () => {
+      mocks.platformChecker.isDarwin.mockReturnValue(false);
+
+      const initPromise = (service as any).initializeService();
+      await vi.runAllTimersAsync();
+      await initPromise;
+
+      expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
     });
   });
 });

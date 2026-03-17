@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines -- Service facade delegates to extracted modules; length comes from delegate wiring */
 /**
  * Apple Contacts Sync Service for Knowledge Graph
  * Handles bidirectional sync with macOS Contacts app
@@ -97,30 +98,53 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.writeBackRepo = repo;
   }
 
+  /** Attempt to enable bridge with exponential backoff retries */
+  private async enableBridgeWithRetry(): Promise<void> {
+    const MAX_RETRIES = 3;
+    const BASE_DELAY_MS = 1000;
+    const bridge = MacContactsBridge.getInstance();
+
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const status = await bridge.enable();
+        logger.info('MacContactsBridge auto-reconnected on startup', {
+          authorized: status.authorized,
+          connected: status.connected,
+          attempt,
+        });
+        return; // success
+      } catch (error) {
+        if (attempt === MAX_RETRIES) {
+          logger.warn(
+            'MacContactsBridge auto-enable failed after retries (non-fatal)',
+            {
+              error: (error as Error).message,
+              attempts: MAX_RETRIES,
+            }
+          );
+        } else {
+          const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
+          logger.debug(
+            `MacContactsBridge retry ${attempt}/${MAX_RETRIES} in ${delay}ms`
+          );
+          await new Promise((r) => setTimeout(r, delay));
+        }
+      }
+    }
+  }
+
   protected async initializeService(): Promise<void> {
     // Auto-enable bridge on macOS if user previously connected successfully.
     // First connection must be a manual trigger (requestPermission). Subsequent
     // app restarts auto-reconnect by checking the persisted connection flag.
     if (this.isMacOS()) {
-      try {
-        const wasConnected = await this.getConnectionFlag();
-        if (wasConnected) {
-          const bridge = MacContactsBridge.getInstance();
-          const status = await bridge.enable();
-          logger.info('MacContactsBridge auto-reconnected on startup', {
-            authorized: status.authorized,
-            connected: status.connected,
-          });
-        } else {
-          logger.info(
-            'MacContactsBridge: no previous connection, skipping auto-connect'
-          );
-        }
-      } catch (error) {
-        // Non-fatal: bridge may not be available in all environments
-        logger.warn('MacContactsBridge auto-enable failed (non-fatal)', {
-          error: (error as Error).message,
-        });
+      const wasConnected = await this.getConnectionFlag();
+      if (wasConnected) {
+        await this.enableBridgeWithRetry();
+      } else {
+        logger.info(
+          'MacContactsBridge: no previous connection, skipping auto-connect'
+        );
       }
     }
 
@@ -472,6 +496,122 @@ export class AppleContactsSyncService extends BaseServiceDB {
         success: false,
         error: (error as Error).message,
       };
+    }
+  }
+
+  /** Collect company IDs linked to contacts via works_at relations */
+  private collectLinkedCompanyIds(contactIds: string[]): Set<string> {
+    const companyIds = new Set<string>();
+    for (let i = 0; i < contactIds.length; i += 500) {
+      const chunk = contactIds.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ to_entity_id: string }>(
+        `SELECT DISTINCT to_entity_id FROM relations
+         WHERE from_entity_id IN (${placeholders})
+           AND relation_type = 'works_at'
+           AND deleted_at IS NULL`,
+        chunk
+      );
+      for (const row of rows) {
+        companyIds.add(row.to_entity_id);
+      }
+    }
+    return companyIds;
+  }
+
+  /** Find and delete orphan companies with no active works_at relations */
+  private async deleteOrphanCompanies(
+    companyIds: Set<string>
+  ): Promise<number> {
+    let count = 0;
+    const companyIdList = [...companyIds];
+    for (let i = 0; i < companyIdList.length; i += 500) {
+      const chunk = companyIdList.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const orphans = this.executeQuery<{ id: string }>(
+        `SELECT id FROM entities
+         WHERE id IN (${placeholders})
+           AND is_current = 1
+           AND id NOT IN (
+             SELECT DISTINCT to_entity_id FROM relations
+             WHERE relation_type = 'works_at' AND deleted_at IS NULL
+           )`,
+        chunk
+      );
+      for (const orphan of orphans) {
+        const r = await this.entityService
+          .deleteEntity(orphan.id)
+          .catch(() => null);
+        if (r?.success) count++;
+      }
+    }
+    return count;
+  }
+
+  /** Reset all Apple Contacts imports: soft-deletes entities, orphan companies, and clears sync states. */
+  async resetAllImports(): Promise<
+    ServiceResult<{
+      count: number;
+      deleted_contacts: number;
+      deleted_sync_states: number;
+      deleted_orphan_companies: number;
+    }>
+  > {
+    try {
+      return await this.transactionManager.withTransaction(async () => {
+        const contactIds = await this.syncStateRepo.deleteAll();
+        const companyIds =
+          contactIds.length > 0
+            ? this.collectLinkedCompanyIds(contactIds)
+            : new Set<string>();
+
+        // Soft-delete contact entities (cascades relations)
+        let deleted_contacts = 0;
+        for (const id of contactIds) {
+          const r = await this.entityService.deleteEntity(id).catch(() => null);
+          if (r?.success) deleted_contacts++;
+        }
+
+        const deleted_orphan_companies =
+          companyIds.size > 0
+            ? await this.deleteOrphanCompanies(companyIds)
+            : 0;
+
+        // Clear import-related settings
+        if (this.settingsService) {
+          const clear = (key: string) =>
+            this.settingsService!.setSetting({
+              key,
+              value: null,
+              category: 'integrations',
+            });
+          await Promise.allSettled([
+            clear('macContacts.lastImportAt'),
+            clear('macContacts.lastImportStats'),
+          ]);
+        }
+        const count = deleted_contacts + deleted_orphan_companies;
+        logger.info('Apple Contacts import reset', {
+          deleted_contacts,
+          deleted_orphan_companies,
+          sync_states: contactIds.length,
+          count,
+        });
+        return {
+          success: true as const,
+          data: {
+            count,
+            deleted_contacts,
+            deleted_sync_states: contactIds.length,
+            deleted_orphan_companies,
+          },
+        };
+      });
+    } catch (error) {
+      logger.error('Failed to reset Apple Contacts imports:', {
+        error: error as Error,
+      });
+      return { success: false, error: (error as Error).message };
     }
   }
 

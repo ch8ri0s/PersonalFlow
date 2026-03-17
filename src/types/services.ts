@@ -4,8 +4,13 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
-import { User, Contact, EnhancementResult, Relationship } from './database';
-import {
+import type {
+  User,
+  Contact,
+  EnhancementResult,
+  Relationship,
+} from './database';
+import type {
   Entity,
   Observation,
   EntityRelation,
@@ -902,6 +907,7 @@ export interface PostHogAnalyticsService {
   stop(): void;
   capture(event: string, properties?: Record<string, any>): void;
   identify(userId: string, properties?: Record<string, any>): void;
+  flush(): Promise<void>;
   isClientLoaded(): boolean;
 }
 

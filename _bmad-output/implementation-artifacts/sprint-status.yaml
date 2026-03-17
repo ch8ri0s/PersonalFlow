@@ -147,7 +147,7 @@ development_status:
   9-4-apple-contacts-import-deduplication: done
   9-5-apple-contacts-connection-ux: done
   9-6-intra-contact-method-deduplication: review
-  9-7-full-sync-capability: ready-for-dev
+  9-7-full-sync-capability: review
   epic-9-retrospective: optional
 
   # Epic 10: CSV Import/Export - Growth (2 stories)

@@ -2304,6 +2304,33 @@ so that I understand what will happen before importing, can defer the import, an
 
 ---
 
+### Story 9.7: Full Sync Capability
+
+As a user who has already imported Apple Contacts,
+I want a "Sync All" button in the Apple Contacts integration panel,
+so that I can trigger a complete re-sync at any time to pick up missed contacts, resolve errors, or refresh stale data without removing and re-importing everything.
+
+**Acceptance Criteria:**
+
+**Given** I have previously imported Apple Contacts (sync states exist)
+**When** I view the Apple Contacts integration panel
+**Then** I see a "Re-import Now" button
+
+**Given** I click the "Re-import Now" button
+**When** the sync runs
+**Then** all Apple Contacts are re-processed with deduplication
+**And** I see a summary of created / matched / needs-review counts
+
+**Given** the sync is in progress
+**When** I view the button
+**Then** the button shows a loading state and is disabled
+
+**Given** the sync fails
+**When** the error occurs
+**Then** I see an error message and the button is re-enabled
+
+---
+
 ## Epic 10: CSV Import/Export (Growth)
 
 Users can import contacts from CSV files with intelligent field mapping and export contacts to CSV with configurable field selection.

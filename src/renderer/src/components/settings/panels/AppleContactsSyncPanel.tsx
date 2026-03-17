@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines, max-lines-per-function -- Complex sync UI with multiple states; extraction planned */
+/* eslint-disable max-lines, max-lines-per-function, complexity -- Complex sync UI with multiple states; extraction planned */
 /**
  * Apple Contacts Sync Panel
  * UI for managing Apple Contacts synchronization
@@ -86,6 +86,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   // Auto-sync state (Story 9-5)
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+
+  // Full sync state (Story 9-7)
+  const [syncingAll, setSyncingAll] = useState(false);
 
   const loadAutoSyncSetting = useCallback(async () => {
     try {
@@ -280,6 +283,72 @@ export const AppleContactsSyncPanel: React.FC = () => {
     }
   };
 
+  // Shared helper: persist import/sync stats to settings (Story 9-5, 9-7)
+  const persistImportStats = useCallback(async (summary: ImportSummary) => {
+    const now = new Date().toISOString();
+    await Promise.all([
+      window.kg.invoke('kg:settings:update', {
+        key: 'macContacts.lastImportAt',
+        value: now,
+      }),
+      window.kg.invoke('kg:settings:update', {
+        key: 'macContacts.lastImportStats',
+        value: JSON.stringify({
+          created: summary.created,
+          updated: summary.updated,
+          conflicts: conflictCount(summary.conflicts),
+          errors: errorCount(summary.errors),
+        }),
+      }),
+    ]);
+  }, []);
+
+  // Story 9-7: Full re-sync handler — re-processes all Apple Contacts post-import
+  const syncAll = async () => {
+    setSyncingAll(true);
+    setError(null);
+    setImportSummary(null);
+
+    try {
+      const result = await window.kg.invoke('macContacts:sync', {
+        direction: 'from_apple',
+        auto_deduplicate: true,
+      });
+
+      if (result.success && result.data) {
+        const d = result.data;
+        const summary: ImportSummary = {
+          totalProcessed: d.total_processed ?? d.totalProcessed,
+          created: d.created,
+          updated: d.updated,
+          conflicts: d.conflicts,
+          errors: d.errors,
+          processingTimeMs: d.processing_time_ms ?? d.processingTimeMs,
+        };
+        setImportSummary(summary);
+
+        try {
+          await persistImportStats(summary);
+        } catch (settingsErr) {
+          logger.error('Failed to save sync stats:', { error: settingsErr });
+        }
+
+        await loadSyncStates();
+      } else {
+        setError(
+          result.error || t('settings.integrations.macContacts.importFailed')
+        );
+      }
+    } catch (err) {
+      setError(
+        (err as Error).message ||
+          t('settings.integrations.macContacts.importFailed')
+      );
+    } finally {
+      setSyncingAll(false);
+    }
+  };
+
   const openSystemSettings = () => {
     window.kg.invoke('system:openExternal', {
       url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
@@ -324,22 +393,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
         // Persist import stats (Story 9-5, Task 7)
         try {
-          const now = new Date().toISOString();
-          await Promise.all([
-            window.kg.invoke('kg:settings:update', {
-              key: 'macContacts.lastImportAt',
-              value: now,
-            }),
-            window.kg.invoke('kg:settings:update', {
-              key: 'macContacts.lastImportStats',
-              value: JSON.stringify({
-                created: summary.created,
-                updated: summary.updated,
-                conflicts: conflictCount(summary.conflicts),
-                errors: errorCount(summary.errors),
-              }),
-            }),
-          ]);
+          await persistImportStats(summary);
         } catch (settingsErr) {
           logger.error('Failed to save import stats:', { error: settingsErr });
         }
@@ -646,6 +700,22 @@ export const AppleContactsSyncPanel: React.FC = () => {
                 </a>
               </p>
             )}
+        </div>
+      )}
+
+      {/* Full Sync button (Story 9-7, AC1, AC3, AC7, AC8) — visible only post-import */}
+      {status?.permission === 'authorized' && syncStates.length > 0 && (
+        <div className="bg-card border border-border rounded-lg p-6">
+          <button
+            data-testid="sync-all-button"
+            onClick={syncAll}
+            disabled={syncingAll || importing}
+            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {syncingAll
+              ? t('settings.integrations.macContacts.importing')
+              : t('settings.integrations.macContacts.reImportNow')}
+          </button>
         </div>
       )}
 

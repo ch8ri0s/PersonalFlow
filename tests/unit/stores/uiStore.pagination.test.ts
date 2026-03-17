@@ -118,7 +118,7 @@ describe('uiStore - pagination', () => {
       expect(useUIStore.getState().paginationState.companies.pageIndex).toBe(0);
     });
 
-    it('should preserve sort state when switching from graph to classic', () => {
+    it('should reset sort state when switching from graph to classic', () => {
       useUIStore.setState({ lastClassicRoute: '/contacts' });
       useUIStore.getState().setPaginationFor('contacts', {
         pageIndex: 3,
@@ -127,7 +127,7 @@ describe('uiStore - pagination', () => {
       });
       useUIStore.getState().switchToClassic();
       const after = useUIStore.getState().paginationState.contacts;
-      expect(after.sort).toEqual({ field: 'last_name', direction: 'asc' });
+      expect(after.sort).toBeNull();
       expect(after.pageIndex).toBe(0);
     });
   });

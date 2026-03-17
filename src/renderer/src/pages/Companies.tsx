@@ -148,7 +148,10 @@ const Companies: React.FC = () => {
         open={isOrphanDialogOpen}
         onOpenChange={handleOrphanDialogChange}
       >
-        <AlertDialogContent data-testid="delete-orphans-dialog">
+        <AlertDialogContent
+          data-testid="delete-orphans-dialog"
+          className="max-w-md"
+        >
           <AlertDialogHeader>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
@@ -176,18 +179,28 @@ const Companies: React.FC = () => {
           {orphanScan &&
             orphanScan.companies &&
             orphanScan.companies.length > 0 && (
-              <div className="my-2" data-testid="delete-orphans-preview">
+              <div
+                className="my-2 overflow-hidden"
+                data-testid="delete-orphans-preview"
+              >
                 <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
-                  <ul className="space-y-1">
+                  <ul className="space-y-1 overflow-hidden">
                     {orphanScan.companies.map((company) => (
                       <li
                         key={company.id}
-                        className="flex items-center gap-2 text-sm text-muted-foreground"
+                        className="flex items-center gap-2 text-sm text-muted-foreground min-w-0"
                       >
                         <Building2 className="h-3 w-3 flex-shrink-0" />
                         <span className="truncate">{company.name}</span>
                       </li>
                     ))}
+                    {orphanScan.count > orphanScan.companies.length && (
+                      <li className="text-sm text-muted-foreground italic pt-1">
+                        {tCompanies('deleteOrphansAndMore', {
+                          count: orphanScan.count - orphanScan.companies.length,
+                        })}
+                      </li>
+                    )}
                   </ul>
                 </ScrollArea>
               </div>

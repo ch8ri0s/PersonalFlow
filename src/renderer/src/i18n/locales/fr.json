@@ -12,6 +12,7 @@
     "sort": "Trier",
     "loading": "Chargement...",
     "error": "Erreur",
+    "errorWithMessage": "Erreur : {{message}}",
     "success": "Succès",
     "warning": "Avertissement",
     "info": "Information",
@@ -458,6 +459,32 @@
     "enterPhoneNumber": "Entrer le numéro de téléphone",
     "match": "correspondance",
     "confirmMerge": "Confirmer la Fusion",
+    "form": {
+      "firstName": "Prénom",
+      "lastName": "Nom",
+      "firstNamePlaceholder": "Jean",
+      "lastNamePlaceholder": "Dupont",
+      "jobTitle": "Poste",
+      "jobTitlePlaceholder": "Ingénieur logiciel",
+      "company": "Entreprise",
+      "companyPlaceholder": "Rechercher ou saisir le nom de l'entreprise",
+      "emailAddresses": "Adresses e-mail",
+      "addEmail": "Ajouter un e-mail",
+      "removeEmail": "Supprimer l'e-mail",
+      "emailPlaceholder": "jean@exemple.com",
+      "emailIndex": "E-mail {{index}}",
+      "phoneNumbers": "Numéros de téléphone",
+      "addPhone": "Ajouter un téléphone",
+      "removePhone": "Supprimer le téléphone",
+      "phonePlaceholder": "+41 79 123 45 67"
+    },
+    "workflow": {
+      "failedToCreate": "Échec de la création du contact",
+      "failedToUpdate": "Échec de la mise à jour du contact",
+      "failedToCreateAfterConfirmation": "Échec de la création du contact après confirmation",
+      "failedToCreateMerged": "Échec de la création du contact fusionné",
+      "failedToCreateWithCompany": "Échec de la création du contact avec confirmation d'entreprise"
+    },
     "bulkActions": {
       "toolbar": "Barre d'outils d'actions en masse",
       "selected": "{{count}} sélectionné(s)",
@@ -547,6 +574,89 @@
     "darkMode": "Sombre",
     "systemMode": "Système",
     "themeDescription": "Choisissez l'apparence de PersonalFlow",
+    "items": {
+      "theme": {
+        "title": "Thème",
+        "description": "Thème clair, sombre ou système"
+      },
+      "language": { "title": "Langue", "description": "Langue d'affichage" },
+      "displayDensity": {
+        "title": "Densité d'affichage",
+        "description": "Espacement entre les éléments"
+      },
+      "pagination": {
+        "title": "Pagination des tableaux",
+        "description": "Éléments par page dans les tableaux"
+      },
+      "autoUpdate": {
+        "title": "Mise à jour auto",
+        "description": "Mises à jour automatiques de l'application"
+      },
+      "profileName": {
+        "title": "Nom affiché",
+        "description": "Votre nom de profil"
+      },
+      "profileEmail": {
+        "title": "E-mail",
+        "description": "Votre e-mail de profil"
+      },
+      "profileAvatar": { "title": "Avatar", "description": "Photo de profil" },
+      "dataStorage": {
+        "title": "Stockage des données",
+        "description": "Paramètres de stockage local"
+      },
+      "consent": {
+        "title": "Gestion du consentement",
+        "description": "Contrôles de consentement des intégrations"
+      },
+      "telemetry": {
+        "title": "Télémétrie",
+        "description": "Paramètres d'analyse et de télémétrie"
+      },
+      "auditLog": {
+        "title": "Journal d'audit",
+        "description": "Journal d'activité"
+      },
+      "gmail": { "title": "Gmail", "description": "Intégration Gmail" },
+      "linkedin": {
+        "title": "LinkedIn",
+        "description": "Intégration LinkedIn"
+      },
+      "appleContacts": {
+        "title": "Contacts Apple",
+        "description": "Synchronisation des contacts macOS"
+      },
+      "aiModel": {
+        "title": "Modèle IA",
+        "description": "Sélection du modèle IA"
+      },
+      "apiKey": {
+        "title": "Clé API",
+        "description": "Configuration de la clé API OpenAI"
+      },
+      "prompts": {
+        "title": "Gestion des prompts",
+        "description": "Modèles de prompts IA"
+      },
+      "deduplication": {
+        "title": "Déduplication",
+        "description": "Seuils de détection des doublons"
+      }
+    },
+    "integrationServices": {
+      "gmail": {
+        "name": "Gmail",
+        "description": "Synchroniser les contacts et les e-mails"
+      },
+      "linkedin": {
+        "name": "LinkedIn",
+        "description": "Capturer les profils LinkedIn avec l'extension Chrome"
+      },
+      "appleContacts": {
+        "name": "Contacts Apple",
+        "description": "Synchroniser avec l'app Contacts Apple"
+      }
+    },
     "colorPalette": "Palette de couleurs",
     "colorPaletteDescription": "Choisissez un jeu de couleurs pour l'interface",
     "paletteNavy": "Marine",
@@ -767,6 +877,8 @@
         "lastSyncOp": "Dernière synchronisation · {{time}}",
         "matched": "correspondants",
         "needsReview": "À vérifier",
+        "duplicateGroups": "Groupes de doublons",
+        "detectingDuplicates": "Détection…",
         "toReview": "à vérifier",
         "importContacts": "Importer les contacts",
         "syncSettings": "Paramètres de synchronisation",
@@ -1256,7 +1368,8 @@
     "searchCompanies": "Rechercher des entreprises...",
     "deleteOrphans": "Supprimer les orphelins",
     "deleteOrphansConfirmTitle": "Supprimer {{count}} entreprises orphelines ?",
-    "deleteOrphansConfirmDescription": "Ces entreprises n'ont aucun contact associé. Elles seront supprimées en douceur et pourront être restaurées dans la fenêtre d'annulation.",
+    "deleteOrphansConfirmDescription": "Ces entreprises n'ont aucun contact associé. Elles seront supprimées (suppression douce) et pourront être restaurées pendant la période d'annulation.",
+    "deleteOrphansAndMore": "… et {{count}} autres",
     "deleteOrphansNoneFound": "Aucune entreprise orpheline trouvée. Toutes les entreprises ont au moins un contact associé.",
     "deleteOrphansSuccess": "{{count}} entreprises orphelines supprimées",
     "deleteOrphansFailed": "Échec de la suppression des entreprises orphelines",
@@ -2772,5 +2885,10 @@
       "noData": "Aucune donnée d'amélioration",
       "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
     }
+  },
+  "table": {
+    "selectedOfTotal": "{{selected}} sur {{total}} ligne(s) sélectionnée(s)",
+    "showingVirtualized": "Affichage de {{count}} lignes (virtualisé)",
+    "scrollToSeeMore": "Défiler pour voir plus"
   }
 }

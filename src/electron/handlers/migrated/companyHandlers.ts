@@ -604,7 +604,7 @@ export function registerCompanyHandlers(
           success: true,
           data: {
             count: orphans.length,
-            companies: orphans.map((c: Entity) => ({
+            companies: orphans.slice(0, 20).map((c: Entity) => ({
               id: c.id,
               name: c.name || c.properties?.name || 'Unknown',
             })),
@@ -646,8 +646,11 @@ export function registerCompanyHandlers(
         success: true,
         data: {
           count: orphans.length,
+          companies: orphans.map((c: Entity) => ({
+            id: c.id,
+            name: c.name || c.properties?.name || 'Unknown',
+          })),
           deleted,
-          errors: errors.length > 0 ? errors : undefined,
         },
       };
     },

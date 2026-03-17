@@ -15,6 +15,7 @@ import {
 
 interface UseContactsCRUDProps {
   refetch: () => void;
+  clearCache: () => void;
   trackFeatureUsage: (event: string, data?: any) => void;
   setShowAddModal: (show: boolean) => void;
   setShowEditModal: (show: boolean) => void;
@@ -23,6 +24,7 @@ interface UseContactsCRUDProps {
 
 export function useContactsCRUD({
   refetch,
+  clearCache,
   trackFeatureUsage,
   setShowAddModal,
   setShowEditModal,
@@ -40,10 +42,11 @@ export function useContactsCRUD({
         setSubmitting,
         setLocalError,
         trackFeatureUsage,
+        clearCache,
         refetch,
       });
     },
-    [deleteContact, refetch, trackFeatureUsage]
+    [deleteContact, clearCache, refetch, trackFeatureUsage]
   );
 
   const handleCreateContact = useCallback(
@@ -52,11 +55,12 @@ export function useContactsCRUD({
         setSubmitting,
         setLocalError,
         trackFeatureUsage,
+        clearCache,
         refetch,
         setShowAddModal,
       });
     },
-    [createContact, refetch, trackFeatureUsage, setShowAddModal]
+    [createContact, clearCache, refetch, trackFeatureUsage, setShowAddModal]
   );
 
   const handleUpdateContact = useCallback(
@@ -65,6 +69,7 @@ export function useContactsCRUD({
         setSubmitting,
         setLocalError,
         trackFeatureUsage,
+        clearCache,
         refetch,
         setShowEditModal,
         setEditingContact,
@@ -72,6 +77,7 @@ export function useContactsCRUD({
     },
     [
       updateContact,
+      clearCache,
       refetch,
       trackFeatureUsage,
       setShowEditModal,

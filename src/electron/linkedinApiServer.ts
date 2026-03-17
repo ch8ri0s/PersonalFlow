@@ -46,15 +46,43 @@ const MAX_BODY_SIZE = 1024 * 1024;
 
 // --- Rate Limiting (sliding window) ---
 
-const rate_limit_store = new Map<string, number[]>();
+export const rate_limit_store = new Map<string, number[]>();
 const RATE_LIMIT_BATCH_MAX = 5; // requests per window
 const RATE_LIMIT_OTHERS_MAX = 30; // requests per window
 const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
+const MAX_RATE_LIMIT_KEYS = 1000;
+const CLEANUP_INTERVAL_MS = 5 * 60_000; // 5 minutes
+
+/**
+ * Evict stale keys from rate_limit_store.
+ * Exported for testability — called by setInterval every CLEANUP_INTERVAL_MS.
+ */
+export function cleanup_rate_limit_store(): void {
+  const now = Date.now();
+  const window_start = now - RATE_LIMIT_WINDOW_MS;
+  for (const [key, timestamps] of rate_limit_store) {
+    const active = timestamps.filter((ts) => ts > window_start);
+    if (active.length === 0) {
+      rate_limit_store.delete(key);
+    } else {
+      rate_limit_store.set(key, active);
+    }
+  }
+}
+
+// Periodic cleanup: evict stale keys to prevent unbounded memory growth
+setInterval(cleanup_rate_limit_store, CLEANUP_INTERVAL_MS).unref();
 
 function is_rate_limited(client_key: string, is_batch: boolean): boolean {
   const now = Date.now();
   const window_start = now - RATE_LIMIT_WINDOW_MS;
   const max = is_batch ? RATE_LIMIT_BATCH_MAX : RATE_LIMIT_OTHERS_MAX;
+
+  // Cap the number of tracked keys to prevent unbounded memory growth
+  if (rate_limit_store.size > MAX_RATE_LIMIT_KEYS) {
+    const firstKey = rate_limit_store.keys().next().value;
+    if (firstKey) rate_limit_store.delete(firstKey);
+  }
 
   let timestamps = rate_limit_store.get(client_key);
   if (!timestamps) {

@@ -157,6 +157,32 @@ export async function handleContactImport(
   }
 }
 
+/** Classify a single contact import result for batch tallying. */
+function classifyBatchResult(
+  contact: { first_name: string; last_name: string },
+  result: any,
+  duplicate_handling: string
+): { name: string; status: string; id?: string; match_reason?: string } {
+  const name = `${contact.first_name} ${contact.last_name}`;
+  if (!result.success) return { name, status: 'error' };
+  if (result.data.was_merged) {
+    return { name, status: 'merged', id: result.data.contact?.id };
+  }
+  if (
+    (result.data.duplicates_found || []).length > 0 &&
+    duplicate_handling === 'skip'
+  ) {
+    return {
+      name,
+      status: 'skipped_duplicate',
+      match_reason: 'existing_contact',
+    };
+  }
+  return { name, status: 'created', id: result.data.contact?.id };
+}
+
+const BATCH_CHUNK_SIZE = 5;
+
 /**
  * Batch contact import handler
  */
@@ -183,47 +209,46 @@ export async function handleBatchImport(
   let skipped = 0;
   const duplicates: Array<{ name: string; match_reason: string }> = [];
 
-  for (const contact of contacts) {
-    try {
-      const result = await createContact({
-        contact_data: {
-          ...contact,
-          emails: normalizeEmails(contact.emails),
-          phones: normalizePhones(contact.phones),
-        },
-        auto_deduplicate: duplicate_handling !== 'create_anyway',
-        skip_deduplication: duplicate_handling === 'create_anyway',
-        create_relations: true,
-      });
+  for (let i = 0; i < contacts.length; i += BATCH_CHUNK_SIZE) {
+    const chunk = contacts.slice(i, i + BATCH_CHUNK_SIZE);
+    const chunkResults = await Promise.allSettled(
+      chunk.map(async (contact) => {
+        const result = await createContact({
+          contact_data: {
+            ...contact,
+            emails: normalizeEmails(contact.emails),
+            phones: normalizePhones(contact.phones),
+          },
+          auto_deduplicate: duplicate_handling !== 'create_anyway',
+          skip_deduplication: duplicate_handling === 'create_anyway',
+          create_relations: true,
+        });
+        return { contact, result };
+      })
+    );
 
-      const name = `${contact.first_name} ${contact.last_name}`;
-      if (result.success) {
-        if (result.data.was_merged) {
-          results.push({ name, status: 'merged', id: result.data.contact?.id });
-          imported++;
-        } else if (
-          (result.data.duplicates_found || []).length > 0 &&
-          duplicate_handling === 'skip'
-        ) {
-          results.push({ name, status: 'skipped_duplicate' });
-          duplicates.push({ name, match_reason: 'existing_contact' });
-          skipped++;
-        } else {
-          results.push({
-            name,
-            status: 'created',
-            id: result.data.contact?.id,
-          });
-          imported++;
-        }
-      } else {
-        results.push({ name, status: 'error' });
+    for (const settled of chunkResults) {
+      if (settled.status === 'rejected') {
+        results.push({ name: 'unknown', status: 'error' });
         skipped++;
+        continue;
       }
-    } catch {
-      const name = `${contact.first_name} ${contact.last_name}`;
-      results.push({ name, status: 'error' });
-      skipped++;
+
+      const item = classifyBatchResult(
+        settled.value.contact,
+        settled.value.result,
+        duplicate_handling
+      );
+      results.push({ name: item.name, status: item.status, id: item.id });
+
+      if (item.status === 'created' || item.status === 'merged') {
+        imported++;
+      } else {
+        skipped++;
+        if (item.match_reason) {
+          duplicates.push({ name: item.name, match_reason: item.match_reason });
+        }
+      }
     }
   }
 
@@ -296,23 +321,25 @@ export async function handleNameLookup(
   try {
     const results = await searchByName(firstName, lastName);
     if (results && results.length > 0) {
-      const contact = results[0];
+      const matches = results.map((contact: any) => ({
+        id: contact.id,
+        first_name: contact.properties?.first_name,
+        last_name: contact.properties?.last_name,
+        job_title: contact.properties?.job_title,
+        company: contact.properties?.company,
+        linkedin_url: contact.properties?.linkedin_url,
+      }));
       return {
         status: 200,
         body: {
           found: true,
-          contact: {
-            id: contact.id,
-            first_name: contact.properties?.first_name,
-            last_name: contact.properties?.last_name,
-            job_title: contact.properties?.job_title,
-            company: contact.properties?.company,
-            linkedin_url: contact.properties?.linkedin_url,
-          },
+          total: matches.length,
+          matches,
+          contact: matches[0], // backward compat
         },
       };
     }
-    return { status: 200, body: { found: false } };
+    return { status: 200, body: { found: false, total: 0, matches: [] } };
   } catch (error) {
     logger.error('LinkedIn name lookup error', {
       error: (error as Error).message,
@@ -347,6 +374,12 @@ export async function handleContactUpdate(
   const contactData = parsed.data;
 
   try {
+    // The updateContact service expects:
+    // - contact_data: scalar fields only (no emails/phones)
+    // - add_emails: normalized email objects to append
+    // - add_phones: normalized phone objects to append
+    // Setting emails/phones to undefined on contact_data prevents the service
+    // from interpreting them as "replace all contact methods with nothing".
     const result = await updateContact(contactId, {
       contact_data: { ...contactData, emails: undefined, phones: undefined },
       add_emails: normalizeEmails(contactData.emails),

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
+import {
+  useUIStore,
+  storedPaginationSchema,
+} from '../../../src/renderer/src/stores/uiStore';
 
 describe('uiStore - pagination', () => {
   beforeEach(() => {
@@ -75,7 +78,7 @@ describe('uiStore - pagination', () => {
   });
 
   describe('switchToClassic resets pagination', () => {
-    it('should reset contacts pagination when lastClassicRoute is /contacts', () => {
+    it('should reset pageIndex for contacts when lastClassicRoute is /contacts', () => {
       useUIStore.setState({ lastClassicRoute: '/contacts' });
       useUIStore.getState().setPaginationFor('contacts', {
         pageIndex: 5,
@@ -85,10 +88,9 @@ describe('uiStore - pagination', () => {
       useUIStore.getState().switchToClassic();
       const state = useUIStore.getState().paginationState.contacts;
       expect(state.pageIndex).toBe(0);
-      expect(state.sort).toBeNull();
     });
 
-    it('should reset companies pagination when lastClassicRoute is /companies', () => {
+    it('should reset pageIndex for companies when lastClassicRoute is /companies', () => {
       useUIStore.setState({ lastClassicRoute: '/companies' });
       useUIStore.getState().setPaginationFor('companies', {
         pageIndex: 3,
@@ -101,23 +103,85 @@ describe('uiStore - pagination', () => {
 
     it('should reset both when lastClassicRoute is unknown', () => {
       useUIStore.setState({ lastClassicRoute: '/dashboard' });
-      useUIStore
-        .getState()
-        .setPaginationFor('contacts', {
-          pageIndex: 3,
-          pageSize: 20,
-          sort: null,
-        });
-      useUIStore
-        .getState()
-        .setPaginationFor('companies', {
-          pageIndex: 5,
-          pageSize: 20,
-          sort: null,
-        });
+      useUIStore.getState().setPaginationFor('contacts', {
+        pageIndex: 3,
+        pageSize: 20,
+        sort: null,
+      });
+      useUIStore.getState().setPaginationFor('companies', {
+        pageIndex: 5,
+        pageSize: 20,
+        sort: null,
+      });
       useUIStore.getState().switchToClassic();
       expect(useUIStore.getState().paginationState.contacts.pageIndex).toBe(0);
       expect(useUIStore.getState().paginationState.companies.pageIndex).toBe(0);
+    });
+
+    it('should preserve sort state when switching from graph to classic', () => {
+      useUIStore.setState({ lastClassicRoute: '/contacts' });
+      useUIStore.getState().setPaginationFor('contacts', {
+        pageIndex: 3,
+        pageSize: 20,
+        sort: { field: 'last_name', direction: 'asc' },
+      });
+      useUIStore.getState().switchToClassic();
+      const after = useUIStore.getState().paginationState.contacts;
+      expect(after.sort).toEqual({ field: 'last_name', direction: 'asc' });
+      expect(after.pageIndex).toBe(0);
+    });
+  });
+
+  describe('storedPaginationSchema - Zod validation', () => {
+    it('should reject corrupted JSON (JSON.parse throws, schema never called)', () => {
+      let threw = false;
+      try {
+        JSON.parse('not-valid-json{{{');
+      } catch {
+        threw = true;
+      }
+      expect(threw).toBe(true);
+    });
+
+    it('should reject when pageIndex is a string (invalid type)', () => {
+      const result = storedPaginationSchema.safeParse({
+        contacts: { pageIndex: 'bad', pageSize: 20, sort: null },
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject when pageSize is too large (99999)', () => {
+      const result = storedPaginationSchema.safeParse({
+        contacts: { pageIndex: 0, pageSize: 99999, sort: null },
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject when pageSize is negative (-5)', () => {
+      const result = storedPaginationSchema.safeParse({
+        contacts: { pageIndex: 0, pageSize: -5, sort: null },
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('should accept valid pagination state', () => {
+      const result = storedPaginationSchema.safeParse({
+        contacts: {
+          pageIndex: 2,
+          pageSize: 50,
+          sort: { field: 'name', direction: 'asc' },
+        },
+        companies: { pageIndex: 0, pageSize: 20, sort: null },
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.contacts?.pageIndex).toBe(2);
+        expect(result.data.contacts?.pageSize).toBe(50);
+        expect(result.data.contacts?.sort).toEqual({
+          field: 'name',
+          direction: 'asc',
+        });
+      }
     });
   });
 });

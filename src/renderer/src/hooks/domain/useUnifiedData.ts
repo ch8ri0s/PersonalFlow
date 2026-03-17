@@ -365,7 +365,7 @@ export function useUnifiedData<T = any>(
         setLoading(false);
         setError(null);
         setIsStale(false);
-        setMeta(undefined);
+        // Preserve existing meta (total count) — cache doesn't carry meta
         logger.debug('Using cached data for query:', query);
         return;
       }

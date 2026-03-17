@@ -572,5 +572,86 @@ export function registerCompanyHandlers(
     },
   });
 
+  // ===== DELETE ORPHAN COMPANIES =====
+  factory.register({
+    channel: 'company:deleteOrphans',
+    schema: schemas.company.deleteOrphans,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async (params: { dryRun?: boolean }) => {
+      logger.info('Delete orphan companies requested', {
+        dryRun: params.dryRun,
+      });
+
+      if (!services.kgRelationshipService || !services.kgEntityService) {
+        throw new Error('Required services not available');
+      }
+
+      // Find orphaned Company entities (no active relationships)
+      const orphansResult =
+        await services.kgRelationshipService.findOrphanedEntities('Company');
+
+      if (!orphansResult.success || !orphansResult.data) {
+        return {
+          success: false,
+          error: orphansResult.error || 'Failed to find orphaned companies',
+        };
+      }
+
+      const orphans = orphansResult.data;
+
+      if (params.dryRun) {
+        return {
+          success: true,
+          data: {
+            count: orphans.length,
+            companies: orphans.map((c: Entity) => ({
+              id: c.id,
+              name: c.name || c.properties?.name || 'Unknown',
+            })),
+            deleted: 0,
+          },
+        };
+      }
+
+      // Delete each orphan
+      let deleted = 0;
+      const errors: string[] = [];
+
+      for (const orphan of orphans) {
+        try {
+          const deleteResult = await services.kgEntityService.deleteEntity(
+            orphan.id
+          );
+          if (deleteResult.success) {
+            deleted++;
+          } else {
+            errors.push(
+              `Failed to delete ${orphan.name || orphan.id}: ${deleteResult.error}`
+            );
+          }
+        } catch (err) {
+          errors.push(
+            `Error deleting ${orphan.name || orphan.id}: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      }
+
+      logger.info('Orphan companies deleted', {
+        found: orphans.length,
+        deleted,
+        errors: errors.length,
+      });
+
+      return {
+        success: true,
+        data: {
+          count: orphans.length,
+          deleted,
+          errors: errors.length > 0 ? errors : undefined,
+        },
+      };
+    },
+  });
+
   logger.info('✅ Company handlers registered with factory pattern');
 }

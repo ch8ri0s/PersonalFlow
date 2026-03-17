@@ -1260,6 +1260,8 @@ export const macContactsDeleteSyncStateSchema = z
   })
   .strict();
 
+export const macContactsResetAllImportsSchema = z.object({}).strict();
+
 // ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
 export const macContactsDetectChangesSchema = z.object({}).strict();
 
@@ -1801,6 +1803,10 @@ export const companyGetContactsSchema = z.object({
   includeFormer: z.boolean().optional().default(true),
 });
 
+export const companyDeleteOrphansSchema = z.object({
+  dryRun: z.boolean().optional().default(false),
+});
+
 // ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
 export const contactAutoTagSchema = z.object({
   contactId: z.string().min(1),
@@ -2190,6 +2196,7 @@ export const schemas = {
     syncContactToApple: macContactsSyncContactToAppleSchema,
     getSyncStates: macContactsGetSyncStatesSchema,
     deleteSyncState: macContactsDeleteSyncStateSchema,
+    resetAllImports: macContactsResetAllImportsSchema,
     detectChanges: macContactsDetectChangesSchema,
     getDetectedChanges: macContactsGetDetectedChangesSchema,
     acceptChange: macContactsAcceptChangeSchema,
@@ -2242,6 +2249,7 @@ export const schemas = {
     autoTagContacts: companyAutoTagContactsSchema,
     bulkEnrichment: companyBulkEnrichmentSchema,
     getContacts: companyGetContactsSchema,
+    deleteOrphans: companyDeleteOrphansSchema,
   },
   contactIntelligence: {
     autoTag: contactAutoTagSchema,

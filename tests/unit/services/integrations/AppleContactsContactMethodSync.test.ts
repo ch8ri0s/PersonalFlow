@@ -84,8 +84,7 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
     deps = createMockDeps();
   });
 
-  // TODO: Intra-contact dedup not yet implemented in syncContactMethods
-  describe.skip('Intra-contact email dedup', () => {
+  describe('Intra-contact email dedup', () => {
     it('should create only one Email entity when same email appears twice with different labels', async () => {
       const contact = makeAppleContact({
         emailAddresses: [
@@ -135,8 +134,7 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
     });
   });
 
-  // TODO: Intra-contact dedup not yet implemented in syncContactMethods
-  describe.skip('Intra-contact phone dedup', () => {
+  describe('Intra-contact phone dedup', () => {
     it('should create only one Phone entity when same phone appears twice with different labels', async () => {
       const contact = makeAppleContact({
         phoneNumbers: [
@@ -291,8 +289,7 @@ describe('AppleContactsContactMethodSync — deduplication', () => {
     });
   });
 
-  // TODO: Mixed dedup not yet implemented in syncContactMethods
-  describe.skip('Mixed scenarios', () => {
+  describe('Mixed scenarios', () => {
     it('should handle mix of emails and phones with duplicates', async () => {
       const contact = makeAppleContact({
         emailAddresses: [

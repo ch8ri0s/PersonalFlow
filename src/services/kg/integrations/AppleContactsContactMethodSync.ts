@@ -38,6 +38,13 @@ export function mapAppleLabelToType(label: string): string {
   return 'other';
 }
 
+function isPrimaryLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  return lower.includes('main') || lower.includes('primary');
+}
+
+const PHONE_STRIP_REGEX = /[\s\-()]/g;
+
 // eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Complex sync logic with batch operations
 export async function syncContactMethods(
   deps: ContactMethodSyncDeps,
@@ -53,11 +60,26 @@ export async function syncContactMethods(
 
     // Process emails in batch
     if (appleContact.emailAddresses && appleContact.emailAddresses.length > 0) {
-      const emailAddresses = appleContact.emailAddresses.map((e) =>
-        e.value.toLowerCase()
-      );
+      // Intra-contact dedup: keep first occurrence per normalized email
+      const seenEmails = new Set<string>();
+      const uniqueEmailEntries: Array<{
+        value: string;
+        label: string;
+        normalized: string;
+      }> = [];
+      for (const e of appleContact.emailAddresses) {
+        const normalized = e.value.toLowerCase();
+        if (!seenEmails.has(normalized)) {
+          seenEmails.add(normalized);
+          uniqueEmailEntries.push({ ...e, normalized });
+        }
+      }
+
       const existingEmails: any[] = [];
-      for (const chunk of chunkArray(emailAddresses, 500)) {
+      for (const chunk of chunkArray(
+        uniqueEmailEntries.map((e) => e.normalized),
+        500
+      )) {
         const existingEmailsQuery = `
             SELECT * FROM entities
             WHERE type = 'Email'
@@ -76,9 +98,8 @@ export async function syncContactMethods(
         ])
       );
 
-      for (const emailData of appleContact.emailAddresses) {
-        const lowerEmail = emailData.value.toLowerCase();
-        const existing = existingEmailMap.get(lowerEmail);
+      for (const emailData of uniqueEmailEntries) {
+        const existing = existingEmailMap.get(emailData.normalized);
 
         if (!existing) {
           emailOperations.push({
@@ -94,9 +115,7 @@ export async function syncContactMethods(
               type: 'has_email',
               properties: {
                 type: mapAppleLabelToType(emailData.label),
-                is_primary:
-                  emailData.label.toLowerCase().includes('main') ||
-                  emailData.label.toLowerCase().includes('primary'),
+                is_primary: isPrimaryLabel(emailData.label),
                 source: 'apple_contacts',
               },
             },
@@ -119,9 +138,7 @@ export async function syncContactMethods(
               type: 'has_email',
               properties: {
                 type: mapAppleLabelToType(emailData.label),
-                is_primary:
-                  emailData.label.toLowerCase().includes('main') ||
-                  emailData.label.toLowerCase().includes('primary'),
+                is_primary: isPrimaryLabel(emailData.label),
                 source: 'apple_contacts',
               },
             });
@@ -132,12 +149,26 @@ export async function syncContactMethods(
 
     // Process phones in batch
     if (appleContact.phoneNumbers && appleContact.phoneNumbers.length > 0) {
-      const normalizedPhones = appleContact.phoneNumbers.map((p) =>
-        p.value.replace(/[\s\-()]/g, '')
-      );
+      // Intra-contact dedup: keep first occurrence per normalized phone
+      const seenPhones = new Set<string>();
+      const uniquePhoneEntries: Array<{
+        value: string;
+        label: string;
+        normalized: string;
+      }> = [];
+      for (const p of appleContact.phoneNumbers) {
+        const normalized = p.value.replace(PHONE_STRIP_REGEX, '');
+        if (!seenPhones.has(normalized)) {
+          seenPhones.add(normalized);
+          uniquePhoneEntries.push({ ...p, normalized });
+        }
+      }
 
       const existingPhones: any[] = [];
-      for (const chunk of chunkArray(normalizedPhones, 500)) {
+      for (const chunk of chunkArray(
+        uniquePhoneEntries.map((p) => p.normalized),
+        500
+      )) {
         const existingPhonesQuery = `
             SELECT * FROM entities
             WHERE type = 'Phone'
@@ -151,14 +182,13 @@ export async function syncContactMethods(
       }
       const existingPhoneMap = new Map(
         existingPhones.map((p) => [
-          JSON.parse(p.properties).number.replace(/[\s\-()]/g, ''),
+          JSON.parse(p.properties).number.replace(PHONE_STRIP_REGEX, ''),
           p,
         ])
       );
 
-      for (const phoneData of appleContact.phoneNumbers) {
-        const normalizedPhone = phoneData.value.replace(/[\s\-()]/g, '');
-        const existing = existingPhoneMap.get(normalizedPhone);
+      for (const phoneData of uniquePhoneEntries) {
+        const existing = existingPhoneMap.get(phoneData.normalized);
 
         if (!existing) {
           phoneOperations.push({
@@ -174,9 +204,7 @@ export async function syncContactMethods(
               type: 'has_phone',
               properties: {
                 type: mapAppleLabelToType(phoneData.label),
-                is_primary:
-                  phoneData.label.toLowerCase().includes('main') ||
-                  phoneData.label.toLowerCase().includes('primary'),
+                is_primary: isPrimaryLabel(phoneData.label),
                 source: 'apple_contacts',
               },
             },
@@ -199,9 +227,7 @@ export async function syncContactMethods(
               type: 'has_phone',
               properties: {
                 type: mapAppleLabelToType(phoneData.label),
-                is_primary:
-                  phoneData.label.toLowerCase().includes('main') ||
-                  phoneData.label.toLowerCase().includes('primary'),
+                is_primary: isPrimaryLabel(phoneData.label),
                 source: 'apple_contacts',
               },
             });

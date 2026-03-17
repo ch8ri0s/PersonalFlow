@@ -139,13 +139,14 @@ development_status:
   8-5-linkedin-extension-onboarding: done
   epic-8-retrospective: done
 
-  # Epic 9: Mac Contacts Sync - Growth (5 stories)
-  epic-9: done
+  # Epic 9: Mac Contacts Sync - Growth (6 stories)
+  epic-9: in-progress
   9-1-import-contacts-from-mac-contacts: done
   9-2-detect-mac-contacts-changes: done
   9-3-bidirectional-sync-with-conflict-resolution: done
   9-4-apple-contacts-import-deduplication: done
   9-5-apple-contacts-connection-ux: done
+  9-6-intra-contact-method-deduplication: in-progress
   epic-9-retrospective: done
 
   # Epic 10: CSV Import/Export - Growth (2 stories)

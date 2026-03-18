@@ -119,7 +119,7 @@ export function createMockServices() {
       exportContacts: vi.fn<any>(),
       exportContactDetails: vi.fn<any>(),
     },
-    
+
     aiService: {
       initialize: vi.fn<any>(),
       shutdown: vi.fn<any>(),
@@ -129,7 +129,7 @@ export function createMockServices() {
       summarizeNotes: vi.fn<any>(),
       analyzeInteractions: vi.fn<any>(),
     },
-    
+
     transformersService: {
       initialize: vi.fn<any>(),
       shutdown: vi.fn<any>(),
@@ -138,13 +138,14 @@ export function createMockServices() {
       clearModelCache: vi.fn<any>(),
       generate: vi.fn<any>(),
     },
-    
+
     databaseService: {
       initialize: vi.fn<any>(),
       shutdown: vi.fn<any>(),
       isConnected: vi.fn<any>(),
       dbGet: vi.fn<any>(),
       dbAll: vi.fn<any>(),
+      all: vi.fn<any>(),
       dbRun: vi.fn<any>(),
       dbExec: vi.fn<any>(),
       beginTransaction: vi.fn<any>(),
@@ -154,13 +155,13 @@ export function createMockServices() {
       restore: vi.fn<any>(),
       vacuum: vi.fn<any>(),
     },
-    
+
     exportService: {
       exportToCSV: vi.fn<any>(),
       exportToVCard: vi.fn<any>(),
       exportToJSON: vi.fn<any>(),
     },
-    
+
     importService: {
       importFromCSV: vi.fn<any>(),
       importFromVCard: vi.fn<any>(),
@@ -177,4 +178,4 @@ export function createMockEvent() {
       send: vi.fn(),
     },
   };
-} 
+}

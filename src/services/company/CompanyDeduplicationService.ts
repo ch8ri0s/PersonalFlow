@@ -92,7 +92,7 @@ export class CompanyDeduplicationService {
     this.initialized = true;
     // Load existing companies from database
     try {
-      const entities = await (this.db as any).dbAll?.(
+      const entities = await (this.db as any).all?.(
         'SELECT * FROM entities WHERE type = ?',
         ['company']
       );
@@ -222,7 +222,7 @@ export class CompanyDeduplicationService {
       let companies = this.existingCompanies;
       if (companies.length === 0) {
         try {
-          const entities = await (this.db as any).dbAll?.(
+          const entities = await (this.db as any).all?.(
             'SELECT * FROM entities WHERE type = ?',
             ['company']
           );

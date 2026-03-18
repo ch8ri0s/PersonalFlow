@@ -205,71 +205,6 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             </dl>
           </div>
 
-          <Separator />
-
-          {/* Permissions & Data Access */}
-          {manifest && (
-            <div data-testid="integration-detail-permissions">
-              <h4 className="text-sm font-medium text-foreground mb-2">
-                {tCompanies('permissionsAndScopes')}
-              </h4>
-
-              <div className="space-y-3 text-sm">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  {syncDirectionIcon}
-                  <span>
-                    {tCompanies('syncDirection')}:{' '}
-                    {tSettings(manifest.syncDirectionKey)}
-                  </span>
-                </div>
-
-                {manifest.accessedData.length > 0 && (
-                  <div>
-                    <p className="text-muted-foreground mb-1">
-                      {tCompanies('dataAccessed')}
-                    </p>
-                    <ul className="space-y-1 ml-2">
-                      {manifest.accessedData.map((field) => (
-                        <li
-                          key={field.labelKey}
-                          className="flex items-center gap-2 text-xs text-muted-foreground"
-                        >
-                          <CheckCircle2
-                            className="h-3.5 w-3.5 text-success-600 shrink-0"
-                            aria-hidden="true"
-                          />
-                          {tSettings(field.labelKey)}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {manifest.notAccessedData.length > 0 && (
-                  <div>
-                    <p className="text-muted-foreground mb-1">
-                      {tCompanies('dataNotAccessed')}
-                    </p>
-                    <ul className="space-y-1 ml-2">
-                      {manifest.notAccessedData.map((field) => (
-                        <li
-                          key={field.labelKey}
-                          className="flex items-center gap-2 text-xs text-muted-foreground"
-                        >
-                          <XCircle
-                            className="h-3.5 w-3.5 text-error-300 shrink-0"
-                            aria-hidden="true"
-                          />
-                          {tSettings(field.labelKey)}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           {/* Sync History (AC4: sync history) */}
           {service.status.connected && syncHistory.length > 0 && (
             <>
@@ -360,6 +295,71 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             <>
               <Separator />
               <AppleContactsSyncPanel />
+            </>
+          )}
+
+          {/* Privacy & Data Policy (collapsed) */}
+          {manifest && (
+            <>
+              <Separator />
+              <details data-testid="integration-detail-permissions">
+                <summary className="cursor-pointer select-none text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+                  {tCompanies('permissionsAndScopes')}
+                </summary>
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    {syncDirectionIcon}
+                    <span>
+                      {tCompanies('syncDirection')}:{' '}
+                      {tSettings(manifest.syncDirectionKey)}
+                    </span>
+                  </div>
+
+                  {manifest.accessedData.length > 0 && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">
+                        {tCompanies('dataAccessed')}
+                      </p>
+                      <ul className="space-y-1 ml-2">
+                        {manifest.accessedData.map((field) => (
+                          <li
+                            key={field.labelKey}
+                            className="flex items-center gap-2 text-xs text-muted-foreground"
+                          >
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 text-success-600 shrink-0"
+                              aria-hidden="true"
+                            />
+                            {tSettings(field.labelKey)}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {manifest.notAccessedData.length > 0 && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">
+                        {tCompanies('dataNotAccessed')}
+                      </p>
+                      <ul className="space-y-1 ml-2">
+                        {manifest.notAccessedData.map((field) => (
+                          <li
+                            key={field.labelKey}
+                            className="flex items-center gap-2 text-xs text-muted-foreground"
+                          >
+                            <XCircle
+                              className="h-3.5 w-3.5 text-error-300 shrink-0"
+                              aria-hidden="true"
+                            />
+                            {tSettings(field.labelKey)}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </details>
             </>
           )}
 

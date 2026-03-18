@@ -772,37 +772,6 @@ export const AppleContactsSyncPanel: React.FC = () => {
         />
       )}
 
-      {/* Connection Status (collapsible) */}
-      {status?.permission === 'authorized' && (
-        <details className="bg-card border border-border rounded-lg">
-          <summary className="p-6 cursor-pointer select-none">
-            <h3 className="text-lg font-medium text-foreground inline">
-              {t('settings.integrations.macContacts.connectionStatus')}
-            </h3>
-          </summary>
-          <div className="px-6 pb-6 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">
-                {t('common.status')}
-              </span>
-              <span className="px-3 py-1 rounded-full text-sm font-medium bg-success-100 text-success-800">
-                {t('settings.integrations.macContacts.connected')}
-              </span>
-            </div>
-            {status.lastSync && (
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">
-                  {t('settings.integrations.macContacts.lastSync')}
-                </span>
-                <span className="text-sm text-foreground">
-                  {new Date(status.lastSync).toLocaleString()}
-                </span>
-              </div>
-            )}
-          </div>
-        </details>
-      )}
-
       {/* Sync States (collapsible) */}
       {syncStates.length > 0 && (
         <details className="bg-card border border-border rounded-lg">

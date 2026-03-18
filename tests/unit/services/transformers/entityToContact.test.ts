@@ -16,7 +16,7 @@ import type { Entity } from '../../../../src/types/database';
 const createMockDb = (
   mockRelatedData: { emails?: Entity[]; phones?: Entity[] } = {}
 ) => ({
-  dbAll: vi.fn().mockImplementation(async (query: string, params?: any[]) => {
+  all: vi.fn().mockImplementation(async (query: string, params?: any[]) => {
     // Check the second parameter (entity type) — params are [entityId, type, entityId, type]
     if (params && params[1] === 'Email') {
       return mockRelatedData.emails || [];
@@ -505,7 +505,7 @@ describe('transformEntityToContact', () => {
       await transformEntityToContact(entity, mockDb);
 
       // Verify database was queried for emails (params: [entityId, type, entityId, type])
-      expect(mockDb.dbAll).toHaveBeenCalledWith(expect.any(String), [
+      expect(mockDb.all).toHaveBeenCalledWith(expect.any(String), [
         'contact-query',
         'Email',
         'contact-query',
@@ -529,7 +529,7 @@ describe('transformEntityToContact', () => {
       await transformEntityToContact(entity, mockDb);
 
       // Verify database was queried for phones (params: [entityId, type, entityId, type])
-      expect(mockDb.dbAll).toHaveBeenCalledWith(expect.any(String), [
+      expect(mockDb.all).toHaveBeenCalledWith(expect.any(String), [
         'contact-query-phone',
         'Phone',
         'contact-query-phone',
@@ -550,7 +550,7 @@ describe('transformEntityToContact', () => {
       };
 
       const mockDb = {
-        dbAll: vi.fn().mockRejectedValue(new Error('Database error')),
+        all: vi.fn().mockRejectedValue(new Error('Database error')),
       };
 
       // Should not throw, should return empty arrays

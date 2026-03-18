@@ -8,7 +8,7 @@ import type { Entity } from '../../types/database';
 
 // Define minimal types needed for transformation
 interface DatabaseService {
-  dbAll<T = any>(query: string, params?: any[]): Promise<T[]>;
+  all<T = any>(query: string, params?: any[]): Promise<T[]>;
 }
 
 interface Company {
@@ -117,7 +117,7 @@ async function getCompanyContactCount(
       )
     `;
 
-    const result = await db.dbAll<{ count: number }>(query, [
+    const result = await db.all<{ count: number }>(query, [
       companyId,
       companyId,
     ]);

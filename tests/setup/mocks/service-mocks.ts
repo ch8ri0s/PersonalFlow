@@ -12,6 +12,7 @@ export function createMockDatabaseService() {
     dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
     dbGet: vi.fn().mockResolvedValue(null),
     dbAll: vi.fn().mockResolvedValue([]),
+    all: vi.fn().mockResolvedValue([]),
     beginTransaction: vi.fn().mockResolvedValue(undefined),
     commitTransaction: vi.fn().mockResolvedValue(undefined),
     rollbackTransaction: vi.fn().mockResolvedValue(undefined),
@@ -343,12 +344,10 @@ export function setupServiceMocks() {
               success: true,
               data: { sentiment: 'neutral' },
             }),
-            embedText: vi
-              .fn()
-              .mockResolvedValue({
-                success: true,
-                data: new Float32Array(128),
-              }),
+            embedText: vi.fn().mockResolvedValue({
+              success: true,
+              data: new Float32Array(128),
+            }),
             isConfigured: vi.fn().mockReturnValue(true),
             initialize: vi.fn().mockResolvedValue({ success: true }),
             shutdown: vi.fn().mockResolvedValue(undefined),

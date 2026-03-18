@@ -137,6 +137,7 @@ export interface DatabaseService extends BaseService {
   readonly db: SqliteDatabase;
   dbGet(sql: string, params?: any[]): Promise<any>;
   dbAll(sql: string, params?: any[]): Promise<any[]>;
+  all(sql: string, params?: any[]): Promise<any[]>;
   dbRun(
     sql: string,
     params?: any[]

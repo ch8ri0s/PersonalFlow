@@ -51,6 +51,7 @@ export const createMockDatabaseService = () => {
     dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
     dbGet: vi.fn().mockResolvedValue(null),
     dbAll: vi.fn().mockResolvedValue([]),
+    all: vi.fn().mockResolvedValue([]),
 
     // Transaction methods
     beginTransaction: vi.fn().mockResolvedValue(undefined),
@@ -158,12 +159,10 @@ export const createMockContactService = () => ({
 
 // Mock Company Service
 export const createMockCompanyService = () => ({
-  create: vi
-    .fn()
-    .mockResolvedValue({
-      success: true,
-      data: { id: MOCK_COMPANY_ID, name: 'Test Company' },
-    }),
+  create: vi.fn().mockResolvedValue({
+    success: true,
+    data: { id: MOCK_COMPANY_ID, name: 'Test Company' },
+  }),
   getById: vi.fn().mockResolvedValue({ success: true, data: null }),
   getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
   update: vi
@@ -262,12 +261,10 @@ export const createMockAIService = () => ({
   generateText: vi
     .fn()
     .mockResolvedValue({ success: true, data: 'Mock AI response' }),
-  analyzeText: vi
-    .fn()
-    .mockResolvedValue({
-      success: true,
-      data: { sentiment: 'neutral', entities: [] },
-    }),
+  analyzeText: vi.fn().mockResolvedValue({
+    success: true,
+    data: { sentiment: 'neutral', entities: [] },
+  }),
   embedText: vi
     .fn()
     .mockResolvedValue({ success: true, data: new Float32Array(128) }),

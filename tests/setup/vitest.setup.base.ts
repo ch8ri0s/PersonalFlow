@@ -395,6 +395,7 @@ global.createMockDatabaseService = () => ({
   dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
   dbGet: vi.fn().mockResolvedValue(null),
   dbAll: vi.fn().mockResolvedValue([]),
+  all: vi.fn().mockResolvedValue([]),
   beginTransaction: vi.fn().mockResolvedValue(undefined),
   commitTransaction: vi.fn().mockResolvedValue(undefined),
   rollbackTransaction: vi.fn().mockResolvedValue(undefined),

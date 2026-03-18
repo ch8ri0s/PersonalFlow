@@ -35,6 +35,16 @@ export const CollapsedSidebar: React.FC<
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-xl"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
+      {/* Brand mark */}
+      <div
+        className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
+        aria-label="PersonalFLOW"
+        role="img"
+      >
+        <span className="text-[0.65rem] font-extrabold text-white leading-none">
+          PF
+        </span>
+      </div>
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
         className="flex-1 pt-2"
@@ -53,16 +63,18 @@ export const CollapsedSidebar: React.FC<
         {/* Divider */}
         <div className="my-2 mx-3 border-t border-border" />
         {/* Smart Lists */}
-        {getNavSection(navItems, 'smartLists').map((item) => (
-          <CollapsedNavItem
-            key={item.path}
-            item={item}
-            currentPath={currentPath}
-            testIdPrefix={testIdPrefix}
-            fallbackPrefix={FALLBACK_PREFIX}
-            tNavigation={tNavigation}
-          />
-        ))}
+        {getNavSection(navItems, 'smartLists').map((item) =>
+          item.path === '/bookmarks' ? null : (
+            <CollapsedNavItem
+              key={item.path}
+              item={item}
+              currentPath={currentPath}
+              testIdPrefix={testIdPrefix}
+              fallbackPrefix={FALLBACK_PREFIX}
+              tNavigation={tNavigation}
+            />
+          )
+        )}
       </nav>
 
       {/* Activity indicator above settings */}

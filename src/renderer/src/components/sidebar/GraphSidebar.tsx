@@ -12,7 +12,8 @@ import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
-import { tid, SidebarLogo, useDarkModeShadow } from './components';
+import { tid } from './components';
+import symbolSvg from '../../assets/symbol.svg';
 
 const FALLBACK_PREFIX = 'graph-sidebar';
 
@@ -24,20 +25,26 @@ const DEGREE_OPTIONS = [1, 2, 3] as const;
 
 /** Collapsed sidebar showing compact node/link counts and expand button */
 const CollapsedGraphSidebar: React.FC<{
-  isDev: boolean;
   graphStats: GraphStats;
   onCollapse: () => void;
   tGraphMode: (key: string) => string;
-  shadow: string;
-}> = ({ isDev, graphStats, onCollapse, tGraphMode, shadow }) => (
+}> = ({ graphStats, onCollapse, tGraphMode }) => (
   <div
-    className="w-16 bg-sidebar h-screen flex flex-col border-r border-border"
+    className="w-16 bg-sidebar h-full flex flex-col"
     data-testid="graph-sidebar-collapsed"
-    style={{ boxShadow: shadow }}
   >
-    {/* Logo header */}
-    <div className="h-[52px] flex items-center justify-center">
-      <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
+    {/* Brand mark */}
+    <div
+      className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
+      aria-label="PersonalFLOW"
+      role="img"
+    >
+      <img
+        src={symbolSvg}
+        alt=""
+        className="w-[22px] h-[22px]"
+        style={{ filter: 'brightness(0) invert(1)' }}
+      />
     </div>
 
     {/* Compact stats */}
@@ -242,46 +249,54 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const graphMode = useUIStore(selectGraphMode);
   const setGraphDegrees = useUIStore((state) => state.setGraphDegrees);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const shadow = useDarkModeShadow();
 
-  const isDev = process.env.NODE_ENV === 'development';
   const { graphStats, graphViewMode } = graphMode;
 
   if (collapsed) {
     return (
       <CollapsedGraphSidebar
-        isDev={isDev}
         graphStats={graphStats}
         onCollapse={onCollapse}
         tGraphMode={tGraphMode}
-        shadow={shadow}
       />
     );
   }
 
   return (
     <div
-      className="w-64 bg-sidebar h-screen flex flex-col border-r border-border"
+      className="w-64 bg-sidebar h-full flex flex-col"
       data-testid="graph-sidebar-expanded"
-      style={{ boxShadow: shadow }}
     >
-      {/* Header with logo and collapse button */}
+      {/* Brand lockup + collapse button */}
       <div
-        className="h-[52px] px-4 flex items-center justify-between"
+        className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0"
         data-testid={tid(undefined, 'header', FALLBACK_PREFIX)}
       >
-        <div className="flex items-center gap-2">
-          <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
-          <span className="text-[15px] font-medium text-sidebar-foreground">
-            Personal<span style={{ color: 'var(--action-primary)' }}>FLOW</span>
-            {isDev && (
-              <span className="text-orange-500 text-xs ml-1">(Dev)</span>
-            )}
+        <div
+          className="w-[22px] h-[22px] rounded-[6px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center flex-shrink-0 shadow-[0_1px_6px_rgba(242,153,74,0.35)]"
+          aria-hidden="true"
+        >
+          <img
+            src={symbolSvg}
+            alt=""
+            className="w-[14px] h-[14px]"
+            style={{ filter: 'brightness(0) invert(1)' }}
+          />
+        </div>
+        <div
+          className="ml-2 flex flex-col leading-none flex-1"
+          aria-label="PersonalFLOW"
+        >
+          <span className="text-[0.68rem] font-normal text-foreground/50">
+            Personal
+          </span>
+          <span className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight">
+            FLOW
           </span>
         </div>
         <button
           onClick={onCollapse}
-          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-sidebar-accent transition-colors"
+          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-sidebar-accent transition-colors flex-shrink-0"
           aria-label={tGraphMode('sidebar.collapse')}
           data-testid="graph-sidebar-collapse-button"
         >

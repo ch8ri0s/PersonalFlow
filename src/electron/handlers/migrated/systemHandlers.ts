@@ -3,7 +3,7 @@
  * System IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell } from 'electron';
+import { shell, app } from 'electron';
 import * as path from 'path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -264,7 +264,10 @@ export function registerSystemHandlers(
 
   // ===== DEV: EXPORT PLAINTEXT DATABASE =====
   // Only available in development mode for debugging/inspection
-  if (process.env.NODE_ENV === 'development') {
+  // Double-guard: both NODE_ENV check (build-time) and app.isPackaged (runtime).
+  // app.isPackaged is false in `npm run dev` and true in any distributed build —
+  // this is the authoritative Electron production check.
+  if (process.env.NODE_ENV === 'development' && !app.isPackaged) {
     factory.register({
       channel: 'kg:system:exportPlaintextDb',
       schema: undefined,

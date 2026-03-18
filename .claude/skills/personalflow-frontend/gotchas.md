@@ -43,7 +43,13 @@ const { t } = useTranslation();
 <Button>Save Contact</Button>
 ```
 
-When adding new keys, update both `en.json` AND `fr.json`. Watch for duplicate top-level keys in the JSON files.
+When adding new keys:
+
+1. Update **both** `en.json` AND `fr.json` under `src/renderer/src/i18n/locales/`
+2. Run `npm run validate:i18n` to catch any missing keys before committing
+3. Watch for duplicate top-level keys in the JSON files
+
+The validate script scans source for `tSettings(...)`, `tCommon(...)`, `t(...)` etc. and reports keys that are used but not defined. Run it any time you add i18n keys or new components.
 
 ## Modal Data Flow: NEVER Bypass handleNext()
 

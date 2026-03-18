@@ -533,6 +533,98 @@
     "description": "Gérez vos préférences et intégrations",
     "subtitle": "Configurez vos paramètres et préférences d'application",
     "searchPlaceholder": "Rechercher dans les paramètres...",
+    "items": {
+      "theme": {
+        "title": "Thème",
+        "description": "Choisissez entre le thème clair, sombre ou système"
+      },
+      "language": {
+        "title": "Langue",
+        "description": "Sélectionnez votre langue d'affichage préférée"
+      },
+      "displayDensity": {
+        "title": "Densité d'affichage",
+        "description": "Ajustez l'espacement entre les éléments de l'interface"
+      },
+      "pagination": {
+        "title": "Pagination des tableaux",
+        "description": "Nombre d'éléments par page dans les tableaux"
+      },
+      "autoUpdate": {
+        "title": "Mises à jour automatiques",
+        "description": "Télécharger et installer automatiquement les mises à jour"
+      },
+      "profileName": {
+        "title": "Nom d'affichage",
+        "description": "Votre nom tel qu'il apparaît dans l'application"
+      },
+      "profileEmail": {
+        "title": "Adresse e-mail",
+        "description": "Votre adresse e-mail stockée localement"
+      },
+      "profileAvatar": {
+        "title": "Avatar",
+        "description": "Votre photo de profil ou vos initiales"
+      },
+      "dataStorage": {
+        "title": "Stockage des données",
+        "description": "Voir où vos données sont stockées sur cet appareil"
+      },
+      "consent": {
+        "title": "Gestion du consentement",
+        "description": "Contrôlez les intégrations pouvant accéder à vos données"
+      },
+      "telemetry": {
+        "title": "Analytique d'utilisation",
+        "description": "Contrôlez la collecte de données d'utilisation anonymes"
+      },
+      "auditLog": {
+        "title": "Journal d'audit",
+        "description": "Consultez le journal chronologique de tous les événements"
+      },
+      "gmail": {
+        "title": "Gmail",
+        "description": "Connectez Gmail pour découvrir contacts et réunions"
+      },
+      "linkedin": {
+        "title": "LinkedIn",
+        "description": "Capturez des profils LinkedIn via l'extension navigateur"
+      },
+      "appleContacts": {
+        "title": "Contacts Apple",
+        "description": "Importez et synchronisez les contacts depuis macOS"
+      },
+      "aiModel": {
+        "title": "Modèle IA",
+        "description": "Choisissez votre fournisseur et modèle IA"
+      },
+      "apiKey": {
+        "title": "Clé API",
+        "description": "Configurez votre clé API de fournisseur IA externe"
+      },
+      "prompts": {
+        "title": "Gestion des prompts",
+        "description": "Personnalisez les prompts utilisés pour le traitement IA"
+      },
+      "deduplication": {
+        "title": "Déduplication",
+        "description": "Configurez les seuils de détection des doublons"
+      }
+    },
+    "integrationServices": {
+      "gmail": {
+        "name": "Gmail",
+        "description": "Connectez Gmail pour découvrir contacts et réunions"
+      },
+      "linkedin": {
+        "name": "LinkedIn",
+        "description": "Capturez des profils LinkedIn via l'extension navigateur"
+      },
+      "appleContacts": {
+        "name": "Contacts Apple",
+        "description": "Importez et synchronisez les contacts depuis macOS"
+      }
+    },
     "general": "Général",
     "appearance": "Apparence",
     "sync": "Synchronisation",

@@ -23,41 +23,32 @@ import { logger } from '../../../src/renderer/src/utils/logger';
 // Type for the mock window.kg
 interface MockKgEntity {
   navigation: ReturnType<typeof vi.fn>;
-  query: ReturnType<typeof vi.fn>;
 }
 
 describe('useEntityNavigation', () => {
   let mockNavigation: ReturnType<typeof vi.fn>;
-  let mockQuery: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
     // Setup window.kg mocks
     mockNavigation = vi.fn();
-    mockQuery = vi.fn();
 
     if (!window.kg) {
       (window as any).kg = {};
     }
     (window as any).kg.entity = {
       navigation: mockNavigation,
-      query: mockQuery,
     } as MockKgEntity;
 
-    // Default mock implementations
+    // Default mock implementations — navigation now returns position info too
     mockNavigation.mockResolvedValue({
       success: true,
       data: {
         previousId: 'prev-id',
         nextId: 'next-id',
-      },
-    });
-
-    mockQuery.mockResolvedValue({
-      success: true,
-      data: {
-        entities: [{ id: 'entity-1' }, { id: 'entity-2' }, { id: 'entity-3' }],
+        currentPosition: 2,
+        totalItems: 3,
       },
     });
   });
@@ -462,28 +453,38 @@ describe('useEntityNavigation', () => {
   });
 
   describe('position info fetching', () => {
-    it('should fetch position info on mount', async () => {
+    it('should receive position info from navigation call', async () => {
       const props = createDefaultProps();
       renderHook(() => useEntityNavigation(props));
 
       await waitFor(() => {
-        expect(mockQuery).toHaveBeenCalledWith({
+        expect(mockNavigation).toHaveBeenCalledWith({
+          currentId: 'entity-2',
           type: 'Contact',
-          limit: 10000,
         });
       });
     });
 
-    it('should calculate currentPosition correctly (1-based)', async () => {
+    it('should set currentPosition from navigation response', async () => {
+      mockNavigation.mockResolvedValue({
+        success: true,
+        data: {
+          previousId: 'entity-1',
+          nextId: 'entity-3',
+          currentPosition: 2,
+          totalItems: 3,
+        },
+      });
+
       const props = createDefaultProps({ currentEntityId: 'entity-2' });
       const { result } = renderHook(() => useEntityNavigation(props));
 
       await waitFor(() => {
-        expect(result.current.currentPosition).toBe(2); // 1-based index
+        expect(result.current.currentPosition).toBe(2);
       });
     });
 
-    it('should set totalItems from entity count', async () => {
+    it('should set totalItems from navigation response', async () => {
       const props = createDefaultProps();
       const { result } = renderHook(() => useEntityNavigation(props));
 
@@ -492,11 +493,12 @@ describe('useEntityNavigation', () => {
       });
     });
 
-    it('should return undefined position when entity not found in list', async () => {
-      mockQuery.mockResolvedValue({
+    it('should return undefined position when navigation does not include position', async () => {
+      mockNavigation.mockResolvedValue({
         success: true,
         data: {
-          entities: [{ id: 'entity-1' }, { id: 'entity-3' }],
+          previousId: 'prev-id',
+          nextId: 'next-id',
         },
       });
 
@@ -511,12 +513,11 @@ describe('useEntityNavigation', () => {
       });
     });
 
-    it('should handle empty entity list', async () => {
-      mockQuery.mockResolvedValue({
-        success: true,
-        data: {
-          entities: [],
-        },
+    it('should return undefined position on navigation failure', async () => {
+      mockNavigation.mockResolvedValue({
+        success: false,
+        error: 'Not found',
+        code: 'ENTITY_NOT_FOUND',
       });
 
       const props = createDefaultProps();
@@ -528,8 +529,8 @@ describe('useEntityNavigation', () => {
       });
     });
 
-    it('should handle position query failure', async () => {
-      mockQuery.mockRejectedValue(new Error('Query failed'));
+    it('should return undefined position on navigation exception', async () => {
+      mockNavigation.mockRejectedValue(new Error('Network error'));
 
       const props = createDefaultProps();
       const { result } = renderHook(() => useEntityNavigation(props));
@@ -540,41 +541,41 @@ describe('useEntityNavigation', () => {
       });
     });
 
-    it('should log error on position query failure', async () => {
-      const queryError = new Error('Query failed');
-      mockQuery.mockRejectedValue(queryError);
+    it('should log error on navigation exception', async () => {
+      const networkError = new Error('Network error');
+      mockNavigation.mockRejectedValue(networkError);
 
       const props = createDefaultProps();
       renderHook(() => useEntityNavigation(props));
 
       await waitFor(() => {
         expect(logger.error).toHaveBeenCalledWith(
-          'Error fetching position info:',
+          'Error fetching entity navigation:',
           {
-            error: queryError,
+            error: networkError,
           }
         );
       });
     });
 
-    it('should not fetch position when entityType is empty', async () => {
+    it('should not fetch when entityType is empty', async () => {
       const props = createDefaultProps({ entityType: '' });
       renderHook(() => useEntityNavigation(props));
 
       // Give time for any async calls to occur
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockQuery).not.toHaveBeenCalled();
+      expect(mockNavigation).not.toHaveBeenCalled();
     });
 
-    it('should not fetch position when currentEntityId is undefined', async () => {
+    it('should not fetch when currentEntityId is undefined', async () => {
       const props = createDefaultProps({ currentEntityId: undefined });
       renderHook(() => useEntityNavigation(props));
 
       // Give time for any async calls to occur
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockQuery).not.toHaveBeenCalled();
+      expect(mockNavigation).not.toHaveBeenCalled();
     });
   });
 
@@ -585,6 +586,8 @@ describe('useEntityNavigation', () => {
         data: {
           previousId: undefined,
           nextId: 'entity-2',
+          currentPosition: 1,
+          totalItems: 3,
         },
       });
 
@@ -604,6 +607,8 @@ describe('useEntityNavigation', () => {
         data: {
           previousId: 'entity-2',
           nextId: undefined,
+          currentPosition: 3,
+          totalItems: 3,
         },
       });
 
@@ -623,12 +628,8 @@ describe('useEntityNavigation', () => {
         data: {
           previousId: undefined,
           nextId: undefined,
-        },
-      });
-      mockQuery.mockResolvedValue({
-        success: true,
-        data: {
-          entities: [{ id: 'only-entity' }],
+          currentPosition: 1,
+          totalItems: 1,
         },
       });
 

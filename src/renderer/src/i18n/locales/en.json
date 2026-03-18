@@ -834,6 +834,98 @@
     "description": "Manage your preferences and integrations",
     "subtitle": "Configure your application settings and preferences",
     "searchPlaceholder": "Search settings...",
+    "items": {
+      "theme": {
+        "title": "Theme",
+        "description": "Choose between light, dark, or system theme"
+      },
+      "language": {
+        "title": "Language",
+        "description": "Select your preferred display language"
+      },
+      "displayDensity": {
+        "title": "Display Density",
+        "description": "Adjust spacing between interface elements"
+      },
+      "pagination": {
+        "title": "Table Pagination",
+        "description": "Number of items per page in tables"
+      },
+      "autoUpdate": {
+        "title": "Automatic Updates",
+        "description": "Automatically download and install updates"
+      },
+      "profileName": {
+        "title": "Display Name",
+        "description": "Your name as shown in the application"
+      },
+      "profileEmail": {
+        "title": "Email Address",
+        "description": "Your email address stored locally"
+      },
+      "profileAvatar": {
+        "title": "Avatar",
+        "description": "Your profile photo or initials"
+      },
+      "dataStorage": {
+        "title": "Data Storage",
+        "description": "View where your data is stored on this device"
+      },
+      "consent": {
+        "title": "Consent Management",
+        "description": "Control which integrations can access your data"
+      },
+      "telemetry": {
+        "title": "Usage Analytics",
+        "description": "Control anonymous usage data collection"
+      },
+      "auditLog": {
+        "title": "Audit Log",
+        "description": "View a chronological log of all data flow events"
+      },
+      "gmail": {
+        "title": "Gmail",
+        "description": "Connect Gmail to discover contacts and meeting patterns"
+      },
+      "linkedin": {
+        "title": "LinkedIn",
+        "description": "Capture LinkedIn profiles via browser extension"
+      },
+      "appleContacts": {
+        "title": "Apple Contacts",
+        "description": "Import and sync contacts from macOS Contacts"
+      },
+      "aiModel": {
+        "title": "AI Model",
+        "description": "Choose your AI provider and model"
+      },
+      "apiKey": {
+        "title": "API Key",
+        "description": "Configure your external AI provider API key"
+      },
+      "prompts": {
+        "title": "Prompt Management",
+        "description": "Customize prompts used for AI processing"
+      },
+      "deduplication": {
+        "title": "Deduplication",
+        "description": "Configure duplicate detection thresholds"
+      }
+    },
+    "integrationServices": {
+      "gmail": {
+        "name": "Gmail",
+        "description": "Connect Gmail to discover contacts and meeting patterns"
+      },
+      "linkedin": {
+        "name": "LinkedIn",
+        "description": "Capture LinkedIn profiles via browser extension"
+      },
+      "appleContacts": {
+        "name": "Apple Contacts",
+        "description": "Import and sync contacts from macOS Contacts"
+      }
+    },
     "general": "General",
     "appearance": "Appearance",
     "sync": "Synchronization",

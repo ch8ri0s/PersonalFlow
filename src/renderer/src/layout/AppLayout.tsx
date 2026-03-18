@@ -241,7 +241,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         />
 
         <div className="flex flex-1 flex-col overflow-hidden min-w-0">
-          <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper rounded-tl-2xl bg-background">
+          <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background">
             {/* Command palette trigger — in content area, not TopBar */}
             <div className="flex items-center justify-center mb-4">
               <button

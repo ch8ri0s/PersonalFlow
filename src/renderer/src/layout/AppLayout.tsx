@@ -231,7 +231,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       />
 
       {/* Body row — Sidebar | Main Content | AI Chat */}
-      <div className="flex flex-1 overflow-hidden min-h-0">
+      <div className="flex flex-1 overflow-hidden min-h-0 px-1.5 pb-1.5 gap-1.5">
         <Sidebar
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}

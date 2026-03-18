@@ -72,6 +72,7 @@ struct Response<T: Codable>: Codable {
 struct Status: Codable {
     let authorized: Bool
     let connected: Bool
+    let permission: String
 }
 
 // MARK: - Contact Data Structures
@@ -258,7 +259,14 @@ func applyFields(_ fields: [String: AnyCodableValue], to contact: CNMutableConta
 func handleStatus(_ req: Request) {
     let authStatus = CNContactStore.authorizationStatus(for: .contacts)
     let authorized = (authStatus == .authorized)
-    let response = Response(id: req.id, success: true, data: Status(authorized: authorized, connected: authorized), error: nil)
+    let permissionStr: String
+    switch authStatus {
+    case .authorized: permissionStr = "authorized"
+    case .denied: permissionStr = "denied"
+    case .restricted: permissionStr = "restricted"
+    default: permissionStr = "notDetermined"
+    }
+    let response = Response(id: req.id, success: true, data: Status(authorized: authorized, connected: authorized, permission: permissionStr), error: nil)
     writeJSON(response)
 }
 
@@ -271,7 +279,15 @@ func handleAuthorize(_ req: Request) {
         semaphore.signal()
     }
     _ = semaphore.wait(timeout: .now() + 30)
-    let response = Response(id: req.id, success: true, data: Status(authorized: grantedOut, connected: grantedOut), error: nil)
+    let authStatus = CNContactStore.authorizationStatus(for: .contacts)
+    let permissionStr: String
+    switch authStatus {
+    case .authorized: permissionStr = "authorized"
+    case .denied: permissionStr = "denied"
+    case .restricted: permissionStr = "restricted"
+    default: permissionStr = "notDetermined"
+    }
+    let response = Response(id: req.id, success: true, data: Status(authorized: grantedOut, connected: grantedOut, permission: permissionStr), error: nil)
     writeJSON(response)
 }
 

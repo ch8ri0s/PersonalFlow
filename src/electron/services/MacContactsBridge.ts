@@ -10,6 +10,7 @@ export interface MacContactsStatus {
   supported: boolean;
   authorized: boolean;
   connected: boolean;
+  permission?: 'authorized' | 'denied' | 'restricted' | 'notDetermined';
   error?: string;
 }
 
@@ -238,21 +239,27 @@ export class MacContactsBridge {
         supported: false,
         authorized: false,
         connected: false,
+        permission: 'notDetermined',
         error: 'Not macOS',
       };
     }
     this.enabled = true;
     try {
       // Proactively request authorization (one-time prompt)
-      const auth = await this.call<{ authorized: boolean; connected: boolean }>(
-        'authorize'
-      );
+      const auth = await this.call<{
+        authorized: boolean;
+        connected: boolean;
+        permission?: string;
+      }>('authorize');
       this.lastAuthorized = !!auth.authorized;
       return {
         platform: process.platform,
         supported: true,
         authorized: this.lastAuthorized,
         connected: this.lastAuthorized,
+        permission:
+          (auth.permission as MacContactsStatus['permission']) ??
+          (this.lastAuthorized ? 'authorized' : 'notDetermined'),
       };
     } catch (e: any) {
       logger.error('MacContactsBridge enable error', {
@@ -263,6 +270,7 @@ export class MacContactsBridge {
         supported: true,
         authorized: false,
         connected: false,
+        permission: 'notDetermined',
         error: 'Helper unavailable',
       };
     }
@@ -301,9 +309,11 @@ export class MacContactsBridge {
       };
     }
     try {
-      const data = await this.call<{ authorized: boolean; connected: boolean }>(
-        'status'
-      );
+      const data = await this.call<{
+        authorized: boolean;
+        connected: boolean;
+        permission?: string;
+      }>('status');
       // If helper transiently fails or reports unauthorized, fall back to last known
       const authorized =
         typeof data.authorized === 'boolean'
@@ -315,6 +325,9 @@ export class MacContactsBridge {
         supported,
         authorized: this.lastAuthorized,
         connected: this.lastAuthorized,
+        permission:
+          (data.permission as MacContactsStatus['permission']) ??
+          (this.lastAuthorized ? 'authorized' : 'notDetermined'),
       };
     } catch (e: any) {
       // On error, do not flip to disconnected if we were authorized before

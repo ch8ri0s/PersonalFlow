@@ -54,6 +54,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private writeBackRepo?: WriteBackQueueRepository;
   protected initialized: boolean = false;
 
+  /** Cached status snapshot — invalidated after permission/import changes */
+  private cachedStatus:
+    | Awaited<ReturnType<typeof this.getStatus>>['data']
+    | null = null;
+  /** Promise for the in-flight bridge warm-up started during init */
+  private bridgeReadyPromise: Promise<void> | null = null;
+
   // eslint-disable-next-line max-params -- Dependency injection pattern requires all services
   constructor(
     db: DatabaseService,
@@ -135,12 +142,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
 
   protected async initializeService(): Promise<void> {
     // Auto-enable bridge on macOS if user previously connected successfully.
-    // First connection must be a manual trigger (requestPermission). Subsequent
-    // app restarts auto-reconnect by checking the persisted connection flag.
+    // Fire-and-forget: store the promise so getStatus() can await it on first
+    // call without blocking the entire app initialization sequence.
     if (this.isMacOS()) {
       const wasConnected = await this.getConnectionFlag();
       if (wasConnected) {
-        await this.enableBridgeWithRetry();
+        this.bridgeReadyPromise = this.enableBridgeWithRetry().then(
+          async () => {
+            this.bridgeReadyPromise = null;
+            // Pre-warm the status cache so the first UI load is instant
+            await this.getStatus().catch(() => {
+              /* non-fatal */
+            });
+          }
+        );
       } else {
         logger.info(
           'MacContactsBridge: no previous connection, skipping auto-connect'
@@ -199,6 +214,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
     return MacContactsBridge.getInstance();
   }
 
+  /** Invalidate cached status — call after any operation that changes connection/permission state */
+  invalidateStatusCache(): void {
+    this.cachedStatus = null;
+  }
+
   /**
    * Get Apple Contacts integration status
    * Required by IPC handlers for UI status display
@@ -215,9 +235,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
       reason?: string;
     }>
   > {
-    // Wait for initialization (includes bridge auto-reconnect) before
-    // checking status, so the UI doesn't briefly flash "not connected".
     await this.ensureInitialized();
+    // Await any in-flight bridge warm-up before reading status the first time
+    if (this.bridgeReadyPromise) {
+      await this.bridgeReadyPromise;
+    }
 
     if (!this.isMacOS()) {
       return {
@@ -230,69 +252,37 @@ export class AppleContactsSyncService extends BaseServiceDB {
       };
     }
 
+    // Return cached status if available — callers that need fresh data
+    // (e.g. after import) should call invalidateStatusCache() first.
+    if (this.cachedStatus !== null) {
+      return { success: true, data: this.cachedStatus };
+    }
+
     try {
-      // Check actual permission status using Swift bridge
       const bridge = MacContactsBridge.getInstance();
       const status = await bridge.getStatus();
-
       const isAuthorized = status.authorized;
 
-      // Get contact count and samples for confirmation screen
-      let contactCount: number | undefined;
-      let sampleNames: string[] | undefined;
-      if (isAuthorized) {
-        try {
-          const macContacts = await bridge.list();
-          contactCount = macContacts.length;
-          sampleNames = macContacts
-            .slice(0, 3)
-            .map((c) => [c.first_name, c.last_name].filter(Boolean).join(' '))
-            .filter((name) => name.length > 0);
-        } catch {
-          // Non-blocking — count/samples are optional
-        }
-      }
+      const { contactCount, sampleNames } = isAuthorized
+        ? await this.fetchContactPreview(bridge)
+        : {};
+      const lastSync = isAuthorized ? await this.fetchLastSync() : undefined;
 
-      // Get the most recent sync state to determine lastSync timestamp
-      let lastSync: string | undefined;
-      if (isAuthorized) {
-        const syncStatesResult = await this.getSyncStates();
-        if (
-          syncStatesResult.success &&
-          syncStatesResult.data &&
-          syncStatesResult.data.length > 0
-        ) {
-          // Find the most recent sync
-          const mostRecent = syncStatesResult.data.reduce((latest, current) => {
-            const currentDate = current.last_synced
-              ? new Date(current.last_synced)
-              : new Date(0);
-            const latestDate = latest.last_synced
-              ? new Date(latest.last_synced)
-              : new Date(0);
-            return currentDate > latestDate ? current : latest;
-          });
-
-          if (mostRecent.last_synced) {
-            lastSync = new Date(mostRecent.last_synced).toISOString();
-          }
-        }
-
-        // If no sync states exist yet, leave lastSync as undefined
-      }
-
-      return {
-        success: true,
-        data: {
-          connected: isAuthorized,
-          available: status.supported,
-          permission: isAuthorized ? 'authorized' : 'notDetermined',
-          canRequest: !isAuthorized,
-          lastSync,
-          contactCount,
-          sampleNames,
-        },
+      this.cachedStatus = {
+        connected: isAuthorized,
+        available: status.supported,
+        permission:
+          status.permission ?? (isAuthorized ? 'authorized' : 'notDetermined'),
+        canRequest:
+          status.permission !== 'denied' &&
+          status.permission !== 'restricted' &&
+          !isAuthorized,
+        lastSync,
+        contactCount,
+        sampleNames,
       };
+
+      return { success: true, data: this.cachedStatus };
     } catch (error) {
       logger.error('Failed to get Apple Contacts status:', {
         error: error as Error,
@@ -302,6 +292,42 @@ export class AppleContactsSyncService extends BaseServiceDB {
         error: (error as Error).message,
       };
     }
+  }
+
+  private async fetchContactPreview(
+    bridge: MacContactsBridge
+  ): Promise<{ contactCount?: number; sampleNames?: string[] }> {
+    try {
+      const macContacts = await bridge.list();
+      return {
+        contactCount: macContacts.length,
+        sampleNames: macContacts
+          .slice(0, 3)
+          .map((c) => [c.first_name, c.last_name].filter(Boolean).join(' '))
+          .filter((name) => name.length > 0),
+      };
+    } catch {
+      return {};
+    }
+  }
+
+  private async fetchLastSync(): Promise<string | undefined> {
+    const syncStatesResult = await this.getSyncStates();
+    if (!syncStatesResult.success || !syncStatesResult.data?.length) {
+      return undefined;
+    }
+    const mostRecent = syncStatesResult.data.reduce((latest, current) => {
+      const cur = current.last_synced
+        ? new Date(current.last_synced)
+        : new Date(0);
+      const lat = latest.last_synced
+        ? new Date(latest.last_synced)
+        : new Date(0);
+      return cur > lat ? current : latest;
+    });
+    return mostRecent.last_synced
+      ? new Date(mostRecent.last_synced).toISOString()
+      : undefined;
   }
 
   /**
@@ -333,12 +359,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
       return {
         success: true,
         data: {
-          status: status.authorized
-            ? 'authorized'
-            : status.connected === false
-              ? 'denied'
-              : 'notDetermined',
-          canRequest: !status.authorized,
+          status:
+            status.permission ??
+            (status.authorized ? 'authorized' : 'notDetermined'),
+          canRequest:
+            status.permission !== 'denied' &&
+            status.permission !== 'restricted' &&
+            !status.authorized,
         },
       };
     } catch (error) {
@@ -389,6 +416,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
         await this.saveConnectionFlag();
       }
 
+      // Permission state changed — refresh status on next call
+      this.invalidateStatusCache();
+
       return {
         success: true,
         data: { granted },
@@ -414,11 +444,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
     params: SyncOptions
   ): Promise<ServiceResult<SyncResult>> {
     logger.info('Importing contacts from Apple Contacts', { params });
-    return this.syncFromApple({
+    const result = await this.syncFromApple({
       ...params,
       direction: 'from_apple',
       create_missing: true,
     });
+    this.invalidateStatusCache();
+    return result;
   }
 
   /**
@@ -427,7 +459,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   async syncContacts(params: SyncOptions): Promise<ServiceResult<SyncResult>> {
     logger.info('Syncing contacts with Apple Contacts', { params });
-    return this.syncFromApple(params);
+    const result = await this.syncFromApple(params);
+    this.invalidateStatusCache();
+    return result;
   }
 
   async syncFromApple(

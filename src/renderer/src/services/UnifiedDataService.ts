@@ -596,6 +596,17 @@ class UnifiedDataService {
       return [];
     }
 
+    // If the backend already hydrated the contacts (they have emails/phones as arrays),
+    // skip the redundant batch fetch — just return them directly.
+    const firstEntity = entities[0];
+    if (
+      firstEntity &&
+      Array.isArray(firstEntity.emails) &&
+      Array.isArray(firstEntity.phones)
+    ) {
+      return entities;
+    }
+
     const contactIds = entities.map((e) => e.id);
 
     try {

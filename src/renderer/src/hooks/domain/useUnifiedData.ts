@@ -10,6 +10,7 @@ import {
   useEffect,
   useCallback,
   useRef,
+  useMemo,
   startTransition,
 } from 'react';
 import {
@@ -343,12 +344,24 @@ export function useUnifiedData<T = any>(
   const [isStale, setIsStale] = useState(false);
   const [meta, setMeta] = useState<PaginationMeta | undefined>(undefined);
 
+  // Use a ref for data so we can check it inside fetchData without adding it
+  // to useCallback deps — adding data to deps causes an infinite fetch loop
+  // (fetch → setData → new fetchData → fetch again).
+  const dataRef = useRef<T | null>(null);
+  dataRef.current = data;
+
   const { ready: servicesReady, checkServicesReady } = useServiceReadiness();
   const fetchIdRef = useRef(
     `${query.entityType}-${query.operation}-${Date.now()}`
   );
   const retryCountRef = useRef(0);
   const maxRetries = 3;
+
+  // Stable query serialization — prevents new object references from triggering
+  // refetches when query content hasn't actually changed.
+  const queryKey = JSON.stringify(query);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stableQuery = useMemo(() => query, [queryKey]);
 
   // Optimized fetch with retry logic and performance monitoring
   const fetchData = useCallback(async (): Promise<void> => {
@@ -359,7 +372,7 @@ export function useUnifiedData<T = any>(
 
     try {
       // OPTIMIZATION: Try cache first if available
-      const cached = getCachedDataIfAvailable<T>(useCache, query);
+      const cached = getCachedDataIfAvailable<T>(useCache, stableQuery);
       if (cached) {
         performanceUtils.markFetch(fetchId, 'cache-hit');
         setData(cached);
@@ -367,7 +380,7 @@ export function useUnifiedData<T = any>(
         setError(null);
         setIsStale(false);
         // Preserve existing meta (total count) — cache doesn't carry meta
-        logger.debug('Using cached data for query:', query);
+        logger.debug('Using cached data for query:', stableQuery);
         return;
       }
 
@@ -378,14 +391,14 @@ export function useUnifiedData<T = any>(
         checkServicesReady
       );
 
-      // Show loading state
-      if (!data) {
+      // Show loading state only when there's no data yet
+      if (!dataRef.current) {
         setLoading(true);
       }
       setError(null);
 
       // Fetch from backend
-      const result: QueryResult<T> = await dataService.query<T>(query);
+      const result: QueryResult<T> = await dataService.query<T>(stableQuery);
 
       performanceUtils.markFetch(fetchId, 'end');
       performanceUtils.measureFetch(fetchId);
@@ -409,7 +422,7 @@ export function useUnifiedData<T = any>(
           servicesReady,
           setError,
           setIsStale,
-          query,
+          query: stableQuery,
           fetchData,
         });
       }
@@ -422,20 +435,21 @@ export function useUnifiedData<T = any>(
         servicesReady,
         setError,
         setIsStale,
-        query,
+        query: stableQuery,
         fetchData,
       });
     } finally {
       setLoading(false);
     }
   }, [
-    query,
+    stableQuery,
     skip,
     servicesReady,
     useCache,
     blockOnServices,
     checkServicesReady,
-    data,
+    // NOTE: `data` intentionally excluded — adding it causes infinite re-fetch loop.
+    // Use dataRef.current instead to check current data without triggering re-renders.
   ]);
 
   // Use custom hook for all effects

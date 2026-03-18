@@ -243,7 +243,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
   async getEntityNavigation(
     currentId: string,
     entityType?: EntityType
-  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+  ): Promise<
+    ServiceResult<{
+      previousId?: string;
+      nextId?: string;
+      currentPosition?: number;
+      totalItems?: number;
+    }>
+  > {
     return safeExecute(
       async () => {
         // Get current entity to determine its type if not provided
@@ -297,9 +304,35 @@ export class EntityQueryBuilder extends BaseServiceDB {
         ) as any;
         const nextId = nextRow?.id;
 
+        // Count total entities and current position in a single query
+        const positionStmt = this.db.db.prepare(`
+          SELECT
+            COUNT(*) AS total,
+            SUM(CASE
+              WHEN created_at < (SELECT created_at FROM entities WHERE id = ?)
+                OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?)
+              THEN 1 ELSE 0 END) AS position_before
+          FROM entities
+          WHERE type = ? AND is_current = 1
+        `);
+
+        const positionRow = positionStmt.get(
+          currentId,
+          currentId,
+          currentId,
+          type
+        ) as any;
+        const totalItems = positionRow?.total ?? undefined;
+        const currentPosition =
+          positionRow != null
+            ? (positionRow.position_before ?? 0) + 1
+            : undefined;
+
         return {
           previousId,
           nextId,
+          currentPosition,
+          totalItems,
         };
       },
       {

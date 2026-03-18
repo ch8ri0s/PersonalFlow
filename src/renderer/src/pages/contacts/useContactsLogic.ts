@@ -128,6 +128,13 @@ export function useContactsLogic(): UseContactsLogicReturn {
     return { company_id: companyFilter };
   }, [companyFilter]);
 
+  // Stable sort array — avoids recreating array on every render which would
+  // trigger useUnifiedData to refetch even when sort hasn't changed
+  const sort = useMemo(
+    () => (paginationState.sort ? [paginationState.sort] : undefined),
+    [paginationState.sort]
+  );
+
   // Fetch contacts with server-side pagination
   const {
     data: rawContacts,
@@ -139,7 +146,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
   } = useContacts(filters, undefined, {
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
-    sort: paginationState.sort ? [paginationState.sort] : undefined,
+    sort,
   });
   const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;

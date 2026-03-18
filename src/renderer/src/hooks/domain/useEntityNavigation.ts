@@ -19,14 +19,11 @@ interface UseEntityNavigationReturn {
   totalItems?: number;
 }
 
-interface NavigationInfo {
+interface NavigationData {
   previousId?: string;
   nextId?: string;
-}
-
-interface PositionInfo {
-  currentPosition: number;
-  totalItems: number;
+  currentPosition?: number;
+  totalItems?: number;
 }
 
 export const useEntityNavigation = ({
@@ -35,13 +32,10 @@ export const useEntityNavigation = ({
   basePath,
 }: UseEntityNavigationProps): UseEntityNavigationReturn => {
   const navigate = useNavigate();
-  const [navigationInfo, setNavigationInfo] = useState<NavigationInfo>({});
-  const [positionInfo, setPositionInfo] = useState<PositionInfo | undefined>(
-    undefined
-  );
+  const [navData, setNavData] = useState<NavigationData>({});
   const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch adjacent entity IDs using cursor-based navigation
+  // Fetch prev/next IDs and position info in a single efficient call
   useEffect(() => {
     const fetchNavigationInfo = async () => {
       if (!entityType || !currentEntityId) {
@@ -50,20 +44,20 @@ export const useEntityNavigation = ({
 
       setIsLoading(true);
       try {
-        // Use efficient navigation endpoint that only fetches prev/next IDs
         const response = await window.kg.entity.navigation({
           currentId: currentEntityId,
           type: entityType,
         });
 
         if (response.success && response.data) {
-          setNavigationInfo({
+          setNavData({
             previousId: response.data.previousId,
             nextId: response.data.nextId,
+            currentPosition: response.data.currentPosition,
+            totalItems: response.data.totalItems,
           });
         } else {
-          // Clear navigation if request fails
-          setNavigationInfo({});
+          setNavData({});
           if (!response.success) {
             logger.error('Failed to fetch navigation info:', {
               error: response.error,
@@ -73,7 +67,7 @@ export const useEntityNavigation = ({
         }
       } catch (error) {
         logger.error('Error fetching entity navigation:', { error });
-        setNavigationInfo({});
+        setNavData({});
       } finally {
         setIsLoading(false);
       }
@@ -82,64 +76,25 @@ export const useEntityNavigation = ({
     fetchNavigationInfo();
   }, [entityType, currentEntityId]);
 
-  // Fetch position information separately (only IDs for efficiency)
-  useEffect(() => {
-    const fetchPositionInfo = async () => {
-      if (!entityType || !currentEntityId) {
-        return;
-      }
-
-      try {
-        // Fetch entity IDs for position calculation
-        const response = await window.kg.entity.query({
-          type: entityType,
-          limit: 10000,
-        });
-
-        if (response.success && response.data?.entities) {
-          const ids = response.data.entities.map((entity: any) => entity.id);
-          const currentIndex = ids.indexOf(currentEntityId);
-
-          if (currentIndex !== -1) {
-            setPositionInfo({
-              currentPosition: currentIndex + 1, // 1-based for display
-              totalItems: ids.length,
-            });
-          } else {
-            setPositionInfo(undefined);
-          }
-        }
-      } catch (error) {
-        logger.error('Error fetching position info:', { error });
-        setPositionInfo(undefined);
-      }
-    };
-
-    fetchPositionInfo();
-  }, [entityType, currentEntityId]);
-
   const navigateToPrevious = () => {
-    if (navigationInfo.previousId) {
-      navigate(`${basePath}/${navigationInfo.previousId}`);
+    if (navData.previousId) {
+      navigate(`${basePath}/${navData.previousId}`);
     }
   };
 
   const navigateToNext = () => {
-    if (navigationInfo.nextId) {
-      navigate(`${basePath}/${navigationInfo.nextId}`);
+    if (navData.nextId) {
+      navigate(`${basePath}/${navData.nextId}`);
     }
   };
-
-  const hasPrevious = !!navigationInfo.previousId;
-  const hasNext = !!navigationInfo.nextId;
 
   return {
     navigateToPrevious,
     navigateToNext,
-    hasPrevious,
-    hasNext,
+    hasPrevious: !!navData.previousId,
+    hasNext: !!navData.nextId,
     isLoading,
-    currentPosition: positionInfo?.currentPosition,
-    totalItems: positionInfo?.totalItems,
+    currentPosition: navData.currentPosition,
+    totalItems: navData.totalItems,
   };
 };

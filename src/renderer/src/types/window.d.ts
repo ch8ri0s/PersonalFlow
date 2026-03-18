@@ -89,10 +89,14 @@ interface EntityOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult>;
-  navigation: (params: {
-    currentId: string;
-    type?: string;
-  }) => Promise<ServiceResult<{ previousId?: string; nextId?: string }>>;
+  navigation: (params: { currentId: string; type?: string }) => Promise<
+    ServiceResult<{
+      previousId?: string;
+      nextId?: string;
+      currentPosition?: number;
+      totalItems?: number;
+    }>
+  >;
   getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }
 

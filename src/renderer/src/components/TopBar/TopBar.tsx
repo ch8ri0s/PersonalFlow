@@ -133,10 +133,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         data-testid="topbar-container"
       >
-        {/* Absolutely-positioned sidebar toggle — always visible, clears traffic lights */}
+        {/* Sidebar toggle — positioned after macOS traffic lights (~72px wide) */}
         <button
           type="button"
-          className="absolute top-[12px] left-[16px] h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
+          className="absolute top-[12px] left-[80px] h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           onClick={onToggleSidebar}
           aria-label={tAccessibility('toggleSidebar')}
@@ -146,7 +146,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         {/* Content wrapper — padded to clear traffic lights + toggle on left */}
-        <div className="flex-1 flex items-center pl-24 pr-4">
+        <div className="flex-1 flex items-center pl-28 pr-4">
           {/* Center zone — ViewModeToggle */}
           <div
             className="flex-1 flex items-center justify-center"

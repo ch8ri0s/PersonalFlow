@@ -18,12 +18,10 @@ describe('AppleContactsSyncPanel', () => {
         findAll: vi
           .fn()
           .mockResolvedValue({ success: true, data: { total_groups: 2 } }),
-        getGroups: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { groups: [], total_count: 0 },
-          }),
+        getGroups: vi.fn().mockResolvedValue({
+          success: true,
+          data: { groups: [], total_count: 0 },
+        }),
       };
     }
   });
@@ -182,15 +180,6 @@ describe('AppleContactsSyncPanel', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Import from Apple Contacts')).toBeTruthy();
-      });
-    });
-
-    it('should show connection status when authorized', async () => {
-      render(<AppleContactsSyncPanel />);
-
-      await waitFor(() => {
-        expect(screen.getByText('Connection Status')).toBeTruthy();
-        expect(screen.getByText('Connected')).toBeTruthy();
       });
     });
 

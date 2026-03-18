@@ -43,7 +43,7 @@ Note: the correct Electron API property is `trafficLightPosition` (no trailing '
   - `style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}`
 - **Content wrapper** (inner div containing left/center/right zones): add `pl-24` (96px) to clear traffic lights (≈72px) + toggle button (28px) + gap
 - **Remove** the now-empty `w-[200px]` left zone div
-- **Right zone icons (left to right):** Theme dropdown · Notifications bell · Sparkles (AI sidebar opener) · Profile (User)
+- **Right zone icons (left to right):** Theme dropdown · Notifications bell · Sparkles (AI sidebar opener)
   - All right-zone buttons: `style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}`
 - All other right-zone buttons already present remain unchanged
 

@@ -3,15 +3,18 @@
  * TopBar - Full-width static top bar spanning above sidebar, content, and AI chat.
  *
  * Layout zones:
- *   Left:   Sidebar toggle (consistent icon regardless of sidebar state)
- *   Center: ViewModeToggle (Classic / Graph segmented control)
- *   Right:  Theme toggle, AI chat toggle, notification bell, profile avatar
+ *   Absolute left: Sidebar toggle (Menu icon, clears macOS traffic lights)
+ *   Center:        ViewModeToggle (Classic / Graph segmented control)
+ *   Right:         Theme dropdown, notification bell, AI chat toggle (Sparkles)
+ *
+ * The entire bar is a drag region (WebkitAppRegion: drag) for window movement.
+ * Interactive elements opt out with WebkitAppRegion: no-drag.
  *
  * Inspired by Wispr Flow's macOS desktop bar: clean, minimal, always-visible.
  */
 
 import React from 'react';
-import { Sun, Moon, Settings, Menu, Sparkles, Bell, User } from 'lucide-react';
+import { Sun, Moon, Settings, Menu, Sparkles, Bell } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import {
   DropdownMenu,
@@ -126,117 +129,91 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <TooltipProvider>
       <div
-        className="relative h-[52px] px-4 bg-background flex items-center shrink-0"
+        className="relative h-[52px] bg-sidebar flex items-center shrink-0"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         data-testid="topbar-container"
       >
-        {/* Gradient bottom border */}
-        <div
-          className="absolute bottom-0 left-0 right-0 h-px"
-          style={{
-            background: 'var(--gradient-toolbar-border, var(--border))',
-          }}
-          aria-hidden="true"
-        />
+        {/* Absolutely-positioned sidebar toggle — always visible, clears traffic lights */}
+        <button
+          type="button"
+          className="absolute top-[12px] left-[16px] h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          onClick={onToggleSidebar}
+          aria-label={tAccessibility('toggleSidebar')}
+          data-testid="sidebar-toggle-btn"
+        >
+          <Menu size={16} aria-hidden="true" />
+        </button>
 
-        {/* Left zone — sidebar toggle (consistent Menu icon, like Wispr) */}
-        <div className="w-[200px] flex items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onToggleSidebar}
-                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-                aria-label={tAccessibility('toggleSidebar')}
-                data-testid="topbar-sidebar-toggle"
-              >
-                <Menu size={16} aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tAccessibility('toggleSidebar')}</p>
-            </TooltipContent>
-          </Tooltip>
-        </div>
+        {/* Content wrapper — padded to clear traffic lights + toggle on left */}
+        <div className="flex-1 flex items-center pl-24 pr-4">
+          {/* Center zone — ViewModeToggle */}
+          <div
+            className="flex-1 flex items-center justify-center"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            {onViewModeChange && (
+              <ViewModeToggle
+                viewMode={viewMode}
+                onViewModeChange={onViewModeChange}
+              />
+            )}
+          </div>
 
-        {/* Center zone — ViewModeToggle */}
-        <div className="flex-1 flex items-center justify-center">
-          {onViewModeChange && (
-            <ViewModeToggle
-              viewMode={viewMode}
-              onViewModeChange={onViewModeChange}
+          {/* Right zone — theme, notifications, AI chat (left to right) */}
+          <div
+            className="flex items-center justify-end gap-1"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            <ThemeDropdown
+              themeMode={themeMode}
+              setThemeMode={setThemeMode}
+              tSettings={tSettings}
+              tAccessibility={tAccessibility}
             />
-          )}
-        </div>
 
-        {/* Right zone — theme, AI chat, notifications, profile */}
-        <div className="w-[200px] flex items-center justify-end gap-1">
-          <ThemeDropdown
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-            tSettings={tSettings}
-            tAccessibility={tAccessibility}
-          />
-
-          {/* AI Assistant toggle — consistent icon (Sparkles), like Wispr sidebar icon */}
-          {onToggleAiAssistant && (
+            {/* Notification bell */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={onToggleAiAssistant}
-                  className={cn(
-                    'h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground',
-                    aiAssistantOpen && 'bg-blue-accent text-blue-primary'
-                  )}
-                  aria-label={tAccessibility('toggleAiAssistant')}
-                  data-testid="topbar-ai-toggle"
+                  className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
+                  aria-label={tAccessibility('notifications')}
+                  data-testid="topbar-notifications"
                 >
-                  <Sparkles size={16} aria-hidden="true" />
+                  <Bell size={16} aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>{tSettings('ai')}</p>
+                <p>{tAccessibility('notifications')}</p>
               </TooltipContent>
             </Tooltip>
-          )}
 
-          {/* Notification bell */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-                aria-label={tAccessibility('notifications')}
-                data-testid="topbar-notifications"
-              >
-                <Bell size={16} aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tAccessibility('notifications')}</p>
-            </TooltipContent>
-          </Tooltip>
-
-          {/* Profile */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-                aria-label={tAccessibility('profileMenu')}
-                data-testid="topbar-profile"
-              >
-                <User size={16} aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tAccessibility('profileMenu')}</p>
-            </TooltipContent>
-          </Tooltip>
+            {/* AI Assistant toggle — consistent icon (Sparkles), like Wispr sidebar icon */}
+            {onToggleAiAssistant && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={onToggleAiAssistant}
+                    className={cn(
+                      'h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground',
+                      aiAssistantOpen && 'bg-blue-accent text-blue-primary'
+                    )}
+                    aria-label={tAccessibility('toggleAiAssistant')}
+                    data-testid="topbar-ai-toggle"
+                  >
+                    <Sparkles size={16} aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{tSettings('ai')}</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </div>
       </div>
     </TooltipProvider>

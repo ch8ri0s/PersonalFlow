@@ -31,7 +31,7 @@ const CollapsedGraphSidebar: React.FC<{
   const navigate = useNavigate();
   return (
     <div
-      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden"
+      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
       data-testid="graph-sidebar-collapsed"
     >
       <BrandMark />
@@ -262,7 +262,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
 
   return (
     <div
-      className="w-64 bg-sidebar h-full flex flex-col overflow-hidden"
+      className="w-64 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
       data-testid="graph-sidebar-expanded"
     >
       <BrandLockup />

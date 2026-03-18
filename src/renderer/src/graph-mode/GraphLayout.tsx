@@ -105,7 +105,10 @@ export const GraphLayout: React.FC = () => {
       {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
       <div
         className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
-        style={{ background: 'var(--gradient-background)' }}
+        style={{
+          background: 'var(--gradient-background)',
+          transform: 'translateZ(0)',
+        }}
       >
         {/* TopBar — full width, always above sidebar + content */}
         <TopBar
@@ -125,12 +128,8 @@ export const GraphLayout: React.FC = () => {
             onCollapse={toggleSidebar}
           />
 
-          <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
-            <div
-              className={`flex flex-col flex-1 rounded-tl-2xl overflow-hidden${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
-            >
-              <GraphModeCanvas />
-            </div>
+          <div className="flex flex-1 flex-col min-w-0 rounded-2xl overflow-hidden">
+            <GraphModeCanvas />
           </div>
 
           {/* AI Chat Sidebar — flex child, collapsible */}

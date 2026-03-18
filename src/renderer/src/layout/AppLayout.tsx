@@ -221,7 +221,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
       <div
         className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
-        style={{ background: 'var(--gradient-background)' }}
+        style={{
+          background: 'var(--gradient-background)',
+          transform: 'translateZ(0)',
+        }}
       >
         {/* TopBar — full width, always above sidebar + content + AI chat */}
         <TopBar
@@ -244,10 +247,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             density={sidebarDensity}
           />
 
-          <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
-            <main
-              className={`flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-tl-2xl${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
-            >
+          <div className="flex flex-1 flex-col min-w-0">
+            <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-b-2xl">
               {/* Command palette trigger — in content area, not TopBar */}
               <div className="flex items-center justify-center mb-4">
                 <button

@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi, describe, it, expect } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import GeneralSettingsPanel from '../../../../../src/renderer/src/components/settings/panels/GeneralSettingsPanel';
@@ -6,6 +6,7 @@ import GeneralSettingsPanel from '../../../../../src/renderer/src/components/set
 const mockSettings = {
   language: 'en' as const,
   theme: 'system' as const,
+  palette: 'default' as const,
   displayDensity: 'comfortable' as const,
   contactsPerPage: 20 as const,
   companiesPerPage: 20 as const,

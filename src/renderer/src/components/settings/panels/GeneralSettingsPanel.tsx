@@ -15,10 +15,11 @@ import {
 import SettingsRow from '../components/SettingsRow';
 import SettingsSelect from '../components/SettingsSelect';
 import type { ColorPalette } from '../components/PalettePicker';
+import type { DisplayDensity } from '../../../hooks/app/useDisplayDensity';
 import { logger } from '../../../utils/logger';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type DisplayDensity = 'comfortable' | 'compact';
+export type { DisplayDensity };
 
 export interface GeneralSettings {
   language: 'en' | 'fr';
@@ -35,7 +36,6 @@ export interface GeneralSettingsPanelProps {
   onSettingsChange: (newSettings: Partial<GeneralSettings>) => void;
   onLanguageChange?: (language: 'en' | 'fr') => Promise<void>;
   onThemeChange?: (theme: ThemeMode) => void;
-  onPaletteChange?: (palette: ColorPalette) => void;
   'data-testid'?: string;
 }
 
@@ -44,7 +44,6 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   onSettingsChange,
   onLanguageChange,
   onThemeChange,
-  onPaletteChange: _onPaletteChange,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();

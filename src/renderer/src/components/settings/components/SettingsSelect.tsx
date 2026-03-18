@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { cn } from '../../../utils/cn';
 import {
   Select,
   SelectContent,
@@ -42,7 +43,10 @@ export const SettingsSelect: React.FC<SettingsSelectProps> = ({
   return (
     <Select value={validValue} onValueChange={onValueChange}>
       <SelectTrigger
-        className={`border border-border bg-background hover:bg-accent ${className}`}
+        className={cn(
+          'border border-border bg-background hover:bg-accent',
+          className
+        )}
         data-testid={dataTestId}
       >
         <SelectValue placeholder={placeholder} />

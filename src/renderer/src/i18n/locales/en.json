@@ -2861,7 +2861,8 @@
     "nextPage": "Next page",
     "lastPage": "Last page",
     "goToPage": "Go to page",
-    "showingRange": "{{start}}\u2013{{end}} of {{total}}"
+    "showingRange": "{{start}}\u2013{{end}} of {{total}}",
+    "perPage": "{{count}} per page"
   },
   "contactIntelligence": {
     "enhancement": {

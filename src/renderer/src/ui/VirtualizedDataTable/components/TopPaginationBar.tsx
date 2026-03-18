@@ -93,7 +93,7 @@ export const TopPaginationBar: React.FC<TopPaginationBarProps> = ({
         onValueChange={(val) => onPageSizeChange(Number(val))}
       >
         <SelectTrigger
-          className="h-7 w-16 text-xs"
+          className="h-7 w-16 text-xs border border-border bg-background hover:bg-accent"
           aria-label={t('pagination.rowsPerPage')}
         >
           <SelectValue />

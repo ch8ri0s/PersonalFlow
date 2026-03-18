@@ -19,12 +19,7 @@ const FALLBACK_PREFIX = 'sidebar-expanded';
 
 export const ExpandedSidebar: React.FC<
   SidebarProps & { 'data-testid'?: string }
-> = ({
-  collapsed: _collapsed,
-  currentPath,
-  onCollapse: _onCollapse,
-  'data-testid': testIdPrefix,
-}) => {
+> = ({ collapsed: _collapsed, currentPath, 'data-testid': testIdPrefix }) => {
   const { tNavigation, tSidebar } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const {

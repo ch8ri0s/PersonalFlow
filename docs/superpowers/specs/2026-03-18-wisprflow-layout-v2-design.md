@@ -39,6 +39,8 @@ The default palette has `--sidebar: var(--background)` which makes the sidebar i
 
 ### Brand Identity
 
+**Brand mark text is a branding constant, not a translatable string.** "PF", "Personal", and "FLOW" are hardcoded product brand elements — not user-facing UI copy. They are exempt from the i18n rule (same treatment as a logo SVG). No translation keys are needed.
+
 **Collapsed sidebar** (`Collapsed.tsx`):
 - Orange gradient icon mark: `w-[34px] h-[34px] rounded-[9px]` with `bg-gradient-to-br from-[#F2994A] to-[#e07740]`
 - Shows "PF" text in white, `font-size: 0.65rem`, `font-weight: 800`
@@ -46,9 +48,9 @@ The default palette has `--sidebar: var(--background)` which makes the sidebar i
 
 **Expanded sidebar** (`Expanded.tsx`) — Option A (horizontal lockup with animation:
 - Container: `flex items-center gap-0 px-3 py-3 border-b border-border/30 mb-1.5 overflow-hidden`
-- Icon: same orange mark but starts at `w-[34px] h-[34px] rounded-[9px]`, transitions to `w-[22px] h-[22px] rounded-[6px]` when sidebar is expanded. Since `ExpandedSidebar` is always expanded, the small size is the static state.
+- Icon: statically `w-[22px] h-[22px] rounded-[6px]` (small size — `ExpandedSidebar` is always the expanded state; no transition needed here)
 - Wordmark: `ml-2` flex column — `<span>Personal</span>` in `text-[0.68rem] font-normal text-foreground/50` and `<span>FLOW</span>` in `text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest`
-- The animation happens in `Sidebar/index.tsx` where the `collapsed` prop drives a CSS transition on the wrapper width. The brand mark switching (icon-only vs icon+wordmark) is handled by rendering `CollapsedSidebar` vs `ExpandedSidebar` — no CSS transition needed on the brand itself since the whole sidebar animates.
+- The visual transition between icon-only and icon+wordmark is a natural consequence of swapping `CollapsedSidebar` ↔ `ExpandedSidebar` in `Sidebar/index.tsx` (already animated via CSS width transition on the wrapper). No additional CSS transition is needed on the brand elements themselves.
 
 ### Bookmarks Filter — Collapsed Sidebar
 In `Collapsed.tsx`, the `smartLists` section map must skip items where `item.path === '/bookmarks'` (same pattern already applied in `Expanded.tsx`).
@@ -56,7 +58,14 @@ In `Collapsed.tsx`, the `smartLists` section map must skip items where `item.pat
 ### Readability — Secondary Text
 `text-muted-foreground` in the default light palette resolves to `#3F88C5` (brand blue) — this was designed for sidebar nav items where the blue reads well against the sidebar background, but is too low-contrast for secondary text on the white main content area.
 
-Fix: In `DetailPageHeader.tsx`, replace `text-muted-foreground` with `text-foreground/60` on the job title / position fields (lines ~83, ~240–241). This gives `rgba(9,44,76,0.6)` = approximately `#6e8fa9` on white — contrast ratio ~4.6:1, passing WCAG AA.
+Fix: In `DetailPageHeader.tsx`, replace `text-muted-foreground` with `text-foreground/60` on the job title / position fields **only**. The two target locations are:
+
+- Lines ~240–241: `InlineEditField` `className` and `displayClassName` props (the editable job title path)
+- Line ~248: `<p className="text-sm text-muted-foreground mb-2 ...">` (the read-only subtitle fallback path)
+
+**Do NOT change** line ~83 (`entity-position-indicator` — the "1 of 47" nav counter) or line ~126 (back button). Those are intentionally muted.
+
+`text-foreground/60` gives `rgba(9,44,76,0.6)` ≈ `#6e8fa9` on white — contrast ratio ~4.6:1, passing WCAG AA.
 
 Scope: **only `DetailPageHeader.tsx`** — do not do a global swap of `text-muted-foreground`. The issue is specifically secondary text rendered over `bg-background` content area, not sidebar or card contexts.
 

@@ -101,38 +101,45 @@ export const GraphLayout: React.FC = () => {
   };
 
   return (
-    <div
-      className="flex flex-col h-screen w-screen"
-      style={{ background: 'var(--gradient-background)' }}
-    >
-      {/* TopBar — full width, always above sidebar + content */}
-      <TopBar
-        themeMode={themeMode}
-        setThemeMode={setThemeMode}
-        onToggleSidebar={toggleSidebar}
-        onToggleAiAssistant={toggleAiAssistant}
-        aiAssistantOpen={aiAssistantOpen}
-        viewMode={viewMode}
-        onViewModeChange={handleViewModeChange}
-      />
+    <div className="flex flex-col h-screen w-screen bg-sidebar">
+      {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
+      <div
+        className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
+        style={{ background: 'var(--gradient-background)' }}
+      >
+        {/* TopBar — full width, always above sidebar + content */}
+        <TopBar
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleSidebar={toggleSidebar}
+          onToggleAiAssistant={toggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
+        />
 
-      {/* Body row — Sidebar | Graph Canvas */}
-      <div className="flex flex-1 overflow-hidden min-h-0 pb-1.5 gap-1.5">
-        <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
+        {/* Body row — Sidebar | Graph Canvas */}
+        <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
+          <GraphSidebar
+            collapsed={sidebarCollapsed}
+            onCollapse={toggleSidebar}
+          />
 
-        <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
-          <div
-            className={`flex flex-col flex-1 rounded-tl-2xl overflow-hidden${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
-          >
-            <GraphModeCanvas />
+          <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
+            <div
+              className={`flex flex-col flex-1 rounded-tl-2xl overflow-hidden${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
+            >
+              <GraphModeCanvas />
+            </div>
           </div>
-        </div>
 
-        {/* AI Chat Sidebar — flex child, collapsible */}
-        {aiAssistantOpen && (
-          <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
-        )}
+          {/* AI Chat Sidebar — flex child, collapsible */}
+          {aiAssistantOpen && (
+            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+          )}
+        </div>
       </div>
+      {/* end inner rounded container */}
 
       {/* Global Add Contact Modal */}
       <Suspense fallback={<div />}>

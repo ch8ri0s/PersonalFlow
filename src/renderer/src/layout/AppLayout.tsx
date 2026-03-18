@@ -210,80 +210,86 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   return (
     <div
-      className={`flex flex-col h-screen w-screen ${
+      className={`flex flex-col h-screen w-screen bg-sidebar ${
         isContactDetail && enhancementSidebarOpen
           ? 'contact-details-page enhancement-sidebar-open'
           : isContactDetail
             ? 'contact-details-page'
             : ''
       }`}
-      style={{ background: 'var(--gradient-background)' }}
     >
-      {/* TopBar — full width, always above sidebar + content + AI chat */}
-      <TopBar
-        themeMode={themeMode}
-        setThemeMode={setThemeMode}
-        onToggleSidebar={toggleSidebar}
-        onToggleAiAssistant={toggleAiAssistant}
-        aiAssistantOpen={aiAssistantOpen}
-        viewMode={viewMode}
-        onViewModeChange={handleViewModeChange}
-      />
-
-      {/* Body row — Sidebar | Main Content | AI Chat */}
-      <div className="flex flex-1 overflow-hidden min-h-0 pb-1.5 gap-1.5">
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          currentPath={location.pathname}
-          onCollapse={toggleSidebar}
-          contextVariant={getSidebarVariant(location.pathname, isCompanies)}
-          density={sidebarDensity}
+      {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
+      <div
+        className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
+        style={{ background: 'var(--gradient-background)' }}
+      >
+        {/* TopBar — full width, always above sidebar + content + AI chat */}
+        <TopBar
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleSidebar={toggleSidebar}
+          onToggleAiAssistant={toggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
         />
 
-        <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
-          <main
-            className={`flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-tl-2xl${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
-          >
-            {/* Command palette trigger — in content area, not TopBar */}
-            <div className="flex items-center justify-center mb-4">
-              <button
-                onClick={() => setCommandPaletteOpen(true)}
-                className="flex items-center gap-2 h-[36px] w-full max-w-md px-4 rounded-lg border border-border bg-muted/50 text-muted-foreground text-sm hover:text-foreground hover:bg-muted hover:border-border/80 transition-colors"
-                data-testid="content-command-palette-trigger"
-                aria-label={tAccessibility('openCommandPalette')}
-              >
-                <Search size={14} aria-hidden="true" />
-                <span className="flex-1 text-left">
-                  {tAccessibility('searchOrCreate')}
-                </span>
-                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
-                  <span className="text-[11px]">&#8984;</span>K
-                </kbd>
-              </button>
-            </div>
-            {children}
-          </main>
+        {/* Body row — Sidebar | Main Content | AI Chat */}
+        <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
+          <Sidebar
+            collapsed={sidebarCollapsed}
+            currentPath={location.pathname}
+            onCollapse={toggleSidebar}
+            contextVariant={getSidebarVariant(location.pathname, isCompanies)}
+            density={sidebarDensity}
+          />
+
+          <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
+            <main
+              className={`flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-tl-2xl${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
+            >
+              {/* Command palette trigger — in content area, not TopBar */}
+              <div className="flex items-center justify-center mb-4">
+                <button
+                  onClick={() => setCommandPaletteOpen(true)}
+                  className="flex items-center gap-2 h-[36px] w-full max-w-md px-4 rounded-lg border border-border bg-muted/50 text-muted-foreground text-sm hover:text-foreground hover:bg-muted hover:border-border/80 transition-colors"
+                  data-testid="content-command-palette-trigger"
+                  aria-label={tAccessibility('openCommandPalette')}
+                >
+                  <Search size={14} aria-hidden="true" />
+                  <span className="flex-1 text-left">
+                    {tAccessibility('searchOrCreate')}
+                  </span>
+                  <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
+                    <span className="text-[11px]">&#8984;</span>K
+                  </kbd>
+                </button>
+              </div>
+              {children}
+            </main>
+          </div>
+
+          {drawerOpen && (
+            <Suspense fallback={<div />}>
+              <ContextualDrawer
+                entityId={selectedEntityId}
+                entityType={
+                  location.pathname.includes('/contacts')
+                    ? 'contact'
+                    : 'organization'
+                }
+                onClose={closeDrawer}
+              />
+            </Suspense>
+          )}
+
+          {/* AI Chat Sidebar — flex child, collapsible */}
+          {aiAssistantOpen && (
+            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+          )}
         </div>
-
-        {drawerOpen && (
-          <Suspense fallback={<div />}>
-            <ContextualDrawer
-              entityId={selectedEntityId}
-              entityType={
-                location.pathname.includes('/contacts')
-                  ? 'contact'
-                  : 'organization'
-              }
-              onClose={closeDrawer}
-            />
-          </Suspense>
-        )}
-
-        {/* AI Chat Sidebar — flex child, collapsible */}
-        {aiAssistantOpen && (
-          <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
-        )}
       </div>
+      {/* end inner rounded container */}
 
       {/* Feedback Widget */}
       <Suspense fallback={<div />}>

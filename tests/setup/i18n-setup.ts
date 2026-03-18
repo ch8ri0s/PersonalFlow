@@ -448,6 +448,9 @@ i18n.use(initReactI18next).init({
               importContacts: 'Import Contacts',
               syncSettings: 'Sync Settings',
               reImportNow: 'Re-import Now',
+              fullSyncLabel: 'Full Re-sync',
+              fullSyncDescription:
+                'Re-process all Apple Contacts to pick up any changes since the last import.',
               autoSyncLabel: 'Auto-sync',
               autoSyncDescription:
                 'Automatically detect changes from Apple Contacts',

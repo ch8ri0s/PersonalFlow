@@ -341,6 +341,58 @@ describe('AppleContactsSyncPanel — Full Sync (Story 9-7)', () => {
     });
   });
 
+  describe('persistImportStats failure is non-blocking', () => {
+    it('still shows summary when persistImportStats throws', async () => {
+      let settingsCallCount = 0;
+      const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+      invoke.mockImplementation(async (channel: string) => {
+        if (channel === 'macContacts:getStatus')
+          return {
+            success: true,
+            data: {
+              connected: true,
+              available: true,
+              permission: 'authorized',
+            },
+          };
+        if (channel === 'macContacts:getSyncStates')
+          return { success: true, data: SYNC_STATES };
+        if (channel === 'macContacts:sync')
+          return {
+            success: true,
+            data: {
+              total_processed: 5,
+              created: 2,
+              updated: 3,
+              conflicts: 0,
+              errors: 0,
+            },
+          };
+        if (channel === 'kg:settings:update') {
+          settingsCallCount++;
+          throw new Error('Settings write failed');
+        }
+        return { success: true, data: {} };
+      });
+
+      render(<AppleContactsSyncPanel />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('sync-all-button')).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByTestId('sync-all-button'));
+
+      // Summary should still display despite settings failure
+      await waitFor(() => {
+        expect(screen.getByText('Import Complete')).toBeTruthy();
+      });
+
+      // Settings update was attempted
+      expect(settingsCallCount).toBeGreaterThan(0);
+    });
+  });
+
   describe('AC8: No regression on first-import flow', () => {
     it('first-import button still works when syncStates is empty', async () => {
       mockInvokeWith({

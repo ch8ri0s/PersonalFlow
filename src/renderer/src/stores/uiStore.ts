@@ -355,15 +355,11 @@ export const useUIStore = create<UIStore>()(
           'switchToClassic'
         );
 
-        // Reset page index and sort (but keep pageSize) for the table the user is returning to
+        // Reset page index (but keep sort and pageSize) for the table the user is returning to
         const resetPageIndex = (table: 'contacts' | 'companies') => {
           // eslint-disable-next-line security/detect-object-injection
           const current = get().paginationState[table];
-          get().setPaginationFor(table, {
-            ...current,
-            pageIndex: 0,
-            sort: null,
-          });
+          get().setPaginationFor(table, { ...current, pageIndex: 0 });
         };
 
         if (lastClassicRoute.startsWith('/contacts')) {

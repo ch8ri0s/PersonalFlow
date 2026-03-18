@@ -771,6 +771,8 @@
         "importContacts": "Importer les contacts",
         "syncSettings": "Paramètres de synchronisation",
         "reImportNow": "Réimporter maintenant",
+        "fullSyncLabel": "Resynchronisation complète",
+        "fullSyncDescription": "Retraiter tous les contacts Apple pour récupérer les modifications depuis la dernière importation.",
         "resetImports": "Supprimer tous les contacts importés",
         "deleteImportedContacts": "Supprimer les contacts importés",
         "resetting": "Suppression…",

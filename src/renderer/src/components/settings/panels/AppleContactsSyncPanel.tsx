@@ -304,7 +304,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
   }, []);
 
   // Story 9-7: Full re-sync handler — re-processes all Apple Contacts post-import
-  const syncAll = async () => {
+  const syncAll = useCallback(async () => {
     setSyncingAll(true);
     setError(null);
     setImportSummary(null);
@@ -319,10 +319,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
         const d = result.data;
         const summary: ImportSummary = {
           totalProcessed: d.total_processed ?? d.totalProcessed,
-          created: d.created,
-          updated: d.updated,
-          conflicts: d.conflicts,
-          errors: d.errors,
+          created: d.created ?? 0,
+          updated: d.updated ?? 0,
+          conflicts: d.conflicts ?? 0,
+          errors: d.errors ?? 0,
           processingTimeMs: d.processing_time_ms ?? d.processingTimeMs,
         };
         setImportSummary(summary);
@@ -347,7 +347,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     } finally {
       setSyncingAll(false);
     }
-  };
+  }, [persistImportStats, loadSyncStates, t]);
 
   const openSystemSettings = () => {
     window.kg.invoke('system:openExternal', {
@@ -383,10 +383,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
         const d = result.data;
         const summary: ImportSummary = {
           totalProcessed: d.total_processed ?? d.totalProcessed,
-          created: d.created,
-          updated: d.updated,
-          conflicts: d.conflicts,
-          errors: d.errors,
+          created: d.created ?? 0,
+          updated: d.updated ?? 0,
+          conflicts: d.conflicts ?? 0,
+          errors: d.errors ?? 0,
           processingTimeMs: d.processing_time_ms ?? d.processingTimeMs,
         };
         setImportSummary(summary);
@@ -706,8 +706,15 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {/* Full Sync button (Story 9-7, AC1, AC3, AC7, AC8) — visible only post-import */}
       {status?.permission === 'authorized' && syncStates.length > 0 && (
         <div className="bg-card border border-border rounded-lg p-6">
+          <h3 className="text-sm font-medium text-foreground">
+            {t('settings.integrations.macContacts.fullSyncLabel')}
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5 mb-3">
+            {t('settings.integrations.macContacts.fullSyncDescription')}
+          </p>
           <button
             data-testid="sync-all-button"
+            aria-label={t('settings.integrations.macContacts.reImportNow')}
             onClick={syncAll}
             disabled={syncingAll || importing}
             className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

@@ -9,7 +9,6 @@ import {
   tid,
   buildNavItems,
   getNavSection,
-  SidebarLogo,
   CollapsedNavItem,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
@@ -23,7 +22,6 @@ export const CollapsedSidebar: React.FC<
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
-  const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(
     tNavigation,
     { duplicates: duplicateCount },
@@ -34,23 +32,12 @@ export const CollapsedSidebar: React.FC<
 
   return (
     <div
-      className="w-16 bg-sidebar h-full flex flex-col"
+      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-xl"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
-      <div
-        data-testid={tid(testIdPrefix, 'header', FALLBACK_PREFIX)}
-        className="h-[52px] flex items-center justify-center"
-      >
-        <SidebarLogo
-          isDev={isDev}
-          testIdPrefix={testIdPrefix}
-          fallbackPrefix={FALLBACK_PREFIX}
-        />
-      </div>
-
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
-        className="flex-1 py-2"
+        className="flex-1 pt-2"
       >
         {/* Views */}
         {getNavSection(navItems, 'views').map((item) => (

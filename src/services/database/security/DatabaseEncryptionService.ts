@@ -271,6 +271,58 @@ export class DatabaseEncryptionService {
   }
 
   /**
+   * Export encrypted database to a plaintext SQLite file.
+   * Intended for dev/debug use — the exported file is unencrypted.
+   */
+  async exportToPlaintext(
+    sourcePath: string,
+    targetPath: string,
+    progressCallback?: (percent: number, message: string) => void
+  ): Promise<void> {
+    const DatabaseConstructor = getDatabaseConstructor();
+    const fs = require('fs');
+
+    if (fs.existsSync(targetPath)) {
+      fs.unlinkSync(targetPath);
+    }
+
+    progressCallback?.(0, 'Opening encrypted database');
+    const sourceDb = new DatabaseConstructor(sourcePath);
+    const encryptionPragmas = this.getEncryptionPragmas();
+    for (const pragma of encryptionPragmas) {
+      sourceDb.exec(pragma);
+    }
+
+    progressCallback?.(10, 'Creating plaintext database');
+    const targetDb = new DatabaseConstructor(targetPath);
+    // Disable FK enforcement during copy — tables may be in schema order that
+    // violates FK constraints (e.g. audit table before its referenced table).
+    targetDb.exec('PRAGMA foreign_keys = OFF');
+
+    try {
+      const tables = MigrationHelper.getAllTables(sourceDb);
+      MigrationHelper.copyTables(sourceDb, targetDb, tables, progressCallback);
+
+      progressCallback?.(85, 'Copying virtual tables');
+      MigrationHelper.copyVirtualTables(sourceDb, targetDb);
+
+      progressCallback?.(90, 'Copying indexes and triggers');
+      MigrationHelper.copyIndexes(sourceDb, targetDb);
+      MigrationHelper.copyTriggers(sourceDb, targetDb);
+
+      MigrationHelper.verifyDatabaseIntegrity(targetDb);
+      progressCallback?.(100, 'Export complete');
+
+      logger.info('Successfully exported database to plaintext', {
+        targetPath,
+      });
+    } finally {
+      sourceDb.close();
+      targetDb.close();
+    }
+  }
+
+  /**
    * Change the encryption key for an existing encrypted database
    * Uses SQLCipher's PRAGMA rekey command
    */

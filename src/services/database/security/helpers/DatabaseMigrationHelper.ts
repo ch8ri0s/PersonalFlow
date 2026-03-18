@@ -5,6 +5,7 @@
  */
 
 import { SecurityValidator } from '../../../../utils/securityValidation';
+import { logger } from '../../../../utils/logger';
 
 /**
  * Get non-generated column names for a table.
@@ -13,10 +14,11 @@ import { SecurityValidator } from '../../../../utils/securityValidation';
  */
 function getInsertableColumns(db: any, tableName: string): string[] {
   SecurityValidator.validateTableName(tableName);
-  const quotedName = SecurityValidator.quoteIdentifier(tableName);
+  // pragma_table_xinfo() takes a string literal argument, not a quoted identifier.
+  // Use a bound parameter via a CTE to safely pass the table name.
   const columns = db
-    .prepare(`SELECT name, hidden FROM pragma_table_xinfo(${quotedName})`)
-    .all() as Array<{ name: string; hidden: number }>;
+    .prepare(`SELECT name, hidden FROM pragma_table_xinfo(?)`)
+    .all(tableName) as Array<{ name: string; hidden: number }>;
 
   if (columns.length === 0) {
     throw new Error(
@@ -111,12 +113,17 @@ function copyTableData(
 export function copyIndexes(sourceDb: any, targetDb: any): void {
   const indexes = sourceDb
     .prepare(
-      "SELECT sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"
+      "SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"
     )
-    .all() as Array<{ sql: string }>;
+    .all() as Array<{ name: string; sql: string }>;
 
-  for (const { sql } of indexes) {
-    targetDb.exec(sql);
+  for (const { name, sql } of indexes) {
+    try {
+      targetDb.exec(sql);
+    } catch (err: any) {
+      // Skip indexes whose referenced table no longer exists (orphaned schema objects)
+      logger.warn(`Skipping index "${name}" during export: ${err.message}`);
+    }
   }
 }
 
@@ -125,11 +132,17 @@ export function copyIndexes(sourceDb: any, targetDb: any): void {
  */
 export function copyTriggers(sourceDb: any, targetDb: any): void {
   const triggers = sourceDb
-    .prepare("SELECT sql FROM sqlite_master WHERE type='trigger'")
-    .all() as Array<{ sql: string }>;
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger'")
+    .all() as Array<{ name: string; sql: string }>;
 
-  for (const { sql } of triggers) {
-    if (sql) targetDb.exec(sql);
+  for (const { name, sql } of triggers) {
+    if (!sql) continue;
+    try {
+      targetDb.exec(sql);
+    } catch (err: any) {
+      // Skip triggers whose referenced table no longer exists (orphaned schema objects)
+      logger.warn(`Skipping trigger "${name}" during export: ${err.message}`);
+    }
   }
 }
 

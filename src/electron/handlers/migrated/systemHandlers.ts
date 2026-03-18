@@ -4,10 +4,13 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { shell } from 'electron';
+import * as path from 'path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';
+import { paths } from '../../appSetup';
 
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
@@ -258,6 +261,34 @@ export function registerSystemHandlers(
       }
     },
   });
+
+  // ===== DEV: EXPORT PLAINTEXT DATABASE =====
+  // Only available in development mode for debugging/inspection
+  if (process.env.NODE_ENV === 'development') {
+    factory.register({
+      channel: 'kg:system:exportPlaintextDb',
+      schema: undefined,
+      handler: async () => {
+        try {
+          const encryptionService = DatabaseEncryptionService.getInstance();
+          await encryptionService.initialize();
+
+          const sourcePath = paths.dbPath;
+          const targetPath = path.join(
+            path.dirname(sourcePath),
+            `${path.basename(sourcePath, '.db')}.plaintext.db`
+          );
+
+          await encryptionService.exportToPlaintext(sourcePath, targetPath);
+          logger.info('Plaintext database exported', { targetPath });
+          return { success: true, data: { path: targetPath } };
+        } catch (error: any) {
+          logger.error('Failed to export plaintext database:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+  }
 
   logger.info('✅ System handlers registered with factory pattern');
 }

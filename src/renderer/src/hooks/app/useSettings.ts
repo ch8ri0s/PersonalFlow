@@ -10,8 +10,8 @@ export interface Settings {
   theme: 'light' | 'dark' | 'system';
   palette: 'navy' | 'default' | 'ocean' | 'slate';
   displayDensity: 'comfortable' | 'compact';
-  contactsPerPage: 5 | 10 | 20 | 50 | 100;
-  companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  contactsPerPage: 10 | 20 | 50 | 100;
+  companiesPerPage: 10 | 20 | 50 | 100;
   autoUpdate: boolean;
 
   // Table Settings
@@ -82,8 +82,8 @@ export const useSettings = (
     theme: initialTheme,
     palette: 'default',
     displayDensity: 'comfortable',
-    contactsPerPage: 20,
-    companiesPerPage: 20,
+    contactsPerPage: 20 as 10 | 20 | 50 | 100,
+    companiesPerPage: 20 as 10 | 20 | 50 | 100,
     showColumnStats: true,
     autoUpdate: true,
     aiModel: 'embedded',

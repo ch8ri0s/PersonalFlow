@@ -7,13 +7,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../shadcn/dropdown-menu';
+import { PAGE_SIZE_OPTIONS } from '../helpers';
 
 interface PageSizeSelectorProps {
   currentPageSize: number;
   onPageSizeChange: (size: number) => void;
 }
-
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 250];
 
 export const PageSizeSelector: React.FC<PageSizeSelectorProps> = ({
   currentPageSize,

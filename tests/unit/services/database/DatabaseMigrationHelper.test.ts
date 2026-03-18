@@ -126,11 +126,11 @@ describe('DatabaseMigrationHelper', () => {
           };
         }
         if (sql.includes('pragma_table_xinfo')) {
-          // Uses validated quoted identifier: pragma_table_xinfo("tableName")
-          const pragmaMatch = sql.match(/pragma_table_xinfo\("(\w+)"\)/);
-          const pragmaTable = pragmaMatch?.[1] || '';
+          // Production uses parameterized query: pragma_table_xinfo(?) with .all(tableName)
           return {
-            all: vi.fn().mockReturnValue(schemas[pragmaTable]?.columns || []),
+            all: vi.fn().mockImplementation((tableName: string) => {
+              return schemas[tableName]?.columns || [];
+            }),
           };
         }
         // SELECT columns FROM "table" (quoted identifiers)
@@ -252,14 +252,12 @@ describe('DatabaseMigrationHelper', () => {
   describe('copyIndexes', () => {
     it('should copy all indexes from source to target', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi
-          .fn()
-          .mockReturnValue([
-            { sql: 'CREATE INDEX idx_entity_type ON entities (entity_type)' },
-            {
-              sql: 'CREATE INDEX idx_relation_from ON relations (from_entity_id)',
-            },
-          ]),
+        all: vi.fn().mockReturnValue([
+          { sql: 'CREATE INDEX idx_entity_type ON entities (entity_type)' },
+          {
+            sql: 'CREATE INDEX idx_relation_from ON relations (from_entity_id)',
+          },
+        ]),
       });
 
       MigrationHelper.copyIndexes(mockSourceDb, mockTargetDb);
@@ -284,13 +282,11 @@ describe('DatabaseMigrationHelper', () => {
   describe('copyTriggers', () => {
     it('should copy all triggers from source to target', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi
-          .fn()
-          .mockReturnValue([
-            {
-              sql: 'CREATE TRIGGER update_timestamp AFTER UPDATE ON entities BEGIN UPDATE entities SET updated_at = datetime(); END',
-            },
-          ]),
+        all: vi.fn().mockReturnValue([
+          {
+            sql: 'CREATE TRIGGER update_timestamp AFTER UPDATE ON entities BEGIN UPDATE entities SET updated_at = datetime(); END',
+          },
+        ]),
       });
 
       MigrationHelper.copyTriggers(mockSourceDb, mockTargetDb);
@@ -300,14 +296,12 @@ describe('DatabaseMigrationHelper', () => {
 
     it('should skip null SQL triggers', () => {
       mockSourceDb.prepare.mockReturnValue({
-        all: vi
-          .fn()
-          .mockReturnValue([
-            { sql: null },
-            {
-              sql: 'CREATE TRIGGER valid_trigger AFTER INSERT ON entities BEGIN END',
-            },
-          ]),
+        all: vi.fn().mockReturnValue([
+          { sql: null },
+          {
+            sql: 'CREATE TRIGGER valid_trigger AFTER INSERT ON entities BEGIN END',
+          },
+        ]),
       });
 
       MigrationHelper.copyTriggers(mockSourceDb, mockTargetDb);

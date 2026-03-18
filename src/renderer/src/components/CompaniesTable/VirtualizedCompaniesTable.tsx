@@ -36,7 +36,11 @@ import {
 } from '../../ui';
 
 import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
-import { useTranslation } from '../../hooks';
+import { useTranslation, useDisplayDensity } from '../../hooks';
+import {
+  ROW_HEIGHT_COMFORTABLE,
+  ROW_HEIGHT_COMPACT,
+} from '../../ui/VirtualizedDataTable/helpers';
 import { Company as EntityCompany } from '../../types';
 
 // Internal company type for display - extends Entity type with display fields
@@ -133,6 +137,9 @@ export const VirtualizedCompaniesTable = forwardRef<
   ) => {
     const navigate = useNavigate();
     const { tCompanies, tContacts } = useTranslation();
+    const density = useDisplayDensity();
+    const estimatedRowHeight =
+      density === 'compact' ? ROW_HEIGHT_COMPACT : ROW_HEIGHT_COMFORTABLE;
 
     // Normalize prop data via useMemo — no internal state copy
     const companies = useMemo<DisplayCompany[]>(
@@ -461,7 +468,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           pageSize={serverPagination?.pageSize ?? 20}
           emptyMessage={tCompanies('noCompaniesFound')}
           virtualized={false}
-          estimatedRowHeight={60}
+          estimatedRowHeight={estimatedRowHeight}
           serverRowCount={totalCompanies}
           serverPagination={serverPagination}
           onServerPaginationChange={onServerPaginationChange}

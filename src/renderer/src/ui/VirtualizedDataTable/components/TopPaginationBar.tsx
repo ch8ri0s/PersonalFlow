@@ -7,7 +7,15 @@ import {
   ChevronsRight,
 } from 'lucide-react';
 import { Button } from '../../shadcn/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../shadcn/select';
 import { useTranslation } from 'react-i18next';
+import { PAGE_SIZE_OPTIONS } from '../helpers';
 
 interface TopPaginationBarProps {
   pageIndex: number;
@@ -21,8 +29,6 @@ interface TopPaginationBarProps {
   onGoToPage: (pageIndex: number) => void;
   onPageSizeChange: (size: number) => void;
 }
-
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200];
 
 export const TopPaginationBar: React.FC<TopPaginationBarProps> = ({
   pageIndex,
@@ -82,18 +88,24 @@ export const TopPaginationBar: React.FC<TopPaginationBarProps> = ({
       <span className="text-xs text-muted-foreground">
         {t('pagination.rowsPerPage')}:
       </span>
-      <select
-        value={pageSize}
-        onChange={(e) => onPageSizeChange(Number(e.target.value))}
-        className="h-7 border border-border rounded px-1 text-xs bg-background"
-        aria-label={t('pagination.rowsPerPage')}
+      <Select
+        value={String(pageSize)}
+        onValueChange={(val) => onPageSizeChange(Number(val))}
       >
-        {PAGE_SIZE_OPTIONS.map((size) => (
-          <option key={size} value={size}>
-            {size}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          className="h-7 w-16 text-xs"
+          aria-label={t('pagination.rowsPerPage')}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="end">
+          {PAGE_SIZE_OPTIONS.map((size) => (
+            <SelectItem key={size} value={String(size)} className="text-xs">
+              {size}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <span className="text-border">|</span>
       <Button
         variant="outline"

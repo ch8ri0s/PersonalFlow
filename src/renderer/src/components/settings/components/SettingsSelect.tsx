@@ -41,10 +41,13 @@ export const SettingsSelect: React.FC<SettingsSelectProps> = ({
 
   return (
     <Select value={validValue} onValueChange={onValueChange}>
-      <SelectTrigger className={className} data-testid={dataTestId}>
+      <SelectTrigger
+        className={`border border-border bg-background hover:bg-accent ${className}`}
+        data-testid={dataTestId}
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent align="end">
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}

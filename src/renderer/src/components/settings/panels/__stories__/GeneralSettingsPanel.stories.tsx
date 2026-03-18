@@ -46,8 +46,8 @@ export const SmallPagination: Story = {
   args: {
     settings: {
       ...mockSettings,
-      contactsPerPage: 5,
-      companiesPerPage: 5,
+      contactsPerPage: 10,
+      companiesPerPage: 10,
     },
   },
 };

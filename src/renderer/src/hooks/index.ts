@@ -25,6 +25,7 @@ export {
   useConnectors,
   useIntegrationStatus,
   useAnalytics,
+  useDisplayDensity,
   useToast,
   useTranslation,
   truncate,

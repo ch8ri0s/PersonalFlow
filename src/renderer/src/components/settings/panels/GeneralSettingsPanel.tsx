@@ -14,7 +14,6 @@ import {
 } from '../../../ui';
 import SettingsRow from '../components/SettingsRow';
 import SettingsSelect from '../components/SettingsSelect';
-import { PalettePicker } from '../components/PalettePicker';
 import type { ColorPalette } from '../components/PalettePicker';
 import { logger } from '../../../utils/logger';
 
@@ -26,8 +25,8 @@ export interface GeneralSettings {
   theme: ThemeMode;
   palette: ColorPalette;
   displayDensity: DisplayDensity;
-  contactsPerPage: 5 | 10 | 20 | 50 | 100;
-  companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  contactsPerPage: 10 | 20 | 50 | 100;
+  companiesPerPage: 10 | 20 | 50 | 100;
   autoUpdate?: boolean;
 }
 
@@ -45,7 +44,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   onSettingsChange,
   onLanguageChange,
   onThemeChange,
-  onPaletteChange,
+  onPaletteChange: _onPaletteChange,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
@@ -100,20 +99,6 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
     onSettingsChange({ theme });
   };
 
-  const handlePaletteChange = (palette: ColorPalette) => {
-    // Apply to DOM immediately for instant visual feedback
-    if (palette === 'default') {
-      document.documentElement.removeAttribute('data-palette');
-    } else {
-      document.documentElement.setAttribute('data-palette', palette);
-    }
-    localStorage.setItem('palette', palette);
-    if (onPaletteChange) {
-      onPaletteChange(palette);
-    }
-    onSettingsChange({ palette });
-  };
-
   const handleLanguageChange = async (value: string) => {
     const language = value as 'en' | 'fr';
     if (onLanguageChange) {
@@ -128,7 +113,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   };
 
   const handleItemsPerPageChange = (value: string) => {
-    const itemsPerPage = parseInt(value) as 5 | 10 | 20 | 50 | 100;
+    const itemsPerPage = parseInt(value) as 10 | 20 | 50 | 100;
     onSettingsChange({
       contactsPerPage: itemsPerPage,
       companiesPerPage: itemsPerPage,
@@ -166,21 +151,6 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: 'system', label: t('settings.systemMode') },
               ]}
               data-testid={testId('theme-select')}
-            />
-          </SettingsRow>
-
-          <Separator />
-
-          {/* Color Palette Section */}
-          <SettingsRow
-            label={t('settings.colorPalette')}
-            description={t('settings.colorPaletteDescription')}
-            data-testid={testId('palette-row')}
-          >
-            <PalettePicker
-              value={settings.palette ?? 'default'}
-              onChange={handlePaletteChange}
-              data-testid={testId('palette-picker')}
             />
           </SettingsRow>
 
@@ -234,7 +204,6 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
               value={settings.contactsPerPage.toString()}
               onValueChange={handleItemsPerPageChange}
               options={[
-                { value: '5', label: '5' },
                 { value: '10', label: '10' },
                 { value: '20', label: '20' },
                 { value: '50', label: '50' },

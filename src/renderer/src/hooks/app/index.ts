@@ -22,6 +22,10 @@ export { useIntegrationStatus } from './useIntegrationStatus';
 // Analytics & Tracking
 export { useAnalytics } from './useAnalytics';
 
+// UI Preferences
+export { useDisplayDensity } from './useDisplayDensity';
+export type { DisplayDensity } from './useDisplayDensity';
+
 // UI Feedback
 export { useToast, truncate } from './useToast';
 export type { ToastConfig, PromiseToastMessages } from './useToast';

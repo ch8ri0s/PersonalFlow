@@ -14,8 +14,15 @@ export interface TableSettings {
   columnSizing: Record<string, number>;
 }
 
-/** Shared page-size options used by both PageSizeSelector and TopPaginationBar */
-export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200] as const;
+/** Shared page-size options used across all table pagination controls and settings */
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+
+/** Estimated row heights per density mode for virtualizer hints */
+export const ROW_HEIGHT_COMFORTABLE = 60;
+export const ROW_HEIGHT_COMPACT = 44;
+/** Taller row heights for tables with avatars (e.g. contacts) */
+export const ROW_HEIGHT_AVATAR_COMFORTABLE = 64;
+export const ROW_HEIGHT_AVATAR_COMPACT = 48;
 
 const STORAGE_PREFIX = 'personalflow-table-settings-';
 

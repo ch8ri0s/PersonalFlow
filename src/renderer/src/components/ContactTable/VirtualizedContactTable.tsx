@@ -15,7 +15,11 @@ import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
-import { useTranslation, useToast } from '../../hooks';
+import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
+import {
+  ROW_HEIGHT_AVATAR_COMFORTABLE,
+  ROW_HEIGHT_AVATAR_COMPACT,
+} from '../../ui/VirtualizedDataTable/helpers';
 import { downloadExportFile } from './hooks/useBulkExportDownload';
 import {
   useContactTableColumns,
@@ -79,6 +83,11 @@ export const VirtualizedContactTable: React.FC<
   const navigate = useNavigate();
   const location = useLocation();
   const { t, tContacts } = useTranslation();
+  const density = useDisplayDensity();
+  const estimatedRowHeight =
+    density === 'compact'
+      ? ROW_HEIGHT_AVATAR_COMPACT
+      : ROW_HEIGHT_AVATAR_COMFORTABLE;
   const toast = useToast();
   const switchToGraph = useUIStore((state) => state.switchToGraph);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
@@ -424,7 +433,7 @@ export const VirtualizedContactTable: React.FC<
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
         virtualized={false}
-        estimatedRowHeight={64}
+        estimatedRowHeight={estimatedRowHeight}
         serverRowCount={totalContacts}
         serverPagination={serverPagination}
         onServerPaginationChange={onServerPaginationChange}

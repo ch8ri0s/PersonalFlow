@@ -21,7 +21,9 @@ describe('GeneralSettingsPanel', () => {
     );
 
     expect(screen.getByText('Application Settings')).toBeInTheDocument();
-    expect(screen.getByText('Customize your application preferences')).toBeInTheDocument();
+    expect(
+      screen.getByText('Customize your application preferences')
+    ).toBeInTheDocument();
   });
 
   // Theme Section Tests
@@ -45,7 +47,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    const themeSelect = screen.getByTestId(
+      'general-settings-panel-theme-select'
+    );
     fireEvent.click(themeSelect);
 
     const lightOptions = await screen.findAllByText('Light');
@@ -68,7 +72,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    const themeSelect = screen.getByTestId(
+      'general-settings-panel-theme-select'
+    );
     fireEvent.click(themeSelect);
 
     const darkOption = await screen.findByRole('option', { name: 'Dark' });
@@ -89,7 +95,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const themeSelect = screen.getByTestId('general-settings-panel-theme-select');
+    const themeSelect = screen.getByTestId(
+      'general-settings-panel-theme-select'
+    );
     fireEvent.click(themeSelect);
 
     const darkOption = await screen.findByRole('option', { name: 'Dark' });
@@ -121,7 +129,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const languageSelect = screen.getByTestId('general-settings-panel-language-select');
+    const languageSelect = screen.getByTestId(
+      'general-settings-panel-language-select'
+    );
     fireEvent.click(languageSelect);
 
     const frenchOption = await screen.findByText('Français');
@@ -142,13 +152,15 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const languageSelect = screen.getByTestId('general-settings-panel-language-select');
+    const languageSelect = screen.getByTestId(
+      'general-settings-panel-language-select'
+    );
     fireEvent.click(languageSelect);
 
     const frenchOption = await screen.findByText('Français');
     fireEvent.click(frenchOption);
 
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(mockOnLanguageChange).toHaveBeenCalledWith('fr');
     expect(mockOnSettingsChange).toHaveBeenCalledWith({ language: 'fr' });
@@ -162,7 +174,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const languageSelect = screen.getByTestId('general-settings-panel-language-select');
+    const languageSelect = screen.getByTestId(
+      'general-settings-panel-language-select'
+    );
     fireEvent.click(languageSelect);
 
     const englishOptions = await screen.findAllByText('English');
@@ -195,13 +209,19 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const densitySelect = screen.getByTestId('general-settings-panel-density-select');
+    const densitySelect = screen.getByTestId(
+      'general-settings-panel-density-select'
+    );
     fireEvent.click(densitySelect);
 
-    const compactOption = await screen.findByRole('option', { name: 'Compact' });
+    const compactOption = await screen.findByRole('option', {
+      name: 'Compact',
+    });
     fireEvent.click(compactOption);
 
-    expect(mockOnSettingsChange).toHaveBeenCalledWith({ displayDensity: 'compact' });
+    expect(mockOnSettingsChange).toHaveBeenCalledWith({
+      displayDensity: 'compact',
+    });
   });
 
   it('renders all density options', async () => {
@@ -212,7 +232,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const densitySelect = screen.getByTestId('general-settings-panel-density-select');
+    const densitySelect = screen.getByTestId(
+      'general-settings-panel-density-select'
+    );
     fireEvent.click(densitySelect);
 
     const comfortableOptions = await screen.findAllByText('Comfortable');
@@ -244,7 +266,9 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const paginationSelect = screen.getByTestId('general-settings-panel-pagination-select');
+    const paginationSelect = screen.getByTestId(
+      'general-settings-panel-pagination-select'
+    );
     fireEvent.click(paginationSelect);
 
     const hundredOption = await screen.findByText('100');
@@ -264,11 +288,10 @@ describe('GeneralSettingsPanel', () => {
       />
     );
 
-    const paginationSelect = screen.getByTestId('general-settings-panel-pagination-select');
+    const paginationSelect = screen.getByTestId(
+      'general-settings-panel-pagination-select'
+    );
     fireEvent.click(paginationSelect);
-
-    const fiveOptions = await screen.findAllByText('5');
-    expect(fiveOptions.length).toBeGreaterThan(0);
 
     const tenOptions = await screen.findAllByText('10');
     expect(tenOptions.length).toBeGreaterThan(0);

@@ -3,17 +3,9 @@ import React from 'react';
 import { CollapsedSidebar } from './Collapsed';
 import { ExpandedSidebar } from './Expanded';
 import { SidebarProps } from '../../types';
-import { useDarkModeShadow } from './components';
 
 function useSidebarShadow(): React.CSSProperties {
-  const shadow = useDarkModeShadow();
-  return React.useMemo(
-    () => ({
-      boxShadow: shadow,
-      background: 'var(--background)',
-    }),
-    [shadow]
-  );
+  return {};
 }
 
 export const Sidebar: React.FC<

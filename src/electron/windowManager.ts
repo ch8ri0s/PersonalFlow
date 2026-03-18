@@ -143,6 +143,12 @@ export function createWindow(): BrowserWindow {
       height: 800,
       icon: iconPath,
       title: isDev ? 'PersonalFLOW (Dev)' : 'PersonalFLOW',
+      ...(process.platform === 'darwin'
+        ? {
+            titleBarStyle: 'hiddenInset' as const,
+            trafficLightPosition: { x: 12, y: 16 },
+          }
+        : {}),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,

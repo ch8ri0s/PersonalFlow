@@ -829,7 +829,9 @@ export const systemOpenExternalSchema = z.object({
       (url) => {
         try {
           const parsed = new URL(url);
-          if (!['https:', 'http:', 'mailto:'].includes(parsed.protocol)) {
+          if (
+            !['https:', 'http:', 'mailto:', 'tel:'].includes(parsed.protocol)
+          ) {
             return false;
           }
           // Reject mailto: URIs with query parameters (cc, bcc, subject, body
@@ -844,14 +846,15 @@ export const systemOpenExternalSchema = z.object({
       },
       {
         message:
-          'Only https, http, and mailto URLs are allowed. mailto: URIs must not contain query parameters.',
+          'Only https, http, mailto, and tel URLs are allowed. mailto: URIs must not contain query parameters.',
       }
     )
     .refine(
       (url) => {
         try {
           const parsed = new URL(url);
-          if (parsed.protocol === 'mailto:') return true;
+          if (parsed.protocol === 'mailto:' || parsed.protocol === 'tel:')
+            return true;
           const hostname = parsed.hostname.toLowerCase();
           return ALLOWED_EXTERNAL_HOSTNAMES.has(hostname);
         } catch {

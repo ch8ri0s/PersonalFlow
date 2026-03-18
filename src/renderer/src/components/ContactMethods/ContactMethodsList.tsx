@@ -121,12 +121,17 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                     : `contact-methods-list-email-${index}`
                 }
               >
-                <a
-                  href={`mailto:${email.email}`}
-                  className="text-sm text-primary hover:underline"
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.kg.invoke('system:openExternal', {
+                      url: `mailto:${email.email}`,
+                    })
+                  }
+                  className="text-sm text-primary hover:underline text-left"
                 >
                   {email.email}
-                </a>
+                </button>
                 {email.isPrimary && (
                   <Badge variant="secondary" className="h-5 px-2 text-xs">
                     <Star className="h-3 w-3 mr-1 fill-current" />
@@ -173,12 +178,17 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                     : `contact-methods-list-phone-${index}`
                 }
               >
-                <a
-                  href={`tel:${phone.phone}`}
-                  className="text-sm text-primary hover:underline"
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.kg.invoke('system:openExternal', {
+                      url: `tel:${phone.phone}`,
+                    })
+                  }
+                  className="text-sm text-primary hover:underline text-left"
                 >
                   {phone.phone}
-                </a>
+                </button>
                 {phone.isPrimary && (
                   <Badge variant="secondary" className="h-5 px-2 text-xs">
                     <Star className="h-3 w-3 mr-1 fill-current" />

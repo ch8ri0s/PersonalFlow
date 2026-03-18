@@ -1,6 +1,6 @@
 ---
 name: personalflow-backend
-description: PersonalFlow backend patterns. Auto-generates IPC handlers, services, and repositories with correct Factory Pattern, ServiceResult, and snake_case conventions. Use for backend development in this project.
+description: Use when creating IPC handlers, services, repositories, or migrations in PersonalFlow's Electron main process. Enforces Factory Pattern, ServiceResult, snake_case conventions, and migration file format.
 allowed-tools: Read, Write, Edit
 ---
 
@@ -327,6 +327,11 @@ src/
 │   └── workflows/        # Multi-step operations
 └── repositories/         # Data access
 ```
+
+## Gotchas
+
+> **MUST READ before backend work.** See [gotchas.md](gotchas.md) for critical pitfalls in migrations, handlers, and services.
+> Migration scaffold: Run `bash .claude/skills/personalflow-backend/scripts/new-migration.sh <name>` to generate a correctly formatted migration file.
 
 ## Escalation
 

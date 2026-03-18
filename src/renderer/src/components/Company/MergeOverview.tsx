@@ -69,11 +69,11 @@ export const MergeOverview: React.FC<MergeOverviewProps> = ({
         <div className="mt-4 pt-4">
           <div className="flex items-center justify-between text-sm">
             <div className="flex items-center gap-2">
-              <CheckCircle className="h-4 w-4 text-green-600" />
+              <CheckCircle className="h-4 w-4 text-success-600" />
               <span>Similarity: {confidence}%</span>
             </div>
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-yellow-600" />
+              <AlertTriangle className="h-4 w-4 text-warning-600" />
               <span>{conflictCount} conflicts to resolve</span>
             </div>
           </div>

@@ -15,18 +15,18 @@ interface EntityCardProps {
 
 const accentClasses = {
   blue: {
-    ring: 'ring-blue-500',
-    border: 'border-l-4 border-l-blue-500 dark:border-l-blue-400',
-    heading: 'text-blue-700 dark:text-blue-400',
-    count: 'text-blue-700 dark:text-blue-400',
-    action: 'text-blue-700 dark:text-blue-400 hover:underline',
+    ring: 'ring-info-600',
+    border: 'border-l-4 border-l-info-600 dark:border-l-info-400',
+    heading: 'text-info-700 dark:text-info-400',
+    count: 'text-info-700 dark:text-info-400',
+    action: 'text-info-700 dark:text-info-400 hover:underline',
   },
   amber: {
-    ring: 'ring-amber-500',
-    border: 'border-l-4 border-l-amber-500 dark:border-l-amber-400',
-    heading: 'text-amber-700 dark:text-amber-400',
-    count: 'text-amber-700 dark:text-amber-400',
-    action: 'text-amber-700 dark:text-amber-400 hover:underline',
+    ring: 'ring-warning-600',
+    border: 'border-l-4 border-l-warning-600 dark:border-l-warning-400',
+    heading: 'text-warning-600 dark:text-warning-400',
+    count: 'text-warning-600 dark:text-warning-400',
+    action: 'text-warning-600 dark:text-warning-400 hover:underline',
   },
 };
 

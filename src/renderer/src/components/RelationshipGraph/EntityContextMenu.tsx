@@ -9,7 +9,7 @@
 import React, { useEffect } from 'react';
 import { Eye, ExternalLink, Edit, Trash2 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import type { EntityNodeData } from '../../hooks';
+import { useTranslation, type EntityNodeData } from '../../hooks';
 
 export interface EntityContextMenuProps {
   x: number;
@@ -32,6 +32,8 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const { tGraphMode } = useTranslation();
+
   useEffect(() => {
     const handleClick = () => onClose();
     const handleEscape = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -59,18 +61,18 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
       {/* Actions */}
       <ContextMenuItem onClick={onViewDetails}>
         <Eye className="h-4 w-4" />
-        View Details
+        {tGraphMode('contextMenu.viewDetails')}
       </ContextMenuItem>
 
       <ContextMenuItem onClick={onNavigate}>
         <ExternalLink className="h-4 w-4" />
-        Open in {entity.entityType}
+        {tGraphMode('contextMenu.openIn', { type: entity.entityType })}
       </ContextMenuItem>
 
       {onEdit && (
         <ContextMenuItem onClick={onEdit}>
           <Edit className="h-4 w-4" />
-          Edit
+          {tGraphMode('contextMenu.edit')}
         </ContextMenuItem>
       )}
 
@@ -82,7 +84,7 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
             className="text-destructive hover:bg-destructive/10"
           >
             <Trash2 className="h-4 w-4" />
-            Delete
+            {tGraphMode('contextMenu.delete')}
           </ContextMenuItem>
         </>
       )}

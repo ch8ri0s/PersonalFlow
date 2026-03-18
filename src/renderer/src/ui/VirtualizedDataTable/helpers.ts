@@ -14,7 +14,10 @@ export interface TableSettings {
   columnSizing: Record<string, number>;
 }
 
-const STORAGE_PREFIX = 'personaflow-table-settings-';
+/** Shared page-size options used by both PageSizeSelector and TopPaginationBar */
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200] as const;
+
+const STORAGE_PREFIX = 'personalflow-table-settings-';
 
 /**
  * Load persisted table settings from localStorage
@@ -67,7 +70,7 @@ export const loadBackendSettings = async (
   defaultPageSize: number
 ): Promise<number> => {
   try {
-    const response = await window.kg.invoke('kg:settings:get-all');
+    const response = await window.kg.invoke('kg:settings:get-all', {});
     if (response?.success && response.data) {
       return response.data.contactsPerPage || defaultPageSize;
     }

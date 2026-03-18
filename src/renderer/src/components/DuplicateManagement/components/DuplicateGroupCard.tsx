@@ -131,9 +131,9 @@ const hasNameVariations = (
  * Gets the confidence text color class based on score
  */
 const getConfidenceTextColor = (confidence: number): string => {
-  if (confidence >= 0.9) return 'text-red-600 dark:text-red-400';
+  if (confidence >= 0.9) return 'text-error-600 dark:text-error-300';
   if (confidence >= 0.8) return 'text-orange-600 dark:text-orange-400';
-  if (confidence >= 0.7) return 'text-yellow-700 dark:text-yellow-400';
+  if (confidence >= 0.7) return 'text-warning-600 dark:text-warning-400';
   return 'text-muted-foreground';
 };
 
@@ -148,7 +148,7 @@ const getStatusBadge = (
     case 'pending':
       return (
         <span
-          className={`${badgeClasses} bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200`}
+          className={`${badgeClasses} bg-warning-100 text-warning-800 dark:bg-warning-800/30 dark:text-warning-400`}
           data-testid="status-badge-pending"
         >
           <FaExclamationTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -158,7 +158,7 @@ const getStatusBadge = (
     case 'reviewed':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
+          className={`${badgeClasses} bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200`}
           data-testid="status-badge-reviewed"
         >
           <FaEye className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -168,7 +168,7 @@ const getStatusBadge = (
     case 'merged':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
+          className={`${badgeClasses} bg-success-100 text-success-800 dark:bg-success-950/30 dark:text-success-300`}
           data-testid="status-badge-merged"
         >
           <FaCheck className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -214,7 +214,7 @@ const getMatchTypeBadge = (
     case 'exact':
       return (
         <span
-          className={`${badgeClasses} bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200`}
+          className={`${badgeClasses} bg-success-100 text-success-800 dark:bg-success-950/30 dark:text-success-300`}
           data-testid="match-type-badge-exact"
           title={t('matchType.exact')}
         >
@@ -225,7 +225,7 @@ const getMatchTypeBadge = (
     case 'email_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
+          className={`${badgeClasses} bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200`}
           data-testid="match-type-badge-email"
           title={t('matchType.email_only')}
         >
@@ -236,7 +236,7 @@ const getMatchTypeBadge = (
     case 'phone_only':
       return (
         <span
-          className={`${badgeClasses} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200`}
+          className={`${badgeClasses} bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-200`}
           data-testid="match-type-badge-phone"
           title={t('matchType.phone_only')}
         >

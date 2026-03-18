@@ -803,7 +803,23 @@ export const entityGetByTypeSchema = z.object({
     .optional(),
   limit: z.number().int().positive().optional(),
   offset: z.number().int().min(0).optional(),
+  lightweight: z.boolean().optional(),
 });
+
+const ALLOWED_EXTERNAL_HOSTNAMES = new Set([
+  'linkedin.com',
+  'www.linkedin.com',
+  'github.com',
+  'www.github.com',
+  'accounts.google.com',
+  'mail.google.com',
+  'calendar.google.com',
+  'support.google.com',
+  'docs.google.com',
+  'drive.google.com',
+  'personalflow.app',
+  'www.personalflow.app',
+]);
 
 export const systemOpenExternalSchema = z.object({
   url: z
@@ -829,6 +845,22 @@ export const systemOpenExternalSchema = z.object({
       {
         message:
           'Only https, http, and mailto URLs are allowed. mailto: URIs must not contain query parameters.',
+      }
+    )
+    .refine(
+      (url) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === 'mailto:') return true;
+          const hostname = parsed.hostname.toLowerCase();
+          return ALLOWED_EXTERNAL_HOSTNAMES.has(hostname);
+        } catch {
+          return false;
+        }
+      },
+      {
+        message:
+          'URL hostname is not on the allowlist of permitted external destinations.',
       }
     ),
 });
@@ -1025,28 +1057,23 @@ export const intelligenceEmbeddingBackfillSchema = z.object({
 export const analyticsGetStatusSchema = z.object({});
 
 export const analyticsPageSchema = z.object({
-  page: z.string().min(1),
-  properties: z.record(z.string(), z.any()).optional(),
+  page: z.string().min(1).max(256),
+  properties: z
+    .record(
+      z.string().max(64),
+      z.union([z.string().max(512), z.number(), z.boolean(), z.null()])
+    )
+    .optional(),
 });
 
 export const analyticsTrackSchema = z.object({
-  event: z.string().min(1),
-  properties: z.record(z.string(), z.any()).optional(),
-});
-
-export const analyticsIdentifySchema = z.object({
-  userId: z.string().min(1),
-  traits: z.record(z.string(), z.any()).optional(),
-});
-
-export const analyticsRequestConsentSchema = z.object({
-  analyticsEnabled: z.boolean(),
-  allowErrorReporting: z.boolean(),
-  allowUsageMetrics: z.boolean(),
-});
-
-export const analyticsSetConsentSchema = z.object({
-  consent: z.boolean(),
+  event: z.string().min(1).max(256),
+  properties: z
+    .record(
+      z.string().max(64),
+      z.union([z.string().max(512), z.number(), z.boolean(), z.null()])
+    )
+    .optional(),
 });
 
 export const analyticsFlushSchema = z.object({});
@@ -1184,6 +1211,7 @@ export const macContactsRequestPermissionSchema = z.object({});
 
 export const macContactsImportSchema = z
   .object({
+    direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional(),
     merge_duplicates: z.boolean().optional().default(true),
     selected_contacts: z.array(appleIdentifierSchema).optional(),
     batch_size: z.number().min(1).max(500).optional().default(50),
@@ -1227,6 +1255,79 @@ export const macContactsGetSyncStatesSchema = z
 export const macContactsDeleteSyncStateSchema = z
   .object({
     syncStateId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsResetAllImportsSchema = z.object({}).strict();
+
+// ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
+export const macContactsDetectChangesSchema = z.object({}).strict();
+
+export const macContactsGetDetectedChangesSchema = z.object({}).strict();
+
+export const macContactsAcceptChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsIgnoreChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsAcceptAllChangesSchema = z
+  .object({
+    contactId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsGetChangeStatsSchema = z.object({}).strict();
+
+// Write-back and conflict resolution schemas (Story 9-3)
+export const macContactsGetWriteBackStatusSchema = z.object({}).strict();
+
+export const macContactsProcessWriteBackQueueSchema = z
+  .object({
+    batch_size: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const macContactsGetConflictsSchema = z.object({}).strict();
+
+export const macContactsResolveConflictSchema = z
+  .object({
+    syncStateId: uuidSchema,
+    resolutionStrategy: z.enum([
+      'prefer_local',
+      'prefer_apple',
+      'newest',
+      'manual',
+    ]),
+    fieldName: z.string().optional(),
+    manualValue: z
+      .union([
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.array(z.string()),
+        z.null(),
+      ])
+      .optional(),
+  })
+  .strict();
+
+export const macContactsResolveAllConflictsSchema = z
+  .object({
+    syncStateId: uuidSchema,
+    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
+  })
+  .strict();
+
+export const macContactsRetryFailedWriteBacksSchema = z
+  .object({
+    maxRetries: z.number().int().min(1).max(10).optional(),
   })
   .strict();
 
@@ -1700,6 +1801,10 @@ export const companyGetContactsSchema = z.object({
   includeFormer: z.boolean().optional().default(true),
 });
 
+export const companyDeleteOrphansSchema = z.object({
+  dryRun: z.boolean().optional().default(false),
+});
+
 // ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
 export const contactAutoTagSchema = z.object({
   contactId: z.string().min(1),
@@ -2043,9 +2148,6 @@ export const schemas = {
     getStatus: analyticsGetStatusSchema,
     page: analyticsPageSchema,
     track: analyticsTrackSchema,
-    identify: analyticsIdentifySchema,
-    requestConsent: analyticsRequestConsentSchema,
-    setConsent: analyticsSetConsentSchema,
     flush: analyticsFlushSchema,
   },
   linkedIn: {
@@ -2092,6 +2194,20 @@ export const schemas = {
     syncContactToApple: macContactsSyncContactToAppleSchema,
     getSyncStates: macContactsGetSyncStatesSchema,
     deleteSyncState: macContactsDeleteSyncStateSchema,
+    resetAllImports: macContactsResetAllImportsSchema,
+    detectChanges: macContactsDetectChangesSchema,
+    getDetectedChanges: macContactsGetDetectedChangesSchema,
+    acceptChange: macContactsAcceptChangeSchema,
+    ignoreChange: macContactsIgnoreChangeSchema,
+    acceptAllChanges: macContactsAcceptAllChangesSchema,
+    getChangeStats: macContactsGetChangeStatsSchema,
+    getWriteBackStatus: macContactsGetWriteBackStatusSchema,
+    processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
+    getConflicts: macContactsGetConflictsSchema,
+    resolveConflict: macContactsResolveConflictSchema,
+    resolveAllConflicts: macContactsResolveAllConflictsSchema,
+    retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+    setAutoSync: z.object({ enabled: z.boolean() }),
   },
   ai: {
     getLocalModelInfo: aiGetLocalModelInfoSchema,
@@ -2132,6 +2248,7 @@ export const schemas = {
     autoTagContacts: companyAutoTagContactsSchema,
     bulkEnrichment: companyBulkEnrichmentSchema,
     getContacts: companyGetContactsSchema,
+    deleteOrphans: companyDeleteOrphansSchema,
   },
   contactIntelligence: {
     autoTag: contactAutoTagSchema,

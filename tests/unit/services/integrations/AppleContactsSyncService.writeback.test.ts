@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
+import type {
+  WriteBackQueueRepository,
+  WriteBackEntry,
+} from '../../../../src/repositories/WriteBackQueueRepository';
+
+// Mock logger
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+// Mock MacContactsBridge
+const mockBridge = {
+  getById: vi.fn(),
+  update: vi.fn(),
+  getStatus: vi.fn().mockResolvedValue({ authorized: true }),
+};
+
+vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
+  MacContactsBridge: {
+    getInstance: () => mockBridge,
+  },
+}));
+
+// Mock legacy bridge
+vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
+  getMacContactsBridge: vi.fn(),
+}));
+
+// Mock PlatformChecker
+vi.mock('../../../../src/utils/PlatformChecker', () => ({
+  PlatformChecker: class {
+    isDarwin() {
+      return true;
+    }
+  },
+}));
+
+// Mock AppleSyncStateRepository
+const mockSyncStateRepo = {
+  findByContactId: vi.fn(),
+  findByAppleId: vi.fn(),
+  findById: vi.fn(),
+  findAll: vi.fn(),
+  findPendingConflicts: vi.fn(),
+  save: vi.fn(),
+  updateStatus: vi.fn(),
+  delete: vi.fn(),
+  deleteByContactId: vi.fn(),
+  getStats: vi.fn(),
+};
+
+vi.mock('../../../../src/repositories/AppleSyncStateRepository', () => ({
+  AppleSyncStateRepository: class {
+    findByContactId = mockSyncStateRepo.findByContactId;
+    findByAppleId = mockSyncStateRepo.findByAppleId;
+    findById = mockSyncStateRepo.findById;
+    findAll = mockSyncStateRepo.findAll;
+    findPendingConflicts = mockSyncStateRepo.findPendingConflicts;
+    save = mockSyncStateRepo.save;
+    updateStatus = mockSyncStateRepo.updateStatus;
+    delete = mockSyncStateRepo.delete;
+    deleteByContactId = mockSyncStateRepo.deleteByContactId;
+    getStats = mockSyncStateRepo.getStats;
+  },
+}));
+
+function createMockDb(): any {
+  return {
+    prepare: vi.fn().mockReturnValue({
+      run: vi.fn(),
+      get: vi.fn(),
+      all: vi.fn().mockReturnValue([]),
+    }),
+  };
+}
+
+function createMockEntityService(): any {
+  return {
+    getEntity: vi.fn(),
+    create: vi.fn(),
+    updateEntity: vi.fn(),
+  };
+}
+
+function createMockRelationshipService(): any {
+  return { create: vi.fn() };
+}
+
+function createMockSearchService(): any {
+  return { search: vi.fn() };
+}
+
+function createMockTransactionManager(): any {
+  return {
+    runInTransaction: vi.fn().mockImplementation(async (fn: any) => fn()),
+  };
+}
+
+function createMockWriteBackRepo(): WriteBackQueueRepository {
+  return {
+    enqueue: vi.fn(),
+    dequeue: vi.fn().mockResolvedValue([]),
+    markCompleted: vi.fn(),
+    markFailed: vi.fn(),
+    getQueueStats: vi.fn().mockResolvedValue({
+      pending: 0,
+      processing: 0,
+      completed: 0,
+      failed: 0,
+      total: 0,
+    }),
+    retryFailed: vi.fn().mockResolvedValue(0),
+    findByContactId: vi.fn().mockResolvedValue([]),
+  } as unknown as WriteBackQueueRepository;
+}
+
+describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
+  let service: AppleContactsSyncService;
+  let mockEntityService: any;
+  let mockWriteBackRepo: WriteBackQueueRepository;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mockEntityService = createMockEntityService();
+    mockWriteBackRepo = createMockWriteBackRepo();
+
+    service = new AppleContactsSyncService(
+      createMockDb(),
+      mockEntityService,
+      createMockRelationshipService(),
+      createMockSearchService(),
+      createMockTransactionManager()
+    );
+    service.setWriteBackRepo(mockWriteBackRepo);
+  });
+
+  describe('syncContactToApple', () => {
+    it('should sync changed fields to Apple Contacts', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: {
+          id: 'contact-1',
+          properties: {
+            first_name: 'Jonathan',
+            last_name: 'Doe',
+            company: 'Acme',
+          },
+        },
+      });
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-123',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+
+      mockBridge.getById.mockResolvedValue({
+        id: 'APPLE-123',
+        first_name: 'John',
+        last_name: 'Doe',
+        organization: 'Acme',
+      });
+
+      mockBridge.update.mockResolvedValue({
+        id: 'APPLE-123',
+        first_name: 'Jonathan',
+      });
+
+      const result = await service.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toContain('first_name');
+      expect(result.data?.synced_fields).not.toContain('last_name'); // unchanged
+      expect(mockBridge.update).toHaveBeenCalledWith(
+        'APPLE-123',
+        expect.objectContaining({ first_name: 'Jonathan' })
+      );
+      expect(mockSyncStateRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sync_direction: 'to_apple',
+          sync_status: 'synced',
+        })
+      );
+    });
+
+    it('should return empty synced_fields when nothing changed', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: {
+          id: 'contact-1',
+          properties: { first_name: 'John', last_name: 'Doe' },
+        },
+      });
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-123',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+
+      mockBridge.getById.mockResolvedValue({
+        id: 'APPLE-123',
+        first_name: 'John',
+        last_name: 'Doe',
+      });
+
+      const result = await service.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toEqual([]);
+      expect(mockBridge.update).not.toHaveBeenCalled();
+    });
+
+    it('should fail if contact not found', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: false,
+        error: 'Not found',
+      });
+
+      const result = await service.syncContactToApple('nonexistent');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Contact not found');
+    });
+
+    it('should fail if no sync state', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'c1', properties: {} },
+      });
+      mockSyncStateRepo.findByContactId.mockResolvedValue(null);
+
+      const result = await service.syncContactToApple('c1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No sync state');
+    });
+
+    it('should handle permission revocation error', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'c1', properties: { first_name: 'X' } },
+      });
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 's1',
+        contact_id: 'c1',
+        apple_identifier: 'A1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      mockBridge.getById.mockResolvedValue({ id: 'A1', first_name: 'Y' });
+      mockBridge.update.mockRejectedValue(
+        new Error('errAEEventNotPermitted -1743')
+      );
+
+      const result = await service.syncContactToApple('c1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Permission revoked');
+    });
+  });
+
+  describe('processWriteBackQueue', () => {
+    it('should process queued entries and return results', async () => {
+      const entries: WriteBackEntry[] = [
+        {
+          id: 'entry-1',
+          contact_id: 'contact-1',
+          apple_identifier: 'APPLE-123',
+          field_name: 'first_name',
+          old_value: 'John',
+          new_value: 'Jonathan',
+          queued_at: '2026-03-08T00:00:00.000Z',
+          processed_at: null,
+          status: 'processing',
+          retry_count: 0,
+          error_message: null,
+        },
+      ];
+      vi.mocked(mockWriteBackRepo.dequeue).mockResolvedValue(entries);
+
+      // Mock successful sync
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: {
+          id: 'contact-1',
+          properties: { first_name: 'Jonathan' },
+        },
+      });
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 's1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-123',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      mockBridge.getById.mockResolvedValue({
+        id: 'APPLE-123',
+        first_name: 'John',
+      });
+      mockBridge.update.mockResolvedValue({
+        id: 'APPLE-123',
+        first_name: 'Jonathan',
+      });
+
+      const result = await service.processWriteBackQueue();
+
+      expect(result.success).toBe(true);
+      expect(result.data?.processed).toBe(1);
+      expect(result.data?.succeeded).toBe(1);
+      expect(result.data?.failed).toBe(0);
+      expect(mockWriteBackRepo.markCompleted).toHaveBeenCalledWith('entry-1');
+    });
+
+    it('should return error when repo not configured', async () => {
+      const svc = new AppleContactsSyncService(
+        createMockDb(),
+        createMockEntityService(),
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+      // NOT setting writeBackRepo
+
+      const result = await svc.processWriteBackQueue();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not configured');
+    });
+
+    it('should handle partial failures', async () => {
+      const entries: WriteBackEntry[] = [
+        {
+          id: 'entry-1',
+          contact_id: 'contact-ok',
+          apple_identifier: 'A1',
+          field_name: 'first_name',
+          old_value: 'A',
+          new_value: 'B',
+          queued_at: '2026-03-08T00:00:00.000Z',
+          processed_at: null,
+          status: 'processing',
+          retry_count: 0,
+          error_message: null,
+        },
+        {
+          id: 'entry-2',
+          contact_id: 'contact-fail',
+          apple_identifier: 'A2',
+          field_name: 'first_name',
+          old_value: 'C',
+          new_value: 'D',
+          queued_at: '2026-03-08T00:00:01.000Z',
+          processed_at: null,
+          status: 'processing',
+          retry_count: 0,
+          error_message: null,
+        },
+      ];
+      vi.mocked(mockWriteBackRepo.dequeue).mockResolvedValue(entries);
+
+      // First succeeds, second fails
+      mockEntityService.getEntity
+        .mockResolvedValueOnce({
+          success: true,
+          data: { id: 'contact-ok', properties: { first_name: 'B' } },
+        })
+        .mockResolvedValueOnce({ success: false, error: 'Not found' });
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 's1',
+        contact_id: 'contact-ok',
+        apple_identifier: 'A1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      mockBridge.getById.mockResolvedValue({ id: 'A1', first_name: 'A' });
+      mockBridge.update.mockResolvedValue({ id: 'A1', first_name: 'B' });
+
+      const result = await service.processWriteBackQueue();
+
+      expect(result.success).toBe(true);
+      expect(result.data?.succeeded).toBe(1);
+      expect(result.data?.failed).toBe(1);
+      expect(mockWriteBackRepo.markCompleted).toHaveBeenCalledWith('entry-1');
+      expect(mockWriteBackRepo.markFailed).toHaveBeenCalledWith(
+        'entry-2',
+        expect.any(String)
+      );
+    });
+
+    it('should return zeros when queue is empty', async () => {
+      vi.mocked(mockWriteBackRepo.dequeue).mockResolvedValue([]);
+
+      const result = await service.processWriteBackQueue();
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+      });
+    });
+  });
+
+  describe('getWriteBackQueueStats', () => {
+    it('should return queue stats', async () => {
+      const stats = {
+        pending: 3,
+        processing: 1,
+        completed: 10,
+        failed: 2,
+        total: 16,
+      };
+      vi.mocked(mockWriteBackRepo.getQueueStats).mockResolvedValue(stats);
+
+      const result = await service.getWriteBackQueueStats();
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual(stats);
+    });
+
+    it('should return error when repo not configured', async () => {
+      const svc = new AppleContactsSyncService(
+        createMockDb(),
+        createMockEntityService(),
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+
+      const result = await svc.getWriteBackQueueStats();
+
+      expect(result.success).toBe(false);
+    });
+  });
+});

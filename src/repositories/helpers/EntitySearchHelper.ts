@@ -42,10 +42,17 @@ export function buildSearchConditions(
     params.push(options.confidence_threshold);
   }
 
-  // Full-text search on name and properties
+  // Full-text search on name and properties — escape LIKE wildcards to prevent
+  // user input from being treated as SQL pattern metacharacters.
   if (options.query) {
-    whereConditions.push('(name LIKE ? OR properties LIKE ?)');
-    const searchPattern = `%${options.query}%`;
+    const escaped_query = options.query
+      .replace(/\\/g, '\\\\')
+      .replace(/%/g, '\\%')
+      .replace(/_/g, '\\_');
+    whereConditions.push(
+      "(name LIKE ? ESCAPE '\\' OR properties LIKE ? ESCAPE '\\')"
+    );
+    const searchPattern = `%${escaped_query}%`;
     params.push(searchPattern, searchPattern);
   }
 

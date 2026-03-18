@@ -58,7 +58,8 @@
     "continueScan": "Continuer l'analyse",
     "unknown": "Inconnu",
     "notSet": "Non défini",
-    "source": "Source"
+    "source": "Source",
+    "status": "Statut"
   },
   "notes": {
     "editNote": "Modifier la note",
@@ -546,6 +547,12 @@
     "darkMode": "Sombre",
     "systemMode": "Système",
     "themeDescription": "Choisissez l'apparence de PersonalFlow",
+    "colorPalette": "Palette de couleurs",
+    "colorPaletteDescription": "Choisissez un jeu de couleurs pour l'interface",
+    "paletteNavy": "Marine",
+    "paletteDefault": "Par défaut",
+    "paletteOcean": "Océan",
+    "paletteSlate": "Ardoise",
     "displayDensity": "Densité d'affichage",
     "displayDensityDescription": "Ajustez l'espacement entre les éléments de l'interface",
     "comfortable": "Confortable",
@@ -556,6 +563,10 @@
     "enableCloudSync": "Activer la synchronisation cloud",
     "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
     "syncFrequency": "Fréquence de synchronisation (minutes)",
+    "prompts": {
+      "resetSuccess": "Invites réinitialisées avec succès",
+      "resetError": "Échec de la réinitialisation des invites"
+    },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
     "aiProvider": "Fournisseur d'IA",
@@ -629,6 +640,180 @@
       "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
       "extensionConnected": "Extension connectée",
       "checkConnection": "Vérifier la connexion"
+    },
+    "integrations": {
+      "macContacts": {
+        "title": "Contacts Apple",
+        "description": "Importez et synchronisez les contacts depuis votre application Contacts macOS",
+        "statusError": "Impossible de charger le statut des Contacts Apple",
+        "permissionFailed": "Impossible de demander l'accès aux Contacts Apple",
+        "importFailed": "Échec de l'importation des contacts depuis Contacts Apple",
+        "permissionRequired": "Permission requise",
+        "permissionExplainer": "PersonalFLOW a besoin d'accéder à vos Contacts pour les importer et les synchroniser. Aucune donnée ne quitte votre appareil.",
+        "requestPermission": "Autoriser l'accès",
+        "permissionDenied": "Accès refusé",
+        "permissionDeniedInstructions": "PersonalFLOW n'a pas accès aux Contacts. Veuillez l'activer dans Réglages du système → Confidentialité et sécurité → Contacts.",
+        "openSystemSettings": "Ouvrir les Réglages du système",
+        "importSection": "Importer les contacts",
+        "importing": "Importation en cours…",
+        "importButton": "Importer depuis Contacts Apple",
+        "importingProgress": "Lecture des contacts depuis Contacts Apple…",
+        "confirmImport": {
+          "title": "Confirmer l'importation",
+          "description": "Les contacts de votre application Contacts Mac seront importés dans PersonalFLOW.",
+          "descriptionWithCount": "{{count}} contacts de votre application Contacts Mac seront importés dans PersonalFLOW.",
+          "bulletCreate": "Les nouveaux contacts seront créés, les existants mis à jour",
+          "bulletUpdate": "E-mails, téléphones et entreprises seront liés automatiquement",
+          "bulletPrivacy": "Toutes les données restent sur votre appareil — rien n'est envoyé à l'extérieur",
+          "showSamples": "Voir des exemples de contacts",
+          "andMore": "…et {{count}} de plus",
+          "confirm": "Lancer l'importation"
+        },
+        "importComplete": "Importation terminée",
+        "created": "Créés",
+        "updated": "Mis à jour",
+        "duplicatesFlagged": "Doublons signalés",
+        "errors": "Erreurs",
+        "reviewDuplicates": "Voir les doublons",
+        "connectionStatus": "État de la connexion",
+        "connected": "Connecté",
+        "lastSync": "Dernière synchronisation",
+        "recentSyncs": "Synchronisations récentes ({{count}})",
+        "syncStatus": {
+          "pending": "En attente",
+          "synced": "Synchronisé",
+          "conflict": "Conflit",
+          "error": "Erreur"
+        },
+        "changes": {
+          "detected": "{{count}} contacts modifiés dans Contacts Mac",
+          "notification": "{{count}} contacts modifiés dans Contacts Mac",
+          "accept": "Accepter",
+          "ignore": "Ignorer",
+          "acceptAll": "Tout accepter",
+          "ignoreAll": "Tout ignorer",
+          "fieldChanged": "Champ modifié",
+          "companyChanged": "Entreprise modifiée",
+          "oldValue": "Ancien",
+          "newValue": "Nouveau",
+          "noChanges": "Aucun changement en attente détecté",
+          "reviewTitle": "Changements Contacts Mac",
+          "applied": "Changement appliqué avec succès",
+          "companyTransition": "Changement d'entreprise",
+          "detectChanges": "Vérifier les changements",
+          "detecting": "Vérification…",
+          "loading": "Chargement des changements…",
+          "type": {
+            "field_update": "Mise à jour",
+            "company_change": "Changement d'entreprise",
+            "new_fields": "Nouvelles données",
+            "deleted": "Supprimé"
+          },
+          "fields": {
+            "given_name": "Prénom",
+            "family_name": "Nom",
+            "organization_name": "Entreprise",
+            "job_title": "Titre du poste",
+            "emails": "Email",
+            "phones": "Téléphone"
+          }
+        },
+        "writeBack": {
+          "title": "Synchronisation bidirectionnelle",
+          "enableLabel": "Activer la synchronisation bidirectionnelle",
+          "enableDescription": "Synchroniser les modifications PersonalFLOW vers Contacts Apple",
+          "conflictPolicyLabel": "Résolution de conflit par défaut",
+          "policyAlwaysAsk": "Toujours demander",
+          "policyPreferLocal": "Préférer PersonalFLOW",
+          "policyPreferApple": "Préférer Contacts Apple",
+          "queueStatus": "File de synchronisation",
+          "pending": "En attente",
+          "completed": "Terminé",
+          "failed": "Échoué",
+          "total": "Total",
+          "processNow": "Traiter maintenant",
+          "processing": "Traitement…",
+          "retryFailed": "Réessayer les échecs",
+          "syncSuccess": "{{count}} modification(s) synchronisée(s) vers Contacts Apple",
+          "syncError": "Échec de la synchronisation en écriture",
+          "syncFailed": "Échec de la synchronisation",
+          "retrySuccess": "Éléments échoués réessayés avec succès",
+          "retryError": "Échec de la nouvelle tentative",
+          "retryAction": "Réessayer",
+          "disableAction": "Désactiver"
+        },
+        "welcome": {
+          "title": "Importer les Contacts Apple",
+          "description": "Retrouvez vos contacts dans PersonalFLOW",
+          "privacy": "Tout reste sur votre Mac — aucune donnée n'est envoyée à l'extérieur.",
+          "contactsFound": "{{count}} contacts trouvés dans Contacts Apple",
+          "howItWorks": "Voici ce qui se passe lors de l'importation :",
+          "bulletCreated": "Les nouveaux contacts sont créés dans PersonalFLOW",
+          "bulletMatched": "Les contacts existants avec des e-mails identiques sont mis à jour",
+          "bulletReview": "Les noms similaires sans correspondance e-mail sont signalés pour vérification",
+          "importButton": "Importer les contacts",
+          "notNow": "Pas maintenant",
+          "footnote": "Vous pourrez toujours importer plus tard depuis les Réglages.",
+          "importing": "Importation de {{count}} contacts…",
+          "importComplete": "Importation terminée",
+          "doneButton": "Terminé",
+          "noContacts": "Aucun contact trouvé dans Contacts Apple",
+          "possibleDuplicates": "{{count}} doublons possibles ont été signalés. Vérifiez-les dans Contacts > Doublons.",
+          "reviewDuplicates": "Voir les doublons",
+          "andMore": "et {{count}} de plus"
+        },
+        "contactsAvailable": "{{count}} contacts disponibles à l'importation",
+        "lastImport": "Dernière importation · {{time}}",
+        "lastSyncOp": "Dernière synchronisation · {{time}}",
+        "matched": "correspondants",
+        "needsReview": "À vérifier",
+        "toReview": "à vérifier",
+        "importContacts": "Importer les contacts",
+        "syncSettings": "Paramètres de synchronisation",
+        "reImportNow": "Réimporter maintenant",
+        "fullSyncLabel": "Resynchronisation complète",
+        "fullSyncDescription": "Retraiter tous les contacts Apple pour récupérer les modifications depuis la dernière importation.",
+        "resetImports": "Supprimer tous les contacts importés",
+        "deleteImportedContacts": "Supprimer les contacts importés",
+        "resetting": "Suppression…",
+        "resetConfirm": {
+          "title": "Supprimer tous les contacts importés ?",
+          "description": "Cela supprimera les {{count}} contacts importés depuis Contacts Apple. Cette action est irréversible.",
+          "confirm": "Tout supprimer"
+        },
+        "resetComplete": "{{contacts}} contacts supprimés, {{companies}} entreprises orphelines nettoyées, {{syncStates}} enregistrements de synchronisation effacés",
+        "resetFailed": "Échec de la suppression des contacts importés",
+        "autoSyncLabel": "Synchronisation automatique",
+        "autoSyncDescription": "Détecter automatiquement les changements depuis Contacts Apple",
+        "conflict": {
+          "title": "Résoudre les conflits de synchronisation",
+          "description": "Examiner et résoudre les conflits entre PersonalFLOW et Contacts Apple",
+          "subtitle": "{{count}} conflit(s) trouvé(s) pour {{name}}",
+          "field": "Champ",
+          "personalflow": "PersonalFLOW",
+          "appleContacts": "Contacts Apple",
+          "resolution": "Résolution",
+          "keepLocal": "Garder PersonalFLOW",
+          "keepApple": "Garder Apple",
+          "edit": "Modifier manuellement",
+          "editPlaceholder": "Saisir la valeur…",
+          "applyAllLocal": "Tout → PersonalFLOW",
+          "applyAllApple": "Tout → Apple",
+          "apply": "Appliquer les résolutions",
+          "confirmApply": "Confirmer et appliquer",
+          "confirmSummary": "{{count}} conflit(s) seront résolus et appliqués aux deux systèmes.",
+          "pendingNotification": "{{count}} conflit(s) à résoudre",
+          "autoApplied": "{{count}} modifications de Contacts Mac appliquées automatiquement",
+          "fields": {
+            "first_name": "Prénom",
+            "last_name": "Nom",
+            "company": "Entreprise",
+            "job_title": "Titre du poste",
+            "department": "Département",
+            "bio": "Bio / Notes"
+          }
+        }
+      }
     },
     "connected": "Connecté",
     "notConnected": "Non Connecté",
@@ -845,7 +1030,7 @@
     "telemetry.title": "Analytiques d'utilisation",
     "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
     "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",
-    "telemetry.toggleDescription": "Aidez à améliorer PersonalFlow en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
+    "telemetry.toggleDescription": "Aidez à améliorer PersonalFLOW en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
 
     "telemetry.changeAnytime": "Vous pouvez modifier ce paramètre à tout moment.",
     "telemetry.whatIsCollected": "Quelles données sont collectées",
@@ -856,6 +1041,10 @@
     "telemetry.disabled": "Désactivé",
     "telemetry.optedInAt": "Activé le {{date}}",
     "telemetry.loading": "Chargement du statut de télémétrie...",
+    "telemetry.providerActive": "Fournisseur d'analytiques actif",
+    "telemetry.providerNotConfigured": "La télémétrie est activée mais le fournisseur d'analytiques n'est pas configuré. Votre préférence est enregistrée et prendra effet une fois le fournisseur configuré.",
+    "prompts.resetSuccess": "Prompts réinitialisés avec succès",
+    "prompts.resetError": "Échec de la réinitialisation des prompts",
     "privacy.commitments.title": "Engagements de confidentialité",
     "privacy.commitments.description": "Nos garanties explicites de confidentialité pour vos données",
     "privacy.commitments.noDataSold": "Vos données ne sont jamais vendues",
@@ -912,7 +1101,9 @@
     "readyToInstall": "Mise à jour téléchargée. Prête à installer.",
     "installing": "Installation...",
     "viewRelease": "Voir la version",
-    "downloadingMessage": "Téléchargement de la mise à jour... Ne fermez pas l'application."
+    "downloadingMessage": "Téléchargement de la mise à jour... Ne fermez pas l'application.",
+    "errorOccurred": "Erreur de mise à jour : {{error}}",
+    "retry": "Réessayer"
   },
   "forms": {
     "required": "Requis",
@@ -1065,6 +1256,14 @@
       "addFirstNote": "Ajouter la première note"
     },
     "searchCompanies": "Rechercher des entreprises...",
+    "deleteOrphans": "Supprimer les orphelins",
+    "deleteOrphansConfirmTitle": "Supprimer {{count}} entreprises orphelines ?",
+    "deleteOrphansConfirmDescription": "Ces entreprises n'ont aucun contact associé. Elles seront supprimées (suppression douce) et pourront être restaurées pendant la période d'annulation.",
+    "deleteOrphansAndMore": "… et {{count}} autres",
+    "deleteOrphansNoneFound": "Aucune entreprise orpheline trouvée. Toutes les entreprises ont au moins un contact associé.",
+    "deleteOrphansSuccess": "{{count}} entreprises orphelines supprimées",
+    "deleteOrphansFailed": "Échec de la suppression des entreprises orphelines",
+    "deleteOrphansScanning": "Analyse...",
     "companyOptions": "Options d'entreprises",
     "allIndustries": "Toutes les industries",
     "enrichment": "Enrichissement",
@@ -2337,6 +2536,8 @@
       "degree2Desc": "Connexions et leurs connexions",
       "degree3Desc": "Réseau étendu",
       "viewMode": "Mode de vue",
+      "allRelationships": "Toutes les relations",
+      "allRelationshipsDesc": "Voir toutes les connexions",
       "workRelationships": "Relations professionnelles",
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
@@ -2364,6 +2565,31 @@
       "drag": "Cliquez et faites glisser les nœuds pour les repositionner",
       "zoom": "Défilez pour zoomer",
       "click": "Cliquez sur un nœud pour voir les détails"
+    },
+    "loading": "Chargement du graphe de relations...",
+    "goBack": "Retour",
+    "entityDetails": {
+      "description": "Détails de l'entité {{type}}",
+      "basicInfo": "Informations de base",
+      "type": "Type :",
+      "name": "Nom :",
+      "relationships": "Relations :",
+      "employment": "Emploi",
+      "workedAt": "A travaillé chez :",
+      "worksAt": "Travaille chez :",
+      "title": "Titre :",
+      "employees": "Employés ({{count}})",
+      "tags": "Tags",
+      "properties": "Propriétés"
+    },
+    "contextMenu": {
+      "viewDetails": "Voir les détails",
+      "openIn": "Ouvrir dans {{type}}",
+      "edit": "Modifier",
+      "delete": "Supprimer"
+    },
+    "nodeDetails": {
+      "connections": "Connexions ({{count}})"
     }
   },
   "onboarding": {
@@ -2530,6 +2756,24 @@
       "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
       "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
       "dismiss": "Compris"
+    }
+  },
+  "pagination": {
+    "page": "Page",
+    "of": "sur",
+    "rowsPerPage": "Lignes",
+    "firstPage": "Premi\u00e8re page",
+    "previousPage": "Page pr\u00e9c\u00e9dente",
+    "nextPage": "Page suivante",
+    "lastPage": "Derni\u00e8re page",
+    "goToPage": "Aller \u00e0 la page",
+    "showingRange": "{{start}}\u2013{{end}} sur {{total}}"
+  },
+  "contactIntelligence": {
+    "enhancement": {
+      "enhancing": "Amélioration du contact en cours...",
+      "noData": "Aucune donnée d'amélioration",
+      "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
     }
   }
 }

@@ -29,9 +29,9 @@ export const ImportErrorState: React.FC<ImportErrorStateProps> = ({
     >
       <div
         data-testid="import-execution-error-message"
-        className="flex items-start space-x-2 p-4 bg-red-500/10 border border-red-500/30 rounded-lg"
+        className="flex items-start space-x-2 p-4 bg-error-500/10 border border-error-500/30 rounded-lg"
       >
-        <XCircle className="w-5 h-5 text-red-600 dark:text-red-500 flex-shrink-0 mt-0.5" />
+        <XCircle className="w-5 h-5 text-error-600 dark:text-error-500 flex-shrink-0 mt-0.5" />
         <div className="flex-1">
           <p className="text-sm font-medium text-foreground">Import Failed</p>
           <p className="text-sm text-muted-foreground mt-1">{error}</p>
@@ -49,7 +49,7 @@ export const ImportErrorState: React.FC<ImportErrorStateProps> = ({
         <button
           data-testid="import-execution-error-retry"
           onClick={onRetry}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90"
+          className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90"
         >
           Retry Import
         </button>

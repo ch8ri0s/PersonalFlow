@@ -246,7 +246,7 @@ export const SuggestionCard = ({
         'transition-all',
         isSelected && 'ring-2 ring-primary',
         suggestion.confidence < 0.6 &&
-          'border-yellow-200 dark:border-yellow-800',
+          'border-warning-200 dark:border-warning-800',
         className
       )}
     >

@@ -235,3 +235,12 @@ Apple/developerID_application.cer
 .claude/skills/get-api-docs/
 .gitnexus
 plans/
+
+# Swift build artifacts
+native/mac/ContactsHelper/.build/
+
+# Office temp files
+~$*.pptx
+~$*.docx
+~$*.xlsx
+.superpowers/

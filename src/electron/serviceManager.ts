@@ -169,6 +169,9 @@ async function initializeAllServices(): Promise<Services> {
     opikService,
     postHogService,
     appleSyncService,
+    macContactsChangeService,
+    writeBackQueueService,
+    conflictDetectionService,
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
@@ -261,6 +264,9 @@ async function initializeAllServices(): Promise<Services> {
     opikService,
     postHogService,
     appleSyncService,
+    macContactsChangeService,
+    writeBackQueueService,
+    conflictDetectionService,
     csvParserService,
     columnMappingService,
     duplicateDetectionService,
@@ -326,10 +332,16 @@ async function shutdownAIProcessManager(services: Services): Promise<void> {
  */
 async function shutdownIntegrationServices(services: Services): Promise<void> {
   if (
-    services.postHogAnalyticsService &&
-    typeof services.postHogAnalyticsService.flush === 'function'
+    services.autoSyncScheduler &&
+    typeof services.autoSyncScheduler.stop === 'function'
   ) {
-    await services.postHogAnalyticsService.flush();
+    services.autoSyncScheduler.stop();
+  }
+  if (
+    services.postHogAnalyticsService &&
+    typeof services.postHogAnalyticsService.stop === 'function'
+  ) {
+    services.postHogAnalyticsService.stop();
   }
   if (
     services.opikService &&
@@ -402,6 +414,15 @@ export async function shutdownServices(): Promise<void> {
   try {
     // Phase 0: Shutdown AI Process Manager first (independent worker process)
     await shutdownAIProcessManager(services);
+
+    // Phase 0.5: Shutdown MacContactsBridge helper process
+    try {
+      const { MacContactsBridge } =
+        await import('./services/MacContactsBridge');
+      await MacContactsBridge.getInstance().disable();
+    } catch {
+      // Ignore - bridge may not have been initialized
+    }
 
     // Phase 1: Shutdown integration services (depend on KG services)
     await shutdownIntegrationServices(services);

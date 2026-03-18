@@ -24,6 +24,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Influence metrics from backend intelligence service
@@ -156,18 +157,22 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
   // Get score color based on value
   const getScoreColor = (score: number) => {
     if (score >= 0.8)
-      return { bg: 'bg-red-100', text: 'text-red-800', progress: 'bg-red-500' };
+      return {
+        bg: 'bg-error-100',
+        text: 'text-error-700',
+        progress: 'bg-error-500',
+      };
     if (score >= 0.6)
       return {
-        bg: 'bg-amber-100',
-        text: 'text-amber-800',
-        progress: 'bg-amber-500',
+        bg: 'bg-warning-100',
+        text: 'text-warning-800',
+        progress: 'bg-warning-600',
       };
     if (score >= 0.4)
       return {
-        bg: 'bg-blue-100',
-        text: 'text-blue-800',
-        progress: 'bg-blue-500',
+        bg: 'bg-info-100',
+        text: 'text-info-700',
+        progress: 'bg-info-600',
       };
     return {
       bg: 'bg-gray-100',
@@ -191,7 +196,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       <Card className={className}>
         <CardContent className="p-6">
           <div className="flex items-center gap-3">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+            <LoadingSpinner size="sm" centered={false} />
             <span className="text-sm text-muted-foreground">
               Calculating influence...
             </span>
@@ -206,7 +211,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       <Card className={className}>
         <CardContent className="p-6">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-red-600">
+            <div className="flex items-center gap-2 text-error-600">
               <Zap className="h-4 w-4" />
               <span className="text-sm">Error loading influence score</span>
             </div>
@@ -337,8 +342,8 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                   variant="outline"
                   className={
                     benchmarkData.trend.direction === 'up'
-                      ? 'text-green-600'
-                      : 'text-red-600'
+                      ? 'text-success-600'
+                      : 'text-error-600'
                   }
                 >
                   {benchmarkData.trend.direction === 'up' ? '↗' : '↘'}
@@ -435,12 +440,12 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                   </Badge>
                 )}
                 {influenceData.network_position.is_hub && (
-                  <Badge variant="outline" className="text-blue-600">
+                  <Badge variant="outline" className="text-info-600">
                     Network Hub
                   </Badge>
                 )}
                 {influenceData.network_position.k_core > 3 && (
-                  <Badge variant="outline" className="text-green-600">
+                  <Badge variant="outline" className="text-success-600">
                     Core Network
                   </Badge>
                 )}
@@ -459,9 +464,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                         <div
                           className={`w-2 h-2 rounded-full ${
                             factor.impact === 'positive'
-                              ? 'bg-green-500'
+                              ? 'bg-success-600'
                               : factor.impact === 'negative'
-                                ? 'bg-red-500'
+                                ? 'bg-error-500'
                                 : 'bg-gray-400'
                           }`}
                         />
@@ -487,7 +492,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
         {/* Social Metrics Summary */}
         <div className="grid grid-cols-2 gap-4 pt-4 border-t">
           <div className="text-center">
-            <div className="text-2xl font-bold text-blue-600">
+            <div className="text-2xl font-bold text-info-600">
               {influenceData.social_metrics.mutual_connections}
             </div>
             <div className="text-xs text-muted-foreground">

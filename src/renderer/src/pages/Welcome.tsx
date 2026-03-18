@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, UserPlus, Globe, ChevronDown, Linkedin } from 'lucide-react';
 import { useTranslation } from '../hooks/app/useTranslation';
+import logoColor from '../assets/logo-color.png';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 import type { SupportedLanguage } from '../i18n';
 
@@ -196,11 +197,8 @@ export const Welcome: React.FC = () => {
       </div>
 
       {/* Branding */}
-      <div className="mb-12 text-center">
-        <h1 className="text-4xl font-bold tracking-tight mb-3">
-          <span style={{ color: '#1E3D59' }}>Personal</span>
-          <span style={{ color: '#FA9819' }}>FLOW</span>
-        </h1>
+      <div className="mb-12 text-center flex flex-col items-center">
+        <img src={logoColor} alt="PersonalFLOW" className="h-16 mb-4" />
         <p
           className="text-lg max-w-md"
           style={{ color: 'rgba(30, 61, 89, 0.7)' }}

@@ -12,8 +12,10 @@ import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
+import { analyticsService } from '../../services/AnalyticsService';
 import { Company } from '../../types/entities';
 import { parseNameFromSearch } from '../../utils/nameParser';
+import { useUIStore } from '../../stores/uiStore';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -22,6 +24,11 @@ export interface UseContactsLogicReturn {
   error: any;
   submitting: boolean;
   localError: string | null;
+
+  // Server-side pagination
+  totalContacts: number;
+  pagination: { pageIndex: number; pageSize: number };
+  setPagination: (pagination: { pageIndex: number; pageSize: number }) => void;
 
   // Company filter
   companyFilter: string | null;
@@ -100,8 +107,43 @@ export function useContactsLogic(): UseContactsLogicReturn {
     null
   );
 
-  // Fetch all contacts (we filter client-side for now)
-  const { data: allContacts = [], loading, error, refetch } = useContacts();
+  // Server-side pagination state from Zustand store (persists across route changes)
+  const paginationState = useUIStore((state) => state.paginationState.contacts);
+  const setPaginationFor = useUIStore((state) => state.setPaginationFor);
+
+  const pagination = paginationState;
+  const setPagination = useCallback(
+    (newState: { pageIndex: number; pageSize: number }) => {
+      setPaginationFor('contacts', {
+        ...newState,
+        sort: paginationState.sort,
+      });
+    },
+    [setPaginationFor, paginationState.sort]
+  );
+
+  // Build backend filters including company filter
+  const filters = useMemo(() => {
+    if (!companyFilter) return undefined;
+    return { company_id: companyFilter };
+  }, [companyFilter]);
+
+  // Fetch contacts with server-side pagination
+  const {
+    data: rawContacts,
+    loading,
+    error,
+    refetch,
+    clearCache,
+    meta,
+  } = useContacts(filters, undefined, {
+    limit: pagination.pageSize,
+    offset: pagination.pageIndex * pagination.pageSize,
+    sort: paginationState.sort ? [paginationState.sort] : undefined,
+  });
+  const contacts = rawContacts ?? [];
+  const totalContacts = meta?.total ?? contacts.length;
+
   const { data: companies = [] } = useCompanies();
   const { trackFeatureUsage } = useAnalytics();
 
@@ -116,6 +158,11 @@ export function useContactsLogic(): UseContactsLogicReturn {
     clearSearch,
   } = useContactTextSearch({ debounceMs: 100, limit: 50 });
 
+  // Track contacts page view on mount
+  useEffect(() => {
+    analyticsService.trackPageView('contacts');
+  }, []);
+
   // Look up company name when filter is set but name is not known
   useEffect(() => {
     if (companyFilter && !companyFilterName && companies.length > 0) {
@@ -126,43 +173,33 @@ export function useContactsLogic(): UseContactsLogicReturn {
     }
   }, [companyFilter, companyFilterName, companies]);
 
-  // Handle company filter changes
+  // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(
     (companyId: string | null, companyName?: string) => {
+      setPaginationFor('contacts', { ...paginationState, pageIndex: 0 });
       if (companyId) {
-        setSearchParams({ company: companyId });
+        setSearchParams(
+          (prev) => {
+            prev.set('company', companyId);
+            return prev;
+          },
+          { replace: true }
+        );
         setCompanyFilterName(companyName || null);
         trackFeatureUsage('contacts_filtered_by_company');
       } else {
-        searchParams.delete('company');
-        setSearchParams(searchParams);
+        setSearchParams(
+          (prev) => {
+            prev.delete('company');
+            return prev;
+          },
+          { replace: true }
+        );
         setCompanyFilterName(null);
       }
     },
-    [searchParams, setSearchParams, trackFeatureUsage]
+    [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]
   );
-
-  // Filter contacts by company if filter is active
-  // For now, we filter client-side. Future: backend filtering
-  const contacts = useMemo(() => {
-    if (!companyFilter) {
-      return allContacts;
-    }
-
-    // Filter contacts that have company matching the filter
-    return allContacts.filter((contact: Contact) => {
-      // Check if contact's company matches
-      // Contact may have company as string (name) or companyId
-      if (contact.companyId === companyFilter) {
-        return true;
-      }
-      // Also check company name match if we have the name
-      if (companyFilterName && contact.company === companyFilterName) {
-        return true;
-      }
-      return false;
-    });
-  }, [allContacts, companyFilter, companyFilterName]);
 
   // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -181,6 +218,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     handleUpdateContact,
   } = useContactsCRUD({
     refetch,
+    clearCache,
     trackFeatureUsage,
     setShowAddModal,
     setShowEditModal,
@@ -252,6 +290,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
     error,
     submitting,
     localError,
+    totalContacts,
+    pagination,
+    setPagination,
     companyFilter,
     companyFilterName,
     handleCompanyFilterChange,

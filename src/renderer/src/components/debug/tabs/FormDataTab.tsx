@@ -15,7 +15,7 @@ export const FormDataTab: React.FC<{ formData: UnifiedContactFormData }> = ({
 }) => (
   <div className="space-y-3">
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">
+      <h4 className="text-sm font-medium text-action-400 mb-2">
         Contact Information
       </h4>
       <div className="space-y-1 text-xs">
@@ -70,7 +70,7 @@ export const FormDataTab: React.FC<{ formData: UnifiedContactFormData }> = ({
     </div>
 
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">
+      <h4 className="text-sm font-medium text-action-400 mb-2">
         Contact Methods
       </h4>
       <div className="space-y-2 text-xs">
@@ -121,7 +121,9 @@ export const FormDataTab: React.FC<{ formData: UnifiedContactFormData }> = ({
     </div>
 
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">Raw Form Data</h4>
+      <h4 className="text-sm font-medium text-action-400 mb-2">
+        Raw Form Data
+      </h4>
       <pre className="text-xs bg-gray-800 p-2 rounded overflow-x-auto">
         {formatJson(formData)}
       </pre>

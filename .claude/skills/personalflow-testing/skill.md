@@ -1,6 +1,6 @@
 ---
 name: personalflow-testing
-description: PersonalFlow-specific test patterns. Auto-generates tests with correct providers, mocking, and environments. Use for test creation in this project.
+description: Use when writing, debugging, or fixing tests in PersonalFlow. Handles mock setup (SQLite, toast, IPC), provider wrapping, environment directives, and project-specific test gotchas that cause silent failures.
 allowed-tools: Read, Write, Edit
 ---
 
@@ -204,6 +204,11 @@ npm test -- -t "test name"      # By name
 npm run test:e2e                # E2E Playwright
 npm run test:coverage           # Coverage report
 ```
+
+## Gotchas
+
+> **MUST READ before writing tests.** See [gotchas.md](gotchas.md) for critical pitfalls that cause silent test failures.
+> Mock patterns and templates: [references/mock-patterns.md](references/mock-patterns.md)
 
 ## Escalation
 

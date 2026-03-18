@@ -3,6 +3,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Mail, RefreshCw } from 'lucide-react';
 import { Button } from '../../../ui';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface LoadingStateProps {
   message: string;
@@ -13,8 +14,8 @@ export const LoadingState: React.FC<LoadingStateProps> = ({ message }) => (
     className="flex items-center justify-center py-8"
     data-testid="gmail-suggestions-panel-loading"
   >
-    <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-    <span className="text-muted-foreground">{message}</span>
+    <LoadingSpinner size="sm" centered={false} />
+    <span className="text-muted-foreground ml-2">{message}</span>
   </div>
 );
 

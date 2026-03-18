@@ -43,27 +43,6 @@ const APPLE_SYNC_STATE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_sync_state_contact ON apple_sync_state(contact_id);
 `;
 
-/**
- * Wrap RelationshipServiceFacade to also support the old positional
- * createRelation(from, to, type, properties) signature used by
- * AppleContactsSyncService.syncContactMethods.
- */
-function wrapRelationshipService(facade: RelationshipService): RelationshipService {
-  const original = facade.createRelation.bind(facade);
-  (facade as any).createRelation = (
-    fromOrOptions: string | any,
-    to?: string,
-    type?: string,
-    properties?: Record<string, any>
-  ) => {
-    if (typeof fromOrOptions === 'string') {
-      return original({ from: fromOrOptions, to: to!, type: type!, properties });
-    }
-    return original(fromOrOptions);
-  };
-  return facade;
-}
-
 describe('Apple Contacts Sync - Integration Tests', () => {
   let db: Database.Database;
   let dbService: any;
@@ -89,7 +68,7 @@ describe('Apple Contacts Sync - Integration Tests', () => {
     entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = wrapRelationshipService(createRelationshipServiceFacade(db));
+    relationshipService = createRelationshipServiceFacade(db);
     await relationshipService.initialize();
 
     searchService = createSearchServiceFacade(db);
@@ -182,6 +161,418 @@ describe('Apple Contacts Sync - Integration Tests', () => {
         .prepare("SELECT * FROM relations WHERE relation_type = 'has_phone'")
         .all();
       expect(phoneRelations).toHaveLength(2);
+    });
+
+    it('should store email entity properties correctly', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-email-props',
+        givenName: 'Email',
+        familyName: 'Props',
+        emailAddresses: [
+          { label: 'work', value: 'Work@Example.COM' },
+          { label: 'home', value: 'home@personal.org' },
+          { label: 'other', value: 'other@misc.net' },
+        ],
+      };
+
+      const result = await syncService.mapAppleContact(appleContact);
+      expect(result.success).toBe(true);
+      const contactId = result.data!.id;
+
+      // Verify Email entities have correct properties
+      const emails = db
+        .prepare(
+          "SELECT * FROM entities WHERE type = 'Email' ORDER BY created_at"
+        )
+        .all() as any[];
+      expect(emails).toHaveLength(3);
+
+      const emailProps = emails.map((e: any) => JSON.parse(e.properties));
+
+      // Address should be stored as provided (original case)
+      const addresses = emailProps.map((p: any) => p.address).sort();
+      expect(addresses).toContain('Work@Example.COM');
+      expect(addresses).toContain('home@personal.org');
+      expect(addresses).toContain('other@misc.net');
+
+      // Source should be apple_contacts
+      expect(emailProps.every((p: any) => p.source === 'apple_contacts')).toBe(
+        true
+      );
+
+      // Type should be mapped from Apple label
+      const types = emailProps.map((p: any) => p.type).sort();
+      expect(types).toContain('work');
+      expect(types).toContain('home');
+      expect(types).toContain('other');
+    });
+
+    it('should store phone entity properties correctly', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-phone-props',
+        givenName: 'Phone',
+        familyName: 'Props',
+        phoneNumbers: [
+          { label: 'mobile', value: '+1 (555) 123-4567' },
+          { label: 'work', value: '+44 20 7946 0958' },
+          { label: 'Home', value: '(212) 555-0100' },
+        ],
+      };
+
+      const result = await syncService.mapAppleContact(appleContact);
+      expect(result.success).toBe(true);
+
+      const phones = db
+        .prepare(
+          "SELECT * FROM entities WHERE type = 'Phone' ORDER BY created_at"
+        )
+        .all() as any[];
+      expect(phones).toHaveLength(3);
+
+      const phoneProps = phones.map((e: any) => JSON.parse(e.properties));
+
+      // Numbers stored as provided (original format)
+      const numbers = phoneProps.map((p: any) => p.number).sort();
+      expect(numbers).toContain('+1 (555) 123-4567');
+      expect(numbers).toContain('+44 20 7946 0958');
+      expect(numbers).toContain('(212) 555-0100');
+
+      // Source should be apple_contacts
+      expect(phoneProps.every((p: any) => p.source === 'apple_contacts')).toBe(
+        true
+      );
+
+      // Type should be mapped from Apple label
+      const types = phoneProps.map((p: any) => p.type).sort();
+      expect(types).toContain('mobile');
+      expect(types).toContain('work');
+      expect(types).toContain('home');
+    });
+
+    it('should store relation properties with type, is_primary, and source', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-rel-props',
+        givenName: 'Relation',
+        familyName: 'Props',
+        emailAddresses: [
+          { label: 'Main', value: 'main@example.com' },
+          { label: 'work', value: 'work@example.com' },
+        ],
+        phoneNumbers: [
+          { label: 'Primary', value: '+1111111111' },
+          { label: 'Cell', value: '+2222222222' },
+        ],
+      };
+
+      const result = await syncService.mapAppleContact(appleContact);
+      expect(result.success).toBe(true);
+      const contactId = result.data!.id;
+
+      // Email relations
+      const emailRelations = db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = 'has_email' ORDER BY created_at"
+        )
+        .all(contactId) as any[];
+      expect(emailRelations).toHaveLength(2);
+
+      const emailRelProps = emailRelations.map((r: any) =>
+        JSON.parse(r.properties)
+      );
+
+      // "Main" label should map to is_primary: true
+      const mainEmailRel = emailRelProps.find((p: any) => p.type === 'main');
+      expect(mainEmailRel).toBeTruthy();
+      expect(mainEmailRel.is_primary).toBe(true);
+      expect(mainEmailRel.source).toBe('apple_contacts');
+
+      // "work" label should map to is_primary: false
+      const workEmailRel = emailRelProps.find((p: any) => p.type === 'work');
+      expect(workEmailRel).toBeTruthy();
+      expect(workEmailRel.is_primary).toBe(false);
+      expect(workEmailRel.source).toBe('apple_contacts');
+
+      // Phone relations
+      const phoneRelations = db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = 'has_phone' ORDER BY created_at"
+        )
+        .all(contactId) as any[];
+      expect(phoneRelations).toHaveLength(2);
+
+      const phoneRelProps = phoneRelations.map((r: any) =>
+        JSON.parse(r.properties)
+      );
+
+      // "Primary" label should map to is_primary: true (via "main" mapping)
+      // Note: "Primary" maps to "main" via mapAppleLabelToType
+      // but is_primary is set by label containing 'main' or 'primary'
+      const primaryPhoneRel = phoneRelProps.find(
+        (p: any) => p.is_primary === true
+      );
+      expect(primaryPhoneRel).toBeTruthy();
+      expect(primaryPhoneRel.source).toBe('apple_contacts');
+
+      // "Cell" label should map to type "mobile", not primary
+      const cellPhoneRel = phoneRelProps.find((p: any) => p.type === 'mobile');
+      expect(cellPhoneRel).toBeTruthy();
+      expect(cellPhoneRel.is_primary).toBe(false);
+    });
+
+    it('should link contact methods to the correct contact via relations', async () => {
+      // Import two contacts with distinct emails/phones
+      const contact1: AppleContact = {
+        identifier: 'apple-link-1',
+        givenName: 'Alice',
+        familyName: 'Link',
+        emailAddresses: [{ label: 'work', value: 'alice@link.com' }],
+        phoneNumbers: [{ label: 'mobile', value: '+1111111111' }],
+      };
+      const contact2: AppleContact = {
+        identifier: 'apple-link-2',
+        givenName: 'Bob',
+        familyName: 'Link',
+        emailAddresses: [{ label: 'work', value: 'bob@link.com' }],
+        phoneNumbers: [{ label: 'mobile', value: '+2222222222' }],
+      };
+
+      const result1 = await syncService.mapAppleContact(contact1);
+      const result2 = await syncService.mapAppleContact(contact2);
+      expect(result1.success).toBe(true);
+      expect(result2.success).toBe(true);
+
+      // Each contact should have exactly 1 email and 1 phone relation
+      const c1Emails = db
+        .prepare(
+          "SELECT e.* FROM entities e JOIN relations r ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'"
+        )
+        .all(result1.data!.id) as any[];
+      expect(c1Emails).toHaveLength(1);
+      expect(JSON.parse(c1Emails[0].properties).address).toBe('alice@link.com');
+
+      const c2Emails = db
+        .prepare(
+          "SELECT e.* FROM entities e JOIN relations r ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'"
+        )
+        .all(result2.data!.id) as any[];
+      expect(c2Emails).toHaveLength(1);
+      expect(JSON.parse(c2Emails[0].properties).address).toBe('bob@link.com');
+
+      const c1Phones = db
+        .prepare(
+          "SELECT e.* FROM entities e JOIN relations r ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'"
+        )
+        .all(result1.data!.id) as any[];
+      expect(c1Phones).toHaveLength(1);
+      expect(JSON.parse(c1Phones[0].properties).number).toBe('+1111111111');
+
+      const c2Phones = db
+        .prepare(
+          "SELECT e.* FROM entities e JOIN relations r ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'"
+        )
+        .all(result2.data!.id) as any[];
+      expect(c2Phones).toHaveLength(1);
+      expect(JSON.parse(c2Phones[0].properties).number).toBe('+2222222222');
+    });
+
+    it('should deduplicate emails on re-import (same email, same contact)', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-dedup-email',
+        givenName: 'Dedup',
+        familyName: 'Email',
+        emailAddresses: [{ label: 'work', value: 'dedup@example.com' }],
+      };
+
+      // Import twice
+      await syncService.mapAppleContact(appleContact);
+      await syncService.mapAppleContact(appleContact);
+
+      // Should only have 1 Email entity (deduplicated by normalized address)
+      const emails = db
+        .prepare("SELECT * FROM entities WHERE type = 'Email'")
+        .all() as any[];
+      expect(emails).toHaveLength(1);
+      expect(JSON.parse(emails[0].properties).address).toBe(
+        'dedup@example.com'
+      );
+    });
+
+    it('should deduplicate phones on re-import (same phone, same contact)', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-dedup-phone',
+        givenName: 'Dedup',
+        familyName: 'Phone',
+        phoneNumbers: [{ label: 'mobile', value: '+1 (555) 000-1234' }],
+      };
+
+      // Import twice
+      await syncService.mapAppleContact(appleContact);
+      await syncService.mapAppleContact(appleContact);
+
+      // Should only have 1 Phone entity (deduplicated by normalized number)
+      const phones = db
+        .prepare("SELECT * FROM entities WHERE type = 'Phone'")
+        .all() as any[];
+      expect(phones).toHaveLength(1);
+    });
+
+    it('should share email entity when two contacts have the same email', async () => {
+      const contact1: AppleContact = {
+        identifier: 'apple-shared-email-1',
+        givenName: 'Alice',
+        familyName: 'Shared',
+        emailAddresses: [{ label: 'work', value: 'shared@company.com' }],
+      };
+      const contact2: AppleContact = {
+        identifier: 'apple-shared-email-2',
+        givenName: 'Bob',
+        familyName: 'Shared',
+        emailAddresses: [{ label: 'work', value: 'SHARED@COMPANY.COM' }],
+      };
+
+      const result1 = await syncService.mapAppleContact(contact1);
+      const result2 = await syncService.mapAppleContact(contact2);
+      expect(result1.success).toBe(true);
+      expect(result2.success).toBe(true);
+
+      // Only 1 Email entity should exist (case-insensitive dedup)
+      const emails = db
+        .prepare("SELECT * FROM entities WHERE type = 'Email'")
+        .all() as any[];
+      expect(emails).toHaveLength(1);
+
+      // But both contacts should have a has_email relation to it
+      const emailRelations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'has_email'")
+        .all() as any[];
+      expect(emailRelations).toHaveLength(2);
+
+      // Both relations point to the same email entity
+      expect(emailRelations[0].to_entity_id).toBe(
+        emailRelations[1].to_entity_id
+      );
+    });
+
+    it('should map Apple labels to correct PersonalFLOW types', async () => {
+      const appleContact: AppleContact = {
+        identifier: 'apple-label-map',
+        givenName: 'Label',
+        familyName: 'Map',
+        emailAddresses: [
+          { label: 'Work', value: 'w@test.com' },
+          { label: 'Home', value: 'h@test.com' },
+          { label: 'Main', value: 'm@test.com' },
+          { label: 'iCloud', value: 'i@test.com' },
+        ],
+        phoneNumbers: [
+          { label: 'Mobile', value: '+1000000001' },
+          { label: 'Cell', value: '+1000000002' },
+          { label: 'work', value: '+1000000003' },
+          { label: 'Home Fax', value: '+1000000004' },
+        ],
+      };
+
+      const result = await syncService.mapAppleContact(appleContact);
+      expect(result.success).toBe(true);
+      const contactId = result.data!.id;
+
+      // Verify email relation types
+      const emailRels = db
+        .prepare(
+          "SELECT r.properties, e.properties as entity_props FROM relations r JOIN entities e ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'"
+        )
+        .all(contactId) as any[];
+
+      const emailTypeMap = new Map(
+        emailRels.map((r: any) => {
+          const entityProps = JSON.parse(r.entity_props);
+          const relProps = JSON.parse(r.properties);
+          return [entityProps.address, relProps.type];
+        })
+      );
+
+      expect(emailTypeMap.get('w@test.com')).toBe('work');
+      expect(emailTypeMap.get('h@test.com')).toBe('home');
+      expect(emailTypeMap.get('m@test.com')).toBe('main');
+      expect(emailTypeMap.get('i@test.com')).toBe('other'); // unknown label → 'other'
+
+      // Verify phone relation types
+      const phoneRels = db
+        .prepare(
+          "SELECT r.properties, e.properties as entity_props FROM relations r JOIN entities e ON r.to_entity_id = e.id WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'"
+        )
+        .all(contactId) as any[];
+
+      const phoneTypeMap = new Map(
+        phoneRels.map((r: any) => {
+          const entityProps = JSON.parse(r.entity_props);
+          const relProps = JSON.parse(r.properties);
+          return [entityProps.number, relProps.type];
+        })
+      );
+
+      expect(phoneTypeMap.get('+1000000001')).toBe('mobile');
+      expect(phoneTypeMap.get('+1000000002')).toBe('mobile'); // 'Cell' → 'mobile'
+      expect(phoneTypeMap.get('+1000000003')).toBe('work');
+      // 'Home Fax' contains 'home' → 'home'
+      expect(phoneTypeMap.get('+1000000004')).toBe('home');
+    });
+
+    it('should add new contact methods on re-import without duplicating existing ones', async () => {
+      // First import with 1 email
+      const initialContact: AppleContact = {
+        identifier: 'apple-incremental',
+        givenName: 'Incremental',
+        familyName: 'Import',
+        emailAddresses: [{ label: 'work', value: 'incr@test.com' }],
+        phoneNumbers: [{ label: 'mobile', value: '+9999999999' }],
+      };
+
+      const result1 = await syncService.mapAppleContact(initialContact);
+      expect(result1.success).toBe(true);
+
+      // Re-import with additional email and same phone
+      const updatedContact: AppleContact = {
+        identifier: 'apple-incremental',
+        givenName: 'Incremental',
+        familyName: 'Import',
+        emailAddresses: [
+          { label: 'work', value: 'incr@test.com' },
+          { label: 'home', value: 'incr-home@test.com' },
+        ],
+        phoneNumbers: [{ label: 'mobile', value: '+9999999999' }],
+      };
+
+      const result2 = await syncService.mapAppleContact(updatedContact);
+      expect(result2.success).toBe(true);
+
+      // Should have 2 Email entities total (1 existing + 1 new)
+      const emails = db
+        .prepare("SELECT * FROM entities WHERE type = 'Email'")
+        .all() as any[];
+      expect(emails).toHaveLength(2);
+
+      // Should still have only 1 Phone entity
+      const phones = db
+        .prepare("SELECT * FROM entities WHERE type = 'Phone'")
+        .all() as any[];
+      expect(phones).toHaveLength(1);
+
+      // Contact should have 2 email relations and 1 phone relation
+      const contactId = result1.data!.id;
+      const emailRels = db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = 'has_email'"
+        )
+        .all(contactId) as any[];
+      expect(emailRels).toHaveLength(2);
+
+      const phoneRels = db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = 'has_phone'"
+        )
+        .all(contactId) as any[];
+      expect(phoneRels).toHaveLength(1);
     });
 
     it('should handle sync with agent validation', async () => {

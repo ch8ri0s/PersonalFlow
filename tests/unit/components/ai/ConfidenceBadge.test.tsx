@@ -158,18 +158,18 @@ describe('ConfidenceIndicator', () => {
   it('should apply green color for high confidence', () => {
     render(<ConfidenceIndicator confidence={0.9} />);
     const indicator = screen.getByRole('status');
-    expect(indicator).toHaveClass('text-green-600');
+    expect(indicator).toHaveClass('text-success-600');
   });
 
   it('should apply yellow color for medium confidence', () => {
     render(<ConfidenceIndicator confidence={0.7} />);
     const indicator = screen.getByRole('status');
-    expect(indicator).toHaveClass('text-yellow-600');
+    expect(indicator).toHaveClass('text-warning-600');
   });
 
   it('should apply red color for low confidence', () => {
     render(<ConfidenceIndicator confidence={0.4} />);
     const indicator = screen.getByRole('status');
-    expect(indicator).toHaveClass('text-red-600');
+    expect(indicator).toHaveClass('text-error-600');
   });
 });

@@ -17,6 +17,7 @@ import { logger } from '../../../utils/logger';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
+import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import {
   getIntegrationManifest,
   getAllIntegrationManifests,
@@ -28,6 +29,8 @@ import {
 
 /** Shared AuditLogService getter, available after registerPrivacyHandlers() */
 let sharedGetAuditLogService: (() => AuditLogService) | null = null;
+/** Shared TelemetryService getter, available after registerPrivacyHandlers() */
+let sharedGetTelemetryService: (() => Promise<TelemetryService>) | null = null;
 
 /** Returns the lazy AuditLogService getter created during privacy handler registration */
 export function getSharedAuditLogService(): () => AuditLogService {
@@ -37,6 +40,16 @@ export function getSharedAuditLogService(): () => AuditLogService {
     );
   }
   return sharedGetAuditLogService;
+}
+
+/** Returns the shared TelemetryService (single consent authority). Must be awaited. */
+export function getSharedTelemetryService(): Promise<TelemetryService> {
+  if (!sharedGetTelemetryService) {
+    throw new Error(
+      'Privacy handlers must be registered before accessing shared TelemetryService'
+    );
+  }
+  return sharedGetTelemetryService();
 }
 
 export function registerPrivacyHandlers(
@@ -82,21 +95,41 @@ export function registerPrivacyHandlers(
   // Expose the getter for other handler modules
   sharedGetAuditLogService = getAuditLogService;
 
-  function getTelemetryService(): TelemetryService {
-    if (!telemetryService && services.db && services.kgEntityService) {
-      telemetryService = new TelemetryService(
+  let telemetryInitPromise: Promise<TelemetryService> | null = null;
+
+  async function getTelemetryService(): Promise<TelemetryService> {
+    if (telemetryService) return telemetryService;
+    if (telemetryInitPromise) return telemetryInitPromise;
+
+    telemetryInitPromise = (async () => {
+      if (!services.db || !services.kgEntityService) {
+        throw new Error(
+          'TelemetryService not available: database or entity service not initialized'
+        );
+      }
+
+      const secureConfig = new SecureConfigService(services.db);
+      const svc = new TelemetryService(
         services.db,
         services.kgEntityService,
-        getAuditLogService()
+        getAuditLogService(),
+        services.postHogAnalyticsService ?? undefined,
+        secureConfig
       );
-    }
-    if (!telemetryService) {
-      throw new Error(
-        'TelemetryService not available: database or entity service not initialized'
-      );
-    }
-    return telemetryService;
+      await svc.initialize();
+      telemetryService = svc;
+      return svc;
+    })().catch((err) => {
+      // Clear cached promise on failure so next call retries
+      telemetryInitPromise = null;
+      throw err;
+    });
+
+    return telemetryInitPromise;
   }
+
+  // Expose the getter for other handler modules (single consent authority)
+  sharedGetTelemetryService = getTelemetryService;
 
   // Get all integration consent states
   factory.register({
@@ -261,7 +294,7 @@ export function registerPrivacyHandlers(
     schema: schemas.privacy.getTelemetryStatus,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async () => {
-      const result = await getTelemetryService().getTelemetryStatus();
+      const result = await (await getTelemetryService()).getTelemetryStatus();
       if (!result.success) {
         throw new Error(result.error || 'Failed to get telemetry status');
       }
@@ -275,9 +308,9 @@ export function registerPrivacyHandlers(
     schema: schemas.privacy.setTelemetryEnabled,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
-      const result = await getTelemetryService().setTelemetryEnabled(
-        params.enabled
-      );
+      const result = await (
+        await getTelemetryService()
+      ).setTelemetryEnabled(params.enabled);
       if (!result.success) {
         throw new Error(result.error || 'Failed to set telemetry');
       }
@@ -291,7 +324,9 @@ export function registerPrivacyHandlers(
     schema: schemas.privacy.getTelemetryDataDescription,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async () => {
-      const description = getTelemetryService().getTelemetryDataDescription();
+      const description = (
+        await getTelemetryService()
+      ).getTelemetryDataDescription();
       return { success: true, data: description };
     },
   });

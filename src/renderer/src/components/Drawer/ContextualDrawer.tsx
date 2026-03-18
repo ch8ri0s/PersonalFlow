@@ -473,14 +473,14 @@ const EntityActivity: React.FC<{
         className="space-y-4"
       >
         <li className="flex items-start gap-3">
-          <div className="mt-1 h-2 w-2 rounded-full bg-blue-500"></div>
+          <div className="mt-1 h-2 w-2 rounded-full bg-info-600"></div>
           <div>
             <p className="text-sm">Email sent</p>
             <p className="text-xs text-muted-foreground">2 days ago</p>
           </div>
         </li>
         <li className="flex items-start gap-3">
-          <div className="mt-1 h-2 w-2 rounded-full bg-green-500"></div>
+          <div className="mt-1 h-2 w-2 rounded-full bg-success-600"></div>
           <div>
             <p className="text-sm">Added to project</p>
             <p className="text-xs text-muted-foreground">1 week ago</p>

@@ -693,7 +693,7 @@ test.describe('Contact Lifecycle E2E Tests', () => {
       // Check for validation error indicators
       const hasErrors = await isVisible(
         page,
-        '.text-red-500, .border-red-500, [role="alert"]',
+        '.text-destructive, .border-destructive, [role="alert"]',
         2000
       );
 

@@ -36,12 +36,12 @@ function getRelevanceLevel(similarity: number): RelevanceLevel {
  */
 const levelStyles: Record<RelevanceLevel, { bar: string; text: string }> = {
   high: {
-    bar: 'bg-green-500 dark:bg-green-400',
-    text: 'text-green-700 dark:text-green-300',
+    bar: 'bg-success-600 dark:bg-success-400',
+    text: 'text-success-700 dark:text-success-300',
   },
   medium: {
-    bar: 'bg-yellow-500 dark:bg-yellow-400',
-    text: 'text-yellow-700 dark:text-yellow-300',
+    bar: 'bg-warning-600 dark:bg-warning-400',
+    text: 'text-warning-600 dark:text-warning-400',
   },
   low: {
     bar: 'bg-orange-500 dark:bg-orange-400',
@@ -206,9 +206,9 @@ export const RelevanceBadge: React.FC<RelevanceBadgeProps> = ({
   const level = getRelevanceLevel(similarity);
 
   const badgeStyles: Record<RelevanceLevel, string> = {
-    high: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200',
+    high: 'bg-success-100 text-success-800 dark:bg-success-950/30 dark:text-success-300',
     medium:
-      'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200',
+      'bg-warning-100 text-warning-800 dark:bg-warning-800/30 dark:text-warning-400',
     low: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200',
   };
 
@@ -249,8 +249,8 @@ export const FallbackWarning: React.FC<FallbackWarningProps> = ({
   return (
     <div
       className={cn(
-        'flex items-center gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-2 text-sm text-yellow-800',
-        'dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200',
+        'flex items-center gap-2 rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800',
+        'dark:border-warning-800 dark:bg-warning-800/30 dark:text-warning-400',
         className
       )}
       role="alert"

@@ -29,7 +29,7 @@ describe('uiStore - viewMode', () => {
         filterPanelOpen: false,
         nodeDetailOpen: false,
         degrees: 2,
-        graphViewMode: 'workRelationships',
+        graphViewMode: 'allRelationships',
         selectedRelations: [],
         selectedTags: [],
         graphStats: {

@@ -27,6 +27,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Connection recommendation from backend intelligence service
@@ -231,9 +232,9 @@ export const ConnectionRecommendationsPanel: React.FC<
 
   // Get confidence color
   const getConfidenceColor = (score: number) => {
-    if (score >= 0.8) return 'text-green-600 bg-green-100';
-    if (score >= 0.6) return 'text-blue-600 bg-blue-100';
-    if (score >= 0.4) return 'text-amber-600 bg-amber-100';
+    if (score >= 0.8) return 'text-success-600 bg-success-100';
+    if (score >= 0.6) return 'text-info-600 bg-info-100';
+    if (score >= 0.4) return 'text-warning-600 bg-warning-100';
     return 'text-gray-600 bg-gray-100';
   };
 
@@ -241,11 +242,11 @@ export const ConnectionRecommendationsPanel: React.FC<
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'high':
-        return 'bg-red-100 text-red-800';
+        return 'bg-error-100 text-error-700';
       case 'medium':
-        return 'bg-amber-100 text-amber-800';
+        return 'bg-warning-100 text-warning-800';
       case 'low':
-        return 'bg-green-100 text-green-800';
+        return 'bg-success-100 text-success-800';
       default:
         return 'bg-gray-100 text-gray-600';
     }
@@ -255,11 +256,11 @@ export const ConnectionRecommendationsPanel: React.FC<
   const getUrgencyColor = (urgency: string) => {
     switch (urgency) {
       case 'high':
-        return 'text-red-600';
+        return 'text-error-600';
       case 'medium':
-        return 'text-amber-600';
+        return 'text-warning-600';
       case 'low':
-        return 'text-green-600';
+        return 'text-success-600';
       default:
         return 'text-gray-600';
     }
@@ -290,7 +291,7 @@ export const ConnectionRecommendationsPanel: React.FC<
         </CardHeader>
         <CardContent className="flex items-center justify-center h-64">
           <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">
               Analyzing your network for recommendations...
             </p>
@@ -305,7 +306,7 @@ export const ConnectionRecommendationsPanel: React.FC<
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-red-600">
+          <CardTitle className="flex items-center gap-2 text-error-600">
             <Lightbulb className="h-5 w-5" />
             Recommendations Error
           </CardTitle>
@@ -481,7 +482,7 @@ export const ConnectionRecommendationsPanel: React.FC<
                         )}
 
                       {recommendation.reasoning.potential_value && (
-                        <div className="text-sm text-blue-600 bg-blue-50 p-2 rounded">
+                        <div className="text-sm text-info-600 bg-info-50 p-2 rounded">
                           💡 {recommendation.reasoning.potential_value}
                         </div>
                       )}
@@ -502,16 +503,16 @@ export const ConnectionRecommendationsPanel: React.FC<
                                 className="flex items-center gap-3 text-sm p-2 bg-muted/50 rounded"
                               >
                                 {suggestion.type === 'email' && (
-                                  <Mail className="h-4 w-4 text-blue-500" />
+                                  <Mail className="h-4 w-4 text-info-600" />
                                 )}
                                 {suggestion.type === 'linkedin' && (
-                                  <Link className="h-4 w-4 text-blue-500" />
+                                  <Link className="h-4 w-4 text-info-600" />
                                 )}
                                 {suggestion.type === 'introduction' && (
                                   <Users className="h-4 w-4 text-purple-500" />
                                 )}
                                 {suggestion.type === 'meeting' && (
-                                  <Calendar className="h-4 w-4 text-green-500" />
+                                  <Calendar className="h-4 w-4 text-success-600" />
                                 )}
 
                                 <div className="flex-1">

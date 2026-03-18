@@ -34,7 +34,7 @@ export const GmailPanelAlerts: React.FC<GmailPanelAlertsProps> = ({
           data-testid="gmail-suggestions-panel-success-alert"
         >
           <TrendingUp className="h-4 w-4" />
-          <AlertDescription className="text-green-700">
+          <AlertDescription className="text-success-700">
             {successMessage}
           </AlertDescription>
         </Alert>

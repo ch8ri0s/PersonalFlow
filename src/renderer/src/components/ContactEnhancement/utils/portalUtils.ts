@@ -51,9 +51,9 @@ export function getColors() {
     muted: getColor('--color-muted'),
     mutedForeground: getColor('--color-muted-foreground'),
     border: getColor('--color-border'),
-    primary: getColor('--color-blue-primary'),
-    primaryForeground: getColor('--color-blue-primary-foreground'),
-    accent: getColor('--color-blue-accent'),
+    primary: getColor('--color-action-primary'),
+    primaryForeground: getColor('--color-action-primary-foreground'),
+    accent: getColor('--color-action-accent'),
     card: getColor('--color-card'),
     cardForeground: getColor('--color-card-foreground'),
   };

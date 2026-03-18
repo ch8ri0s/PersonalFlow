@@ -21,17 +21,17 @@ export const EnhancementErrorView: React.FC<EnhancementErrorViewProps> = ({
   return (
     <Alert
       data-testid={testId}
-      className="mb-6 border-red-200 bg-red-50 dark:bg-red-950"
+      className="mb-6 border-error-300 bg-error-50 dark:bg-error-950"
     >
-      <AlertCircle className="w-4 h-4 text-red-600" />
-      <AlertDescription className="text-red-700 dark:text-red-300">
+      <AlertCircle className="w-4 h-4 text-error-600" />
+      <AlertDescription className="text-error-700 dark:text-error-300">
         {error}
         <Button
           data-testid={`${testId}-retry`}
           onClick={onRetry}
           variant="ghost"
           size="sm"
-          className="ml-2 h-auto p-0 text-red-700 dark:text-red-300 underline"
+          className="ml-2 h-auto p-0 text-error-700 dark:text-error-300 underline"
         >
           Try again
         </Button>

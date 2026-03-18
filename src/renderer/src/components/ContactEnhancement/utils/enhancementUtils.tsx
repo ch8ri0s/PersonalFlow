@@ -9,13 +9,13 @@ export const getSourceIcon = (source: string): React.ReactNode => {
 };
 
 export const getSourceColor = (source: string): string => {
-  if (source === 'linkedin') return 'bg-blue-accent text-blue-primary';
+  if (source === 'linkedin') return 'bg-action-accent text-action-primary';
   if (source === 'google') return 'bg-green-accent text-green-primary';
   return 'bg-accent text-accent-foreground';
 };
 
 export const getConfidenceColor = (confidence: number): string => {
-  if (confidence >= 0.8) return 'text-green-600 dark:text-green-400';
-  if (confidence >= 0.6) return 'text-yellow-600 dark:text-yellow-400';
-  return 'text-red-600 dark:text-red-400';
+  if (confidence >= 0.8) return 'text-success-600 dark:text-success-400';
+  if (confidence >= 0.6) return 'text-warning-600 dark:text-warning-400';
+  return 'text-error-600 dark:text-error-300';
 };

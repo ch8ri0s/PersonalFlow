@@ -20,8 +20,8 @@ import type { RelationOption } from '../../../../../../specs/004-merge-field-sel
  */
 const PLATFORM_COLORS: Record<string, string> = {
   google_meet:
-    'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
-  zoom: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
+    'bg-success-100 text-success-800 dark:bg-success-950/30 dark:text-success-400',
+  zoom: 'bg-info-100 text-info-700 dark:bg-info-700/30 dark:text-info-400',
   teams:
     'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400',
   other: 'bg-gray-100 text-gray-800 dark:bg-gray-800/30 dark:text-gray-400',
@@ -187,7 +187,7 @@ const MeetingOptionItem: React.FC<MeetingOptionItemProps> = ({
             </span>
             {option.is_primary && (
               <Star
-                className="h-3 w-3 text-yellow-500 fill-yellow-500"
+                className="h-3 w-3 text-warning-600 fill-warning-600"
                 aria-label={t('duplicates.fieldSelection.primary', 'Primary')}
               />
             )}

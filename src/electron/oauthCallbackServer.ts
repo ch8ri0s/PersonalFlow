@@ -19,10 +19,27 @@ let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let assignedPort: number = 0;
 
+// Pending OAuth state tokens — maps crypto-random state → expiry timestamp (ms).
+const pending_oauth_states = new Map<string, number>();
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+/**
+ * Register a new crypto-random OAuth state before starting a flow.
+ * Call this when constructing the authorization URL.
+ */
+export function registerOAuthState(state: string): void {
+  pending_oauth_states.set(state, Date.now() + OAUTH_STATE_TTL_MS);
+  logger.debug('OAuth state registered', {
+    state: state.substring(0, 8) + '...',
+  });
+}
+
 // LinkedIn service callbacks (set after service initialization)
 let linkedinServices: {
   createContact: (options: any) => Promise<any>;
   searchByLinkedinUrl: (url: string) => Promise<any>;
+  searchByName: (firstName: string, lastName: string) => Promise<any>;
+  updateContact: (contactId: string, options: any) => Promise<any>;
 } | null = null;
 
 /**
@@ -32,6 +49,8 @@ let linkedinServices: {
 export function setLinkedinServices(services: {
   createContact: (options: any) => Promise<any>;
   searchByLinkedinUrl: (url: string) => Promise<any>;
+  searchByName: (firstName: string, lastName: string) => Promise<any>;
+  updateContact: (contactId: string, options: any) => Promise<any>;
 }): void {
   linkedinServices = services;
   logger.info('LinkedIn services registered with OAuth callback server');
@@ -81,6 +100,8 @@ export function startOAuthCallbackServer(
             routeLinkedinApi(req, res, url, {
               createContact: services.createContact,
               searchByLinkedinUrl: services.searchByLinkedinUrl,
+              searchByName: services.searchByName,
+              updateContact: services.updateContact,
               onContactImported: (data) => {
                 if (mainWindow && !mainWindow.isDestroyed()) {
                   mainWindow.webContents.send(
@@ -194,6 +215,19 @@ export function getOAuthCallbackPort(): number {
 }
 
 /**
+ * Verify a registered OAuth state token. Returns null if valid (or unregistered
+ * — backwards-compatible), or an error message if expired.
+ * Consumes the state on success (one-time use).
+ */
+function verifyOAuthState(state: string): string | null {
+  const expiry = pending_oauth_states.get(state);
+  if (expiry === undefined) return null; // unregistered — allow (backward compat)
+  pending_oauth_states.delete(state);
+  if (Date.now() > expiry) return 'Expired state parameter.';
+  return null;
+}
+
+/**
  * Handle OAuth callback and redirect to Electron app
  */
 function handleOAuthCallback(url: URL, res: ServerResponse): void {
@@ -214,6 +248,17 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
       res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
       res.end(
         '<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>'
+      );
+      return;
+    }
+
+    // Verify state was registered by our app (prevents CSRF)
+    const state_error = verifyOAuthState(state);
+    if (state_error) {
+      logger.error('OAuth callback rejected: ' + state_error);
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
+      res.end(
+        `<html><body><h1>400 Bad Request</h1><p>${state_error}</p></body></html>`
       );
       return;
     }

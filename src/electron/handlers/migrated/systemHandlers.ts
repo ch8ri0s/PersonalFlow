@@ -148,7 +148,7 @@ export function registerSystemHandlers(
             type: params.type,
           },
           {
-            limit: params.limit || 100,
+            limit: params.limit || 5000,
             offset: params.offset || 0,
             order_by: params.sort?.[0]?.field,
             order_direction: params.sort?.[0]?.direction,
@@ -156,7 +156,13 @@ export function registerSystemHandlers(
         );
 
         // Transform Contact and Company entities to include camelCase properties
-        if (result.success && result.data?.entities && services.db) {
+        // Skip hydration/transformation when lightweight=true (used by graph view)
+        if (
+          result.success &&
+          result.data?.entities &&
+          services.db &&
+          !params.lightweight
+        ) {
           if (params.type === 'Contact') {
             // Auto-hydrate contacts with emails/phones using batch hydration
             let entitiesToTransform = result.data.entities;
@@ -188,17 +194,30 @@ export function registerSystemHandlers(
               data: {
                 entities: transformedEntities,
                 total: result.data.total,
+                limit: result.data.limit,
+                offset: result.data.offset,
               },
             };
           } else if (params.type === 'Company') {
             const { transformEntityToCompany } =
               await import('../../../services/transformers/entityToCompany.js');
+            const { RelationRepository } =
+              await import('../../../repositories/RelationRepository.js');
+
+            // Batch-fetch company contact counts to avoid N+1
+            const relationRepo = new RelationRepository(services.db!);
+            const companyCountsMap =
+              await relationRepo.batchCountRelatedEntities(
+                result.data.entities.map((e: any) => e.id),
+                'Contact'
+              );
 
             const transformedEntities = await Promise.all(
               result.data.entities.map(async (entity: any) => {
                 return await transformEntityToCompany(
                   entity,
-                  services.db! as any
+                  services.db! as any,
+                  companyCountsMap.get(entity.id) ?? 0
                 );
               })
             );
@@ -208,6 +227,8 @@ export function registerSystemHandlers(
               data: {
                 entities: transformedEntities,
                 total: result.data.total,
+                limit: result.data.limit,
+                offset: result.data.offset,
               },
             };
           }

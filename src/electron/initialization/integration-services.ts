@@ -17,11 +17,19 @@ import { LinkedInService } from '../../services/kg/integrations/LinkedInService'
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
+import { MacContactsChangeDetector } from '../../services/kg/integrations/MacContactsChangeDetector';
+import { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
+import { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
+import { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
+import { ChangeQueueRepository } from '../../repositories/ChangeQueueRepository';
+import { WriteBackQueueRepository } from '../../repositories/WriteBackQueueRepository';
+import { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { PlatformChecker } from '../../utils/PlatformChecker';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
+import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 
 /**
  * Initialize integration services
@@ -42,9 +50,13 @@ export async function initializeIntegrationServices(
   opikService: OpikService;
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;
+  macContactsChangeService: MacContactsChangeService;
+  writeBackQueueService: WriteBackQueueService;
+  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
+  autoSyncScheduler: AppleContactsAutoSyncScheduler;
 }> {
   const {
     kgEntityService,
@@ -65,7 +77,7 @@ export async function initializeIntegrationServices(
     kgSettingsService
   );
   const opikService = new OpikService(kgEntityService, kgSettingsService);
-  const postHogService = new PostHogService(kgEntityService, kgSettingsService);
+  const postHogService = new PostHogService();
   const appleSyncService = new AppleContactsSyncService(
     db as any,
     kgEntityService,
@@ -74,6 +86,43 @@ export async function initializeIntegrationServices(
     transactionManager,
     new PlatformChecker()
   );
+  appleSyncService.setSettingsService(kgSettingsService);
+  // Story 9-2: Change detection services
+  const appleSyncStateRepo = new AppleSyncStateRepository(db as any);
+  const changeQueueRepo = new ChangeQueueRepository(db as any);
+  const changeDetector = new MacContactsChangeDetector(
+    (appleSyncService as any).getMacContactsBridge?.() || {
+      getChanges: async () => ({ contacts: [], deletes: [] }),
+    },
+    appleSyncStateRepo,
+    changeQueueRepo
+  );
+  const macContactsChangeService = new MacContactsChangeService({
+    changeDetector,
+    changeQueueRepo,
+    syncStateRepo: appleSyncStateRepo,
+    entityService: kgEntityService as any,
+    relationshipService: kgRelationshipService as any,
+  });
+
+  // Story 9-5: Auto-sync scheduler
+  const autoSyncScheduler = new AppleContactsAutoSyncScheduler({
+    changeService: macContactsChangeService,
+    settingsService: kgSettingsService as any,
+    syncService: appleSyncService as any,
+  });
+
+  // Story 9-3: Write-back and conflict services
+  const writeBackQueueRepo = new WriteBackQueueRepository(db as any);
+  const writeBackQueueService = new WriteBackQueueService(
+    writeBackQueueRepo,
+    appleSyncStateRepo
+  );
+  const conflictDetectionService = new ConflictDetectionService(
+    kgEntityService as any,
+    appleSyncStateRepo
+  );
+
   const navigationTrackingService = new NavigationTrackingService(db as any);
 
   // Story 6-8: Network status and offline queue services
@@ -84,7 +133,6 @@ export async function initializeIntegrationServices(
     gmailService.initialize(),
     linkedinService.initialize(),
     opikService.initialize(),
-    postHogService.initialize(),
     appleSyncService.initialize(),
     navigationTrackingService.initialize(),
   ]);
@@ -93,8 +141,11 @@ export async function initializeIntegrationServices(
   networkStatusService.start();
   offlineQueueService.start();
 
+  // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
+  await autoSyncScheduler.start();
+
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking, NetworkStatus, OfflineQueue'
+    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue'
   );
 
   return {
@@ -104,8 +155,12 @@ export async function initializeIntegrationServices(
     opikService,
     postHogService,
     appleSyncService,
+    macContactsChangeService,
+    writeBackQueueService,
+    conflictDetectionService,
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
+    autoSyncScheduler,
   };
 }

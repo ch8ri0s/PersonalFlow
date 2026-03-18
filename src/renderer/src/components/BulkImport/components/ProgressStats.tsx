@@ -58,11 +58,11 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
             <p className="text-xs text-muted-foreground">
               {t('importProgress.successful')}
             </p>
-            <p className="text-xl font-bold text-green-600 dark:text-green-400">
+            <p className="text-xl font-bold text-success-600 dark:text-success-400">
               {progress.successful_rows}
             </p>
           </div>
-          <CheckCircle className="w-6 h-6 text-green-600 dark:text-green-500" />
+          <CheckCircle className="w-6 h-6 text-success-600 dark:text-success-400" />
         </div>
       </div>
 
@@ -75,11 +75,11 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
             <p className="text-xs text-muted-foreground">
               {t('importProgress.failed')}
             </p>
-            <p className="text-xl font-bold text-red-600 dark:text-red-400">
+            <p className="text-xl font-bold text-error-600 dark:text-error-300">
               {progress.failed_rows}
             </p>
           </div>
-          <XCircle className="w-6 h-6 text-red-600 dark:text-red-500" />
+          <XCircle className="w-6 h-6 text-error-600 dark:text-error-500" />
         </div>
       </div>
 

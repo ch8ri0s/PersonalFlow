@@ -73,6 +73,35 @@ export class AppleSyncStateRepository {
   }
 
   /**
+   * Find sync state by internal ID
+   * @param id - Sync state UUID (internal id column)
+   * @returns Sync state or null if not found
+   */
+  async findById(id: string): Promise<SyncState | null> {
+    try {
+      const sql = `
+        SELECT * FROM apple_sync_state
+        WHERE id = ?
+        LIMIT 1
+      `;
+
+      const row = this.db.prepare(sql).get(id) as any;
+
+      if (!row) {
+        return null;
+      }
+
+      return this.rowToSyncState(row);
+    } catch (error) {
+      logger.error('Failed to find sync state by ID:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        id,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Find sync state by contact ID
    * @param contactId - Entity ID of the contact
    * @returns Sync state or null if not found
@@ -111,20 +140,23 @@ export class AppleSyncStateRepository {
     direction?: 'to_apple' | 'from_apple' | 'bidirectional';
   }): Promise<SyncState[]> {
     try {
-      let sql = 'SELECT * FROM apple_sync_state WHERE 1=1';
+      let sql = `SELECT s.*, e.name AS contact_name
+        FROM apple_sync_state s
+        LEFT JOIN entities e ON s.contact_id = e.id
+        WHERE 1=1`;
       const params: any[] = [];
 
       if (filter?.status) {
-        sql += ' AND sync_status = ?';
+        sql += ' AND s.sync_status = ?';
         params.push(filter.status);
       }
 
       if (filter?.direction) {
-        sql += ' AND sync_direction = ?';
+        sql += ' AND s.sync_direction = ?';
         params.push(filter.direction);
       }
 
-      sql += ' ORDER BY last_synced DESC';
+      sql += ' ORDER BY s.last_synced DESC';
 
       const rows = this.db.prepare(sql).all(...params) as any[];
 
@@ -295,6 +327,31 @@ export class AppleSyncStateRepository {
   }
 
   /**
+   * Delete all sync states and return affected contact IDs
+   * @returns Array of contact IDs that had sync states
+   */
+  async deleteAll(): Promise<string[]> {
+    try {
+      const rows = this.db
+        .prepare(
+          'SELECT DISTINCT contact_id FROM apple_sync_state WHERE contact_id IS NOT NULL'
+        )
+        .all() as Array<{ contact_id: string }>;
+      const contactIds = rows.map((r) => r.contact_id);
+
+      this.db.prepare('DELETE FROM apple_sync_state').run();
+
+      logger.info('All sync states deleted', { count: contactIds.length });
+      return contactIds;
+    } catch (error) {
+      logger.error('Failed to delete all sync states:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Delete sync state by contact ID
    * @param contactId - Contact entity ID
    */
@@ -369,6 +426,7 @@ export class AppleSyncStateRepository {
       metadata: row.metadata ? JSON.parse(row.metadata) : {},
       created_at: row.created_at ? new Date(row.created_at) : undefined,
       updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      contact_name: row.contact_name ?? null,
     };
   }
 }

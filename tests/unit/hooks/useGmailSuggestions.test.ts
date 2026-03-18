@@ -3,8 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGmailSuggestions } from '../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
-// Analytics tracking mock - hook uses window.kg.analytics.track
-const mockAnalyticsTrack = vi.fn();
+const mockInvoke = vi.fn();
 
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
@@ -19,13 +18,10 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 describe('useGmailSuggestions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Set up window.kg.analytics.track for analytics tracking
+    // Set up window.kg.invoke for analytics tracking via IPC
     window.kg = {
       ...window.kg,
-      invoke: vi.fn(),
-      analytics: {
-        track: mockAnalyticsTrack,
-      },
+      invoke: mockInvoke,
     } as any;
   });
 
@@ -138,7 +134,9 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should handle service errors gracefully', async () => {
-      window.kg.invoke.mockRejectedValue(new Error('Gmail service unavailable'));
+      window.kg.invoke.mockRejectedValue(
+        new Error('Gmail service unavailable')
+      );
 
       const { result } = renderHook(() => useGmailSuggestions());
 
@@ -207,15 +205,17 @@ describe('useGmailSuggestions', () => {
           email: `user${i}@example.com`,
         }));
 
-      window.kg.invoke
-        .mockResolvedValueOnce({
-          success: true,
-          data: mockSuggestions,
-        })
-        .mockResolvedValueOnce({
-          success: true,
-          data: [],
-        });
+      let gmailCallCount = 0;
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'gmail:getContactSuggestions') {
+          gmailCallCount++;
+          if (gmailCallCount === 1) {
+            return Promise.resolve({ success: true, data: mockSuggestions });
+          }
+          return Promise.resolve({ success: true, data: [] });
+        }
+        return Promise.resolve({ success: true });
+      });
 
       const { result } = renderHook(() => useGmailSuggestions());
 
@@ -229,10 +229,10 @@ describe('useGmailSuggestions', () => {
         await result.current.changePage(2);
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'gmail:getContactSuggestions',
-        { limit: 10, offset: 10 }
-      );
+      expect(mockInvoke).toHaveBeenCalledWith('gmail:getContactSuggestions', {
+        limit: 10,
+        offset: 10,
+      });
       expect(result.current.pagination.currentPage).toBe(2);
     });
   });
@@ -243,10 +243,15 @@ describe('useGmailSuggestions', () => {
         { id: 'gmail-1', name: 'Jane Smith', email: 'jane@example.com' },
       ];
 
-      // Setup initial suggestions
-      window.kg.invoke.mockResolvedValueOnce({
-        success: true,
-        data: mockSuggestions,
+      // Route-based mock: analytics calls succeed, gmail calls return data
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'gmail:getContactSuggestions') {
+          return Promise.resolve({ success: true, data: mockSuggestions });
+        }
+        if (channel === 'gmail:rejectSuggestion') {
+          return Promise.resolve({ success: true, data: { rejected: true } });
+        }
+        return Promise.resolve({ success: true });
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -255,21 +260,15 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      // Mock successful rejection via KG invoke
-      window.kg.invoke.mockResolvedValueOnce({
-        success: true,
-        data: { rejected: true },
-      });
-
       await act(async () => {
         await result.current.rejectSuggestion('gmail-1', 'not_relevant');
       });
 
       // Should call the Gmail reject service via KG
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'gmail:rejectSuggestion',
-        { suggestionId: 'gmail-1', reason: 'not_relevant' }
-      );
+      expect(mockInvoke).toHaveBeenCalledWith('gmail:rejectSuggestion', {
+        suggestionId: 'gmail-1',
+        reason: 'not_relevant',
+      });
     });
   });
 
@@ -286,22 +285,28 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
-        'gmail_suggestions_load_started',
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          page: 1,
-          items_per_page: 10,
-          source: 'contact_intelligence_panel',
+          event: 'gmail_suggestions_load_started',
+          properties: expect.objectContaining({
+            page: 1,
+            items_per_page: 10,
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
 
-      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
-        'gmail_suggestions_load_completed',
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          suggestions_count: 1,
-          page: 1,
-          total_pages: 1,
-          source: 'contact_intelligence_panel',
+          event: 'gmail_suggestions_load_completed',
+          properties: expect.objectContaining({
+            suggestions_count: 1,
+            page: 1,
+            total_pages: 1,
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
     });
@@ -315,12 +320,15 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
-        'gmail_suggestions_load_error',
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          error: 'Network error',
-          page: 1,
-          source: 'contact_intelligence_panel',
+          event: 'gmail_suggestions_load_error',
+          properties: expect.objectContaining({
+            error: 'Network error',
+            page: 1,
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
     });

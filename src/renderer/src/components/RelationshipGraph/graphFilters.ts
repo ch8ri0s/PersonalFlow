@@ -60,6 +60,48 @@ export function applyGraphFilters(
 }
 
 /**
+ * Remove Company and Tag nodes that have fewer than `minConnections` edges.
+ * These "dead-end" hub nodes add visual clutter without revealing relationships.
+ * Contact nodes are never removed by this filter.
+ */
+export function removeInsignificantHubs(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  minConnections = 2
+): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const HUB_TYPES = new Set(['Company', 'Tag']);
+
+  // Count edges per node
+  const edgeCount = new Map<string, number>();
+  edges.forEach((edge) => {
+    edgeCount.set(edge.source, (edgeCount.get(edge.source) || 0) + 1);
+    edgeCount.set(edge.target, (edgeCount.get(edge.target) || 0) + 1);
+  });
+
+  // Find hub nodes to remove
+  const removedIds = new Set<string>();
+  nodes.forEach((node) => {
+    if (
+      HUB_TYPES.has(node.type) &&
+      (edgeCount.get(node.id) || 0) < minConnections
+    ) {
+      removedIds.add(node.id);
+    }
+  });
+
+  if (removedIds.size === 0) {
+    return { nodes, edges };
+  }
+
+  return {
+    nodes: nodes.filter((n) => !removedIds.has(n.id)),
+    edges: edges.filter(
+      (e) => !removedIds.has(e.source) && !removedIds.has(e.target)
+    ),
+  };
+}
+
+/**
  * Remove orphaned nodes that have no connections after filtering.
  * Optionally preserves specific node IDs (e.g. the center node).
  */

@@ -47,12 +47,12 @@ interface IEntityService {
  * Interface for RelationshipService dependency
  */
 interface IRelationshipService {
-  createRelation(
-    fromId: string,
-    toId: string,
-    relationType: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<Record<string, unknown>>>;
+  createRelation(options: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, any>;
+  }): Promise<ServiceResult<Record<string, unknown>>>;
   deleteRelation(
     relationId: string
   ): Promise<ServiceResult<Record<string, unknown>>>;
@@ -167,19 +167,19 @@ export class PathBookmarkService {
       const savedPathEntity = createResult.data;
 
       // Create relations to start and end entities for graph traversal
-      await this.relationshipService.createRelation(
-        savedPathEntity.id,
-        path[0],
-        'path_starts_at',
-        { created_at: new Date().toISOString() }
-      );
+      await this.relationshipService.createRelation({
+        from: savedPathEntity.id,
+        to: path[0],
+        type: 'path_starts_at',
+        properties: { created_at: new Date().toISOString() },
+      });
 
-      await this.relationshipService.createRelation(
-        savedPathEntity.id,
-        path[path.length - 1],
-        'path_ends_at',
-        { created_at: new Date().toISOString() }
-      );
+      await this.relationshipService.createRelation({
+        from: savedPathEntity.id,
+        to: path[path.length - 1],
+        type: 'path_ends_at',
+        properties: { created_at: new Date().toISOString() },
+      });
 
       // Transform to frontend format
       const savedPath: SavedPath = {

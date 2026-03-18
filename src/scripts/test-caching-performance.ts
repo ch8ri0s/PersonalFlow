@@ -131,7 +131,11 @@ async function performanceBenchmark() {
     relationshipService.clearStatementCache();
     const contactId = contacts[i % contacts.length];
     const emailId = emails[i % emails.length];
-    await relationshipService.createRelation(contactId, emailId, 'has_email');
+    await relationshipService.createRelation({
+      from: contactId,
+      to: emailId,
+      type: 'has_email',
+    });
   }
   const relWithoutCacheTime = performance.now() - relWithoutCacheStart;
 
@@ -140,7 +144,11 @@ async function performanceBenchmark() {
   for (let i = 0; i < 50; i++) {
     const contactId = contacts[i % contacts.length];
     const emailId = emails[i % emails.length];
-    await relationshipService.createRelation(contactId, emailId, 'has_email');
+    await relationshipService.createRelation({
+      from: contactId,
+      to: emailId,
+      type: 'has_email',
+    });
   }
   const relWithCacheTime = performance.now() - relWithCacheStart;
 

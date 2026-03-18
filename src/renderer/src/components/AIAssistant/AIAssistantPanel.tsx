@@ -17,6 +17,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import AIContextBar from './ui/AIContextBar';
 import AIProcessingDashboard from './components/AIProcessingDashboard';
 import AIContextualChat from './components/AIContextualChat';
@@ -141,7 +142,9 @@ const RecentEmailsCard: React.FC<{
           </div>
         ) : error ? (
           <div className="text-center py-3">
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p className="text-sm text-error-600 dark:text-error-300">
+              {error}
+            </p>
           </div>
         ) : emails.length > 0 ? (
           <div className="space-y-1">
@@ -204,7 +207,7 @@ const UpcomingEventsCard: React.FC<{
           </div>
         ) : error ? (
           <div className="text-center py-3">
-            <p className="text-sm text-amber-600 dark:text-amber-400">
+            <p className="text-sm text-warning-600 dark:text-warning-400">
               {error}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
@@ -408,8 +411,8 @@ const GmailSyncPanel: React.FC = () => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-6">
-        <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-        <span>{t('aiPanel.loadingGmail')}</span>
+        <LoadingSpinner size="sm" centered={false} />
+        <span className="ml-2">{t('aiPanel.loadingGmail')}</span>
       </div>
     );
   }
@@ -424,7 +427,7 @@ const GmailSyncPanel: React.FC = () => {
           {connectionStatus.connected ? (
             <Badge
               variant="default"
-              className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
+              className="bg-success-100 text-success-800 dark:bg-success-950 dark:text-success-300"
             >
               <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
               {t('aiPanel.connected')}
@@ -512,8 +515,8 @@ const GmailSyncPanel: React.FC = () => {
             )}
           </Button>
           {connectionStatus.error && (
-            <div className="bg-red-50 dark:bg-red-950 p-3 rounded-lg">
-              <p className="text-sm text-red-700 dark:text-red-300">
+            <div className="bg-error-50 dark:bg-error-950 p-3 rounded-lg">
+              <p className="text-sm text-error-700 dark:text-error-300">
                 {connectionStatus.error}
               </p>
             </div>
@@ -738,8 +741,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   flex items-center space-x-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors
                   ${
                     activeMode === mode.key
-                      ? 'bg-blue-accent text-blue-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-blue-accent/50'
+                      ? 'bg-action-accent text-action-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-action-accent/50'
                   }
                 `}
               >
@@ -832,7 +835,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <config.icon
-              className="w-5 h-5 text-blue-primary"
+              className="w-5 h-5 text-action-primary"
               aria-hidden="true"
             />
             <h2 className="text-lg font-semibold text-foreground">
@@ -842,7 +845,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           <button
             onClick={onClose}
             aria-label={t('aiPanel.closePanel')}
-            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-blue-accent/50 transition-colors"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-action-accent/50 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

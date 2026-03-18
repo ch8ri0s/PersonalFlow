@@ -26,6 +26,7 @@ import { BulkApproveConfirmDialog } from '../ai/BulkApproveConfirmDialog';
 import { ExtractionProgress } from '../ai/ExtractionProgress';
 import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
+import { LoadingSpinner } from '../LoadingSpinner';
 import { useSuggestionsInbox } from './useSuggestionsInbox';
 
 export interface SuggestionsInboxProps {
@@ -291,22 +292,9 @@ const BulkActionsBar = ({
   );
 };
 
-const LoadingSpinner = () => (
+const SuggestionsLoadingSpinner = () => (
   <div className="flex items-center justify-center py-12">
-    <svg
-      className="h-8 w-8 animate-spin text-muted-foreground"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-      />
-    </svg>
+    <LoadingSpinner size="md" centered={false} />
     <span className="sr-only">Loading suggestions...</span>
   </div>
 );
@@ -374,7 +362,9 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
-      {inbox.isLoading && inbox.suggestions.length === 0 && <LoadingSpinner />}
+      {inbox.isLoading && inbox.suggestions.length === 0 && (
+        <SuggestionsLoadingSpinner />
+      )}
       {!inbox.isLoading && inbox.suggestions.length === 0 && (
         <EmptyState status={inbox.statusFilter} />
       )}

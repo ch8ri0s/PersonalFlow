@@ -181,13 +181,13 @@ test.describe('Manual Contact CRUD Test', () => {
 
         // Check if there are any error messages
         const errorMessages = await page
-          .locator('.error, [role="alert"], .text-red-500')
+          .locator('.error, [role="alert"], .text-destructive')
           .count();
         console.log('Error messages found:', errorMessages);
 
         if (errorMessages > 0) {
           const errorText = await page
-            .locator('.error, [role="alert"], .text-red-500')
+            .locator('.error, [role="alert"], .text-destructive')
             .first()
             .textContent();
           console.log('Error message:', errorText);

@@ -41,11 +41,6 @@ import {
 describe('useAnalytics', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(analytics.getStatus).mockResolvedValue({
-      enabled: true,
-      userId: 'test-user',
-      sessionId: 'test-session',
-    });
   });
 
   afterEach(() => {
@@ -125,27 +120,20 @@ describe('useAnalytics', () => {
       await result.current.trackError(error, { context: 'test' });
     });
 
-    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
-      error,
-      { context: 'test' },
-      'renderer',
-      'ui_interaction'
-    );
+    expect(vi.mocked(analytics.track)).toHaveBeenCalledWith('error', {
+      error_name: 'Error',
+      error_message: 'Test error',
+      source: 'renderer',
+      action: 'ui_interaction',
+      context: 'test',
+    });
   });
 
-  it('should provide getStatus function', async () => {
+  it('should expose analytics object', () => {
     const { result } = renderHook(() => useAnalytics());
 
-    await act(async () => {
-      const status = await result.current.getStatus();
-      expect(status).toEqual({
-        enabled: true,
-        userId: 'test-user',
-        sessionId: 'test-session',
-      });
-    });
-
-    expect(vi.mocked(analytics.getStatus)).toHaveBeenCalled();
+    expect(result.current.analytics).toBeDefined();
+    expect(result.current.analytics).toBe(analytics);
   });
 
   it('should memoize tracking functions', () => {
@@ -237,12 +225,14 @@ describe('useTrackInteraction', () => {
     expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', {
       button: 'save',
     });
-    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
-      error,
-      { event: 'button_click', button: 'save' },
-      'renderer',
-      'ui_interaction'
-    );
+    expect(vi.mocked(analytics.track)).toHaveBeenCalledWith('error', {
+      error_name: 'Error',
+      error_message: 'Action failed',
+      source: 'renderer',
+      action: 'ui_interaction',
+      event: 'button_click',
+      button: 'save',
+    });
   });
 
   it('should track error when synchronous action throws', async () => {
@@ -262,12 +252,13 @@ describe('useTrackInteraction', () => {
       'button_click',
       undefined
     );
-    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
-      error,
-      { event: 'button_click' },
-      'renderer',
-      'ui_interaction'
-    );
+    expect(vi.mocked(analytics.track)).toHaveBeenCalledWith('error', {
+      error_name: 'Error',
+      error_message: 'Sync action failed',
+      source: 'renderer',
+      action: 'ui_interaction',
+      event: 'button_click',
+    });
   });
 
   it('should re-throw error after tracking', async () => {

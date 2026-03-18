@@ -19,11 +19,11 @@ const getCardClassName = (isAccepted: boolean, isRejected: boolean): string => {
   const baseClasses = 'border rounded-lg p-4 transition-colors';
 
   if (isAccepted) {
-    return `${baseClasses} border-green-300 bg-green-50 dark:bg-green-950 dark:border-green-700`;
+    return `${baseClasses} border-success-300 bg-success-50 dark:bg-success-950 dark:border-success-300`;
   }
 
   if (isRejected) {
-    return `${baseClasses} border-red-300 bg-red-50 dark:bg-red-950 dark:border-red-700`;
+    return `${baseClasses} border-error-300 bg-error-50 dark:bg-error-950 dark:border-error-700`;
   }
 
   return `${baseClasses} border-border bg-background`;

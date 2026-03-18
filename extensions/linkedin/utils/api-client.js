@@ -62,6 +62,13 @@ async function fetchAuthToken(port) {
 }
 
 /**
+ * Clear the stored auth token (e.g. after a 401 indicating the app restarted)
+ */
+async function clearAuthToken() {
+  await chrome.storage.local.remove(STORAGE_KEYS.AUTH_TOKEN);
+}
+
+/**
  * Get auth headers for API requests
  */
 async function getAuthHeaders() {
@@ -71,6 +78,28 @@ async function getAuthHeaders() {
     headers['X-PF-Token'] = token;
   }
   return headers;
+}
+
+/**
+ * Perform an authenticated fetch. On 401 (stale token after app restart),
+ * automatically fetches a fresh token and retries the request once.
+ */
+async function authenticatedFetch(port, path, options = {}) {
+  const headers = await getAuthHeaders();
+  const url = apiUrl(port, path);
+  const response = await fetchWithTimeout(url, { ...options, headers });
+
+  if (response.status === 401) {
+    // Token is stale — app likely restarted. Fetch a fresh one and retry.
+    await clearAuthToken();
+    const newToken = await fetchAuthToken(port);
+    if (newToken) {
+      const retryHeaders = { ...headers, 'X-PF-Token': newToken };
+      return await fetchWithTimeout(url, { ...options, headers: retryHeaders });
+    }
+  }
+
+  return response;
 }
 
 /**
@@ -114,10 +143,10 @@ export async function checkHealth() {
     );
     if (response.ok) {
       const data = await response.json();
-      // Fetch auth token only if we don't have one yet
-      if (!(await getAuthToken())) {
-        await fetchAuthToken(port);
-      }
+      // Always refresh the auth token on successful health check.
+      // The app generates a new token on each launch, so a cached
+      // token from a previous session will be stale.
+      await fetchAuthToken(port);
       return { connected: true, port, version: data.version };
     }
   } catch {
@@ -139,10 +168,7 @@ export async function checkHealth() {
         await chrome.storage.local.set({
           [STORAGE_KEYS.PORT]: fallbackPort,
         });
-        // Fetch auth token only if we don't have one yet
-        if (!(await getAuthToken())) {
-          await fetchAuthToken(fallbackPort);
-        }
+        await fetchAuthToken(fallbackPort);
         return { connected: true, port: fallbackPort, version: data.version };
       }
     } catch {
@@ -160,10 +186,8 @@ export async function sendContact(contactData, duplicateHandling = 'check') {
   const health = await checkHealth();
 
   if (health.connected) {
-    const headers = await getAuthHeaders();
-    const response = await fetchWithTimeout(apiUrl(health.port, '/contact'), {
+    const response = await authenticatedFetch(health.port, '/contact', {
       method: 'POST',
-      headers,
       body: JSON.stringify({
         contact_data: contactData,
         duplicate_handling: duplicateHandling,
@@ -186,18 +210,13 @@ export async function sendBatchContacts(
   const health = await checkHealth();
 
   if (health.connected) {
-    const headers = await getAuthHeaders();
-    const response = await fetchWithTimeout(
-      apiUrl(health.port, '/contacts/batch'),
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          contacts,
-          duplicate_handling: duplicateHandling,
-        }),
-      }
-    );
+    const response = await authenticatedFetch(health.port, '/contacts/batch', {
+      method: 'POST',
+      body: JSON.stringify({
+        contacts,
+        duplicate_handling: duplicateHandling,
+      }),
+    });
     return await response.json();
   }
 
@@ -219,6 +238,51 @@ export async function sendBatchContacts(
 }
 
 /**
+ * Look up an existing contact by first + last name
+ * Returns { found: true, contact: {...} } or { found: false }
+ */
+export async function lookupContact(firstName, lastName) {
+  const health = await checkHealth();
+  if (!health.connected) return { found: false };
+
+  try {
+    const params = new URLSearchParams({
+      first_name: firstName,
+      last_name: lastName,
+    });
+    const response = await authenticatedFetch(
+      health.port,
+      `/lookup?${params.toString()}`,
+      { method: 'GET' }
+    );
+    return await response.json();
+  } catch {
+    return { found: false };
+  }
+}
+
+/**
+ * Update an existing contact by ID
+ * Returns { success, data: { contact, updated } }
+ */
+export async function updateContact(contactId, contactData) {
+  const health = await checkHealth();
+  if (!health.connected) {
+    return { success: false, error: 'PersonalFLOW not connected' };
+  }
+
+  const response = await authenticatedFetch(
+    health.port,
+    `/contact/${contactId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(contactData),
+    }
+  );
+  return await response.json();
+}
+
+/**
  * Check if contact exists by LinkedIn URL
  */
 export async function checkDuplicate(linkedinUrl) {
@@ -226,13 +290,10 @@ export async function checkDuplicate(linkedinUrl) {
   if (!health.connected) return { exists: false };
 
   try {
-    const headers = await getAuthHeaders();
-    const response = await fetchWithTimeout(
-      apiUrl(
-        health.port,
-        `/check?linkedin_url=${encodeURIComponent(linkedinUrl)}`
-      ),
-      { method: 'GET', headers }
+    const response = await authenticatedFetch(
+      health.port,
+      `/check?linkedin_url=${encodeURIComponent(linkedinUrl)}`,
+      { method: 'GET' }
     );
     return await response.json();
   } catch {

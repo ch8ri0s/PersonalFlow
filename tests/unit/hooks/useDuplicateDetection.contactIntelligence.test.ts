@@ -4,15 +4,17 @@ import { useDuplicateDetection } from '../../../src/renderer/src/components/Cont
 
 // --- Inline factory helpers (replaces deleted ../../../factories) ---
 
-function createDuplicateGroup(overrides: {
-  confidence_score?: number;
-  duplicateOverrides?: {
-    firstName?: string;
-    lastName?: string;
-    email?: string;
-    field_scores?: Record<string, number>;
-  };
-} = {}) {
+function createDuplicateGroup(
+  overrides: {
+    confidence_score?: number;
+    duplicateOverrides?: {
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      field_scores?: Record<string, number>;
+    };
+  } = {}
+) {
   const { confidence_score = 0.95, duplicateOverrides = {} } = overrides;
   const {
     firstName = 'Jon',
@@ -287,19 +289,25 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
-        'duplicate_detection_started',
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          source: 'contact_intelligence_panel',
+          event: 'duplicate_detection_started',
+          properties: expect.objectContaining({
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
-        'duplicate_detection_completed',
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          duplicates_found: 1,
-          average_confidence: 0.9,
-          source: 'contact_intelligence_panel',
+          event: 'duplicate_detection_completed',
+          properties: expect.objectContaining({
+            duplicates_found: 1,
+            average_confidence: 0.9,
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
     });
@@ -335,23 +343,29 @@ describe('useDuplicateDetection', () => {
         await result.current.mergeDuplicate('dup-1');
       });
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
-        'duplicate_merge_started',
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          duplicate_id: 'dup-1',
-          duplicate_name: 'John Doe',
-          duplicate_email: 'john@example.com',
-          confidence: 0.95,
-          source: 'contact_intelligence_panel',
+          event: 'duplicate_merge_started',
+          properties: expect.objectContaining({
+            duplicate_id: 'dup-1',
+            duplicate_name: 'John Doe',
+            duplicate_email: 'john@example.com',
+            confidence: 0.95,
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
-        'duplicate_merge_completed',
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:track',
         expect.objectContaining({
-          duplicate_id: 'dup-1',
-          duplicate_name: 'John Doe',
-          source: 'contact_intelligence_panel',
+          event: 'duplicate_merge_completed',
+          properties: expect.objectContaining({
+            duplicate_id: 'dup-1',
+            duplicate_name: 'John Doe',
+            source: 'contact_intelligence_panel',
+          }),
         })
       );
     });

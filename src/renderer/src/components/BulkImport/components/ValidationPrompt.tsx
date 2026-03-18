@@ -34,7 +34,7 @@ export const ValidationPrompt: React.FC<ValidationPromptProps> = ({
         <button
           data-testid="validation-results-start"
           onClick={onStartValidation}
-          className="px-6 py-3 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90"
+          className="px-6 py-3 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90"
         >
           Start Validation
         </button>

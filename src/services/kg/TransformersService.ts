@@ -123,21 +123,39 @@ export class TransformersService extends BaseService {
     return safeExecute(
       async () => {
         await this.ensureInitializedInternal();
+        if (!this.embeddingPipeline) {
+          this.embeddingPipeline = await this.pipeline(
+            'feature-extraction',
+            this.config.embeddingModel,
+            { dtype: 'q8' }
+          );
+        }
 
-        // Process in batches to avoid memory issues
+        // Process in batches of 32 to avoid OOM, but pass each batch array
+        // directly to the pipeline (single forward pass per batch).
         const batchSize = 32;
         const results: EmbeddingResult[] = [];
 
         for (let i = 0; i < texts.length; i += batchSize) {
           const batch = texts.slice(i, i + batchSize);
-          const batchResults = await Promise.all(
-            batch.map((text) => this.generateEmbedding(text))
-          );
+          const output = await this.embeddingPipeline(batch, {
+            pooling: 'mean',
+            normalize: true,
+          });
 
-          for (const result of batchResults) {
-            if (result.data) {
-              results.push(result.data);
+          // output.data is a flat Float32Array of shape [batchSize * dims]
+          const dims = output.data.length / batch.length;
+          for (let j = 0; j < batch.length; j++) {
+            const embedding = new Float32Array(dims);
+            const offset = j * dims;
+            for (let k = 0; k < dims; k++) {
+              embedding[k] = output.data[offset + k];
             }
+            results.push({
+              embedding,
+              model: this.config.embeddingModel!,
+              dimensions: dims,
+            });
           }
         }
 

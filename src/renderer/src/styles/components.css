@@ -246,6 +246,18 @@
   100% { transform: rotate(360deg); }
 }
 
+@keyframes dot-fade {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dot-fade {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;

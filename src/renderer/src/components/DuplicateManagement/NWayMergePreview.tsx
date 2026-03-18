@@ -157,7 +157,7 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       <span className="font-medium">{email.address}</span>
                       {email.is_primary && (
                         <Star
-                          className="h-3 w-3 text-yellow-500 fill-yellow-500"
+                          className="h-3 w-3 text-warning-600 fill-warning-600"
                           aria-label={t(
                             'duplicates.fieldSelection.primary',
                             'Primary'
@@ -200,7 +200,7 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       <span className="font-medium">{phone.number}</span>
                       {phone.is_primary && (
                         <Star
-                          className="h-3 w-3 text-yellow-500 fill-yellow-500"
+                          className="h-3 w-3 text-warning-600 fill-warning-600"
                           aria-label={t(
                             'duplicates.fieldSelection.primary',
                             'Primary'
@@ -245,7 +245,7 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
                       </span>
                       {meeting.is_primary && (
                         <Star
-                          className="h-3 w-3 text-yellow-500 fill-yellow-500"
+                          className="h-3 w-3 text-warning-600 fill-warning-600"
                           aria-label={t(
                             'duplicates.fieldSelection.primary',
                             'Primary'

@@ -47,13 +47,6 @@ vi.mock('../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   useAnalytics: vi.fn(),
 }));
 
-// Mock unified data hooks
-const mockUseUnifiedData = vi.fn();
-
-vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
-  useUnifiedData: (options: any) => mockUseUnifiedData(options),
-}));
-
 // Mock useRecentEntities hook
 const mockUseRecentEntities = vi.fn();
 
@@ -156,23 +149,8 @@ describe('Dashboard', () => {
       loading: false,
       error: null,
       refetch: vi.fn(),
-    });
-
-    mockUseUnifiedData.mockImplementation((options: any) => {
-      if (options.entityType === 'contact') {
-        return {
-          data: mockAllContacts,
-          loading: false,
-          error: null,
-        };
-      } else if (options.entityType === 'company') {
-        return {
-          data: mockCompanies,
-          loading: false,
-          error: null,
-        };
-      }
-      return { data: null, loading: false, error: null };
+      totalContacts: mockAllContacts.length,
+      totalCompanies: mockCompanies.length,
     });
   });
 
@@ -223,24 +201,13 @@ describe('Dashboard', () => {
     });
 
     it('should show zero when no data is available', () => {
-      mockUseUnifiedData.mockReturnValue({
-        data: null,
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
         loading: false,
         error: null,
-      });
-
-      render(<Dashboard />);
-
-      const statValues = screen.getAllByTestId('stat-value');
-      expect(statValues[0]).toHaveTextContent('0');
-      expect(statValues[1]).toHaveTextContent('0');
-    });
-
-    it('should handle empty arrays', () => {
-      mockUseUnifiedData.mockReturnValue({
-        data: [],
-        loading: false,
-        error: null,
+        refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
       });
 
       render(<Dashboard />);
@@ -320,6 +287,8 @@ describe('Dashboard', () => {
         loading: true,
         error: null,
         refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
       });
 
       render(<Dashboard />);
@@ -334,6 +303,8 @@ describe('Dashboard', () => {
         loading: false,
         error: 'Failed to load data',
         refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
       });
 
       render(<Dashboard />);
@@ -352,27 +323,16 @@ describe('Dashboard', () => {
     });
   });
 
-  describe('UnifiedData integration', () => {
-    it('should make correct queries to useUnifiedData hook for metrics', () => {
-      render(<Dashboard />);
-
-      // All contacts query for metrics
-      expect(mockUseUnifiedData).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'get',
-      });
-
-      // Companies query for metrics
-      expect(mockUseUnifiedData).toHaveBeenCalledWith({
-        entityType: 'company',
-        operation: 'get',
-      });
-    });
-
-    it('should use useRecentEntities hook for recent activity', () => {
+  describe('data hook integration', () => {
+    it('should get metrics and recent entities from useRecentEntities', () => {
       render(<Dashboard />);
 
       expect(mockUseRecentEntities).toHaveBeenCalledWith(10);
+
+      // Verify totals are displayed from useRecentEntities
+      const statValues = screen.getAllByTestId('stat-value');
+      expect(statValues[0]).toHaveTextContent('5');
+      expect(statValues[1]).toHaveTextContent('3');
     });
   });
 
@@ -383,6 +343,8 @@ describe('Dashboard', () => {
         loading: false,
         error: null,
         refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
       });
 
       render(<Dashboard />);

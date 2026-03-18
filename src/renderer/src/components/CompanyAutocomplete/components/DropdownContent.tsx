@@ -20,7 +20,7 @@ export const DropdownContent: React.FC<DropdownContentProps> = ({
     <>
       {error && (
         <div
-          className="px-3 py-2 text-sm text-red-600 dark:text-red-400 flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-700"
+          className="px-3 py-2 text-sm text-error-600 dark:text-error-300 flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-700"
           data-testid={
             dataTestId ? `${dataTestId}-error` : 'company-autocomplete-error'
           }

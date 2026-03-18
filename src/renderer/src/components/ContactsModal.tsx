@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { logger } from '../utils/logger';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   X,
   User,
@@ -10,7 +11,6 @@ import {
   Briefcase,
   Linkedin,
   ExternalLink,
-  Loader2,
   AlertCircle,
   Crown,
 } from 'lucide-react';
@@ -145,7 +145,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
         <div className="overflow-y-auto max-h-[60vh]">
           {isLoading && (
             <div className="flex justify-center items-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <LoadingSpinner size="sm" centered={false} />
               <span className="ml-2 text-muted-foreground">
                 Loading contacts...
               </span>
@@ -211,7 +211,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
                         </h3>
                         {contact.is_primary && (
                           <div title="Primary contact">
-                            <Crown className="h-4 w-4 text-yellow-500" />
+                            <Crown className="h-4 w-4 text-warning-600" />
                           </div>
                         )}
                       </div>

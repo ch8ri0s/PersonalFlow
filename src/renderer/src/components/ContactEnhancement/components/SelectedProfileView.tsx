@@ -23,7 +23,7 @@ export const SelectedProfileView: React.FC<SelectedProfileViewProps> = ({
       </h4>
       <div
         data-testid={dataTestId ? `${dataTestId}-card` : undefined}
-        className="selected-profile p-3 bg-blue-50 border border-blue-200 rounded-lg"
+        className="selected-profile p-3 bg-info-50 border border-info-200 rounded-lg"
       >
         <div className="flex items-center gap-3">
           {profile.profileImageUrl && (
@@ -37,14 +37,14 @@ export const SelectedProfileView: React.FC<SelectedProfileViewProps> = ({
           <div>
             <h5
               data-testid={dataTestId ? `${dataTestId}-name` : undefined}
-              className="font-medium text-blue-900"
+              className="font-medium text-info-700"
             >
               {profile.name}
             </h5>
             {profile.headline && (
               <p
                 data-testid={dataTestId ? `${dataTestId}-headline` : undefined}
-                className="text-sm text-blue-700"
+                className="text-sm text-info-700"
               >
                 {profile.headline}
               </p>
@@ -55,9 +55,9 @@ export const SelectedProfileView: React.FC<SelectedProfileViewProps> = ({
 
       <div
         data-testid={dataTestId ? `${dataTestId}-activity` : undefined}
-        className="mt-3 p-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded"
+        className="mt-3 p-2 bg-success-50 dark:bg-success-950/30 border border-success-200 dark:border-success-300 rounded"
       >
-        <p className="text-sm text-green-800 dark:text-green-200 flex items-center gap-2">
+        <p className="text-sm text-success-800 dark:text-success-300 flex items-center gap-2">
           <Globe className="w-4 h-4" />
           Watch the browser window to see the profile being scraped in
           real-time.

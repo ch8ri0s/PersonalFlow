@@ -100,6 +100,8 @@ describe('Dashboard - Data Display Validation', () => {
       loading: false,
       error: null,
       refetch: vi.fn(),
+      totalContacts: mockDashboardMetrics.totalContacts,
+      totalCompanies: mockDashboardMetrics.totalCompanies,
     });
 
     vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation(
@@ -109,6 +111,7 @@ describe('Dashboard - Data Display Validation', () => {
             data: Array(mockDashboardMetrics.totalContacts).fill(
               mockContactsUIList[0]
             ),
+            meta: { total: mockDashboardMetrics.totalContacts },
             loading: false,
             error: null,
             refetch: vi.fn(),
@@ -118,6 +121,7 @@ describe('Dashboard - Data Display Validation', () => {
         if (query.entityType === 'company') {
           return {
             data: Array(mockDashboardMetrics.totalCompanies).fill({}),
+            meta: { total: mockDashboardMetrics.totalCompanies },
             loading: false,
             error: null,
             refetch: vi.fn(),
@@ -126,6 +130,7 @@ describe('Dashboard - Data Display Validation', () => {
         }
         return {
           data: [],
+          meta: { total: 0 },
           loading: false,
           error: null,
           refetch: vi.fn(),
@@ -171,6 +176,14 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should display zero when no contacts exist', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
+      });
       vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
         data: [],
         loading: false,
@@ -192,6 +205,14 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should handle undefined data gracefully', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+        totalContacts: 0,
+        totalCompanies: 0,
+      });
       vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
         data: undefined,
         loading: false,
@@ -309,8 +330,8 @@ describe('Dashboard - Data Display Validation', () => {
         </MemoryRouter>
       );
 
-      // LoadingSpinner component renders an animated div with class animate-spin
-      const spinner = document.querySelector('.animate-spin');
+      // LoadingSpinner component renders with role="status"
+      const spinner = document.querySelector('[role="status"]');
       expect(spinner).toBeTruthy();
     });
 
@@ -323,7 +344,7 @@ describe('Dashboard - Data Display Validation', () => {
 
       await waitFor(() => {
         // When data is loaded, the spinner should not be present
-        expect(document.querySelector('.animate-spin')).toBeNull();
+        expect(document.querySelector('[role="status"]')).toBeNull();
       });
     });
   });

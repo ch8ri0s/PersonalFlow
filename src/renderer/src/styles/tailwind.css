@@ -38,10 +38,10 @@
   --color-ring: #48749E;
 
   /* Action colors (Orange CTA) */
-  --color-blue-primary: #FA9819;
-  --color-blue-primary-foreground: #ffffff;
-  --color-blue-secondary: #FEF0DB;
-  --color-blue-accent: #FFF8EE;
+  --color-action-primary: #FA9819;
+  --color-action-primary-foreground: #ffffff;
+  --color-action-secondary: #FEF0DB;
+  --color-action-accent: #FFF8EE;
 
   /* Sidebar colors */
   --color-sidebar: #F4F6F8;
@@ -90,10 +90,10 @@
   --color-input: #1A2A3D;
   --color-input-background: #1A2A3D;
   --color-ring: #48749E;
-  --color-blue-primary: #E88A0F;
-  --color-blue-primary-foreground: #ffffff;
-  --color-blue-secondary: #2A1F0F;
-  --color-blue-accent: #1F180A;
+  --color-action-primary: #E88A0F;
+  --color-action-primary-foreground: #ffffff;
+  --color-action-secondary: #2A1F0F;
+  --color-action-accent: #1F180A;
   --color-sidebar: #111D2E;
   --color-sidebar-foreground: #E8EBEF;
   --color-sidebar-primary: #E88A0F;
@@ -257,12 +257,12 @@
   }
   
   .btn-primary {
-    background-color: var(--color-blue-primary);
-    color: var(--color-blue-primary-foreground);
+    background-color: var(--color-action-primary);
+    color: var(--color-action-primary-foreground);
   }
   
   .btn-primary:hover {
-    background-color: var(--color-blue-primary);
+    background-color: var(--color-action-primary);
     opacity: 0.9;
   }
   
@@ -352,13 +352,13 @@
   }
   
   .table-row:hover {
-    background-color: var(--color-blue-accent);
+    background-color: var(--color-action-accent);
   }
   
   .table-row[aria-selected='true'],
   .table-row[data-selected='true'],
   .table-row.is-selected {
-    background-color: var(--color-blue-secondary);
+    background-color: var(--color-action-secondary);
   }
   
   .table-cell {
@@ -376,8 +376,8 @@
   }
   
   .badge-primary {
-    background-color: var(--color-blue-secondary);
-    color: var(--color-blue-primary);
+    background-color: var(--color-action-secondary);
+    color: var(--color-action-primary);
   }
   
   .badge-secondary {
@@ -391,16 +391,16 @@
   }
   
   /* Utility classes */
-  .text-blue {
-    color: var(--color-blue-primary);
+  .text-action {
+    color: var(--color-action-primary);
   }
   
-  .border-blue {
-    border-color: var(--color-blue-secondary);
+  .border-action {
+    border-color: var(--color-action-secondary);
   }
   
-  .bg-blue-accent {
-    background-color: var(--color-blue-accent);
+  .bg-action-accent {
+    background-color: var(--color-action-accent);
   }
   
   .bg-sidebar {

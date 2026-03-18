@@ -21,7 +21,7 @@ const Switch = React.forwardRef<
       // Disabled
       'disabled:cursor-not-allowed disabled:opacity-50',
       // Checked state
-      'data-[state=checked]:bg-blue-primary/90',
+      'data-[state=checked]:bg-action-primary/90',
       className
     )}
     {...props}

@@ -70,14 +70,14 @@ export const VirtualizedTable = <TData,>({
     currentPageData.length > 0 || (virtualized && rows.length > 50);
 
   return (
-    <div className="rounded-md border bg-background/90 dark:bg-[#17304A]">
+    <div className="rounded-lg border border-border/60 bg-card shadow-sm">
       <div
         ref={tableContainerRef}
         className="overflow-auto max-h-[600px]"
         style={{ height: '600px' }}
       >
         <Table>
-          <TableHeader className="sticky top-0 bg-background/90 dark:bg-[#1E3D59] z-10">
+          <TableHeader className="sticky top-0 z-10 bg-[var(--action-accent)] dark:bg-[color-mix(in_oklab,var(--card)_80%,var(--primary))]">
             {headerGroups.map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header: any) => (

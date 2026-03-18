@@ -13,6 +13,7 @@
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
+import { z } from 'zod';
 
 // =============================================================================
 // Types
@@ -20,7 +21,10 @@ import { devtools } from 'zustand/middleware';
 
 export type ViewMode = 'classic' | 'graph';
 
-export type GraphViewMode = 'workRelationships' | 'tagLinked';
+export type GraphViewMode =
+  | 'allRelationships'
+  | 'workRelationships'
+  | 'tagLinked';
 
 export interface GraphStats {
   nodeCount: number;
@@ -41,6 +45,17 @@ export interface GraphModeState {
   selectedRelations: string[];
   selectedTags: string[];
   graphStats: GraphStats;
+}
+
+export type PaginationSort = {
+  field: string;
+  direction: 'asc' | 'desc';
+} | null;
+
+export interface TablePaginationState {
+  pageIndex: number;
+  pageSize: number;
+  sort: PaginationSort;
 }
 
 export interface ConfirmationOptions {
@@ -86,6 +101,15 @@ interface UIState {
   // Global loading state
   globalLoading: boolean;
   loadingMessage: string | null;
+
+  // Graph refresh trigger (incremented to force re-fetch)
+  graphRefreshTrigger: number;
+
+  // Pagination state per table (persists across route changes)
+  paginationState: {
+    contacts: TablePaginationState;
+    companies: TablePaginationState;
+  };
 }
 
 interface UIActions {
@@ -142,6 +166,16 @@ interface UIActions {
 
   // Global loading actions
   setGlobalLoading: (loading: boolean, message?: string | null) => void;
+
+  // Graph refresh
+  triggerGraphRefresh: () => void;
+
+  // Pagination actions
+  setPaginationFor: (
+    table: 'contacts' | 'companies',
+    state: TablePaginationState
+  ) => void;
+  resetPaginationFor: (table: 'contacts' | 'companies') => void;
 }
 
 export type UIStore = UIState & UIActions;
@@ -158,7 +192,7 @@ const initialGraphMode: GraphModeState = {
   filterPanelOpen: false,
   nodeDetailOpen: false,
   degrees: 2,
-  graphViewMode: 'workRelationships',
+  graphViewMode: 'allRelationships',
   selectedRelations: [],
   selectedTags: [],
   graphStats: {
@@ -177,6 +211,54 @@ const getInitialViewMode = (): ViewMode => {
     // localStorage may be unavailable
   }
   return 'classic';
+};
+
+const defaultPaginationState = {
+  contacts: { pageIndex: 0, pageSize: 20, sort: null as PaginationSort },
+  companies: { pageIndex: 0, pageSize: 20, sort: null as PaginationSort },
+};
+
+export const paginationStateSchema = z.object({
+  pageIndex: z.number().int().min(0).default(0),
+  pageSize: z.number().int().min(5).max(100).default(20),
+  sort: z
+    .union([
+      z.object({
+        field: z.string(),
+        direction: z.enum(['asc', 'desc']),
+      }),
+      z.null(),
+    ])
+    .default(null),
+});
+
+export const storedPaginationSchema = z.object({
+  contacts: paginationStateSchema.optional(),
+  companies: paginationStateSchema.optional(),
+});
+
+const getInitialPaginationState = () => {
+  try {
+    const stored = localStorage.getItem('paginationState');
+    if (stored) {
+      const parsed = storedPaginationSchema.safeParse(JSON.parse(stored));
+      if (parsed.success) {
+        return {
+          contacts: {
+            ...defaultPaginationState.contacts,
+            ...parsed.data.contacts,
+          },
+          companies: {
+            ...defaultPaginationState.companies,
+            ...parsed.data.companies,
+          },
+        };
+      }
+    }
+  } catch {
+    // localStorage may be unavailable or corrupted
+  }
+  return defaultPaginationState;
 };
 
 const initialState: UIState = {
@@ -212,6 +294,12 @@ const initialState: UIState = {
   // Global loading
   globalLoading: false,
   loadingMessage: null,
+
+  // Graph refresh
+  graphRefreshTrigger: 0,
+
+  // Pagination
+  paginationState: getInitialPaginationState(),
 };
 
 // =============================================================================
@@ -266,6 +354,23 @@ export const useUIStore = create<UIStore>()(
           false,
           'switchToClassic'
         );
+
+        // Reset page index (but keep sort and pageSize) for the table the user is returning to
+        const resetPageIndex = (table: 'contacts' | 'companies') => {
+          // eslint-disable-next-line security/detect-object-injection
+          const current = get().paginationState[table];
+          get().setPaginationFor(table, { ...current, pageIndex: 0 });
+        };
+
+        if (lastClassicRoute.startsWith('/contacts')) {
+          resetPageIndex('contacts');
+        } else if (lastClassicRoute.startsWith('/companies')) {
+          resetPageIndex('companies');
+        } else {
+          resetPageIndex('contacts');
+          resetPageIndex('companies');
+        }
+
         return lastClassicRoute;
       },
 
@@ -557,6 +662,76 @@ export const useUIStore = create<UIStore>()(
           false,
           'setGlobalLoading'
         ),
+
+      // Graph refresh
+      triggerGraphRefresh: () =>
+        set(
+          (state) => ({ graphRefreshTrigger: state.graphRefreshTrigger + 1 }),
+          false,
+          'triggerGraphRefresh'
+        ),
+
+      // Pagination actions
+      setPaginationFor: (table, paginationUpdate) => {
+        set(
+          (state) => {
+            const newPaginationState = {
+              contacts:
+                table === 'contacts'
+                  ? paginationUpdate
+                  : state.paginationState.contacts,
+              companies:
+                table === 'companies'
+                  ? paginationUpdate
+                  : state.paginationState.companies,
+            };
+            try {
+              localStorage.setItem(
+                'paginationState',
+                JSON.stringify(newPaginationState)
+              );
+            } catch {
+              // localStorage may be unavailable
+            }
+            return { paginationState: newPaginationState };
+          },
+          false,
+          'setPaginationFor'
+        );
+      },
+
+      resetPaginationFor: (table) => {
+        set(
+          (state) => {
+            const current =
+              table === 'contacts'
+                ? state.paginationState.contacts
+                : state.paginationState.companies;
+            const reset = {
+              pageIndex: 0,
+              pageSize: current.pageSize,
+              sort: null as PaginationSort,
+            };
+            const newPaginationState = {
+              contacts:
+                table === 'contacts' ? reset : state.paginationState.contacts,
+              companies:
+                table === 'companies' ? reset : state.paginationState.companies,
+            };
+            try {
+              localStorage.setItem(
+                'paginationState',
+                JSON.stringify(newPaginationState)
+              );
+            } catch {
+              // localStorage may be unavailable
+            }
+            return { paginationState: newPaginationState };
+          },
+          false,
+          'resetPaginationFor'
+        );
+      },
     }),
     { name: 'ui-store' }
   )

@@ -11,7 +11,7 @@
  * @see https://datatracker.ietf.org/doc/html/rfc8252
  */
 
-import { app } from 'electron';
+import { app, dialog } from 'electron';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { logger } from '../../utils/logger';
@@ -428,12 +428,34 @@ export class OAuthRedirectHandler {
   }
 
   /**
-   * Handle LinkedIn contact import from deep link
+   * Handle LinkedIn contact import from deep link.
+   * Shows a confirmation dialog to prevent unsolicited imports via crafted URLs.
    */
   private async handleLinkedinImport(
     contactData: Record<string, any>
   ): Promise<void> {
     try {
+      const name =
+        [contactData.first_name, contactData.last_name]
+          .filter(Boolean)
+          .join(' ') || 'Unknown contact';
+
+      const { response } = await dialog.showMessageBox({
+        type: 'question',
+        buttons: ['Import', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'Import LinkedIn Contact',
+        message: `Import "${name}" into PersonalFLOW?`,
+        detail:
+          'This contact was received via a deep link. Only confirm if you initiated this import from LinkedIn.',
+      });
+
+      if (response !== 0) {
+        logger.info('LinkedIn deep-link import cancelled by user', { name });
+        return;
+      }
+
       if (this.linkedinImportHandler) {
         await this.linkedinImportHandler(contactData);
       } else {

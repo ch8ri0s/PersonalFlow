@@ -35,7 +35,7 @@ export const getStatusBadgeConfig = (
   return {
     label: 'Completed',
     Icon: FaCheck,
-    className: `${baseClasses} bg-green-100 text-green-800`,
+    className: `${baseClasses} bg-success-100 text-success-800`,
   };
 };
 
@@ -49,7 +49,7 @@ export const getStrategyBadgeConfig = (
     'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium';
 
   const strategyConfig: Record<string, { bg: string; label: string }> = {
-    manual: { bg: 'bg-blue-100 text-blue-800', label: 'Manual' },
+    manual: { bg: 'bg-info-100 text-info-700', label: 'Manual' },
     auto: { bg: 'bg-purple-100 text-purple-800', label: 'Automatic' },
     ai_assisted: { bg: 'bg-indigo-100 text-indigo-800', label: 'AI Assisted' },
   };

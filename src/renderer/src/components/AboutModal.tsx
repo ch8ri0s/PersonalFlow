@@ -241,11 +241,11 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       case 'checking':
         return <RefreshCw className="h-4 w-4 animate-spin" />;
       case 'available':
-        return <Download className="h-4 w-4 text-blue-500" />;
+        return <Download className="h-4 w-4 text-info-600" />;
       case 'latest':
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
+        return <CheckCircle className="h-4 w-4 text-success-600" />;
       case 'error':
-        return <AlertCircle className="h-4 w-4 text-red-500" />;
+        return <AlertCircle className="h-4 w-4 text-error-500" />;
       default:
         return null;
     }
@@ -273,7 +273,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-md bg-blue-primary text-white flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-action-primary text-action-primary-foreground flex items-center justify-center">
               <span className="font-bold text-sm">P</span>
             </div>
             About PersonalFLOW
@@ -351,18 +351,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
             {/* Latest Release Info */}
             {latestRelease && updateStatus === 'available' && (
-              <div className="p-4 border border-blue-200 bg-blue-50 rounded-lg">
+              <div className="p-4 border border-info-200 bg-info-50 rounded-lg">
                 <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-semibold text-blue-900">
+                  <h4 className="font-semibold text-info-700">
                     {latestRelease.name}
                   </h4>
-                  <span className="text-sm text-blue-700">
+                  <span className="text-sm text-info-700">
                     {new Date(latestRelease.published_at).toLocaleDateString()}
                   </span>
                 </div>
 
                 {latestRelease.body && (
-                  <p className="text-sm text-blue-800 mb-3 line-clamp-3">
+                  <p className="text-sm text-info-700 mb-3 line-clamp-3">
                     {latestRelease.body}
                   </p>
                 )}

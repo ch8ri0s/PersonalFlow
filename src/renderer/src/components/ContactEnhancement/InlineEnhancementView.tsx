@@ -70,7 +70,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
   return (
     <Card
       data-testid={dataTestId || 'inline-enhancement'}
-      className="mb-6 border-blue-primary bg-blue-accent"
+      className="mb-6 border-action-primary bg-action-accent"
     >
       <CardContent className="p-6">
         <EnhancementHeader

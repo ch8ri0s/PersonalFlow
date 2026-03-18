@@ -17,7 +17,7 @@ export const WorkflowTab: React.FC<{
   <div className="space-y-3">
     {/* Phase Progress */}
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">
+      <h4 className="text-sm font-medium text-action-400 mb-2">
         6-Step Contact Workflow
       </h4>
       <div className="text-xs space-y-1">
@@ -60,7 +60,9 @@ export const WorkflowTab: React.FC<{
 
     {/* Current Status */}
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">Current Status</h4>
+      <h4 className="text-sm font-medium text-action-400 mb-2">
+        Current Status
+      </h4>
       <div className="text-xs space-y-1">
         <div>
           <span className="text-gray-400">Phase:</span>{' '}
@@ -82,7 +84,7 @@ export const WorkflowTab: React.FC<{
     {/* Workflow Data */}
     {workflowStatus?.data && Object.keys(workflowStatus.data).length > 0 && (
       <div>
-        <h4 className="text-sm font-medium text-blue-400 mb-2">
+        <h4 className="text-sm font-medium text-action-400 mb-2">
           Workflow Data
         </h4>
         <pre className="text-xs bg-gray-800 p-2 rounded overflow-x-auto">
@@ -93,7 +95,7 @@ export const WorkflowTab: React.FC<{
 
     {/* Submission Status */}
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">
+      <h4 className="text-sm font-medium text-action-400 mb-2">
         Submission Status
       </h4>
       <div className="text-xs space-y-1">
@@ -146,11 +148,11 @@ export const WorkflowTab: React.FC<{
       <div className="text-xs space-y-1">
         <div>
           <span className="text-gray-400">Environment:</span>{' '}
-          <span className="text-blue-300">{process.env.NODE_ENV}</span>
+          <span className="text-action-300">{process.env.NODE_ENV}</span>
         </div>
         <div>
           <span className="text-gray-400">Thresholds:</span>{' '}
-          <span className="text-blue-300">deduplication.config.ts</span>
+          <span className="text-action-300">deduplication.config.ts</span>
         </div>
         <div>
           <span className="text-gray-400">Timestamp:</span>{' '}

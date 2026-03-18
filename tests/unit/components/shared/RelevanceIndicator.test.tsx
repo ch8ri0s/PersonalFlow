@@ -27,7 +27,10 @@ vi.mock('react-i18next', () => ({
         'search.partialResults':
           'Some results may be incomplete. Semantic search is not available for all entities.',
       };
-      if (key === 'search.relevanceScore' && options?.percentage !== undefined) {
+      if (
+        key === 'search.relevanceScore' &&
+        options?.percentage !== undefined
+      ) {
         return `${options.percentage}% relevance`;
       }
       return translations[key] || options?.defaultValue || key;
@@ -151,14 +154,14 @@ describe('RelevanceIndicator', () => {
       render(<RelevanceIndicator similarity={0.9} />);
 
       const percentage = screen.getByText('90%');
-      expect(percentage).toHaveClass('text-green-700');
+      expect(percentage).toHaveClass('text-success-700');
     });
 
     it('should apply yellow styles for medium relevance', () => {
       render(<RelevanceIndicator similarity={0.7} />);
 
       const percentage = screen.getByText('70%');
-      expect(percentage).toHaveClass('text-yellow-700');
+      expect(percentage).toHaveClass('text-warning-600');
     });
 
     it('should apply orange styles for low relevance', () => {
@@ -226,14 +229,14 @@ describe('RelevanceBadge', () => {
       render(<RelevanceBadge similarity={0.9} />);
 
       const badge = screen.getByText('90%');
-      expect(badge).toHaveClass('bg-green-100');
+      expect(badge).toHaveClass('bg-success-100');
     });
 
     it('should apply yellow styles for medium relevance', () => {
       render(<RelevanceBadge similarity={0.7} />);
 
       const badge = screen.getByText('70%');
-      expect(badge).toHaveClass('bg-yellow-100');
+      expect(badge).toHaveClass('bg-warning-100');
     });
 
     it('should apply orange styles for low relevance', () => {
@@ -303,8 +306,8 @@ describe('FallbackWarning', () => {
   it('should apply yellow warning styles', () => {
     render(<FallbackWarning />);
 
-    expect(screen.getByRole('alert')).toHaveClass('border-yellow-200');
-    expect(screen.getByRole('alert')).toHaveClass('bg-yellow-50');
+    expect(screen.getByRole('alert')).toHaveClass('border-warning-200');
+    expect(screen.getByRole('alert')).toHaveClass('bg-warning-50');
   });
 
   it('should accept custom className', () => {

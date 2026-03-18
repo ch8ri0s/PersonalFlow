@@ -34,30 +34,30 @@ export const DuplicateWarning: React.FC<DuplicateWarningProps> = ({
 
   return (
     <div
-      className="rounded-md border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-900 dark:bg-yellow-950"
+      className="rounded-md border border-warning-200 bg-warning-50 p-4 dark:border-warning-800 dark:bg-warning-800/30"
       role="alert"
       aria-live="polite"
       data-testid="duplicate-warning"
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
+        <AlertTriangle className="h-5 w-5 text-warning-600 dark:text-warning-400 flex-shrink-0 mt-0.5" />
         <div className="flex-1 space-y-3">
-          <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
+          <p className="text-sm font-medium text-warning-800 dark:text-warning-400">
             {translations.duplicateWarning}
           </p>
 
           {/* Exact match */}
           {exactMatch && (
             <div
-              className="flex items-center justify-between gap-2 p-2 rounded bg-yellow-100 dark:bg-yellow-900/50"
+              className="flex items-center justify-between gap-2 p-2 rounded bg-warning-100 dark:bg-warning-800/30"
               data-testid="exact-match-item"
             >
               <div className="flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-yellow-700 dark:text-yellow-400" />
-                <span className="text-sm font-medium text-yellow-900 dark:text-yellow-100">
+                <Building2 className="h-4 w-4 text-warning-600 dark:text-warning-400" />
+                <span className="text-sm font-medium text-warning-800 dark:text-warning-400">
                   {exactMatch.company.name}
                 </span>
-                <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-200 text-yellow-800 dark:bg-yellow-800 dark:text-yellow-200">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-warning-200 text-warning-800 dark:bg-warning-800 dark:text-warning-400">
                   Exact match
                 </span>
               </div>
@@ -85,8 +85,8 @@ export const DuplicateWarning: React.FC<DuplicateWarningProps> = ({
                   data-testid="similar-match-item"
                 >
                   <div className="flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-yellow-600 dark:text-yellow-500" />
-                    <span className="text-sm text-yellow-800 dark:text-yellow-200">
+                    <Building2 className="h-4 w-4 text-warning-600 dark:text-warning-400" />
+                    <span className="text-sm text-warning-800 dark:text-warning-400">
                       {match.company.name}
                     </span>
                   </div>

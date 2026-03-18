@@ -10,7 +10,6 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
-  Loader2,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
@@ -24,6 +23,7 @@ import {
   Progress,
 } from '../../ui';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import type {
   ExportFormat,
   ExportableField,
@@ -259,10 +259,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
   return (
     <div className="py-8 space-y-4" data-testid="export-progress">
       <div className="flex items-center justify-center">
-        <Loader2
-          className="h-8 w-8 animate-spin text-primary"
-          aria-hidden="true"
-        />
+        <LoadingSpinner size="md" centered={false} />
       </div>
       <div className="text-center">
         <p className="font-medium">
@@ -306,7 +303,7 @@ export const SuccessView: React.FC<SuccessViewProps> = ({
     <>
       <div className="py-6 space-y-3 text-center" data-testid="export-success">
         <CheckCircle2
-          className="h-12 w-12 text-green-500 mx-auto"
+          className="h-12 w-12 text-success-600 mx-auto"
           aria-hidden="true"
         />
         <p className="font-medium text-lg">

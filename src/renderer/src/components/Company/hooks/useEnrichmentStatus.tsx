@@ -24,9 +24,9 @@ export const useEnrichmentStatus = (
       case 'processing':
         return <RefreshCw className="h-5 w-5 animate-spin" />;
       case 'completed':
-        return <CheckCircle className="h-5 w-5 text-green-600" />;
+        return <CheckCircle className="h-5 w-5 text-success-600" />;
       case 'failed':
-        return <AlertCircle className="h-5 w-5 text-red-600" />;
+        return <AlertCircle className="h-5 w-5 text-error-600" />;
       default:
         return <BarChart3 className="h-5 w-5" />;
     }

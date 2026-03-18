@@ -1,5 +1,17 @@
 ---
-stepsCompleted: [1, 2, 3, 4]
+stepsCompleted:
+  [
+    1,
+    2,
+    3,
+    4,
+    'epic24-stories',
+    'epic24-validated',
+    'epic25-27-graph-intelligence',
+    'epic28-posthog-design',
+    'epic28-stories',
+    'epic28-validated',
+  ]
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
@@ -215,96 +227,100 @@ FR74: Users can create a new entity directly from a search context when no exist
 
 ### FR Coverage Map
 
-| FR     | Epic    | Description                                                                                    |
-| ------ | ------- | ---------------------------------------------------------------------------------------------- |
-| FR1    | Epic 1  | Create contacts with structured fields                                                         |
-| FR2    | Epic 1  | Edit contact fields                                                                            |
-| FR3    | Epic 1  | Delete contact with cascade                                                                    |
-| FR4    | Epic 4  | Merge duplicate contacts                                                                       |
-| FR5    | Epic 4  | View AI-detected duplicates                                                                    |
-| FR6    | Epic 3  | Text search for contacts                                                                       |
-| FR7    | Epic 3  | Semantic search across KG                                                                      |
-| FR8    | Epic 1  | View complete contact profile                                                                  |
-| FR9    | Epic 4  | Undo contact merge                                                                             |
-| FR10   | Epic 5  | Extract companies from Gmail                                                                   |
-| FR11   | Epic 1  | Create/edit company entities                                                                   |
-| FR12   | Epic 1  | Link contacts to companies                                                                     |
-| FR13   | Epic 1  | View contacts by company                                                                       |
-| FR14   | Epic 1  | Company classification                                                                         |
-| FR15   | Epic 1  | Record job history                                                                             |
-| FR16   | Epic 1  | View career history                                                                            |
-| FR17   | Epic 1  | Add observations to entities                                                                   |
-| FR18   | Epic 1  | View observations                                                                              |
-| FR19   | Epic 3  | View last interaction date                                                                     |
-| FR20   | Epic 3  | Traverse KG for connections                                                                    |
-| FR21   | Epic 3  | Explore multi-degree connections                                                               |
-| FR22   | Epic 3  | View relationship chain                                                                        |
-| FR23   | Epic 3  | Graph traversal results                                                                        |
-| FR24   | Epic 5  | Gmail OAuth connection                                                                         |
-| FR25   | Epic 5  | Discover contacts from Gmail                                                                   |
-| FR26   | Epic 5  | Review Gmail suggestions                                                                       |
-| FR27   | Epic 5  | Revoke Gmail access                                                                            |
-| FR28   | Epic 5  | Refresh Gmail import                                                                           |
-| FR29   | Epic 2  | AI entity extraction                                                                           |
-| FR30   | Epic 2  | AI similarity computation                                                                      |
-| FR31   | Epic 4  | AI duplicate detection                                                                         |
-| FR32   | Epic 2  | On-device AI operation                                                                         |
-| FR33   | Epic 2  | AI provider fallback                                                                           |
-| FR34   | Epic 2  | AI requires user confirmation                                                                  |
-| FR35   | Epic 6  | View data storage location                                                                     |
-| FR36   | Epic 6  | View encryption status                                                                         |
-| FR37   | Epic 6  | Manage consent per integration                                                                 |
-| FR38   | Epic 6  | View audit log                                                                                 |
-| FR39   | Epic 6  | Export contact graph                                                                           |
-| FR40   | Epic 6  | Offline operation                                                                              |
-| FR41   | Epic 6  | Secure local storage                                                                           |
-| FR42   | Epic 1  | View recent entities                                                                           |
-| FR43   | Epic 7  | Configure preferences                                                                          |
-| FR44   | Epic 7  | Manage integrations panel                                                                      |
-| FR45   | Epic 7  | Manage user profile                                                                            |
-| FR46   | Epic 7  | Auto-updates                                                                                   |
-| FR47   | Epic 9  | Import Mac Contacts                                                                            |
-| FR48   | Epic 9  | Detect Mac Contacts changes                                                                    |
-| FR49   | Epic 10 | CSV import                                                                                     |
-| FR50   | Epic 10 | CSV export                                                                                     |
-| FR51   | Epic 11 | View meeting history                                                                           |
-| FR52   | Epic 11 | Relationship strength score                                                                    |
-| FR53   | Epic 11 | Interaction timeline                                                                           |
-| FR54   | Epic 11 | Network visualization                                                                          |
-| FR55   | Epic 9  | Bidirectional Mac Contacts sync                                                                |
-| FR56   | Epic 11 | Company inference from email                                                                   |
-| FR57   | Epic 3  | Recent/frequent navigation                                                                     |
-| FR58   | Epic 3  | Save relationship paths                                                                        |
-| FR59   | Epic 12 | LinkedIn enrichment                                                                            |
-| FR60   | Epic 13 | MCP server interface                                                                           |
-| FR61   | Epic 13 | Proactive AI suggestions                                                                       |
-| FR62   | Epic 14 | Interactive graph visualization                                                                |
-| FR63   | Epic 14 | Android sync                                                                                   |
-| FR64   | Epic 14 | Team graph sharing                                                                             |
-| FR65   | Epic 6  | No account required                                                                            |
-| FR66   | Epic 7  | Graph statistics                                                                               |
-| FR67   | Epic 6  | No telemetry by default                                                                        |
-| FR68   | Epic 6  | Integration descriptions                                                                       |
-| FR69   | Epic 2  | AI confidence indicators                                                                       |
-| FR70   | Epic 7  | Connectivity status                                                                            |
-| FR71   | Epic 6  | No third-party transmission                                                                    |
-| FR72   | Epic 7  | Import progress monitoring                                                                     |
-| FR73   | Epic 8  | First-run onboarding                                                                           |
-| FR74   | Epic 1  | Create entity from search                                                                      |
-| FR72   | Epic 15 | Unified workflow progress monitoring (extends Epic 7 coverage)                                 |
-| FR38   | Epic 15 | Activity Center provides transparent background operation visibility (extends Epic 6 coverage) |
-| FR-WO1 | Epic 15 | View all active background workflows with real-time progress                                   |
-| FR-WO2 | Epic 15 | View recently completed and failed workflow activities                                         |
-| FR-WO3 | Epic 15 | Cancel an active background workflow                                                           |
-| FR-WO4 | Epic 15 | Retry a failed workflow                                                                        |
-| FR-WO5 | Epic 15 | Navigate to workflow results via artifact links                                                |
-| FR-WO6 | Epic 15 | Persist workflow activity history to SQLite                                                    |
-| FR54   | Epic 16 | Network visualization with Tag nodes (extends Epic 11 coverage)                                |
-| FR62   | Epic 16 | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                 |
-| FR66   | Epic 16 | Graph statistics in sidebar (extends Epic 7 coverage)                                          |
-| FR7    | Epic 16 | Semantic search in command palette (extends Epic 3 coverage)                                   |
-| FR29   | Epic 23 | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                        |
-| FR30   | Epic 23 | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)               |
+| FR     | Epic            | Description                                                                                      |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------ |
+| FR1    | Epic 1          | Create contacts with structured fields                                                           |
+| FR2    | Epic 1          | Edit contact fields                                                                              |
+| FR3    | Epic 1          | Delete contact with cascade                                                                      |
+| FR4    | Epic 4          | Merge duplicate contacts                                                                         |
+| FR5    | Epic 4          | View AI-detected duplicates                                                                      |
+| FR6    | Epic 3          | Text search for contacts                                                                         |
+| FR7    | Epic 3          | Semantic search across KG                                                                        |
+| FR8    | Epic 1          | View complete contact profile                                                                    |
+| FR9    | Epic 4          | Undo contact merge                                                                               |
+| FR10   | Epic 5          | Extract companies from Gmail                                                                     |
+| FR11   | Epic 1          | Create/edit company entities                                                                     |
+| FR12   | Epic 1          | Link contacts to companies                                                                       |
+| FR13   | Epic 1          | View contacts by company                                                                         |
+| FR14   | Epic 1          | Company classification                                                                           |
+| FR15   | Epic 1          | Record job history                                                                               |
+| FR16   | Epic 1          | View career history                                                                              |
+| FR17   | Epic 1          | Add observations to entities                                                                     |
+| FR18   | Epic 1          | View observations                                                                                |
+| FR19   | Epic 3          | View last interaction date                                                                       |
+| FR20   | Epic 3          | Traverse KG for connections                                                                      |
+| FR21   | Epic 3          | Explore multi-degree connections                                                                 |
+| FR22   | Epic 3          | View relationship chain                                                                          |
+| FR23   | Epic 3          | Graph traversal results                                                                          |
+| FR24   | Epic 5          | Gmail OAuth connection                                                                           |
+| FR25   | Epic 5          | Discover contacts from Gmail                                                                     |
+| FR26   | Epic 5          | Review Gmail suggestions                                                                         |
+| FR27   | Epic 5          | Revoke Gmail access                                                                              |
+| FR28   | Epic 5          | Refresh Gmail import                                                                             |
+| FR29   | Epic 2          | AI entity extraction                                                                             |
+| FR30   | Epic 2          | AI similarity computation                                                                        |
+| FR31   | Epic 4          | AI duplicate detection                                                                           |
+| FR32   | Epic 2          | On-device AI operation                                                                           |
+| FR33   | Epic 2          | AI provider fallback                                                                             |
+| FR34   | Epic 2          | AI requires user confirmation                                                                    |
+| FR35   | Epic 6          | View data storage location                                                                       |
+| FR36   | Epic 6          | View encryption status                                                                           |
+| FR37   | Epic 6          | Manage consent per integration                                                                   |
+| FR38   | Epic 6          | View audit log                                                                                   |
+| FR39   | Epic 6          | Export contact graph                                                                             |
+| FR40   | Epic 6          | Offline operation                                                                                |
+| FR41   | Epic 6          | Secure local storage                                                                             |
+| FR42   | Epic 1          | View recent entities                                                                             |
+| FR43   | Epic 7          | Configure preferences                                                                            |
+| FR44   | Epic 7          | Manage integrations panel                                                                        |
+| FR45   | Epic 7          | Manage user profile                                                                              |
+| FR46   | Epic 7          | Auto-updates                                                                                     |
+| FR47   | Epic 9          | Import Mac Contacts                                                                              |
+| FR48   | Epic 9          | Detect Mac Contacts changes                                                                      |
+| FR49   | Epic 10         | CSV import                                                                                       |
+| FR50   | Epic 10         | CSV export                                                                                       |
+| FR51   | Epic 11         | View meeting history                                                                             |
+| FR52   | Epic 11         | Relationship strength score                                                                      |
+| FR53   | Epic 11         | Interaction timeline                                                                             |
+| FR54   | Epic 11         | Network visualization                                                                            |
+| FR55   | Epic 9          | Bidirectional Mac Contacts sync                                                                  |
+| FR56   | Epic 11         | Company inference from email                                                                     |
+| FR57   | Epic 3          | Recent/frequent navigation                                                                       |
+| FR58   | Epic 3          | Save relationship paths                                                                          |
+| FR59   | Epic 12         | LinkedIn enrichment                                                                              |
+| FR60   | Epic 13         | MCP server interface                                                                             |
+| FR61   | Epic 13         | Proactive AI suggestions                                                                         |
+| FR62   | Epic 14         | Interactive graph visualization                                                                  |
+| FR63   | Epic 14         | Android sync                                                                                     |
+| FR64   | Epic 14         | Team graph sharing                                                                               |
+| FR65   | Epic 6          | No account required                                                                              |
+| FR66   | Epic 7          | Graph statistics                                                                                 |
+| FR67   | Epic 6, Epic 28 | No telemetry by default (Epic 6: UI toggle + policy; Epic 28: end-to-end PostHog implementation) |
+| FR68   | Epic 6          | Integration descriptions                                                                         |
+| FR69   | Epic 2          | AI confidence indicators                                                                         |
+| FR70   | Epic 7          | Connectivity status                                                                              |
+| FR71   | Epic 6          | No third-party transmission                                                                      |
+| FR72   | Epic 7          | Import progress monitoring                                                                       |
+| FR73   | Epic 8          | First-run onboarding                                                                             |
+| FR74   | Epic 1          | Create entity from search                                                                        |
+| FR72   | Epic 15         | Unified workflow progress monitoring (extends Epic 7 coverage)                                   |
+| FR38   | Epic 15         | Activity Center provides transparent background operation visibility (extends Epic 6 coverage)   |
+| FR-WO1 | Epic 15         | View all active background workflows with real-time progress                                     |
+| FR-WO2 | Epic 15         | View recently completed and failed workflow activities                                           |
+| FR-WO3 | Epic 15         | Cancel an active background workflow                                                             |
+| FR-WO4 | Epic 15         | Retry a failed workflow                                                                          |
+| FR-WO5 | Epic 15         | Navigate to workflow results via artifact links                                                  |
+| FR-WO6 | Epic 15         | Persist workflow activity history to SQLite                                                      |
+| FR54   | Epic 16         | Network visualization with Tag nodes (extends Epic 11 coverage)                                  |
+| FR62   | Epic 16         | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                   |
+| FR66   | Epic 16         | Graph statistics in sidebar (extends Epic 7 coverage)                                            |
+| FR7    | Epic 16         | Semantic search in command palette (extends Epic 3 coverage)                                     |
+| FR29   | Epic 23         | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                          |
+| FR30   | Epic 23         | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)                 |
+| FR75   | Epic 29         | Multi-tier LLM provider abstraction (in-app SLM, local Ollama, cloud Claude/OpenAI)              |
+| FR76   | Epic 29         | Natural language Knowledge Graph query via LLM-powered query planning                            |
+| FR77   | Epic 29         | Privacy-enforced cloud AI with opt-in consent and PII routing middleware                         |
+| FR78   | Epic 29         | Cloud AI provider settings UI with API key management and usage tracking                         |
 
 ## Identified Gaps (Out of Current Scope)
 
@@ -408,6 +424,25 @@ Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, c
 Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
 **FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
+
+### Epic 28: PostHog Telemetry Integration
+
+Users who opt in to anonymous usage analytics via the Privacy Settings toggle get their consent honored end-to-end — PostHog initializes when enabled, shuts down when disabled, and the frontend can instrument feature usage through a working analytics pipeline. No data leaves the device unless the user has explicitly opted in. Telemetry is OFF by default.
+
+**Architecture:** TelemetryService (consent authority) → PostHogService (dumb pipe provider). Single consent source via Setting entity. PostHog SDK lazy-loaded only on opt-in. Frontend never touches PostHog directly — events flow through IPC `analytics:*` channels.
+
+**FRs covered:** FR67 (end-to-end implementation), NFR-S4, NFR-S10
+**Depends on:** Epic 6 (Stories 6.10, 6.11 — telemetry toggle UI and no-third-party guarantees already implemented)
+
+### Epic 29: Multi-Tier LLM Provider Abstraction (Growth)
+
+Evolve PersonalFLOW's AI infrastructure from a 2-tier fallback (Transformers.js → Ollama) to a 3-tier system adding cloud LLM support (Claude, OpenAI) via the Vercel AI SDK. The primary feature enabled is natural language Knowledge Graph queries. Embeddings remain on the existing Transformers.js pipeline — only text generation is multi-tiered. Cloud AI is opt-in with privacy middleware enforcing PII routing rules.
+
+**Architecture:** Vercel AI SDK v6 `createProviderRegistry` + `wrapLanguageModel` privacy middleware. Additive alongside existing `AIProviderManager`. Embeddings untouched.
+
+**FRs covered:** FR75, FR76, FR77, FR78
+**Depends on:** Epic 2 (AI infrastructure), Epic 6 (SecureConfigService for API key storage), Epic 7 (Settings UI patterns)
+**Stories:** 5
 
 ---
 
@@ -2235,6 +2270,67 @@ So that both systems stay synchronized.
 
 ---
 
+### Story 9.5: Apple Contacts Connection UX Redesign
+
+As a user,
+I want a guided first-connection experience for Apple Contacts with a welcome modal showing contact previews, and a smart integration card that shows import/sync stats,
+so that I understand what will happen before importing, can defer the import, and can quickly see the status of my Apple Contacts integration at a glance.
+
+**Acceptance Criteria:**
+
+**Given** Apple Contacts permission is granted for the first time (no prior import)
+**When** permission transitions to authorized
+**Then** a welcome modal appears with privacy reassurance, 3 sample contacts, total count, and import/defer options
+
+**Given** the user clicks "Import Contacts" in the welcome modal
+**When** import completes
+**Then** the modal shows a 3-bucket summary: Created (new), Matched (email match), Needs Review (fuzzy match)
+
+**Given** the user clicks "Not Now"
+**When** the modal closes
+**Then** the preference is saved and the modal does not reappear; the card shows a pre-import state with import CTA
+
+**Given** Apple Contacts is connected with no completed import
+**When** the user views the Integrations panel
+**Then** the card shows contact count available and a prominent "Import Contacts" button
+
+**Given** at least one import has been completed
+**When** the user views the Integrations panel
+**Then** the card shows last operation timestamp (relative), stats summary (created/matched/to review), and clickable details
+
+**Given** the import summary is displayed (modal or detail panel)
+**When** conflicts > 0
+**Then** a "Review Duplicates" link navigates to the duplicate review UI
+
+---
+
+### Story 9.7: Full Sync Capability
+
+As a user who has already imported Apple Contacts,
+I want a "Sync All" button in the Apple Contacts integration panel,
+so that I can trigger a complete re-sync at any time to pick up missed contacts, resolve errors, or refresh stale data without removing and re-importing everything.
+
+**Acceptance Criteria:**
+
+**Given** I have previously imported Apple Contacts (sync states exist)
+**When** I view the Apple Contacts integration panel
+**Then** I see a "Re-import Now" button
+
+**Given** I click the "Re-import Now" button
+**When** the sync runs
+**Then** all Apple Contacts are re-processed with deduplication
+**And** I see a summary of created / matched / needs-review counts
+
+**Given** the sync is in progress
+**When** I view the button
+**Then** the button shows a loading state and is disabled
+
+**Given** the sync fails
+**When** the error occurs
+**Then** I see an error message and the button is re-enabled
+
+---
+
 ## Epic 10: CSV Import/Export (Growth)
 
 Users can import contacts from CSV files with intelligent field mapping and export contacts to CSV with configurable field selection.
@@ -3396,3 +3492,1120 @@ So that the test suite passes and the AI accuracy targets from the PRD are met.
 - [ ] 4.5: Run `npm run test:unit` and fix any test failures
 - [ ] 4.6: Run manual benchmark script to verify entity extraction quality
 - [ ] 4.7: Run manual benchmark script to verify dedup reasoning quality
+
+---
+
+## Epic 24: Premium Feature Licensing
+
+Enable users to purchase and activate a premium license to unlock advanced integrations (Apple Contacts sync, LinkedIn enrichment, Gmail full sync, external LLM). License verification is fully offline via Ed25519 signature — no phone-home, no device lock, coherent with the privacy-first product promise. Payment-provider-agnostic (Polar.sh preferred). One-time purchase in the $29-39 range.
+
+### Functional Requirements
+
+```
+FR75: Users can import a license file (.lic) or paste a license key in Settings to unlock premium features
+FR76: Users can view their license status (free/premium, entitled features, activation date) in Settings
+FR77: The system verifies license files offline using Ed25519 signature verification against a bundled public key
+FR78: The license key payload contains a list of feature entitlements enabling per-feature gating
+FR79: The system stores the validated license locally via SecureConfigService (encrypted at rest)
+FR80: Users see locked premium features as visible but disabled with a per-feature styled overlay showing feature-specific marketing copy and linking to purchase/activation
+FR81: Users can navigate to the purchase page via shell.openExternal, with email pre-fill from profile if available
+FR82: The system gates Apple Contacts sync, LinkedIn enrichment, Gmail full sync, and Ollama/external LLM behind license entitlement checks
+FR83: No device fingerprinting or online activation required — license is personal and trust-based
+FR84: The system checks a bundled revoked_keys.json during verification to reject revoked licenses
+FR85: Users can replace an existing license with a new one (upgrade path) — new key replaces old
+FR86: License state changes broadcast via IPC event, triggering immediate UI re-render across all gated components without app restart
+FR87: The .lic file uses a PEM-like format with BEGIN/END PERSONALFLOW LICENSE delimiters containing an EdDSA JWT (signed with Ed25519 via the jose library)
+FR88: Premium is priced as a one-time purchase in the $29-39 range (exact price determined at launch)
+FR89: Locked connectors can perform read-only count/preview checks to display data-aware PremiumGate copy (e.g., "You have 472 Apple contacts — import them in one click")
+FR90: The signing server is a separate infrastructure component (Cloudflare Worker / Vercel Edge Function) that receives payment provider webhooks, signs JWTs with the Ed25519 private key, and delivers .lic files via transactional email — tracked as a separate spec
+```
+
+### Non-Functional Requirements
+
+```
+NFR-L1: License verification must complete in <50ms (local crypto operation only)
+NFR-L2: The licensing system must be payment-provider-agnostic (key signing happens on a separate serverless function, app only verifies EdDSA JWTs)
+NFR-L3: Ed25519 public key ships with the app; private key exists only on the signing server
+NFR-L4: Feature entitlements in the key payload must be extensible without app updates
+NFR-L5: Premium feature gating must not degrade free-tier performance
+NFR-L6: Revocation list must be updatable via app releases without requiring online checks
+```
+
+### Additional Requirements
+
+```
+- Follow existing connector/plugin architecture for premium connector gating
+- Use SecureConfigService for encrypted license storage
+- Follow factory-pattern IPC handlers for new license channels
+- All license UI strings must use i18n (en.json + fr.json)
+- PremiumGate component needs per-feature i18n keys with unique marketing descriptions
+- License state managed via React context, fed by IPC event license:status-changed
+- File picker dialog filtered to .lic files with paste fallback for raw key string
+- Clear error messages (i18n) for: wrong file type, corrupt file, invalid signature, revoked key
+- Purchase URL supports email pre-fill query param from user profile
+- Signing server (out of app scope) sends .lic file via transactional email, separate from payment provider receipt
+- Apple Contacts connector exposes a read-only count method usable by free users
+- PremiumGate component receives connector-specific preview data (count, sample names)
+- Version field in license payload supports future major-version gating (not enforced in v1)
+- .lic file format: PEM-like with BEGIN/END PERSONALFLOW LICENSE delimiters
+- Revoked_keys.json bundled in app, updated with each release
+- License key replacement: new key replaces old, no stacking
+- License payload is a standard EdDSA JWT (jose library, Ed25519) — inspectable by users for transparency
+- Signing server spec tracked separately — see _bmad-output/planning-artifacts/signing-server-spec.md
+- Test keypair fixtures in tests/fixtures/license/ for CI/CD
+- LicenseService uses dependency injection for revocation list path
+- Launch price: $29 (attraction pricing, adjustable based on conversion data)
+```
+
+### FR Coverage Map
+
+```
+FR75: Epic 24 — License file import and key paste in Settings
+FR76: Epic 24 — License status display with entitled features
+FR77: Epic 24 — Offline Ed25519 signature verification
+FR78: Epic 24 — Feature entitlements in key payload
+FR79: Epic 24 — Encrypted local license storage
+FR80: Epic 24 — Per-feature PremiumGate overlay with marketing copy
+FR81: Epic 24 — Purchase link via shell.openExternal with email pre-fill
+FR82: Epic 24 — Gate premium connectors behind entitlement checks
+FR83: Epic 24 — Trust-based personal key, no device lock
+FR84: Epic 24 — Bundled revocation list checked on verification
+FR85: Epic 24 — License replacement (upgrade path)
+FR86: Epic 24 — Reactive license state broadcast via IPC
+FR87: Epic 24 — PEM-like .lic file format definition
+FR88: Epic 24 — Pricing strategy ($29-39 one-time)
+FR89: Epic 24 — Data-aware PremiumGate with connector preview counts
+FR90: Separate spec — Signing server infrastructure (out of app scope)
+```
+
+### Dependencies
+
+- **Builds on:** Epic 6 (SecureConfigService), Epic 7 (Settings infrastructure), Epic 9 (Apple Contacts — will be gated)
+- **Enables future:** Network identity epic (keypair generation), Android Contacts sync, team sharing, new pricing tiers via entitlements, major version gating
+- **Standalone:** Yes — delivers complete licensing without requiring future epics
+
+### Story 24.1: License Types, Verification Service & IPC Handlers
+
+As a developer,
+I want a license verification backend that validates Ed25519-signed license files offline,
+So that premium features can be securely gated without any network dependency.
+
+**Acceptance Criteria:**
+
+**Given** a valid `.lic` file with `BEGIN/END PERSONALFLOW LICENSE` delimiters
+**When** the LicenseService parses it
+**Then** it extracts the base64url payload and signature
+**And** decodes the payload to a `LicensePayload` containing `id`, `email`, `name`, `features`, `issued_at`, `version`
+
+**Given** a `.lic` file with a valid Ed25519 signature
+**When** the LicenseService verifies it against the bundled public key
+**Then** verification succeeds in <50ms
+**And** the license payload is returned with the entitled features list
+
+**Given** a `.lic` file with a tampered payload or forged signature
+**When** the LicenseService verifies it
+**Then** verification fails with a clear error code (`INVALID_SIGNATURE`)
+
+**Given** a valid license whose `id` appears in the bundled `revoked_keys.json`
+**When** the LicenseService verifies it
+**Then** verification fails with error code `REVOKED`
+
+**Given** a successfully verified license
+**When** the LicenseService stores it
+**Then** the license payload is encrypted and persisted via SecureConfigService
+**And** can be retrieved on subsequent app launches without re-verification
+
+**Given** the LicenseService is initialized
+**When** `isFeatureUnlocked(feature)` is called
+**Then** it returns `true` if the stored license contains that feature in its entitlements list
+**And** returns `false` if no license is stored or the feature is not entitled
+
+**Given** the LicenseService is constructed
+**When** a revocationListPath is provided
+**Then** it loads the revocation list from that path
+**And** in production, defaults to the bundled `revoked_keys.json`
+**And** in tests, uses `tests/fixtures/license/test-revoked-keys.json`
+
+**Given** the IPC handlers are registered
+**When** the renderer calls `license:verify`, `license:status`, or `license:remove`
+**Then** each channel validates input via Zod schema and delegates to LicenseService
+**And** follows the factory-pattern handler convention
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/types/license.ts` — `LicensePayload`, `PremiumFeature` enum, `LicenseStatus`, `LicenseError` types
+- [ ] 1.2: Create `src/config/license.config.ts` — bundled Ed25519 public key, purchase URL, feature definitions
+- [ ] 1.3: Create `src/assets/revoked_keys.json` — empty array initially
+- [ ] 1.4: Create `src/services/kg/LicenseService.ts` — parse .lic format, verify Ed25519 signature, check revocation, store/retrieve via SecureConfigService, `isFeatureUnlocked()` API
+- [ ] 1.5: Create `src/electron/handlers/migrated/licenseHandlers.ts` — IPC handlers with Zod validation
+- [ ] 1.6: Register handlers in `registerHandlers.ts`
+- [ ] 1.7: Add LicenseService to `serviceManager.ts`
+- [ ] 1.8: Write unit tests for LicenseService (valid key, invalid sig, revoked key, missing key, feature check)
+- [ ] 1.9: Write unit tests for IPC handlers
+- [ ] 1.10: Generate Ed25519 test keypair and store in `tests/fixtures/license/` (test-private.pem, test-public.pem)
+- [ ] 1.11: Create test .lic fixture files (test-valid.lic, test-expired.lic, test-revoked.lic) using test keypair
+- [ ] 1.12: Create `scripts/generate-test-license.ts` helper for generating arbitrary test licenses
+- [ ] 1.13: LicenseService constructor accepts revocationListPath parameter (dependency injection) for testability
+
+---
+
+### Story 24.2: License Settings Panel
+
+As a user,
+I want a License panel in Settings where I can import my license file and view my license status,
+So that I can activate and manage my premium features in one place.
+
+**Acceptance Criteria:**
+
+**Given** the user navigates to Settings
+**When** the Settings panel loads
+**Then** a "License" tab is visible in the navigation alongside existing panels
+
+**Given** the user has no license activated
+**When** they open the License panel
+**Then** they see a "Free" status indicator
+**And** a list of premium features available with brief descriptions
+**And** an "Import license file" button
+**And** a "Paste license key" text input as fallback
+**And** a "Purchase Premium" link
+
+**Given** the user clicks "Import license file"
+**When** the file picker dialog opens
+**Then** it filters for `.lic` files only
+**And** accepting a valid file triggers verification and displays success with entitled features
+**And** accepting an invalid file displays a clear i18n error message (wrong format, invalid signature, or revoked)
+
+**Given** the user pastes a raw license key string
+**When** they submit it
+**Then** the system wraps it in the PEM-like format and verifies it
+**And** displays success or a clear i18n error message
+
+**Given** the user has an active premium license
+**When** they open the License panel
+**Then** they see "Premium" status with activation date
+**And** a list of entitled features with checkmarks
+**And** the email associated with the license
+**And** an option to replace the license with a new one
+
+**Given** the user has an active license and imports a new one
+**When** the new license is verified successfully
+**Then** the old license is replaced
+**And** the UI updates immediately to reflect the new entitlements
+
+**Given** any license UI text
+**When** rendered
+**Then** all strings use i18n translation keys (`useTranslation()`)
+**And** translations exist in both `en.json` and `fr.json`
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/renderer/src/components/settings/panels/LicensePanel.tsx` — full panel with import, paste, status display
+- [ ] 2.2: Add License tab to Settings navigation
+- [ ] 2.3: Add preload/IPC bridge methods for `license:verify`, `license:status`, `license:remove`
+- [ ] 2.4: Add i18n keys to `en.json` and `fr.json` (`settings.license.*`)
+- [ ] 2.5: Write unit tests for LicensePanel (free state, premium state, import flow, paste flow, error states, replace flow)
+- [ ] 2.6: Ensure `DialogDescription` and accessibility checklist compliance
+
+---
+
+### Story 24.3: PremiumGate Component & Feature Gating Hook
+
+As a user,
+I want to see what premium features are available with a clear path to unlock them,
+So that I understand the value of upgrading and can do so frictionlessly.
+
+**Acceptance Criteria:**
+
+**Given** a premium feature is rendered in the UI
+**When** the user does not have a valid license with that feature's entitlement
+**Then** a `<PremiumGate>` overlay is displayed over the feature area
+**And** the overlay shows a feature-specific marketing description (i18n)
+**And** a "Purchase Premium" button that opens the purchase URL via `shell.openExternal`
+**And** an "I have a license" link that navigates to Settings > License panel
+
+**Given** the purchase URL is opened
+**When** the user's profile has an email set
+**Then** the email is appended as a query parameter to pre-fill the checkout
+
+**Given** a `<PremiumGate>` overlay is rendered
+**When** inspected for accessibility
+**Then** it has appropriate `aria-label` describing the locked state
+**And** both CTA buttons are keyboard-focusable
+**And** the overlay does not trap focus away from the rest of the page
+
+**Given** a React component calls `useLicense('apple_contacts')`
+**When** no valid license is stored
+**Then** `isUnlocked` returns `false`
+
+**Given** a React component calls `useLicense('apple_contacts')`
+**When** a valid license with `apple_contacts` entitlement is stored
+**Then** `isUnlocked` returns `true`
+
+**Given** the user activates a license in Settings
+**When** the `license:status-changed` IPC event is broadcast
+**Then** all components using `useLicense()` re-render immediately
+**And** `<PremiumGate>` overlays unmount for newly-entitled features
+**And** no app restart is required
+
+**Given** the `<PremiumGate>` component
+**When** rendered for different features
+**Then** each instance shows unique marketing copy from i18n keys (`premium.gate.apple_contacts`, `premium.gate.linkedin`, etc.)
+
+**Tasks:**
+
+- [ ] 3.1: Create `src/renderer/src/hooks/useLicense.ts` — hook that returns `{ isUnlocked, licenseStatus }` for a given feature, subscribes to `license:status-changed` IPC event
+- [ ] 3.2: Create `src/renderer/src/contexts/LicenseContext.tsx` — React context providing license state, updated via IPC listener
+- [ ] 3.3: Create `src/renderer/src/components/common/PremiumGate.tsx` — overlay component with per-feature copy, purchase CTA, and license link
+- [ ] 3.4: Add `license:status-changed` IPC event emission in LicenseService after any license change
+- [ ] 3.5: Add i18n keys for per-feature marketing copy in `en.json` and `fr.json` (`premium.gate.*`)
+- [ ] 3.6: Write unit tests for `useLicense` hook (unlocked, locked, state change reactivity)
+- [ ] 3.7: Write unit tests for `PremiumGate` (render per feature, accessibility, CTA links)
+
+---
+
+### Story 24.4: Gate Existing Premium Features
+
+As a user,
+I want premium integrations to be visibly locked until I activate my license,
+So that I understand what's available and the free experience remains clean and unbroken.
+
+**Acceptance Criteria:**
+
+**Given** the user has no premium license
+**When** they navigate to the Apple Contacts sync panel
+**Then** the `<PremiumGate>` overlay is displayed with Apple Contacts-specific copy
+**And** the underlying sync controls are not interactive
+
+**Given** the user has no premium license
+**When** they navigate to LinkedIn enrichment settings
+**Then** the `<PremiumGate>` overlay is displayed with LinkedIn-specific copy
+
+**Given** the user has no premium license
+**When** they navigate to Gmail full contact sync settings
+**Then** the `<PremiumGate>` overlay is displayed with Gmail full sync-specific copy
+**And** Gmail basic suggestions remain functional and ungated
+
+**Given** the user has no premium license
+**When** the external LLM / Ollama configuration is rendered
+**Then** the `<PremiumGate>` overlay is displayed with external LLM-specific copy
+**And** the bundled Flan-T5 local AI continues to work normally
+
+**Given** the ConnectorRegistry initializes at startup
+**When** no premium license is present
+**Then** premium connectors (Apple Contacts, LinkedIn, Gmail full) are registered but marked as gated
+**And** free connectors continue to function normally
+**And** gated connectors do not execute sync operations
+
+**Given** the user activates a premium license with all entitlements
+**When** the license state changes
+**Then** all `<PremiumGate>` overlays unmount immediately
+**And** all premium connectors become fully operational
+**And** no app restart is required
+
+**Given** the free tier features (CRM, local AI, search, dedup, Gmail suggestions, CSV)
+**When** the licensing system is active
+**Then** free features perform identically to an unlicensed app
+**And** no degradation in speed, functionality, or UX (NFR-L5)
+
+**Tasks:**
+
+- [ ] 4.1: Wrap `AppleContactsSyncPanel.tsx` with `useLicense('apple_contacts')` + `<PremiumGate>` fallback
+- [ ] 4.2: Wrap LinkedIn enrichment panel with `useLicense('linkedin')` + `<PremiumGate>` fallback
+- [ ] 4.3: Wrap Gmail full sync panel with `useLicense('gmail_full')` + `<PremiumGate>` fallback, ensuring basic suggestions remain ungated
+- [ ] 4.4: Wrap external LLM / Ollama configuration with `useLicense('external_llm')` + `<PremiumGate>` fallback
+- [ ] 4.5: Update `connectorInit.ts` to check license status before allowing premium connector sync operations
+- [ ] 4.6: Write unit tests for each gated panel covering: locked state renders PremiumGate, unlocked state renders original panel unchanged, premium users' sync functionality works exactly as before, free features (Gmail suggestions) completely unaffected
+- [ ] 4.7: Write integration test verifying free features are unaffected by licensing system
+- [ ] 4.8: Write smoke test verifying licensing gate adds zero overhead to the free-tier path (NFR-L5)
+
+---
+
+### Story 24.5: Data-Aware Premium Previews
+
+As a user,
+I want to see how many contacts I could import from locked integrations,
+So that I understand the concrete value of upgrading before I purchase.
+
+**Acceptance Criteria:**
+
+**Given** the user is on macOS with Apple Contacts containing contacts
+**When** the Apple Contacts `<PremiumGate>` overlay renders
+**Then** it displays "You have N Apple contacts — import them in one click" (i18n, with count interpolation)
+**And** the count is fetched via a read-only connector method that does not import any data
+
+**Given** the user has not granted macOS Contacts permission
+**When** the Apple Contacts `<PremiumGate>` renders
+**Then** it shows generic marketing copy without a count
+**And** does not prompt for permission (permission is requested only after unlock)
+
+**Given** the user is not on macOS
+**When** the Apple Contacts `<PremiumGate>` renders
+**Then** it shows "Available on macOS" instead of a contact count
+
+**Given** the read-only count check for Apple Contacts
+**When** it executes
+**Then** it completes in <500ms
+**And** it does not write to the Knowledge Graph
+**And** it does not trigger any sync or import operations
+
+**Given** the Gmail connector in locked state
+**When** the Gmail full sync `<PremiumGate>` renders
+**Then** if Gmail is already connected (basic suggestions active), it shows "Discover all contacts from your email history"
+**And** if Gmail is not connected, it shows generic marketing copy
+
+**Given** the LinkedIn connector in locked state
+**When** the LinkedIn `<PremiumGate>` renders
+**Then** it shows feature-specific marketing copy (no preview count — LinkedIn data requires active enrichment)
+
+**Given** any connector preview count check
+**When** it fails or times out
+**Then** the `<PremiumGate>` gracefully falls back to generic marketing copy
+**And** no error is shown to the user
+
+**Tasks:**
+
+- [ ] 5.1: Add `getContactCount()` read-only method to `AppleContactsConnector` — returns count without importing
+- [ ] 5.2: Add IPC handler `macContacts:getCount` for the read-only count
+- [ ] 5.3: Update `<PremiumGate>` to accept optional `previewData` prop (count, platform availability)
+- [ ] 5.4: Create `usePremiumPreview('apple_contacts')` hook that fetches preview data for a locked connector
+- [ ] 5.5: Add i18n keys with interpolation for data-aware copy (`premium.gate.apple_contacts_count: "You have {{count}} Apple contacts — import them in one click"`)
+- [ ] 5.6: Wire Apple Contacts PremiumGate to use preview data with graceful fallback
+- [ ] 5.7: Write unit tests for `getContactCount()` (returns count, no side effects)
+- [ ] 5.8: Write unit tests for `PremiumGate` with preview data (count shown, fallback on error, platform check)
+
+---
+
+## Epic 25: Expressive Graph Queries
+
+Developers can write graph traversal queries using a fluent, composable DSL with `.toSQL()` and `.explain()` transparency, replacing hand-crafted recursive CTEs. Includes performance baseline.
+
+**Architecture:** Layered Hybrid (ADR-001) — CTEBuilder (L1) → GraphQuery (L2) → GraphRecipes (L3)
+
+**FRs:** FR1-FR8, FR12, FR13 | **NFRs:** NFR1-NFR4
+
+**Context:** PersonalFLOW's KG operations use hand-written recursive CTEs spread across 4 files (~450 lines). An assessment of swapping SQLite for Kuzu graph DB found it not viable (deprecated npm package, no encryption, no FTS/vector). This epic builds better abstractions over SQLite instead.
+
+**Elicitation findings applied:**
+
+1. Pre-mortem: DSL must expose `.toSQL()` and `.explain()` for debugging transparency
+2. War Room: Profiling embedded as Story 25.1 (not a standalone epic)
+3. ADR-001: Layered Hybrid architecture chosen over SQL-Transparent and Graph-Semantic alternatives
+
+**Target files for refactoring:**
+
+- `src/services/kg/search/helpers/DegreeConnectionHelper.ts` (291 lines)
+- `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (182 lines)
+- `src/services/kg/relationship/helpers/EntityNetworkQueryBuilder.ts` (133 lines)
+- `src/services/kg/relationship/RelationshipNetworkService.ts` (570 lines)
+
+### Story 25.1: Performance Baseline & Benchmark Suite
+
+As a **developer**,
+I want a benchmark test suite that measures P50/P95 timing for the top 10 graph queries against a 10K-entity fixture,
+So that I have data-driven evidence of current bottlenecks before refactoring.
+
+**Acceptance Criteria:**
+
+**Given** a test database seeded with 10,000 entities and 50,000 relations
+**When** I run `npm run test:benchmark`
+**Then** P50 and P95 execution times are reported for: degree-1/2/3 counts, degree-2/3 connections with pagination, entity network (depth 1-3), network graph (depth 1-3), and path finding
+**And** EXPLAIN QUERY PLAN output is captured for each query
+**And** results are saved to a JSON fixture for comparison after refactoring
+
+**Tasks:**
+
+- [ ] 1.1: Create benchmark test fixture with seed script for 10K entities + 50K relations
+- [ ] 1.2: Write benchmark harness that runs each graph query 100 times and computes P50/P95
+- [ ] 1.3: Add EXPLAIN QUERY PLAN capture for each query
+- [ ] 1.4: Save baseline results to `tests/benchmarks/graph-baseline.json`
+- [ ] 1.5: Add `npm run test:benchmark` script to package.json
+
+### Story 25.2: CTEBuilder — Recursive CTE Building Blocks
+
+As a **developer**,
+I want a `CTEBuilder` class that generates type-safe recursive CTE SQL fragments with direction, depth, and cycle detection support,
+So that I can compose graph queries from reusable building blocks instead of writing raw SQL.
+
+**Acceptance Criteria:**
+
+**Given** a CTEBuilder instance
+**When** I call `.recursive('network').base(entityId).traverse({ direction: 'both' }).maxDepth(3).cycleDetection('json_array').build()`
+**Then** it generates SQL identical to the current `NetworkCTEQueryBuilder.buildNetworkCTEQuery()` output
+**And** `.toSQL()` returns the raw SQL string for debugging
+**And** `.explain()` returns the EXPLAIN QUERY PLAN output
+**And** all three directions (incoming, outgoing, both) produce correct SQL
+**And** the generated SQL passes the benchmark suite from Story 25.1 with no regression (±5%)
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/services/kg/graph/CTEBuilder.ts` with fluent API
+- [ ] 2.2: Implement base case generation (entity_id, depth 0, optional path tracking)
+- [ ] 2.3: Implement recursive case for outgoing, incoming, and bidirectional directions
+- [ ] 2.4: Implement cycle detection via `json_array` path tracking
+- [ ] 2.5: Add `.toSQL()` and `.explain(db)` methods
+- [ ] 2.6: Write unit tests comparing output to `NetworkCTEQueryBuilder` for all directions
+- [ ] 2.7: Run benchmark suite to verify no regression
+
+### Story 25.3: GraphQuery — Fluent Graph Traversal API
+
+As a **developer**,
+I want a `GraphQuery` fluent API that builds on `CTEBuilder` to express graph traversals with filtering, pagination, and path tracking,
+So that I can write degree-2/3 queries in 3 lines instead of 70.
+
+**Acceptance Criteria:**
+
+**Given** a GraphQuery instance
+**When** I call `GraphQuery.from(entityId).traverse({ direction: 'both', maxDepth: 3 }).filterRelations(['works_at']).filterEntityTypes(['Contact']).paginate(20, 0).build()`
+**Then** it generates SQL equivalent to the current `DegreeConnectionHelper` and `EntityNetworkQueryBuilder` outputs
+**And** `.atExactDepth(2)` generates a query returning only 2nd-degree connections (excluding depth 0 and 1)
+**And** `.withPathTracking()` includes via-entity path information in results
+**And** `.count()` generates a COUNT query variant from the same configuration
+**And** `.toSQL()` is available at this layer
+
+**Tasks:**
+
+- [ ] 3.1: Create `src/services/kg/graph/GraphQuery.ts` with fluent API wrapping CTEBuilder
+- [ ] 3.2: Implement `.traverse()`, `.filterRelations()`, `.filterEntityTypes()`, `.paginate()`
+- [ ] 3.3: Implement `.atExactDepth(n)` for degree-specific queries
+- [ ] 3.4: Implement `.withPathTracking()` for via-entity inclusion
+- [ ] 3.5: Implement `.count()` variant that generates COUNT SQL
+- [ ] 3.6: Write unit tests comparing output to `DegreeConnectionHelper` for degree 1/2/3
+- [ ] 3.7: Write unit tests comparing output to `EntityNetworkQueryBuilder`
+
+### Story 25.4: GraphRecipes — Drop-In Replacements
+
+As a **developer**,
+I want pre-built `GraphRecipes` that are drop-in replacements for the 4 existing CTE query files,
+So that the refactor is complete and the old code can be deleted.
+
+**Acceptance Criteria:**
+
+**Given** the existing `DegreeConnectionHelper`, `NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, and `RelationshipNetworkService` graph methods
+**When** they are replaced with `GraphRecipes.degreeStats()`, `GraphRecipes.degreeConnections()`, `GraphRecipes.entityNetwork()`, and `GraphRecipes.networkGraph()`
+**Then** all existing integration tests pass without modification
+**And** the benchmark suite shows no performance regression (±5%)
+**And** the 4 original CTE builder files are deleted
+**And** `RelationshipNetworkService` is updated to use GraphRecipes internally
+
+**Tasks:**
+
+- [ ] 4.1: Create `src/services/kg/graph/GraphRecipes.ts` with static methods
+- [ ] 4.2: Implement `degreeStats(db, entityId)` replacing `DegreeConnectionHelper.getDegreeStats()`
+- [ ] 4.3: Implement `degreeConnections(db, entityId, degree, options)` replacing degree-specific methods
+- [ ] 4.4: Implement `entityNetwork(db, entityId, options)` replacing `buildEntityNetworkQuery()`
+- [ ] 4.5: Implement `networkGraph(db, options)` replacing `buildNetworkCTEQuery()`
+- [ ] 4.6: Update `RelationshipNetworkService` to use GraphRecipes internally
+- [ ] 4.7: Verify all integration tests pass without modification
+- [ ] 4.8: Run benchmark suite to confirm no regression
+- [ ] 4.9: Delete `DegreeConnectionHelper.ts`, `NetworkCTEQueryBuilder.ts`, `EntityNetworkQueryBuilder.ts`
+
+### Story 25.5: Query Instrumentation & Slow Query Detection
+
+As a **developer**,
+I want all graph queries instrumented with execution timing and slow query detection (>100ms),
+So that I can identify performance bottlenecks in production.
+
+**Acceptance Criteria:**
+
+**Given** any graph query executed via GraphRecipes or GraphQuery
+**When** the query executes
+**Then** execution time is logged via the existing logger
+**And** queries exceeding 100ms are logged at WARN level with the SQL, params, and EXPLAIN QUERY PLAN output
+**And** query timing metrics are accessible via `GraphQuery.getMetrics()` for the last N queries
+**And** the instrumentation adds <1ms overhead per query
+
+**Tasks:**
+
+- [ ] 5.1: Add timing wrapper to `GraphQuery.execute()` and `GraphRecipes` methods
+- [ ] 5.2: Implement slow query detection with WARN-level logging (threshold: 100ms)
+- [ ] 5.3: Add `GraphQuery.getMetrics()` returning last 100 query timings
+- [ ] 5.4: Write unit tests for timing instrumentation
+- [ ] 5.5: Verify instrumentation overhead is <1ms via benchmark suite
+
+---
+
+## Epic 26: Instant Graph Navigation
+
+Multi-hop traversals respond in microseconds via in-memory adjacency list index. Scoped based on baseline data from Epic 25.
+
+**FRs:** FR9-FR11 | **NFRs:** NFR5
+
+### Story 26.1: In-Memory Adjacency List — Build & Populate
+
+As a **developer**,
+I want an `InMemoryGraphIndex` class that builds an adjacency list from the SQLite `relations` table on initialization,
+So that neighbor lookups are O(1) instead of requiring database queries.
+
+**Acceptance Criteria:**
+
+**Given** a database with N entities and M relations
+**When** `InMemoryGraphIndex.build(db)` is called
+**Then** an adjacency list is populated with all `is_current = 1` relations
+**And** soft-deleted relations (`is_current = 0`) are excluded
+**And** memory usage is logged (must be <20MB for 100K entities)
+**And** build time is <2 seconds for 100K entities
+**And** the index exposes `getNeighbors(entityId, direction)` returning entity IDs in O(1)
+**And** the index exposes `getMemoryUsage()` returning bytes used
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/services/kg/graph/InMemoryGraphIndex.ts`
+- [ ] 1.2: Implement `build(db)` that loads relations into Map-based adjacency list
+- [ ] 1.3: Implement `getNeighbors(entityId, direction)` with O(1) lookup
+- [ ] 1.4: Implement `getMemoryUsage()` tracking bytes used
+- [ ] 1.5: Add soft-delete filtering (only `is_current = 1` relations)
+- [ ] 1.6: Write unit tests for build, neighbor lookup, and memory budget
+- [ ] 1.7: Write benchmark test for build time with 100K entities
+
+### Story 26.2: Multi-Hop Traversal on In-Memory Index
+
+As a **user exploring my contact network**,
+I want multi-hop graph traversals (2-3 degrees) to respond instantly,
+So that navigating relationships feels interactive, not sluggish.
+
+**Acceptance Criteria:**
+
+**Given** an initialized `InMemoryGraphIndex`
+**When** `index.traverse(entityId, { maxDepth: 3, direction: 'both' })` is called
+**Then** all reachable entities within 3 hops are returned with their depth and path
+**And** cycle detection prevents infinite loops
+**And** traversal completes in <1ms for graphs with <100K entities
+**And** results are identical to the SQLite CTE queries from Epic 25 (verified by comparison tests)
+**And** the traversal supports relation type filtering
+
+**Tasks:**
+
+- [ ] 2.1: Implement `traverse(entityId, options)` using BFS on adjacency list
+- [ ] 2.2: Add cycle detection via visited set
+- [ ] 2.3: Add relation type filtering during traversal
+- [ ] 2.4: Write comparison tests verifying results match SQLite CTE output
+- [ ] 2.5: Write benchmark test confirming <1ms for 100K-entity graph
+
+### Story 26.3: Incremental Index Updates
+
+As a **developer**,
+I want the in-memory index to update incrementally when entities or relations are created, updated, or soft-deleted,
+So that the index stays fresh without requiring a full rebuild.
+
+**Acceptance Criteria:**
+
+**Given** an initialized `InMemoryGraphIndex`
+**When** a new relation is created via `RelationshipCRUDService`
+**Then** the index adds the new adjacency entry without rebuilding
+**When** a relation is soft-deleted (`is_current` set to 0)
+**Then** the index removes the adjacency entry
+**When** an entity is soft-deleted
+**Then** all adjacency entries for that entity are removed
+**And** incremental updates complete in <0.1ms each
+**And** a `rebuild()` method is available as a fallback if the index drifts
+
+**Tasks:**
+
+- [ ] 3.1: Implement `addRelation(fromId, toId, relationType)` for incremental add
+- [ ] 3.2: Implement `removeRelation(fromId, toId, relationType)` for soft-delete
+- [ ] 3.3: Implement `removeEntity(entityId)` removing all adjacency entries
+- [ ] 3.4: Implement `rebuild()` full rebuild from SQLite
+- [ ] 3.5: Write unit tests for each incremental operation
+- [ ] 3.6: Write consistency test: compare index state after incremental updates vs full rebuild
+
+### Story 26.4: Integration with GraphRecipes
+
+As a **developer**,
+I want `GraphRecipes` to automatically use the in-memory index when available, falling back to SQLite CTEs when not,
+So that the performance improvement is transparent to all consumers.
+
+**Acceptance Criteria:**
+
+**Given** `InMemoryGraphIndex` is initialized
+**When** `GraphRecipes.entityNetwork()` or `GraphRecipes.degreeConnections()` is called
+**Then** it uses the in-memory index for traversal instead of generating SQL CTEs
+**And** when the index is not available (e.g., during startup), it falls back to SQL CTEs
+**And** the benchmark suite from Story 25.1 shows >10x improvement for depth-3 queries
+**And** results are identical between index and CTE paths (verified by comparison tests)
+
+**Tasks:**
+
+- [ ] 4.1: Add optional `index` parameter to `GraphRecipes` methods
+- [ ] 4.2: Implement index-based traversal path in `entityNetwork()` and `degreeConnections()`
+- [ ] 4.3: Implement automatic fallback to SQL CTE when index is null
+- [ ] 4.4: Write comparison tests verifying identical results between paths
+- [ ] 4.5: Run benchmark suite showing >10x improvement for depth-3
+
+---
+
+## Epic 27: Smart Graph Visualization
+
+Knowledge Graph view loads faster with server-side filtering and optimized rendering. Includes frontend perf baseline.
+
+**FRs:** FR14-FR16 | **NFRs:** NFR6
+
+**Target files:**
+
+- `src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx` (731 lines)
+- `src/renderer/src/components/RelationshipGraph/graphFilters.ts`
+
+### Story 27.1: Frontend Performance Baseline
+
+As a **developer**,
+I want React.Profiler and performance.measure() instrumentation around the graph view,
+So that I know whether the bottleneck is backend query time, data transformation, or React rendering.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component
+**When** graph data is loaded and rendered
+**Then** three timing phases are measured: (1) IPC/data fetch, (2) data transformation (entity→node, relation→edge), (3) React render/layout
+**And** timings are logged to console in development mode
+**And** the baseline measurements are documented for comparison after optimization
+**And** the instrumentation identifies which phase dominates (fetch vs transform vs render)
+
+**Tasks:**
+
+- [ ] 1.1: Add `performance.mark()` / `performance.measure()` around IPC fetch in `fetchGraphData`
+- [ ] 1.2: Add timing around data transformation (entity→GraphNode, relation→GraphEdge)
+- [ ] 1.3: Add `React.Profiler` wrapper around `ReactFlowGraph` component
+- [ ] 1.4: Log phase timings to console in development mode
+- [ ] 1.5: Document baseline measurements in `.scratch/graph-perf-baseline.md`
+
+### Story 27.2: Backend Graph Query Endpoint
+
+As a **user viewing the full network graph**,
+I want the graph to load from a single optimized backend query instead of 3 parallel fetches,
+So that the graph appears faster and the frontend does less work.
+
+**Acceptance Criteria:**
+
+**Given** a new IPC channel `kg:graph:visualize` with options `{ entityTypes, relationTypes, limit, filters }`
+**When** called with `{ entityTypes: ['Contact', 'Company', 'Tag'], limit: 200 }`
+**Then** it returns pre-assembled `{ nodes: GraphNode[], edges: GraphEdge[] }` ready for rendering
+**And** response time is <200ms for databases with <50K entities
+**And** server-side filtering supports: relation type, entity type, employment status (`is_current`), and tag filtering
+**And** the endpoint uses `GraphRecipes` from Epic 25 internally
+**And** only relations where both endpoints are in the result set are included (no dangling edges)
+
+**Tasks:**
+
+- [ ] 2.1: Create IPC handler for `kg:graph:visualize` channel
+- [ ] 2.2: Create `GraphVisualizationService` using `GraphRecipes` for data assembly
+- [ ] 2.3: Implement server-side filtering (relation type, entity type, employment, tags)
+- [ ] 2.4: Implement synthetic tag creation server-side (moved from frontend)
+- [ ] 2.5: Implement `removeInsignificantHubs` and `removeOrphanedNodes` server-side
+- [ ] 2.6: Add Zod validation schema for the IPC channel
+- [ ] 2.7: Add preload bridge for the new channel
+- [ ] 2.8: Write integration tests for the endpoint
+- [ ] 2.9: Write benchmark test confirming <200ms response
+
+### Story 27.3: KnowledgeGraphView Migration to Backend Query
+
+As a **user viewing the network graph**,
+I want the graph view to use the new backend endpoint,
+So that loading is faster and the component code is simpler.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component in `showAll` mode
+**When** it renders
+**Then** it calls `kg:graph:visualize` instead of the 3 parallel `getByType` + `kg:relation:query` calls
+**And** client-side synthetic tag creation is moved server-side
+**And** client-side relation filtering is replaced by server-side filtering params
+**And** the component's `fetchGraphData` function is reduced by >50% in lines of code
+**And** `removeInsignificantHubs` and `removeOrphanedNodes` logic moves server-side
+**And** existing graph filter UI controls (`filterByRelationType`, `filterByJobTitle`, etc.) continue working by passing params to the backend
+
+**Tasks:**
+
+- [ ] 3.1: Update `KnowledgeGraphView` showAll mode to call `kg:graph:visualize`
+- [ ] 3.2: Remove client-side synthetic tag creation code
+- [ ] 3.3: Replace client-side `applyGraphFilters` with server-side filter params
+- [ ] 3.4: Remove `removeInsignificantHubs` / `removeOrphanedNodes` from frontend
+- [ ] 3.5: Verify all existing graph filter UI controls work via backend params
+- [ ] 3.6: Update existing component tests
+- [ ] 3.7: Verify `fetchGraphData` LOC reduced by >50%
+
+### Story 27.4: Entity-Centered Graph Optimization
+
+As a **user viewing a specific contact's network**,
+I want the entity-centered graph mode to also use the optimized backend pipeline,
+So that both graph modes benefit from the same performance improvements.
+
+**Acceptance Criteria:**
+
+**Given** the `KnowledgeGraphView` component in entity-centered mode (with `entityId` prop)
+**When** it renders
+**Then** it calls `kg:graph:visualize` with `{ centerEntityId, depth, relationTypes, entityTypes }`
+**And** the backend uses `GraphRecipes.entityNetwork()` or the in-memory index (if available from Epic 26)
+**And** response time is <100ms for depth-2 graphs
+**And** the `centerNodeId` and node sizing logic remains consistent with the current behavior
+
+---
+
+## Epic 28: PostHog Telemetry Integration
+
+Users who opt in to anonymous usage analytics via the Privacy Settings toggle get their consent honored end-to-end — PostHog initializes when enabled, shuts down when disabled, and the frontend can instrument feature usage through a working analytics pipeline. No data leaves the device unless the user has explicitly opted in. Telemetry is OFF by default.
+
+**Architecture:** TelemetryService (consent authority) → PostHogService (dumb pipe provider). Single consent source via Setting entity. PostHog SDK lazy-loaded only on opt-in. Frontend never touches PostHog directly — events flow through IPC `analytics:*` channels.
+
+**FRs covered:** FR67 (end-to-end implementation), NFR-S4, NFR-S10
+**Depends on:** Epic 6 (Stories 6.10, 6.11 — telemetry toggle UI and no-third-party guarantees already implemented)
+
+### Story 28.1: Strip PostHogService to Dumb Pipe
+
+As a developer,
+I want PostHogService to be a minimal analytics provider with no consent logic,
+So that consent responsibility is cleanly separated from the analytics transport.
+
+**Acceptance Criteria:**
+
+**Given** the PostHogService class exists
+**When** it is refactored
+**Then** it exposes exactly 4 public methods: `start(apiKey, host)`, `stop()`, `capture(event, properties)`, `identify(userId, properties)`
+**And** the constructor performs zero network activity and does not import `posthog-node`
+**And** `start()` lazy-loads `posthog-node`, creates the client, and returns a `ServiceResult<boolean>` indicating success/failure
+**And** `stop()` destroys the client without flushing the event queue (no data sent after stop)
+**And** `capture()` and `identify()` are no-ops when the client is not started
+**And** all `Consent` entity logic (`checkOrCreateConsent`, `hasConsent`, `revokeConsent`) is deleted
+**And** auto-granted consent creation is removed entirely
+**And** existing unit tests are updated to match the new 4-method API
+
+---
+
+### Story 28.2: Wire TelemetryService as Consent Authority over PostHogService
+
+As a user,
+I want the telemetry toggle in Privacy Settings to actually control whether PostHog runs,
+So that my consent decision is honored end-to-end.
+
+**Acceptance Criteria:**
+
+**Given** TelemetryService exists and manages the `telemetry_enabled` Setting entity
+**When** `setTelemetryEnabled(true)` is called
+**Then** TelemetryService retrieves the PostHog API key from SecureConfigService
+**And** if an API key exists, it calls `PostHogService.start(apiKey, host)`
+**And** if no API key exists, the Setting is still saved but TelemetryService returns a status indicating `providerConfigured: false`
+**And** the audit log records the consent change
+
+**Given** `setTelemetryEnabled(false)` is called
+**When** PostHogService is currently running
+**Then** TelemetryService calls `PostHogService.stop()` (which discards the queue, sends zero additional events)
+**And** the Setting entity is updated to `telemetry_enabled = false`
+**And** the audit log records the revocation
+
+**Given** the application starts
+**When** both TelemetryService and PostHogService are initialized
+**Then** a boot-time reconciliation checks: if `telemetry_enabled = true` AND API key exists, call `PostHogService.start()`
+**And** if `telemetry_enabled = false` or no Setting exists, PostHogService remains stopped
+**And** the app starts normally without network access — PostHog is not loaded if consent is off
+
+**Given** TelemetryService is constructed
+**When** it receives its dependencies
+**Then** it accepts a PostHogService reference via constructor injection
+**And** service initialization passes PostHogService to TelemetryService
+
+---
+
+### Story 28.3: Fix Analytics IPC Bridge and Preload
+
+As a user,
+I want frontend analytics events to reach PostHog when I've opted in,
+So that my usage data is actually collected as promised.
+
+**Acceptance Criteria:**
+
+**Given** the preload script exposes IPC channels
+**When** the analytics channels are defined
+**Then** `analytics:getStatus`, `analytics:track`, `analytics:page`, and `analytics:flush` are exposed via `window.kg.invoke()`
+**And** no PostHog-specific channels exist (delete any `posthogGetStatus`, `posthogTrackEvent` etc.)
+
+**Given** `analyticsHandlers.ts` checks consent before tracking
+**When** it verifies consent status
+**Then** it calls `TelemetryService.isTelemetryEnabled()` (reads the Setting entity)
+**And** it does NOT check `Consent` entities directly (single source of truth)
+
+**Given** `analytics:getStatus` is called
+**When** the handler returns the status
+**Then** the response contains `{ enabled: boolean, providerConfigured: boolean }` only
+**And** the API key is never included in the IPC response (never crosses the process boundary)
+
+**Given** the `usePostHogAnalytics` hook exists
+**When** the codebase is cleaned up
+**Then** the hook is deleted (both `src/renderer/src/hooks/usePostHogAnalytics.ts` and `src/renderer/src/hooks/app/usePostHogAnalytics.ts`)
+**And** all files importing `usePostHogAnalytics` are identified and updated (verified by grep showing zero remaining imports)
+**And** all imports are replaced with direct `window.kg.invoke('analytics:track', ...)` calls or a simplified `useAnalytics` hook that uses the `analytics:*` IPC channels
+
+---
+
+### Story 28.4: Privacy Settings Provider Status Indicator
+
+As a user,
+I want to see whether the analytics provider is properly configured when I enable telemetry,
+So that I know if my opt-in is actually working.
+
+**Acceptance Criteria:**
+
+**Given** I am in Settings > Privacy > Telemetry
+**When** I toggle telemetry ON and the PostHog API key is configured
+**Then** the status badge shows "Enabled" (existing behavior)
+**And** a subtle indicator confirms the analytics provider is active
+
+**Given** I toggle telemetry ON but no PostHog API key is configured
+**When** the toggle saves successfully
+**Then** I see a warning: "Telemetry enabled but analytics provider not configured"
+**And** the Setting is saved as `telemetry_enabled = true` (user intent is preserved)
+
+**Given** I toggle telemetry OFF
+**When** the change is saved
+**Then** the status badge shows "Disabled"
+**And** no warning is shown regardless of API key status
+
+**Given** the analytics status is fetched via IPC
+**When** the response is rendered
+**Then** no API key, host URL, or provider credentials are displayed in the UI
+
+---
+
+### Story 28.5: Verification — Zero Network Calls When Telemetry Disabled
+
+As a user,
+I want proof that no analytics data leaves my device when telemetry is off,
+So that I can trust the privacy guarantee.
+
+**Acceptance Criteria:**
+
+**Given** telemetry is disabled (default state)
+**When** the app runs and I use features (navigate, create contacts, search)
+**Then** zero HTTP requests are made to PostHog endpoints (or any analytics endpoint)
+**And** this is verified by an integration test that monitors outbound network calls
+
+**Given** telemetry is enabled and I use features
+**When** I then disable telemetry
+**Then** `PostHogService.stop()` is called, which destroys the client without flushing
+**And** zero additional events are sent after the toggle is turned off
+**And** this is verified by a test confirming no flush on revocation
+
+**Given** the app starts without network connectivity
+**When** telemetry is disabled
+**Then** the app starts normally with zero errors related to PostHog or analytics
+**And** no PostHog SDK is loaded into memory
+
+**Given** a test environment with a real PostHogService instance
+**When** an integration test enables telemetry and captures events
+**Then** the test uses HTTP-level interception (e.g., `nock`) to verify `posthog-node` SDK sends correct `capture()` calls with expected payload structure — the SDK itself is NOT mocked
+**And** when telemetry is disabled, the SDK client is destroyed and subsequent captures are no-ops
+
+**Tasks:**
+
+- [ ] 4.1: Add `centerEntityId` and `depth` params to `kg:graph:visualize` handler
+- [ ] 4.2: Implement entity-centered mode in `GraphVisualizationService`
+- [ ] 4.3: Update `KnowledgeGraphView` entity-centered mode to use backend endpoint
+- [ ] 4.4: Verify center node marking and sizing behavior preserved
+- [ ] 4.5: Write integration test confirming <100ms for depth-2
+- [ ] 4.6: Compare frontend perf measurements with Story 27.1 baseline
+
+## Epic 29: Multi-Tier LLM Provider Abstraction (Growth)
+
+Evolve PersonalFLOW's AI infrastructure from a 2-tier fallback (Transformers.js → Ollama) to a 3-tier system adding cloud LLM support (Claude, OpenAI) via the Vercel AI SDK. The primary feature enabled is natural language Knowledge Graph queries — users type questions like "Who do I know at Google?" and an LLM translates them into KG query plans. Embeddings remain on the existing Transformers.js pipeline (all-MiniLM-L6-v2) — only text generation is multi-tiered. Cloud AI is opt-in only, with `wrapLanguageModel` privacy middleware enforcing PII routing rules.
+
+**Architecture:** Vercel AI SDK v6 `createProviderRegistry` with `ai-sdk-ollama` (Tier 2), `@ai-sdk/anthropic` + `@ai-sdk/openai` (Tier 3). Privacy middleware via `wrapLanguageModel`. Additive alongside existing `AIProviderManager` — embeddings path and `TransformersProvider` untouched.
+
+**Research:** `_bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md`
+
+### Story 29.1: LLM Provider Registry Foundation
+
+As a developer,
+I want a multi-tier LLM provider registry using Vercel AI SDK alongside the existing AIProviderManager,
+So that text generation tasks can route to the best available provider (Ollama, Claude, or OpenAI) without affecting the existing embedding pipeline.
+
+**Acceptance Criteria:**
+
+**Given** the application starts
+**When** the LLM provider registry initializes
+**Then** it registers Ollama, Anthropic, and OpenAI providers based on available configuration (API keys, Ollama reachability)
+**And** the existing `AIProviderManager` continues to work unchanged for embeddings
+**And** `npm run typecheck` and `npm run lint` pass with zero errors
+
+**Given** the Ollama provider is registered
+**When** Ollama is not running on localhost:11434
+**Then** the provider reports as unavailable
+**And** no error is thrown — unavailability is handled gracefully
+
+**Given** a cloud provider (Anthropic or OpenAI) is registered
+**When** no API key is configured for that provider
+**Then** the provider is not added to the registry
+**And** no cloud-related network requests are made
+
+**Given** the registry has multiple available providers
+**When** `selectModel(task)` is called
+**Then** it returns the best available model following the priority: user preference → Ollama (if running) → Cloud (if consented) → null (fall back to existing Flan-T5/Gemma path)
+
+**Tasks:**
+
+- [ ] 1.1: Add dependencies: `ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai`, `ai-sdk-ollama`
+- [ ] 1.2: Create `src/services/ai/LLMProviderRegistry.ts` with `createProviderRegistry`, model selection logic, and Ollama health check
+- [ ] 1.3: Create `src/services/ai/llm-types.ts` with `LLMConfig`, `LLMTier`, and task routing types
+- [ ] 1.4: Load cloud API keys from `kg:settings:get` (`ai.anthropic.apiKey`, `ai.openai.apiKey`) via SecureConfigService
+- [ ] 1.5: Wire `LLMProviderRegistry` initialization into `src/electron/initialization/intelligence-services.ts` alongside existing `AIProviderManager`
+- [ ] 1.6: Write unit tests: registry creation with/without providers, model selection priority, Ollama availability check
+
+---
+
+### Story 29.2: Privacy Middleware and Audit Logging
+
+As a user,
+I want assurance that my contact data (names, emails, phone numbers) never reaches cloud AI providers unless I explicitly consent,
+So that PersonalFLOW's privacy-first promise is enforced at the infrastructure level.
+
+**Acceptance Criteria:**
+
+**Given** a prompt containing PII (contact names, emails) is sent to a cloud provider
+**When** the user has NOT enabled cloud AI consent
+**Then** the middleware blocks the request and throws a `PIIRoutingError`
+**And** the request never reaches the cloud provider endpoint
+**And** the blocking event is logged in the audit trail
+
+**Given** a prompt containing PII is sent to a cloud provider
+**When** the user HAS enabled cloud AI consent
+**Then** the request proceeds to the cloud provider
+**And** the audit trail records: provider, model, timestamp, and that PII consent was active
+
+**Given** a prompt is sent to a local provider (Ollama)
+**When** the middleware evaluates the request
+**Then** the request always proceeds (local providers are always allowed)
+**And** no PII check is performed for local providers
+
+**Given** cloud AI consent is toggled off in Settings
+**When** a subsequent request targets a cloud provider
+**Then** the middleware immediately blocks it (consent check is real-time, not cached)
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/services/ai/middleware/PrivacyMiddleware.ts` using `wrapLanguageModel` — intercepts `wrapGenerate` and `wrapStream`
+- [ ] 2.2: Implement `isCloudProvider()` check based on provider ID prefix (`anthropic:`, `openai:`)
+- [ ] 2.3: Load cloud AI consent from `kg:settings:get` (`ai.cloudConsented`) — real-time check, no caching
+- [ ] 2.4: Create `src/services/ai/middleware/AuditMiddleware.ts` — logs provider, model, token usage, timestamp to audit trail
+- [ ] 2.5: Apply both middlewares to cloud provider models via `wrapLanguageModel` in `LLMProviderRegistry`
+- [ ] 2.6: Write unit tests: PII blocked without consent, PII allowed with consent, local always allowed, audit entries created
+
+---
+
+### Story 29.3: Natural Language Knowledge Graph Query
+
+As a user,
+I want to type questions like "Who do I know at Google?" or "Show me contacts I haven't spoken to in 6 months" and get results from my Knowledge Graph,
+So that I can explore my network using natural language instead of navigating filters and search fields.
+
+**Acceptance Criteria:**
+
+**Given** I type a natural language question in the search/command palette
+**When** the question is sent to the NL query service
+**Then** an LLM translates it into a structured KG query plan (query type, search terms, entity types, filters)
+**And** the query plan is validated against a Zod schema before execution
+**And** the KG query is executed and results are returned
+
+**Given** the NL query service receives "Who do I know at Google?"
+**When** the LLM generates a query plan
+**Then** the plan includes: `query_type: 'fts' or 'semantic'`, `entity_types: ['Contact']`, `filters: { relation_type: 'works_at', company_name: 'Google' }`
+**And** the query returns contacts with a works_at relationship to a "Google" company entity
+
+**Given** no Ollama or cloud provider is available
+**When** a natural language query is attempted
+**Then** the user sees a message explaining that NL query requires a local or cloud LLM
+**And** the message suggests installing Ollama or enabling cloud AI in Settings
+
+**Given** the LLM returns a malformed query plan
+**When** Zod validation fails
+**Then** the system retries once with a clarified prompt
+**And** if the retry also fails, the user sees "I couldn't understand that query — try rephrasing"
+
+**Tasks:**
+
+- [ ] 3.1: Create `src/services/kg/intelligence/NLQueryService.ts` — accepts natural language, calls LLM via `LLMProviderRegistry`, returns structured query plan
+- [ ] 3.2: Define `KGQueryPlan` Zod schema: `{ query_type, search_terms, entity_types, filters, sort_by? }`
+- [ ] 3.3: Build prompt template for NL→KG translation with KG schema context (entity types, relation types, observation categories)
+- [ ] 3.4: Implement query plan executor that routes to existing `SearchServiceFacade` methods based on `query_type`
+- [ ] 3.5: Create IPC handler `kg:intelligence:nlQuery` in `src/electron/handlers/migrated/intelligenceHandlers.ts`
+- [ ] 3.6: Wire into command palette or search UI — detect NL input vs. keyword search
+- [ ] 3.7: Write unit tests: query plan generation, Zod validation, executor routing, error/retry handling
+- [ ] 3.8: Write integration tests with mocked LLM returning canned query plans
+
+---
+
+### Story 29.4: Cloud AI Provider Settings UI
+
+As a user,
+I want to configure cloud AI providers (Claude, OpenAI) in Settings with API key entry, connection testing, and usage tracking,
+So that I can opt in to cloud AI features with full control and transparency.
+
+**Acceptance Criteria:**
+
+**Given** I navigate to Settings > AI Providers
+**When** the panel renders
+**Then** I see the current AI provider status: in-app SLM (always on), Ollama (detected/not detected), Cloud providers (not configured / configured)
+
+**Given** I want to add a Claude API key
+**When** I enter the key in the Anthropic API key field and click "Test Connection"
+**Then** the system validates the key by making a minimal API call
+**And** on success, shows "Connected" with the model name
+**And** on failure, shows the error message from the API
+
+**Given** I enable "Cloud AI" toggle
+**When** the consent dialog appears
+**Then** it explains what data may be sent to cloud providers
+**And** I must explicitly confirm before cloud AI is activated
+**And** the consent is saved as `ai.cloudConsented` setting
+
+**Given** cloud AI has been used
+**When** I view the AI Providers panel
+**Then** I see cumulative token usage per provider (prompt tokens, completion tokens, total)
+**And** usage resets monthly or on demand
+
+**Tasks:**
+
+- [ ] 4.1: Create `src/renderer/src/components/settings/panels/AIProvidersPanel.tsx` — provider status, API key fields, test buttons
+- [ ] 4.2: Add i18n keys to `en.json` and `fr.json` for all AI provider settings strings
+- [ ] 4.3: Add cloud consent dialog with privacy explanation and explicit confirmation
+- [ ] 4.4: Store API keys encrypted via `kg:settings:update` with SecureConfigService
+- [ ] 4.5: Implement `kg:ai:testConnection` IPC handler for API key validation
+- [ ] 4.6: Display token usage from `ai_usage_log` (or settings-stored counters)
+- [ ] 4.7: Wire panel into Settings page alongside existing Integrations panel
+- [ ] 4.8: Write unit tests: panel rendering, API key save/load, consent flow, usage display
+
+---
+
+### Story 29.5: Entity Extraction and Dedup Quality Upgrade
+
+As a user,
+I want entity extraction and duplicate detection to use the best available LLM (Ollama or cloud) when available,
+So that I get higher accuracy results while keeping the in-app SLM as a reliable fallback.
+
+**Acceptance Criteria:**
+
+**Given** Ollama is running with a capable model (e.g., Llama3)
+**When** entity extraction is triggered
+**Then** the extraction uses the Ollama model via `generateText` + Zod schema validation
+**And** the Zod schema enforces the correct entity structure (name, type, confidence)
+**And** results are measurably better than the in-app SLM for complex inputs
+
+**Given** no Ollama or cloud provider is available
+**When** entity extraction is triggered
+**Then** the existing in-app SLM path (TransformersProvider) is used as before
+**And** behavior is identical to the current implementation — zero regression
+
+**Given** cloud AI is consented and an API key is configured
+**When** dedup analysis is triggered with PII data
+**Then** the privacy middleware evaluates whether cloud routing is allowed
+**And** if consent is active, cloud models are used for higher-quality dedup reasoning
+**And** if consent is not active, falls back to local providers
+
+**Given** the LLM returns structured output via `generateText` + `Output.object()`
+**When** the Zod schema validation runs
+**Then** malformed responses are caught and the system falls back to the existing parsing path
+**And** no error is surfaced to the user for schema validation failures
+
+**Tasks:**
+
+- [ ] 5.1: Create Zod schemas for entity extraction output and dedup analysis output
+- [ ] 5.2: Update `EntityExtractionService` to try `LLMProviderRegistry.selectModel('extraction')` first, fall back to existing `AIProviderManager` path
+- [ ] 5.3: Update `DuplicationIntelligenceService` to try `LLMProviderRegistry.selectModel('dedup')` first, fall back to existing path
+- [ ] 5.4: Ensure privacy middleware is applied — PII-containing prompts only go to cloud if consented
+- [ ] 5.5: Write unit tests: Ollama path, cloud path, fallback path, Zod validation failure recovery
+- [ ] 5.6: Write comparative tests: run same inputs through SLM vs. Ollama, document quality difference

@@ -32,7 +32,14 @@ const mockEntityService = {
 };
 
 const mockRelationshipService = {
-  createRelation: vi.fn(),
+  createRelation: vi.fn().mockImplementation((options) => {
+    if (typeof options === 'string') {
+      throw new Error(
+        'createRelation expects CreateRelationOptions object, not positional args'
+      );
+    }
+    return Promise.resolve({ success: true });
+  }),
   deleteRelation: vi.fn(),
   getRelationsByEntity: vi.fn(),
 };
@@ -77,7 +84,9 @@ describe('PathBookmarkService', () => {
         success: true,
         data: mockSavedPath,
       });
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+      });
 
       const result = await service.savePath(path);
 
@@ -110,7 +119,9 @@ describe('PathBookmarkService', () => {
         success: true,
         data: { id: 'saved-path-1', type: 'SavedPath' },
       });
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+      });
 
       const result = await service.savePath(path, name);
 
@@ -164,23 +175,29 @@ describe('PathBookmarkService', () => {
         success: true,
         data: { id: 'saved-path-1', type: 'SavedPath' },
       });
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+      });
 
       await service.savePath(path);
 
       // Should create path_starts_at and path_ends_at relations
       expect(mockRelationshipService.createRelation).toHaveBeenCalledTimes(2);
       expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
-        'saved-path-1',
-        'entity-1',
-        'path_starts_at',
-        expect.any(Object)
+        expect.objectContaining({
+          from: 'saved-path-1',
+          to: 'entity-1',
+          type: 'path_starts_at',
+          properties: expect.any(Object),
+        })
       );
       expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
-        'saved-path-1',
-        'entity-3',
-        'path_ends_at',
-        expect.any(Object)
+        expect.objectContaining({
+          from: 'saved-path-1',
+          to: 'entity-3',
+          type: 'path_ends_at',
+          properties: expect.any(Object),
+        })
       );
     });
   });
@@ -496,7 +513,9 @@ describe('PathBookmarkService', () => {
         ],
       });
 
-      const result = await service.updateSavedPath('path-1', { name: 'New Name' });
+      const result = await service.updateSavedPath('path-1', {
+        name: 'New Name',
+      });
 
       expect(result.success).toBe(true);
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(

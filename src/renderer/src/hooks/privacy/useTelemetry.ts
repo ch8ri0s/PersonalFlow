@@ -7,12 +7,14 @@
  * Backend uses snake_case; frontend uses camelCase.
  */
 import { useState, useEffect, useCallback } from 'react';
+import { logger } from '../../utils/logger';
 
 /** Frontend telemetry status (camelCase) */
 export interface TelemetryStatus {
   enabled: boolean;
   optedInAt: string | null;
   optedOutAt: string | null;
+  providerConfigured: boolean;
 }
 
 /** Data description category (camelCase) */
@@ -33,11 +35,13 @@ function transformStatus(data: {
   enabled: boolean;
   opted_in_at: string | null;
   opted_out_at: string | null;
+  provider_configured?: boolean;
 }): TelemetryStatus {
   return {
     enabled: data.enabled,
     optedInAt: data.opted_in_at,
     optedOutAt: data.opted_out_at,
+    providerConfigured: data.provider_configured ?? false,
   };
 }
 
@@ -46,6 +50,7 @@ export function useTelemetry() {
     enabled: false,
     optedInAt: null,
     optedOutAt: null,
+    providerConfigured: false,
   });
   const [dataDescription, setDataDescription] =
     useState<TelemetryDataDescription | null>(null);
@@ -64,9 +69,8 @@ export function useTelemetry() {
         setStatus(transformStatus(result.data));
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to load telemetry status'
-      );
+      logger.error('Failed to load telemetry status', { error: err });
+      setError('telemetry_load_failed');
     } finally {
       setLoading(false);
     }
@@ -82,8 +86,10 @@ export function useTelemetry() {
       if (result?.success && result.data) {
         setDataDescription(result.data);
       }
-    } catch {
-      // Data description is not critical; silently handle
+    } catch (err) {
+      logger.debug('Failed to fetch telemetry data description', {
+        error: err,
+      });
     }
   }, []);
 
@@ -101,14 +107,11 @@ export function useTelemetry() {
         if (result?.success && result.data) {
           setStatus(transformStatus(result.data));
         } else {
-          throw new Error(result?.error || 'Failed to update telemetry');
+          throw new Error(result?.error || 'telemetry_update_failed');
         }
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Failed to update telemetry setting'
-        );
+        logger.error('Failed to update telemetry setting', { error: err });
+        setError('telemetry_update_failed');
         // Re-fetch to ensure state is in sync
         await fetchStatus();
       }

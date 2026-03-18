@@ -19,6 +19,8 @@ export interface SyncState {
   metadata: SyncMetadata;
   created_at?: Date;
   updated_at?: Date;
+  /** Resolved contact name from the entities table (populated by findAll JOIN) */
+  contact_name?: string | null;
 }
 
 /**
@@ -42,6 +44,7 @@ export interface SyncMetadata {
   retry_count?: number;
   last_retry?: string;
   source?: string;
+  field_snapshot?: ContactSnapshot;
 }
 
 /**
@@ -66,13 +69,23 @@ export interface SyncConfig {
 }
 
 /**
+ * Conflict record from import deduplication (Story 9-4)
+ */
+export interface ImportConflict {
+  apple_identifier: string;
+  existing_contact_id: string;
+  similarity_score: number;
+  match_reason: string;
+}
+
+/**
  * Sync operation result
  */
 export interface SyncResult {
   total_processed: number;
   created: number;
   updated: number;
-  conflicts: number | ConflictData[];
+  conflicts: ConflictData[] | ImportConflict[];
   errors: number | string[];
   sync_states?: SyncState[];
   processing_time_ms?: number;
@@ -88,6 +101,43 @@ export interface SyncStats {
   deleted: number;
   conflicts: number;
   errors: number;
+}
+
+/**
+ * Snapshot of contact fields for diff comparison
+ */
+export interface ContactSnapshot {
+  given_name: string;
+  family_name: string;
+  organization_name: string;
+  job_title: string;
+  emails: string[];
+  phones: string[];
+}
+
+/**
+ * Single field difference between local and Apple contact
+ */
+export interface FieldDiff {
+  field_name: string;
+  old_value: string | string[] | null;
+  new_value: string | string[] | null;
+  is_company_change: boolean;
+}
+
+/**
+ * Detected change for a contact from Apple Contacts
+ */
+export interface DetectedChange {
+  id: string;
+  sync_state_id: string;
+  contact_id: string;
+  contact_name: string;
+  change_type: 'field_update' | 'company_change' | 'new_fields' | 'deleted';
+  field_diffs: FieldDiff[];
+  status: 'pending' | 'accepted' | 'ignored' | 'applied';
+  detected_at: string;
+  resolved_at?: string;
 }
 
 /**

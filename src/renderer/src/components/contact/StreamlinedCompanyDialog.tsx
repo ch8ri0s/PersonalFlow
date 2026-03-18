@@ -76,10 +76,10 @@ export const StreamlinedCompanyDialog: React.FC<
 
         <div className="space-y-4">
           {/* Extracted Company Information */}
-          <Card className="p-4 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
+          <Card className="p-4 bg-info-50 dark:bg-info-700/20 border-info-200 dark:border-info-700">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="font-medium text-blue-900 dark:text-blue-100">
+                <h4 className="font-medium text-info-700 dark:text-info-100">
                   {extractedCompany?.name}
                 </h4>
                 <Badge
@@ -91,11 +91,11 @@ export const StreamlinedCompanyDialog: React.FC<
                 </Badge>
               </div>
               {extractedCompany?.domain && (
-                <p className="text-sm text-blue-700 dark:text-blue-300">
+                <p className="text-sm text-info-700 dark:text-info-400">
                   Domain: {extractedCompany.domain}
                 </p>
               )}
-              <p className="text-xs text-blue-600 dark:text-blue-400">
+              <p className="text-xs text-info-600 dark:text-info-400">
                 Source:{' '}
                 {extractedCompany?.source === 'domain'
                   ? 'Email domain'
@@ -114,7 +114,7 @@ export const StreamlinedCompanyDialog: React.FC<
             <div
               className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                 selectedAction === 'create'
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                  ? 'border-info-600 bg-info-50 dark:bg-info-700/20'
                   : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
               }`}
               onClick={() => setSelectedAction('create')}
@@ -126,7 +126,7 @@ export const StreamlinedCompanyDialog: React.FC<
                   name="company-action"
                   checked={selectedAction === 'create'}
                   onChange={() => setSelectedAction('create')}
-                  className="text-blue-600"
+                  className="text-info-600"
                 />
                 <label
                   htmlFor="action-create"
@@ -151,7 +151,7 @@ export const StreamlinedCompanyDialog: React.FC<
             <div
               className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                 selectedAction === 'select'
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                  ? 'border-info-600 bg-info-50 dark:bg-info-700/20'
                   : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
               }`}
               onClick={() => setSelectedAction('select')}
@@ -163,7 +163,7 @@ export const StreamlinedCompanyDialog: React.FC<
                   name="company-action"
                   checked={selectedAction === 'select'}
                   onChange={() => setSelectedAction('select')}
-                  className="text-blue-600"
+                  className="text-info-600"
                 />
                 <label
                   htmlFor="action-select"
@@ -187,7 +187,7 @@ export const StreamlinedCompanyDialog: React.FC<
             <div
               className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                 selectedAction === 'skip'
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                  ? 'border-info-600 bg-info-50 dark:bg-info-700/20'
                   : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
               }`}
               onClick={() => setSelectedAction('skip')}
@@ -199,7 +199,7 @@ export const StreamlinedCompanyDialog: React.FC<
                   name="company-action"
                   checked={selectedAction === 'skip'}
                   onChange={() => setSelectedAction('skip')}
-                  className="text-blue-600"
+                  className="text-info-600"
                 />
                 <label
                   htmlFor="action-skip"

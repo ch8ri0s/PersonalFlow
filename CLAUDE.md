@@ -8,7 +8,7 @@ PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 
 **Stack**: Electron 40 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
 
-**Architecture**: 7 service facades + factory-pattern IPC handlers (44 files) + repository pattern
+**Architecture**: 7 service facades + factory-pattern IPC handlers (43 files) + repository pattern
 
 > Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 
@@ -79,7 +79,7 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 ### IPC Handlers (Factory Pattern)
 
 ```
-/src/electron/handlers/migrated/   # 36 files + contact/ (8 files)
+/src/electron/handlers/migrated/   # 35 files + contact/ (8 files)
   entityHandlers, relationHandlers, searchHandlers, settingsHandlers,
   userHandlers, intelligenceHandlers, contactWorkflowHandlers,
   duplicateHandlers, mergeHandlers, gmailHandlers, linkedinHandlers,
@@ -101,7 +101,7 @@ The extension communicates with a local HTTP server in `src/electron/linkedinApi
 ### Database
 
 ```
-/src/database/migrations/          # 29 migration files
+/src/database/migrations/          # 32 migration files
 ```
 
 ### AI/LLM (Local-First)
@@ -135,7 +135,7 @@ npm run dev                        # Start Electron development
 npm run typecheck                  # TypeScript (must pass before commit)
 npm run lint                       # ESLint --max-warnings=0 (must pass)
 npm run format                     # Prettier
-npm test                           # All 12,300+ tests
+npm test                           # All 13,400+ tests
 npm run test:unit                  # Unit tests only
 npm run test:integration           # Integration tests
 npm run migration:create <name>    # New migration
@@ -144,9 +144,9 @@ npm run migration:up / down        # Run/revert migrations
 
 ### Git Flow
 
-Protected branches: `main` (production), `develop` (integration) — no direct push.
+Protected branches: `main` (production), `dev` (integration) — no direct push.
 
-- `feature/<name>` from `develop` | `release/<version>` from `develop` | `hotfix/<name>` from `main`
+- `feature/<name>` from `dev` | `release/<version>` from `dev` | `hotfix/<name>` from `main`
 - Commands: `/feature`, `/release`, `/hotfix`, `/finish`, `/flow-status`
 
 ### Planning Documents
@@ -160,6 +160,9 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 - ALWAYS prefer editing existing files over creating new ones
 - NEVER proactively create documentation files unless explicitly requested
 - All changes MUST pass TypeScript and ESLint checks before commit
+- **Verify before done**: Run `npm run typecheck`, `npm run lint`, and affected tests before claiming work is complete
+- **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding
+- **Self-improvement**: After any user correction, update MEMORY.md with a rule that prevents repeating the mistake
 
 ---
 
@@ -169,7 +172,7 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **PersonalFlow** (15320 symbols, 36327 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **PersonalFlow** (15996 symbols, 37840 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 

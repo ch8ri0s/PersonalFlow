@@ -172,6 +172,15 @@ export interface IRelationRepository extends IRepository<
   countByEntity(entityId: string): Promise<number>;
 
   /**
+   * Batch count related entities of a given type for multiple source entities.
+   * Used to efficiently count contacts per company without N+1 queries.
+   */
+  batchCountRelatedEntities(
+    entityIds: string[],
+    relatedEntityType: string
+  ): Promise<Map<string, number>>;
+
+  /**
    * Count relations by type
    */
   countByType(type: string): Promise<number>;

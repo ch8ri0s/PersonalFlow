@@ -4,8 +4,13 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
-import { User, Contact, EnhancementResult, Relationship } from './database';
-import {
+import type {
+  User,
+  Contact,
+  EnhancementResult,
+  Relationship,
+} from './database';
+import type {
   Entity,
   Observation,
   EntityRelation,
@@ -896,42 +901,14 @@ export interface KnowledgeGraphService extends BaseService {
   ): Promise<ServiceResult<Entity | null>>;
 }
 
-// PostHog Analytics Service interface
-export interface PostHogAnalyticsService extends BaseService {
-  // Event tracking
-  trackEvent(
-    event: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<void>>;
-  trackPageView(
-    url: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<void>>;
-  trackBatch(events: AnalyticsEvent[]): Promise<ServiceResult<void>>;
-
-  // User identification
-  identifyUser(
-    userId: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<void>>;
-
-  // Organization/group tracking
-  setOrganizationContext(
-    organizationId: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<void>>;
-
-  // Feature flags
-  isFeatureEnabled(): Promise<ServiceResult<boolean>>;
-
-  // Utility methods
-  flush(): Promise<ServiceResult<void>>;
-  reloadSettings(): Promise<ServiceResult<void>>;
-  disableAnalytics(): Promise<ServiceResult<void>>;
-  track(
-    event: string,
-    properties?: Record<string, any>
-  ): Promise<ServiceResult<void>>;
+// PostHog Analytics Service interface — dumb pipe (no consent logic)
+export interface PostHogAnalyticsService {
+  start(apiKey: string, host: string): Promise<ServiceResult<boolean>>;
+  stop(): void;
+  capture(event: string, properties?: Record<string, any>): void;
+  identify(userId: string, properties?: Record<string, any>): void;
+  flush(): Promise<void>;
+  isClientLoaded(): boolean;
 }
 
 // Performance Monitoring Service interface

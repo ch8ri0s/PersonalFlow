@@ -55,7 +55,7 @@ export const ButtonGuide: React.FC = () => (
           className="font-mono text-xs px-1 py-0.5 rounded"
           style={{ background: 'var(--secondary)' }}
         >
-          btn-blue
+          btn-action
         </code>{' '}
         which now resolves to orange via CSS variables.
       </p>

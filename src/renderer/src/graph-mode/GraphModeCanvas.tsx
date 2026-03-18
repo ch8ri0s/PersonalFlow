@@ -16,14 +16,15 @@ import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 
-/** Map graphViewMode to the relation types to filter by */
-const VIEW_MODE_RELATIONS: Record<GraphViewMode, string[]> = {
+/** Map graphViewMode to the relation types to filter by (empty = no filter) */
+const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
   workRelationships: ['works_at'],
   tagLinked: ['tagged_with'],
 };
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
+  const graphRefreshTrigger = useUIStore((state) => state.graphRefreshTrigger);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
@@ -59,6 +60,7 @@ export const GraphModeCanvas: React.FC = () => {
           entityId={graphMode.centerEntityId || undefined}
           degrees={graphMode.degrees}
           filterByRelationType={filterByRelationType}
+          refreshTrigger={graphRefreshTrigger}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
         />

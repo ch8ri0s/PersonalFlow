@@ -385,11 +385,9 @@ describe('IntegrationDetailDialog', () => {
       render(
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
+      expect(screen.getByText('integrations.gmail.email')).toBeInTheDocument();
       expect(
-        screen.getByText('companies.integrations.gmail.email')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('companies.integrations.gmail.contacts')
+        screen.getByText('integrations.gmail.contacts')
       ).toBeInTheDocument();
     });
 
@@ -402,9 +400,7 @@ describe('IntegrationDetailDialog', () => {
       render(
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
-      expect(
-        screen.getByText('companies.integrations.gmail.drafts')
-      ).toBeInTheDocument();
+      expect(screen.getByText('integrations.gmail.drafts')).toBeInTheDocument();
     });
 
     it('renders sync direction text', () => {

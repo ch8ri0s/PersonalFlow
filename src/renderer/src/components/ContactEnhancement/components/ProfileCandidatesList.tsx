@@ -27,7 +27,7 @@ export const ProfileCandidatesList: React.FC<ProfileCandidatesListProps> = ({
             data-testid={
               dataTestId ? `${dataTestId}-candidate-${index}` : undefined
             }
-            className="candidate-card p-3 border border-border rounded-lg hover:border-blue-300 cursor-pointer transition-colors group"
+            className="candidate-card p-3 border border-border rounded-lg hover:border-info-200 cursor-pointer transition-colors group"
             onClick={() => onSelect(candidate)}
           >
             <div className="flex items-start gap-3">
@@ -43,7 +43,7 @@ export const ProfileCandidatesList: React.FC<ProfileCandidatesListProps> = ({
                   <h5 className="font-medium text-foreground">
                     {candidate.name}
                   </h5>
-                  <span className="text-xs bg-blue-100 text-blue-600 px-2 py-1 rounded">
+                  <span className="text-xs bg-info-100 text-info-600 px-2 py-1 rounded">
                     {Math.round(candidate.confidenceScore * 100)}% match
                   </span>
                 </div>
@@ -62,18 +62,18 @@ export const ProfileCandidatesList: React.FC<ProfileCandidatesListProps> = ({
                     {candidate.location}
                   </p>
                 )}
-                <p className="text-xs text-blue-600 mt-1">
+                <p className="text-xs text-info-600 mt-1">
                   {candidate.matchReason}
                 </p>
               </div>
-              <CheckCircle className="w-5 h-5 text-green-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <CheckCircle className="w-5 h-5 text-success-600 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-3 p-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded">
-        <p className="text-sm text-yellow-800 dark:text-yellow-200">
+      <div className="mt-3 p-2 bg-warning-50 dark:bg-warning-800/30 border border-warning-200 dark:border-warning-800 rounded">
+        <p className="text-sm text-warning-800 dark:text-warning-400">
           💡 Click on the profile that matches your contact to start scraping
           their data.
         </p>

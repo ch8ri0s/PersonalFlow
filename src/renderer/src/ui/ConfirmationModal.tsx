@@ -54,9 +54,9 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         };
       case 'info':
         return {
-          iconColor: 'text-blue-primary',
+          iconColor: 'text-action-primary',
           confirmButtonClass:
-            'bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground',
+            'bg-action-primary hover:bg-action-primary/90 text-action-primary-foreground',
         };
       case 'danger':
       default:

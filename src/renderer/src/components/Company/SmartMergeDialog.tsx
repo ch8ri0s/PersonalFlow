@@ -156,7 +156,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
             data-testid="smart-merge-dialog-close"
             variant="ghost"
             size="sm"
-            className="absolute right-4 top-4 hover:bg-blue-50 dark:hover:bg-blue-900/20"
+            className="absolute right-4 top-4 hover:bg-info-50 dark:hover:bg-info-700/20"
             onClick={onClose}
             disabled={isMerging}
           >
@@ -183,7 +183,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
           {mergeOptions.strategy === 'custom' && conflictCount > 0 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 text-blue-600" />
+                <Info className="h-4 w-4 text-info-600" />
                 <h3 className="text-sm font-medium">
                   Resolve Data Conflicts ({conflictCount})
                 </h3>

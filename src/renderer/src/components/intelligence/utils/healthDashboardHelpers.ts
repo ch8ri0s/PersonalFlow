@@ -15,21 +15,21 @@ export interface HealthColorConfig {
 export function getHealthColor(score: number): HealthColorConfig {
   if (score >= 90)
     return {
-      bg: 'bg-green-100',
-      text: 'text-green-800',
-      border: 'border-green-200',
+      bg: 'bg-success-100',
+      text: 'text-success-800',
+      border: 'border-success-200',
     };
   if (score >= 80)
     return {
-      bg: 'bg-blue-100',
-      text: 'text-blue-800',
-      border: 'border-blue-200',
+      bg: 'bg-info-100',
+      text: 'text-info-700',
+      border: 'border-info-200',
     };
   if (score >= 70)
     return {
-      bg: 'bg-amber-100',
-      text: 'text-amber-800',
-      border: 'border-amber-200',
+      bg: 'bg-warning-100',
+      text: 'text-warning-800',
+      border: 'border-warning-200',
     };
   if (score >= 60)
     return {
@@ -37,7 +37,11 @@ export function getHealthColor(score: number): HealthColorConfig {
       text: 'text-orange-800',
       border: 'border-orange-200',
     };
-  return { bg: 'bg-red-100', text: 'text-red-800', border: 'border-red-200' };
+  return {
+    bg: 'bg-error-100',
+    text: 'text-error-700',
+    border: 'border-error-300',
+  };
 }
 
 /**
@@ -48,12 +52,12 @@ export function getTrendDisplay(direction: string, significance: string) {
 
   if (direction === 'up') {
     return {
-      color: isMajor ? 'text-green-600' : 'text-green-500',
+      color: isMajor ? 'text-success-600' : 'text-success-600',
       iconType: 'up',
     };
   } else if (direction === 'down') {
     return {
-      color: isMajor ? 'text-red-600' : 'text-red-500',
+      color: isMajor ? 'text-error-600' : 'text-error-500',
       iconType: 'down',
     };
   } else {
@@ -70,11 +74,11 @@ export function getTrendDisplay(direction: string, significance: string) {
 export function getPriorityColor(priority: string): string {
   switch (priority) {
     case 'high':
-      return 'bg-red-100 text-red-800';
+      return 'bg-error-100 text-error-700';
     case 'medium':
-      return 'bg-amber-100 text-amber-800';
+      return 'bg-warning-100 text-warning-800';
     case 'low':
-      return 'bg-blue-100 text-blue-800';
+      return 'bg-info-100 text-info-700';
     default:
       return 'bg-gray-100 text-gray-600';
   }

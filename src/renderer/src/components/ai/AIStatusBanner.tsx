@@ -75,8 +75,8 @@ export const AIStatusBanner = ({
     <div
       className={cn(
         'flex items-center justify-between gap-4 px-4 py-2 rounded-md',
-        'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200',
-        'border border-amber-200 dark:border-amber-800',
+        'bg-warning-100 dark:bg-warning-800/30 text-warning-800 dark:text-warning-400',
+        'border border-warning-200 dark:border-warning-800',
         positionClasses[position],
         className
       )}
@@ -100,8 +100,8 @@ export const AIStatusBanner = ({
         </svg>
         <div className="text-sm">
           <span className="font-medium">Using local AI (slower)</span>
-          <span className="mx-2 text-amber-600 dark:text-amber-400">|</span>
-          <span className="text-amber-700 dark:text-amber-300">
+          <span className="mx-2 text-warning-600 dark:text-warning-400">|</span>
+          <span className="text-warning-600 dark:text-warning-400">
             Ollama is unavailable. AI operations may take 5-10 seconds.
           </span>
         </div>
@@ -110,7 +110,7 @@ export const AIStatusBanner = ({
       {dismissible && (
         <button
           onClick={handleDismiss}
-          className="p-1 rounded-md hover:bg-amber-200 dark:hover:bg-amber-800 transition-colors"
+          className="p-1 rounded-md hover:bg-warning-200 dark:hover:bg-warning-800 transition-colors"
           aria-label="Dismiss notification"
         >
           <svg
@@ -144,7 +144,7 @@ export const AIStatusIndicator = ({ className }: { className?: string }) => {
   }
 
   // Determine status color and text
-  let statusColor = 'text-green-500';
+  let statusColor = 'text-success-600';
   let statusText = 'AI Ready';
   let icon = (
     <path
@@ -156,7 +156,7 @@ export const AIStatusIndicator = ({ className }: { className?: string }) => {
   );
 
   if (!isAvailable) {
-    statusColor = 'text-red-500';
+    statusColor = 'text-error-500';
     statusText = 'AI Unavailable';
     icon = (
       <path
@@ -167,7 +167,7 @@ export const AIStatusIndicator = ({ className }: { className?: string }) => {
       />
     );
   } else if (status.provider === 'transformers') {
-    statusColor = 'text-amber-500';
+    statusColor = 'text-warning-600';
     statusText = 'AI (Slow Mode)';
     icon = (
       <path

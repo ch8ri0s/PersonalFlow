@@ -24,6 +24,7 @@ import {
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -42,6 +43,19 @@ interface VirtualizedContactTableProps {
   onBulkOperationComplete?: () => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
   highlightMap?: Map<string, HighlightRanges>;
+  /** Total contacts from server (enables server-side pagination) */
+  totalContacts?: number;
+  /** Server-side pagination state */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback for server-side pagination changes */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
+  /** Callback when column sort changes (for server-side sorting) */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -57,6 +71,10 @@ export const VirtualizedContactTable: React.FC<
   onCreateFromSearch,
   onBulkOperationComplete,
   highlightMap,
+  totalContacts,
+  serverPagination,
+  onServerPaginationChange,
+  onSortChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,7 +85,6 @@ export const VirtualizedContactTable: React.FC<
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
-  const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
@@ -281,35 +298,6 @@ export const VirtualizedContactTable: React.FC<
     [selectedContactIds, bulkOps, tContacts, handleClearSelection, toast]
   );
 
-  // Load page size from settings using IPC
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const response = await window.kg.invoke('kg:settings:get-all');
-        if (response?.success && response.data?.contactsPerPage) {
-          setPageSize(response.data.contactsPerPage);
-        }
-      } catch {
-        logger.error('Failed to load settings');
-      }
-    };
-
-    loadSettings();
-  }, []);
-
-  // Listen for page size changes from Settings page or other tables
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const { key, value } = (e as CustomEvent).detail;
-      if (key === 'contactsPerPage') {
-        setPageSize(value);
-      }
-    };
-    window.addEventListener('personalflow:page-size-changed', handler);
-    return () =>
-      window.removeEventListener('personalflow:page-size-changed', handler);
-  }, []);
-
   // Column persistence
   useColumnPersistence({
     key: 'contact-table',
@@ -393,7 +381,7 @@ export const VirtualizedContactTable: React.FC<
         className="flex items-center justify-center h-64"
         data-testid="virtualized-contact-table-loading"
       >
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-primary"></div>
+        <LoadingSpinner size="md" centered={false} />
         <span className="ml-2 text-muted-foreground">Loading contacts...</span>
       </div>
     );
@@ -435,10 +423,14 @@ export const VirtualizedContactTable: React.FC<
         data={contacts}
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
-        virtualized={true}
+        virtualized={false}
         estimatedRowHeight={64}
+        serverRowCount={totalContacts}
+        serverPagination={serverPagination}
+        onServerPaginationChange={onServerPaginationChange}
+        onSortChange={onSortChange}
         overscan={5}
-        pageSize={pageSize}
+        pageSize={serverPagination?.pageSize ?? 20}
         showColumnStats={false}
         showFooterStats={true}
         columnCalculations={columnCalculations}
@@ -448,31 +440,7 @@ export const VirtualizedContactTable: React.FC<
             [columnId]: calculationType,
           }));
         }}
-        persistentSettings={{
-          key: 'contact-table',
-          onSettingsChange: async (settings) => {
-            // Save page size changes to settings using IPC
-            if (settings.pageSize && settings.pageSize !== pageSize) {
-              try {
-                await window.kg.invoke('kg:settings:update', {
-                  contactsPerPage: settings.pageSize,
-                  companiesPerPage: settings.pageSize,
-                });
-                setPageSize(settings.pageSize);
-                window.dispatchEvent(
-                  new CustomEvent('personalflow:page-size-changed', {
-                    detail: {
-                      key: 'companiesPerPage',
-                      value: settings.pageSize,
-                    },
-                  })
-                );
-              } catch {
-                logger.error('Failed to save page size setting');
-              }
-            }
-          },
-        }}
+        persistentSettings={{ key: 'contact-table' }}
         onCreateFromSearch={onCreateFromSearch}
         createFromSearchLabel={t('accessibility.createAsNewContact')}
         noResultsMessage={t('accessibility.noResultsMatchSearch')}

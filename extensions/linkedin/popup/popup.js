@@ -10,6 +10,8 @@ import {
   sendBatchContacts,
   launchApp,
   getQueue,
+  lookupContact,
+  updateContact,
 } from '../utils/api-client.js';
 
 // DOM references
@@ -32,6 +34,7 @@ const queueBadge = document.getElementById('queue-badge');
 // Current state
 let currentContactData = null;
 let networkContacts = [];
+let existingContactId = null;
 
 /**
  * Show a specific state, hide all others
@@ -93,6 +96,23 @@ async function init() {
     if (result.type === 'profile' && result.data) {
       currentContactData = result.data;
       populateProfileForm(result.data);
+
+      // Check if this contact already exists
+      if (result.data.first_name && result.data.last_name) {
+        try {
+          const lookup = await lookupContact(
+            result.data.first_name,
+            result.data.last_name
+          );
+          if (lookup.found && lookup.contact) {
+            existingContactId = lookup.contact.id;
+            setUpdateMode(true);
+          }
+        } catch {
+          // Lookup failed — fall back to normal create flow
+        }
+      }
+
       showState('profile');
     } else if (result.type === 'network' && result.data) {
       networkContacts = result.data;
@@ -220,13 +240,29 @@ function readFormData() {
 }
 
 /**
+ * Toggle between update mode and create mode
+ */
+function setUpdateMode(isUpdate) {
+  const banner = document.getElementById('existing-contact-banner');
+  const btnSave = document.getElementById('btn-save');
+  const btnSaveNew = document.getElementById('btn-save-new');
+
+  banner.hidden = !isUpdate;
+  btnSave.textContent = isUpdate
+    ? 'Update in PersonalFLOW'
+    : 'Save to PersonalFLOW';
+  btnSaveNew.hidden = !isUpdate;
+}
+
+/**
  * Handle save contact
  */
 async function handleSaveContact(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-save');
+  const isUpdate = !!existingContactId;
   btn.classList.add('loading');
-  btn.textContent = 'Saving...';
+  btn.textContent = isUpdate ? 'Updating...' : 'Saving...';
 
   try {
     const contactData = readFormData();
@@ -239,6 +275,18 @@ async function handleSaveContact(e) {
     if (contactData.phone) {
       contactData.phones = [contactData.phone];
       delete contactData.phone;
+    }
+
+    if (isUpdate) {
+      const result = await updateContact(existingContactId, contactData);
+      if (result.success) {
+        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
+        showState('success');
+      } else {
+        errorMessage.textContent = result.error || 'Update failed';
+        showState('error');
+      }
+      return;
     }
 
     const result = await sendContact(contactData, 'check');
@@ -266,7 +314,9 @@ async function handleSaveContact(e) {
     showState('error');
   } finally {
     btn.classList.remove('loading');
-    btn.textContent = 'Save to PersonalFLOW';
+    btn.textContent = isUpdate
+      ? 'Update in PersonalFLOW'
+      : 'Save to PersonalFLOW';
   }
 }
 
@@ -342,6 +392,39 @@ document.getElementById('btn-options').addEventListener('click', (e) => {
   e.preventDefault();
   chrome.runtime.openOptionsPage();
 });
+
+// Save as new contact (bypasses update mode)
+document
+  .getElementById('btn-save-new')
+  .addEventListener('click', async () => {
+    const btn = document.getElementById('btn-save-new');
+    btn.classList.add('loading');
+    try {
+      existingContactId = null;
+      const contactData = readFormData();
+      if (contactData.email) {
+        contactData.emails = [contactData.email];
+        delete contactData.email;
+      }
+      if (contactData.phone) {
+        contactData.phones = [contactData.phone];
+        delete contactData.phone;
+      }
+      const result = await sendContact(contactData, 'create_anyway');
+      if (result.success) {
+        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
+        showState('success');
+      } else {
+        errorMessage.textContent = result.error || 'Save failed';
+        showState('error');
+      }
+    } catch (err) {
+      errorMessage.textContent = err.message || 'Save failed';
+      showState('error');
+    } finally {
+      btn.classList.remove('loading');
+    }
+  });
 
 // Select all checkbox
 document.getElementById('select-all').addEventListener('change', (e) => {

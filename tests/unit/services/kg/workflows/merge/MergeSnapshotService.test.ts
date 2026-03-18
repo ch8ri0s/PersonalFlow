@@ -60,7 +60,14 @@ describe('MergeSnapshotService - TDD', () => {
 
     mockRelationshipService = {
       getEntityRelations: vi.fn(),
-      createRelation: vi.fn(),
+      createRelation: vi.fn().mockImplementation((options) => {
+        if (typeof options === 'string') {
+          throw new Error(
+            'createRelation expects CreateRelationOptions object, not positional args'
+          );
+        }
+        return Promise.resolve({ success: true });
+      }),
     };
 
     mockSnapshotRepo = {

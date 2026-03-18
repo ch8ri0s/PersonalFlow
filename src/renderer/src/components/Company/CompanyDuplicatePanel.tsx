@@ -24,6 +24,7 @@ import {
   AlertDescription,
 } from '../../ui';
 import { useTranslation } from '../../hooks';
+import { LoadingSpinner } from '../LoadingSpinner';
 import type {
   DuplicateGroup,
   DuplicateGroupMember,
@@ -54,11 +55,11 @@ type TranslationFn = (key: string, params?: Record<string, unknown>) => string;
 
 const getConfidenceColor = (confidence: number): string => {
   if (confidence >= 0.9)
-    return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+    return 'bg-error-100 text-error-700 dark:bg-error-950/30 dark:text-error-300';
   if (confidence >= 0.8)
     return 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400';
   if (confidence >= 0.7)
-    return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400';
+    return 'bg-warning-100 text-warning-600 dark:bg-warning-800/30 dark:text-warning-400';
   return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400';
 };
 
@@ -93,8 +94,8 @@ const PanelLoading: React.FC<{ t: TranslationFn }> = ({ t }) => (
     className="flex items-center justify-center py-8"
     data-testid="company-duplicate-loading"
   >
-    <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-    <span className="text-muted-foreground">{t('loadingDuplicates')}</span>
+    <LoadingSpinner size="sm" centered={false} />
+    <span className="text-muted-foreground ml-2">{t('loadingDuplicates')}</span>
   </div>
 );
 
@@ -118,7 +119,7 @@ const PanelScanning: React.FC<{ t: TranslationFn }> = ({ t }) => (
 const PanelEmpty: React.FC<{ t: TranslationFn }> = ({ t }) => (
   <div className="text-center py-8" data-testid="company-duplicate-empty">
     <CheckCircle
-      className="h-8 w-8 text-green-600 mx-auto mb-2"
+      className="h-8 w-8 text-success-600 mx-auto mb-2"
       aria-hidden="true"
     />
     <p className="text-sm text-muted-foreground">{t('noDuplicatesFound')}</p>

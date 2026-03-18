@@ -214,9 +214,9 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
 
   const getConfidenceColor = (score?: number) => {
     if (!score) return 'bg-gray-500';
-    if (score >= 0.8) return 'bg-green-500';
-    if (score >= 0.6) return 'bg-yellow-500';
-    return 'bg-red-500';
+    if (score >= 0.8) return 'bg-success-600';
+    if (score >= 0.6) return 'bg-warning-600';
+    return 'bg-error-500';
   };
 
   const getConfidenceLabel = (score?: number) => {
@@ -401,7 +401,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
 
   const renderCompleteStep = () => (
     <div className="text-center space-y-4">
-      <CheckCircle2 className="w-16 h-16 mx-auto text-green-500" />
+      <CheckCircle2 className="w-16 h-16 mx-auto text-success-600" />
       <div>
         <h3 className="text-lg font-semibold">
           Companies Created Successfully

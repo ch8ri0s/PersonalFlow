@@ -100,7 +100,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
             </p>
             <button
               onClick={handleFeedbackClick}
-              className="w-full bg-blue-primary hover:bg-blue-primary/90 text-white text-sm font-medium py-2 px-3 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
+              className="w-full bg-action-primary hover:bg-action-primary/90 text-action-primary-foreground text-sm font-medium py-2 px-3 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
               data-testid={
                 dataTestId
                   ? `${dataTestId}-send-button`
@@ -124,7 +124,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
       {/* Floating action button */}
       <button
         onClick={isExpanded ? handleFeedbackClick : toggleExpanded}
-        className="bg-blue-primary hover:bg-blue-primary/90 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 group"
+        className="bg-action-primary hover:bg-action-primary/90 text-action-primary-foreground p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 group"
         title="Feedback"
         data-testid={dataTestId ? `${dataTestId}-fab` : 'feedback-widget-fab'}
       >

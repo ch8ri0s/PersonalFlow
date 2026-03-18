@@ -58,7 +58,8 @@
     "continueScan": "Continue scanning",
     "unknown": "Unknown",
     "notSet": "Not set",
-    "source": "Source"
+    "source": "Source",
+    "status": "Status"
   },
   "notes": {
     "editNote": "Edit note",
@@ -634,6 +635,14 @@
       "addFirstNote": "Add your first note about this company"
     },
     "searchCompanies": "Search companies...",
+    "deleteOrphans": "Delete Orphans",
+    "deleteOrphansConfirmTitle": "Delete {{count}} orphan companies?",
+    "deleteOrphansConfirmDescription": "These companies have no linked contacts. They will be soft-deleted and can be restored during the undo period.",
+    "deleteOrphansAndMore": "… and {{count}} more",
+    "deleteOrphansNoneFound": "No orphan companies found. All companies have at least one linked contact.",
+    "deleteOrphansSuccess": "{{count}} orphan companies deleted",
+    "deleteOrphansFailed": "Failed to delete orphan companies",
+    "deleteOrphansScanning": "Scanning...",
     "companyOptions": "Company options",
     "allIndustries": "All Industries",
     "enrichment": "Enrichment",
@@ -839,6 +848,12 @@
     "darkMode": "Dark",
     "systemMode": "System",
     "themeDescription": "Choose how PersonalFlow appears",
+    "colorPalette": "Color Palette",
+    "colorPaletteDescription": "Choose a color scheme for the interface",
+    "paletteNavy": "Navy",
+    "paletteDefault": "Default",
+    "paletteOcean": "Ocean",
+    "paletteSlate": "Slate",
     "displayDensity": "Display Density",
     "displayDensityDescription": "Adjust spacing between interface elements",
     "comfortable": "Comfortable",
@@ -849,6 +864,10 @@
     "enableCloudSync": "Enable Cloud Synchronization",
     "syncDescription": "Sync your data across devices using cloud storage",
     "syncFrequency": "Sync Frequency (minutes)",
+    "prompts": {
+      "resetSuccess": "Prompts reset to defaults successfully",
+      "resetError": "Failed to reset prompts"
+    },
     "enableAI": "Enable AI Features",
     "aiDescription": "Use AI to enhance your contact management",
     "aiProvider": "AI Provider",
@@ -923,6 +942,180 @@
       "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
       "extensionConnected": "Extension Connected",
       "checkConnection": "Check Connection"
+    },
+    "integrations": {
+      "macContacts": {
+        "title": "Apple Contacts",
+        "description": "Import and sync contacts from your macOS Contacts app",
+        "statusError": "Failed to load Apple Contacts status",
+        "permissionFailed": "Failed to request Apple Contacts permission",
+        "importFailed": "Failed to import contacts from Apple Contacts",
+        "permissionRequired": "Permission Required",
+        "permissionExplainer": "PersonalFLOW needs access to your Contacts to import and sync them. No data leaves your device.",
+        "requestPermission": "Grant Access",
+        "permissionDenied": "Access Denied",
+        "permissionDeniedInstructions": "PersonalFLOW was denied access to Contacts. Please enable it in System Settings → Privacy & Security → Contacts.",
+        "openSystemSettings": "Open System Settings",
+        "importSection": "Import Contacts",
+        "importing": "Importing…",
+        "importButton": "Import from Apple Contacts",
+        "importingProgress": "Reading contacts from Apple Contacts…",
+        "confirmImport": {
+          "title": "Confirm Import",
+          "description": "This will import contacts from your Mac Contacts app into PersonalFLOW.",
+          "descriptionWithCount": "This will import {{count}} contacts from your Mac Contacts app into PersonalFLOW.",
+          "bulletCreate": "New contacts will be created, existing ones updated",
+          "bulletUpdate": "Emails, phones, and companies will be linked automatically",
+          "bulletPrivacy": "All data stays on your device — nothing is sent externally",
+          "showSamples": "Show sample contacts",
+          "andMore": "…and {{count}} more",
+          "confirm": "Start Import"
+        },
+        "importComplete": "Import Complete",
+        "created": "Created",
+        "updated": "Updated",
+        "duplicatesFlagged": "Duplicates Flagged",
+        "errors": "Errors",
+        "reviewDuplicates": "Review Duplicates",
+        "connectionStatus": "Connection Status",
+        "connected": "Connected",
+        "lastSync": "Last Sync",
+        "recentSyncs": "Recent Syncs ({{count}})",
+        "syncStatus": {
+          "pending": "Pending",
+          "synced": "Synced",
+          "conflict": "Conflict",
+          "error": "Error"
+        },
+        "changes": {
+          "detected": "{{count}} contacts updated in Mac Contacts",
+          "notification": "{{count}} contacts updated in Mac Contacts",
+          "accept": "Accept",
+          "ignore": "Ignore",
+          "acceptAll": "Accept All",
+          "ignoreAll": "Ignore All",
+          "fieldChanged": "Field Changed",
+          "companyChanged": "Company Changed",
+          "oldValue": "Old",
+          "newValue": "New",
+          "noChanges": "No pending changes detected",
+          "reviewTitle": "Mac Contacts Changes",
+          "applied": "Change applied successfully",
+          "companyTransition": "Company transition",
+          "detectChanges": "Check for Changes",
+          "detecting": "Checking…",
+          "loading": "Loading changes…",
+          "type": {
+            "field_update": "Field Update",
+            "company_change": "Company Change",
+            "new_fields": "New Data",
+            "deleted": "Deleted"
+          },
+          "fields": {
+            "given_name": "First Name",
+            "family_name": "Last Name",
+            "organization_name": "Company",
+            "job_title": "Job Title",
+            "emails": "Email",
+            "phones": "Phone"
+          }
+        },
+        "writeBack": {
+          "title": "Bidirectional Sync",
+          "enableLabel": "Enable bidirectional sync (write-back)",
+          "enableDescription": "Sync PersonalFLOW changes back to Apple Contacts",
+          "conflictPolicyLabel": "Default conflict resolution",
+          "policyAlwaysAsk": "Always ask",
+          "policyPreferLocal": "Prefer PersonalFLOW",
+          "policyPreferApple": "Prefer Apple Contacts",
+          "queueStatus": "Write-Back Queue",
+          "pending": "Pending",
+          "completed": "Completed",
+          "failed": "Failed",
+          "total": "Total",
+          "processNow": "Process Queue Now",
+          "processing": "Processing…",
+          "retryFailed": "Retry Failed",
+          "syncSuccess": "{{count}} change(s) synced to Apple Contacts",
+          "syncError": "Write-back sync failed",
+          "syncFailed": "Write-back failed",
+          "retrySuccess": "Failed items retried successfully",
+          "retryError": "Retry failed",
+          "retryAction": "Retry",
+          "disableAction": "Disable Write-Back"
+        },
+        "welcome": {
+          "title": "Import Apple Contacts",
+          "description": "Bring your contacts into PersonalFLOW",
+          "privacy": "Everything stays on your Mac — no data is sent externally.",
+          "contactsFound": "{{count}} contacts found in Apple Contacts",
+          "howItWorks": "Here's what happens when you import:",
+          "bulletCreated": "New contacts are created in PersonalFLOW",
+          "bulletMatched": "Existing contacts with matching emails are updated",
+          "bulletReview": "Similar names without email matches are flagged for review",
+          "importButton": "Import Contacts",
+          "notNow": "Not Now",
+          "footnote": "You can always import later from Settings.",
+          "importing": "Importing {{count}} contacts…",
+          "importComplete": "Import Complete",
+          "doneButton": "Done",
+          "noContacts": "No contacts found in Apple Contacts",
+          "possibleDuplicates": "{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.",
+          "reviewDuplicates": "Review Duplicates",
+          "andMore": "and {{count}} more"
+        },
+        "contactsAvailable": "{{count}} contacts available to import",
+        "lastImport": "Last import · {{time}}",
+        "lastSyncOp": "Last sync · {{time}}",
+        "matched": "matched",
+        "needsReview": "Needs Review",
+        "toReview": "to review",
+        "importContacts": "Import Contacts",
+        "syncSettings": "Sync Settings",
+        "reImportNow": "Re-import Now",
+        "fullSyncLabel": "Full Re-sync",
+        "fullSyncDescription": "Re-process all Apple Contacts to pick up any changes since the last import.",
+        "resetImports": "Remove All Imported Contacts",
+        "deleteImportedContacts": "Delete Imported Contacts",
+        "resetting": "Removing…",
+        "resetConfirm": {
+          "title": "Remove All Imported Contacts?",
+          "description": "This will remove all {{count}} contacts that were imported from Apple Contacts. This action cannot be undone.",
+          "confirm": "Remove All"
+        },
+        "resetComplete": "{{contacts}} contacts removed, {{companies}} orphan companies cleaned up, {{syncStates}} sync records cleared",
+        "resetFailed": "Failed to remove imported contacts",
+        "autoSyncLabel": "Auto-sync",
+        "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "conflict": {
+          "title": "Resolve Sync Conflicts",
+          "description": "Review and resolve conflicts between PersonalFLOW and Apple Contacts",
+          "subtitle": "{{count}} conflicts found for {{name}}",
+          "field": "Field",
+          "personalflow": "PersonalFLOW",
+          "appleContacts": "Apple Contacts",
+          "resolution": "Resolution",
+          "keepLocal": "Keep PersonalFLOW",
+          "keepApple": "Keep Apple",
+          "edit": "Edit manually",
+          "editPlaceholder": "Enter value…",
+          "applyAllLocal": "All → PersonalFLOW",
+          "applyAllApple": "All → Apple",
+          "apply": "Apply Resolutions",
+          "confirmApply": "Confirm & Apply",
+          "confirmSummary": "{{count}} conflict(s) will be resolved and applied to both systems.",
+          "pendingNotification": "{{count}} conflicts need resolution",
+          "autoApplied": "{{count}} changes from Mac Contacts applied automatically",
+          "fields": {
+            "first_name": "First Name",
+            "last_name": "Last Name",
+            "company": "Company",
+            "job_title": "Job Title",
+            "department": "Department",
+            "bio": "Bio / Notes"
+          }
+        }
+      }
     },
     "connected": "Connected",
     "notConnected": "Not Connected",
@@ -1139,7 +1332,7 @@
     "telemetry.title": "Usage Analytics",
     "telemetry.description": "Control anonymous usage data collection",
     "telemetry.toggleLabel": "Share anonymous usage analytics",
-    "telemetry.toggleDescription": "Help improve PersonalFlow by sharing anonymous usage data. This is completely optional and disabled by default.",
+    "telemetry.toggleDescription": "Help improve PersonalFLOW by sharing anonymous usage data. This is completely optional and disabled by default.",
 
     "telemetry.changeAnytime": "You can change this setting at any time.",
     "telemetry.whatIsCollected": "What data is collected",
@@ -1150,6 +1343,10 @@
     "telemetry.disabled": "Disabled",
     "telemetry.optedInAt": "Opted in on {{date}}",
     "telemetry.loading": "Loading telemetry status...",
+    "telemetry.providerActive": "Analytics provider active",
+    "telemetry.providerNotConfigured": "Telemetry enabled but analytics provider not configured. Your preference is saved and will take effect once the provider is set up.",
+    "prompts.resetSuccess": "Prompts reset to defaults successfully",
+    "prompts.resetError": "Failed to reset prompts",
     "privacy.commitments.title": "Privacy Commitments",
     "privacy.commitments.description": "Our explicit privacy guarantees for your data",
     "privacy.commitments.noDataSold": "Your data is never sold",
@@ -1206,7 +1403,9 @@
     "readyToInstall": "Update downloaded successfully. Ready to install.",
     "installing": "Installing...",
     "viewRelease": "View Release",
-    "downloadingMessage": "Downloading update... Please don't close the app."
+    "downloadingMessage": "Downloading update... Please don't close the app.",
+    "errorOccurred": "Update error: {{error}}",
+    "retry": "Retry"
   },
   "forms": {
     "required": "Required",
@@ -2339,6 +2538,8 @@
       "degree2Desc": "Connections and their connections",
       "degree3Desc": "Extended network",
       "viewMode": "View Mode",
+      "allRelationships": "All Relationships",
+      "allRelationshipsDesc": "See all connections at once",
       "workRelationships": "Work Relationships",
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
@@ -2366,6 +2567,31 @@
       "drag": "Click and drag nodes to reposition",
       "zoom": "Scroll to zoom in/out",
       "click": "Click a node to view details"
+    },
+    "loading": "Loading relationship graph...",
+    "goBack": "Go Back",
+    "entityDetails": {
+      "description": "{{type}} entity details",
+      "basicInfo": "Basic Information",
+      "type": "Type:",
+      "name": "Name:",
+      "relationships": "Relationships:",
+      "employment": "Employment",
+      "workedAt": "Worked at:",
+      "worksAt": "Works at:",
+      "title": "Title:",
+      "employees": "Employees ({{count}})",
+      "tags": "Tags",
+      "properties": "Properties"
+    },
+    "contextMenu": {
+      "viewDetails": "View Details",
+      "openIn": "Open in {{type}}",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "nodeDetails": {
+      "connections": "Connections ({{count}})"
     }
   },
   "onboarding": {
@@ -2532,6 +2758,24 @@
       "createContact": "Click here to add a new contact to your network",
       "networkGraph": "Explore your network graph to visualize relationships between contacts",
       "dismiss": "Got it"
+    }
+  },
+  "pagination": {
+    "page": "Page",
+    "of": "of",
+    "rowsPerPage": "Rows",
+    "firstPage": "First page",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "lastPage": "Last page",
+    "goToPage": "Go to page",
+    "showingRange": "{{start}}\u2013{{end}} of {{total}}"
+  },
+  "contactIntelligence": {
+    "enhancement": {
+      "enhancing": "Enhancing contact...",
+      "noData": "No enhancement data",
+      "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
   }
 }

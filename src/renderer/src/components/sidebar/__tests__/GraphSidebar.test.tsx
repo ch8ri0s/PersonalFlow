@@ -98,6 +98,7 @@ vi.mock('lucide-react', () => ({
   ChevronsRight: (props: any) => (
     <svg data-testid="chevrons-right" {...props} />
   ),
+  Globe: (props: any) => <svg data-testid="icon-globe" {...props} />,
   Network: (props: any) => <svg data-testid="icon-network" {...props} />,
   Tag: (props: any) => <svg data-testid="icon-tag" {...props} />,
 }));
@@ -371,20 +372,20 @@ describe('GraphSidebar', () => {
       const workCard = screen.getByTestId(
         'graph-sidebar-viewmode-workRelationships'
       );
-      expect(workCard.className).toContain('border-blue-primary');
+      expect(workCard.className).toContain('border-action-primary');
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
-      expect(tagCard.className).not.toContain('border-blue-primary');
+      expect(tagCard.className).not.toContain('border-action-primary');
     });
 
     it('highlights tagLinked card when it is the active view mode', () => {
       mockGraphModeState.graphViewMode = 'tagLinked';
       renderGraphSidebar();
       const tagCard = screen.getByTestId('graph-sidebar-viewmode-tagLinked');
-      expect(tagCard.className).toContain('border-blue-primary');
+      expect(tagCard.className).toContain('border-action-primary');
       const workCard = screen.getByTestId(
         'graph-sidebar-viewmode-workRelationships'
       );
-      expect(workCard.className).not.toContain('border-blue-primary');
+      expect(workCard.className).not.toContain('border-action-primary');
     });
   });
 

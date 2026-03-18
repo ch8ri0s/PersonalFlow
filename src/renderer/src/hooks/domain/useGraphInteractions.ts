@@ -87,11 +87,13 @@ export function useGraphInteractions(
     (nodeId: string | null) => {
       setNodes((prevNodes) => {
         if (!nodeId) {
-          // Clear dimming
-          return prevNodes.map((node) => ({
-            ...node,
-            data: { ...node.data, shouldDim: false },
-          }));
+          // Clear dimming — skip if already clear
+          if (prevNodes.every((n) => !n.data.shouldDim)) return prevNodes;
+          return prevNodes.map((node) =>
+            node.data.shouldDim
+              ? { ...node, data: { ...node.data, shouldDim: false } }
+              : node
+          );
         }
 
         // Calculate connected nodes inline to use current edges
@@ -106,16 +108,15 @@ export function useGraphInteractions(
           }
         });
 
-        return prevNodes.map((node) => ({
-          ...node,
-          data: {
-            ...node.data,
-            shouldDim: !connectedIds.has(node.id),
-          },
-        }));
+        return prevNodes.map((node) => {
+          const newDim = !connectedIds.has(node.id);
+          return node.data.shouldDim === newDim
+            ? node
+            : { ...node, data: { ...node.data, shouldDim: newDim } };
+        });
       });
     },
-    [edges] // Direct dependency on edges to prevent stale closures
+    [edges]
   );
 
   // Handle node click (single click)

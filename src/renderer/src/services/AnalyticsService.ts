@@ -4,8 +4,23 @@ import { logger } from '../utils/logger';
 interface IAnalyticsService {
   trackEvent(event: string, properties?: Record<string, any>): Promise<void>;
   trackPageView(url: string, properties?: Record<string, any>): Promise<void>;
-  identifyUser(userId: string, properties?: Record<string, any>): Promise<void>;
   flush(): Promise<void>;
+  trackClick(element: string, properties?: Record<string, any>): Promise<void>;
+  trackFormSubmit(
+    formName: string,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackFeatureUsed(
+    feature: string,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackSearch(
+    query: string,
+    results: number,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackError(error: Error, context?: Record<string, any>): Promise<void>;
+  getStatus(): Promise<{ enabled: boolean; providerConfigured: boolean }>;
 }
 
 class AnalyticsService implements IAnalyticsService {
@@ -13,15 +28,10 @@ class AnalyticsService implements IAnalyticsService {
     event: string,
     properties?: Record<string, any>
   ): Promise<void> {
-    if (!window.kg?.analyticsTrack) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsTrack(event, properties);
+      await window.kg?.invoke('analytics:track', { event, properties });
     } catch (error) {
-      logger.error('Failed to track event:', { error });
+      logger.debug('Failed to track event:', { error });
     }
   }
 
@@ -29,44 +39,71 @@ class AnalyticsService implements IAnalyticsService {
     url: string,
     properties?: Record<string, any>
   ): Promise<void> {
-    if (!window.kg?.analyticsPage) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsPage(url, properties);
+      await window.kg?.invoke('analytics:page', { page: url, properties });
     } catch (error) {
-      logger.error('Failed to track page view:', { error });
-    }
-  }
-
-  async identifyUser(
-    userId: string,
-    properties?: Record<string, any>
-  ): Promise<void> {
-    if (!window.kg?.analyticsIdentify) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
-    try {
-      await window.kg.analyticsIdentify(userId, properties);
-    } catch (error) {
-      logger.error('Failed to identify user:', { error });
+      logger.debug('Failed to track page view:', { error });
     }
   }
 
   async flush(): Promise<void> {
-    if (!window.kg?.analyticsFlush) {
-      logger.warn('Analytics API not available');
-      return;
-    }
-
     try {
-      await window.kg.analyticsFlush();
+      await window.kg?.invoke('analytics:flush', {});
     } catch (error) {
-      logger.error('Failed to flush analytics:', { error });
+      logger.debug('Failed to flush analytics:', { error });
+    }
+  }
+
+  async trackClick(
+    element: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('click', { element, ...properties });
+  }
+
+  async trackFormSubmit(
+    formName: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('form_submit', {
+      form_name: formName,
+      ...properties,
+    });
+  }
+
+  async trackFeatureUsed(
+    feature: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('feature_used', { feature, ...properties });
+  }
+
+  async trackSearch(
+    query: string,
+    results: number,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('search', { query, results, ...properties });
+  }
+
+  async trackError(error: Error, context?: Record<string, any>): Promise<void> {
+    return this.trackEvent('error', {
+      error_name: error.name,
+      error_message: error.message,
+      error_stack: error.stack,
+      ...context,
+    });
+  }
+
+  async getStatus(): Promise<{
+    enabled: boolean;
+    providerConfigured: boolean;
+  }> {
+    try {
+      const result = await window.kg?.invoke('analytics:getStatus', {});
+      return result?.data ?? { enabled: false, providerConfigured: false };
+    } catch {
+      return { enabled: false, providerConfigured: false };
     }
   }
 }

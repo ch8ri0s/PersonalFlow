@@ -81,13 +81,13 @@ export const BatchReviewHeader: React.FC<BatchReviewHeaderProps> = ({
           </span>
           <div className="flex gap-4">
             <span
-              className="text-green-600"
+              className="text-success-600"
               data-testid="batch-review-merged-count"
             >
               {progress?.merged || 0} merged
             </span>
             <span
-              className="text-yellow-600"
+              className="text-warning-600"
               data-testid="batch-review-skipped-count"
             >
               {progress?.skipped || 0} skipped

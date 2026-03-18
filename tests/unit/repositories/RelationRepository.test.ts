@@ -992,6 +992,123 @@ describe('RelationRepository', () => {
     });
   });
 
+  describe('batchCountRelatedEntities', () => {
+    it('should return empty map for empty array', async () => {
+      const result = await repository.batchCountRelatedEntities([], 'Contact');
+      expect(result).toEqual(new Map());
+    });
+
+    it('should return correct counts for companies with contacts', async () => {
+      const company1 = createEntity('Company', 'Acme Corp');
+      const company2 = createEntity('Company', 'Globex Inc');
+      const contact1 = createEntity('Contact', 'Alice');
+      const contact2 = createEntity('Contact', 'Bob');
+      const contact3 = createEntity('Contact', 'Charlie');
+
+      // company1 has 2 contacts, company2 has 1
+      await repository.createMany([
+        {
+          from_entity_id: company1,
+          to_entity_id: contact1,
+          relation_type: 'employs',
+        },
+        {
+          from_entity_id: company1,
+          to_entity_id: contact2,
+          relation_type: 'employs',
+        },
+        {
+          from_entity_id: contact3,
+          to_entity_id: company2,
+          relation_type: 'works_at',
+        },
+      ]);
+
+      const counts = await repository.batchCountRelatedEntities(
+        [company1, company2],
+        'Contact'
+      );
+
+      expect(counts.get(company1)).toBe(2);
+      expect(counts.get(company2)).toBe(1);
+    });
+
+    it('should not include companies with zero contacts in the map', async () => {
+      const company = createEntity('Company', 'Empty Corp');
+
+      const counts = await repository.batchCountRelatedEntities(
+        [company],
+        'Contact'
+      );
+
+      expect(counts.has(company)).toBe(false);
+    });
+
+    it('should handle large batches that require chunking', async () => {
+      // Create 500+ company IDs to trigger chunking (BATCH_CHUNK_SIZE = 499)
+      const companies: string[] = [];
+      for (let i = 0; i < 502; i++) {
+        companies.push(createEntity('Company', `Company ${i}`));
+      }
+      const contact = createEntity('Contact', 'Shared Contact');
+
+      // Link first and last company to the contact
+      await repository.createMany([
+        {
+          from_entity_id: companies[0],
+          to_entity_id: contact,
+          relation_type: 'employs',
+        },
+        {
+          from_entity_id: companies[501],
+          to_entity_id: contact,
+          relation_type: 'employs',
+        },
+      ]);
+
+      const counts = await repository.batchCountRelatedEntities(
+        companies,
+        'Contact'
+      );
+
+      expect(counts.get(companies[0])).toBe(1);
+      expect(counts.get(companies[501])).toBe(1);
+      // Middle companies should not appear
+      expect(counts.has(companies[250])).toBe(false);
+    });
+
+    it('should only count entities of the specified type', async () => {
+      const company = createEntity('Company', 'Acme Corp');
+      const contact = createEntity('Contact', 'Alice');
+      const email = createEntity('Email', 'alice@acme.com');
+
+      await repository.createMany([
+        {
+          from_entity_id: company,
+          to_entity_id: contact,
+          relation_type: 'employs',
+        },
+        {
+          from_entity_id: company,
+          to_entity_id: email,
+          relation_type: 'has_email',
+        },
+      ]);
+
+      const contactCounts = await repository.batchCountRelatedEntities(
+        [company],
+        'Contact'
+      );
+      const emailCounts = await repository.batchCountRelatedEntities(
+        [company],
+        'Email'
+      );
+
+      expect(contactCounts.get(company)).toBe(1);
+      expect(emailCounts.get(company)).toBe(1);
+    });
+  });
+
   describe('Edge Cases', () => {
     it('should handle special characters in relation properties', async () => {
       const contactId = createEntity('Contact', 'Test');

@@ -8,6 +8,8 @@
  */
 
 export type Theme = 'light' | 'dark' | 'system';
+export type ColorPalette = 'navy' | 'default' | 'ocean' | 'slate';
+const VALID_PALETTES: ColorPalette[] = ['navy', 'default', 'ocean', 'slate'];
 type ThemeCallback = (theme: 'light' | 'dark') => void;
 
 // Simple EventEmitter implementation
@@ -36,6 +38,7 @@ class EventEmitter {
 
 class ThemeManagerClass extends EventEmitter {
   private theme: Theme = 'system';
+  private palette: ColorPalette = 'default';
   private static instance: ThemeManagerClass;
   private systemDarkMode: boolean = window.matchMedia(
     '(prefers-color-scheme: dark)'
@@ -63,6 +66,13 @@ class ThemeManagerClass extends EventEmitter {
     // Apply theme
     this.applyTheme();
 
+    // Initialize palette
+    const savedPalette = localStorage.getItem('palette') as ColorPalette;
+    if (savedPalette && VALID_PALETTES.includes(savedPalette)) {
+      this.palette = savedPalette;
+    }
+    this.applyPalette();
+
     // Listen for system theme changes
     window
       .matchMedia('(prefers-color-scheme: dark)')
@@ -81,6 +91,27 @@ class ThemeManagerClass extends EventEmitter {
       effectiveTheme === 'dark'
     );
     this.emit(effectiveTheme);
+  }
+
+  private applyPalette() {
+    if (this.palette === 'default') {
+      document.documentElement.removeAttribute('data-palette');
+    } else {
+      document.documentElement.setAttribute('data-palette', this.palette);
+    }
+  }
+
+  getPalette(): ColorPalette {
+    return this.palette;
+  }
+
+  setPalette(palette: ColorPalette) {
+    if (!VALID_PALETTES.includes(palette)) {
+      throw new Error('Invalid palette');
+    }
+    this.palette = palette;
+    localStorage.setItem('palette', palette);
+    this.applyPalette();
   }
 
   getTheme(): Theme {

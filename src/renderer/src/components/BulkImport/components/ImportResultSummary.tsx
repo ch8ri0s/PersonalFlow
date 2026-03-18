@@ -53,11 +53,11 @@ export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Successful</p>
-            <p className="text-2xl font-bold text-green-600 dark:text-green-400">
+            <p className="text-2xl font-bold text-success-600 dark:text-success-400">
               {result.successful}
             </p>
           </div>
-          <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-500" />
+          <CheckCircle className="w-8 h-8 text-success-600 dark:text-success-400" />
         </div>
       </div>
 
@@ -68,11 +68,11 @@ export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Failed</p>
-            <p className="text-2xl font-bold text-red-600 dark:text-red-400">
+            <p className="text-2xl font-bold text-error-600 dark:text-error-300">
               {result.failed}
             </p>
           </div>
-          <XCircle className="w-8 h-8 text-red-600 dark:text-red-500" />
+          <XCircle className="w-8 h-8 text-error-600 dark:text-error-500" />
         </div>
       </div>
 

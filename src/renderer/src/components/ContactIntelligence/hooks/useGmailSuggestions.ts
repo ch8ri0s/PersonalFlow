@@ -29,9 +29,10 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      if (window.kg?.analytics?.track) {
-        window.kg.analytics.track(eventName, data);
-      }
+      window.kg?.invoke('analytics:track', {
+        event: eventName,
+        properties: data,
+      });
     } catch (error) {
       logger.warn('Analytics tracking failed:', { error });
     }
@@ -354,7 +355,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
   /**
    * Get suggestions statistics
    */
-  const getStats = useMemo(() => {
+  const stats = useMemo(() => {
     const { suggestions } = state;
 
     if (suggestions.length === 0) {
@@ -423,7 +424,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
     getSuggestionById,
     isBlacklisted,
     filterSuggestions,
-    getStats,
+    stats,
     refresh,
   };
 };

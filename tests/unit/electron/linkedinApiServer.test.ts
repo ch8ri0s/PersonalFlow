@@ -3,12 +3,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockCreateContact = vi.fn();
 const mockSearchByLinkedinUrl = vi.fn();
+const mockSearchByName = vi.fn();
+const mockUpdateContact = vi.fn();
 
 import {
   handleHealthCheck,
   handleContactImport,
   handleBatchImport,
   handleDuplicateCheck,
+  handleNameLookup,
+  handleContactUpdate,
   parseJsonBody,
   routeLinkedinApi,
   getLinkedinApiToken,
@@ -21,12 +25,9 @@ describe('linkedinApiServer', () => {
   });
 
   describe('handleHealthCheck', () => {
-    it('returns status ok with version', () => {
+    it('returns status ok', () => {
       const result = handleHealthCheck();
-      expect(result).toEqual({
-        status: 'ok',
-        version: expect.any(String),
-      });
+      expect(result).toEqual({ status: 'ok' });
     });
   });
 
@@ -314,6 +315,7 @@ describe('linkedinApiServer', () => {
         url: urlStr,
         headers: { origin: origin || '', ...extraHeaders },
         on: vi.fn(),
+        socket: { remoteAddress: '127.0.0.1' },
       };
     }
 
@@ -325,6 +327,8 @@ describe('linkedinApiServer', () => {
       const handled = routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(handled).toBe(false);
     });
@@ -341,6 +345,8 @@ describe('linkedinApiServer', () => {
       const handled = routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(204);
@@ -357,11 +363,12 @@ describe('linkedinApiServer', () => {
       const handled = routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(handled).toBe(true);
       const body = JSON.parse(res.getBody());
-      expect(body.status).toBe('ok');
-      expect(body.version).toBeDefined();
+      expect(body).toEqual({ status: 'ok' });
     });
 
     it('returns 404 for unknown linkedin routes (with valid token)', () => {
@@ -378,6 +385,8 @@ describe('linkedinApiServer', () => {
       const handled = routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(404);
@@ -391,6 +400,8 @@ describe('linkedinApiServer', () => {
       const handled = routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(handled).toBe(true);
       expect(res.getStatusCode()).toBe(401);
@@ -408,6 +419,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
     });
@@ -424,6 +437,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
     });
@@ -441,6 +456,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(401);
       const body = JSON.parse(res.getBody());
@@ -463,6 +480,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(401);
     });
@@ -475,6 +494,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(200);
     });
@@ -491,6 +512,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(200);
       const body = JSON.parse(res.getBody());
@@ -509,6 +532,8 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(403);
     });
@@ -521,8 +546,140 @@ describe('linkedinApiServer', () => {
       routeLinkedinApi(req as any, res as any, url, {
         createContact: mockCreateContact,
         searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(403);
+    });
+  });
+
+  describe('handleNameLookup', () => {
+    it('returns 400 if firstName is empty', async () => {
+      const result = await handleNameLookup('', 'Doe', mockSearchByName);
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('returns 400 if lastName is empty', async () => {
+      const result = await handleNameLookup('John', '', mockSearchByName);
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('returns found:true with contact when match exists', async () => {
+      mockSearchByName.mockResolvedValue([
+        {
+          id: 'uuid-found',
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            job_title: 'Engineer',
+            company: 'Acme',
+            linkedin_url: 'https://linkedin.com/in/johndoe',
+          },
+        },
+      ]);
+
+      const result = await handleNameLookup('John', 'Doe', mockSearchByName);
+      expect(result.status).toBe(200);
+      expect(result.body.found).toBe(true);
+      expect(result.body.contact.id).toBe('uuid-found');
+      expect(result.body.contact.first_name).toBe('John');
+      expect(result.body.contact.job_title).toBe('Engineer');
+    });
+
+    it('returns found:false when no match exists', async () => {
+      mockSearchByName.mockResolvedValue([]);
+
+      const result = await handleNameLookup('Nobody', 'Here', mockSearchByName);
+      expect(result.status).toBe(200);
+      expect(result.body.found).toBe(false);
+    });
+
+    it('returns 500 when searchByName throws', async () => {
+      mockSearchByName.mockRejectedValue(new Error('DB down'));
+
+      const result = await handleNameLookup('John', 'Doe', mockSearchByName);
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+    });
+  });
+
+  describe('handleContactUpdate', () => {
+    it('returns 400 for invalid body (missing first_name)', async () => {
+      const result = await handleContactUpdate(
+        'uuid-1',
+        { last_name: 'Doe' },
+        mockUpdateContact
+      );
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('returns 200 with updated:true for valid body', async () => {
+      mockUpdateContact.mockResolvedValue({
+        success: true,
+        data: { contact: { id: 'uuid-1' } },
+      });
+
+      const result = await handleContactUpdate(
+        'uuid-1',
+        { first_name: 'John', last_name: 'Doe', job_title: 'CTO' },
+        mockUpdateContact
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+      expect(result.body.data.updated).toBe(true);
+    });
+
+    it('normalizes email strings to objects', async () => {
+      mockUpdateContact.mockResolvedValue({
+        success: true,
+        data: { contact: { id: 'uuid-1' } },
+      });
+
+      await handleContactUpdate(
+        'uuid-1',
+        {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          emails: ['jane@example.com'],
+        },
+        mockUpdateContact
+      );
+      expect(mockUpdateContact).toHaveBeenCalledWith(
+        'uuid-1',
+        expect.objectContaining({
+          add_emails: [{ address: 'jane@example.com', is_primary: false }],
+        })
+      );
+    });
+
+    it('returns 500 when updateContact returns failure', async () => {
+      mockUpdateContact.mockResolvedValue({
+        success: false,
+        error: 'Not found',
+      });
+
+      const result = await handleContactUpdate(
+        'uuid-1',
+        { first_name: 'John', last_name: 'Doe' },
+        mockUpdateContact
+      );
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
+    });
+
+    it('returns 500 when updateContact throws', async () => {
+      mockUpdateContact.mockRejectedValue(new Error('DB error'));
+
+      const result = await handleContactUpdate(
+        'uuid-1',
+        { first_name: 'John', last_name: 'Doe' },
+        mockUpdateContact
+      );
+      expect(result.status).toBe(500);
+      expect(result.body.success).toBe(false);
     });
   });
 

@@ -733,6 +733,58 @@ export class RelationRepository
     return SearchHelper.deleteAllForEntity(this.db, entityId);
   }
 
+  // Each entity ID appears twice in params (once per UNION branch),
+  // so chunk at 499 to stay under SQLite's 999-parameter limit.
+  private static readonly BATCH_CHUNK_SIZE = 499;
+
+  async batchCountRelatedEntities(
+    entityIds: string[],
+    relatedEntityType: string
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (entityIds.length === 0) return counts;
+
+    try {
+      for (
+        let i = 0;
+        i < entityIds.length;
+        i += RelationRepository.BATCH_CHUNK_SIZE
+      ) {
+        const chunk = entityIds.slice(
+          i,
+          i + RelationRepository.BATCH_CHUNK_SIZE
+        );
+        const placeholders = chunk.map(() => '?').join(',');
+        const sql = `
+          SELECT source_id, COUNT(*) as count FROM (
+            SELECT r.from_entity_id as source_id, e.id
+            FROM entities e
+            INNER JOIN relations r ON r.from_entity_id IN (${placeholders}) AND r.to_entity_id = e.id
+            WHERE e.type = ? AND e.is_current = 1 AND r.is_current = 1
+            UNION
+            SELECT r.to_entity_id as source_id, e.id
+            FROM entities e
+            INNER JOIN relations r ON r.to_entity_id IN (${placeholders}) AND r.from_entity_id = e.id
+            WHERE e.type = ? AND e.is_current = 1 AND r.is_current = 1
+          )
+          GROUP BY source_id
+        `;
+
+        const rows = this.executeQuery<{ source_id: string; count: number }>(
+          sql,
+          [...chunk, relatedEntityType, ...chunk, relatedEntityType]
+        );
+        for (const row of rows) {
+          counts.set(row.source_id, row.count);
+        }
+      }
+    } catch (error) {
+      logger.error('Failed to batch count related entities', { error });
+    }
+
+    return counts;
+  }
+
   async countByEntity(entityId: string): Promise<number> {
     return SearchHelper.countByEntity(this.db, entityId);
   }

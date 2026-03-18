@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function */
 import { useCallback, useEffect } from 'react';
-import { usePostHogAnalytics } from '../../../hooks';
 import { logger } from '../../../utils/logger';
+import { analyticsService } from '../../../services/AnalyticsService';
 
 interface CompaniesTableAnalyticsProps {
   companies: any[];
@@ -23,8 +23,6 @@ export const useCompaniesTableAnalytics = ({
   sortField,
   sortDirection,
 }: CompaniesTableAnalyticsProps) => {
-  const { trackEvent, trackPageView } = usePostHogAnalytics();
-
   // Track page view when component mounts
   useEffect(() => {
     logger.debug('[CompaniesTable Analytics] Tracking page view', {
@@ -37,7 +35,7 @@ export const useCompaniesTableAnalytics = ({
       sortDirection,
     });
 
-    trackPageView('/companies', {
+    analyticsService.trackPageView('/companies', {
       companyCount: companies.length,
       currentPage,
       itemsPerPage,
@@ -47,7 +45,6 @@ export const useCompaniesTableAnalytics = ({
       sortDirection,
     });
   }, [
-    trackPageView,
     companies.length,
     currentPage,
     itemsPerPage,
@@ -68,7 +65,7 @@ export const useCompaniesTableAnalytics = ({
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
 
-      trackEvent('company_viewed', {
+      analyticsService.trackEvent('company_viewed', {
         companyId,
         source: 'companies_table',
         currentPage,
@@ -76,7 +73,7 @@ export const useCompaniesTableAnalytics = ({
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
     },
-    [trackEvent, currentPage, searchQuery, appliedFilters]
+    [currentPage, searchQuery, appliedFilters]
   );
 
   // Track company field edit
@@ -96,7 +93,7 @@ export const useCompaniesTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
 
-      trackEvent('company_field_edited', {
+      analyticsService.trackEvent('company_field_edited', {
         companyId,
         fieldName,
         oldValue,
@@ -105,7 +102,7 @@ export const useCompaniesTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track company actions
@@ -122,14 +119,14 @@ export const useCompaniesTableAnalytics = ({
         ...additionalData,
       });
 
-      trackEvent('company_action', {
+      analyticsService.trackEvent('company_action', {
         action,
         companyId,
         source: 'companies_table_dropdown',
         ...additionalData,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track search activity
@@ -142,14 +139,14 @@ export const useCompaniesTableAnalytics = ({
         isEmpty: query.trim().length === 0,
       });
 
-      trackEvent('company_search_performed', {
+      analyticsService.trackEvent('company_search_performed', {
         query,
         resultsCount,
         searchLength: query.length,
         isEmpty: query.trim().length === 0,
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track filter application
@@ -166,14 +163,14 @@ export const useCompaniesTableAnalytics = ({
         isMultiValue: Array.isArray(filterValue),
       });
 
-      trackEvent('company_filtered', {
+      analyticsService.trackEvent('company_filtered', {
         filterType,
         filterValue,
         resultsCount,
         isMultiValue: Array.isArray(filterValue),
       });
     },
-    [trackEvent]
+    []
   );
 
   // Track sorting
@@ -185,13 +182,13 @@ export const useCompaniesTableAnalytics = ({
         companyCount: companies.length,
       });
 
-      trackEvent('company_sorted', {
+      analyticsService.trackEvent('company_sorted', {
         field,
         direction,
         companyCount: companies.length,
       });
     },
-    [trackEvent, companies.length]
+    [companies.length]
   );
 
   // Track pagination
@@ -204,14 +201,14 @@ export const useCompaniesTableAnalytics = ({
         totalPages: Math.ceil(companies.length / itemsPerPage),
       });
 
-      trackEvent('company_paginated', {
+      analyticsService.trackEvent('company_paginated', {
         page,
         itemsPerPage,
         totalCompanies: companies.length,
         totalPages: Math.ceil(companies.length / itemsPerPage),
       });
     },
-    [trackEvent, companies.length]
+    [companies.length]
   );
 
   // Track AI processing request
@@ -223,13 +220,13 @@ export const useCompaniesTableAnalytics = ({
         existingCompanyCount: companies.length,
       });
 
-      trackEvent('company_ai_processing_started', {
+      analyticsService.trackEvent('company_ai_processing_started', {
         processingType,
         source: 'companies_table',
         existingCompanyCount: companies.length,
       });
     },
-    [trackEvent, companies.length]
+    [companies.length]
   );
 
   // Track sector clustering
@@ -239,11 +236,11 @@ export const useCompaniesTableAnalytics = ({
       source: 'companies_overview',
     });
 
-    trackEvent('company_sector_clustering_started', {
+    analyticsService.trackEvent('company_sector_clustering_started', {
       companyCount: companies.length,
       source: 'companies_overview',
     });
-  }, [trackEvent, companies.length]);
+  }, [companies.length]);
 
   return {
     trackCompanyView,
@@ -257,35 +254,3 @@ export const useCompaniesTableAnalytics = ({
     trackSectorClustering,
   };
 };
-
-// Example usage in CompaniesTable component:
-/*
-const CompaniesTable: React.FC<CompaniesTableProps> = ({ companies, ...props }) => {
-  const analytics = useCompaniesTableAnalytics({
-    companies,
-    currentPage: props.currentPage,
-    itemsPerPage: props.itemsPerPage,
-    searchQuery: props.searchQuery,
-    appliedFilters: props.appliedFilters,
-    sortField: props.sortField,
-    sortDirection: props.sortDirection
-  })
-
-  const handleCompanyClick = (companyId: string) => {
-    analytics.trackCompanyView(companyId)
-    // Navigate to company...
-  }
-
-  const handleFieldEdit = (companyId: string, field: string, oldValue: string, newValue: string) => {
-    analytics.trackCompanyFieldEdit(companyId, field, oldValue, newValue)
-    // Update company...
-  }
-
-  const handleSectorClustering = () => {
-    analytics.trackSectorClustering()
-    // Start clustering...
-  }
-
-  // ... rest of component
-}
-*/

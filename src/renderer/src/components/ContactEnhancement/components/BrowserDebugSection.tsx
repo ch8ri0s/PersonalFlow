@@ -76,7 +76,7 @@ export const BrowserDebugSection: React.FC<BrowserDebugSectionProps> = ({
           data-testid={dataTestId ? `${dataTestId}-errors` : undefined}
           className="browser-section mb-4"
         >
-          <h4 className="font-medium mb-2 text-red-600 flex items-center gap-2">
+          <h4 className="font-medium mb-2 text-error-600 flex items-center gap-2">
             <AlertCircle className="w-4 h-4" />
             Errors
           </h4>
@@ -84,7 +84,7 @@ export const BrowserDebugSection: React.FC<BrowserDebugSectionProps> = ({
             {debugInfo.errors.map((error, index) => (
               <div
                 key={index}
-                className="text-xs p-2 bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200 rounded mb-1"
+                className="text-xs p-2 bg-error-50 dark:bg-error-950 text-error-700 dark:text-error-300 rounded mb-1"
               >
                 {error}
               </div>

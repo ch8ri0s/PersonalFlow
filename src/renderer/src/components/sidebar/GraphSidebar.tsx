@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { ChevronsLeft, ChevronsRight, Network, Tag } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Globe, Network, Tag } from 'lucide-react';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
@@ -74,7 +74,7 @@ const CollapsedGraphSidebar: React.FC<{
   </div>
 );
 
-/** View mode selector with two selectable cards */
+/** View mode selector with selectable cards */
 const ViewModeSelector: React.FC<{
   graphViewMode: GraphViewMode;
   setGraphViewMode: (mode: GraphViewMode) => void;
@@ -85,12 +85,33 @@ const ViewModeSelector: React.FC<{
       {tGraphMode('sidebar.viewMode')}
     </label>
     <div className="space-y-2">
+      {/* All Relationships card */}
+      <button
+        onClick={() => setGraphViewMode('allRelationships')}
+        className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
+          graphViewMode === 'allRelationships'
+            ? 'border-action-primary bg-action-primary/5'
+            : 'border-border hover:border-foreground'
+        }`}
+        data-testid="graph-sidebar-viewmode-allRelationships"
+      >
+        <div className="flex items-center gap-2 mb-1">
+          <Globe size={14} className="text-foreground shrink-0" />
+          <span className="text-sm font-medium text-foreground">
+            {tGraphMode('sidebar.allRelationships')}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground pl-[22px]">
+          {tGraphMode('sidebar.allRelationshipsDesc')}
+        </p>
+      </button>
+
       {/* Work Relationships card */}
       <button
         onClick={() => setGraphViewMode('workRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
           graphViewMode === 'workRelationships'
-            ? 'border-blue-primary bg-blue-primary/5'
+            ? 'border-action-primary bg-action-primary/5'
             : 'border-border hover:border-foreground'
         }`}
         data-testid="graph-sidebar-viewmode-workRelationships"
@@ -111,7 +132,7 @@ const ViewModeSelector: React.FC<{
         onClick={() => setGraphViewMode('tagLinked')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
           graphViewMode === 'tagLinked'
-            ? 'border-blue-primary bg-blue-primary/5'
+            ? 'border-action-primary bg-action-primary/5'
             : 'border-border hover:border-foreground'
         }`}
         data-testid="graph-sidebar-viewmode-tagLinked"
@@ -182,7 +203,7 @@ const NetworkStatsCard: React.FC<{
         className="bg-muted/50 rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-nodes"
       >
-        <div className="text-xl font-bold text-blue-primary">
+        <div className="text-xl font-bold text-action-primary">
           {graphStats.nodeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">
@@ -193,7 +214,7 @@ const NetworkStatsCard: React.FC<{
         className="bg-muted/50 rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-links"
       >
-        <div className="text-xl font-bold text-blue-primary">
+        <div className="text-xl font-bold text-action-primary">
           {graphStats.edgeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">
@@ -252,7 +273,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         <div className="flex items-center gap-2">
           <SidebarLogo isDev={isDev} fallbackPrefix={FALLBACK_PREFIX} />
           <span className="text-[15px] font-medium text-sidebar-foreground">
-            Personal<span style={{ color: 'var(--blue-primary)' }}>FLOW</span>
+            Personal<span style={{ color: 'var(--action-primary)' }}>FLOW</span>
             {isDev && (
               <span className="text-orange-500 text-xs ml-1">(Dev)</span>
             )}

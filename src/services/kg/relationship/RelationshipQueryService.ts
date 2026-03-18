@@ -122,7 +122,7 @@ export class RelationshipQueryService extends BaseService {
           params.push(entityType);
         }
 
-        query += ' ORDER BY e.created_at DESC LIMIT 100';
+        query += ' ORDER BY e.created_at DESC';
 
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];

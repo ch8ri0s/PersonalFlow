@@ -29,6 +29,8 @@ interface UseTableInstanceProps<TData, TValue> {
   rowSelection?: RowSelectionState;
   /** Optional external row selection change handler */
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /** When true, disables client-side sorting (for server-side sorting) */
+  manualSorting?: boolean;
 }
 
 export const useTableInstance = <TData, TValue>({
@@ -41,6 +43,7 @@ export const useTableInstance = <TData, TValue>({
   columnSizing,
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
+  manualSorting,
 }: UseTableInstanceProps<TData, TValue>) => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [internalRowSelection, setInternalRowSelection] =
@@ -58,7 +61,9 @@ export const useTableInstance = <TData, TValue>({
     columnResizeMode: 'onChange',
     getCoreRowModel: getCoreRowModel(),
     onSortingChange: setSorting,
-    getSortedRowModel: getSortedRowModel(),
+    manualSorting: manualSorting ?? false,
+    // Only include client-side sorting model when NOT using manual/server-side sorting
+    ...(manualSorting ? {} : { getSortedRowModel: getSortedRowModel() }),
     onColumnFiltersChange: setColumnFilters,
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,

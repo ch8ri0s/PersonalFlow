@@ -188,7 +188,7 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                 {phone.isWhatsapp && (
                   <Badge
                     variant="default"
-                    className="h-5 px-2 text-xs bg-green-600 hover:bg-green-700"
+                    className="h-5 px-2 text-xs bg-success-600 hover:bg-success-700"
                   >
                     <MessageCircle className="h-3 w-3 mr-1" />
                     WhatsApp

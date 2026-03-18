@@ -486,6 +486,10 @@ export class SettingsService extends BaseService {
     const isCorrupted = keys.length > 0 && keys.every((k) => /^\d+$/.test(k));
 
     if (isCorrupted) {
+      logger.warn(
+        'Detected corrupted entity properties (numeric keys), returning minimal safe object',
+        { category }
+      );
       return { category, user_id };
     }
 
@@ -987,8 +991,88 @@ export class SettingsService extends BaseService {
 
   // Private helper methods
 
-  private async initializeDefaultSettings(): Promise<void> {
-    const defaultSettings = [
+  private get defaultSettingsConfig() {
+    return [
+      ...this.defaultUiSettings,
+      ...this.defaultPrivacySettings,
+      {
+        key: 'contacts.auto_deduplicate',
+        value: true,
+        category: 'contacts',
+        description: 'Automatically detect and merge duplicate contacts',
+        is_user_configurable: true,
+      },
+      {
+        key: 'contacts.auto_extract_companies',
+        value: true,
+        category: 'contacts',
+        description: 'Automatically extract company information from contacts',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.enable_intelligence_features',
+        value: true,
+        category: 'ai',
+        description: 'Enable AI-powered intelligence features',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.model',
+        value: 'embedded',
+        category: 'ai',
+        description: 'AI model to use (embedded or openai)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'sync.auto_backup',
+        value: true,
+        category: 'sync',
+        description: 'Enable automatic data backup',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.writeBackEnabled',
+        value: false,
+        category: 'integrations',
+        description:
+          'Enable write-back of changes to Mac Contacts (requires user consent)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.conflictResolutionPolicy',
+        value: 'always_ask',
+        category: 'integrations',
+        description:
+          'Conflict resolution policy for Mac Contacts sync (always_ask, prefer_local, prefer_remote)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.syncIntervalMinutes',
+        value: 30,
+        category: 'integrations',
+        description: 'Interval in minutes between Mac Contacts sync checks',
+        is_user_configurable: true,
+      },
+      {
+        key: 'macContacts.connected',
+        value: false,
+        category: 'integrations',
+        description:
+          'Whether user has previously connected Apple Contacts (for auto-reconnect)',
+        is_user_configurable: false,
+      },
+      {
+        key: 'app.autoUpdate',
+        value: true,
+        category: 'ui',
+        description: 'Enable automatic update downloads',
+        is_user_configurable: true,
+      },
+    ];
+  }
+
+  private get defaultUiSettings() {
+    return [
       {
         key: 'app.theme',
         value: 'light',
@@ -1031,6 +1115,11 @@ export class SettingsService extends BaseService {
         description: 'Show column statistics in tables',
         is_user_configurable: true,
       },
+    ];
+  }
+
+  private get defaultPrivacySettings() {
+    return [
       {
         key: 'privacy.analytics_enabled',
         value: false,
@@ -1063,52 +1152,11 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
         is_sensitive: true,
       },
-      {
-        key: 'contacts.auto_deduplicate',
-        value: true,
-        category: 'contacts',
-        description: 'Automatically detect and merge duplicate contacts',
-        is_user_configurable: true,
-      },
-      {
-        key: 'contacts.auto_extract_companies',
-        value: true,
-        category: 'contacts',
-        description: 'Automatically extract company information from contacts',
-        is_user_configurable: true,
-      },
-      {
-        key: 'ai.enable_intelligence_features',
-        value: true,
-        category: 'ai',
-        description: 'Enable AI-powered intelligence features',
-        is_user_configurable: true,
-      },
-      {
-        key: 'ai.model',
-        value: 'embedded',
-        category: 'ai',
-        description: 'AI model to use (embedded or openai)',
-        is_user_configurable: true,
-      },
-      {
-        key: 'sync.auto_backup',
-        value: true,
-        category: 'sync',
-        description: 'Enable automatic data backup',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.autoUpdate',
-        value: true,
-        category: 'ui',
-        description: 'Enable automatic update downloads',
-        is_user_configurable: true,
-      },
     ];
+  }
 
-    for (const defaultSetting of defaultSettings) {
-      // Check if setting already exists
+  private async initializeDefaultSettings(): Promise<void> {
+    for (const defaultSetting of this.defaultSettingsConfig) {
       const existsResult = await this.getSetting(defaultSetting.key);
 
       if (existsResult.data === null) {
@@ -1117,7 +1165,10 @@ export class SettingsService extends BaseService {
           value: defaultSetting.value,
           category: defaultSetting.category,
           description: defaultSetting.description,
-          is_sensitive: defaultSetting.is_sensitive,
+          is_sensitive:
+            'is_sensitive' in defaultSetting
+              ? (defaultSetting as { is_sensitive: boolean }).is_sensitive
+              : undefined,
         });
       }
     }

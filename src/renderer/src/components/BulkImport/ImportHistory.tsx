@@ -13,6 +13,7 @@ import { useImportHistory } from './hooks/useImportHistory';
 import { HistoryHeader } from './components/HistoryHeader';
 import { HistoryFilters } from './components/HistoryFilters';
 import { HistorySessionsList } from './components/HistorySessionsList';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 interface ImportHistoryProps {
   onClose: () => void;
@@ -28,10 +29,7 @@ const LoadingState: React.FC<{ dataTestId?: string }> = ({ dataTestId }) => (
   >
     <div className="max-w-7xl mx-auto">
       <div className="text-center py-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto" />
-        <p className="text-sm text-muted-foreground mt-4">
-          Loading import history...
-        </p>
+        <LoadingSpinner size="lg" message="Loading import history..." />
       </div>
     </div>
   </div>

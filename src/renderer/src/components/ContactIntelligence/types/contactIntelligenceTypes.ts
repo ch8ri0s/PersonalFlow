@@ -200,7 +200,13 @@ export interface UseGmailSuggestionsReturn {
   ) => GmailContactSuggestion | undefined;
   isBlacklisted: (suggestionId: string) => boolean;
   filterSuggestions: (criteria: any) => GmailContactSuggestion[];
-  getStats: any;
+  stats: {
+    total: number;
+    averageRelevanceScore: number;
+    averageFrequency: number;
+    sourceBreakdown: { gmail: number; calendar: number };
+    relationshipTypes: Record<string, number>;
+  };
   refresh: () => void;
 }
 

@@ -11,6 +11,7 @@ import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { useUIStore } from '../../stores/uiStore';
+import { useTranslation } from '../../hooks';
 import { logger } from '../../utils/logger';
 import {
   transformRelationType,
@@ -19,10 +20,246 @@ import {
 import {
   applyGraphFilters,
   applyGraphFiltersWithCenter,
+  removeInsignificantHubs,
   removeOrphanedNodes,
 } from './graphFilters';
 import { getMockGraphData } from './knowledgeGraphHelpers';
 import type { GraphNode, GraphEdge } from './types';
+import { LoadingSpinner } from '../LoadingSpinner';
+
+/** Maximum number of contacts rendered in the "show all" graph view. */
+const MAX_GRAPH_CONTACTS = 200;
+
+/**
+ * Fetch and transform all entities + relations for the "show all" graph view.
+ *
+ * Loads every entity lightweight (no hydration overhead), caps contacts at
+ * MAX_GRAPH_CONTACTS prioritising those with relationships, synthesises
+ * missing tag edges from contact properties, and returns graph-ready data.
+ */
+async function fetchShowAllGraphData(
+  _filterByRelationType?: string[]
+): Promise<{
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}> {
+  logger.info('Fetching all entities for network view');
+
+  const [contactsResult, companiesResult, tagsResult, relationsResult] =
+    await Promise.all([
+      window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
+      window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+      window.kg.entity.getByType({ type: 'Tag', lightweight: true }),
+      window.kg.invoke('kg:relation:query', {}),
+    ]);
+
+  const contactEntities =
+    contactsResult.data?.entities || contactsResult.data || [];
+  const companyEntities =
+    companiesResult.data?.entities || companiesResult.data || [];
+  const tagEntities = tagsResult.data?.entities || tagsResult.data || [];
+
+  const annotatedContacts = (
+    Array.isArray(contactEntities) ? contactEntities : []
+  ).map((e: any) => ({ ...e, _graphType: 'Contact' }));
+  const annotatedCompanies = (
+    Array.isArray(companyEntities) ? companyEntities : []
+  ).map((e: any) => ({ ...e, _graphType: 'Company' }));
+  const annotatedTags = (Array.isArray(tagEntities) ? tagEntities : []).map(
+    (e: any) => ({ ...e, _graphType: 'Tag' })
+  );
+
+  const relationsData = relationsResult.success
+    ? relationsResult.data || []
+    : [];
+  const allRelationsRaw = Array.isArray(relationsData) ? relationsData : [];
+
+  // Build entity lookup so we can match relation endpoints
+  const entityMap = new Map<string, any>();
+  for (const arr of [annotatedContacts, annotatedCompanies, annotatedTags]) {
+    for (const e of arr) entityMap.set(e.id, e);
+  }
+
+  // Single pass: filter relations to existing endpoints AND
+  // collect connected contact IDs for prioritised capping.
+  const connectedContactIds = new Set<string>();
+  const allRelations: any[] = [];
+  for (const r of allRelationsRaw) {
+    if (!entityMap.has(r.from_entity_id) || !entityMap.has(r.to_entity_id))
+      continue;
+    allRelations.push(r);
+    if (entityMap.get(r.from_entity_id)?._graphType === 'Contact')
+      connectedContactIds.add(r.from_entity_id);
+    if (entityMap.get(r.to_entity_id)?._graphType === 'Contact')
+      connectedContactIds.add(r.to_entity_id);
+  }
+
+  // Cap contacts: connected ones first, then fill with unconnected
+  let cappedContacts: any[];
+  if (annotatedContacts.length <= MAX_GRAPH_CONTACTS) {
+    cappedContacts = annotatedContacts;
+  } else {
+    const connected = annotatedContacts.filter((c: any) =>
+      connectedContactIds.has(c.id)
+    );
+    const unconnected = annotatedContacts.filter(
+      (c: any) => !connectedContactIds.has(c.id)
+    );
+    cappedContacts = [
+      ...connected,
+      ...unconnected.slice(0, MAX_GRAPH_CONTACTS - connected.length),
+    ];
+  }
+
+  // Rebuild loaded-entity set after capping
+  const loadedEntityIds = new Set<string>();
+  for (const arr of [cappedContacts, annotatedCompanies, annotatedTags]) {
+    for (const e of arr) loadedEntityIds.add(e.id);
+  }
+
+  // Re-filter relations against the capped set
+  const allRelationsCapped = allRelations.filter(
+    (r: any) =>
+      loadedEntityIds.has(r.from_entity_id) &&
+      loadedEntityIds.has(r.to_entity_id)
+  );
+
+  // Build O(1) lookup set for existing tagged_with relations
+  const existingTagRelKeys = new Set<string>();
+  allRelationsCapped.forEach((r: any) => {
+    if (r.relation_type === 'tagged_with') {
+      existingTagRelKeys.add(`${r.from_entity_id}:${r.to_entity_id}`);
+    }
+  });
+
+  // Synthesize tag nodes and tagged_with edges from contact properties.tags
+  const syntheticTagMap = new Map<string, string>();
+  const syntheticTagEntities: any[] = [];
+  const syntheticTagRelations: any[] = [];
+
+  const existingTagIdMap = new Map<string, string>();
+  annotatedTags.forEach((t: any) => {
+    const name = (t.name || t.properties?.name || '').toLowerCase();
+    if (name) existingTagIdMap.set(name, t.id);
+  });
+
+  cappedContacts.forEach((contact: any) => {
+    const rawTags = contact.properties?.tags || contact.tags || [];
+    const tags: string[] = Array.isArray(rawTags) ? rawTags : [];
+    tags.forEach((tagName: string) => {
+      if (!tagName) return;
+      const tagKey = tagName.toLowerCase();
+
+      let tagId = existingTagIdMap.get(tagKey);
+      if (!tagId) {
+        tagId = syntheticTagMap.get(tagKey);
+        if (!tagId) {
+          tagId = `tag-${tagKey.replace(/\s+/g, '-')}`;
+          syntheticTagMap.set(tagKey, tagId);
+          syntheticTagEntities.push({
+            id: tagId,
+            name: tagName,
+            type: 'Tag',
+            _graphType: 'Tag',
+            properties: { name: tagName },
+          });
+        }
+      }
+
+      if (!existingTagRelKeys.has(`${contact.id}:${tagId}`)) {
+        syntheticTagRelations.push({
+          from_entity_id: contact.id,
+          to_entity_id: tagId,
+          relation_type: 'tagged_with',
+          properties: {},
+        });
+      }
+    });
+  });
+
+  const allEntities = [
+    ...cappedContacts,
+    ...annotatedCompanies,
+    ...annotatedTags,
+    ...syntheticTagEntities,
+  ];
+  const combinedRelations = [...allRelationsCapped, ...syntheticTagRelations];
+
+  const nodes: GraphNode[] = allEntities.map((entity: any) => {
+    const entityType =
+      entity._graphType || entity.type || entity.entity_type || 'Unknown';
+    let entityName: string;
+    if (entityType === 'Contact') {
+      const first = entity.firstName || entity.properties?.first_name || '';
+      const last = entity.lastName || entity.properties?.last_name || '';
+      entityName =
+        entity.displayName ||
+        `${first} ${last}`.trim() ||
+        entity.name ||
+        `Contact ${entity.id.slice(0, 8)}`;
+    } else {
+      entityName = entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
+    }
+
+    return {
+      id: entity.id,
+      label: entityName,
+      type: entityType,
+      data: {
+        entity: {
+          id: entity.id,
+          type: entityType,
+          name: entityName,
+          properties: entity.properties || {},
+        },
+        metadata: {
+          isCenter: false,
+          depth: 0,
+          confidence: entity.confidence || 1.0,
+        },
+      },
+      size: 12,
+    };
+  });
+
+  const edges: GraphEdge[] = combinedRelations.map((rel: any) => {
+    const frontendRelationType = transformRelationType(rel.relation_type);
+    const employmentDetails =
+      rel.relation_type === 'works_at' || rel.relation_type === 'employee_of'
+        ? {
+            jobTitle: rel.properties?.job_title || rel.properties?.role,
+            isCurrent:
+              rel.properties?.is_current !== false &&
+              rel.properties?.is_current !== 0,
+            startDate: rel.properties?.start_date,
+            endDate: rel.properties?.end_date,
+          }
+        : undefined;
+
+    return {
+      id:
+        rel.id ||
+        `edge-${rel.from_entity_id}-${rel.to_entity_id}-${rel.relation_type}`,
+      source: rel.from_entity_id,
+      target: rel.to_entity_id,
+      label: formatRelationLabel(frontendRelationType),
+      type: rel.relation_type,
+      data: {
+        relation: {
+          type: frontendRelationType,
+          properties: rel.properties || {},
+        },
+        employmentDetails,
+        isCurrent:
+          rel.properties?.is_current !== false &&
+          rel.properties?.is_current !== 0,
+      },
+      strength: rel.properties?.strength || 0.5,
+    };
+  });
+
+  return { nodes, edges };
+}
 
 interface KnowledgeGraphViewProps {
   contactId?: string;
@@ -42,6 +279,7 @@ interface KnowledgeGraphViewProps {
   showOnlyCurrentEmployment?: boolean; // Show only current employment relationships
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  refreshTrigger?: number;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -61,6 +299,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   showOnlyCurrentEmployment = false,
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
+  refreshTrigger,
 }) => {
   const [graphData, setGraphData] = useState<GraphData>({
     nodes: [],
@@ -76,6 +315,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const setGraphStats = useUIStore((state) => state.setGraphStats);
+  const { tGraphMode } = useTranslation();
 
   // Push graph stats to store for sidebar consumption
   useEffect(() => {
@@ -121,232 +361,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
         // If showAll is true, fetch all entities + all relationships
         if (showAll) {
-          logger.info('Fetching all entities for network view');
-
-          // Fetch all contacts, companies, and tags
-          const [contactsResult, companiesResult, tagsResult] =
-            await Promise.all([
-              window.kg.entity.getByType({ type: 'Contact' }),
-              window.kg.entity.getByType({ type: 'Company' }),
-              window.kg.entity.getByType({ type: 'Tag' }),
-            ]);
-
-          const contactEntities =
-            contactsResult.data?.entities || contactsResult.data || [];
-          const companyEntities =
-            companiesResult.data?.entities || companiesResult.data || [];
-          const tagEntities =
-            tagsResult.data?.entities || tagsResult.data || [];
-
-          // Annotate entities with type from the API call context
-          const annotatedContacts = (
-            Array.isArray(contactEntities) ? contactEntities : []
-          ).map((e: any) => ({ ...e, _graphType: 'Contact' }));
-          const annotatedCompanies = (
-            Array.isArray(companyEntities) ? companyEntities : []
-          ).map((e: any) => ({ ...e, _graphType: 'Company' }));
-          const annotatedTags = (
-            Array.isArray(tagEntities) ? tagEntities : []
-          ).map((e: any) => ({ ...e, _graphType: 'Tag' }));
-
-          // Fetch all relationships
-          const relationsResult = await window.kg.invoke(
-            'kg:relation:query',
-            {}
-          );
-          const relationsData = relationsResult.success
-            ? relationsResult.data?.relations || relationsResult.data || []
-            : [];
-          const allRelations = Array.isArray(relationsData)
-            ? relationsData
-            : [];
-
-          // Synthesize tag nodes and tagged_with edges from contact properties.tags
-          // The contactTagHandlers stores tags as string arrays in properties.tags
-          // rather than creating separate Tag entities and tagged_with relations.
-          const syntheticTagMap = new Map<string, string>(); // tagName → syntheticId
-          const syntheticTagEntities: any[] = [];
-          const syntheticTagRelations: any[] = [];
-
-          // Map existing tag names to their entity IDs for dedup
-          const existingTagIdMap = new Map<string, string>();
-          annotatedTags.forEach((t: any) => {
-            const name = (t.name || t.properties?.name || '').toLowerCase();
-            if (name) existingTagIdMap.set(name, t.id);
-          });
-
-          annotatedContacts.forEach((contact: any) => {
-            const rawTags = contact.properties?.tags || contact.tags || [];
-            const tags: string[] = Array.isArray(rawTags) ? rawTags : [];
-            tags.forEach((tagName: string) => {
-              if (!tagName) return;
-              const tagKey = tagName.toLowerCase();
-
-              // Use existing Tag entity ID if available, otherwise create synthetic
-              let tagId = existingTagIdMap.get(tagKey);
-              if (!tagId) {
-                tagId = syntheticTagMap.get(tagKey);
-                if (!tagId) {
-                  tagId = `tag-${tagKey.replace(/\s+/g, '-')}`;
-                  syntheticTagMap.set(tagKey, tagId);
-                  syntheticTagEntities.push({
-                    id: tagId,
-                    name: tagName,
-                    type: 'Tag',
-                    _graphType: 'Tag',
-                    properties: { name: tagName },
-                  });
-                }
-              }
-
-              // Check if a tagged_with relation already exists in allRelations
-              const relExists = allRelations.some(
-                (r: any) =>
-                  r.relation_type === 'tagged_with' &&
-                  r.from_entity_id === contact.id &&
-                  r.to_entity_id === tagId
-              );
-
-              if (!relExists) {
-                syntheticTagRelations.push({
-                  from_entity_id: contact.id,
-                  to_entity_id: tagId,
-                  relation_type: 'tagged_with',
-                  properties: {},
-                });
-              }
-            });
-          });
-
-          const allEntities = [
-            ...annotatedContacts,
-            ...annotatedCompanies,
-            ...annotatedTags,
-            ...syntheticTagEntities,
-          ];
-          const combinedRelations = [...allRelations, ...syntheticTagRelations];
-
-          // Transform to network format
-          const network = {
-            nodes: allEntities.map((entity: any) => ({
-              entity,
-              depth: 0,
-              path: [entity.id],
-            })),
-            edges: combinedRelations.map((rel: any) => ({
-              from: rel.from_entity_id,
-              to: rel.to_entity_id,
-              relationType: rel.relation_type,
-              properties: rel.properties,
-            })),
-          };
-
-          let nodes: GraphNode[] = network.nodes.map((node: any) => {
-            const entity = node.entity;
-            // getByType returns transformed entities:
-            // - Contacts: { id, firstName, lastName, displayName, ... } (camelCase, no .type/.name)
-            // - Companies: { id, name, ... } (camelCase, no .type)
-            // - Tags: raw entity { id, type, name, properties, ... }
-            // _graphType was annotated above to preserve the entity type
-            const entityType =
-              entity._graphType ||
-              entity.type ||
-              entity.entity_type ||
-              'Unknown';
-            let entityName: string;
-            if (entityType === 'Contact') {
-              const first =
-                entity.firstName || entity.properties?.first_name || '';
-              const last =
-                entity.lastName || entity.properties?.last_name || '';
-              entityName =
-                entity.displayName ||
-                `${first} ${last}`.trim() ||
-                entity.name ||
-                `Contact ${entity.id.slice(0, 8)}`;
-            } else {
-              entityName =
-                entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
-            }
-
-            return {
-              id: entity.id,
-              label: entityName,
-              type: entityType,
-              data: {
-                entity: {
-                  id: entity.id,
-                  type: entityType,
-                  name: entityName,
-                  properties: entity.properties || {},
-                },
-                metadata: {
-                  isCenter: false,
-                  depth: 0,
-                  confidence: entity.confidence || 1.0,
-                },
-              },
-              size: 12,
-            };
-          });
-
-          let edges: GraphEdge[] = network.edges.map((edge: any) => {
-            // Transform relation type to camelCase
-            const frontendRelationType = transformRelationType(
-              edge.relationType
-            );
-
-            // Extract employment details if this is a worksAt relationship
-            const employmentDetails =
-              edge.relationType === 'works_at' ||
-              edge.relationType === 'employee_of'
-                ? {
-                    jobTitle:
-                      edge.properties?.job_title || edge.properties?.role,
-                    isCurrent:
-                      edge.properties?.is_current !== false &&
-                      edge.properties?.is_current !== 0,
-                    startDate: edge.properties?.start_date,
-                    endDate: edge.properties?.end_date,
-                  }
-                : undefined;
-
-            return {
-              id:
-                edge.id || `edge-${edge.from}-${edge.to}-${edge.relationType}`,
-              source: edge.from,
-              target: edge.to,
-              label: formatRelationLabel(frontendRelationType),
-              type: edge.relationType, // Keep backend format for filtering
-              data: {
-                relation: {
-                  type: frontendRelationType,
-                  properties: edge.properties || {},
-                },
-                employmentDetails, // Add employment metadata
-                isCurrent:
-                  edge.properties?.is_current !== false &&
-                  edge.properties?.is_current !== 0,
-              },
-              strength: edge.properties?.strength || 0.5,
-            };
-          });
+          const rawData = await fetchShowAllGraphData(filterByRelationType);
 
           // Apply all filters (relation type, employment, job title, company, tag)
-          const filtered = applyGraphFilters(nodes, edges, {
+          const filtered = applyGraphFilters(rawData.nodes, rawData.edges, {
             filterByRelationType,
             showOnlyCurrentEmployment,
             filterByJobTitle,
             filterByCompany,
             filterByTag,
           });
-          nodes = filtered.nodes;
-          edges = filtered.edges;
+          let { nodes, edges } = filtered;
 
           // If a specific entity is targeted (e.g., tag click from contact table),
           // filter to only show the subgraph connected to that entity and center on it
           if (targetEntityId) {
-            // Find all nodes directly connected to the target
             const connectedNodeIds = new Set<string>([targetEntityId]);
             edges.forEach((edge) => {
               if (edge.source === targetEntityId)
@@ -355,7 +384,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 connectedNodeIds.add(edge.source);
             });
 
-            // Filter to connected subgraph
             nodes = nodes.filter((n) => connectedNodeIds.has(n.id));
             edges = edges.filter(
               (e) =>
@@ -376,6 +404,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 : n
             );
 
+            const targetHubFiltered = removeInsignificantHubs(nodes, edges);
+            nodes = targetHubFiltered.nodes;
+            edges = targetHubFiltered.edges;
+            nodes = removeOrphanedNodes(
+              nodes,
+              edges,
+              new Set([targetEntityId])
+            );
+
             setCenterEntityId(targetEntityId);
             setGraphData({ nodes, edges });
             setGraphOptions((prev) => ({
@@ -386,8 +423,28 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             return;
           }
 
-          // Remove orphaned nodes after filtering
-          nodes = removeOrphanedNodes(nodes, edges);
+          const hasRelationFilter =
+            filterByRelationType && filterByRelationType.length > 0;
+
+          if (!hasRelationFilter) {
+            const hubFiltered = removeInsignificantHubs(nodes, edges);
+            nodes = hubFiltered.nodes;
+            edges = hubFiltered.edges;
+          }
+
+          const preserveIds = !hasRelationFilter
+            ? new Set(
+                nodes.filter((n) => n.type === 'Contact').map((n) => n.id)
+              )
+            : undefined;
+          nodes = removeOrphanedNodes(nodes, edges, preserveIds);
+
+          // Ensure no edges reference removed nodes (defensive)
+          const remainingNodeIds = new Set(nodes.map((n) => n.id));
+          edges = edges.filter(
+            (e) =>
+              remainingNodeIds.has(e.source) && remainingNodeIds.has(e.target)
+          );
 
           setGraphData({ nodes, edges });
           setGraphOptions({ showLabels: true });
@@ -524,14 +581,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         nodes = filtered.nodes;
         edges = filtered.edges;
 
-        // Remove orphaned nodes, always preserving the center node
-        const filteredNodes = removeOrphanedNodes(
-          nodes,
-          edges,
-          new Set([targetEntityId])
-        );
+        // Remove insignificant hubs (Company/Tag with <2 connections)
+        const regularHubFiltered = removeInsignificantHubs(nodes, edges);
+        nodes = regularHubFiltered.nodes;
+        edges = regularHubFiltered.edges;
 
-        setGraphData({ nodes: filteredNodes, edges });
+        // Remove orphaned nodes, always preserving the center node
+        nodes = removeOrphanedNodes(nodes, edges, new Set([targetEntityId]));
+
+        setGraphData({ nodes, edges });
 
         // Update graph options with center node
         setGraphOptions((prev) => ({
@@ -566,6 +624,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     filterByCompany,
     filterByTag,
     showOnlyCurrentEmployment,
+    refreshTrigger,
   ]);
 
   // Get selected node and connections
@@ -623,9 +682,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   // Loading state
   if (loading) {
     return (
-      <div className="graph-loading">
-        <div className="loading-spinner"></div>
-        <div>Loading relationship graph...</div>
+      <div
+        className="flex flex-col items-center justify-center h-full gap-3"
+        role="status"
+        aria-live="polite"
+      >
+        <LoadingSpinner size="md" centered={false} />
+        <div className="text-sm text-muted-foreground">
+          {tGraphMode('loading')}
+        </div>
       </div>
     );
   }
@@ -633,12 +698,18 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   // Error state
   if (error) {
     return (
-      <div className="graph-error">
-        <div className="error-icon">⚠️</div>
-        <div className="error-message">{error}</div>
+      <div
+        className="flex flex-col items-center justify-center h-full gap-3"
+        role="alert"
+      >
+        <div className="text-3xl">⚠️</div>
+        <div className="text-sm text-destructive">{error}</div>
         {onBack && (
-          <button className="back-button" onClick={onBack}>
-            Go Back
+          <button
+            className="text-sm text-primary hover:underline"
+            onClick={onBack}
+          >
+            {tGraphMode('goBack')}
           </button>
         )}
       </div>
@@ -646,11 +717,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="relationship-graph-container"
-      style={{ width: '100%', height: '100%' }}
-    >
+    <div ref={containerRef} className="w-full h-full">
       {/* Graph visualization */}
       <ReactFlowGraph
         data={graphData}

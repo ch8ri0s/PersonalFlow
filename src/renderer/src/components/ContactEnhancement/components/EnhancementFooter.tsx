@@ -60,7 +60,7 @@ export const EnhancementFooter: React.FC<EnhancementFooterProps> = ({
           }
           onClick={onApply}
           disabled={!hasAcceptedChanges}
-          className="bg-blue-primary hover:bg-blue-primary/90 text-primary-foreground"
+          className="bg-action-primary hover:bg-action-primary/90 text-primary-foreground"
         >
           Apply Changes ({acceptedCount})
         </Button>

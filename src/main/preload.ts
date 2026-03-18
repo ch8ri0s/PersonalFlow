@@ -30,8 +30,6 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'mac-contacts:',
   'macContacts:',
   'analytics:',
-  'opik:',
-  'posthog:',
   'settings:',
   'user:',
   'intelligence:',
@@ -146,7 +144,7 @@ const entityAPI = {
   restore: (params: { id: string; deletedAt: string }) =>
     ipcRenderer.invoke('kg:entity:restore', params),
   search: (params: { query: any }) =>
-    ipcRenderer.invoke('kg:entity:search', params.query),
+    ipcRenderer.invoke('kg:entity:search', params),
   getByType: (params: {
     type: string;
     filters?: any;
@@ -659,6 +657,20 @@ const gmailScanAPI = {
   },
 };
 
+// Mac Contacts Change Detection API (Epic 9)
+const macContactsAPI = {
+  detectChanges: () => ipcRenderer.invoke('macContacts:detectChanges', {}),
+  getDetectedChanges: () =>
+    ipcRenderer.invoke('macContacts:getDetectedChanges', {}),
+  acceptChange: (params: { changeId: string }) =>
+    ipcRenderer.invoke('macContacts:acceptChange', params),
+  ignoreChange: (params: { changeId: string }) =>
+    ipcRenderer.invoke('macContacts:ignoreChange', params),
+  acceptAllChanges: (params: { contactId: string }) =>
+    ipcRenderer.invoke('macContacts:acceptAllChanges', params),
+  getChangeStats: () => ipcRenderer.invoke('macContacts:getChangeStats', {}),
+};
+
 // Activity Registry API (Story 15.1)
 const activityAPI = {
   getActive: () => ipcRenderer.invoke('activity:getActive', {}),
@@ -812,6 +824,7 @@ contextBridge.exposeInMainWorld('kg', {
   navigation: navigationAPI, // Story 3.8: Recent and Frequent Navigation
   bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
+  macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
   activity: activityAPI, // Story 15.1: Activity Registry
   version: versionAPI,
   on: eventAPI.on,

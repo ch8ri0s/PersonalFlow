@@ -146,7 +146,7 @@ const DefaultViewSection: React.FC<{
 
   // Show only the first 4 commands as examples (create contact, create company, recent, activity)
   const exampleCommands = commands.filter((c) =>
-    ['create-contact', 'create-company', 'recent', 'activity'].includes(c.id)
+    ['create-contact', 'create-company'].includes(c.id)
   );
 
   return (
@@ -160,7 +160,7 @@ const DefaultViewSection: React.FC<{
               key={command.id}
               value={command.id}
               onSelect={() => onSelectCommand(command)}
-              className="flex items-center gap-2 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+              className="flex items-center gap-2 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
               data-testid={`command-item-${command.id}`}
             >
               {COMMAND_ICONS[command.id] || null}
@@ -322,18 +322,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </DialogDescription>
 
         <Command
-          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+          className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:rounded-none [&_[cmdk-group]]:p-0 [&_[cmdk-group]_[role=presentation]]:p-0"
           loop
           shouldFilter={false}
         >
-          <div className="flex items-center border-b px-3">
+          <div className="flex items-center border-b px-3 bg-accent">
             <SearchIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
             <Command.Input
               placeholder={t('commandPalette.searchPlaceholder')}
               value={inputValue}
               onValueChange={setInputValue}
               autoFocus
-              className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none border-none focus:ring-0 focus:outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 caret-foreground"
+              className="flex h-11 w-full rounded-md bg-transparent! py-3 text-sm outline-none border-none shadow-none! placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 caret-foreground"
               data-testid="command-palette-input"
             />
             {isSearching && (
@@ -380,7 +380,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     key={command.id}
                     value={command.id}
                     onSelect={() => handleSelectCommand(command)}
-                    className="flex items-center gap-2 px-4 py-2 cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+                    className="flex items-center gap-2 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
                     data-testid={`command-item-${command.id}`}
                   >
                     {COMMAND_ICONS[command.id] || null}

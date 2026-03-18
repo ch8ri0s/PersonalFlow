@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import Companies from '../Companies';
@@ -16,15 +16,29 @@ import type { Company } from '../../types';
 const mockRefetch = vi.fn();
 const mockUseCompaniesLogic = vi.fn();
 
+// Default orphan-related fields required by Companies.tsx (prevents destructuring crashes)
+const defaultOrphanFields = {
+  totalCompanies: 0,
+  pagination: { pageIndex: 0, pageSize: 20 },
+  setPagination: vi.fn(),
+  isProcessingAI: false,
+  orphanScan: null,
+  isScanning: false,
+  isDeletingOrphans: false,
+  scanForOrphans: vi.fn().mockResolvedValue(undefined),
+  deleteOrphans: vi.fn().mockResolvedValue(0),
+  clearOrphanScan: vi.fn(),
+  handleAIRefresh: vi.fn().mockResolvedValue(undefined),
+};
+
 vi.mock('../../pages/companies/useCompaniesLogic', () => ({
   useCompaniesLogic: () => mockUseCompaniesLogic(),
 }));
 
 // Mock hooks - use hoisted to ensure proper initialization order
-const { mockTCompanies, mockTCommon, mockTrackPageView } = vi.hoisted(() => ({
+const { mockTCompanies, mockTCommon } = vi.hoisted(() => ({
   mockTCompanies: vi.fn(),
   mockTCommon: vi.fn(),
-  mockTrackPageView: vi.fn(),
 }));
 
 vi.mock('../../hooks', async (importOriginal) => {
@@ -34,9 +48,6 @@ vi.mock('../../hooks', async (importOriginal) => {
     useTranslation: () => ({
       tCompanies: mockTCompanies,
       tCommon: mockTCommon,
-    }),
-    usePostHogAnalytics: () => ({
-      trackPageView: mockTrackPageView,
     }),
   };
 });
@@ -114,7 +125,7 @@ vi.mock('lucide-react', async (importOriginal) => {
   };
 });
 
-// Mock UI Button component
+// Mock UI components (Button + AlertDialog family used by Companies.tsx)
 vi.mock('../../ui', () => ({
   Button: ({ onClick, disabled, children, className, ...props }: any) => (
     <button
@@ -123,6 +134,40 @@ vi.mock('../../ui', () => ({
       className={className}
       {...props}
     >
+      {children}
+    </button>
+  ),
+  ScrollArea: ({ children }: any) => <div>{children}</div>,
+  AlertDialog: ({ open, onOpenChange, children }: any) =>
+    open ? <div data-testid="alert-dialog">{children}</div> : null,
+  AlertDialogContent: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-content" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogHeader: ({ children }: any) => (
+    <div data-testid="alert-dialog-header">{children}</div>
+  ),
+  AlertDialogTitle: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-title" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogDescription: ({ children, ...props }: any) => (
+    <div data-testid="alert-dialog-description" {...props}>
+      {children}
+    </div>
+  ),
+  AlertDialogFooter: ({ children }: any) => (
+    <div data-testid="alert-dialog-footer">{children}</div>
+  ),
+  AlertDialogAction: ({ onClick, disabled, children, ...props }: any) => (
+    <button onClick={onClick} disabled={disabled} {...props}>
+      {children}
+    </button>
+  ),
+  AlertDialogCancel: ({ onClick, disabled, children, ...props }: any) => (
+    <button onClick={onClick} disabled={disabled} {...props}>
       {children}
     </button>
   ),
@@ -217,12 +262,23 @@ describe('Companies Page', () => {
       (key: string) => defaultCommonTranslations[key] || key
     );
 
-    // Setup default useCompaniesLogic mock
+    // Setup default useCompaniesLogic mock (must include all fields from UseCompaniesLogicReturn)
     mockUseCompaniesLogic.mockReturnValue({
       companies: mockCompanies,
       loading: false,
       error: null,
       refetch: mockRefetch,
+      totalCompanies: mockCompanies.length,
+      pagination: { pageIndex: 0, pageSize: 20 },
+      setPagination: vi.fn(),
+      isProcessingAI: false,
+      orphanScan: null,
+      isScanning: false,
+      isDeletingOrphans: false,
+      scanForOrphans: vi.fn().mockResolvedValue(undefined),
+      deleteOrphans: vi.fn().mockResolvedValue(0),
+      clearOrphanScan: vi.fn(),
+      handleAIRefresh: vi.fn().mockResolvedValue(undefined),
     });
   });
 
@@ -318,10 +374,12 @@ describe('Companies Page', () => {
 
     it('should show 0 count when companies is null', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: null as any,
         loading: false,
         error: null,
         refetch: mockRefetch,
+        totalCompanies: 0,
       });
 
       render(<Companies />);
@@ -350,6 +408,7 @@ describe('Companies Page', () => {
 
     it('should pass loading state to VirtualizedCompaniesTable', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,
@@ -366,6 +425,7 @@ describe('Companies Page', () => {
     it('should pass error state to VirtualizedCompaniesTable', () => {
       const errorMessage = 'Failed to load companies';
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: errorMessage,
@@ -388,6 +448,7 @@ describe('Companies Page', () => {
 
     it('should handle empty companies array', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: null,
@@ -420,7 +481,7 @@ describe('Companies Page', () => {
       expect(screen.queryByTestId('company-modal')).not.toBeInTheDocument();
 
       const button = screen.getByTestId('page-companies-create-button');
-      const { fireEvent } = await import('@testing-library/react');
+
       fireEvent.click(button);
 
       expect(screen.getByTestId('company-modal')).toBeInTheDocument();
@@ -428,8 +489,6 @@ describe('Companies Page', () => {
 
     it('should close CompanyModal via close button', async () => {
       render(<Companies />);
-
-      const { fireEvent } = await import('@testing-library/react');
 
       // Open modal
       fireEvent.click(screen.getByTestId('page-companies-create-button'));
@@ -442,8 +501,6 @@ describe('Companies Page', () => {
 
     it('should call refetch on successful company creation', async () => {
       render(<Companies />);
-
-      const { fireEvent } = await import('@testing-library/react');
 
       // Open modal and submit
       fireEvent.click(screen.getByTestId('page-companies-create-button'));
@@ -466,44 +523,36 @@ describe('Companies Page', () => {
     it('should track page view on mount', () => {
       render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
-    });
-
-    it('should track page view with correct path', () => {
-      render(<Companies />);
-
-      expect(mockTrackPageView).toHaveBeenCalledWith(
-        '/companies',
-        expect.any(Object)
-      );
-    });
-
-    it('should track page view with correct metadata', () => {
-      render(<Companies />);
-
-      expect(mockTrackPageView).toHaveBeenCalledWith('/companies', {
-        source: 'companies_overview',
+      expect(window.kg.invoke).toHaveBeenCalledWith('analytics:page', {
+        page: '/companies',
+        properties: { source: 'companies_overview' },
       });
     });
 
     it('should only track page view once on mount', () => {
       const { rerender } = render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
+      const pageCallCount = (window.kg.invoke as any).mock.calls.filter(
+        (c: any[]) => c[0] === 'analytics:page'
+      ).length;
+      expect(pageCallCount).toBe(1);
 
       rerender(<Companies />);
 
-      // Should still be 1 because trackPageView is in dependency array
-      expect(mockTrackPageView).toHaveBeenCalledTimes(1);
+      const pageCallCount2 = (window.kg.invoke as any).mock.calls.filter(
+        (c: any[]) => c[0] === 'analytics:page'
+      ).length;
+      expect(pageCallCount2).toBe(1);
     });
   });
 
   describe('logger integration', () => {
     it('should log debug message on page view', async () => {
+      const { logger } = await import('../../utils/logger');
       render(<Companies />);
 
       await waitFor(() => {
-        expect(true).toBe(true);
+        expect(logger.debug).toHaveBeenCalledWith('Companies page viewed');
       });
     });
   });
@@ -537,6 +586,7 @@ describe('Companies Page', () => {
   describe('error handling', () => {
     it('should render when useCompaniesLogic returns error', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: 'Network error',
@@ -554,6 +604,7 @@ describe('Companies Page', () => {
     it('should pass error to VirtualizedCompaniesTable', () => {
       const errorMessage = 'Database connection failed';
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: errorMessage,
@@ -570,6 +621,7 @@ describe('Companies Page', () => {
     it('should allow retry via onRetry prop', async () => {
       mockRefetch.mockClear();
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: false,
         error: 'Failed to load',
@@ -580,7 +632,6 @@ describe('Companies Page', () => {
 
       const retryButton = screen.getByTestId('companies-table-retry');
 
-      const { fireEvent } = await import('@testing-library/react');
       fireEvent.click(retryButton);
 
       await waitFor(() => {
@@ -592,6 +643,7 @@ describe('Companies Page', () => {
   describe('loading state', () => {
     it('should pass loading state to table component', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,
@@ -657,10 +709,13 @@ describe('Companies Page', () => {
       expect(mockTCompanies).toHaveBeenCalled();
     });
 
-    it('should call usePostHogAnalytics hook for tracking', () => {
+    it('should track page view via analytics IPC', () => {
       render(<Companies />);
 
-      expect(mockTrackPageView).toHaveBeenCalled();
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'analytics:page',
+        expect.objectContaining({ page: '/companies' })
+      );
     });
   });
 
@@ -689,6 +744,7 @@ describe('Companies Page', () => {
 
       // Update mock to return different data
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [mockCompanies[0]],
         loading: false,
         error: null,
@@ -704,6 +760,7 @@ describe('Companies Page', () => {
   describe('edge cases', () => {
     it('should handle null companies gracefully', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: null as any,
         loading: false,
         error: null,
@@ -727,6 +784,7 @@ describe('Companies Page', () => {
 
     it('should handle concurrent loading state', () => {
       mockUseCompaniesLogic.mockReturnValue({
+        ...defaultOrphanFields,
         companies: [],
         loading: true,
         error: null,

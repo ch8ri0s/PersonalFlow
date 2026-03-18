@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2, CheckCircle, XCircle } from 'lucide-react';
+import { CheckCircle, XCircle } from 'lucide-react';
 import { logger } from '../utils/logger';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const OAuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -81,7 +82,11 @@ export const OAuthCallback: React.FC = () => {
       <div className="max-w-md w-full p-8 text-center">
         {status === 'processing' && (
           <div data-testid="page-oauth-callback-processing">
-            <Loader2 className="w-16 h-16 mx-auto mb-4 animate-spin text-blue-600" />
+            <LoadingSpinner
+              size="xl"
+              centered={false}
+              className="mx-auto mb-4"
+            />
             <h2 className="text-2xl font-semibold mb-2">Connecting to Gmail</h2>
             <p className="text-muted-foreground">
               Please wait while we complete the authentication...
@@ -91,7 +96,7 @@ export const OAuthCallback: React.FC = () => {
 
         {status === 'success' && (
           <div data-testid="page-oauth-callback-success">
-            <CheckCircle className="w-16 h-16 mx-auto mb-4 text-green-600" />
+            <CheckCircle className="w-16 h-16 mx-auto mb-4 text-success-600" />
             <h2 className="text-2xl font-semibold mb-2">
               Successfully Connected!
             </h2>
@@ -103,7 +108,7 @@ export const OAuthCallback: React.FC = () => {
 
         {status === 'error' && (
           <div data-testid="page-oauth-callback-error">
-            <XCircle className="w-16 h-16 mx-auto mb-4 text-red-600" />
+            <XCircle className="w-16 h-16 mx-auto mb-4 text-error-600" />
             <h2 className="text-2xl font-semibold mb-2">Connection Failed</h2>
             <p className="text-muted-foreground mb-4">{errorMessage}</p>
             <p className="text-sm text-muted-foreground">

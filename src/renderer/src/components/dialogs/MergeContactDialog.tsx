@@ -56,10 +56,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
   const { t } = useTranslation();
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 95) return 'bg-red-500';
+    if (confidence >= 95) return 'bg-error-500';
     if (confidence >= 85) return 'bg-orange-500';
-    if (confidence >= 75) return 'bg-yellow-500';
-    return 'bg-blue-500';
+    if (confidence >= 75) return 'bg-warning-600';
+    return 'bg-info-600';
   };
 
   const getConfidenceText = (confidence: number) => {
@@ -121,9 +121,9 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
         <ScrollArea className="flex-1 max-h-[60vh]">
           <div className="space-y-6 p-1">
             {/* New Contact Card */}
-            <Card className="border-2 border-green-200 dark:border-green-800">
+            <Card className="border-2 border-success-200 dark:border-success-300">
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg text-green-700 dark:text-green-300 flex items-center gap-2">
+                <CardTitle className="text-lg text-success-700 dark:text-success-300 flex items-center gap-2">
                   <Users className="h-5 w-5" />
                   {t('duplicates.mergeDialog.newContact')}
                 </CardTitle>
@@ -252,7 +252,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
         <DialogFooter className="flex justify-between items-center pt-4 border-t">
           <div className="text-sm text-muted-foreground">
             {highestConfidence >= 99.5 ? (
-              <span className="text-red-600 dark:text-red-400 font-medium">
+              <span className="text-error-600 dark:text-error-300 font-medium">
                 {t('duplicates.mergeDialog.veryHighSimilarity', {
                   percent: highestConfidence,
                 })}

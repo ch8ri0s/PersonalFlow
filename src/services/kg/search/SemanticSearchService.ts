@@ -186,32 +186,71 @@ export class SemanticSearchService extends BaseService {
     vectorResults: Array<{ id: string; similarity?: number }>,
     options: SemanticSearchOptions
   ): Promise<SearchResult[]> {
+    if (vectorResults.length === 0) return [];
+
+    const ids = vectorResults.map((r) => r.id);
+    const entity_map = this.batchFetchEntities(ids);
+    const relations_map = options.include_relations
+      ? this.batchFetchRelations(ids, entity_map)
+      : undefined;
+
     const results: SearchResult[] = [];
-
     for (const vectorResult of vectorResults) {
-      const entity = await this.getEntityById(vectorResult.id);
-
+      const entity = entity_map.get(vectorResult.id);
       if (!entity) {
         logger.warn('Entity not found for vector result', {
           id: vectorResult.id,
         });
         continue;
       }
-
-      // Filter by entity type if multiple types specified
       if (!this.matchesEntityTypeFilter(entity, options.entity_types)) {
         continue;
       }
-
-      const searchResult = await this.buildSearchResult(
+      results.push({
         entity,
-        vectorResult.similarity,
-        options.include_relations
-      );
-      results.push(searchResult);
+        similarity: vectorResult.similarity ?? 0,
+        score: (vectorResult.similarity ?? 0) * 100,
+        relations: relations_map?.get(entity.id),
+      });
     }
 
     return results;
+  }
+
+  private batchFetchEntities(ids: string[]): Map<string, Entity> {
+    const placeholders = ids.map(() => '?').join(',');
+    const stmt = this.db!.db.prepare(
+      `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`
+    );
+    const rows = stmt.all(...ids) as any[];
+    return new Map(rows.map((row) => [row.id, this.rowToEntity(row)]));
+  }
+
+  private batchFetchRelations(
+    ids: string[],
+    entity_map: Map<string, Entity>
+  ): Map<string, Relation[]> {
+    const placeholders = ids.map(() => '?').join(',');
+    const stmt = this.db!.db.prepare(`
+      SELECT * FROM relations
+      WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
+        AND is_current = 1
+      ORDER BY strength DESC
+    `);
+    const rows = stmt.all(...ids, ...ids) as any[];
+    const map = new Map<string, Relation[]>();
+    for (const row of rows) {
+      const rel = this.rowToRelation(row);
+      for (const id of [
+        row.from_entity_id as string,
+        row.to_entity_id as string,
+      ]) {
+        if (!entity_map.has(id)) continue;
+        if (!map.has(id)) map.set(id, []);
+        map.get(id)!.push(rel);
+      }
+    }
+    return map;
   }
 
   /**

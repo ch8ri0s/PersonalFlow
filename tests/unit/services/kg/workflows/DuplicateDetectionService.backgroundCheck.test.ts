@@ -8,7 +8,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DuplicateDetectionService } from '../../../../../src/services/kg/workflows/DuplicateDetectionService';
 import type { Entity } from '../../../../../src/types/kg';
-import type { SingleContactCheckOptions, SingleContactCheckResult } from '../../../../../src/types/duplicate';
+import type {
+  SingleContactCheckOptions,
+  SingleContactCheckResult,
+} from '../../../../../src/types/duplicate';
 
 describe('DuplicateDetectionService - Background Check', () => {
   let service: DuplicateDetectionService;
@@ -16,8 +19,25 @@ describe('DuplicateDetectionService - Background Check', () => {
   let mockRepo: any;
   let mockSearch: any;
 
+  // Configurable mock responses for prepare().get() and prepare().all()
+  let mockPrepareGet: ReturnType<typeof vi.fn>;
+  let mockPrepareAll: ReturnType<typeof vi.fn>;
+  let mockPrepareRun: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
-    mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() };
+    mockPrepareGet = vi.fn().mockReturnValue(null);
+    mockPrepareAll = vi.fn().mockReturnValue([]);
+    mockPrepareRun = vi.fn().mockReturnValue({ changes: 0 });
+
+    mockDb = {
+      db: {
+        prepare: vi.fn().mockReturnValue({
+          get: mockPrepareGet,
+          all: mockPrepareAll,
+          run: mockPrepareRun,
+        }),
+      },
+    };
     mockRepo = {};
     mockSearch = {};
     service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
@@ -41,13 +61,13 @@ describe('DuplicateDetectionService - Background Check', () => {
       };
 
       // Mock database to return the contact
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
 
       // Mock all contacts query (for duplicate search)
-      mockDb.all.mockResolvedValueOnce([
+      mockPrepareAll.mockReturnValueOnce([
         {
           id: 'contact-456',
           type: 'Contact',
@@ -63,10 +83,10 @@ describe('DuplicateDetectionService - Background Check', () => {
       ]);
 
       // Mock no existing suggestions for this pair
-      mockDb.get.mockResolvedValueOnce(null);
+      mockPrepareGet.mockReturnValueOnce(null);
 
       // Mock insert for new suggestion
-      mockDb.run.mockResolvedValueOnce({});
+      mockPrepareRun.mockReturnValueOnce({});
 
       // Act
       const result = await service.checkSingleContact({
@@ -100,13 +120,13 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: new Date().toISOString(),
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
 
       // Mock recent check found (within last hour)
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         last_checked: new Date().toISOString(), // Just checked now
       });
 
@@ -140,13 +160,13 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: thirtyDaysAgo.toISOString(),
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
 
       // Mock query should only return recent contacts (time_window_days)
-      mockDb.all.mockResolvedValueOnce([]);
+      mockPrepareAll.mockReturnValueOnce([]);
 
       // Act: Check with 7-day window
       const result = await service.checkSingleContact({
@@ -175,13 +195,13 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: '2024-01-01',
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
 
       // Mock similar contact (different spelling)
-      mockDb.all.mockResolvedValueOnce([
+      mockPrepareAll.mockReturnValueOnce([
         {
           id: 'contact-456',
           type: 'Contact',
@@ -196,8 +216,8 @@ describe('DuplicateDetectionService - Background Check', () => {
         },
       ]);
 
-      mockDb.get.mockResolvedValueOnce(null);
-      mockDb.run.mockResolvedValueOnce({});
+      mockPrepareGet.mockReturnValueOnce(null);
+      mockPrepareRun.mockReturnValueOnce({});
 
       // Act: Use high similarity threshold
       const result = await service.checkSingleContact({
@@ -236,11 +256,11 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: new Date().toISOString(),
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
-      mockDb.all.mockResolvedValueOnce([]);
+      mockPrepareAll.mockReturnValueOnce([]);
 
       // Act: Simulate background check after contact save
       const result = await service.checkSingleContact({
@@ -271,13 +291,13 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: '2024-01-01',
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
 
       // Mock duplicate found
-      mockDb.all.mockResolvedValueOnce([
+      mockPrepareAll.mockReturnValueOnce([
         {
           id: 'contact-dup',
           type: 'Contact',
@@ -292,8 +312,8 @@ describe('DuplicateDetectionService - Background Check', () => {
         },
       ]);
 
-      mockDb.get.mockResolvedValueOnce(null);
-      mockDb.run.mockResolvedValueOnce({});
+      mockPrepareGet.mockReturnValueOnce(null);
+      mockPrepareRun.mockReturnValueOnce({});
 
       // Act
       const result = await service.checkSingleContact({
@@ -333,7 +353,7 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: '2024-01-01',
       };
 
-      mockDb.get.mockResolvedValueOnce({
+      mockPrepareGet.mockReturnValueOnce({
         ...mockContact,
         properties: JSON.stringify(mockContact.properties),
       });
@@ -352,7 +372,7 @@ describe('DuplicateDetectionService - Background Check', () => {
         updated_at: '2024-01-01',
       }));
 
-      mockDb.all.mockResolvedValueOnce(mockContacts);
+      mockPrepareAll.mockReturnValueOnce(mockContacts);
 
       // Act: Measure performance
       const startTime = Date.now();

@@ -31,7 +31,7 @@ export const BrowserControlsPanel: React.FC<BrowserControlsPanelProps> = ({
     >
       <div className="flex items-center justify-between mb-2">
         <h4 className="font-medium">Browser Controls</h4>
-        <span className="text-sm bg-green-100 text-green-700 px-2 py-1 rounded">
+        <span className="text-sm bg-success-100 text-success-700 px-2 py-1 rounded">
           Browser Always Visible
         </span>
       </div>
@@ -86,7 +86,7 @@ export const BrowserControlsPanel: React.FC<BrowserControlsPanelProps> = ({
             onClick={onForceReset}
             variant="outline"
             size="sm"
-            className="w-full text-red-600 border-red-300 hover:bg-red-50"
+            className="w-full text-error-600 border-error-300 hover:bg-error-50"
           >
             <XCircle className="mr-2 h-4 w-4" />
             Force Reset (If Stuck)

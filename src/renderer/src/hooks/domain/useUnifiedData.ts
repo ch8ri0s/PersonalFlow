@@ -48,6 +48,12 @@ interface UseUnifiedDataOptions {
   blockOnServices?: boolean;
 }
 
+interface PaginationMeta {
+  total?: number;
+  limit?: number;
+  offset?: number;
+}
+
 interface UseUnifiedDataResult<T> {
   data: T | null;
   loading: boolean;
@@ -55,6 +61,7 @@ interface UseUnifiedDataResult<T> {
   refetch: () => Promise<void>;
   clearCache: () => void;
   isStale?: boolean; // Indicates if data might be stale due to services not ready
+  meta?: PaginationMeta;
 }
 
 /**
@@ -98,7 +105,9 @@ function getCachedDataIfAvailable<T>(
   useCache: boolean,
   query: UnifiedQuery
 ): T | null {
-  if (useCache && query.operation === 'get') {
+  // Skip cache for paginated queries — cache doesn't carry meta (total count),
+  // so a cache hit would lose the total and break pagination display
+  if (useCache && query.operation === 'get' && !query.limit && !query.offset) {
     const cached = dataService.getCached<T>(query);
     if (cached) {
       return cached;
@@ -218,7 +227,6 @@ function handleSubscriptionChanges(
   );
 
   if (relevantChange) {
-    logger.debug('Real-time update triggered for query:', query);
     fetchData();
   }
 }
@@ -333,6 +341,7 @@ export function useUnifiedData<T = any>(
   const [loading, setLoading] = useState(!skip);
   const [error, setError] = useState<string | null>(null);
   const [isStale, setIsStale] = useState(false);
+  const [meta, setMeta] = useState<PaginationMeta | undefined>(undefined);
 
   const { ready: servicesReady, checkServicesReady } = useServiceReadiness();
   const fetchIdRef = useRef(
@@ -357,6 +366,7 @@ export function useUnifiedData<T = any>(
         setLoading(false);
         setError(null);
         setIsStale(false);
+        // Preserve existing meta (total count) — cache doesn't carry meta
         logger.debug('Using cached data for query:', query);
         return;
       }
@@ -383,15 +393,13 @@ export function useUnifiedData<T = any>(
       if (result.success) {
         startTransition(() => {
           setData(result.data);
+          setMeta(result.meta);
           setError(null);
           setIsStale(false);
           retryCountRef.current = 0;
         });
 
-        logger.debug('Fetched data successfully:', {
-          query,
-          dataCount: Array.isArray(result.data) ? result.data.length : 1,
-        });
+        // Verbose fetch logging removed — was triggering rate limiter (100/min)
       } else {
         const errorMessage = result.error || 'Unknown error occurred';
         handleFetchError({
@@ -458,6 +466,7 @@ export function useUnifiedData<T = any>(
     refetch: fetchData,
     clearCache,
     isStale,
+    meta,
   };
 }
 
@@ -527,13 +536,21 @@ export function useUnifiedMutation<T = any>() {
  */
 export function useContacts(
   filters?: Record<string, any>,
-  relations?: string[]
+  relations?: string[],
+  pagination?: {
+    limit?: number;
+    offset?: number;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  }
 ) {
   return useUnifiedData({
     entityType: 'contact',
     operation: 'get',
     filters,
     relations,
+    limit: pagination?.limit,
+    offset: pagination?.offset,
+    sort: pagination?.sort,
   });
 }
 
@@ -553,13 +570,21 @@ export function useContact(id: string, relations?: string[]) {
 
 export function useCompanies(
   filters?: Record<string, any>,
-  relations?: string[]
+  relations?: string[],
+  pagination?: {
+    limit?: number;
+    offset?: number;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  }
 ) {
   return useUnifiedData({
     entityType: 'company',
     operation: 'get',
     filters,
     relations,
+    limit: pagination?.limit,
+    offset: pagination?.offset,
+    sort: pagination?.sort,
   });
 }
 

@@ -35,7 +35,7 @@ export const SuggestionValues: React.FC<SuggestionValuesProps> = ({
         </span>
         <div
           data-testid={`${dataTestId}-suggested`}
-          className="p-2 bg-blue-accent rounded text-sm"
+          className="p-2 bg-action-accent rounded text-sm"
         >
           {suggestion.suggestedValue}
         </div>

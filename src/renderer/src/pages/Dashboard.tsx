@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
-import { useTranslation, useAnalytics } from '../hooks';
-import { useUnifiedData } from '../hooks/domain/useUnifiedData';
+import { useTranslation } from '../hooks';
+import { analyticsService } from '../services/AnalyticsService';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
@@ -19,28 +19,24 @@ interface DashboardMetrics {
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { tDashboard, tNavigation } = useTranslation();
-  // This will automatically track the dashboard page view
-  useAnalytics();
 
-  // Use recent entities hook for top 10 most recently modified contacts and companies
-  const { entities: recentEntities, loading, error } = useRecentEntities(10);
+  // Track dashboard page view on mount
+  useEffect(() => {
+    analyticsService.trackPageView('dashboard');
+  }, []);
 
-  // Use unified data interface for all contacts count
-  const { data: allContacts } = useUnifiedData({
-    entityType: 'contact',
-    operation: 'get',
-  });
+  // Use recent entities hook — also provides total counts, eliminating separate count queries
+  const {
+    entities: recentEntities,
+    loading,
+    error,
+    totalContacts,
+    totalCompanies,
+  } = useRecentEntities(10);
 
-  // Use unified data interface for companies
-  const { data: companies } = useUnifiedData({
-    entityType: 'company',
-    operation: 'get',
-  });
-
-  // Calculate metrics from unified data
   const metrics: DashboardMetrics = {
-    totalContacts: allContacts?.length || 0,
-    totalCompanies: companies?.length || 0,
+    totalContacts,
+    totalCompanies,
   };
 
   if (loading) return <LoadingSpinner />;
@@ -55,14 +51,14 @@ export const Dashboard: React.FC = () => {
 
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <StatCard
-          icon={<Users className="h-6 w-6" />}
+          icon={<Users className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalContacts}
           label={tDashboard('totalContacts')}
           onClick={() => navigate('/contacts')}
           data-testid="stat-contacts"
         />
         <StatCard
-          icon={<Building2 className="h-6 w-6" />}
+          icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalCompanies}
           label={tNavigation('companies')}
           onClick={() => navigate('/companies')}
@@ -79,7 +75,7 @@ export const Dashboard: React.FC = () => {
               </h3>
               <Link
                 to="/contacts"
-                className="text-xs text-blue-primary hover:text-blue-primary/80 transition-colors"
+                className="text-xs text-action-primary hover:text-action-primary/80 transition-colors"
               >
                 {tNavigation('contacts')}
               </Link>

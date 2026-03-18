@@ -50,7 +50,7 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
           <AlertDialogTitle data-testid="gmail-disconnect-title">
             <span className="flex items-center gap-2">
               <AlertTriangle
-                className="h-5 w-5 text-amber-500"
+                className="h-5 w-5 text-warning-600"
                 aria-hidden="true"
               />
               {t('companies.disconnectGmailTitle')}
@@ -64,7 +64,7 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
         <div className="space-y-4 py-2">
           {isScanning && (
             <div
-              className="rounded-md bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200"
+              className="rounded-md bg-warning-50 dark:bg-warning-800/30 p-3 text-sm text-warning-800 dark:text-warning-400"
               data-testid="gmail-disconnect-scan-warning"
             >
               <AlertTriangle
@@ -92,7 +92,7 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
           </div>
 
           <div data-testid="gmail-disconnect-kept-section">
-            <h4 className="flex items-center gap-2 text-sm font-medium text-green-600 dark:text-green-400 mb-2">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-success-600 dark:text-success-400 mb-2">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               {t('companies.willBeKept')}
             </h4>

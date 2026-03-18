@@ -213,8 +213,10 @@ describe('TransformersService', () => {
         'Software Engineer',
       ];
 
+      // Pipeline now receives the full batch array and returns a flat
+      // Float32Array of shape [batchSize * dims]
       mockEmbeddingPipeline.mockResolvedValue({
-        data: new Float32Array(384).fill(0.7),
+        data: new Float32Array(384 * texts.length).fill(0.7),
       });
 
       const result = await transformersService.generateBatchEmbeddings(texts);
@@ -227,6 +229,13 @@ describe('TransformersService', () => {
       result.data!.forEach((embeddingResult) => {
         expect(embeddingResult.embedding).toBeInstanceOf(Float32Array);
         expect(embeddingResult.dimensions).toBe(384);
+      });
+
+      // Pipeline should be called once with the full batch, not per-text
+      expect(mockEmbeddingPipeline).toHaveBeenCalledTimes(1);
+      expect(mockEmbeddingPipeline).toHaveBeenCalledWith(texts, {
+        pooling: 'mean',
+        normalize: true,
       });
     });
 
@@ -296,11 +305,7 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.findSimilar(
-        embedding1,
-        10,
-        0.7
-      );
+      const result = await transformersService.findSimilar(embedding1, 10, 0.7);
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -350,10 +355,7 @@ describe('TransformersService', () => {
   describe('Performance & Memory', () => {
     it('should handle batch processing efficiently', async () => {
       const batchSize = 100;
-      const texts = Array.from(
-        { length: batchSize },
-        (_, i) => `Text ${i}`
-      );
+      const texts = Array.from({ length: batchSize }, (_, i) => `Text ${i}`);
 
       mockEmbeddingPipeline.mockResolvedValue({
         data: new Float32Array(384).fill(0.5),
@@ -450,7 +452,8 @@ describe('TransformersService', () => {
 
   describe('LLM Entity Extraction', () => {
     it('should extract entities using LLM', async () => {
-      const text = 'John Doe (john@example.com) works at Acme Corp as a Software Engineer.';
+      const text =
+        'John Doe (john@example.com) works at Acme Corp as a Software Engineer.';
       const expectedJson = JSON.stringify([
         {
           type: 'Contact',
@@ -495,9 +498,8 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.extractEntitiesWithLLM(
-        'Some text'
-      );
+      const result =
+        await transformersService.extractEntitiesWithLLM('Some text');
 
       expect(result.success).toBe(true);
       // Should return empty array on parse failure

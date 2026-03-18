@@ -45,20 +45,20 @@ export const BrowserTab: React.FC<BrowserTabProps> = ({
           ? `${dataTestId}-browser-status`
           : 'enhanced-enhancement-sidebar-browser-status'
       }
-      className="browser-status mb-4 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg"
+      className="browser-status mb-4 p-3 bg-success-50 dark:bg-success-950/30 border border-success-200 dark:border-success-300 rounded-lg"
     >
       <div className="flex items-center gap-3">
-        <Globe className="w-5 h-5 text-green-600" />
+        <Globe className="w-5 h-5 text-success-600" />
         <div className="flex-1">
-          <h4 className="font-medium text-green-900 dark:text-green-100">
+          <h4 className="font-medium text-success-800 dark:text-success-300">
             Browser Always Visible
           </h4>
-          <p className="text-sm text-green-700 dark:text-green-300">
+          <p className="text-sm text-success-700 dark:text-success-300">
             The LinkedIn scraping browser is configured to always be visible
             during operations.
           </p>
         </div>
-        <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium">
+        <span className="text-xs bg-success-100 text-success-700 px-2 py-1 rounded font-medium">
           ACTIVE
         </span>
       </div>
@@ -114,13 +114,13 @@ export const BrowserTab: React.FC<BrowserTabProps> = ({
           ? `${dataTestId}-browser-credentials-section`
           : 'enhanced-enhancement-sidebar-browser-credentials-section'
       }
-      className="credentials-section p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg"
+      className="credentials-section p-3 bg-warning-50 dark:bg-warning-800/30 border border-warning-200 dark:border-warning-800 rounded-lg"
     >
-      <h4 className="font-medium mb-2 text-yellow-800 dark:text-yellow-200 flex items-center gap-2">
+      <h4 className="font-medium mb-2 text-warning-800 dark:text-warning-400 flex items-center gap-2">
         <AlertCircle className="w-4 h-4" />
         Credentials Management
       </h4>
-      <p className="text-sm text-yellow-700 dark:text-yellow-300 mb-3">
+      <p className="text-sm text-warning-600 dark:text-warning-400 mb-3">
         If you&apos;re getting credential errors, you may need to reset your
         LinkedIn credentials.
       </p>
@@ -128,7 +128,7 @@ export const BrowserTab: React.FC<BrowserTabProps> = ({
         onClick={clearLinkedInCredentials}
         variant="outline"
         size="sm"
-        className="w-full text-red-600 border-red-300 hover:bg-red-50"
+        className="w-full text-error-600 border-error-300 hover:bg-error-50"
       >
         <XCircle className="mr-2 h-4 w-4" />
         Clear LinkedIn Credentials

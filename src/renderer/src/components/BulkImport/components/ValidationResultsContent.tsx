@@ -54,9 +54,9 @@ export const ValidationResultsContent: React.FC<
       {!hasErrors ? (
         <div
           data-testid="validation-results-success"
-          className="flex items-start space-x-2 p-4 bg-green-500/10 border border-green-500/30 rounded-lg"
+          className="flex items-start space-x-2 p-4 bg-success-600/10 border border-success-600/30 rounded-lg"
         >
-          <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-500 flex-shrink-0 mt-0.5" />
+          <CheckCircle className="w-5 h-5 text-success-600 dark:text-success-400 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-foreground">
               Validation Successful
@@ -70,9 +70,9 @@ export const ValidationResultsContent: React.FC<
       ) : (
         <div
           data-testid="validation-results-warning"
-          className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg"
+          className="flex items-start space-x-2 p-4 bg-warning-600/10 border border-warning-600/30 rounded-lg"
         >
-          <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-warning-600 dark:text-warning-400 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-foreground">
               Validation Issues Found
@@ -107,7 +107,7 @@ export const ValidationResultsContent: React.FC<
           data-testid="validation-results-proceed"
           onClick={onProceedToImport}
           disabled={!canProceed}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {hasErrors
             ? `Configure Import (${validationResult.valid_count} Valid Rows)`

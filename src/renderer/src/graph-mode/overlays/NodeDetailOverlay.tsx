@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 import {
   X,
   ExternalLink,
@@ -207,7 +208,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       {/* Content */}
       {loading ? (
         <div className="flex items-center justify-center py-6">
-          <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-primary border-t-transparent" />
+          <LoadingSpinner size="xs" centered={false} />
         </div>
       ) : entity ? (
         <>

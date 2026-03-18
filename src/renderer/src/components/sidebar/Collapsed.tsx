@@ -91,7 +91,7 @@ export const CollapsedSidebar: React.FC<
               aria-hidden="true"
             />
             <span
-              className="absolute top-1 right-1 h-2 w-2 rounded-full bg-blue-500"
+              className="absolute top-1 right-1 h-2 w-2 rounded-full bg-info-600"
               aria-label={t('activity.activeWorkflows', { count: activeCount })}
             />
           </div>

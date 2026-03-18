@@ -39,7 +39,7 @@ export const ValidationTab: React.FC<{
     )}
 
     <div>
-      <h4 className="text-sm font-medium text-blue-400 mb-2">
+      <h4 className="text-sm font-medium text-action-400 mb-2">
         Validation Summary
       </h4>
       <div className="text-xs space-y-1">

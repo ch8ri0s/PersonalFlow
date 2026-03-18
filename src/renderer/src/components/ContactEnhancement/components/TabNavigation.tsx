@@ -20,7 +20,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
   dataTestId,
 }) => {
   const getTabClass = (tab: string) =>
-    `enhancement-sidebar__tab${activeTab === tab ? ' active' : ''} ${activeTab === tab ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' : 'hover:bg-blue-50 dark:hover:bg-blue-900/20'}`;
+    `enhancement-sidebar__tab${activeTab === tab ? ' active' : ''} ${activeTab === tab ? 'bg-info-100 text-info-700 dark:bg-info-700/40 dark:text-info-400' : 'hover:bg-info-50 dark:hover:bg-info-700/20'}`;
 
   return (
     <div
@@ -41,7 +41,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
         <Search className="w-4 h-4 mr-1" />
         LinkedIn Search
         {profileCandidatesCount > 0 && (
-          <span className="badge bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
+          <span className="badge bg-info-100 text-info-600 dark:bg-info-700 dark:text-info-400">
             {profileCandidatesCount}
           </span>
         )}
@@ -69,7 +69,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
       >
         Suggested Updates
         {enhancementResultsCount > 0 && (
-          <span className="badge bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
+          <span className="badge bg-info-100 text-info-600 dark:bg-info-700 dark:text-info-400">
             {enhancementResultsCount}
           </span>
         )}
@@ -85,7 +85,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
       >
         Relationships
         {relationshipsCount > 0 && (
-          <span className="badge bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
+          <span className="badge bg-info-100 text-info-600 dark:bg-info-700 dark:text-info-400">
             {relationshipsCount}
           </span>
         )}

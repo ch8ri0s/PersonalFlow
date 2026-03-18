@@ -99,10 +99,9 @@ function registerAdvancedSearchHandlers(
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Full-text search', params);
-      const result = await services.kgSearchService?.searchByName(
+      const result = await services.kgSearchService?.fullTextSearch(
         params.query,
-        params.entityTypes as any,
-        params.limit
+        params.entityTypes as any
       );
       if (!result) {
         throw new Error('Search service not available');

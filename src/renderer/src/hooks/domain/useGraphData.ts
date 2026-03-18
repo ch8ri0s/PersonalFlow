@@ -162,7 +162,7 @@ export function calculateInitialPosition(
   }
 
   const radius = 200;
-  const angle = (index / total) * 2 * Math.PI;
+  const angle = total > 0 ? (index / total) * 2 * Math.PI : 0;
 
   return {
     x: 400 + radius * Math.cos(angle),
@@ -537,10 +537,12 @@ export function calculateMultiHubPositions(
   });
 
   // Jitter pass: nudge contacts that are too close together
-  const contactPositions = contacts.map((id) => ({
-    id,
-    ...positions.get(id)!,
-  }));
+  const contactPositions = contacts
+    .filter((id) => positions.has(id))
+    .map((id) => ({
+      id,
+      ...positions.get(id)!,
+    }));
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < contactPositions.length; i++) {
       for (let j = i + 1; j < contactPositions.length; j++) {
@@ -572,7 +574,7 @@ export function calculateMultiHubPositions(
     positions.forEach((pos, id) => {
       positions.set(id, { x: pos.x + dx, y: pos.y + dy });
     });
-  } else {
+  } else if (positions.size > 0) {
     // Center the whole graph
     let minX = Infinity,
       maxX = -Infinity,
@@ -594,19 +596,6 @@ export function calculateMultiHubPositions(
   }
 
   return positions;
-}
-
-/**
- * Check if a node type is a hub type for the current edge set.
- * Companies are hubs when works_at edges exist; Tags are hubs when tagged_with exist.
- */
-function isHubNode(nodeType: string, edges: GraphData['edges']): boolean {
-  if (edges.length === 0) return false;
-  const hasWorksAt = edges.some((e) => e.type === 'works_at');
-  const hasTagged = edges.some((e) => e.type === 'tagged_with');
-  if (nodeType === 'Company' && hasWorksAt) return true;
-  if (nodeType === 'Tag' && hasTagged) return true;
-  return false;
 }
 
 /**
@@ -690,42 +679,47 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
       relationCountMap,
     } = relationshipMaps;
 
-    return data.nodes.map((node, index) => ({
-      id: node.id,
-      type: 'entity',
-      position: options.useForceLayout
-        ? { x: Math.random() * 800, y: Math.random() * 600 }
-        : clusteredPositions?.get(node.id) ||
-          calculateInitialPosition(
-            index,
-            data.nodes.length,
-            options.centerNodeId === node.id
-          ),
-      data: {
-        label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
-        entityType: node.type,
-        properties: node.data?.entity?.properties || {},
-        relationCount: relationCountMap.get(node.id) || 0,
-        isCenter:
-          options.centerNodeId === node.id ||
-          (clusteredPositions !== null && isHubNode(node.type, data.edges)),
-        worksAt: worksAtMap.get(node.id),
-        jobTitle: jobTitleMap.get(node.id),
-        employmentStatus: employmentStatusMap.get(node.id),
-        employees: employeesMap.get(node.id),
-        employeesWithTitles: employeesDetailedMap.get(node.id),
-        tags: tagsMap.get(node.id),
-        shouldDim: false,
-        entityId: node.id,
-      } as EntityNodeData,
-      style: {
-        zIndex:
-          options.centerNodeId === node.id ||
-          (clusteredPositions !== null && isHubNode(node.type, data.edges))
-            ? 10
-            : 1,
-      },
-    }));
+    // Pre-compute hub types once (O(E)) instead of per-node (O(N*E))
+    const hubTypes = new Set<string>();
+    if (clusteredPositions !== null) {
+      const hasWorksAt = data.edges.some((e) => e.type === 'works_at');
+      const hasTagged = data.edges.some((e) => e.type === 'tagged_with');
+      if (hasWorksAt) hubTypes.add('Company');
+      if (hasTagged) hubTypes.add('Tag');
+    }
+
+    return data.nodes.map((node, index) => {
+      const isHub = hubTypes.has(node.type);
+      const isCenterOrHub = options.centerNodeId === node.id || isHub;
+      return {
+        id: node.id,
+        type: 'entity',
+        position: options.useForceLayout
+          ? { x: Math.random() * 800, y: Math.random() * 600 }
+          : clusteredPositions?.get(node.id) ||
+            calculateInitialPosition(
+              index,
+              data.nodes.length,
+              options.centerNodeId === node.id
+            ),
+        data: {
+          label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
+          entityType: node.type,
+          properties: node.data?.entity?.properties || {},
+          relationCount: relationCountMap.get(node.id) || 0,
+          isCenter: isCenterOrHub,
+          worksAt: worksAtMap.get(node.id),
+          jobTitle: jobTitleMap.get(node.id),
+          employmentStatus: employmentStatusMap.get(node.id),
+          employees: employeesMap.get(node.id),
+          employeesWithTitles: employeesDetailedMap.get(node.id),
+          tags: tagsMap.get(node.id),
+          shouldDim: false,
+          entityId: node.id,
+        } as EntityNodeData,
+        style: { zIndex: isCenterOrHub ? 10 : 1 },
+      };
+    });
   }, [
     data.nodes,
     data.edges,

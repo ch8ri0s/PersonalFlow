@@ -76,7 +76,7 @@ export const ColorPalette: React.FC = () => (
     {/* Primary Palette */}
     <Section title="Primary Palette">
       <Swatch name="Navy" hex="#1E3D59" cssVar="--primary" />
-      <Swatch name="Orange" hex="#FA9819" cssVar="--blue-primary" />
+      <Swatch name="Orange" hex="#FA9819" cssVar="--action-primary" />
       <Swatch
         name="White"
         hex="#FFFFFF"

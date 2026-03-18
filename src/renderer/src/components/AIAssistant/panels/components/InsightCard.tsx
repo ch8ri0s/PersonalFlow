@@ -20,13 +20,13 @@ interface InsightCardProps {
 const getSeverityColor = (severity: string): string => {
   switch (severity) {
     case 'error':
-      return 'bg-red-50 text-red-700 dark:bg-red-600/20 dark:text-red-500';
+      return 'bg-error-50 text-error-700 dark:bg-error-600/20 dark:text-error-500';
     case 'warning':
-      return 'bg-yellow-50 text-yellow-600 dark:bg-yellow-600/20 dark:text-yellow-500';
+      return 'bg-warning-50 text-warning-600 dark:bg-warning-800/30 dark:text-warning-400';
     case 'success':
-      return 'bg-green-50 text-green-600 dark:bg-green-600/20 dark:text-green-500';
+      return 'bg-success-50 text-success-600 dark:bg-success-600/20 dark:text-success-400';
     case 'info':
-      return 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300';
+      return 'bg-info-50 text-info-700 dark:bg-info-700/20 dark:text-info-400';
     default:
       return 'bg-muted text-muted-foreground';
   }

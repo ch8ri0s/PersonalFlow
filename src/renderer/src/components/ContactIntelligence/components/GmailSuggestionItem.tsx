@@ -44,7 +44,7 @@ export const GmailSuggestionItem: React.FC<GmailSuggestionItemProps> = ({
 }) => {
   return (
     <div
-      className="border border-border rounded-[var(--radius-lg)] p-4 hover:bg-blue-accent transition-colors"
+      className="border border-border rounded-[var(--radius-lg)] p-4 hover:bg-action-accent transition-colors"
       data-llm-enhanced={!!suggestion.relevanceScore}
       data-testid={`gmail-suggestion-${suggestion.id}`}
     >
@@ -64,7 +64,7 @@ export const GmailSuggestionItem: React.FC<GmailSuggestionItemProps> = ({
           <div className="flex-1 min-w-0">
             <div className="flex items-center space-x-2 mb-1">
               <button
-                className="text-sm font-medium truncate text-left hover:text-blue-primary"
+                className="text-sm font-medium truncate text-left hover:text-action-primary"
                 onClick={() => onContactClick(suggestion)}
                 data-testid={`gmail-suggestion-${suggestion.id}-name-button`}
               >
@@ -113,7 +113,7 @@ export const GmailSuggestionItem: React.FC<GmailSuggestionItemProps> = ({
 
         <div className="flex items-center space-x-2 ml-4">
           <button
-            className="text-[var(--color-red-600)] hover:text-[var(--color-red-700)] p-1"
+            className="text-error-600 hover:text-error-700 p-1"
             onClick={() => onReject(suggestion)}
             aria-label="Reject suggestion"
             data-testid={`gmail-suggestion-${suggestion.id}-reject-button`}

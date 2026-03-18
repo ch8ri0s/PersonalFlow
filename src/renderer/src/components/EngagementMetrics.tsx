@@ -142,9 +142,9 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
   const getTrendIcon = (trend: string) => {
     switch (trend) {
       case 'up':
-        return <TrendingUp className="h-4 w-4 text-green-500" />;
+        return <TrendingUp className="h-4 w-4 text-success-600" />;
       case 'down':
-        return <TrendingDown className="h-4 w-4 text-red-500" />;
+        return <TrendingDown className="h-4 w-4 text-error-500" />;
       default:
         return <div className="h-4 w-4 rounded-full bg-gray-400" />;
     }
@@ -153,9 +153,9 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
   const getTrendColor = (trend: string) => {
     switch (trend) {
       case 'up':
-        return 'text-green-600';
+        return 'text-success-600';
       case 'down':
-        return 'text-red-600';
+        return 'text-error-600';
       default:
         return 'text-gray-600';
     }
@@ -164,18 +164,18 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
   const getSentimentColor = (sentiment: string) => {
     switch (sentiment) {
       case 'positive':
-        return 'bg-green-100 text-green-800';
+        return 'bg-success-100 text-success-800';
       case 'negative':
-        return 'bg-red-100 text-red-800';
+        return 'bg-error-100 text-error-700';
       default:
         return 'bg-gray-100 text-gray-800';
     }
   };
 
   const getEngagementColor = (score: number) => {
-    if (score >= 80) return 'text-green-600';
-    if (score >= 60) return 'text-yellow-600';
-    return 'text-red-600';
+    if (score >= 80) return 'text-success-600';
+    if (score >= 60) return 'text-warning-600';
+    return 'text-error-600';
   };
 
   if (loading) {
@@ -388,14 +388,14 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
                   count: contactEngagements.filter(
                     (c) => c.engagementScore >= 80
                   ).length,
-                  color: 'bg-green-500',
+                  color: 'bg-success-600',
                 },
                 {
                   label: 'Medium Engagement (60-79)',
                   count: contactEngagements.filter(
                     (c) => c.engagementScore >= 60 && c.engagementScore < 80
                   ).length,
-                  color: 'bg-yellow-500',
+                  color: 'bg-warning-600',
                 },
                 {
                   label: 'Low Engagement (40-59)',
@@ -409,7 +409,7 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
                   count: contactEngagements.filter(
                     (c) => c.engagementScore < 40
                   ).length,
-                  color: 'bg-red-500',
+                  color: 'bg-error-500',
                 },
               ].map((segment) => (
                 <div key={segment.label} className="space-y-2">

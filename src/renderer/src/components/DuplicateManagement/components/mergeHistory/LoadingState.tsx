@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from '../../../../hooks';
+import { LoadingSpinner } from '../../../LoadingSpinner';
 
 /**
  * Loading state component for merge history
@@ -17,10 +18,7 @@ export const LoadingState: React.FC = () => {
       data-testid="merge-history-loading"
     >
       <div className="text-center">
-        <div
-          className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent"
-          aria-hidden="true"
-        />
+        <LoadingSpinner size="md" centered={false} />
         <p
           className="mt-4 text-sm text-muted-foreground"
           data-testid="merge-history-loading-text"

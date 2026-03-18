@@ -5,26 +5,6 @@
  */
 import { logger } from './logger';
 
-// Extend the Window interface to include our API
-declare global {
-  interface Window {
-    api: {
-      invoke: (channel: string, ...args: any[]) => Promise<any>;
-      getContacts: () => Promise<any[]>;
-      on: (
-        channel: string,
-        listener: (...args: any[]) => void
-      ) => (() => void) | null;
-      analyticsGetStatus: () => Promise<{
-        enabled: boolean;
-        userId: string | null;
-        sessionId: string;
-      }>;
-      [key: string]: any;
-    };
-  }
-}
-
 /**
  * API wrapper for renderer process IPC communication
  * Uses the window.kg object exposed by the preload script
@@ -62,23 +42,18 @@ export const api = {
   },
 
   /**
-   * Get analytics status (commonly used method)
+   * Get analytics status
    */
   analyticsGetStatus: (): Promise<{
     enabled: boolean;
-    userId: string | null;
-    sessionId: string;
+    providerConfigured: boolean;
   }> => {
-    if (
-      typeof window !== 'undefined' &&
-      window.kg &&
-      window.kg.analyticsGetStatus
-    ) {
-      return window.kg.analyticsGetStatus();
+    if (typeof window !== 'undefined' && window.kg && window.kg.invoke) {
+      return window.kg.invoke('analytics:getStatus', {});
     }
     // Fallback for testing environments
     logger.warn('API analyticsGetStatus called but window.kg is not available');
-    return Promise.resolve({ enabled: false, userId: null, sessionId: '' });
+    return Promise.resolve({ enabled: false, providerConfigured: false });
   },
 };
 

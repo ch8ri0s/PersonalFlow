@@ -29,6 +29,8 @@ export interface UseRecentEntitiesResult {
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
+  totalContacts: number;
+  totalCompanies: number;
 }
 
 /**
@@ -91,6 +93,7 @@ export function useRecentEntities(limit: number = 10): UseRecentEntitiesResult {
     loading: contactsLoading,
     error: contactsError,
     refetch: refetchContacts,
+    meta: contactsMeta,
   } = useUnifiedData<Contact[]>({
     entityType: 'contact',
     operation: 'get',
@@ -104,6 +107,7 @@ export function useRecentEntities(limit: number = 10): UseRecentEntitiesResult {
     loading: companiesLoading,
     error: companiesError,
     refetch: refetchCompanies,
+    meta: companiesMeta,
   } = useUnifiedData<Company[]>({
     entityType: 'company',
     operation: 'get',
@@ -134,5 +138,7 @@ export function useRecentEntities(limit: number = 10): UseRecentEntitiesResult {
     loading: contactsLoading || companiesLoading,
     error: contactsError || companiesError,
     refetch,
+    totalContacts: contactsMeta?.total ?? contacts?.length ?? 0,
+    totalCompanies: companiesMeta?.total ?? companies?.length ?? 0,
   };
 }

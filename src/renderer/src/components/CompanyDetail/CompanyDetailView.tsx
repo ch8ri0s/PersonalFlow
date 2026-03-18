@@ -62,6 +62,21 @@ import {
 import type { ContactWithEmployment } from '../../hooks/domain/useCompanyDetail';
 import { cn } from '../../utils/cn';
 
+const TabCountBadge: React.FC<{ count: number; isActive: boolean }> = ({
+  count,
+  isActive,
+}) => (
+  <Badge
+    variant="outline"
+    className={cn(
+      'ml-2 min-w-[1.5rem] px-1.5 py-0.5 text-xs font-semibold bg-transparent border-0',
+      isActive ? 'text-action-primary-foreground' : 'text-muted-foreground'
+    )}
+  >
+    {count}
+  </Badge>
+);
+
 interface CompanyDetailViewProps {
   company: Company | null;
   setCompany: React.Dispatch<React.SetStateAction<Company | null>>;
@@ -339,10 +354,18 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
               {t('companies.information')}
             </TabsTrigger>
             <TabsTrigger value="contacts" data-testid="company-tab-contacts">
-              {t('companies.contactsTab')} ({contacts.length})
+              {t('companies.contactsTab')}
+              <TabCountBadge
+                count={contacts.length}
+                isActive={activeTab === 'contacts'}
+              />
             </TabsTrigger>
             <TabsTrigger value="notes" data-testid="company-tab-notes">
-              {t('companies.notesTab')} ({notes.length})
+              {t('companies.notesTab')}
+              <TabCountBadge
+                count={notes.length}
+                isActive={activeTab === 'notes'}
+              />
             </TabsTrigger>
           </TabsList>
 
@@ -360,7 +383,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             <Card data-testid="company-contacts-card">
               <CardHeader className="flex flex-row items-center justify-between">
                 <h2 className="text-lg font-semibold" id="contacts-heading">
-                  {t('companies.contactsTab')} ({contacts.length})
+                  {t('companies.contactsTab')}
                 </h2>
                 <Button
                   size="sm"
@@ -388,7 +411,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                           data-testid="current-employees-heading"
                         >
                           {t('companies.currentEmployees', 'Current Employees')}{' '}
-                          ({totalCurrent})
+                          - {totalCurrent}
                         </h3>
                         <div className="space-y-2">
                           {currentContacts.map((contact) => {
@@ -474,8 +497,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                           className="text-sm font-medium text-muted-foreground mb-2"
                           data-testid="former-employees-heading"
                         >
-                          {t('companies.formerEmployees', 'Former Employees')} (
-                          {totalFormer})
+                          {t('companies.formerEmployees', 'Former Employees')} -{' '}
+                          {totalFormer}
                         </h3>
                         <div className="space-y-2">
                           {formerContacts.map((contact) => {
@@ -580,7 +603,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             <Card data-testid="company-notes-card">
               <CardHeader className="flex flex-row items-center justify-between">
                 <h2 className="text-lg font-semibold" id="notes-heading">
-                  {t('companies.notesTab')} ({notes.length})
+                  {t('companies.notesTab')}
                 </h2>
                 <Button
                   size="sm"

@@ -267,7 +267,7 @@ export const LinkedInDebugInterface: React.FC = () => {
           <button
             onClick={startEnhancedScraping}
             disabled={isScrapingActive || !query.trim()}
-            className="flex items-center px-6 py-3 bg-blue-primary text-white rounded-md hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center px-6 py-3 bg-action-primary text-action-primary-foreground rounded-md hover:bg-action-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play className="w-4 h-4 mr-2" />
             {isScrapingActive ? 'Scraping...' : 'Start Enhanced Scraping'}
@@ -350,7 +350,7 @@ export const LinkedInDebugInterface: React.FC = () => {
 
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div
-                className="bg-blue-primary h-2 rounded-full transition-all duration-300"
+                className="bg-action-primary h-2 rounded-full transition-all duration-300"
                 style={{ width: `${progress.progress}%` }}
               ></div>
             </div>
@@ -374,7 +374,7 @@ export const LinkedInDebugInterface: React.FC = () => {
               <div
                 key={index}
                 onClick={() => handleProfileSelection(candidate)}
-                className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-colors"
+                className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-blue-50 hover:border-action-300 transition-colors"
               >
                 <div className="flex items-center space-x-4">
                   {/* Profile Image */}
@@ -403,7 +403,7 @@ export const LinkedInDebugInterface: React.FC = () => {
                       </p>
                     )}
                     {candidate.company && (
-                      <p className="text-blue-600 text-sm mt-1">
+                      <p className="text-action-600 text-sm mt-1">
                         🏢 {candidate.company}
                       </p>
                     )}
@@ -479,7 +479,7 @@ export const LinkedInDebugInterface: React.FC = () => {
                       href={scrapingResults.profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-600 hover:underline ml-1"
+                      className="text-action-600 hover:underline ml-1"
                     >
                       View Profile
                     </a>

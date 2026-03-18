@@ -3,9 +3,35 @@
  * Tests handler registration, validation, rate limiting, and error handling
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
 import { z } from 'zod';
 import type { IpcMainInvokeEvent } from 'electron';
+
+// Control app.isPackaged via this variable — set before importing IPCHandlerFactory
+let mockIsPackaged = false;
+
+vi.mock('electron', () => ({
+  app: {
+    get isPackaged() {
+      return mockIsPackaged;
+    },
+    getPath: vi.fn((name: string) => `/mock-path/${name}`),
+    getVersion: vi.fn(() => '1.0.0'),
+    getName: vi.fn(() => 'PersonalFlow'),
+    isReady: vi.fn(() => true),
+    whenReady: vi.fn().mockResolvedValue(undefined),
+    quit: vi.fn(),
+    on: vi.fn(),
+    once: vi.fn(),
+  },
+  ipcMain: {
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeHandler: vi.fn(),
+    removeAllListeners: vi.fn(),
+  },
+}));
+
+import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
 
 // Mock UserSessionManager
 class MockUserSessionManager {
@@ -21,10 +47,16 @@ class MockUserSessionManager {
 }
 
 // Mock IpcMainInvokeEvent
-function createMockEvent(senderId: number = 1): IpcMainInvokeEvent {
+function createMockEvent(
+  senderId: number = 1,
+  senderFrameUrl: string = 'app://./index.html'
+): IpcMainInvokeEvent {
   return {
     sender: {
       id: senderId,
+    },
+    senderFrame: {
+      url: senderFrameUrl,
     },
   } as IpcMainInvokeEvent;
 }
@@ -34,6 +66,7 @@ describe('IPCHandlerFactory Unit Tests', () => {
   let userSessionManager: MockUserSessionManager;
 
   beforeEach(() => {
+    mockIsPackaged = false; // default to dev mode
     userSessionManager = new MockUserSessionManager();
     factory = new IPCHandlerFactory(userSessionManager);
   });
@@ -126,7 +159,9 @@ describe('IPCHandlerFactory Unit Tests', () => {
         age: z.number().int().positive(),
       });
 
-      const mockHandler = vi.fn().mockResolvedValue({ success: true, data: 'valid' });
+      const mockHandler = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'valid' });
 
       factory.register({
         channel: 'test:validate',
@@ -208,7 +243,11 @@ describe('IPCHandlerFactory Unit Tests', () => {
 
       // Make 5 requests (within limit)
       for (let i = 0; i < 5; i++) {
-        const result = checkRateLimit('test:channel', mockEvent, rateLimitConfig);
+        const result = checkRateLimit(
+          'test:channel',
+          mockEvent,
+          rateLimitConfig
+        );
         expect(result.allowed).toBe(true);
       }
     });
@@ -222,12 +261,20 @@ describe('IPCHandlerFactory Unit Tests', () => {
 
       // Make 3 requests (within limit)
       for (let i = 0; i < 3; i++) {
-        const result = checkRateLimit('test:channel', mockEvent, rateLimitConfig);
+        const result = checkRateLimit(
+          'test:channel',
+          mockEvent,
+          rateLimitConfig
+        );
         expect(result.allowed).toBe(true);
       }
 
       // 4th request should be blocked
-      const blockedResult = checkRateLimit('test:channel', mockEvent, rateLimitConfig);
+      const blockedResult = checkRateLimit(
+        'test:channel',
+        mockEvent,
+        rateLimitConfig
+      );
       expect(blockedResult.allowed).toBe(false);
       expect(blockedResult.retryAfter).toBeGreaterThan(0);
     });
@@ -245,11 +292,19 @@ describe('IPCHandlerFactory Unit Tests', () => {
       checkRateLimit('test:channel', client1, rateLimitConfig);
 
       // Client 1's 3rd request should be blocked
-      const client1Blocked = checkRateLimit('test:channel', client1, rateLimitConfig);
+      const client1Blocked = checkRateLimit(
+        'test:channel',
+        client1,
+        rateLimitConfig
+      );
       expect(client1Blocked.allowed).toBe(false);
 
       // Client 2 should still be able to make requests
-      const client2Result = checkRateLimit('test:channel', client2, rateLimitConfig);
+      const client2Result = checkRateLimit(
+        'test:channel',
+        client2,
+        rateLimitConfig
+      );
       expect(client2Result.allowed).toBe(true);
     });
 
@@ -264,7 +319,11 @@ describe('IPCHandlerFactory Unit Tests', () => {
       checkRateLimit('test:channel', mockEvent, rateLimitConfig);
       checkRateLimit('test:channel', mockEvent, rateLimitConfig);
 
-      const blockedResult = checkRateLimit('test:channel', mockEvent, rateLimitConfig);
+      const blockedResult = checkRateLimit(
+        'test:channel',
+        mockEvent,
+        rateLimitConfig
+      );
       expect(blockedResult.allowed).toBe(false);
 
       // Manually expire the window
@@ -274,7 +333,11 @@ describe('IPCHandlerFactory Unit Tests', () => {
       clientLimit.resetTime = Date.now() - 1; // Expire the window
 
       // Next request should be allowed
-      const allowedResult = checkRateLimit('test:channel', mockEvent, rateLimitConfig);
+      const allowedResult = checkRateLimit(
+        'test:channel',
+        mockEvent,
+        rateLimitConfig
+      );
       expect(allowedResult.allowed).toBe(true);
     });
   });
@@ -352,7 +415,9 @@ describe('IPCHandlerFactory Unit Tests', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'development';
 
-      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(factory);
+      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(
+        factory
+      );
       const error = new Error('Detailed database error: SQLITE_CONSTRAINT');
 
       const sanitized = sanitizeError(error);
@@ -366,7 +431,9 @@ describe('IPCHandlerFactory Unit Tests', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
 
-      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(factory);
+      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(
+        factory
+      );
       const error = new Error('UNIQUE constraint failed');
 
       const sanitized = sanitizeError(error);
@@ -381,13 +448,15 @@ describe('IPCHandlerFactory Unit Tests', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
 
-      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(factory);
+      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(
+        factory
+      );
 
       const errorMap = {
-        'SQLITE_BUSY': 'Database is busy. Please try again.',
-        'ECONNREFUSED': 'Service temporarily unavailable.',
-        'ETIMEDOUT': 'Request timed out. Please try again.',
-        'EACCES': 'Permission denied.',
+        SQLITE_BUSY: 'Database is busy. Please try again.',
+        ECONNREFUSED: 'Service temporarily unavailable.',
+        ETIMEDOUT: 'Request timed out. Please try again.',
+        EACCES: 'Permission denied.',
         'FOREIGN KEY constraint failed': 'Related data not found.',
       };
 
@@ -404,12 +473,16 @@ describe('IPCHandlerFactory Unit Tests', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
 
-      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(factory);
+      const sanitizeError = (factory as any).sanitizeErrorForClient.bind(
+        factory
+      );
       const error = new Error('Some unknown internal error');
 
       const sanitized = sanitizeError(error);
 
-      expect(sanitized).toBe('An unexpected error occurred. Please try again or contact support.');
+      expect(sanitized).toBe(
+        'An unexpected error occurred. Please try again or contact support.'
+      );
 
       process.env.NODE_ENV = originalEnv;
     });
@@ -417,7 +490,9 @@ describe('IPCHandlerFactory Unit Tests', () => {
 
   describe('Request Context Integration', () => {
     it('should generate correlation ID for request tracking', () => {
-      const generateCorrelationId = (factory as any).generateCorrelationId.bind(factory);
+      const generateCorrelationId = (factory as any).generateCorrelationId.bind(
+        factory
+      );
 
       const id1 = generateCorrelationId();
       const id2 = generateCorrelationId();
@@ -474,13 +549,21 @@ describe('IPCHandlerFactory Unit Tests', () => {
 
       // Manually trigger rate limit checks
       const checkRateLimit = (factory as any).checkRateLimit.bind(factory);
-      checkRateLimit('metrics:ratelimit', mockEvent, { maxRequests: 5, windowMs: 60000 });
-      checkRateLimit('metrics:ratelimit', mockEvent, { maxRequests: 5, windowMs: 60000 });
+      checkRateLimit('metrics:ratelimit', mockEvent, {
+        maxRequests: 5,
+        windowMs: 60000,
+      });
+      checkRateLimit('metrics:ratelimit', mockEvent, {
+        maxRequests: 5,
+        windowMs: 60000,
+      });
 
       const stats = factory.getStatistics();
 
       expect(stats['rateLimit_metrics:ratelimit']).toBeDefined();
-      expect(stats['rateLimit_metrics:ratelimit'].totalClients).toBeGreaterThan(0);
+      expect(stats['rateLimit_metrics:ratelimit'].totalClients).toBeGreaterThan(
+        0
+      );
     });
 
     it('should provide client-specific rate limit stats', () => {
@@ -494,32 +577,107 @@ describe('IPCHandlerFactory Unit Tests', () => {
       });
 
       const checkRateLimit = (factory as any).checkRateLimit.bind(factory);
-      checkRateLimit('metrics:clients', client1, { maxRequests: 3, windowMs: 60000 });
-      checkRateLimit('metrics:clients', client2, { maxRequests: 3, windowMs: 60000 });
+      checkRateLimit('metrics:clients', client1, {
+        maxRequests: 3,
+        windowMs: 60000,
+      });
+      checkRateLimit('metrics:clients', client2, {
+        maxRequests: 3,
+        windowMs: 60000,
+      });
 
       const stats = factory.getStatistics();
 
       expect(stats['rateLimit_metrics:clients'].clients.length).toBe(2);
-      expect(stats['rateLimit_metrics:clients'].clients[0].calls).toBeGreaterThan(0);
+      expect(
+        stats['rateLimit_metrics:clients'].clients[0].calls
+      ).toBeGreaterThan(0);
     });
   });
 
   describe('Authentication Checks', () => {
-    it('should allow authenticated requests when requireAuth is false', () => {
+    it('should authenticate requests from app:// origin in dev mode', () => {
+      mockIsPackaged = false;
       const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
-      const mockEvent = createMockEvent(1);
+      const mockEvent = createMockEvent(1, 'app://./index.html');
 
-      // In desktop app, always returns true currently
       const result = isAuthenticated(mockEvent);
       expect(result).toBe(true);
     });
 
-    it('should trust renderer process by default', () => {
+    it('should authenticate requests from app:// origin in production mode', () => {
+      mockIsPackaged = true;
       const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
-      const mockEvent = createMockEvent(999);
+      const mockEvent = createMockEvent(1, 'app://./index.html');
 
       const result = isAuthenticated(mockEvent);
       expect(result).toBe(true);
+    });
+
+    it('should authenticate requests from file:// origin in dev mode', () => {
+      mockIsPackaged = false;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(999, 'file:///path/to/index.html');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(true);
+    });
+
+    it('should reject requests from file:// origin in production mode', () => {
+      mockIsPackaged = true;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(999, 'file:///path/to/index.html');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from http:// origin always (dev mode)', () => {
+      mockIsPackaged = false;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'http://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from http:// origin always (production mode)', () => {
+      mockIsPackaged = true;
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'http://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests from https:// origin always', () => {
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = createMockEvent(1, 'https://malicious.com');
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests with empty sender URL', () => {
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = {
+        sender: { id: 1 },
+        senderFrame: { url: '' },
+      } as IpcMainInvokeEvent;
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
+    });
+
+    it('should reject requests with null senderFrame', () => {
+      const isAuthenticated = (factory as any).isAuthenticated.bind(factory);
+      const mockEvent = {
+        sender: { id: 1 },
+        senderFrame: null,
+      } as IpcMainInvokeEvent;
+
+      const result = isAuthenticated(mockEvent);
+      expect(result).toBe(false);
     });
   });
 

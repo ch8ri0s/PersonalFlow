@@ -42,7 +42,7 @@ export const UndoDialogFooter: React.FC<UndoDialogFooterProps> = ({
         type="button"
         onClick={onConfirm}
         disabled={isUndoing}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-yellow-600 text-white text-sm font-medium hover:bg-yellow-700 transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-warning-600 text-white text-sm font-medium hover:bg-warning-800 transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-warning-600 focus:ring-offset-2"
         aria-label={
           isUndoing ? 'Undoing merge operation...' : 'Confirm undo merge'
         }

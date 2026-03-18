@@ -2,6 +2,7 @@
 import React from 'react';
 import { SidePanel } from './SidePanel';
 import { Contact } from '../../types/contacts';
+import { Badge } from '../../ui';
 import {
   Mail,
   MessageSquare,
@@ -146,9 +147,9 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
           <h2 className="contact-info-heading">Tags</h2>
           <div className="tags-container">
             {contact.tags.map((tag) => (
-              <span key={tag} className="contact-tag">
+              <Badge key={tag} variant="secondary" className="text-xs">
                 {tag}
-              </span>
+              </Badge>
             ))}
           </div>
         </div>

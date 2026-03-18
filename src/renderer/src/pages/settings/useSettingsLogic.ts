@@ -10,10 +10,11 @@ import {
   useSettings,
   useIntegrationStatus,
   useSettingsSearch,
-  usePostHogAnalytics,
+  useTranslation,
 } from '../../hooks';
 import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
+import { analyticsService } from '../../services/AnalyticsService';
 import type {
   IntegrationStatus,
   IntegrationService,
@@ -34,146 +35,149 @@ export interface SettingsTab {
  * Static registry of searchable settings items.
  * Each item maps to a tab so the search can auto-navigate.
  */
-const SETTINGS_ITEMS = [
-  // General tab
-  {
-    id: 'theme',
-    title: 'Theme',
-    description: 'Light, dark, or system theme',
-    keywords: ['appearance', 'dark mode', 'light mode', 'color'],
-    tabId: 'general',
-  },
-  {
-    id: 'language',
-    title: 'Language',
-    description: 'Display language',
-    keywords: ['locale', 'english', 'french', 'français'],
-    tabId: 'general',
-  },
-  {
-    id: 'display-density',
-    title: 'Display Density',
-    description: 'Spacing between interface elements',
-    keywords: ['compact', 'comfortable', 'spacing'],
-    tabId: 'general',
-  },
-  {
-    id: 'pagination',
-    title: 'Table Pagination',
-    description: 'Items per page in tables',
-    keywords: ['page size', 'rows', 'contacts per page'],
-    tabId: 'general',
-  },
-  {
-    id: 'auto-update',
-    title: 'Auto Update',
-    description: 'Automatic application updates',
-    keywords: ['update', 'version'],
-    tabId: 'general',
-  },
-  // Profile tab
-  {
-    id: 'profile-name',
-    title: 'Display Name',
-    description: 'Your profile name',
-    keywords: ['name', 'user', 'identity'],
-    tabId: 'profile',
-  },
-  {
-    id: 'profile-email',
-    title: 'Email',
-    description: 'Your profile email',
-    keywords: ['email', 'address'],
-    tabId: 'profile',
-  },
-  {
-    id: 'profile-avatar',
-    title: 'Avatar',
-    description: 'Profile picture',
-    keywords: ['photo', 'image', 'picture'],
-    tabId: 'profile',
-  },
-  // Privacy tab
-  {
-    id: 'data-storage',
-    title: 'Data Storage',
-    description: 'Local data storage settings',
-    keywords: ['database', 'local', 'storage'],
-    tabId: 'privacy',
-  },
-  {
-    id: 'consent',
-    title: 'Consent Management',
-    description: 'Integration consent controls',
-    keywords: ['permission', 'access', 'integration consent'],
-    tabId: 'privacy',
-  },
-  {
-    id: 'telemetry',
-    title: 'Telemetry',
-    description: 'Analytics and telemetry settings',
-    keywords: ['analytics', 'tracking', 'usage data'],
-    tabId: 'privacy',
-  },
-  {
-    id: 'audit-log',
-    title: 'Audit Log',
-    description: 'Activity audit log',
-    keywords: ['log', 'history', 'activity'],
-    tabId: 'privacy',
-  },
-  // Integrations tab
-  {
-    id: 'gmail',
-    title: 'Gmail',
-    description: 'Gmail integration',
-    keywords: ['email', 'google', 'mail'],
-    tabId: 'integrations',
-  },
-  {
-    id: 'linkedin',
-    title: 'LinkedIn',
-    description: 'LinkedIn integration',
-    keywords: ['social', 'professional', 'network'],
-    tabId: 'integrations',
-  },
-  {
-    id: 'apple-contacts',
-    title: 'Apple Contacts',
-    description: 'macOS Contacts sync',
-    keywords: ['mac', 'contacts', 'sync', 'import'],
-    tabId: 'integrations',
-  },
-  // AI tab
-  {
-    id: 'ai-model',
-    title: 'AI Model',
-    description: 'AI model selection',
-    keywords: ['model', 'provider', 'openai', 'local', 'embedded'],
-    tabId: 'ai',
-  },
-  {
-    id: 'api-key',
-    title: 'API Key',
-    description: 'OpenAI API key configuration',
-    keywords: ['key', 'openai', 'authentication'],
-    tabId: 'ai',
-  },
-  {
-    id: 'prompts',
-    title: 'Prompt Management',
-    description: 'AI prompt templates',
-    keywords: ['prompt', 'template', 'customize'],
-    tabId: 'ai',
-  },
-  {
-    id: 'deduplication',
-    title: 'Deduplication',
-    description: 'Duplicate detection thresholds',
-    keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
-    tabId: 'ai',
-  },
-];
+/** Build searchable settings items with translated titles/descriptions */
+function buildSettingsItems(tSettings: (key: string) => string) {
+  return [
+    // General tab
+    {
+      id: 'theme',
+      title: tSettings('items.theme.title'),
+      description: tSettings('items.theme.description'),
+      keywords: ['appearance', 'dark mode', 'light mode', 'color'],
+      tabId: 'general',
+    },
+    {
+      id: 'language',
+      title: tSettings('items.language.title'),
+      description: tSettings('items.language.description'),
+      keywords: ['locale', 'english', 'french', 'français'],
+      tabId: 'general',
+    },
+    {
+      id: 'display-density',
+      title: tSettings('items.displayDensity.title'),
+      description: tSettings('items.displayDensity.description'),
+      keywords: ['compact', 'comfortable', 'spacing'],
+      tabId: 'general',
+    },
+    {
+      id: 'pagination',
+      title: tSettings('items.pagination.title'),
+      description: tSettings('items.pagination.description'),
+      keywords: ['page size', 'rows', 'contacts per page'],
+      tabId: 'general',
+    },
+    {
+      id: 'auto-update',
+      title: tSettings('items.autoUpdate.title'),
+      description: tSettings('items.autoUpdate.description'),
+      keywords: ['update', 'version'],
+      tabId: 'general',
+    },
+    // Profile tab
+    {
+      id: 'profile-name',
+      title: tSettings('items.profileName.title'),
+      description: tSettings('items.profileName.description'),
+      keywords: ['name', 'user', 'identity'],
+      tabId: 'profile',
+    },
+    {
+      id: 'profile-email',
+      title: tSettings('items.profileEmail.title'),
+      description: tSettings('items.profileEmail.description'),
+      keywords: ['email', 'address'],
+      tabId: 'profile',
+    },
+    {
+      id: 'profile-avatar',
+      title: tSettings('items.profileAvatar.title'),
+      description: tSettings('items.profileAvatar.description'),
+      keywords: ['photo', 'image', 'picture'],
+      tabId: 'profile',
+    },
+    // Privacy tab
+    {
+      id: 'data-storage',
+      title: tSettings('items.dataStorage.title'),
+      description: tSettings('items.dataStorage.description'),
+      keywords: ['database', 'local', 'storage'],
+      tabId: 'privacy',
+    },
+    {
+      id: 'consent',
+      title: tSettings('items.consent.title'),
+      description: tSettings('items.consent.description'),
+      keywords: ['permission', 'access', 'integration consent'],
+      tabId: 'privacy',
+    },
+    {
+      id: 'telemetry',
+      title: tSettings('items.telemetry.title'),
+      description: tSettings('items.telemetry.description'),
+      keywords: ['analytics', 'tracking', 'usage data'],
+      tabId: 'privacy',
+    },
+    {
+      id: 'audit-log',
+      title: tSettings('items.auditLog.title'),
+      description: tSettings('items.auditLog.description'),
+      keywords: ['log', 'history', 'activity'],
+      tabId: 'privacy',
+    },
+    // Integrations tab
+    {
+      id: 'gmail',
+      title: tSettings('items.gmail.title'),
+      description: tSettings('items.gmail.description'),
+      keywords: ['email', 'google', 'mail'],
+      tabId: 'integrations',
+    },
+    {
+      id: 'linkedin',
+      title: tSettings('items.linkedin.title'),
+      description: tSettings('items.linkedin.description'),
+      keywords: ['social', 'professional', 'network'],
+      tabId: 'integrations',
+    },
+    {
+      id: 'apple-contacts',
+      title: tSettings('items.appleContacts.title'),
+      description: tSettings('items.appleContacts.description'),
+      keywords: ['mac', 'contacts', 'sync', 'import'],
+      tabId: 'integrations',
+    },
+    // AI tab
+    {
+      id: 'ai-model',
+      title: tSettings('items.aiModel.title'),
+      description: tSettings('items.aiModel.description'),
+      keywords: ['model', 'provider', 'openai', 'local', 'embedded'],
+      tabId: 'ai',
+    },
+    {
+      id: 'api-key',
+      title: tSettings('items.apiKey.title'),
+      description: tSettings('items.apiKey.description'),
+      keywords: ['key', 'openai', 'authentication'],
+      tabId: 'ai',
+    },
+    {
+      id: 'prompts',
+      title: tSettings('items.prompts.title'),
+      description: tSettings('items.prompts.description'),
+      keywords: ['prompt', 'template', 'customize'],
+      tabId: 'ai',
+    },
+    {
+      id: 'deduplication',
+      title: tSettings('items.deduplication.title'),
+      description: tSettings('items.deduplication.description'),
+      keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
+      tabId: 'ai',
+    },
+  ];
+}
 
 // Default AI prompts configuration
 const DEFAULT_PROMPTS: PromptCategory[] = [
@@ -221,6 +225,7 @@ const DEFAULT_PROMPTS: PromptCategory[] = [
 
 // Helper function to create integration services
 const createIntegrationServices = (
+  tSettings: (key: string) => string,
   gmailStatus: IntegrationStatus | null,
   linkedinStatus: IntegrationStatus | null,
   macContactsStatus: IntegrationStatus | null
@@ -228,16 +233,16 @@ const createIntegrationServices = (
   const services: IntegrationService[] = [
     {
       id: 'gmail',
-      name: 'Gmail',
+      name: tSettings('integrationServices.gmail.name'),
       icon: Mail,
-      description: 'Sync contacts and emails',
+      description: tSettings('integrationServices.gmail.description'),
       status: gmailStatus || { connected: false },
     },
     {
       id: 'linkedin',
-      name: 'LinkedIn',
+      name: tSettings('integrationServices.linkedin.name'),
       icon: Linkedin,
-      description: 'Capture LinkedIn profiles with Chrome extension',
+      description: tSettings('integrationServices.linkedin.description'),
       status: linkedinStatus || { connected: false },
     },
   ];
@@ -245,9 +250,9 @@ const createIntegrationServices = (
   if ((window as any).electron?.platform === 'darwin') {
     services.push({
       id: 'macContacts',
-      name: 'Apple Contacts',
+      name: tSettings('integrationServices.appleContacts.name'),
       icon: User,
-      description: 'Sync with Apple Contacts app',
+      description: tSettings('integrationServices.appleContacts.description'),
       status: macContactsStatus || { connected: false },
     });
   }
@@ -325,6 +330,7 @@ export function useSettingsLogic(
     updateSetting,
     showMessage,
   } = useSettings();
+  const { tSettings } = useTranslation();
 
   const {
     gmailStatus,
@@ -336,9 +342,10 @@ export function useSettingsLogic(
     loadAllStatuses,
   } = useIntegrationStatus();
 
+  const settingsItems = buildSettingsItems(tSettings);
+
   const { searchQuery, searchResults, handleSearch, activeTabIds } =
-    useSettingsSearch(SETTINGS_ITEMS);
-  const { trackEvent } = usePostHogAnalytics();
+    useSettingsSearch(settingsItems);
 
   // Local state
   const [activeTab, setActiveTab] = useState<string>('general');
@@ -354,13 +361,6 @@ export function useSettingsLogic(
     loadAllStatuses();
   }, [loadAllStatuses]);
 
-  // Track tab changes
-  useEffect(() => {
-    if (activeTab) {
-      trackEvent('settings_tab_viewed', { tab: activeTab });
-    }
-  }, [activeTab, trackEvent]);
-
   // Handle search navigation — switch to the first matching tab
   useEffect(() => {
     if (activeTabIds.length > 0 && !activeTabIds.includes(activeTab)) {
@@ -370,6 +370,7 @@ export function useSettingsLogic(
 
   // Integration services configuration
   const integrationServices = createIntegrationServices(
+    tSettings,
     gmailStatus,
     linkedinStatus,
     macContactsStatus
@@ -391,9 +392,12 @@ export function useSettingsLogic(
   const handleTabChange = useCallback(
     (tab: string) => {
       setActiveTab(tab);
-      trackEvent('settings_tab_changed', { from: activeTab, to: tab });
+      analyticsService.trackEvent('settings_tab_changed', {
+        from: activeTab,
+        to: tab,
+      });
     },
-    [activeTab, trackEvent]
+    [activeTab]
   );
 
   const handleUpdateSetting = useCallback(
@@ -403,17 +407,20 @@ export function useSettingsLogic(
         unknown
       >);
       updateSetting(key, value);
-      trackEvent('setting_changed', { setting: key, value });
+      analyticsService.trackEvent('setting_changed', {
+        setting: key,
+        value,
+      });
     },
-    [updateSetting, trackEvent]
+    [updateSetting]
   );
 
   const handleThemeModeChange = useCallback(
     (mode: 'light' | 'dark' | 'system') => {
       setThemeMode(mode);
-      trackEvent('theme_changed', { theme: mode });
+      analyticsService.trackEvent('theme_changed', { theme: mode });
     },
-    [setThemeMode, trackEvent]
+    [setThemeMode]
   );
 
   // Prompt management functions
@@ -432,7 +439,7 @@ export function useSettingsLogic(
             updatePromptInCategory(prev, category, key, template)
           );
 
-          trackEvent('prompt_saved', { category, key });
+          analyticsService.trackEvent('prompt_saved', { category, key });
         } else {
           throw new Error(result.error || 'Failed to save prompt');
         }
@@ -441,7 +448,7 @@ export function useSettingsLogic(
         throw error;
       }
     },
-    [trackEvent]
+    []
   );
 
   const handleResetPrompts = useCallback(async () => {
@@ -454,17 +461,17 @@ export function useSettingsLogic(
       if (result.success) {
         // Reset local state to defaults
         setAvailablePrompts(DEFAULT_PROMPTS);
-        trackEvent('prompts_reset');
-        showMessage('success', 'Prompts reset to defaults successfully');
+        analyticsService.trackEvent('prompts_reset');
+        showMessage('success', tSettings('prompts.resetSuccess'));
       } else {
         throw new Error(result.error || 'Failed to reset prompts');
       }
     } catch (error) {
       logger.error('Failed to reset prompts:', error as Record<string, any>);
-      showMessage('error', 'Failed to reset prompts');
+      showMessage('error', tSettings('prompts.resetError'));
       throw error;
     }
-  }, [trackEvent, showMessage]);
+  }, [showMessage, tSettings]);
 
   return {
     // State

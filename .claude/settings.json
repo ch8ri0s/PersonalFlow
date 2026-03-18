@@ -6,5 +6,6 @@
       "Bash(git commit *)",
       "Bash(npx vitest *)"
     ]
-  }
+  },
+  "env": { "ENABLE_LSP_TOOL": "1" }
 }

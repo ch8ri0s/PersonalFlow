@@ -224,10 +224,9 @@ describe('LinkedIn API Integration', () => {
   });
 
   describe('health check', () => {
-    it('returns status and version', () => {
+    it('returns status ok', () => {
       const result = handleHealthCheck();
-      expect(result.status).toBe('ok');
-      expect(result.version).toBeDefined();
+      expect(result).toEqual({ status: 'ok' });
     });
   });
 

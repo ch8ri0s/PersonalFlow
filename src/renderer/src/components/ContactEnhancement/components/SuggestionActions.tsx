@@ -28,7 +28,7 @@ export const SuggestionActions: React.FC<SuggestionActionsProps> = ({
           data-testid={`${dataTestId}-accept`}
           onClick={() => onAccept(suggestion.field)}
           size="sm"
-          className="bg-green-600 hover:bg-green-700 text-primary-foreground"
+          className="bg-success-600 hover:bg-success-700 text-primary-foreground"
         >
           <CheckCircle className="w-4 h-4 mr-1" />
           Accept
@@ -50,7 +50,7 @@ export const SuggestionActions: React.FC<SuggestionActionsProps> = ({
     return (
       <div
         data-testid={`${dataTestId}-accepted`}
-        className="flex items-center space-x-2 text-green-700 dark:text-green-300"
+        className="flex items-center space-x-2 text-success-700 dark:text-success-300"
       >
         <CheckCircle className="w-4 h-4" />
         <span className="text-sm font-medium">Accepted</span>
@@ -59,7 +59,7 @@ export const SuggestionActions: React.FC<SuggestionActionsProps> = ({
           onClick={() => onReject(suggestion.field)}
           variant="ghost"
           size="sm"
-          className="h-auto p-0 text-green-700 dark:text-green-300"
+          className="h-auto p-0 text-success-700 dark:text-success-300"
         >
           Undo
         </Button>
@@ -70,7 +70,7 @@ export const SuggestionActions: React.FC<SuggestionActionsProps> = ({
   return (
     <div
       data-testid={`${dataTestId}-rejected`}
-      className="flex items-center space-x-2 text-red-700 dark:text-red-300"
+      className="flex items-center space-x-2 text-error-700 dark:text-error-300"
     >
       <XCircle className="w-4 h-4" />
       <span className="text-sm font-medium">Rejected</span>
@@ -79,7 +79,7 @@ export const SuggestionActions: React.FC<SuggestionActionsProps> = ({
         onClick={() => onAccept(suggestion.field)}
         variant="ghost"
         size="sm"
-        className="h-auto p-0 text-red-700 dark:text-red-300"
+        className="h-auto p-0 text-error-700 dark:text-error-300"
       >
         Undo
       </Button>

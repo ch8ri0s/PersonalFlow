@@ -55,28 +55,28 @@ interface DiffStyles {
 
 const DIFF_STYLES: Record<DiffType, DiffStyles> = {
   added: {
-    bg: 'bg-green-50',
-    border: 'border-green-200',
-    text: 'text-green-900',
+    bg: 'bg-success-50',
+    border: 'border-success-200',
+    text: 'text-success-800',
     icon: <FaPlus className="h-3 w-3" />,
-    iconBg: 'bg-green-100',
-    iconText: 'text-green-800',
+    iconBg: 'bg-success-100',
+    iconText: 'text-success-800',
   },
   removed: {
-    bg: 'bg-red-50',
-    border: 'border-red-200',
-    text: 'text-red-900',
+    bg: 'bg-error-50',
+    border: 'border-error-300',
+    text: 'text-error-950',
     icon: <FaMinus className="h-3 w-3" />,
-    iconBg: 'bg-red-100',
-    iconText: 'text-red-800',
+    iconBg: 'bg-error-100',
+    iconText: 'text-error-700',
   },
   modified: {
-    bg: 'bg-yellow-50',
-    border: 'border-yellow-200',
-    text: 'text-yellow-900',
+    bg: 'bg-warning-50',
+    border: 'border-warning-200',
+    text: 'text-warning-800',
     icon: <FaExclamationCircle className="h-3 w-3" />,
-    iconBg: 'bg-yellow-100',
-    iconText: 'text-yellow-800',
+    iconBg: 'bg-warning-100',
+    iconText: 'text-warning-800',
   },
   unchanged: {
     bg: 'bg-background',
@@ -194,22 +194,22 @@ export const DiffBadge: React.FC<DiffBadgeProps> = ({ type, label }) => {
     switch (type) {
       case 'added':
         return {
-          bg: 'bg-green-100',
-          text: 'text-green-800',
+          bg: 'bg-success-100',
+          text: 'text-success-800',
           icon: <FaPlus className="h-3 w-3" />,
           defaultLabel: 'Added',
         };
       case 'removed':
         return {
-          bg: 'bg-red-100',
-          text: 'text-red-800',
+          bg: 'bg-error-100',
+          text: 'text-error-700',
           icon: <FaMinus className="h-3 w-3" />,
           defaultLabel: 'Removed',
         };
       case 'modified':
         return {
-          bg: 'bg-yellow-100',
-          text: 'text-yellow-800',
+          bg: 'bg-warning-100',
+          text: 'text-warning-800',
           icon: <FaExclamationCircle className="h-3 w-3" />,
           defaultLabel: 'Modified',
         };
@@ -310,8 +310,8 @@ export const InlineDiff: React.FC<InlineDiffProps> = ({
       <div className="flex items-center gap-3 text-sm">
         {/* Old Value */}
         <div className="flex items-center gap-2 flex-1">
-          <FaMinus className="h-3 w-3 text-red-600 flex-shrink-0" />
-          <span className="text-red-900 line-through">{oldFormatted}</span>
+          <FaMinus className="h-3 w-3 text-error-600 flex-shrink-0" />
+          <span className="text-error-950 line-through">{oldFormatted}</span>
         </div>
 
         {/* Arrow */}
@@ -319,8 +319,8 @@ export const InlineDiff: React.FC<InlineDiffProps> = ({
 
         {/* New Value */}
         <div className="flex items-center gap-2 flex-1">
-          <FaPlus className="h-3 w-3 text-green-600 flex-shrink-0" />
-          <span className="text-green-900 font-medium">{newFormatted}</span>
+          <FaPlus className="h-3 w-3 text-success-600 flex-shrink-0" />
+          <span className="text-success-800 font-medium">{newFormatted}</span>
         </div>
       </div>
     </div>

@@ -28,8 +28,10 @@ vi.mock('electron-updater', () => ({
     autoUpdater: {
       on: vi.fn(),
       downloadUpdate: vi.fn(),
+      checkForUpdates: vi.fn(),
       quitAndInstall: vi.fn(),
       removeAllListeners: vi.fn(),
+      autoDownload: false,
     },
   },
 }));
@@ -324,6 +326,110 @@ describe('Update IPC Handlers', () => {
 
       // Depending on timing, either succeeds or reports service unavailable
       expect(result.success).toBeDefined();
+    });
+  });
+
+  describe('wireAutoUpdateSetting (M3)', () => {
+    it('should enable autoDownload when setting is true', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+      };
+      const servicesWithSettings = {
+        kgSettingsService: mockSettingsService,
+      } as any;
+
+      const { registerUpdateHandlers } =
+        await import('../../../src/electron/handlers/migrated/updateHandlers');
+      registerUpdateHandlers(factory, servicesWithSettings);
+
+      // wireAutoUpdateSetting is fire-and-forget, wait for it to settle
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(mockSettingsService.getSetting).toHaveBeenCalledWith(
+        'app.autoUpdate'
+      );
+      expect(autoUpdater.autoDownload).toBe(true);
+    });
+
+    it('should disable autoDownload when setting is false', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: false }),
+      };
+      const servicesWithSettings = {
+        kgSettingsService: mockSettingsService,
+      } as any;
+
+      const { registerUpdateHandlers } =
+        await import('../../../src/electron/handlers/migrated/updateHandlers');
+      registerUpdateHandlers(factory, servicesWithSettings);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(mockSettingsService.getSetting).toHaveBeenCalledWith(
+        'app.autoUpdate'
+      );
+      expect(autoUpdater.autoDownload).toBe(false);
+    });
+
+    it('should not change autoDownload when setting is null', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: null }),
+      };
+      const servicesWithSettings = {
+        kgSettingsService: mockSettingsService,
+      } as any;
+
+      // Set a known value first
+      autoUpdater.autoDownload = false;
+
+      const { registerUpdateHandlers } =
+        await import('../../../src/electron/handlers/migrated/updateHandlers');
+      registerUpdateHandlers(factory, servicesWithSettings);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(mockSettingsService.getSetting).toHaveBeenCalledWith(
+        'app.autoUpdate'
+      );
+      // Should remain unchanged
+      expect(autoUpdater.autoDownload).toBe(false);
+    });
+
+    it('should not crash when settingsService is not available', async () => {
+      const servicesNoSettings = {
+        kgSettingsService: null,
+      } as any;
+
+      const { registerUpdateHandlers } =
+        await import('../../../src/electron/handlers/migrated/updateHandlers');
+
+      // Should not throw
+      expect(() => {
+        registerUpdateHandlers(factory, servicesNoSettings);
+      }).not.toThrow();
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    it('should handle getSetting rejection gracefully', async () => {
+      const mockSettingsService = {
+        getSetting: vi.fn().mockRejectedValue(new Error('DB not available')),
+      };
+      const servicesWithSettings = {
+        kgSettingsService: mockSettingsService,
+      } as any;
+
+      const { registerUpdateHandlers } =
+        await import('../../../src/electron/handlers/migrated/updateHandlers');
+
+      // Should not throw
+      registerUpdateHandlers(factory, servicesWithSettings);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(mockSettingsService.getSetting).toHaveBeenCalledWith(
+        'app.autoUpdate'
+      );
     });
   });
 });

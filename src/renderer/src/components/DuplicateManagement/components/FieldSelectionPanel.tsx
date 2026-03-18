@@ -57,7 +57,7 @@ export const FieldSelectionPanel: React.FC<FieldSelectionPanelProps> = ({
             {required && <span className="text-destructive ml-1">*</span>}
           </Label>
           {isSelected && (
-            <Check className="h-4 w-4 text-green-600" aria-hidden="true" />
+            <Check className="h-4 w-4 text-success-600" aria-hidden="true" />
           )}
         </div>
         {options.length > 1 && (

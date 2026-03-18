@@ -132,9 +132,9 @@ export function formatConfidence(confidence: number): string {
  * Get color class for confidence level
  */
 export function getConfidenceColor(confidence: number): string {
-  if (confidence >= 90) return 'text-red-600 dark:text-red-400';
-  if (confidence >= 70) return 'text-amber-600 dark:text-amber-400';
-  if (confidence >= 50) return 'text-yellow-600 dark:text-yellow-400';
+  if (confidence >= 90) return 'text-error-600 dark:text-error-300';
+  if (confidence >= 70) return 'text-warning-600 dark:text-warning-400';
+  if (confidence >= 50) return 'text-warning-600 dark:text-warning-400';
   return 'text-gray-600 dark:text-gray-400';
 }
 

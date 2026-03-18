@@ -5,6 +5,11 @@ import type { CompanyOption } from '../../../../../types/company.types';
 
 interface UseCompanyInputParams {
   onChange: (value: string) => void;
+  onCompanySelect?: (option: {
+    id?: string;
+    name: string;
+    isNew?: boolean;
+  }) => void;
   handleSearch: (query: string) => Promise<{ shouldShowDropdown: boolean }>;
   setShowDropdown: (show: boolean) => void;
   clearSearch: () => void;
@@ -13,6 +18,7 @@ interface UseCompanyInputParams {
 
 export const useCompanyInput = ({
   onChange,
+  onCompanySelect,
   handleSearch,
   setShowDropdown,
   clearSearch,
@@ -41,11 +47,16 @@ export const useCompanyInput = ({
       }
 
       onChange(option.name);
+      onCompanySelect?.({
+        id: option.id,
+        name: option.name,
+        isNew: option.isNew,
+      });
       setShowDropdown(false);
       clearSearch();
       logger.debug('Company option selected', { option, isNew: option.isNew });
     },
-    [onChange, setShowDropdown, clearSearch, onCreateNew]
+    [onChange, onCompanySelect, setShowDropdown, clearSearch, onCreateNew]
   );
 
   const handleFocus = useCallback(

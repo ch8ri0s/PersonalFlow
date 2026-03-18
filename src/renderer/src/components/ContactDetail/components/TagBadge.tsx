@@ -43,7 +43,7 @@ export const TagBadge: React.FC<TagBadgeProps> = ({
 
   return (
     <Badge
-      variant="outline"
+      variant="secondary"
       className={cn(
         'inline-flex items-center gap-1 pr-1',
         removable && 'pr-0.5',

@@ -131,8 +131,8 @@ const getValueCellClass = (
 ): string => {
   if (isSelected) {
     return side === 'left'
-      ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-inset ring-blue-500 dark:ring-blue-400'
-      : 'bg-amber-50 dark:bg-amber-900/20 ring-2 ring-inset ring-amber-500 dark:ring-amber-400';
+      ? 'bg-info-50 dark:bg-info-700/20 ring-2 ring-inset ring-info-600 dark:ring-info-400'
+      : 'bg-warning-50 dark:bg-warning-800/30 ring-2 ring-inset ring-warning-600 dark:ring-warning-400';
   }
   if (isDifferent) return 'hover:bg-muted';
   return 'hover:bg-muted';
@@ -202,7 +202,7 @@ const ValueCell: React.FC<ValueCellProps> = ({
           name={`field-${fieldName}`}
           checked={isSelected}
           onChange={() => onSelect(fieldName, entityId)}
-          className={`h-4 w-4 focus:ring-offset-2 ${side === 'left' ? 'text-blue-600 focus:ring-blue-500 accent-blue-600' : 'text-amber-600 focus:ring-amber-500 accent-amber-600'}`}
+          className={`h-4 w-4 focus:ring-offset-2 ${side === 'left' ? 'text-info-600 focus:ring-info-600 accent-info-600' : 'text-warning-600 focus:ring-warning-600 accent-warning-600'}`}
           data-testid={`duplicates-field-radio-${fieldName}-${side}`}
           aria-label={ariaLabel}
         />
@@ -261,7 +261,7 @@ export const FieldComparisonRow: React.FC<FieldComparisonRowProps> = ({
           {comparison.isDifferent && (
             <SimpleTooltip content={differenceReason} delay={300}>
               <span
-                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200 cursor-help"
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-warning-100 text-warning-800 dark:bg-warning-800/30 dark:text-warning-400 cursor-help"
                 data-testid={`duplicates-diff-indicator-${comparison.fieldName}`}
                 role="img"
                 aria-label={`Values differ: ${differenceReason}`}

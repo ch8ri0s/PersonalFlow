@@ -5,6 +5,7 @@
 import React, { Suspense, lazy, useMemo } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 
 // Lazy load graph mode
@@ -66,7 +67,7 @@ import { useOnboarding } from '../hooks/app/useOnboarding';
 // Lightweight loading component for faster initial render
 const PageLoading = () => (
   <div className="flex items-center justify-center min-h-screen">
-    <div className="animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+    <LoadingSpinner size="md" centered={false} />
   </div>
 );
 

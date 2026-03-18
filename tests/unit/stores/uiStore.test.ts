@@ -55,7 +55,7 @@ describe('uiStore', () => {
         filterPanelOpen: false,
         nodeDetailOpen: false,
         degrees: 2,
-        graphViewMode: 'workRelationships' as const,
+        graphViewMode: 'allRelationships' as const,
         selectedRelations: [],
         selectedTags: [],
         graphStats: {
@@ -1019,9 +1019,9 @@ describe('uiStore', () => {
         expect(useUIStore.getState().graphMode.graphViewMode).toBe('tagLinked');
       });
 
-      it('defaults to workRelationships', () => {
+      it('defaults to allRelationships', () => {
         expect(useUIStore.getState().graphMode.graphViewMode).toBe(
-          'workRelationships'
+          'allRelationships'
         );
       });
     });
@@ -1163,7 +1163,7 @@ describe('uiStore', () => {
       const graphMode = selectGraphMode(state);
       expect(graphMode).toBe(state.graphMode);
       expect(graphMode.degrees).toBe(2);
-      expect(graphMode.graphViewMode).toBe('workRelationships');
+      expect(graphMode.graphViewMode).toBe('allRelationships');
     });
 
     it('selectViewMode returns view mode', () => {

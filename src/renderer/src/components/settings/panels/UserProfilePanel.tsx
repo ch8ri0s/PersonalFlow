@@ -101,7 +101,7 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
                   alt={name || t('settings.profile.defaultName')}
                 />
               ) : null}
-              <AvatarFallback className="bg-blue-accent text-blue-primary text-lg">
+              <AvatarFallback className="bg-action-accent text-action-primary text-lg">
                 {getInitials(name)}
               </AvatarFallback>
             </Avatar>

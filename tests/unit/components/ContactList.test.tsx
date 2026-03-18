@@ -862,7 +862,7 @@ describe('ContactList', () => {
       renderWithRouter(<ContactList contacts={contacts} />);
 
       const badge = screen.getByText('+1 more');
-      expect(badge).toHaveClass('bg-blue-100', 'text-blue-800');
+      expect(badge).toHaveClass('bg-info-100', 'text-info-700');
     });
 
     it('should apply correct badge colors for phone count', () => {
@@ -899,7 +899,7 @@ describe('ContactList', () => {
       renderWithRouter(<ContactList contacts={contacts} />);
 
       const badge = screen.getByText('+1 more');
-      expect(badge).toHaveClass('bg-green-100', 'text-green-800');
+      expect(badge).toHaveClass('bg-success-100', 'text-success-800');
     });
 
     it('should apply correct badge colors for WhatsApp', () => {
@@ -927,7 +927,7 @@ describe('ContactList', () => {
       renderWithRouter(<ContactList contacts={contacts} />);
 
       const badge = screen.getByText('WhatsApp');
-      expect(badge).toHaveClass('bg-green-200', 'text-green-800');
+      expect(badge).toHaveClass('bg-success-100', 'text-success-800');
     });
   });
 });

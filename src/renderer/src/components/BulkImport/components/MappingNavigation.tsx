@@ -25,7 +25,7 @@ export const MappingNavigation: React.FC<MappingNavigationProps> = ({
         data-testid="column-mapping-interface-next"
         onClick={onNext}
         disabled={!isValid}
-        className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-primary hover:bg-blue-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Next: Validate Data
       </button>

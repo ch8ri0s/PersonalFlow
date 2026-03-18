@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useCallback } from 'react';
 import { analytics, trackEvent, trackPage } from '../utils/analytics';
+import { logger } from '../utils/logger';
 
 /**
  * React hook for analytics tracking
@@ -44,14 +45,17 @@ export const useAnalytics = () => {
 
   const trackError = useCallback(
     (error: Error, context?: Record<string, any>) => {
-      return analytics.trackError(error, context, 'renderer', 'ui_interaction');
+      logger.error('Tracked error', { error, context });
+      return analytics.track('error', {
+        error_name: error.name,
+        error_message: error.message,
+        source: 'renderer',
+        action: 'ui_interaction',
+        ...context,
+      });
     },
     []
   );
-
-  const getStatus = useCallback(() => {
-    return analytics.getStatus();
-  }, []);
 
   return {
     track,
@@ -59,7 +63,6 @@ export const useAnalytics = () => {
     trackFormSubmit,
     trackFeatureUsage,
     trackError,
-    getStatus,
     analytics,
   };
 };

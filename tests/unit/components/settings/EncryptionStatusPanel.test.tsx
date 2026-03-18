@@ -32,7 +32,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-loading')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('encryption-status-panel-loading')
+    ).toBeInTheDocument();
   });
 
   it('should show error alert when fetch fails', () => {
@@ -40,7 +42,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-error')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('encryption-status-panel-error')
+    ).toBeInTheDocument();
   });
 
   it('should display encrypted status with green badge', () => {
@@ -53,12 +57,16 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-icon-encrypted')).toBeInTheDocument();
-    expect(screen.getByTestId('encryption-status-panel-badge').textContent).toBe(
-      'Encrypted'
-    );
-    // Green badge should have green class
-    expect(screen.getByTestId('encryption-status-panel-badge').className).toContain('green');
+    expect(
+      screen.getByTestId('encryption-status-panel-icon-encrypted')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('encryption-status-panel-badge').textContent
+    ).toBe('Encrypted');
+    // Green badge should have success class
+    expect(
+      screen.getByTestId('encryption-status-panel-badge').className
+    ).toContain('success');
   });
 
   it('should display encryption method for encrypted database', () => {
@@ -100,7 +108,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-info')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('encryption-status-panel-info')
+    ).toBeInTheDocument();
   });
 
   it('should display warning badge for unencrypted database', () => {
@@ -113,12 +123,16 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-icon-unencrypted')).toBeInTheDocument();
-    expect(screen.getByTestId('encryption-status-panel-badge').textContent).toBe(
-      'Not Encrypted'
-    );
-    // Yellow badge should have yellow class
-    expect(screen.getByTestId('encryption-status-panel-badge').className).toContain('yellow');
+    expect(
+      screen.getByTestId('encryption-status-panel-icon-unencrypted')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('encryption-status-panel-badge').textContent
+    ).toBe('Not Encrypted');
+    // Warning badge should have warning class
+    expect(
+      screen.getByTestId('encryption-status-panel-badge').className
+    ).toContain('warning');
   });
 
   it('should display warning message and enable button for unencrypted database', () => {
@@ -131,8 +145,12 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-warning')).toBeInTheDocument();
-    const enableButton = screen.getByTestId('encryption-status-panel-enable-button');
+    expect(
+      screen.getByTestId('encryption-status-panel-warning')
+    ).toBeInTheDocument();
+    const enableButton = screen.getByTestId(
+      'encryption-status-panel-enable-button'
+    );
     expect(enableButton).toBeInTheDocument();
     expect(enableButton).toBeDisabled();
   });
@@ -147,7 +165,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.queryByTestId('encryption-status-panel-method-section')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('encryption-status-panel-method-section')
+    ).not.toBeInTheDocument();
   });
 
   it('should not display date section when no enabled date', () => {
@@ -160,7 +180,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.queryByTestId('encryption-status-panel-date-section')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('encryption-status-panel-date-section')
+    ).not.toBeInTheDocument();
   });
 
   it('should call refresh when refresh button is clicked', () => {
@@ -173,7 +195,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    fireEvent.click(screen.getByTestId('encryption-status-panel-refresh-button'));
+    fireEvent.click(
+      screen.getByTestId('encryption-status-panel-refresh-button')
+    );
 
     expect(mockRefresh).toHaveBeenCalled();
   });

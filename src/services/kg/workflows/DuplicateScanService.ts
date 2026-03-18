@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
-/**
- * Duplicate Scan Service
- *
- * Handles full-scan duplicate detection and single-contact duplicate checking.
- * Extracted from DuplicateDetectionService to respect max-lines constraint.
- */
+/** Duplicate Scan Service — full-scan duplicate detection and single-contact checking. */
 
-import { BaseService } from '../../BaseService';
+import { DatabaseService as DatabaseServiceBase } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../types/kg';
 import type {
@@ -19,10 +14,14 @@ import type {
   SingleContactCheckResult,
 } from '../../../types/duplicate';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import { normalizeEmail } from '../../../utils/validationUtils';
 import { logger } from '../../../utils/logger';
-import * as fuzz from 'fuzzball';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  checkEmailExactMatch,
+  checkNameFuzzyMatch,
+  checkPhoneMatch,
+  calculateMultiStrategyConfidence,
+} from './duplicateMatchStrategies';
 
 // Database row interface for type safety
 interface DuplicateSuggestionRow {
@@ -38,7 +37,7 @@ interface DuplicateSuggestionRow {
   reviewed_by?: string;
 }
 
-export class DuplicateScanService extends BaseService {
+export class DuplicateScanService extends DatabaseServiceBase {
   constructor(db: DatabaseService) {
     super('DuplicateScanService', db);
   }
@@ -154,8 +153,7 @@ export class DuplicateScanService extends BaseService {
         );
 
         if (matchReasons.length > 0) {
-          const confidence =
-            this.calculateMultiStrategyConfidence(matchReasons);
+          const confidence = calculateMultiStrategyConfidence(matchReasons);
 
           if (confidence >= similarityThreshold) {
             suggestions.push(
@@ -193,7 +191,7 @@ export class DuplicateScanService extends BaseService {
       ORDER BY id
     `;
 
-    const contacts = await (this.db as any).all(query, sanitizedTypes);
+    const contacts = this.executeQuery<Entity>(query, sanitizedTypes);
     return contacts.map((contact: Entity) =>
       this.parseEntityProperties(contact)
     );
@@ -268,135 +266,22 @@ export class DuplicateScanService extends BaseService {
     strategies: MatchReasonType[]
   ): Promise<MatchReason[]> {
     const reasons: MatchReason[] = [];
-
     for (const strategy of strategies) {
       switch (strategy) {
         case 'email_exact':
-          this.checkEmailExactMatch(contact1, contact2, reasons);
+          checkEmailExactMatch(contact1, contact2, reasons);
           break;
         case 'name_fuzzy':
-          this.checkNameFuzzyMatch(contact1, contact2, reasons);
+          checkNameFuzzyMatch(contact1, contact2, reasons);
           break;
         case 'phone_match':
-          this.checkPhoneMatch(contact1, contact2, reasons);
+          checkPhoneMatch(contact1, contact2, reasons);
           break;
         case 'embedding_similar':
           break;
       }
     }
-
     return reasons;
-  }
-
-  private checkEmailExactMatch(
-    contact1: Entity,
-    contact2: Entity,
-    reasons: MatchReason[]
-  ): void {
-    const email1 = contact1.properties?.email;
-    const email2 = contact2.properties?.email;
-
-    if (email1 && email2) {
-      const normalized1 = normalizeEmail(email1);
-      const normalized2 = normalizeEmail(email2);
-
-      if (normalized1 === normalized2) {
-        reasons.push({
-          type: 'email_exact',
-          field: 'email',
-          similarity: 1.0,
-          details: `Emails match: ${normalized1}`,
-        });
-      }
-    }
-  }
-
-  private checkNameFuzzyMatch(
-    contact1: Entity,
-    contact2: Entity,
-    reasons: MatchReason[]
-  ): void {
-    const firstName1 = contact1.properties?.first_name;
-    const lastName1 = contact1.properties?.last_name;
-    const firstName2 = contact2.properties?.first_name;
-    const lastName2 = contact2.properties?.last_name;
-
-    if (firstName1 && firstName2) {
-      const similarity =
-        fuzz.ratio(firstName1.toLowerCase(), firstName2.toLowerCase()) / 100;
-
-      if (similarity >= 0.8) {
-        reasons.push({
-          type: 'name_fuzzy',
-          field: 'first_name',
-          similarity,
-          details: `First names similar: ${firstName1} ≈ ${firstName2}`,
-        });
-      }
-    }
-
-    if (lastName1 && lastName2) {
-      const similarity =
-        fuzz.ratio(lastName1.toLowerCase(), lastName2.toLowerCase()) / 100;
-
-      if (similarity >= 0.8) {
-        reasons.push({
-          type: 'name_fuzzy',
-          field: 'last_name',
-          similarity,
-          details: `Last names similar: ${lastName1} ≈ ${lastName2}`,
-        });
-      }
-    }
-  }
-
-  private checkPhoneMatch(
-    contact1: Entity,
-    contact2: Entity,
-    reasons: MatchReason[]
-  ): void {
-    const phone1 = contact1.properties?.phone;
-    const phone2 = contact2.properties?.phone;
-
-    if (phone1 && phone2) {
-      const normalized1 = phone1.replace(/\D/g, '');
-      const normalized2 = phone2.replace(/\D/g, '');
-
-      if (normalized1 === normalized2 && normalized1.length >= 10) {
-        reasons.push({
-          type: 'phone_match',
-          field: 'phone',
-          similarity: 1.0,
-          details: `Phones match: ${normalized1}`,
-        });
-      }
-    }
-  }
-
-  /**
-   * Calculate confidence score from multiple match reasons
-   */
-  private calculateMultiStrategyConfidence(reasons: MatchReason[]): number {
-    if (reasons.length === 0) return 0;
-
-    const weights: Record<MatchReasonType, number> = {
-      email_exact: 1.0,
-      phone_match: 0.9,
-      name_fuzzy: 0.7,
-      embedding_similar: 0.8,
-    };
-
-    let totalWeight = 0;
-    let weightedSum = 0;
-
-    for (const reason of reasons) {
-      const weight = weights[reason.type] || 0.5;
-      const similarity = reason.similarity || 0.5;
-      weightedSum += similarity * weight;
-      totalWeight += weight;
-    }
-
-    return totalWeight > 0 ? weightedSum / totalWeight : 0;
   }
 
   private createDuplicateSuggestion(
@@ -441,7 +326,7 @@ export class DuplicateScanService extends BaseService {
     `;
 
     for (const suggestion of suggestions) {
-      await (this.db as any).run(stmt, [
+      this.executeStatement(stmt, [
         suggestion.id,
         suggestion.contact1_id,
         suggestion.contact2_id,
@@ -472,7 +357,7 @@ export class DuplicateScanService extends BaseService {
 
         query += ' ORDER BY confidence DESC, created_at DESC';
 
-        const rows = await (this.db as any).all(query, params);
+        const rows = this.executeQuery<DuplicateSuggestionRow>(query, params);
 
         return rows.map((row: DuplicateSuggestionRow) => ({
           ...row,
@@ -506,7 +391,7 @@ export class DuplicateScanService extends BaseService {
           time_window_days = 90,
         } = options;
 
-        const contact = await (this.db as any).get(
+        const contact = this.executeQuerySingle<Entity>(
           'SELECT * FROM entities WHERE id = ? AND is_current = 1',
           [contact_id]
         );
@@ -552,7 +437,9 @@ export class DuplicateScanService extends BaseService {
   }
 
   private async wasRecentlyChecked(contactId: string): Promise<boolean> {
-    const recentCheck = await (this.db as any).get(
+    const recentCheck = this.executeQuerySingle<{
+      last_checked: string | null;
+    }>(
       `SELECT MAX(created_at) as last_checked
        FROM duplicate_suggestions
        WHERE contact1_id = ? OR contact2_id = ?`,
@@ -560,10 +447,7 @@ export class DuplicateScanService extends BaseService {
     );
 
     if (!recentCheck?.last_checked) return false;
-
-    const lastChecked = new Date(recentCheck.last_checked);
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    return lastChecked > oneHourAgo;
+    return new Date(recentCheck.last_checked) > new Date(Date.now() - 3600000);
   }
 
   private async getRecentContacts(
@@ -574,7 +458,7 @@ export class DuplicateScanService extends BaseService {
     cutoffDate.setDate(cutoffDate.getDate() - timeWindowDays);
     const cutoffISO = cutoffDate.toISOString();
 
-    return (this.db as any).all(
+    return this.executeQuery<Entity>(
       `SELECT * FROM entities
        WHERE type = ?
          AND id != ?
@@ -603,7 +487,7 @@ export class DuplicateScanService extends BaseService {
       );
 
       if (matchReasons.length > 0) {
-        const confidence = this.calculateMultiStrategyConfidence(matchReasons);
+        const confidence = calculateMultiStrategyConfidence(matchReasons);
 
         if (confidence >= similarityThreshold) {
           suggestions.push(

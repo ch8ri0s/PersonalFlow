@@ -35,21 +35,21 @@ const getStatusBadge = (status: string) => {
   switch (status) {
     case 'completed':
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-success-100 text-success-800 dark:bg-success-950 dark:text-success-300">
           <CheckCircle className="w-3 h-3 mr-1" />
           Completed
         </span>
       );
     case 'failed':
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-error-100 text-error-700 dark:bg-error-950 dark:text-error-300">
           <XCircle className="w-3 h-3 mr-1" />
           Failed
         </span>
       );
     case 'processing':
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-info-100 text-info-700 dark:bg-info-700 dark:text-info-200">
           <Clock className="w-3 h-3 mr-1 animate-spin" />
           Processing
         </span>
@@ -132,13 +132,13 @@ export const ImportSessionCard: React.FC<ImportSessionCardProps> = ({
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Successful</p>
-            <p className="text-lg font-semibold text-green-600 dark:text-green-400">
+            <p className="text-lg font-semibold text-success-600 dark:text-success-400">
               {session.successful_rows}
             </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Failed</p>
-            <p className="text-lg font-semibold text-red-600 dark:text-red-400">
+            <p className="text-lg font-semibold text-error-600 dark:text-error-300">
               {session.failed_rows}
             </p>
           </div>
@@ -155,7 +155,7 @@ export const ImportSessionCard: React.FC<ImportSessionCardProps> = ({
             </div>
             <div className="bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
               <div
-                className="bg-green-500 h-full transition-all duration-300"
+                className="bg-success-600 h-full transition-all duration-300"
                 style={{ width: `${successRate}%` }}
               />
             </div>

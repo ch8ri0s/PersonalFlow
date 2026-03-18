@@ -7,6 +7,7 @@
  * - Sync history (last 10 sync operations)
  * - Permissions/scopes granted (from integration manifest)
  * - Configuration options
+ * - Apple Contacts import & sync panel (Story 9-1)
  */
 
 import React, { FC, useState, useEffect, useCallback } from 'react';
@@ -32,6 +33,7 @@ import type { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
 import { useConsent } from '../../../hooks/useConsent';
+import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -49,6 +51,8 @@ export interface IntegrationDetailDialogProps {
   service: IntegrationService | null;
   onRefresh: (serviceId: string) => void;
   onDisconnect: (serviceId: string) => void;
+  onTriggerImport?: () => Promise<void>;
+  onResetImports?: () => void;
 }
 
 /** Map service IDs to integration_type values used by consent/manifest */
@@ -65,7 +69,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onRefresh,
   onDisconnect,
 }) => {
-  const { tCompanies, tSettings, tCommon, t } = useTranslation();
+  const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
 
   const integrationType = service
@@ -104,10 +108,14 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
       <ArrowRight className="h-4 w-4" aria-hidden="true" />
     );
 
+  const isMacContacts = service.id === 'macContacts';
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-w-md"
+        className={
+          isMacContacts ? 'max-w-2xl max-h-[85vh] overflow-y-auto' : 'max-w-md'
+        }
         data-testid="integration-detail-dialog"
       >
         <DialogHeader>
@@ -136,7 +144,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                 <dd>
                   <Badge
                     className={
-                      service.status.connected ? 'btn-blue' : undefined
+                      service.status.connected ? 'btn-action' : undefined
                     }
                     variant={service.status.connected ? undefined : 'secondary'}
                     data-testid="integration-detail-status-badge"
@@ -211,9 +219,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   {syncDirectionIcon}
                   <span>
                     {tCompanies('syncDirection')}:{' '}
-                    {t(`companies.${manifest.syncDirectionKey}`, {
-                      keySeparator: false,
-                    })}
+                    {tSettings(manifest.syncDirectionKey)}
                   </span>
                 </div>
 
@@ -229,12 +235,10 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                           className="flex items-center gap-2 text-xs text-muted-foreground"
                         >
                           <CheckCircle2
-                            className="h-3.5 w-3.5 text-green-500 shrink-0"
+                            className="h-3.5 w-3.5 text-success-600 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(`companies.${field.labelKey}`, {
-                            keySeparator: false,
-                          })}
+                          {tSettings(field.labelKey)}
                         </li>
                       ))}
                     </ul>
@@ -253,12 +257,10 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                           className="flex items-center gap-2 text-xs text-muted-foreground"
                         >
                           <XCircle
-                            className="h-3.5 w-3.5 text-red-400 shrink-0"
+                            className="h-3.5 w-3.5 text-error-300 shrink-0"
                             aria-hidden="true"
                           />
-                          {t(`companies.${field.labelKey}`, {
-                            keySeparator: false,
-                          })}
+                          {tSettings(field.labelKey)}
                         </li>
                       ))}
                     </ul>
@@ -287,7 +289,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                         <div className="flex items-center gap-2">
                           {event.success ? (
                             <CheckCircle2
-                              className="h-3.5 w-3.5 text-green-500 shrink-0"
+                              className="h-3.5 w-3.5 text-success-600 shrink-0"
                               aria-hidden="true"
                             />
                           ) : (
@@ -335,8 +337,8 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             </>
           )}
 
-          {/* Configuration Options (AC4: configuration options) */}
-          {service.status.connected && (
+          {/* Configuration Options (AC4: configuration options) — non-macContacts only */}
+          {service.status.connected && !isMacContacts && (
             <>
               <Separator />
               <div data-testid="integration-detail-configuration">
@@ -350,6 +352,14 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                   </div>
                 </div>
               </div>
+            </>
+          )}
+
+          {/* Apple Contacts Import & Sync (Story 9-1) */}
+          {isMacContacts && (
+            <>
+              <Separator />
+              <AppleContactsSyncPanel />
             </>
           )}
 

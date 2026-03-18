@@ -13,10 +13,11 @@
  * - helpers.ts - Utility functions
  */
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import type {
   ColumnDef,
   RowSelectionState,
+  SortingState,
   OnChangeFn,
 } from '@tanstack/react-table';
 
@@ -57,6 +58,19 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   rowSelection?: RowSelectionState;
   /** Callback when row selection changes */
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /** Total row count from server (enables server-side pagination mode) */
+  serverRowCount?: number;
+  /** Callback when page changes in server-side mode */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
+  /** External pagination state for server-side mode */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback when sort changes in server-side mode */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -81,7 +95,14 @@ export const VirtualizedDataTable = <TData, TValue>({
   clearSearchLabel,
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
+  serverRowCount,
+  onServerPaginationChange,
+  serverPagination,
+  onSortChange,
 }: VirtualizedDataTableProps<TData, TValue>) => {
+  // Server-side mode: sorting is handled by the backend
+  const isServerSide = serverRowCount !== undefined;
+
   // Table settings persistence (localStorage + backend sync)
   const {
     sorting,
@@ -95,19 +116,41 @@ export const VirtualizedDataTable = <TData, TValue>({
     persistentKey: persistentSettings?.key,
     defaultPageSize,
     onSettingsChange: persistentSettings?.onSettingsChange,
+    skipPageSizeSync: isServerSide,
   });
+
+  // Wrap setSorting to propagate sort changes to server-side parent
+  const handleSortingChange = useCallback(
+    (updaterOrValue: SortingState | ((prev: SortingState) => SortingState)) => {
+      setSorting(updaterOrValue);
+      if (onSortChange) {
+        const newSorting =
+          typeof updaterOrValue === 'function'
+            ? updaterOrValue(sorting)
+            : updaterOrValue;
+        if (newSorting.length > 0) {
+          const s = newSorting[0];
+          onSortChange({ field: s.id, direction: s.desc ? 'desc' : 'asc' });
+        } else {
+          onSortChange(null);
+        }
+      }
+    },
+    [setSorting, onSortChange, sorting]
+  );
 
   // TanStack Table instance
   const { table, hasSearchFilter, columnFilters } = useTableInstance({
     columns,
     data,
     sorting,
-    setSorting,
+    setSorting: handleSortingChange,
     columnVisibility,
     setColumnVisibility,
     columnSizing: savedSettings.columnSizing || {},
     rowSelection: externalRowSelection,
     onRowSelectionChange: externalOnRowSelectionChange,
+    manualSorting: isServerSide,
   });
 
   // Get current search term from column filters
@@ -126,20 +169,29 @@ export const VirtualizedDataTable = <TData, TValue>({
 
   const { rows } = table.getRowModel();
 
+  // In server-side mode, disable virtualization (small page sizes don't need it)
+  const effectiveVirtualized =
+    serverRowCount !== undefined ? false : virtualized;
+
   // Pagination state and navigation
   const {
     paginationState,
     currentPageData,
     totalPages,
+    totalRows,
     goToFirstPage,
     goToPreviousPage,
     goToNextPage,
     goToLastPage,
+    goToPage,
   } = usePaginationState({
     rows,
     currentPageSize,
-    virtualized,
+    virtualized: effectiveVirtualized,
     pagination,
+    serverRowCount,
+    serverPagination,
+    onServerPaginationChange,
   });
 
   // Clear search handler
@@ -161,17 +213,19 @@ export const VirtualizedDataTable = <TData, TValue>({
       hasSearchFilter={hasSearchFilter(searchColumn)}
       emptyMessage={emptyMessage}
       onClearSearch={handleClearSearch}
-      virtualized={virtualized}
+      virtualized={effectiveVirtualized}
       estimatedRowHeight={estimatedRowHeight}
       overscan={overscan}
       currentPageData={currentPageData}
       pagination={pagination}
       paginationState={paginationState}
       totalPages={totalPages}
+      totalRows={totalRows}
       goToFirstPage={goToFirstPage}
       goToPreviousPage={goToPreviousPage}
       goToNextPage={goToNextPage}
       goToLastPage={goToLastPage}
+      goToPage={goToPage}
       searchTerm={currentSearchTerm}
       onCreateFromSearch={onCreateFromSearch}
       createFromSearchLabel={createFromSearchLabel}

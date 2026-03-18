@@ -45,8 +45,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
 } from '../ui';
+import { cn } from '../utils/cn';
 import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
 import {
   DetailPageHeader,
@@ -545,7 +547,18 @@ const ContactDetail: React.FC = () => {
                 {t('contacts.company')}
               </TabsTrigger>
               <TabsTrigger value="notes" data-testid="contact-tab-notes">
-                {t('contacts.notes')} ({notes.length})
+                {t('contacts.notes')}
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'ml-2 min-w-[1.5rem] px-1.5 py-0.5 text-xs font-semibold bg-transparent border-0',
+                    activeTab === 'notes'
+                      ? 'text-action-primary-foreground'
+                      : 'text-muted-foreground'
+                  )}
+                >
+                  {notes.length}
+                </Badge>
               </TabsTrigger>
             </TabsList>
 

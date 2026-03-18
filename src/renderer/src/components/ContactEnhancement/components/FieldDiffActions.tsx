@@ -27,14 +27,14 @@ export const FieldDiffActions: React.FC<FieldDiffActionsProps> = ({
       <>
         <button
           data-testid={getTestId(`field-${field}-accept`)}
-          className="btn-accept ml-2 text-green-600 hover:underline"
+          className="btn-accept ml-2 text-success-600 hover:underline"
           onClick={() => onAccept?.(field, enhancedValue)}
         >
           Accept
         </button>
         <button
           data-testid={getTestId(`field-${field}-reject`)}
-          className="btn-reject ml-1 text-red-500 hover:underline"
+          className="btn-reject ml-1 text-error-500 hover:underline"
           onClick={() => onReject?.(field)}
         >
           Reject
@@ -47,7 +47,7 @@ export const FieldDiffActions: React.FC<FieldDiffActionsProps> = ({
     return (
       <span
         data-testid={getTestId(`field-${field}-status-accepted`)}
-        className="accepted-label text-green-600 ml-2"
+        className="accepted-label text-success-600 ml-2"
       >
         Accepted
       </span>
@@ -58,7 +58,7 @@ export const FieldDiffActions: React.FC<FieldDiffActionsProps> = ({
     return (
       <span
         data-testid={getTestId(`field-${field}-status-rejected`)}
-        className="rejected-label text-red-500 ml-2"
+        className="rejected-label text-error-500 ml-2"
       >
         Rejected
       </span>

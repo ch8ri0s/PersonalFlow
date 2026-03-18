@@ -17,6 +17,7 @@ import {
 } from '../ui';
 import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Network graph data from backend intelligence service
@@ -265,9 +266,9 @@ export const RelationshipMapComponent: React.FC<
 
   // Get influence color based on score
   const getInfluenceColor = (score: number) => {
-    if (score >= 0.8) return 'bg-red-100 text-red-800';
-    if (score >= 0.6) return 'bg-amber-100 text-amber-800';
-    if (score >= 0.4) return 'bg-blue-100 text-blue-800';
+    if (score >= 0.8) return 'bg-error-100 text-error-700';
+    if (score >= 0.6) return 'bg-warning-100 text-warning-800';
+    if (score >= 0.4) return 'bg-info-100 text-info-700';
     return 'bg-gray-100 text-gray-600';
   };
 
@@ -282,7 +283,7 @@ export const RelationshipMapComponent: React.FC<
         </CardHeader>
         <CardContent className="flex items-center justify-center h-96">
           <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">
               Analyzing network connections...
             </p>
@@ -297,7 +298,7 @@ export const RelationshipMapComponent: React.FC<
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-red-600">
+          <CardTitle className="flex items-center gap-2 text-error-600">
             <Network className="h-5 w-5" />
             Network Analysis Error
           </CardTitle>
@@ -320,7 +321,7 @@ export const RelationshipMapComponent: React.FC<
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="p-4">
             <div className="flex items-center justify-between">
-              <Users className="h-5 w-5 text-blue-600" />
+              <Users className="h-5 w-5 text-info-600" />
               <span className="text-2xl font-bold">
                 {metrics.totalContacts}
               </span>
@@ -340,7 +341,7 @@ export const RelationshipMapComponent: React.FC<
 
           <Card className="p-4">
             <div className="flex items-center justify-between">
-              <Zap className="h-5 w-5 text-amber-600" />
+              <Zap className="h-5 w-5 text-warning-600" />
               <span className="text-2xl font-bold">
                 {metrics.bridgeContacts}
               </span>
@@ -350,7 +351,7 @@ export const RelationshipMapComponent: React.FC<
 
           <Card className="p-4">
             <div className="flex items-center justify-between">
-              <Eye className="h-5 w-5 text-green-600" />
+              <Eye className="h-5 w-5 text-success-600" />
               <span className="text-2xl font-bold">
                 {(metrics.networkDensity * 100).toFixed(1)}%
               </span>

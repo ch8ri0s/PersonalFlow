@@ -41,10 +41,6 @@ export const TableBodyContent = <TData,>({
               data-state={row.getIsSelected() && 'selected'}
               ref={(node) => virtualizer.measureElement(node)}
               data-index={virtualRow.index}
-              style={{
-                height: `${virtualRow.size}px`,
-                transform: `translateY(${virtualRow.start - paddingTop}px)`,
-              }}
             >
               {row.getVisibleCells().map((cell) => (
                 <TableCell key={cell.id}>

@@ -54,7 +54,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
       {/* Company Name (Required) */}
       <FormItem>
         <FormLabel htmlFor="company-name">
-          {translations.companyName} <span className="text-red-500">*</span>
+          {translations.companyName} <span className="text-destructive">*</span>
         </FormLabel>
         <Input
           id="company-name"

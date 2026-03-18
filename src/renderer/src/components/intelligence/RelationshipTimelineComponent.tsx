@@ -24,6 +24,7 @@ import {
   Download,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { LoadingSpinner } from '../LoadingSpinner';
 
 /**
  * Interaction data from backend intelligence service
@@ -197,13 +198,13 @@ export const RelationshipTimelineComponent: React.FC<
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'email':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-info-100 text-info-700';
       case 'call':
-        return 'bg-green-100 text-green-800';
+        return 'bg-success-100 text-success-800';
       case 'meeting':
         return 'bg-purple-100 text-purple-800';
       case 'message':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-warning-100 text-warning-800';
       case 'social':
         return 'bg-pink-100 text-pink-800';
       case 'event':
@@ -217,9 +218,9 @@ export const RelationshipTimelineComponent: React.FC<
   const getSentimentColor = (sentiment?: string) => {
     switch (sentiment) {
       case 'positive':
-        return 'text-green-600';
+        return 'text-success-600';
       case 'negative':
-        return 'text-red-600';
+        return 'text-error-600';
       default:
         return 'text-gray-500';
     }
@@ -260,7 +261,7 @@ export const RelationshipTimelineComponent: React.FC<
         </CardHeader>
         <CardContent className="flex items-center justify-center h-64">
           <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+            <LoadingSpinner size="md" centered={false} />
             <p className="text-sm text-muted-foreground">
               Loading interaction history...
             </p>
@@ -275,7 +276,7 @@ export const RelationshipTimelineComponent: React.FC<
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-red-600">
+          <CardTitle className="flex items-center gap-2 text-error-600">
             <Clock className="h-5 w-5" />
             Timeline Error
           </CardTitle>
@@ -314,7 +315,7 @@ export const RelationshipTimelineComponent: React.FC<
         {timelineData && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="text-center p-3 bg-muted/50 rounded-lg">
-              <div className="text-2xl font-bold text-blue-600">
+              <div className="text-2xl font-bold text-info-600">
                 {timelineData.summary.totalInteractions}
               </div>
               <div className="text-sm text-muted-foreground">
@@ -335,9 +336,9 @@ export const RelationshipTimelineComponent: React.FC<
               <div
                 className={`text-2xl font-bold ${
                   timelineData.summary.trendDirection === 'increasing'
-                    ? 'text-green-600'
+                    ? 'text-success-600'
                     : timelineData.summary.trendDirection === 'decreasing'
-                      ? 'text-red-600'
+                      ? 'text-error-600'
                       : 'text-gray-600'
                 }`}
               >
@@ -351,7 +352,7 @@ export const RelationshipTimelineComponent: React.FC<
             </div>
 
             <div className="text-center p-3 bg-muted/50 rounded-lg">
-              <div className="text-2xl font-bold text-amber-600">
+              <div className="text-2xl font-bold text-warning-600">
                 {Object.keys(timelineData.summary.frequencyByType).length}
               </div>
               <div className="text-sm text-muted-foreground">
@@ -435,11 +436,11 @@ export const RelationshipTimelineComponent: React.FC<
                                     variant="secondary"
                                     className={
                                       interaction.metadata.importance === 'high'
-                                        ? 'bg-red-100 text-red-800'
+                                        ? 'bg-error-100 text-error-700'
                                         : interaction.metadata.importance ===
                                             'medium'
-                                          ? 'bg-amber-100 text-amber-800'
-                                          : 'bg-green-100 text-green-800'
+                                          ? 'bg-warning-100 text-warning-800'
+                                          : 'bg-success-100 text-success-800'
                                     }
                                   >
                                     {interaction.metadata.importance}

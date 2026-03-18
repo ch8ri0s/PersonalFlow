@@ -8,6 +8,7 @@ export interface Settings {
   // General Settings
   language: 'en' | 'fr';
   theme: 'light' | 'dark' | 'system';
+  palette: 'navy' | 'default' | 'ocean' | 'slate';
   displayDensity: 'comfortable' | 'compact';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
@@ -24,12 +25,21 @@ export interface Settings {
   // Privacy Settings
   debugTraces: boolean;
   opikEnabled: boolean;
+
+  // Integration Settings — Mac Contacts
+  writeBackEnabled: boolean;
+  conflictResolutionPolicy:
+    | 'prefer_personalflow'
+    | 'prefer_apple'
+    | 'always_ask';
+  syncIntervalMinutes: number;
 }
 
 // Map UI setting keys to backend setting keys (dotted notation)
 const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   language: 'app.language',
   theme: 'app.theme',
+  palette: 'app.palette',
   displayDensity: 'app.displayDensity',
   contactsPerPage: 'app.contactsPerPage',
   companiesPerPage: 'app.companiesPerPage',
@@ -40,6 +50,9 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   customPrompts: 'ai.customPrompts',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
+  writeBackEnabled: 'macContacts.writeBackEnabled',
+  conflictResolutionPolicy: 'macContacts.conflictResolutionPolicy',
+  syncIntervalMinutes: 'macContacts.syncIntervalMinutes',
 };
 
 // Reverse map for loading: backend key -> UI key
@@ -67,6 +80,7 @@ export const useSettings = (
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: initialTheme,
+    palette: 'default',
     displayDensity: 'comfortable',
     contactsPerPage: 20,
     companiesPerPage: 20,
@@ -75,6 +89,9 @@ export const useSettings = (
     aiModel: 'embedded',
     debugTraces: false,
     opikEnabled: false,
+    writeBackEnabled: false,
+    conflictResolutionPolicy: 'always_ask',
+    syncIntervalMinutes: 30,
   });
 
   const [isLoading, setIsLoading] = useState(true);

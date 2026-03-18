@@ -5,7 +5,6 @@ import React, {
   useState,
   useEffect,
   useRef,
-  useCallback,
   forwardRef,
   useImperativeHandle,
 } from 'react';
@@ -26,6 +25,7 @@ import { SimpleTooltip } from '../../ui';
 import { VirtualizedDataTable } from '../../ui';
 import ContactsModal from '../ContactsModal';
 import { useNavigate } from 'react-router-dom';
+import { LoadingSpinner } from '../LoadingSpinner';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +37,6 @@ import {
 
 import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
 import { useTranslation } from '../../hooks';
-import { logger } from '../../utils/logger';
 import { Company as EntityCompany } from '../../types';
 
 // Internal company type for display - extends Entity type with display fields
@@ -62,6 +61,19 @@ interface VirtualizedCompaniesTableProps {
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** Total companies from server (enables server-side pagination) */
+  totalCompanies?: number;
+  /** Server-side pagination state */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback for server-side pagination changes */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
+  /** Callback when column sort changes (for server-side sorting) */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
 }
 
 interface CompaniesTableRef {
@@ -112,18 +124,23 @@ export const VirtualizedCompaniesTable = forwardRef<
       isLoading: propLoading,
       error: propError,
       onRetry,
+      totalCompanies,
+      serverPagination,
+      onServerPaginationChange,
+      onSortChange,
     },
     ref
   ) => {
     const navigate = useNavigate();
     const { tCompanies, tContacts } = useTranslation();
 
-    // Internal state for companies data - normalize prop data
-    const [companies, setCompanies] = useState<DisplayCompany[]>(
-      propCompanies ? propCompanies.map(normalizeCompany) : []
+    // Normalize prop data via useMemo — no internal state copy
+    const companies = useMemo<DisplayCompany[]>(
+      () => (propCompanies ? propCompanies.map(normalizeCompany) : []),
+      [propCompanies]
     );
-    const [loading, setLoading] = useState(propLoading ?? false);
-    const [error, setError] = useState<string | null>(propError ?? null);
+    const loading = propLoading ?? false;
+    const error = propError ?? null;
 
     // Modal state
     const [selectedCompany, setSelectedCompany] = useState<{
@@ -132,155 +149,29 @@ export const VirtualizedCompaniesTable = forwardRef<
     } | null>(null);
     const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
 
-    // Pagination state
-    const [pageSize, setPageSize] = useState(20);
-
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
-    const abortControllerRef = useRef<AbortController | null>(null);
 
     // Cleanup on unmount
     useEffect(() => {
       mountedRef.current = true;
       return () => {
         mountedRef.current = false;
-        // Cancel any in-flight requests
-        if (abortControllerRef.current) {
-          abortControllerRef.current.abort();
-        }
       };
     }, []);
 
-    // Helper to cancel previous request and create new AbortController
-    const prepareRequest = useCallback(() => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      abortControllerRef.current = new AbortController();
-    }, []);
-
-    // Helper to handle successful fetch response
-    const handleFetchSuccess = useCallback((response: any) => {
-      if (!mountedRef.current) return;
-      if (response.success && response.data) {
-        setCompanies((response.data as any[]).map(normalizeCompany));
-      } else {
-        throw new Error(response.error || 'Failed to fetch companies');
-      }
-    }, []);
-
-    // Helper to handle fetch errors
-    const handleFetchError = useCallback((err: unknown) => {
-      if (err instanceof Error && err.name === 'AbortError') return;
-      if (!mountedRef.current) return;
-      const errorMsg = err instanceof Error ? err.message : 'Unknown error';
-      setError(errorMsg);
-      logger.error('Failed to fetch companies:', err as any);
-    }, []);
-
-    // Fetch companies from database using optimized dashboard query with contact counts
-    // Only used as fallback when props are not provided
-    const fetchCompanies = useCallback(async () => {
-      prepareRequest();
-
-      try {
-        if (mountedRef.current) {
-          setLoading(true);
-          setError(null);
-        }
-        const response = await window.kg.search.companyDashboard({
-          orderBy: 'contact_count',
-          orderDirection: 'DESC',
-        });
-        handleFetchSuccess(response);
-      } catch (err) {
-        handleFetchError(err);
-      } finally {
-        if (mountedRef.current) {
-          setLoading(false);
-        }
-      }
-    }, [prepareRequest, handleFetchSuccess, handleFetchError]);
-
-    // Fetch on mount if no prop companies provided (backward compatibility)
-    // Note: propCompanies intentionally excluded - we only check on initial mount
-    useEffect(
-      () => {
-        if (!propCompanies) {
-          fetchCompanies();
-        }
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [fetchCompanies]
-    );
-
-    // Sync with prop changes - normalize incoming data
-    useEffect(() => {
-      if (propCompanies) {
-        setCompanies(propCompanies.map(normalizeCompany));
-      }
-    }, [propCompanies]);
-
-    // Sync loading state from props
-    useEffect(() => {
-      if (propLoading !== undefined) {
-        setLoading(propLoading);
-      }
-    }, [propLoading]);
-
-    // Sync error state from props
-    useEffect(() => {
-      if (propError !== undefined) {
-        setError(propError);
-      }
-    }, [propError]);
-
-    // Expose refresh function via ref
+    // Expose refresh function via ref — calls parent's onRetry if available
     useImperativeHandle(ref, () => ({
-      refreshData: fetchCompanies,
+      refreshData: () => {
+        if (onRetry) onRetry();
+      },
     }));
-
-    // Load initial settings
-    useEffect(() => {
-      const loadSettings = async () => {
-        try {
-          const response = await window.kg.settings.getAll();
-          // Only update if still mounted
-          if (
-            mountedRef.current &&
-            response?.success &&
-            response.data?.companiesPerPage
-          ) {
-            setPageSize(response.data.companiesPerPage);
-          }
-        } catch (error) {
-          if (mountedRef.current) {
-            logger.error('Failed to load settings:', error as any);
-          }
-        }
-      };
-
-      loadSettings();
-    }, []);
-
-    // Listen for page size changes from Settings page or other tables
-    useEffect(() => {
-      const handler = (e: Event) => {
-        const { key, value } = (e as CustomEvent).detail;
-        if (key === 'companiesPerPage' && mountedRef.current) {
-          setPageSize(value);
-        }
-      };
-      window.addEventListener('personalflow:page-size-changed', handler);
-      return () =>
-        window.removeEventListener('personalflow:page-size-changed', handler);
-    }, []);
 
     // Analytics tracking
     useCompaniesTableAnalytics({
       companies,
       currentPage: 1,
-      itemsPerPage: pageSize,
+      itemsPerPage: serverPagination?.pageSize ?? 20,
       searchQuery: '',
       appliedFilters: {},
       sortField: 'contact_count',
@@ -314,7 +205,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   className="h-8 w-8"
                   data-testid={`virtualized-companies-table-avatar-${company.id}`}
                 >
-                  <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
+                  <AvatarFallback className="text-xs bg-action-accent text-action-primary dark:bg-action-primary/20 dark:text-action-primary">
                     {company.name
                       ? company.name.substring(0, 2).toUpperCase()
                       : '??'}
@@ -383,7 +274,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-blue-primary hover:text-blue-primary/80 hover:bg-blue-accent/50 dark:hover:bg-blue-primary/20"
+                    className="h-8 px-3 text-action-primary hover:text-action-primary/80 hover:bg-action-accent/50 dark:hover:bg-action-primary/20"
                     onClick={() => {
                       setSelectedCompany({
                         id: company.id,
@@ -501,9 +392,6 @@ export const VirtualizedCompaniesTable = forwardRef<
       [navigate, tCompanies, tContacts]
     );
 
-    // No client-side filtering - use server-side search via VirtualizedDataTable
-    const filteredData = companies;
-
     if (loading) {
       return (
         <div
@@ -514,11 +402,8 @@ export const VirtualizedCompaniesTable = forwardRef<
           aria-busy="true"
         >
           <div className="text-center">
-            <div
-              className="animate-spin h-8 w-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto mb-4"
-              aria-hidden="true"
-            ></div>
-            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+            <LoadingSpinner size="md" centered={false} />
+            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mt-4">
               Loading companies...
             </p>
           </div>
@@ -569,42 +454,19 @@ export const VirtualizedCompaniesTable = forwardRef<
       >
         <VirtualizedDataTable
           columns={columns}
-          data={filteredData}
+          data={companies}
           searchColumn="name"
           searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}
-          pageSize={pageSize}
+          pageSize={serverPagination?.pageSize ?? 20}
           emptyMessage={tCompanies('noCompaniesFound')}
-          virtualized={true}
+          virtualized={false}
           estimatedRowHeight={60}
-          persistentSettings={{
-            key: 'company-table',
-            onSettingsChange: async (settings: any) => {
-              // Save page size changes to settings using typed API
-              if (settings.pageSize && settings.pageSize !== pageSize) {
-                try {
-                  await window.kg.settings.update({
-                    companiesPerPage: settings.pageSize,
-                    contactsPerPage: settings.pageSize,
-                  });
-                  setPageSize(settings.pageSize);
-                  window.dispatchEvent(
-                    new CustomEvent('personalflow:page-size-changed', {
-                      detail: {
-                        key: 'contactsPerPage',
-                        value: settings.pageSize,
-                      },
-                    })
-                  );
-                } catch (error: any) {
-                  logger.error(
-                    'Failed to save company page size setting:',
-                    error
-                  );
-                }
-              }
-            },
-          }}
+          serverRowCount={totalCompanies}
+          serverPagination={serverPagination}
+          onServerPaginationChange={onServerPaginationChange}
+          onSortChange={onSortChange}
+          persistentSettings={{ key: 'company-table' }}
         />
 
         {/* Contacts Modal */}

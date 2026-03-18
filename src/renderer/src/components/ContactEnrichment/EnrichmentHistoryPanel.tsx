@@ -102,9 +102,9 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.9) return 'text-green-600 bg-green-50';
-    if (confidence >= 0.7) return 'text-yellow-600 bg-yellow-50';
-    return 'text-red-600 bg-red-50';
+    if (confidence >= 0.9) return 'text-success-600 bg-success-50';
+    if (confidence >= 0.7) return 'text-warning-600 bg-warning-50';
+    return 'text-error-600 bg-error-50';
   };
 
   const getConfidenceIcon = (confidence: number) => {
@@ -163,7 +163,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
     <div className={`p-4 bg-white rounded-lg border ${className}`}>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center space-x-2">
-          <TrendingUp className="h-5 w-5 text-blue-600" />
+          <TrendingUp className="h-5 w-5 text-info-600" />
           <h3 className="text-lg font-semibold text-foreground">
             Enrichment History
           </h3>
@@ -189,8 +189,8 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       </div>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-sm text-red-600">{error}</p>
+        <div className="mb-4 p-3 bg-error-50 border border-error-300 rounded-md">
+          <p className="text-sm text-error-600">{error}</p>
         </div>
       )}
 
@@ -271,7 +271,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
                         <span className="font-medium text-muted-foreground">
                           Previous value:
                         </span>
-                        <div className="mt-1 p-2 bg-red-50 border border-red-200 rounded text-red-800">
+                        <div className="mt-1 p-2 bg-error-50 border border-error-300 rounded text-error-700">
                           {log.previous_value || 'None'}
                         </div>
                       </div>
@@ -279,7 +279,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
                         <span className="font-medium text-muted-foreground">
                           New value:
                         </span>
-                        <div className="mt-1 p-2 bg-green-50 border border-green-200 rounded text-green-800">
+                        <div className="mt-1 p-2 bg-success-50 border border-success-200 rounded text-success-800">
                           {log.new_value || 'None'}
                         </div>
                       </div>

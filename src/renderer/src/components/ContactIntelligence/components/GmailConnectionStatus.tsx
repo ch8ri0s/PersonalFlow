@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plug, CheckCircle2, Unplug, RefreshCw } from 'lucide-react';
+import { Plug, CheckCircle2, Unplug, RefreshCw } from 'lucide-react';
 import { Button } from '../../../ui';
+import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface GmailConnectionStatusProps {
   loading: boolean;
@@ -45,8 +46,8 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         className="flex items-center justify-center py-8"
         data-testid="gmail-suggestions-panel-connection-checking"
       >
-        <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
-        <span className="text-muted-foreground">
+        <LoadingSpinner size="sm" centered={false} />
+        <span className="text-muted-foreground ml-2">
           {t('intelligence.checkingGmailConnection')}
         </span>
       </div>
@@ -76,7 +77,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         </Button>
         {error && (
           <p
-            className="text-sm text-red-600 mt-2"
+            className="text-sm text-error-600 mt-2"
             data-testid="gmail-suggestions-panel-connection-error"
           >
             {error}
@@ -94,7 +95,10 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
+          <CheckCircle2
+            className="h-4 w-4 text-success-600"
+            aria-hidden="true"
+          />
           <span className="text-sm text-muted-foreground">
             {userEmail
               ? `${t('settings.connected')}: ${userEmail}`
@@ -146,7 +150,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
       )}
       {rateLimited && (
         <p
-          className="text-xs text-amber-600"
+          className="text-xs text-warning-600"
           data-testid="gmail-rate-limit-status"
         >
           {t('intelligence.gmailRateLimited', {

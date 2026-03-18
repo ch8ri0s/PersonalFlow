@@ -151,10 +151,10 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
                   <div
                     className={`text-3xl font-bold ${
                       segment.strength === 'strong'
-                        ? 'text-green-600'
+                        ? 'text-success-600'
                         : segment.strength === 'moderate'
-                          ? 'text-amber-600'
-                          : 'text-red-600'
+                          ? 'text-warning-600'
+                          : 'text-error-600'
                     }`}
                   >
                     {segment.contact_count}

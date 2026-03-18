@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   Mail,
   Shield,
-  Loader2,
   CheckCircle,
   XCircle,
   Users,
@@ -13,6 +12,7 @@ import {
   PartyPopper,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 
 /** Wizard step identifiers */
@@ -363,10 +363,7 @@ export const GmailOnboarding: React.FC = () => {
           className="w-full max-w-lg text-center"
           data-testid="gmail-onboarding-connecting"
         >
-          <Loader2
-            className="w-16 h-16 mx-auto mb-4 animate-spin text-primary"
-            aria-hidden="true"
-          />
+          <LoadingSpinner size="xl" centered={false} className="mx-auto mb-4" />
           <h2 className="text-2xl font-semibold text-foreground mb-2">
             {t('onboarding.gmail.connecting')}
           </h2>
@@ -389,10 +386,7 @@ export const GmailOnboarding: React.FC = () => {
           className="w-full max-w-lg text-center"
           data-testid="gmail-onboarding-discovery"
         >
-          <Loader2
-            className="w-16 h-16 mx-auto mb-4 animate-spin text-primary"
-            aria-hidden="true"
-          />
+          <LoadingSpinner size="xl" centered={false} className="mx-auto mb-4" />
           <h2 className="text-2xl font-semibold text-foreground mb-2">
             {t('onboarding.gmail.discovery.title')}
           </h2>
@@ -438,7 +432,7 @@ export const GmailOnboarding: React.FC = () => {
               />
             ) : (
               <CheckCircle
-                className="w-16 h-16 text-green-600"
+                className="w-16 h-16 text-success-600"
                 aria-hidden="true"
               />
             )}

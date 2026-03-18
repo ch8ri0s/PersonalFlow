@@ -15,13 +15,14 @@ export const useContactIntelligenceAnalytics =
     const safeTrack = useCallback(
       (eventName: string, properties: Record<string, any>) => {
         try {
-          if (window.kg?.analytics?.track) {
-            window.kg.analytics.track(eventName, {
+          window.kg?.invoke('analytics:track', {
+            event: eventName,
+            properties: {
               ...properties,
               component: 'contact_intelligence_panel',
               timestamp: new Date().toISOString(),
-            });
-          }
+            },
+          });
         } catch (error) {
           logger.warn('Analytics tracking failed:', { error });
         }

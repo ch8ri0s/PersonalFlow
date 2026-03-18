@@ -118,6 +118,9 @@ describe('oauthCallbackServer', () => {
   let port: number;
 
   beforeAll(async () => {
+    // Ensure any stale server state from module cache is cleared before starting
+    stopOAuthCallbackServer();
+
     // Stub LinkedIn services so the server can initialise without crashing
     setLinkedinServices({
       createContact: vi.fn(),

@@ -51,7 +51,7 @@ describe('pagination context switching', () => {
     expect(companies.pageIndex).toBe(7);
   });
 
-  it('should reset contacts pagination when returning from graph view', () => {
+  it('should reset contacts pageIndex when returning from graph view', () => {
     useUIStore.getState().setPaginationFor('contacts', {
       pageIndex: 5,
       pageSize: 50,
@@ -61,11 +61,11 @@ describe('pagination context switching', () => {
     useUIStore.getState().switchToClassic();
     const contacts = useUIStore.getState().paginationState.contacts;
     expect(contacts.pageIndex).toBe(0);
-    expect(contacts.sort).toBeNull();
+    expect(contacts.sort).toEqual({ field: 'name', direction: 'asc' });
     expect(contacts.pageSize).toBe(50);
   });
 
-  it('should reset companies pagination when returning from graph view', () => {
+  it('should reset companies pageIndex when returning from graph view', () => {
     useUIStore.getState().setPaginationFor('companies', {
       pageIndex: 3,
       pageSize: 100,
@@ -75,7 +75,7 @@ describe('pagination context switching', () => {
     useUIStore.getState().switchToClassic();
     const companies = useUIStore.getState().paginationState.companies;
     expect(companies.pageIndex).toBe(0);
-    expect(companies.sort).toBeNull();
+    expect(companies.sort).toEqual({ field: 'name', direction: 'asc' });
     expect(companies.pageSize).toBe(100);
   });
 

@@ -2,13 +2,13 @@
 /**
  * GraphLayout - Full-screen graph mode shell
  *
- * Renders the shared Toolbar (with viewMode="graph") and GraphModeCanvas.
- * No sidebar, no page routing — the graph fills the entire viewport below the toolbar.
+ * Renders the shared TopBar (with viewMode="graph") and GraphModeCanvas.
+ * Layout mirrors AppLayout: TopBar full-width on top, sidebar + canvas in body row.
  */
 
 import React, { Suspense, lazy } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Toolbar } from '../components/Toolbar/Toolbar';
+import { TopBar } from '../components/TopBar';
 import { GraphModeCanvas } from './GraphModeCanvas';
 import { GraphSidebar } from '../components/sidebar/GraphSidebar';
 import { useTheme } from '../hooks/app/useTheme';
@@ -99,26 +99,30 @@ export const GraphLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen bg-background">
-      <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
+    <div
+      className="flex flex-col h-screen w-screen"
+      style={{ background: 'var(--gradient-background)' }}
+    >
+      {/* TopBar — full width, always above sidebar + content */}
+      <TopBar
+        themeMode={themeMode}
+        setThemeMode={setThemeMode}
+        onToggleSidebar={toggleSidebar}
+        onToggleAiAssistant={toggleAiAssistant}
+        aiAssistantOpen={aiAssistantOpen}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
+      />
 
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Toolbar
-          darkMode={isDarkMode}
-          themeMode={themeMode}
-          setThemeMode={setThemeMode}
-          onToggleSidebar={toggleSidebar}
-          title="Knowledge Graph"
-          showSidebarOpenIcon={sidebarCollapsed}
-          onSidebarOpen={toggleSidebar}
-          onToggleAiAssistant={toggleAiAssistant}
-          aiAssistantOpen={aiAssistantOpen}
-          viewMode={viewMode}
-          onViewModeChange={handleViewModeChange}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        />
+      {/* Body row — Sidebar | Graph Canvas */}
+      <div className="flex flex-1 overflow-hidden min-h-0 pb-1.5 gap-1.5">
+        <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
 
-        <GraphModeCanvas />
+        <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
+          <div className="flex-1 rounded-tl-2xl overflow-hidden">
+            <GraphModeCanvas />
+          </div>
+        </div>
       </div>
 
       {/* Global Add Contact Modal */}

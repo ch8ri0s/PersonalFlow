@@ -48,8 +48,7 @@ export const ExpandedSidebar: React.FC<
 
   return (
     <div
-      className="w-64 h-full flex flex-col overflow-hidden rounded-xl"
-      style={{ background: 'var(--gradient-sidebar, var(--sidebar))' }}
+      className="w-64 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       {/* Brand lockup */}

@@ -33,7 +33,7 @@ export const CollapsedSidebar: React.FC<
 
   return (
     <div
-      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-xl"
+      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
       {/* Brand mark */}

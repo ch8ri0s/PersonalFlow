@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * GraphSidebar - Collapsible sidebar for graph mode with view mode selector,
- * degree controls, and network statistics.
+ * GraphSidebar - Collapsible sidebar for graph mode.
  *
- * Simplified layout: ViewModeSelector -> DegreeSelector -> NetworkStatsCard
+ * Layout mirrors classic sidebar: brand lockup, graph controls,
+ * settings pinned at bottom.
  */
 
 import React from 'react';
-import { ChevronsLeft, ChevronsRight, Globe, Network, Tag } from 'lucide-react';
+import { ChevronsRight, Globe, Network, Settings, Tag } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
@@ -28,58 +29,71 @@ const CollapsedGraphSidebar: React.FC<{
   graphStats: GraphStats;
   onCollapse: () => void;
   tGraphMode: (key: string) => string;
-}> = ({ graphStats, onCollapse, tGraphMode }) => (
-  <div
-    className="w-16 bg-sidebar h-full flex flex-col"
-    data-testid="graph-sidebar-collapsed"
-  >
-    {/* Brand mark */}
+  tNavigation: (key: string) => string;
+}> = ({ graphStats, onCollapse, tGraphMode, tNavigation }) => {
+  const navigate = useNavigate();
+  return (
     <div
-      className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
-      aria-label="PersonalFLOW"
-      role="img"
+      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden"
+      data-testid="graph-sidebar-collapsed"
     >
-      <img
-        src={symbolSvg}
-        alt=""
-        className="w-[22px] h-[22px]"
-        style={{ filter: 'brightness(0) invert(1)' }}
-      />
-    </div>
-
-    {/* Compact stats */}
-    <div className="flex-1 flex flex-col items-center gap-3 pt-4">
-      <div className="text-center" data-testid="graph-sidebar-node-count">
-        <div className="text-lg font-bold text-foreground">
-          {graphStats.nodeCount}
-        </div>
-        <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
-          {tGraphMode('sidebar.nodes')}
-        </div>
-      </div>
-      <div className="text-center" data-testid="graph-sidebar-edge-count">
-        <div className="text-lg font-bold text-foreground">
-          {graphStats.edgeCount}
-        </div>
-        <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
-          {tGraphMode('sidebar.links')}
-        </div>
-      </div>
-    </div>
-
-    {/* Expand toggle */}
-    <div className="p-2 flex justify-center">
-      <button
-        onClick={onCollapse}
-        className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
-        aria-label={tGraphMode('sidebar.expand')}
-        data-testid="graph-sidebar-expand-button"
+      {/* Brand mark */}
+      <div
+        className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
+        aria-label="PersonalFLOW"
+        role="img"
       >
-        <ChevronsRight size={16} />
-      </button>
+        <img
+          src={symbolSvg}
+          alt=""
+          className="w-[22px] h-[22px]"
+          style={{ filter: 'brightness(0) invert(1)' }}
+        />
+      </div>
+
+      {/* Compact stats */}
+      <div className="flex-1 flex flex-col items-center gap-3 pt-4">
+        <div className="text-center" data-testid="graph-sidebar-node-count">
+          <div className="text-lg font-bold text-foreground">
+            {graphStats.nodeCount}
+          </div>
+          <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
+            {tGraphMode('sidebar.nodes')}
+          </div>
+        </div>
+        <div className="text-center" data-testid="graph-sidebar-edge-count">
+          <div className="text-lg font-bold text-foreground">
+            {graphStats.edgeCount}
+          </div>
+          <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
+            {tGraphMode('sidebar.links')}
+          </div>
+        </div>
+
+        {/* Expand toggle */}
+        <button
+          onClick={onCollapse}
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
+          aria-label={tGraphMode('sidebar.expand')}
+          data-testid="graph-sidebar-expand-button"
+        >
+          <ChevronsRight size={16} />
+        </button>
+      </div>
+
+      {/* Settings pinned at bottom */}
+      <div className="py-1 border-t border-border">
+        <button
+          onClick={() => navigate('/settings')}
+          className="w-full flex items-center justify-center p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
+          aria-label={tNavigation('settings')}
+        >
+          <Settings size={18} />
+        </button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** View mode selector with selectable cards */
 const ViewModeSelector: React.FC<{
@@ -88,11 +102,10 @@ const ViewModeSelector: React.FC<{
   tGraphMode: (key: string) => string;
 }> = ({ graphViewMode, setGraphViewMode, tGraphMode }) => (
   <div>
-    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 block">
+    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.viewMode')}
     </label>
-    <div className="space-y-2">
-      {/* All Relationships card */}
+    <div className="space-y-1.5">
       <button
         onClick={() => setGraphViewMode('allRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
@@ -113,7 +126,6 @@ const ViewModeSelector: React.FC<{
         </p>
       </button>
 
-      {/* Work Relationships card */}
       <button
         onClick={() => setGraphViewMode('workRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
@@ -134,7 +146,6 @@ const ViewModeSelector: React.FC<{
         </p>
       </button>
 
-      {/* Tag Linked card */}
       <button
         onClick={() => setGraphViewMode('tagLinked')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
@@ -172,7 +183,7 @@ const DegreeSelector: React.FC<{
 
   return (
     <div>
-      <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 block">
+      <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
         {tGraphMode('sidebar.degreeLabel')}
       </label>
       <div className="flex gap-1">
@@ -189,7 +200,7 @@ const DegreeSelector: React.FC<{
           </Button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground mt-2">
+      <p className="text-xs text-muted-foreground mt-2 px-1">
         {degreeDescriptions[degrees]}
       </p>
     </div>
@@ -202,7 +213,7 @@ const NetworkStatsCard: React.FC<{
   tGraphMode: (key: string) => string;
 }> = ({ graphStats, tGraphMode }) => (
   <div>
-    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 block">
+    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.networkStats')}
     </label>
     <div className="grid grid-cols-2 gap-2">
@@ -245,7 +256,8 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   collapsed,
   onCollapse,
 }) => {
-  const { tGraphMode } = useTranslation();
+  const { tGraphMode, tNavigation } = useTranslation();
+  const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
   const setGraphDegrees = useUIStore((state) => state.setGraphDegrees);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
@@ -258,16 +270,17 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         graphStats={graphStats}
         onCollapse={onCollapse}
         tGraphMode={tGraphMode}
+        tNavigation={tNavigation}
       />
     );
   }
 
   return (
     <div
-      className="w-64 bg-sidebar h-full flex flex-col"
+      className="w-64 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid="graph-sidebar-expanded"
     >
-      {/* Brand lockup + collapse button */}
+      {/* Brand lockup — same as classic Expanded.tsx */}
       <div
         className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0"
         data-testid={tid(undefined, 'header', FALLBACK_PREFIX)}
@@ -284,7 +297,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           />
         </div>
         <div
-          className="ml-2 flex flex-col leading-none flex-1"
+          className="ml-2 flex flex-col leading-none"
           aria-label="PersonalFLOW"
         >
           <span className="text-[0.68rem] font-normal text-foreground/50">
@@ -294,28 +307,10 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
             FLOW
           </span>
         </div>
-        <button
-          onClick={onCollapse}
-          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-sidebar-accent transition-colors flex-shrink-0"
-          aria-label={tGraphMode('sidebar.collapse')}
-          data-testid="graph-sidebar-collapse-button"
-        >
-          <ChevronsLeft size={18} />
-        </button>
-      </div>
-
-      {/* Title and subtitle */}
-      <div className="px-4 pb-3">
-        <h2 className="text-sm font-semibold text-foreground">
-          {tGraphMode('sidebar.title')}
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          {tGraphMode('sidebar.subtitle')}
-        </p>
       </div>
 
       {/* Scrollable content */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5">
+      <div className="flex-1 overflow-y-auto px-2 pt-2 space-y-5">
         <ViewModeSelector
           graphViewMode={graphViewMode}
           setGraphViewMode={setGraphViewMode}
@@ -327,6 +322,18 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           tGraphMode={tGraphMode}
         />
         <NetworkStatsCard graphStats={graphStats} tGraphMode={tGraphMode} />
+      </div>
+
+      {/* Settings pinned at bottom — same as classic sidebar */}
+      <div className="border-t border-border px-2 py-2">
+        <button
+          onClick={() => navigate('/settings')}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
+          data-testid="graph-sidebar-settings"
+        >
+          <Settings size={16} />
+          <span>{tNavigation('settings')}</span>
+        </button>
       </div>
     </div>
   );

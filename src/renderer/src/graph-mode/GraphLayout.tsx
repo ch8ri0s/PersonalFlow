@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { TopBar } from '../components/TopBar';
 import { GraphModeCanvas } from './GraphModeCanvas';
 import { GraphSidebar } from '../components/sidebar/GraphSidebar';
+import { AiChatSidebar } from '../components/AiChatSidebar';
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
@@ -65,6 +66,7 @@ export const GraphLayout: React.FC = () => {
   );
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
   const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
 
   const toastConfig = getToastConfig(isDarkMode);
@@ -119,10 +121,17 @@ export const GraphLayout: React.FC = () => {
         <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
 
         <div className="flex flex-1 flex-col min-w-0 bg-sidebar">
-          <div className="flex-1 rounded-tl-2xl overflow-hidden">
+          <div
+            className={`flex flex-col flex-1 rounded-tl-2xl overflow-hidden${aiAssistantOpen ? ' rounded-tr-2xl' : ''}`}
+          >
             <GraphModeCanvas />
           </div>
         </div>
+
+        {/* AI Chat Sidebar — flex child, collapsible */}
+        {aiAssistantOpen && (
+          <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+        )}
       </div>
 
       {/* Global Add Contact Modal */}

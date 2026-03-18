@@ -46,7 +46,7 @@ The default palette has `--sidebar: var(--background)` which makes the sidebar i
 - Shows "PF" text in white, `font-size: 0.65rem`, `font-weight: 800`
 - Pinned at the top, `mx-auto mb-3`, above the first nav item
 
-**Expanded sidebar** (`Expanded.tsx`) — Option A (horizontal lockup with animation:
+**Expanded sidebar** (`Expanded.tsx`) — Option A (horizontal lockup with animation):
 - Container: `flex items-center gap-0 px-3 py-3 border-b border-border/30 mb-1.5 overflow-hidden`
 - Icon: statically `w-[22px] h-[22px] rounded-[6px]` (small size — `ExpandedSidebar` is always the expanded state; no transition needed here)
 - Wordmark: `ml-2` flex column — `<span>Personal</span>` in `text-[0.68rem] font-normal text-foreground/50` and `<span>FLOW</span>` in `text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest`

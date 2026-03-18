@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import symbolSvg from '../../assets/symbol.svg';
 import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -11,6 +10,7 @@ import {
   buildNavItems,
   getNavSection,
   ExpandedNavItem,
+  BrandLockup,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
 import { OfflineIndicator } from '../OfflineIndicator';
@@ -51,31 +51,7 @@ export const ExpandedSidebar: React.FC<
       className="w-64 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
-      {/* Brand lockup */}
-      <div className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0">
-        <div
-          className="w-[22px] h-[22px] rounded-[6px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center flex-shrink-0 shadow-[0_1px_6px_rgba(242,153,74,0.35)]"
-          aria-hidden="true"
-        >
-          <img
-            src={symbolSvg}
-            alt=""
-            className="w-[14px] h-[14px]"
-            style={{ filter: 'brightness(0) invert(1)' }}
-          />
-        </div>
-        <div
-          className="ml-2 flex flex-col leading-none"
-          aria-label="PersonalFLOW"
-        >
-          <span className="text-[0.68rem] font-normal text-foreground/50">
-            Personal
-          </span>
-          <span className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight">
-            FLOW
-          </span>
-        </div>
-      </div>
+      <BrandLockup />
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
         className="flex-1 pt-2 px-2 overflow-y-auto"

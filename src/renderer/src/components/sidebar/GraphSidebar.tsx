@@ -13,10 +13,7 @@ import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
-import { tid } from './components';
-import symbolSvg from '../../assets/symbol.svg';
-
-const FALLBACK_PREFIX = 'graph-sidebar';
+import { BrandMark, BrandLockup } from './components';
 
 const DEGREE_OPTIONS = [1, 2, 3] as const;
 
@@ -37,19 +34,7 @@ const CollapsedGraphSidebar: React.FC<{
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid="graph-sidebar-collapsed"
     >
-      {/* Brand mark */}
-      <div
-        className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
-        aria-label="PersonalFLOW"
-        role="img"
-      >
-        <img
-          src={symbolSvg}
-          alt=""
-          className="w-[22px] h-[22px]"
-          style={{ filter: 'brightness(0) invert(1)' }}
-        />
-      </div>
+      <BrandMark />
 
       {/* Compact stats */}
       <div className="flex-1 flex flex-col items-center gap-3 pt-4">
@@ -280,34 +265,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
       className="w-64 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid="graph-sidebar-expanded"
     >
-      {/* Brand lockup — same as classic Expanded.tsx */}
-      <div
-        className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0"
-        data-testid={tid(undefined, 'header', FALLBACK_PREFIX)}
-      >
-        <div
-          className="w-[22px] h-[22px] rounded-[6px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center flex-shrink-0 shadow-[0_1px_6px_rgba(242,153,74,0.35)]"
-          aria-hidden="true"
-        >
-          <img
-            src={symbolSvg}
-            alt=""
-            className="w-[14px] h-[14px]"
-            style={{ filter: 'brightness(0) invert(1)' }}
-          />
-        </div>
-        <div
-          className="ml-2 flex flex-col leading-none"
-          aria-label="PersonalFLOW"
-        >
-          <span className="text-[0.68rem] font-normal text-foreground/50">
-            Personal
-          </span>
-          <span className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight">
-            FLOW
-          </span>
-        </div>
-      </div>
+      <BrandLockup />
 
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto px-2 pt-2 space-y-5">

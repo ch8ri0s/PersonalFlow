@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import symbolSvg from '../../assets/symbol.svg';
 import { Activity } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -11,6 +10,7 @@ import {
   buildNavItems,
   getNavSection,
   CollapsedNavItem,
+  BrandMark,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
 
@@ -36,19 +36,7 @@ export const CollapsedSidebar: React.FC<
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
-      {/* Brand mark */}
-      <div
-        className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
-        aria-label="PersonalFLOW"
-        role="img"
-      >
-        <img
-          src={symbolSvg}
-          alt=""
-          className="w-[22px] h-[22px]"
-          style={{ filter: 'brightness(0) invert(1)' }}
-        />
-      </div>
+      <BrandMark />
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
         className="flex-1 pt-2"

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import symbolSvg from '../../assets/symbol.svg';
 import { Activity } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -41,9 +42,12 @@ export const CollapsedSidebar: React.FC<
         aria-label="PersonalFLOW"
         role="img"
       >
-        <span className="text-[0.65rem] font-extrabold text-white leading-none">
-          PF
-        </span>
+        <img
+          src={symbolSvg}
+          alt=""
+          className="w-[22px] h-[22px]"
+          style={{ filter: 'brightness(0) invert(1)' }}
+        />
       </div>
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}

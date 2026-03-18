@@ -231,7 +231,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       />
 
       {/* Body row — Sidebar | Main Content | AI Chat */}
-      <div className="flex flex-1 overflow-hidden min-h-0 pr-1.5 pb-1.5 gap-1.5">
+      <div className="flex flex-1 overflow-hidden min-h-0 pb-1.5 gap-1.5">
         <Sidebar
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}
@@ -241,7 +241,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         />
 
         <div className="flex flex-1 flex-col overflow-hidden min-w-0">
-          <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background">
+          <main
+            className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-tl-xl"
+            style={{ boxShadow: '-6px -6px 0 0 var(--sidebar)' }}
+          >
             {/* Command palette trigger — in content area, not TopBar */}
             <div className="flex items-center justify-center mb-4">
               <button

@@ -87,7 +87,7 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({ onClose }) => {
 
   return (
     <div
-      className="h-full flex-shrink-0 flex flex-col bg-sidebar rounded-xl relative"
+      className="h-full flex-shrink-0 flex flex-col bg-sidebar relative"
       style={{ width }}
     >
       {/* Resize handle — left edge */}

@@ -285,7 +285,10 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should return true for token without expires_at (assumes valid)', async () => {
-      const tokens = makeTokens({ expires_at: undefined, expires_in: undefined });
+      const tokens = makeTokens({
+        expires_at: undefined,
+        expires_in: undefined,
+      });
       (keychain.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
@@ -423,7 +426,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       (global.fetch as any).mockResolvedValueOnce({
         ok: false,
-        text: async () => '{"error":"invalid_grant","error_description":"Token has been revoked"}',
+        text: async () =>
+          '{"error":"invalid_grant","error_description":"Token has been revoked"}',
       });
 
       const result = await gmailService.refreshTokens(INTEGRATION_ID);
@@ -440,7 +444,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       (global.fetch as any).mockResolvedValueOnce({
         ok: false,
-        text: async () => '{"error":"server_error","error_description":"Internal error"}',
+        text: async () =>
+          '{"error":"server_error","error_description":"Internal error"}',
       });
 
       const result = await gmailService.refreshTokens(INTEGRATION_ID);
@@ -463,9 +468,9 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should send correct parameters to Google token endpoint', async () => {
       const tokens = makeExpiredTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
-        JSON.stringify(tokens)
-      );
+      (keychain.getPassword as any)
+        .mockResolvedValueOnce(JSON.stringify(tokens)) // OAuth tokens
+        .mockResolvedValueOnce('test-client-secret'); // client_secret
 
       (global.fetch as any).mockResolvedValueOnce({
         ok: true,
@@ -487,9 +492,11 @@ describe('GmailService - Token Lifecycle Integration', () => {
       );
 
       const body = (global.fetch as any).mock.calls[0][1].body;
-      expect(body).toContain(`refresh_token=${encodeURIComponent(tokens.refresh_token!)}`);
+      expect(body).toContain(
+        `refresh_token=${encodeURIComponent(tokens.refresh_token!)}`
+      );
       expect(body).toContain('grant_type=refresh_token');
-      expect(body).toContain('client_id=');
+      expect(body).toContain('client_id=test-client-id');
     });
   });
 
@@ -769,7 +776,10 @@ describe('GmailService - Token Lifecycle Integration', () => {
         success: true,
         data: {
           entities: [
-            { id: 'consent-1', properties: { consent_type: 'gmail_integration', granted: true } },
+            {
+              id: 'consent-1',
+              properties: { consent_type: 'gmail_integration', granted: true },
+            },
           ],
         },
       });
@@ -871,9 +881,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         JSON.stringify(expiredTokens)
       );
 
-      (global.fetch as any).mockRejectedValueOnce(
-        new Error('Network timeout')
-      );
+      (global.fetch as any).mockRejectedValueOnce(new Error('Network timeout'));
 
       const result = await gmailService.refreshTokens(INTEGRATION_ID);
 

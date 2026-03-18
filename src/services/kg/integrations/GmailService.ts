@@ -370,7 +370,19 @@ export class GmailService {
         throw new Error('No refresh token available');
       }
 
-      const config = this.getOAuthConfig();
+      // Retrieve client_id from integration entity and client_secret from keychain
+      const props = integration.data.properties;
+      if (!props) {
+        throw new Error('Integration entity has no properties');
+      }
+      const clientSecret = await keychain.getPassword(
+        'personalflow-gmail-client-secret',
+        integration_id
+      );
+      const config = this.getOAuthConfig({
+        client_id: props.client_id,
+        client_secret: clientSecret || undefined,
+      });
 
       // Refresh tokens
       const newTokens = await this.performTokenRefresh(

@@ -145,6 +145,81 @@ export function registerSystemHandlers(
           return { success: false, error: 'Entity service not available' };
         }
 
+        const sortField = params.sort?.[0]?.field;
+        const sortDirection = params.sort?.[0]?.direction;
+
+        // For Company + contact_count sort, use a dedicated SQL query with JOIN
+        // because EntityQueryBuilder can't sort by computed aggregates
+        if (
+          params.type === 'Company' &&
+          sortField === 'contact_count' &&
+          services.db &&
+          !params.lightweight
+        ) {
+          const limit = params.limit || 5000;
+          const offset = params.offset || 0;
+          const dir =
+            (sortDirection ?? 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+
+          const countSql = `
+            SELECT COUNT(*) as total FROM entities
+            WHERE type = 'Company' AND is_current = 1 AND deleted_at IS NULL
+          `;
+          const totalRow = (services.db as any).db
+            .prepare(countSql)
+            .get() as any;
+          const total = totalRow?.total ?? 0;
+
+          const sql = `
+            SELECT e.*,
+              COUNT(DISTINCT CASE
+                WHEN r.relation_type = 'works_at' AND r.is_current = 1
+                THEN r.from_entity_id
+              END) as _contact_count
+            FROM entities e
+            LEFT JOIN relations r ON r.to_entity_id = e.id
+            WHERE e.type = 'Company' AND e.is_current = 1 AND e.deleted_at IS NULL
+            GROUP BY e.id
+            ORDER BY _contact_count ${dir}, e.name ASC
+            LIMIT ? OFFSET ?
+          `;
+
+          const rows = (services.db as any).db
+            .prepare(sql)
+            .all(limit, offset) as any[];
+
+          const entities = rows.map((row: any) => ({
+            ...row,
+            properties:
+              typeof row.properties === 'string'
+                ? JSON.parse(row.properties || '{}')
+                : row.properties || {},
+          }));
+
+          const { transformEntityToCompany } =
+            await import('../../../services/transformers/entityToCompany.js');
+
+          const transformedEntities = await Promise.all(
+            entities.map(async (entity: any) => {
+              return await transformEntityToCompany(
+                entity,
+                services.db! as any,
+                entity._contact_count ?? 0
+              );
+            })
+          );
+
+          return {
+            success: true,
+            data: {
+              entities: transformedEntities,
+              total,
+              limit,
+              offset,
+            },
+          };
+        }
+
         // Use the entity service search method to get entities by type
         const result = await services.kgEntityService.queryEntities(
           {
@@ -153,8 +228,8 @@ export function registerSystemHandlers(
           {
             limit: params.limit || 5000,
             offset: params.offset || 0,
-            order_by: params.sort?.[0]?.field,
-            order_direction: params.sort?.[0]?.direction,
+            order_by: sortField,
+            order_direction: sortDirection,
           }
         );
 

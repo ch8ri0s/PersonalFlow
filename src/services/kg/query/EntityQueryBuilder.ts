@@ -55,6 +55,15 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'is_current',
   ]);
 
+  // Maps sortable field names to SQL expressions for JSON properties
+  private readonly SORT_FIELD_MAP: Record<string, string> = {
+    industry: "json_extract(properties, '$.industry')",
+    website: "json_extract(properties, '$.website')",
+    location: "json_extract(properties, '$.location')",
+    job_title: "json_extract(properties, '$.job_title')",
+    company_name: "json_extract(properties, '$.company_name')",
+  };
+
   constructor(db: DatabaseService) {
     super('EntityQueryBuilder', db);
   }
@@ -208,7 +217,8 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
     const dir = (options.order_direction ?? 'DESC').toUpperCase();
     const direction = dir === 'ASC' ? 'ASC' : 'DESC';
-    return `ORDER BY ${options.order_by} ${direction}`;
+    const sortExpr = this.SORT_FIELD_MAP[options.order_by] ?? options.order_by;
+    return `ORDER BY ${sortExpr} ${direction}`;
   }
 
   private buildLimitClause(options?: EntityQueryOptions): string {
@@ -225,7 +235,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
   }
 
   private validateOrderColumn(column: string): boolean {
-    return this.ALLOWED_ORDER_COLUMNS.has(column);
+    return (
+      this.ALLOWED_ORDER_COLUMNS.has(column) || column in this.SORT_FIELD_MAP
+    );
   }
 
   clearCache(): void {

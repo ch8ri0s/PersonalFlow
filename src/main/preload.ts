@@ -72,6 +72,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'services-ready',
   'update-available',
   'update-downloaded',
+  'update-error',
   'download-progress',
   'data-changed',
   'linkedin:profileCandidates',

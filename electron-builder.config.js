@@ -42,7 +42,9 @@ const config = {
     'package.json',
     // Exclude problematic native binaries
     '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*',
-    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    // Exclude HuggingFace model cache (models are downloaded at first launch)
+    '!node_modules/@huggingface/transformers/.cache/**/*'
   ],
 
   // Directories configuration

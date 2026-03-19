@@ -37,8 +37,6 @@
 
   background: var(--sidebar);
   color: var(--sidebar-fg);
-  border-right: 1px solid var(--sidebar-border);
-  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.04), 4px 0 16px rgba(0, 0, 0, 0.04);
 }
 
 .dark .sidebar {
@@ -47,8 +45,6 @@
   --sidebar-selected-bg: var(--action-primary);
   --sidebar-selected-fg: var(--action-primary-foreground);
   background: var(--sidebar);
-  border-right: 1px solid var(--sidebar-border);
-  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.12), 4px 0 16px rgba(0, 0, 0, 0.08);
 }
 
 /* Context-specific variants — keep brand color tokens but do NOT override

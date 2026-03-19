@@ -9,8 +9,8 @@ import {
   tid,
   buildNavItems,
   getNavSection,
-  SidebarLogo,
   CollapsedNavItem,
+  BrandMark,
 } from './components';
 import { useUIStore } from '../../stores/uiStore';
 
@@ -23,7 +23,6 @@ export const CollapsedSidebar: React.FC<
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
   const switchToGraph = useUIStore((s) => s.switchToGraph);
-  const isDev = process.env.NODE_ENV === 'development';
   const navItems = buildNavItems(
     tNavigation,
     { duplicates: duplicateCount },
@@ -34,23 +33,13 @@ export const CollapsedSidebar: React.FC<
 
   return (
     <div
-      className="w-16 h-screen flex flex-col"
+      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
       data-testid={testIdPrefix || FALLBACK_PREFIX}
     >
-      <div
-        data-testid={tid(testIdPrefix, 'header', FALLBACK_PREFIX)}
-        className="h-[52px] flex items-center justify-center"
-      >
-        <SidebarLogo
-          isDev={isDev}
-          testIdPrefix={testIdPrefix}
-          fallbackPrefix={FALLBACK_PREFIX}
-        />
-      </div>
-
+      <BrandMark />
       <nav
         data-testid={tid(testIdPrefix, 'nav', FALLBACK_PREFIX)}
-        className="flex-1 py-2"
+        className="flex-1 pt-2"
       >
         {/* Views */}
         {getNavSection(navItems, 'views').map((item) => (
@@ -66,16 +55,18 @@ export const CollapsedSidebar: React.FC<
         {/* Divider */}
         <div className="my-2 mx-3 border-t border-border" />
         {/* Smart Lists */}
-        {getNavSection(navItems, 'smartLists').map((item) => (
-          <CollapsedNavItem
-            key={item.path}
-            item={item}
-            currentPath={currentPath}
-            testIdPrefix={testIdPrefix}
-            fallbackPrefix={FALLBACK_PREFIX}
-            tNavigation={tNavigation}
-          />
-        ))}
+        {getNavSection(navItems, 'smartLists').map((item) =>
+          item.path === '/bookmarks' ? null : (
+            <CollapsedNavItem
+              key={item.path}
+              item={item}
+              currentPath={currentPath}
+              testIdPrefix={testIdPrefix}
+              fallbackPrefix={FALLBACK_PREFIX}
+              tNavigation={tNavigation}
+            />
+          )
+        )}
       </nav>
 
       {/* Activity indicator above settings */}

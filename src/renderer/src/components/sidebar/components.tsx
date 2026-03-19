@@ -170,6 +170,47 @@ export const SidebarLogo: React.FC<{
   </div>
 );
 
+/** Brand mark — orange gradient square with white symbol icon (collapsed sidebar) */
+export const BrandMark: React.FC = () => (
+  <div
+    className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
+    aria-label="PersonalFLOW"
+    role="img"
+  >
+    <img
+      src={symbolSvg}
+      alt=""
+      className="w-[22px] h-[22px]"
+      style={{ filter: 'brightness(0) invert(1)' }}
+    />
+  </div>
+);
+
+/** Brand lockup — small mark + "Personal" / "FLOW" wordmark (expanded sidebar header) */
+export const BrandLockup: React.FC = () => (
+  <div className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0">
+    <div
+      className="w-[22px] h-[22px] rounded-[6px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center flex-shrink-0 shadow-[0_1px_6px_rgba(242,153,74,0.35)]"
+      aria-hidden="true"
+    >
+      <img
+        src={symbolSvg}
+        alt=""
+        className="w-[14px] h-[14px]"
+        style={{ filter: 'brightness(0) invert(1)' }}
+      />
+    </div>
+    <div className="ml-2 flex flex-col leading-none" aria-label="PersonalFLOW">
+      <span className="text-[0.68rem] font-normal text-foreground/50">
+        Personal
+      </span>
+      <span className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight">
+        FLOW
+      </span>
+    </div>
+  </div>
+);
+
 // Re-export UI components from NavComponents
 export {
   CollapsedNavItem,

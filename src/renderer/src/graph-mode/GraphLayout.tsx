@@ -2,21 +2,23 @@
 /**
  * GraphLayout - Full-screen graph mode shell
  *
- * Renders the shared Toolbar (with viewMode="graph") and GraphModeCanvas.
- * No sidebar, no page routing — the graph fills the entire viewport below the toolbar.
+ * Renders the shared TopBar (with viewMode="graph") and GraphModeCanvas.
+ * Layout mirrors AppLayout: TopBar full-width on top, sidebar + canvas in body row.
  */
 
 import React, { Suspense, lazy } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Toolbar } from '../components/Toolbar/Toolbar';
+import { TopBar } from '../components/TopBar';
 import { GraphModeCanvas } from './GraphModeCanvas';
 import { GraphSidebar } from '../components/sidebar/GraphSidebar';
+import { AiChatSidebar } from '../components/AiChatSidebar';
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 import { Toaster } from 'react-hot-toast';
 import { getToastConfig } from '../config/toastConfig';
+import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 
 const ContactModal = lazy(() =>
@@ -65,6 +67,7 @@ export const GraphLayout: React.FC = () => {
   );
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
   const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
 
   const toastConfig = getToastConfig(isDarkMode);
@@ -78,7 +81,7 @@ export const GraphLayout: React.FC = () => {
     }
   };
 
-  const handleContactCreated = async (data: any) => {
+  const handleContactCreated = async (data: ContactSubmissionData) => {
     logger.info('Creating contact from graph mode toolbar', { data });
     try {
       const { dataService } = await import('../services/UnifiedDataService');
@@ -99,27 +102,44 @@ export const GraphLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen bg-background">
-      <GraphSidebar collapsed={sidebarCollapsed} onCollapse={toggleSidebar} />
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Toolbar
-          darkMode={isDarkMode}
+    <div className="flex flex-col h-screen w-screen bg-sidebar">
+      {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
+      <div
+        className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
+        style={{
+          background: 'var(--gradient-background)',
+          transform: 'translateZ(0)',
+        }}
+      >
+        {/* TopBar — full width, always above sidebar + content */}
+        <TopBar
           themeMode={themeMode}
           setThemeMode={setThemeMode}
           onToggleSidebar={toggleSidebar}
-          title="Knowledge Graph"
-          showSidebarOpenIcon={sidebarCollapsed}
-          onSidebarOpen={toggleSidebar}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
-        <GraphModeCanvas />
+        {/* Body row — Sidebar | Graph Canvas */}
+        <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
+          <GraphSidebar
+            collapsed={sidebarCollapsed}
+            onCollapse={toggleSidebar}
+          />
+
+          <div className="flex flex-1 flex-col min-w-0 rounded-2xl overflow-hidden">
+            <GraphModeCanvas />
+          </div>
+
+          {/* AI Chat Sidebar — flex child, collapsible */}
+          {aiAssistantOpen && (
+            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+          )}
+        </div>
       </div>
+      {/* end inner rounded container */}
 
       {/* Global Add Contact Modal */}
       <Suspense fallback={<div />}>

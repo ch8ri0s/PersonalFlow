@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect, Suspense, lazy } from 'react';
-import { useLocation, Navigate } from 'react-router-dom';
+import React, { useCallback, useEffect, Suspense, lazy } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { Toaster } from 'react-hot-toast';
 
 // Essential components (loaded synchronously)
 import Sidebar from '../components/sidebar';
-import { Toolbar } from '../components/Toolbar/Toolbar';
+import { TopBar } from '../components/TopBar';
 import { AiChatSidebar } from '../components/AiChatSidebar';
 
 // Heavy components (lazy loaded for optimal performance)
@@ -44,18 +45,18 @@ const UpdateNotification = lazy(() =>
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
-import { useOnboarding } from '../hooks/app/useOnboarding';
 
 // Stores
 import { useUIStore, selectViewMode } from '../stores/uiStore';
+import type { ViewMode } from '../stores/uiStore';
 
 // Utils
+import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 import {
   isContactDetailPage,
   isCompaniesPage,
   getSidebarVariant,
-  getPageMetadata,
 } from '../utils/routeMetadata';
 import { getToastConfig } from '../config/toastConfig';
 
@@ -70,9 +71,7 @@ interface AppLayoutProps {
 // eslint-disable-next-line max-lines-per-function -- Layout orchestrator requires coordination of multiple components
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
-  const { tNavigation, tTooltips } = useTranslation();
-  const { isCompleted: onboardingCompleted, loading: onboardingLoading } =
-    useOnboarding();
+  const { tAccessibility } = useTranslation();
 
   // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
   const { isDarkMode, themeMode, setThemeMode } = useTheme();
@@ -82,6 +81,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // View mode
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
+
+  // Memoised view-mode handler so TopBar doesn't re-render on every parent render
+  const handleViewModeChange = useCallback(
+    (mode: ViewMode) => {
+      if (mode === 'graph') {
+        switchToGraph(location.pathname);
+      }
+      // switchToClassic is handled by AppRoutes re-rendering
+    },
+    [switchToGraph, location.pathname]
+  );
 
   // UI Store state and actions
   const drawerOpen = useUIStore((state) => state.drawerOpen);
@@ -115,6 +125,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
 
+  // Toast configuration
+  const toastConfig = getToastConfig(isDarkMode);
+
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
     if (isContactDetail) {
@@ -138,27 +151,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     };
   }, [isContactDetail, enhancementSidebarOpen]);
 
-  // Redirect to welcome if onboarding hasn't been completed
-  if (!onboardingLoading && !onboardingCompleted) {
-    return <Navigate to="/welcome" replace />;
-  }
-
-  // Page metadata
-  const { title, tooltip: infoTooltip } = getPageMetadata(
-    location.pathname,
-    tNavigation,
-    tTooltips
-  );
-
-  // Toast configuration
-  const toastConfig = getToastConfig(isDarkMode);
-
   /**
    * Handle global contact creation
    * Uses UnifiedDataService for consistency with Contacts page workflow
    */
 
-  const handleContactCreated = async (data: any) => {
+  const handleContactCreated = async (data: ContactSubmissionData) => {
     logger.info('Creating contact from topbar', {
       data,
       hasStreamlinedData: !!data?.streamlinedData,
@@ -213,68 +211,93 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   return (
     <div
-      className={`flex h-screen w-screen ${
+      className={`flex flex-col h-screen w-screen bg-sidebar ${
         isContactDetail && enhancementSidebarOpen
           ? 'contact-details-page enhancement-sidebar-open'
           : isContactDetail
             ? 'contact-details-page'
             : ''
       }`}
-      style={{ background: 'var(--gradient-background)' }}
     >
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        currentPath={location.pathname}
-        onCollapse={toggleSidebar}
-        contextVariant={getSidebarVariant(location.pathname, isCompanies)}
-        density={sidebarDensity}
-      />
-
-      <div className="flex flex-1 flex-col overflow-hidden toolbar-container min-w-0">
-        <Toolbar
-          darkMode={isDarkMode}
+      {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
+      <div
+        className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
+        style={{
+          background: 'var(--gradient-background)',
+          transform: 'translateZ(0)',
+        }}
+      >
+        {/* TopBar — full width, always above sidebar + content + AI chat */}
+        <TopBar
           themeMode={themeMode}
           setThemeMode={setThemeMode}
           onToggleSidebar={toggleSidebar}
-          title={title}
-          infoTooltip={infoTooltip}
-          showSidebarOpenIcon={sidebarCollapsed}
-          onSidebarOpen={toggleSidebar}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           viewMode={viewMode}
-          onViewModeChange={(mode) => {
-            if (mode === 'graph') {
-              switchToGraph(location.pathname);
-            }
-            // switchToClassic is handled by AppRoutes re-rendering
-          }}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onViewModeChange={handleViewModeChange}
         />
 
-        <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper">
-          {children}
-        </main>
-      </div>
-
-      {drawerOpen && (
-        <Suspense fallback={<div />}>
-          <ContextualDrawer
-            entityId={selectedEntityId}
-            entityType={
-              location.pathname.includes('/contacts')
-                ? 'contact'
-                : 'organization'
-            }
-            onClose={closeDrawer}
+        {/* Body row — Sidebar | Main Content | AI Chat */}
+        <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
+          <Sidebar
+            collapsed={sidebarCollapsed}
+            currentPath={location.pathname}
+            onCollapse={toggleSidebar}
+            contextVariant={getSidebarVariant(location.pathname, isCompanies)}
+            density={sidebarDensity}
           />
-        </Suspense>
-      )}
 
-      {/* AI Chat Sidebar — flex child that pushes main content */}
-      {aiAssistantOpen && (
-        <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
-      )}
+          <div className="flex flex-1 flex-col min-w-0">
+            <main className="flex-1 overflow-auto p-4 text-foreground main-content-wrapper bg-background rounded-b-2xl">
+              {/* Command palette trigger — in content area, not TopBar */}
+              <div className="flex items-center justify-center mb-4">
+                <button
+                  onClick={() => setCommandPaletteOpen(true)}
+                  className="flex items-center gap-2 h-[36px] w-full max-w-md px-4 rounded-lg border border-border bg-muted/50 text-muted-foreground text-sm hover:text-foreground hover:bg-muted hover:border-border/80 transition-colors"
+                  data-testid="content-command-palette-trigger"
+                  aria-label={tAccessibility('openCommandPalette')}
+                >
+                  <Search size={14} aria-hidden="true" />
+                  <span className="flex-1 text-left">
+                    {tAccessibility('searchOrCreate')}
+                  </span>
+                  <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
+                    {process.platform === 'darwin' ? (
+                      <>
+                        <span className="text-[11px]">&#8984;</span>K
+                      </>
+                    ) : (
+                      'Ctrl+K'
+                    )}
+                  </kbd>
+                </button>
+              </div>
+              {children}
+            </main>
+          </div>
+
+          {drawerOpen && (
+            <Suspense fallback={<div />}>
+              <ContextualDrawer
+                entityId={selectedEntityId}
+                entityType={
+                  location.pathname.includes('/contacts')
+                    ? 'contact'
+                    : 'organization'
+                }
+                onClose={closeDrawer}
+              />
+            </Suspense>
+          )}
+
+          {/* AI Chat Sidebar — flex child, collapsible */}
+          {aiAssistantOpen && (
+            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+          )}
+        </div>
+      </div>
+      {/* end inner rounded container */}
 
       {/* Feedback Widget */}
       <Suspense fallback={<div />}>

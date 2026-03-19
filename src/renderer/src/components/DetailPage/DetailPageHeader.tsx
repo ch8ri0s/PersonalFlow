@@ -237,15 +237,15 @@ export const EntityCard: React.FC<EntityCardProps> = ({
               onSave={onSubtitleSave}
               placeholder="Add job title"
               allowEmpty={true}
-              className="text-sm text-muted-foreground"
-              displayClassName="text-sm text-muted-foreground p-0"
+              className="text-sm text-foreground/60"
+              displayClassName="text-sm text-foreground/60 p-0"
               inputClassName="text-sm"
               aria-label="Job title"
               data-testid="entity-subtitle-field"
             />
           </div>
         ) : subtitle ? (
-          <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
+          <p className="text-sm text-foreground/60 mb-2 flex items-center gap-1">
             {subtitle}
           </p>
         ) : null}

@@ -18,6 +18,7 @@ import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 import { Toaster } from 'react-hot-toast';
 import { getToastConfig } from '../config/toastConfig';
+import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 
 const ContactModal = lazy(() =>
@@ -80,7 +81,7 @@ export const GraphLayout: React.FC = () => {
     }
   };
 
-  const handleContactCreated = async (data: any) => {
+  const handleContactCreated = async (data: ContactSubmissionData) => {
     logger.info('Creating contact from graph mode toolbar', { data });
     try {
       const { dataService } = await import('../services/UnifiedDataService');

@@ -51,6 +51,7 @@ import { useUIStore, selectViewMode } from '../stores/uiStore';
 import type { ViewMode } from '../stores/uiStore';
 
 // Utils
+import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 import {
   isContactDetailPage,
@@ -155,7 +156,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
    * Uses UnifiedDataService for consistency with Contacts page workflow
    */
 
-  const handleContactCreated = async (data: any) => {
+  const handleContactCreated = async (data: ContactSubmissionData) => {
     logger.info('Creating contact from topbar', {
       data,
       hasStreamlinedData: !!data?.streamlinedData,
@@ -262,7 +263,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     {tAccessibility('searchOrCreate')}
                   </span>
                   <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
-                    <span className="text-[11px]">&#8984;</span>K
+                    {process.platform === 'darwin' ? (
+                      <>
+                        <span className="text-[11px]">&#8984;</span>K
+                      </>
+                    ) : (
+                      'Ctrl+K'
+                    )}
                   </kbd>
                 </button>
               </div>

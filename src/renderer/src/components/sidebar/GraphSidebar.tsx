@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { ChevronsRight, Globe, Network, Settings, Tag } from 'lucide-react';
+import { Globe, Network, Settings, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
@@ -24,10 +24,9 @@ const DEGREE_OPTIONS = [1, 2, 3] as const;
 /** Collapsed sidebar showing compact node/link counts and expand button */
 const CollapsedGraphSidebar: React.FC<{
   graphStats: GraphStats;
-  onCollapse: () => void;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
-}> = ({ graphStats, onCollapse, tGraphMode, tNavigation }) => {
+}> = ({ graphStats, tGraphMode, tNavigation }) => {
   const navigate = useNavigate();
   return (
     <div
@@ -54,16 +53,6 @@ const CollapsedGraphSidebar: React.FC<{
             {tGraphMode('sidebar.links')}
           </div>
         </div>
-
-        {/* Expand toggle */}
-        <button
-          onClick={onCollapse}
-          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
-          aria-label={tGraphMode('sidebar.expand')}
-          data-testid="graph-sidebar-expand-button"
-        >
-          <ChevronsRight size={16} />
-        </button>
       </div>
 
       {/* Settings pinned at bottom */}
@@ -239,7 +228,7 @@ interface GraphSidebarProps {
 
 export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   collapsed,
-  onCollapse,
+  onCollapse: _onCollapse,
 }) => {
   const { tGraphMode, tNavigation } = useTranslation();
   const navigate = useNavigate();
@@ -253,7 +242,6 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
     return (
       <CollapsedGraphSidebar
         graphStats={graphStats}
-        onCollapse={onCollapse}
         tGraphMode={tGraphMode}
         tNavigation={tNavigation}
       />

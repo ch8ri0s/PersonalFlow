@@ -6,7 +6,13 @@
  * Integrates with RelationshipService backend for real-time network traversal.
  */
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
@@ -92,6 +98,25 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
   // Fetch seed nodes for Sigma path (only when sigma is enabled)
   const { seedNodes } = useGraphSeed();
+
+  // Memoized filter options to avoid creating a new object reference on every
+  // render, which would invalidate useCallback deps in useExpandCollapseGraph.
+  const filterOptions = useMemo(
+    () => ({
+      filterByRelationType,
+      showOnlyCurrentEmployment,
+      filterByJobTitle,
+      filterByCompany,
+      filterByTag,
+    }),
+    [
+      filterByRelationType,
+      showOnlyCurrentEmployment,
+      filterByJobTitle,
+      filterByCompany,
+      filterByTag,
+    ]
+  );
 
   const handleMirrorStateChange = useCallback(
     (mirrorState: GraphMirrorState) => {
@@ -425,13 +450,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           data={graphData}
           options={graphOptions}
           seedNodes={seedNodes}
-          filterOptions={{
-            filterByRelationType,
-            showOnlyCurrentEmployment,
-            filterByJobTitle,
-            filterByCompany,
-            filterByTag,
-          }}
+          filterOptions={filterOptions}
           onNodeClick={onNodeClickProp || handleNodeClick}
           onNodeDoubleClick={onNodeDoubleClickProp}
           fallbackData={graphData}

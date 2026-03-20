@@ -297,13 +297,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     ? graphologyToGraphData(expandCollapse.graph)
     : data;
 
-  // Wrap onNodeClick to delegate to expand/collapse when seed nodes active
-  const handleNodeClick = hasSeedNodes
-    ? (nodeId: string) => {
-        expandCollapse.handleNodeClick(nodeId);
-        onNodeClick?.(nodeId);
-      }
-    : onNodeClick;
+  // Wrap onNodeClick to delegate to expand/collapse when seed nodes active.
+  // Must be stable (useCallback) to avoid re-triggering event registration
+  // effects in SigmaEventHandlers and ReactFlowGraph on every render.
+  const handleNodeClick = useCallback(
+    (nodeId: string) => {
+      if (hasSeedNodes) expandCollapse.handleNodeClick(nodeId);
+      onNodeClick?.(nodeId);
+    },
+    [hasSeedNodes, expandCollapse, onNodeClick]
+  );
 
   // Double-click: navigate to entity detail page
   const handleNodeDoubleClick = useCallback(

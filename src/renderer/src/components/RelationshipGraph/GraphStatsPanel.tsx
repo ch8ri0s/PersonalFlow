@@ -59,18 +59,24 @@ export const GraphStatsPanel: React.FC<GraphStatsPanelProps> = ({
       <div className="flex gap-4 text-xs">
         <div className="flex flex-col">
           <span className="font-semibold text-foreground">{nodeCount}</span>
-          <span className="text-muted-foreground">Nodes</span>
+          <span className="text-muted-foreground">
+            {tGraphMode('sidebar.nodes')}
+          </span>
         </div>
         <div className="flex flex-col">
           <span className="font-semibold text-foreground">{edgeCount}</span>
-          <span className="text-muted-foreground">Links</span>
+          <span className="text-muted-foreground">
+            {tGraphMode('sidebar.links')}
+          </span>
         </div>
         {relationCounts && Object.keys(relationCounts).length > 0 && (
           <div className="flex flex-col">
             <span className="font-semibold text-foreground">
               {Object.keys(relationCounts).length}
             </span>
-            <span className="text-muted-foreground">Types</span>
+            <span className="text-muted-foreground">
+              {tGraphMode('sidebar.entityTypes')}
+            </span>
           </div>
         )}
       </div>

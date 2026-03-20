@@ -3,6 +3,7 @@ import React, {
   Component,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -15,7 +16,10 @@ import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
 import type { GraphData, GraphOptions } from './ReactFlowGraph';
-import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
+import type {
+  GraphFilterOptions,
+  GraphMirrorState,
+} from '../../hooks/domain/useExpandCollapseGraph';
 import type { EntityNodeData } from '../../hooks/domain/useGraphData';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
@@ -52,6 +56,7 @@ interface SigmaGraphCanvasProps {
   data: GraphData;
   options: GraphOptions;
   seedNodes?: SigmaNodeAttributes[];
+  filterOptions?: GraphFilterOptions;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   onFlagDisabled?: () => void;
@@ -165,6 +170,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   data,
   options,
   seedNodes,
+  filterOptions,
   onNodeClick,
   onNodeDoubleClick,
   onFlagDisabled,
@@ -188,9 +194,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Navigation hook for double-click and context menu
   const { navigateToEntity } = useGraphNavigation();
 
+  // Stable empty array fallback — avoids recreating the graphology graph on
+  // every render when seedNodes hasn't loaded yet (seedNodes || [] creates a
+  // new [] reference each render which would invalidate useMemo in the hook).
+  const stableSeedNodes = useMemo(() => seedNodes ?? [], [seedNodes]);
+
   // Set up expand/collapse graph if seed nodes are provided
   const expandCollapse = useExpandCollapseGraph({
-    seedNodes: seedNodes || [],
+    seedNodes: stableSeedNodes,
+    filterOptions,
   });
 
   // Expose resetToSeedView to parent via ref
@@ -435,6 +447,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasFullProps> = (
         data={props.data}
         options={props.options}
         seedNodes={props.seedNodes}
+        filterOptions={props.filterOptions}
         onNodeClick={props.onNodeClick}
         onNodeDoubleClick={props.onNodeDoubleClick}
         onFlagDisabled={props.onFlagDisabled}

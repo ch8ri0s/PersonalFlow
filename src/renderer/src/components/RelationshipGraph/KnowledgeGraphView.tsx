@@ -425,6 +425,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           data={graphData}
           options={graphOptions}
           seedNodes={seedNodes}
+          filterOptions={{
+            filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
+          }}
           onNodeClick={onNodeClickProp || handleNodeClick}
           onNodeDoubleClick={onNodeDoubleClickProp}
           fallbackData={graphData}

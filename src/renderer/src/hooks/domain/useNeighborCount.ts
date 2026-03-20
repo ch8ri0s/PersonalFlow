@@ -14,11 +14,17 @@ export function useNeighborCount(
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
 
-  useEffect(() => {
-    if (nodeIds.length === 0) return;
+  // Serialize to a stable string so the timer only restarts when the actual
+  // set of node IDs changes, not when the caller constructs a new array
+  // instance on every render (which would reset the 500ms debounce each time).
+  const nodeIdsKey = nodeIds.join(',');
 
+  useEffect(() => {
+    if (!nodeIdsKey) return;
+
+    const ids = nodeIdsKey.split(',');
     const timer = setTimeout(() => {
-      const promises = nodeIds.map(async (nodeId) => {
+      const promises = ids.map(async (nodeId) => {
         try {
           const result = await window.kg.invoke('kg:relation:query', {
             from_entity_id: nodeId,
@@ -44,5 +50,5 @@ export function useNeighborCount(
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [nodeIds]);
+  }, [nodeIdsKey]);
 }

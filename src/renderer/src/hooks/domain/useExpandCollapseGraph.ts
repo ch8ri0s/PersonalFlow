@@ -8,7 +8,7 @@
  * consumers (NodeDetailsPanel, GraphSidebar, GraphStatsPanel).
  */
 
-import { useState, useCallback, useRef, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
 import type { SigmaNodeAttributes } from './useGraphSeed';
@@ -210,8 +210,6 @@ export function useExpandCollapseGraph({
   filterOptions,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
   // Stable graph instance — recreated only when seedNodes identity changes
-  const graphRef = useRef<MultiGraph | null>(null);
-
   const graph = useMemo(() => {
     const g = new MultiGraph();
 
@@ -235,7 +233,6 @@ export function useExpandCollapseGraph({
       }
     }
 
-    graphRef.current = g;
     return g;
   }, [seedNodes]);
 
@@ -522,6 +519,10 @@ export function useExpandCollapseGraph({
                 if (graph.hasNode(ln.entity.id)) {
                   graph.setNodeAttribute(ln.entity.id, 'hidden', false);
                 } else {
+                  // Re-check hasNode immediately before addNode to avoid a race
+                  // condition when multiple leaf promises run concurrently via
+                  // Promise.all and two leaves share a common neighbor.
+                  if (graph.hasNode(ln.entity.id)) continue;
                   const pos = computeInitialPosition(
                     leafX,
                     leafY,

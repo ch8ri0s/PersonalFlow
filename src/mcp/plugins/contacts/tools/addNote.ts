@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
@@ -32,15 +33,7 @@ export function registerAddNote(server: McpServer, services: ServiceContainer): 
           contact_id
         );
         if (!entityResult.success || !entityResult.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Contact not found: ${contact_id}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Contact not found: ${contact_id}`);
         }
 
         const entity = entityResult.data;
@@ -59,46 +52,19 @@ export function registerAddNote(server: McpServer, services: ServiceContainer): 
         });
 
         if (!result.success) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Error adding note: ${result.error || 'Failed'}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Error adding note: ${result.error || 'Failed'}`);
         }
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  success: true,
-                  contact: {
-                    id: contact_id,
-                    first_name: props.first_name || '',
-                    last_name: props.last_name || '',
-                  },
-                },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+        return textResponse({
+          success: true,
+          contact: {
+            id: contact_id,
+            first_name: props.first_name || '',
+            last_name: props.last_name || '',
+          },
+        });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to add note'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to add note'}`);
       }
     }
   );

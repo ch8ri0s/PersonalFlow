@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   winner_id: z.string().describe('Contact ID to keep (winner)'),
@@ -17,10 +18,7 @@ const inputSchema = {
     .describe('If true, shows what would happen without merging (default: false)'),
 };
 
-type MergeToolResult = {
-  content: { type: 'text'; text: string }[];
-  isError?: boolean;
-};
+type MergeToolResult = ReturnType<typeof textResponse> | ReturnType<typeof errorResponse>;
 
 /** Preview what a merge would do without performing it. */
 async function previewMerge(
@@ -34,15 +32,7 @@ async function previewMerge(
   ]);
 
   if (!winnerRes.success || !loserRes.success) {
-    return {
-      content: [
-        {
-          type: 'text' as const,
-          text: `Error: One or both contacts not found. Winner: ${winnerRes.success}, Loser: ${loserRes.success}`,
-        },
-      ],
-      isError: true,
-    };
+    return errorResponse(`Error: One or both contacts not found. Winner: ${winnerRes.success}, Loser: ${loserRes.success}`);
   }
 
   const winner = winnerRes.data;
@@ -58,34 +48,23 @@ async function previewMerge(
     // Non-fatal
   }
 
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(
-          {
-            preview: true,
-            winner: {
-              id: winner.id,
-              first_name: winner.properties?.first_name || '',
-              last_name: winner.properties?.last_name || '',
-            },
-            loser: {
-              id: loser.id,
-              first_name: loser.properties?.first_name || '',
-              last_name: loser.properties?.last_name || '',
-            },
-            relationships_transferred: loser_rel_count,
-            notes_merged: true,
-            message:
-              'This is a preview. Call again with preview: false to perform the merge.',
-          },
-          null,
-          2
-        ),
-      },
-    ],
-  };
+  return textResponse({
+    preview: true,
+    winner: {
+      id: winner.id,
+      first_name: winner.properties?.first_name || '',
+      last_name: winner.properties?.last_name || '',
+    },
+    loser: {
+      id: loser.id,
+      first_name: loser.properties?.first_name || '',
+      last_name: loser.properties?.last_name || '',
+    },
+    relationships_transferred: loser_rel_count,
+    notes_merged: true,
+    message:
+      'This is a preview. Call again with preview: false to perform the merge.',
+  });
 }
 
 /** Execute the actual merge and build the response. */
@@ -100,40 +79,21 @@ async function executeMerge(
   });
 
   if (!result.success) {
-    return {
-      content: [
-        {
-          type: 'text' as const,
-          text: `Error merging contacts: ${result.error || 'Merge failed'}`,
-        },
-      ],
-      isError: true,
-    };
+    return errorResponse(`Error merging contacts: ${result.error || 'Merge failed'}`);
   }
 
   const merged = result.data;
 
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(
-          {
-            merged_contact: {
-              id: merged?.id || winner_id,
-              first_name: merged?.properties?.first_name || '',
-              last_name: merged?.properties?.last_name || '',
-            },
-            relationships_transferred: merged?.relationships_transferred || 0,
-            notes_merged: true,
-            undo_available: true,
-          },
-          null,
-          2
-        ),
-      },
-    ],
-  };
+  return textResponse({
+    merged_contact: {
+      id: merged?.id || winner_id,
+      first_name: merged?.properties?.first_name || '',
+      last_name: merged?.properties?.last_name || '',
+    },
+    relationships_transferred: merged?.relationships_transferred || 0,
+    notes_merged: true,
+    undo_available: true,
+  });
 }
 
 export function registerMergeContacts(server: McpServer, services: ServiceContainer): void {
@@ -155,15 +115,7 @@ export function registerMergeContacts(server: McpServer, services: ServiceContai
 
         return await executeMerge(services, winner_id, loser_id);
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Merge failed'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Merge failed'}`);
       }
     }
   );

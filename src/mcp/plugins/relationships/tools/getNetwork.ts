@@ -7,11 +7,15 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
   depth: z
-    .enum(['1', '2'])
+    .number()
+    .int()
+    .min(1)
+    .max(2)
     .optional()
     .describe('Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1'),
 };
@@ -51,26 +55,30 @@ async function processRelations(
   seen_ids: Set<string>,
   degree: number
 ): Promise<any[]> {
-  const connections: any[] = [];
-
+  // Collect new IDs first
+  const new_entries: { rel: any; other_id: string }[] = [];
   for (const rel of relations) {
     const other_id = getOtherId(rel, source_id);
     if (seen_ids.has(other_id)) continue;
     seen_ids.add(other_id);
-
-    const contact_info = await resolveContactInfo(services, other_id);
-
-    connections.push({
-      contact: contact_info,
-      relationship: {
-        type: rel.relation_type,
-        context: rel.properties?.context || null,
-      },
-      degree,
-    });
+    new_entries.push({ rel, other_id });
   }
 
-  return connections;
+  if (new_entries.length === 0) return [];
+
+  // Resolve all contact infos in parallel
+  const contact_infos = await Promise.all(
+    new_entries.map((entry) => resolveContactInfo(services, entry.other_id))
+  );
+
+  return new_entries.map((entry, idx) => ({
+    contact: contact_infos[idx], // eslint-disable-line security/detect-object-injection
+    relationship: {
+      type: entry.rel.relation_type,
+      context: entry.rel.properties?.context || null,
+    },
+    degree,
+  }));
 }
 
 /** Fetch degree-2 connections for all degree-1 contacts. */
@@ -113,21 +121,13 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
     },
     async (args) => {
       try {
-        const { contact_id, depth = '1' } = args;
-        const max_depth = parseInt(depth, 10);
+        const { contact_id, depth = 1 } = args;
+        const max_depth = depth;
 
         // Get the center contact
         const entityResult = await (services.entityService as any).getEntity(contact_id);
         if (!entityResult.success || !entityResult.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Contact not found: ${contact_id}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Contact not found: ${contact_id}`);
         }
 
         const center_props = entityResult.data.properties || {};
@@ -152,36 +152,17 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
           connections.push(...degree2_connections);
         }
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  center: {
-                    id: contact_id,
-                    first_name: center_props.first_name || '',
-                    last_name: center_props.last_name || '',
-                  },
-                  connections,
-                  total: connections.length,
-                },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+        return textResponse({
+          center: {
+            id: contact_id,
+            first_name: center_props.first_name || '',
+            last_name: center_props.last_name || '',
+          },
+          connections,
+          total: connections.length,
+        });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to get network'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to get network'}`);
       }
     }
   );

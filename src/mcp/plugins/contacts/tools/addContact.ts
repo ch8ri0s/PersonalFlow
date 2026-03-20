@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   first_name: z.string().describe('First name of the contact'),
@@ -26,7 +27,7 @@ const inputSchema = {
     .describe('Context of how you met — appended to the note file'),
   linkedin_url: z.string().optional().describe('LinkedIn profile URL'),
   duplicate_handling: z
-    .enum(['check', 'skip', 'create_anyway'])
+    .enum(['check', 'create_anyway'])
     .optional()
     .describe('How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless'),
 };
@@ -71,7 +72,7 @@ function buildContactData(args: AddContactArgs): Record<string, any> {
 }
 
 /** Handle the duplicate-found response from ContactWorkflowService. */
-function handleDuplicateResponse(result: any): { content: { type: 'text'; text: string }[] } {
+function handleDuplicateResponse(result: any): ReturnType<typeof textResponse> {
   const dupes = result.data.duplicates.map((d: any) => ({
     id: d.id || d.entity_id,
     first_name: d.first_name || d.properties?.first_name,
@@ -79,22 +80,10 @@ function handleDuplicateResponse(result: any): { content: { type: 'text'; text: 
     similarity_score: d.score || d.similarity_score,
   }));
 
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(
-          {
-            duplicates_found: dupes,
-            message:
-              'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
-          },
-          null,
-          2
-        ),
-      },
-    ],
-  };
+  return textResponse({
+    duplicates_found: dupes,
+    message: 'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
+  });
 }
 
 /** Attempt to create a note for the newly created entity. */
@@ -128,19 +117,11 @@ async function handleNoteCreation(
 }
 
 /** Handle a failed creation result — duplicates or generic error. */
-function handleCreationFailure(result: any): { content: { type: 'text'; text: string }[]; isError?: true } {
+function handleCreationFailure(result: any): ReturnType<typeof textResponse> | ReturnType<typeof errorResponse> {
   if (result.data?.duplicates && result.data.duplicates.length > 0) {
     return handleDuplicateResponse(result);
   }
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: `Error creating contact: ${result.error || 'Unknown error'}`,
-      },
-    ],
-    isError: true,
-  };
+  return errorResponse(`Error creating contact: ${result.error || 'Unknown error'}`);
 }
 
 /** Process post-creation side effects (notes, company flag). */
@@ -166,7 +147,7 @@ function buildSuccessResponse(
   args: AddContactArgs,
   company_created: boolean,
   note_created: boolean
-): { content: { type: 'text'; text: string }[] } {
+): ReturnType<typeof textResponse> {
   const response: Record<string, any> = {
     contact: {
       id: entity.id,
@@ -182,14 +163,7 @@ function buildSuccessResponse(
     note_created,
   };
 
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(response, null, 2),
-      },
-    ],
-  };
+  return textResponse(response);
 }
 
 export function registerAddContact(server: McpServer, services: ServiceContainer): void {
@@ -220,15 +194,7 @@ export function registerAddContact(server: McpServer, services: ServiceContainer
 
         return buildSuccessResponse(entity, args, company_created, note_created);
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to create contact'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to create contact'}`);
       }
     }
   );

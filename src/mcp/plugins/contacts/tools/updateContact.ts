@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID to update'),
@@ -51,32 +52,8 @@ function buildUpdatePayload(updates: Omit<z.infer<z.ZodObject<typeof inputSchema
 }
 
 /** Build the success response for an updated contact entity. */
-function buildUpdateResponse(entity: any): { content: { type: 'text'; text: string }[] } {
-  const props = entity.properties || {};
-
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(
-          {
-            contact: {
-              id: entity.id,
-              first_name: props.first_name || '',
-              last_name: props.last_name || '',
-              company: props.company || null,
-              job_title: props.job_title || null,
-              tags: props.tags || [],
-              emails: props.emails?.map((e: any) => e.address || e) || [],
-              phones: props.phones?.map((p: any) => p.number || p) || [],
-            },
-          },
-          null,
-          2
-        ),
-      },
-    ],
-  };
+function buildUpdateResponse(entity: any): ReturnType<typeof textResponse> {
+  return textResponse({ contact: mapEntityToContact(entity, { phones: true }) });
 }
 
 export function registerUpdateContact(server: McpServer, services: ServiceContainer): void {
@@ -97,28 +74,12 @@ export function registerUpdateContact(server: McpServer, services: ServiceContai
         });
 
         if (!result.success || !result.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Error updating contact: ${result.error || 'Not found'}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Error updating contact: ${result.error || 'Not found'}`);
         }
 
         return buildUpdateResponse(result.data);
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to update contact'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to update contact'}`);
       }
     }
   );

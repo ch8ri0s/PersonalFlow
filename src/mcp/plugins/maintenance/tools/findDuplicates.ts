@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   contact_id: z
@@ -44,15 +45,7 @@ export function registerFindDuplicates(server: McpServer, services: ServiceConta
         }
 
         if (!result.success) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Error scanning for duplicates: ${result.error || 'Failed'}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Error scanning for duplicates: ${result.error || 'Failed'}`);
         }
 
         const mapContact = (c: any) => ({
@@ -68,28 +61,9 @@ export function registerFindDuplicates(server: McpServer, services: ServiceConta
           suggested_winner: group.suggested_winner || group.entities?.[0]?.id || null,
         }));
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                { groups, total_groups: groups.length },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+        return textResponse({ groups, total_groups: groups.length });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Duplicate scan failed'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Duplicate scan failed'}`);
       }
     }
   );

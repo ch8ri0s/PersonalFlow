@@ -10,7 +10,7 @@
  * Story 30.1
  */
 
-import { join } from 'path';
+import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { existsSync, mkdirSync } from 'fs';
 import type { ServiceContainer } from './types';
@@ -43,9 +43,7 @@ export function resolveDbPath(cliPath?: string): string {
   if (process.env.PERSONALFLOW_DB_PATH) return process.env.PERSONALFLOW_DB_PATH;
 
   const defaultDir = join(homedir(), '.personalflow', 'data');
-  if (!existsSync(defaultDir)) {
-    mkdirSync(defaultDir, { recursive: true });
-  }
+  mkdirSync(defaultDir, { recursive: true });
   return join(defaultDir, 'personalflow.db');
 }
 
@@ -57,9 +55,7 @@ export function resolveNotesDir(): string {
   if (process.env.PERSONALFLOW_NOTES_DIR) return process.env.PERSONALFLOW_NOTES_DIR;
 
   const defaultDir = join(homedir(), '.personalflow', 'notes');
-  if (!existsSync(defaultDir)) {
-    mkdirSync(defaultDir, { recursive: true });
-  }
+  mkdirSync(defaultDir, { recursive: true });
   return defaultDir;
 }
 
@@ -71,10 +67,8 @@ export async function headlessInit(dbPath?: string): Promise<ServiceContainer> {
   const notesDir = resolveNotesDir();
 
   // Ensure parent directory exists for the database
-  const dbDir = join(resolvedDbPath, '..');
-  if (!existsSync(dbDir)) {
-    mkdirSync(dbDir, { recursive: true });
-  }
+  const dbDir = dirname(resolvedDbPath);
+  mkdirSync(dbDir, { recursive: true });
 
   const isNewDb = !existsSync(resolvedDbPath);
 

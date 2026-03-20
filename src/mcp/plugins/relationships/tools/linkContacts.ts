@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 const RELATION_TYPES = [
   'knows',
@@ -59,27 +60,16 @@ function buildLinkResponse(opts: {
   to_name: string;
   rel_type: string;
   context?: string;
-}): { content: { type: 'text'; text: string }[] } {
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify(
-          {
-            relation: {
-              id: opts.relation.id,
-              type: opts.rel_type,
-              from: { id: opts.from_id, name: opts.from_name },
-              to: { id: opts.to_id, name: opts.to_name },
-              context: opts.context || null,
-            },
-          },
-          null,
-          2
-        ),
-      },
-    ],
-  };
+}): ReturnType<typeof textResponse> {
+  return textResponse({
+    relation: {
+      id: opts.relation.id,
+      type: opts.rel_type,
+      from: { id: opts.from_id, name: opts.from_name },
+      to: { id: opts.to_id, name: opts.to_name },
+      context: opts.context || null,
+    },
+  });
 }
 
 export function registerLinkContacts(server: McpServer, services: ServiceContainer): void {
@@ -103,15 +93,7 @@ export function registerLinkContacts(server: McpServer, services: ServiceContain
         });
 
         if (!result.success || !result.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Error creating relation: ${result.error || 'Failed'}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Error creating relation: ${result.error || 'Failed'}`);
         }
 
         const [from_name, to_name] = await Promise.all([
@@ -123,15 +105,7 @@ export function registerLinkContacts(server: McpServer, services: ServiceContain
           relation: result.data, from_id, to_id, from_name, to_name, rel_type: type, context,
         });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to link contacts'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to link contacts'}`);
       }
     }
   );

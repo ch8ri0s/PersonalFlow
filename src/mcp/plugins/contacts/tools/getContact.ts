@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID'),
@@ -83,11 +84,9 @@ async function fetchNotes(
       return { notes: '', noteCount: 0 };
     }
 
-    const noteContents: string[] = [];
-    for (const noteEntity of notesResult.data) {
-      const content = await readNoteContent(services, noteEntity);
-      if (content) noteContents.push(content);
-    }
+    const noteContents = (
+      await Promise.all(notesResult.data.map((noteEntity: any) => readNoteContent(services, noteEntity)))
+    ).filter((c): c is string => c != null);
 
     return {
       notes: noteContents.filter(Boolean).join('\n\n---\n\n'),
@@ -106,21 +105,8 @@ function buildContactProfile(
   notes: string,
   noteCount: number
 ): Record<string, any> {
-  const props = entity.properties || {};
-
   return {
-    contact: {
-      id: entity.id,
-      first_name: props.first_name || '',
-      last_name: props.last_name || '',
-      company: props.company || null,
-      job_title: props.job_title || null,
-      tags: props.tags || [],
-      emails: props.emails?.map((e: any) => e.address || e) || [],
-      phones: props.phones?.map((p: any) => p.number || p) || [],
-      linkedin_url: props.linkedin_url || null,
-      created_at: entity.created_at || null,
-    },
+    contact: mapEntityToContact(entity, { phones: true, linkedin: true, created_at: true }),
     relationships,
     notes,
     stats: {
@@ -145,15 +131,7 @@ export function registerGetContact(server: McpServer, services: ServiceContainer
 
         const entityResult = await (services.entityService as any).getEntity(id);
         if (!entityResult.success || !entityResult.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Contact not found: ${id}`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(`Contact not found: ${id}`);
         }
 
         const entity = entityResult.data;
@@ -161,24 +139,9 @@ export function registerGetContact(server: McpServer, services: ServiceContainer
         const { notes, noteCount } = await fetchNotes(services, id);
         const response = buildContactProfile(entity, relationships, notes, noteCount);
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(response, null, 2),
-            },
-          ],
-        };
+        return textResponse(response);
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to get contact'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to get contact'}`);
       }
     }
   );

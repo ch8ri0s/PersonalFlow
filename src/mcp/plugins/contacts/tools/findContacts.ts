@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
 
 const inputSchema = {
   query: z.string().describe('Free text search — searches name, email, company, tags, notes'),
@@ -35,28 +36,12 @@ export function registerFindContacts(server: McpServer, services: ServiceContain
         });
 
         if (!searchResult.success || !searchResult.data) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: JSON.stringify({ contacts: [], total: 0 }, null, 2),
-              },
-            ],
-          };
+          return textResponse({ contacts: [], total: 0 });
         }
 
         let contacts = searchResult.data.map((result: any) => {
           const entity = result.entity || result;
-          const props = entity.properties || {};
-          return {
-            id: entity.id,
-            first_name: props.first_name || '',
-            last_name: props.last_name || '',
-            company: props.company || null,
-            job_title: props.job_title || null,
-            tags: props.tags || [],
-            emails: props.emails?.map((e: any) => e.address || e) || [],
-          };
+          return mapEntityToContact(entity);
         });
 
         // Client-side filter by company name if provided
@@ -68,28 +53,9 @@ export function registerFindContacts(server: McpServer, services: ServiceContain
           );
         }
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                { contacts: contacts.slice(0, limit), total: contacts.length },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+        return textResponse({ contacts: contacts.slice(0, limit), total: contacts.length });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Search failed'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Search failed'}`);
       }
     }
   );

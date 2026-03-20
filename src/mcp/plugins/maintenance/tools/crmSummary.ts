@@ -7,6 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { textResponse, errorResponse } from '../../../utils';
 
 /** Get total relationship count via direct DB query. */
 function getRelationshipCount(services: ServiceContainer): number {
@@ -94,29 +95,27 @@ export function registerCrmSummary(server: McpServer, services: ServiceContainer
     },
     async () => {
       try {
-        // Get total contacts
-        const contactsResult = await (services.entityService as any).queryEntities({
-          entity_types: ['Contact'],
-          limit: 1,
-          include_count: true,
-        });
+        const [contactsResult, companiesResult, recentResult] = await Promise.all([
+          (services.entityService as any).queryEntities({
+            entity_types: ['Contact'],
+            limit: 1,
+            include_count: true,
+          }),
+          (services.entityService as any).queryEntities({
+            entity_types: ['Company'],
+            limit: 1,
+            include_count: true,
+          }),
+          (services.entityService as any).queryEntities({
+            entity_types: ['Contact'],
+            limit: 5,
+            sort_by: 'created_at',
+            sort_order: 'desc',
+          }),
+        ]);
+
         const totalContacts = contactsResult.data?.total || contactsResult.data?.length || 0;
-
-        // Get total companies
-        const companiesResult = await (services.entityService as any).queryEntities({
-          entity_types: ['Company'],
-          limit: 1,
-          include_count: true,
-        });
         const totalCompanies = companiesResult.data?.total || companiesResult.data?.length || 0;
-
-        // Get recent contacts (last 5)
-        const recentResult = await (services.entityService as any).queryEntities({
-          entity_types: ['Contact'],
-          limit: 5,
-          sort_by: 'created_at',
-          sort_order: 'desc',
-        });
         const recentContacts = (recentResult.data?.entities || recentResult.data || [])
           .slice(0, 5)
           .map((e: any) => ({
@@ -126,36 +125,17 @@ export function registerCrmSummary(server: McpServer, services: ServiceContainer
             created_at: e.created_at || null,
           }));
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  total_contacts: totalContacts,
-                  total_companies: totalCompanies,
-                  total_relationships: getRelationshipCount(services),
-                  recent_contacts: recentContacts,
-                  top_tags: getTopTags(services),
-                  orphan_contacts: getOrphanCount(services),
-                  contacts_missing_info: getMissingInfoCount(services),
-                },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+        return textResponse({
+          total_contacts: totalContacts,
+          total_companies: totalCompanies,
+          total_relationships: getRelationshipCount(services),
+          recent_contacts: recentContacts,
+          top_tags: getTopTags(services),
+          orphan_contacts: getOrphanCount(services),
+          contacts_missing_info: getMissingInfoCount(services),
+        });
       } catch (error: any) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error.message || 'Failed to generate summary'}`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResponse(`Error: ${error.message || 'Failed to generate summary'}`);
       }
     }
   );

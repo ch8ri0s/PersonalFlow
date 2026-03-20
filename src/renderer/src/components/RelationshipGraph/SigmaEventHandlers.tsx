@@ -10,13 +10,14 @@
  * in Phase 1 since Sigma canvas is not yet active.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type Graph from 'graphology';
 
 export interface SigmaEventHandlersProps {
   graph: Graph;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  // Phase 2: onNodeRightClick and onPaneClick will be wired to sigma events
   onNodeRightClick?: (
     nodeId: string,
     position: { x: number; y: number }
@@ -27,34 +28,32 @@ export interface SigmaEventHandlersProps {
 
 export const SigmaEventHandlers: React.FC<SigmaEventHandlersProps> = ({
   onUndo,
-  onPaneClick,
 }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!onUndo) return;
+  // Stable ref so the listener is registered once and always calls the latest onUndo.
+  // Same pattern as useNeighborCount's onUpdateRef — avoids re-registering on every
+  // expand (lastExpansion changes → handleUndo gets a new reference → onUndo changes).
+  const onUndoRef = useRef(onUndo);
+  onUndoRef.current = onUndo;
 
-      const isMac = navigator.platform.toUpperCase().includes('MAC');
+  useEffect(() => {
+    const isMac = navigator.platform.toUpperCase().includes('MAC');
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!onUndoRef.current) return;
       const isUndoCombo = isMac
         ? e.metaKey && e.key === 'z'
         : e.ctrlKey && e.key === 'z';
-
       if (isUndoCombo && !e.shiftKey) {
         e.preventDefault();
-        onUndo();
+        onUndoRef.current();
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onUndo]);
+  }, []); // Empty deps — listener is stable; onUndo is always current via ref
 
-  // Phase 2: sigma.on('clickStage') will call onPaneClick directly.
-  // For now, pane click is wired via ReactFlowGraph's onPaneClick prop.
-  // We store onPaneClick in the component to be used when Sigma is wired.
-  useEffect(() => {
-    // Placeholder: in Phase 2, register sigma.on('clickStage', onPaneClick)
-    void onPaneClick;
-  }, [onPaneClick]);
+  // Phase 2: sigma.on('clickStage', onPaneClick) and sigma.on('clickNode', ...) go here
 
   // Renderless component
   return null;

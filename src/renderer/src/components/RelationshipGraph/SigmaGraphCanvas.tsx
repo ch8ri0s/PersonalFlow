@@ -290,12 +290,46 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     runPocChecks();
   }, [onFlagDisabled]);
 
-  // Determine which data to render:
-  // If seedNodes are provided, use graphology graph data; otherwise use passed-in data.
-  const hasSeedNodes = seedNodes && seedNodes.length > 0;
-  const graphData = hasSeedNodes
-    ? graphologyToGraphData(expandCollapse.graph)
-    : data;
+  // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
+  const hasSeedNodes = useMemo(
+    () => (stableSeedNodes.length ?? 0) > 0,
+    [stableSeedNodes]
+  );
+
+  // Memoize graph→GraphData conversion: graphologyToGraphData traverses every
+  // node/edge on each call. mirrorState is a proxy for "graph content changed"
+  // because graphology mutates in place (same object reference, no identity change).
+  const graphData = useMemo(
+    () => (hasSeedNodes ? graphologyToGraphData(expandCollapse.graph) : data),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasSeedNodes, expandCollapse.graph, expandCollapse.mirrorState, data]
+  );
+
+  /** Resolve entity type and label for a node from graph attrs or data fallback. */
+  const resolveNodeMeta = useCallback(
+    (nodeId: string): { entityType: string; label: string } => {
+      if (hasSeedNodes && expandCollapse.graph.hasNode(nodeId)) {
+        return {
+          entityType:
+            (expandCollapse.graph.getNodeAttribute(
+              nodeId,
+              'entityType'
+            ) as string) || 'Contact',
+          label:
+            (expandCollapse.graph.getNodeAttribute(
+              nodeId,
+              'label'
+            ) as string) || nodeId,
+        };
+      }
+      const node = data.nodes.find((n) => n.id === nodeId);
+      return {
+        entityType: node?.type || 'Contact',
+        label: node?.label || nodeId,
+      };
+    },
+    [hasSeedNodes, expandCollapse.graph, data.nodes]
+  );
 
   // Wrap onNodeClick to delegate to expand/collapse when seed nodes active.
   // Must be stable (useCallback) to avoid re-triggering event registration
@@ -311,61 +345,24 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Double-click: navigate to entity detail page
   const handleNodeDoubleClick = useCallback(
     (nodeId: string) => {
-      // Try to find entity type from the graphology graph or passed data
-      let entityType = 'Contact';
-      if (hasSeedNodes && expandCollapse.graph.hasNode(nodeId)) {
-        entityType =
-          (expandCollapse.graph.getNodeAttribute(
-            nodeId,
-            'entityType'
-          ) as string) || 'Contact';
-      } else {
-        const node = data.nodes.find((n) => n.id === nodeId);
-        entityType = node?.type || 'Contact';
-      }
+      const { entityType } = resolveNodeMeta(nodeId);
       navigateToEntity(nodeId, entityType);
       onNodeDoubleClick?.(nodeId);
     },
-    [
-      hasSeedNodes,
-      expandCollapse.graph,
-      data.nodes,
-      navigateToEntity,
-      onNodeDoubleClick,
-    ]
+    [resolveNodeMeta, navigateToEntity, onNodeDoubleClick]
   );
 
   // Right-click: show context menu
   const handleNodeRightClick = useCallback(
     (nodeId: string, position: { x: number; y: number }) => {
-      let entityType = 'Contact';
-      let label = nodeId;
-      if (hasSeedNodes && expandCollapse.graph.hasNode(nodeId)) {
-        entityType =
-          (expandCollapse.graph.getNodeAttribute(
-            nodeId,
-            'entityType'
-          ) as string) || 'Contact';
-        label =
-          (expandCollapse.graph.getNodeAttribute(nodeId, 'label') as string) ||
-          nodeId;
-      } else {
-        const node = data.nodes.find((n) => n.id === nodeId);
-        entityType = node?.type || 'Contact';
-        label = node?.label || nodeId;
-      }
-
+      const { entityType, label } = resolveNodeMeta(nodeId);
       setContextMenu({
         x: position.x,
         y: position.y,
-        entity: {
-          label,
-          entityType,
-          entityId: nodeId,
-        },
+        entity: { label, entityType, entityId: nodeId },
       });
     },
-    [hasSeedNodes, expandCollapse.graph, data.nodes]
+    [resolveNodeMeta]
   );
 
   // Pane click: clear dimming and context menu

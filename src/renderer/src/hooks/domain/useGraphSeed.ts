@@ -6,6 +6,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
+import { getContactDisplayName } from '../../utils/contactUtils';
 
 export interface SigmaNodeAttributes {
   id: string;
@@ -21,11 +23,15 @@ export interface SigmaNodeAttributes {
   loadingNeighbors: boolean;
 }
 
-/** Entity colors matching GraphLegend ENTITY_COLORS */
-const SEED_COLORS: Record<string, string> = {
-  Contact: '#3b82f6',
-  Company: '#f59e0b',
-};
+/** Node size by entity type */
+export function sigmaNodeSize(entityType: string): number {
+  return entityType === 'Company' ? 14 : 10;
+}
+
+/** Node color by entity type, falling back to slate */
+export function sigmaNodeColor(entityType: string): string {
+  return ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] ?? '#64748b';
+}
 
 function getUpdatedAt(entity: any): number {
   const raw = entity.updated_at || entity.properties?.updated_at || '';
@@ -36,14 +42,7 @@ function getUpdatedAt(entity: any): number {
 
 function entityToLabel(entity: any, entityType: string): string {
   if (entityType === 'Contact') {
-    const first = entity.firstName || entity.properties?.first_name || '';
-    const last = entity.lastName || entity.properties?.last_name || '';
-    return (
-      entity.displayName ||
-      `${first} ${last}`.trim() ||
-      entity.name ||
-      `Contact ${entity.id.slice(0, 8)}`
-    );
+    return getContactDisplayName(entity.properties ?? entity);
   }
   return entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
 }
@@ -54,8 +53,8 @@ function toSigmaNode(entity: any, entityType: string): SigmaNodeAttributes {
     label: entityToLabel(entity, entityType),
     x: Math.random() * 100,
     y: Math.random() * 100,
-    size: entityType === 'Company' ? 14 : 10,
-    color: SEED_COLORS[entityType] || '#64748b',
+    size: sigmaNodeSize(entityType),
+    color: sigmaNodeColor(entityType),
     entityType,
     isSeed: true,
     hiddenNeighborCount: 0,
@@ -64,7 +63,7 @@ function toSigmaNode(entity: any, entityType: string): SigmaNodeAttributes {
   };
 }
 
-export function useGraphSeed() {
+export function useGraphSeed({ enabled = true }: { enabled?: boolean } = {}) {
   const [seedNodes, setSeedNodes] = useState<SigmaNodeAttributes[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,8 +114,9 @@ export function useGraphSeed() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     fetchSeed();
-  }, [fetchSeed]);
+  }, [fetchSeed, enabled]);
 
   return { seedNodes, isLoading, error, refetch: fetchSeed };
 }

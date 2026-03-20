@@ -12,6 +12,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
 import type { SigmaNodeAttributes } from './useGraphSeed';
+import { sigmaNodeSize, sigmaNodeColor } from './useGraphSeed';
 import { applyGraphFilters } from '../../components/RelationshipGraph/graphFilters';
 import type {
   GraphNode,
@@ -94,11 +95,6 @@ export interface UseExpandCollapseGraphReturn {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
-const SEED_COLORS: Record<string, string> = {
-  Contact: '#3b82f6',
-  Company: '#f59e0b',
-};
 
 function networkNodeToGraphNode(nn: NetworkNode): GraphNode {
   return {
@@ -413,7 +409,7 @@ export function useExpandCollapseGraph({
               i,
               cappedNeighbors.length
             );
-            const color = SEED_COLORS[nn.entity.type] || '#64748b';
+            const color = sigmaNodeColor(nn.entity.type);
 
             graph.addNode(nId, {
               label:
@@ -421,7 +417,7 @@ export function useExpandCollapseGraph({
                 `${nn.entity.type} ${nn.entity.id.slice(0, 8)}`,
               x: pos.x,
               y: pos.y,
-              size: nn.entity.type === 'Company' ? 14 : 10,
+              size: sigmaNodeSize(nn.entity.type),
               color,
               entityType: nn.entity.type,
               isSeed: false,
@@ -529,14 +525,14 @@ export function useExpandCollapseGraph({
                     j,
                     leafNeighbors.length
                   );
-                  const clr = SEED_COLORS[ln.entity.type] || '#64748b';
+                  const clr = sigmaNodeColor(ln.entity.type);
                   graph.addNode(ln.entity.id, {
                     label:
                       ln.entity.name ||
                       `${ln.entity.type} ${ln.entity.id.slice(0, 8)}`,
                     x: pos.x,
                     y: pos.y,
-                    size: ln.entity.type === 'Company' ? 14 : 10,
+                    size: sigmaNodeSize(ln.entity.type),
                     color: clr,
                     entityType: ln.entity.type,
                     isSeed: false,

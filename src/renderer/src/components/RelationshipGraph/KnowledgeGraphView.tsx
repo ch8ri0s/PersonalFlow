@@ -6,13 +6,7 @@
  * Integrates with RelationshipService backend for real-time network traversal.
  */
 
-import React, {
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
@@ -96,8 +90,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const setGraphStats = useUIStore((state) => state.setGraphStats);
   const { tGraphMode } = useTranslation();
 
-  // Fetch seed nodes for Sigma path (only when sigma is enabled)
-  const { seedNodes } = useGraphSeed();
+  // Fetch seed nodes only when sigma is enabled — avoids wasted IPC calls
+  // for the majority of users who have not enabled the experimental flag.
+  const { seedNodes } = useGraphSeed({ enabled: sigmaEnabled });
 
   // Memoized filter options to avoid creating a new object reference on every
   // render, which would invalidate useCallback deps in useExpandCollapseGraph.
@@ -116,13 +111,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       filterByCompany,
       filterByTag,
     ]
-  );
-
-  const handleMirrorStateChange = useCallback(
-    (mirrorState: GraphMirrorState) => {
-      setSigmaMirrorState(mirrorState);
-    },
-    []
   );
 
   // Push graph stats to store for sidebar consumption
@@ -456,7 +444,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           fallbackData={graphData}
           fallbackOptions={graphOptions}
           onFlagDisabled={() => setSigmaEnabled(false)}
-          onMirrorStateChange={handleMirrorStateChange}
+          onMirrorStateChange={setSigmaMirrorState}
           resetToSeedRef={resetToSeedRef}
         />
       ) : (

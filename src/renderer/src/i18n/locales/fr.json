@@ -2704,6 +2704,15 @@
     },
     "nodeDetails": {
       "connections": "Connexions ({{count}})"
+    },
+    "hint": {
+      "expandInstruction": "Cliquez sur un contact pour explorer ses connexions"
+    },
+    "controls": {
+      "resetToSeed": "Revenir à la vue initiale"
+    },
+    "warning": {
+      "largeGraph": "Graphe large — les performances peuvent varier"
     }
   },
   "onboarding": {

@@ -10,6 +10,8 @@ interface GraphControlsProps {
   onToggleLabels?: () => void;
   showLabels: boolean;
   hasCenterNode: boolean;
+  onResetToSeed?: () => void;
+  visibleNodeCount?: number;
 }
 
 export const GraphControls: React.FC<GraphControlsProps> = ({
@@ -20,10 +22,15 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
   onToggleLabels,
   showLabels,
   hasCenterNode,
+  onResetToSeed,
+  visibleNodeCount,
 }) => {
-  const { tAccessibility } = useTranslation();
+  const { tAccessibility, tGraphMode } = useTranslation();
   const btn =
     'h-10 w-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-focus-ring hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]';
+
+  const showResetToSeed =
+    onResetToSeed && visibleNodeCount !== undefined && visibleNodeCount > 25;
 
   return (
     <div className="absolute top-3 right-3 z-10 flex items-center gap-1 select-none">
@@ -46,12 +53,9 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
           strokeLinejoin="round"
         >
           <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65"
-y2="16.65"></line>
-          <line x1="11" y1="8" x2="11"
-y2="14"></line>
-          <line x1="8" y1="11" x2="14"
-y2="11"></line>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          <line x1="11" y1="8" x2="11" y2="14"></line>
+          <line x1="8" y1="11" x2="14" y2="11"></line>
         </svg>
       </button>
 
@@ -74,10 +78,8 @@ y2="11"></line>
           strokeLinejoin="round"
         >
           <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65"
-y2="16.65"></line>
-          <line x1="8" y1="11" x2="14"
-y2="11"></line>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          <line x1="8" y1="11" x2="14" y2="11"></line>
         </svg>
       </button>
 
@@ -125,12 +127,9 @@ y2="11"></line>
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <rect x="3" y="3" width="18"
-height="18" rx="2" ry="2"></rect>
-            {showLabels ? <line x1="9" y1="9" x2="15"
-y2="15"></line> : null}
-            <line x1="9" y1="15" x2="15"
-y2="9"></line>
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            {showLabels ? <line x1="9" y1="9" x2="15" y2="15"></line> : null}
+            <line x1="9" y1="15" x2="15" y2="9"></line>
           </svg>
         </button>
       )}
@@ -156,6 +155,17 @@ y2="9"></line>
           <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
         </svg>
       </button>
+
+      {showResetToSeed && (
+        <button
+          type="button"
+          className="ml-1 h-8 px-3 text-xs rounded-[var(--radius-sm)] bg-muted text-muted-foreground u-focus-ring hover:bg-accent hover:text-accent-foreground transition-colors"
+          onClick={onResetToSeed}
+          aria-label={tGraphMode('controls.resetToSeed')}
+        >
+          {tGraphMode('controls.resetToSeed')}
+        </button>
+      )}
     </div>
   );
 };

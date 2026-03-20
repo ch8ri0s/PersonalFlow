@@ -247,3 +247,10 @@ development_status:
   29-4-cloud-ai-provider-settings-ui: ready-for-dev
   29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
   epic-29-retrospective: optional
+
+  # Epic 30: Sigma.js Interactive Graph (3 stories)
+  epic-30: in-progress
+  30-1-sigma-foundation-feature-flag-poc: review
+  30-2-expand-collapse-stable-layout: review
+  30-3-node-ux-polish-integration-audit: review
+  epic-30-retrospective: optional

@@ -340,6 +340,7 @@ interface ReactFlowGraphProps {
   options?: GraphOptions;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  onPaneClick?: () => void;
 }
 
 export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
@@ -347,6 +348,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   options = {},
   onNodeClick,
   onNodeDoubleClick: onNodeDoubleClickProp,
+  onPaneClick: onPaneClickProp,
 }) => {
   const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(
     null
@@ -474,7 +476,10 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
           onNodeContextMenu={handleNodeContextMenu}
-          onPaneClick={handlePaneClick}
+          onPaneClick={() => {
+            handlePaneClick();
+            onPaneClickProp?.();
+          }}
           onInit={handleInit}
           nodeTypes={nodeTypes}
           connectionMode={ConnectionMode.Loose}

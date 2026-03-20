@@ -728,6 +728,15 @@ i18n.use(initReactI18next).init({
             collapse: 'Collapse sidebar',
             expand: 'Expand sidebar',
           },
+          hint: {
+            expandInstruction: 'Click any contact to explore their connections',
+          },
+          controls: {
+            resetToSeed: 'Reset to seed view',
+          },
+          warning: {
+            largeGraph: 'Large graph — performance may vary',
+          },
         },
         pagination: {
           page: 'Page',

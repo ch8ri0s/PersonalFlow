@@ -113,7 +113,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     ]
   );
 
-  // Push graph stats to store for sidebar consumption
+  // Push graph stats to store for sidebar consumption.
+  // When sigma is active, the graphData is empty (seed view has no center entity),
+  // so use sigmaMirrorState.visibleNodeCount for the node count instead.
   useEffect(() => {
     const entityTypeCounts: Record<string, number> = {};
     const availableTags: Array<{ id: string; name: string; color?: string }> =
@@ -129,13 +131,23 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         });
       }
     });
+    const nodeCount =
+      sigmaEnabled && sigmaMirrorState !== null
+        ? sigmaMirrorState.visibleNodeCount
+        : graphData.nodes.length;
     setGraphStats({
-      nodeCount: graphData.nodes.length,
+      nodeCount,
       edgeCount: graphData.edges.length,
       entityTypeCounts,
       availableTags,
     });
-  }, [graphData.nodes, graphData.edges, setGraphStats]);
+  }, [
+    graphData.nodes,
+    graphData.edges,
+    setGraphStats,
+    sigmaEnabled,
+    sigmaMirrorState,
+  ]);
 
   // Load experimental sigma flag on mount
   useEffect(() => {

@@ -305,9 +305,29 @@ export function useExpandCollapseGraph({
       if (seedNodeIds.length === 0) return;
 
       try {
-        const results = await Promise.allSettled(
-          seedNodeIds.map((id) => window.kg.relation.network(id, 1))
-        );
+        // Batch requests to avoid exhausting the rate limit (50 req/min).
+        // Seed population runs in background; user interactions take priority.
+        const BATCH_SIZE = 5;
+        type NetworkResult = Awaited<
+          ReturnType<typeof window.kg.relation.network>
+        >;
+        const allResults: Array<
+          | { status: 'fulfilled'; value: NetworkResult }
+          | { status: 'rejected'; reason: unknown }
+        > = [];
+        for (let i = 0; i < seedNodeIds.length; i += BATCH_SIZE) {
+          if (cancelled) return;
+          const batch = seedNodeIds.slice(i, i + BATCH_SIZE);
+          const batchResults = await Promise.allSettled(
+            batch.map((id) => window.kg.relation.network(id, 1))
+          );
+          allResults.push(...batchResults);
+          // Small pause between batches to leave budget for user interactions
+          if (i + BATCH_SIZE < seedNodeIds.length && !cancelled) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 200));
+          }
+        }
+        const results = allResults;
         if (cancelled) return;
 
         for (const result of results) {

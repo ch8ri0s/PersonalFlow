@@ -27,6 +27,7 @@ import {
   applyMinConnectionsFilter,
   collectExpandedNodeIds,
   runLayeredLayout,
+  detectCommunities,
 } from './useExpandCollapseGraph.helpers';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -200,6 +201,7 @@ export function useExpandCollapseGraph({
         );
       }
     }
+    detectCommunities(graph);
     syncMirror();
   }, [isTagsMode, graph, syncMirror]);
 
@@ -281,6 +283,7 @@ export function useExpandCollapseGraph({
 
       if (!cancelled) {
         applyMinConnectionsFilter(graph, seedIdSet, minSeedConnections);
+        detectCommunities(graph);
         syncMirror(undefined, true);
       }
     };
@@ -379,6 +382,7 @@ export function useExpandCollapseGraph({
             error: err instanceof Error ? err.message : String(err),
           });
         }
+        detectCommunities(graph);
         return;
       }
 
@@ -406,6 +410,7 @@ export function useExpandCollapseGraph({
           error: err instanceof Error ? err.message : String(err),
         });
       }
+      detectCommunities(graph);
     },
     [graph]
   );
@@ -814,6 +819,8 @@ export function useExpandCollapseGraph({
         });
       }
     }
+
+    detectCommunities(graph);
 
     // Clear last expansion (nothing to undo)
     setLastExpansion(null);

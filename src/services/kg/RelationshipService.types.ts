@@ -111,6 +111,7 @@ export interface NetworkEdge {
   from: string;
   to: string;
   relationType: string;
+  isCurrent?: boolean;
   properties?: any;
 }
 

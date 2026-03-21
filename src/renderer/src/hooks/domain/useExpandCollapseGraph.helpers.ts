@@ -3,6 +3,7 @@
 
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
+import louvain from 'graphology-communities-louvain';
 import type {
   GraphNode,
   GraphEdge,
@@ -285,4 +286,41 @@ export function runHubSpokeLayout(
       gravity: settings?.gravity ?? 0.0001,
     },
   });
+}
+
+// ── Community detection ────────────────────────────────────────────────────────
+
+/** Last topology fingerprint for which community detection ran — guards against redundant Louvain passes. */
+let _lastCommunityFingerprint = '';
+
+/**
+ * Run Louvain community detection on an undirected projection of the graph.
+ * Stores `communityId: number` on each node attribute.
+ * Nodes in the graph with no visible edges get communityId = -1.
+ *
+ * No-ops when graph topology (order + size) is unchanged since last call.
+ */
+export function detectCommunities(graph: MultiGraph): void {
+  const fingerprint = `${graph.order}:${graph.size}`;
+  if (fingerprint === _lastCommunityFingerprint) return;
+  _lastCommunityFingerprint = fingerprint;
+
+  if (graph.order < 3) {
+    // Too few nodes for meaningful communities
+    graph.forEachNode((id) => {
+      graph.setNodeAttribute(id, 'communityId', -1);
+    });
+    return;
+  }
+  try {
+    const communities = louvain(graph);
+    graph.forEachNode((id) => {
+      graph.setNodeAttribute(id, 'communityId', communities[id] ?? -1);
+    });
+  } catch {
+    // If Louvain fails (e.g. disconnected graph), mark all -1
+    graph.forEachNode((id) => {
+      graph.setNodeAttribute(id, 'communityId', -1);
+    });
+  }
 }

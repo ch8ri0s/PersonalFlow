@@ -27,6 +27,20 @@ import { useUIStore } from '../../stores/uiStore';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
 
+/** Community halo color palette — cycled by communityId % COMMUNITY_COLORS.length */
+const COMMUNITY_COLORS = [
+  '#3b82f6',
+  '#8b5cf6',
+  '#f59e0b',
+  '#10b981',
+  '#ec4899',
+  '#06b6d4',
+  '#f97316',
+  '#84cc16',
+  '#a855f7',
+  '#14b8a6',
+];
+
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
   zoomIn: () => void;
@@ -130,6 +144,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Sigma DOM container and instance refs
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
+  // SVG element for community halo overlay
+  const halosRef = useRef<SVGSVGElement>(null);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
@@ -461,10 +477,14 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         }
 
         // Color + weight encoding by relation type
+        // Only restore hidden from edgeData if filter/hover logic hasn't already hidden this edge
+        if (!res.hidden) {
+          res.hidden = edgeData.hidden ?? false;
+        }
         const relationType = edgeData.relationType as string | undefined;
-        const isCurrent = (edgeData.isCurrent as boolean) ?? true;
+        const isCurrent = (edgeData.isCurrent as boolean | undefined) ?? true;
         if (relationType === 'works_at') {
-          res.color = isCurrent ? '#10b981' : '#10b98159'; // teal / faded teal
+          res.color = isCurrent ? '#10b981' : '#10b98166'; // teal / faded teal (~40% opacity)
           res.size = isCurrent ? 2.5 : 1.5;
         } else if (relationType === 'tagged_with') {
           res.color = '#ec4899';
@@ -551,9 +571,101 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       };
     }
 
+    // ── Community halo overlay ──
+    // Redraws SVG ellipses after every Sigma render pass.
+    let haloSvgW = 0;
+    let haloSvgH = 0;
+    const clearSvg = (svg: SVGSVGElement) => {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+    };
+    const redrawHalos = () => {
+      const svg = halosRef.current;
+      if (!svg) return;
+
+      // No halos in Tags mode — layered bands provide visual grouping
+      const activeFilter = filterOptionsRef.current?.filterByRelationType;
+      const isTagsMode =
+        activeFilter?.length === 1 && activeFilter[0] === 'tagged_with';
+      if (isTagsMode) {
+        clearSvg(svg);
+        return;
+      }
+
+      // Sync SVG dimensions to Sigma container (only when changed to avoid forced layout every frame)
+      const container = containerRef.current;
+      if (container) {
+        const w = container.offsetWidth;
+        const h = container.offsetHeight;
+        if (w !== haloSvgW || h !== haloSvgH) {
+          haloSvgW = w;
+          haloSvgH = h;
+          svg.setAttribute('width', String(w));
+          svg.setAttribute('height', String(h));
+        }
+      }
+
+      // Group visible nodes by communityId
+      const communityNodes = new Map<number, string[]>();
+      graph.forEachNode((id, attrs) => {
+        if (attrs.hidden) return;
+        const cid = attrs.communityId as number | undefined;
+        if (cid === undefined || cid === -1) return;
+        if (!communityNodes.has(cid)) communityNodes.set(cid, []);
+        communityNodes.get(cid)!.push(id);
+      });
+
+      // Clear previous halos
+      clearSvg(svg);
+
+      const PADDING = 20;
+      communityNodes.forEach((nodeIds, cid) => {
+        if (nodeIds.length < 2) return; // skip singletons
+
+        let minX = Infinity,
+          minY = Infinity,
+          maxX = -Infinity,
+          maxY = -Infinity;
+
+        for (const id of nodeIds) {
+          const gx = graph.getNodeAttribute(id, 'x') as number;
+          const gy = graph.getNodeAttribute(id, 'y') as number;
+          const vp = renderer.graphToViewport({ x: gx, y: gy });
+          if (vp.x < minX) minX = vp.x;
+          if (vp.y < minY) minY = vp.y;
+          if (vp.x > maxX) maxX = vp.x;
+          if (vp.y > maxY) maxY = vp.y;
+        }
+
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const rx = Math.max((maxX - minX) / 2 + PADDING, PADDING);
+        const ry = Math.max((maxY - minY) / 2 + PADDING, PADDING);
+        const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
+
+        const ellipse = document.createElementNS(
+          'http://www.w3.org/2000/svg',
+          'ellipse'
+        );
+        ellipse.setAttribute('cx', String(cx));
+        ellipse.setAttribute('cy', String(cy));
+        ellipse.setAttribute('rx', String(rx));
+        ellipse.setAttribute('ry', String(ry));
+        ellipse.setAttribute('fill', color);
+        ellipse.setAttribute('fill-opacity', '0.08');
+        ellipse.setAttribute('stroke', color);
+        ellipse.setAttribute('stroke-opacity', '0.20');
+        ellipse.setAttribute('stroke-width', '1.5');
+        ellipse.setAttribute('stroke-dasharray', '5,3');
+        svg.appendChild(ellipse);
+      });
+    };
+
+    renderer.on('afterRender', redrawHalos);
+
     logger.info('SigmaGraphCanvas: Sigma WebGL renderer created');
 
     return () => {
+      renderer.off('afterRender', redrawHalos);
       renderer.kill();
       sigmaRef.current = null;
       if (cameraRef) cameraRef.current = null;
@@ -584,6 +696,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         ref={containerRef}
         className="w-full h-full"
         data-testid="sigma-canvas-container"
+      />
+
+      {/* Community halo SVG overlay — absolutely positioned, non-interactive */}
+      <svg
+        ref={halosRef}
+        className="absolute inset-0 pointer-events-none"
+        aria-hidden="true"
       />
 
       {/* First-time hint */}

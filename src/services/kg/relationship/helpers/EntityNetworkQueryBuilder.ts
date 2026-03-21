@@ -36,7 +36,7 @@ export function buildEntityNetworkQuery(
 
 function buildBasePart(): string {
   return `
-      WITH RECURSIVE network(entity_id, depth, path, relation_type, from_entity_id, to_entity_id, relation_properties) AS (
+      WITH RECURSIVE network(entity_id, depth, path, relation_type, from_entity_id, to_entity_id, relation_properties, relation_is_current) AS (
         -- Base case: starting entity
         SELECT
           e.id as entity_id,
@@ -45,7 +45,8 @@ function buildBasePart(): string {
           NULL as relation_type,
           NULL as from_entity_id,
           NULL as to_entity_id,
-          NULL as relation_properties
+          NULL as relation_properties,
+          NULL as relation_is_current
         FROM entities e
         WHERE e.id = ? AND e.is_current = 1
 
@@ -59,7 +60,8 @@ function buildBasePart(): string {
           r.relation_type,
           r.from_entity_id,
           r.to_entity_id,
-          r.properties as relation_properties
+          r.properties as relation_properties,
+          r.is_current as relation_is_current
         FROM network n
         JOIN relations r ON r.from_entity_id = n.entity_id
         JOIN entities e ON e.id = r.to_entity_id
@@ -115,6 +117,7 @@ function buildFinalSelect(
         n.from_entity_id,
         n.to_entity_id,
         n.relation_properties,
+        n.relation_is_current,
         n.path
       FROM network n
       JOIN entities e ON e.id = n.entity_id

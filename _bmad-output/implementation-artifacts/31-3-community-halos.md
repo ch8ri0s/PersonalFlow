@@ -3,7 +3,7 @@
 **Epic:** 31 — Graph Intelligence Layer
 **Story ID:** 31-3
 **Story Key:** 31-3-community-halos
-**Status:** ready-for-dev
+**Status:** review
 
 ---
 

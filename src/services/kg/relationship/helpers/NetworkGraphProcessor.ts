@@ -94,6 +94,10 @@ function processEdgeFromRow(
     from: row.from_entity_id,
     to: row.to_entity_id,
     relationType: row.relation_type,
+    isCurrent:
+      row.relation_is_current !== undefined
+        ? Boolean(row.relation_is_current)
+        : undefined,
     properties: row.relation_properties
       ? JSON.parse(row.relation_properties)
       : undefined,

@@ -43,6 +43,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'key',
     'value',
     'category',
+    'linkedin_url',
+    'company',
+    'headline',
+    'profile_photo_url',
+    'company_logo_url',
+    'source',
+    'provider',
+    'status',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([

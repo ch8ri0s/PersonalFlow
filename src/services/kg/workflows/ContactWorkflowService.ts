@@ -498,6 +498,12 @@ export class ContactWorkflowService extends BaseService {
             company: contact_data.company,
             company_id: contact_data.company_id,
             linkedin_url: contact_data.linkedin_url,
+            // LinkedIn extension fields
+            location: contact_data.location,
+            profile_photo_url: contact_data.profile_photo_url,
+            company_logo_url: contact_data.company_logo_url,
+            headline: contact_data.headline,
+            source: contact_data.source,
             // Pass through any additional fields from frontend
             notes: contact_data.notes,
             tags: contact_data.tags,

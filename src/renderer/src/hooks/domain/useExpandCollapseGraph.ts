@@ -367,6 +367,7 @@ export function useExpandCollapseGraph({
                 relationType: edge.relationType,
                 label: edge.relationType.replace(/_/g, ' '),
                 hidden: false,
+                isCurrent: edge.isCurrent ?? true,
               });
             } catch {
               // duplicate edge in multigraph — ignore
@@ -631,6 +632,7 @@ export function useExpandCollapseGraph({
               relationType: edge.type,
               label: edge.label,
               hidden: false,
+              isCurrent: edge.data?.isCurrent ?? true,
             });
             addedEdgeIds.push(edgeKey);
           } catch {
@@ -718,6 +720,7 @@ export function useExpandCollapseGraph({
                     relationType: le.relationType,
                     label: le.relationType.replace(/_/g, ' '),
                     hidden: false,
+                    isCurrent: le.isCurrent ?? true,
                   });
                 } catch {
                   // Edge may already exist

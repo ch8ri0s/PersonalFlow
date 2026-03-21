@@ -259,7 +259,7 @@ development_status:
 
   # Epic 31: Graph Intelligence Layer (5 stories)
   epic-31: backlog
-  31-1-edge-visual-encoding: backlog
+  31-1-edge-visual-encoding: review
   31-2-mode-aware-layout: backlog
   31-3-community-halos: backlog
   31-4-bridge-highlighting-degree-sizing: backlog

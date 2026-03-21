@@ -288,6 +288,8 @@
     "graphology": "^0.26.0",
     "graphology-layout-force": "^0.2.4",
     "graphology-layout-forceatlas2": "^0.10.1",
+    "graphology-metrics": "^2.4.0",
+    "graphology-utils": "^2.5.2",
     "i18next": "^25.2.1",
     "i18next-browser-languagedetector": "^8.2.1",
     "isomorphic-dompurify": "^2.28.0",

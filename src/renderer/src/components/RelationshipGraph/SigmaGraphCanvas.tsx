@@ -460,6 +460,23 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
         }
 
+        // Color + weight encoding by relation type
+        const relationType = edgeData.relationType as string | undefined;
+        const isCurrent = (edgeData.isCurrent as boolean) ?? true;
+        if (relationType === 'works_at') {
+          res.color = isCurrent ? '#10b981' : '#10b98159'; // teal / faded teal
+          res.size = isCurrent ? 2.5 : 1.5;
+        } else if (relationType === 'tagged_with') {
+          res.color = '#ec4899';
+          res.size = 2.0;
+        } else if (relationType === 'knows') {
+          res.color = '#94a3b8';
+          res.size = 1.5;
+        } else {
+          res.color = '#64748b';
+          res.size = 1.0;
+        }
+
         return res;
       },
     });

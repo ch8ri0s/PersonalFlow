@@ -3,7 +3,7 @@
 **Epic:** 31 — Graph Intelligence Layer
 **Story ID:** 31-1
 **Story Key:** 31-1-edge-visual-encoding
-**Status:** ready-for-dev
+**Status:** review
 
 ---
 

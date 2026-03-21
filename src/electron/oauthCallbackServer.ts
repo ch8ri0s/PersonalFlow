@@ -63,12 +63,16 @@ function getLinkedinServices() {
   return linkedinServices;
 }
 
-// OAuth ports to try (in order)
-const OAUTH_PORTS = [
-  parseInt(process.env.OAUTH_CALLBACK_PORT || '8080'),
-  8081,
-  8082,
-];
+/**
+ * OAuth ports to try in order.
+ * Read lazily so tests can set OAUTH_CALLBACK_PORT=0 to get an OS-assigned
+ * ephemeral port, avoiding conflicts with locally-running dev servers.
+ */
+function getOAuthPorts(): number[] {
+  const primary = parseInt(process.env.OAUTH_CALLBACK_PORT || '8080');
+  // Port 0 means "let the OS pick" — no fallbacks needed
+  return primary === 0 ? [0] : [primary, 8081, 8082];
+}
 
 /**
  * Start OAuth callback server on a fixed port (required for OAuth)
@@ -150,7 +154,7 @@ export function startOAuthCallbackServer(
     });
 
     // Try ports in sequence
-    tryPorts(OAUTH_PORTS, 0, resolve, reject);
+    tryPorts(getOAuthPorts(), 0, resolve, reject);
   });
 }
 
@@ -188,14 +192,18 @@ function tryPorts(
   });
 
   server!.listen(port, '127.0.0.1', () => {
-    assignedPort = port;
+    // When port 0 is requested, the OS assigns a random ephemeral port —
+    // read the actual bound port from the server address.
+    const addr = server!.address();
+    assignedPort = typeof addr === 'object' && addr ? addr.port : port;
     logger.info(
       `OAuth callback server listening on http://127.0.0.1:${assignedPort}`
     );
 
-    if (port !== OAUTH_PORTS[0]) {
+    const oauthPorts = getOAuthPorts();
+    if (port !== 0 && port !== oauthPorts[0]) {
       logger.warn(
-        `⚠️  OAuth server using port ${port} instead of ${OAUTH_PORTS[0]}`
+        `⚠️  OAuth server using port ${assignedPort} instead of ${oauthPorts[0]}`
       );
       logger.warn(
         `⚠️  Make sure your OAuth redirect URI is configured for this port`

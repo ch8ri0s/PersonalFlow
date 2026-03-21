@@ -1,4 +1,5 @@
 // tests/unit/electron/oauthCallbackServer.test.ts
+// @vitest-environment node
 import {
   describe,
   it,
@@ -116,8 +117,15 @@ function httpRequest(
 
 describe('oauthCallbackServer', () => {
   let port: number;
+  let previousOAuthPort: string | undefined;
 
   beforeAll(async () => {
+    // Use port 0 so the OS assigns a random free ephemeral port — avoids
+    // conflicts with any locally-running process (e.g. npm run dev on :8080).
+    // Restore the env var in afterAll so shared module state isn't polluted.
+    previousOAuthPort = process.env.OAUTH_CALLBACK_PORT;
+    process.env.OAUTH_CALLBACK_PORT = '0';
+
     // Ensure any stale server state from module cache is cleared before starting
     stopOAuthCallbackServer();
 
@@ -135,6 +143,13 @@ describe('oauthCallbackServer', () => {
 
   afterAll(() => {
     stopOAuthCallbackServer();
+    // Restore env var so other test files in the shared module context
+    // aren't affected by the port 0 override.
+    if (previousOAuthPort === undefined) {
+      delete process.env.OAUTH_CALLBACK_PORT;
+    } else {
+      process.env.OAUTH_CALLBACK_PORT = previousOAuthPort;
+    }
   });
 
   beforeEach(() => {
@@ -235,20 +250,12 @@ describe('oauthCallbackServer', () => {
       // Capture real Date.now so we can restore it
       const realDateNow = Date.now.bind(Date);
 
-      // Advance time past the 10-minute TTL BEFORE registering,
-      // so that both the registerOAuthState call and the server-side
-      // verifyOAuthState call see the same future timestamp.
-      const futureMs = realDateNow() + 10 * 60 * 1000 + 1000;
-      Date.now = vi.fn().mockReturnValue(futureMs);
-
       try {
-        // Register with the future timestamp — expiry = futureMs + TTL (already past)
-        // We need the state to be registered as expired.
-        // Strategy: register at real time, then advance clock for the HTTP request.
-        Date.now = vi.fn().mockReturnValue(realDateNow()); // real time for register
+        // Register at real time
+        Date.now = vi.fn().mockReturnValue(realDateNow());
         registerOAuthState(expiredState);
 
-        // Now advance clock past the expiry so verifyOAuthState sees it as expired
+        // Advance clock past the 10-minute TTL so verifyOAuthState sees it as expired
         Date.now = vi
           .fn()
           .mockReturnValue(realDateNow() + 10 * 60 * 1000 + 1000);
@@ -447,8 +454,9 @@ describe('oauthCallbackServer', () => {
     it('resets the assigned port to 0 after stopping', async () => {
       stopOAuthCallbackServer();
       expect(getOAuthCallbackPort()).toBe(0);
-      // Restart so afterAll cleanup succeeds cleanly
-      await startOAuthCallbackServer(windowMock);
+      // Restart so afterAll cleanup succeeds cleanly; update port so later
+      // tests in this file still reference the correct assigned port.
+      port = await startOAuthCallbackServer(windowMock);
     });
   });
 });

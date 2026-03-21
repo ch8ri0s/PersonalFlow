@@ -322,6 +322,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     handlePaneClickRef.current = handlePaneClick;
   });
 
+  // ── Filter-as-lens ref — updated without re-creating Sigma instance ─────────
+  // Always holds the latest filterOptions so edgeReducer/nodeReducer can read
+  // it without being recreated. Changing filterOptions only calls sigma.refresh().
+  const filterOptionsRef = useRef(filterOptions);
+  useEffect(() => {
+    filterOptionsRef.current = filterOptions;
+    sigmaRef.current?.refresh();
+  }, [filterOptions]);
+
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
   useEffect(() => {
@@ -338,9 +347,31 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderEdgeLabels: false,
       defaultEdgeColor: '#94a3b8',
       defaultNodeColor: '#3b82f6',
-      // nodeReducer: hover dimming + shouldDim (click-selection dimming)
+      // nodeReducer: filter-as-lens + hover dimming + shouldDim (click-selection dimming)
       nodeReducer: (node, nodeData) => {
         const res: Partial<NodeDisplayData> = { ...nodeData };
+
+        // Visual filter — hide non-seed nodes that have no visible edges
+        const activeFilter = filterOptionsRef.current?.filterByRelationType;
+        if (activeFilter && activeFilter.length > 0) {
+          const isSeed = graph.getNodeAttribute(node, 'isSeed') as boolean;
+          if (!isSeed) {
+            let hasVisibleEdge = false;
+            graph.forEachEdge(node, (_edge, edgeAttrs) => {
+              if (!hasVisibleEdge) {
+                const edgeType = edgeAttrs.type as string | undefined;
+                if (edgeType && activeFilter.includes(edgeType)) {
+                  hasVisibleEdge = true;
+                }
+              }
+            });
+            if (!hasVisibleEdge) {
+              res.hidden = true;
+              res.label = '';
+              return res;
+            }
+          }
+        }
 
         // Hover dimming — transient, not stored in graph
         if (
@@ -378,6 +409,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       },
       edgeReducer: (edge, edgeData) => {
         const res: Partial<EdgeDisplayData> = { ...edgeData };
+
+        // Visual filter — hide edges not matching active relation type filter
+        const activeFilter = filterOptionsRef.current?.filterByRelationType;
+        if (activeFilter && activeFilter.length > 0) {
+          const edgeType = edgeData.type as string | undefined;
+          if (!edgeType || !activeFilter.includes(edgeType)) {
+            res.hidden = true;
+            return res;
+          }
+        }
 
         if (hoverState.hoveredNode) {
           const [src, tgt] = graph.extremities(edge);

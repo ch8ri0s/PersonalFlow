@@ -372,6 +372,76 @@ describe('KnowledgeGraphView sigma integration', () => {
       });
     });
   });
+
+  it('switching filterByRelationType does not call relation.network', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    const { rerender } = render(
+      <KnowledgeGraphView filterByRelationType={undefined} />
+    );
+
+    // Wait for initial mount and sigma setup
+    await waitFor(
+      () => {
+        expect(window.kg.entity.getByType).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+
+    const networkCallsBefore = (
+      window.kg.relation.network as ReturnType<typeof vi.fn>
+    ).mock.calls.length;
+
+    // Change the filter — this should only trigger a sigma.refresh(), not a network call
+    rerender(<KnowledgeGraphView filterByRelationType={['works_at']} />);
+
+    // Allow any async side-effects to settle
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    const networkCallsAfter = (
+      window.kg.relation.network as ReturnType<typeof vi.fn>
+    ).mock.calls.length;
+
+    // Changing filterByRelationType must NOT trigger any new network fetches
+    expect(networkCallsAfter).toBe(networkCallsBefore);
+  });
+
+  it('refreshes sigma when filterOptions changes', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    mockSigmaRefresh.mockClear();
+
+    const { rerender } = render(
+      <KnowledgeGraphView filterByRelationType={undefined} />
+    );
+
+    // Wait for sigma to be created
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'enterNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    const refreshCountBefore = mockSigmaRefresh.mock.calls.length;
+
+    // Change filterByRelationType — should trigger sigma.refresh() via filterOptionsRef effect
+    await act(async () => {
+      rerender(<KnowledgeGraphView filterByRelationType={['works_at']} />);
+    });
+
+    // sigma.refresh() should have been called at least once more after the filter change
+    expect(mockSigmaRefresh.mock.calls.length).toBeGreaterThan(
+      refreshCountBefore
+    );
+  });
 });
 
 describe('useExpandCollapseGraph', () => {

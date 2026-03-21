@@ -65,14 +65,14 @@ describe('useGraphSeed', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    // Should have 25 nodes: 20 contacts + 5 companies
-    expect(result.current.seedNodes).toHaveLength(25);
+    // Should have 33 nodes: all 25 contacts + all 8 companies (no cap applied)
+    expect(result.current.seedNodes).toHaveLength(33);
 
     // Contacts should be sorted by updated_at DESC (contact-24 first — Jan 25)
     const contactNodes = result.current.seedNodes.filter(
       (n) => n.entityType === 'Contact'
     );
-    expect(contactNodes).toHaveLength(20);
+    expect(contactNodes).toHaveLength(25);
     expect(contactNodes[0].id).toBe('contact-24');
     expect(contactNodes[1].id).toBe('contact-23');
 
@@ -80,7 +80,7 @@ describe('useGraphSeed', () => {
     const companyNodes = result.current.seedNodes.filter(
       (n) => n.entityType === 'Company'
     );
-    expect(companyNodes).toHaveLength(5);
+    expect(companyNodes).toHaveLength(8);
     expect(companyNodes[0].id).toBe('company-7');
   });
 

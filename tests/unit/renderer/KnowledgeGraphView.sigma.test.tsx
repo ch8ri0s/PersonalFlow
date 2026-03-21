@@ -406,7 +406,9 @@ describe('KnowledgeGraphView sigma integration', () => {
     ).mock.calls.length;
 
     // Change the filter — this should only trigger a sigma.refresh(), not a network call
-    rerender(<KnowledgeGraphView filterByRelationType={['works_at']} />);
+    // Note: using 'knows' (not 'works_at') to avoid changing seedViewMode, which would
+    // trigger a re-fetch. The visual filter lens is applied in the Sigma edge reducer.
+    rerender(<KnowledgeGraphView filterByRelationType={['knows']} />);
 
     // Allow any async side-effects to settle
     await act(async () => {

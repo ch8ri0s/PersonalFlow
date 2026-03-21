@@ -374,7 +374,7 @@ export function createContactFormSchema(context: ValidationContext = {}) {
 
     // Metadata
     source: z
-      .enum(['manual', 'gmail', 'linkedin', 'import'])
+      .enum(['manual', 'gmail', 'linkedin', 'linkedin-extension', 'import'])
       .optional()
       .default('manual'),
     source_id: z.string().optional(),

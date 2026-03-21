@@ -22,6 +22,10 @@ import { logger } from '../../utils/logger';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
+/** Seed count at which isolated seed nodes are hidden for cleaner views.
+ * useGraphSeed caps at 25 nodes (20 contacts + 5 companies), so 15 ensures
+ * small databases still show all nodes while typical ones get a cleaner view. */
+const ISOLATION_THRESHOLD = 15;
 /** Maximum neighbors revealed per expand click */
 const MAX_NEIGHBORS = 20;
 /** Maximum parallel smart-leaf auto-expands per click */
@@ -191,6 +195,26 @@ function countVisibleNodes(graph: MultiGraph): number {
   return count;
 }
 
+/**
+ * Hides seed nodes that have no edges when the seed count is large enough
+ * that isolated nodes add noise over connected structure.
+ */
+function applyIsolationHiding(graph: MultiGraph, seedIdSet: Set<string>): void {
+  if (seedIdSet.size < ISOLATION_THRESHOLD) return;
+
+  const connectedSeedIds = new Set<string>();
+  graph.forEachEdge((_edge, _attrs, src, tgt) => {
+    if (seedIdSet.has(src)) connectedSeedIds.add(src);
+    if (seedIdSet.has(tgt)) connectedSeedIds.add(tgt);
+  });
+
+  graph.forEachNode((id, attrs) => {
+    if (attrs.isSeed && !connectedSeedIds.has(id)) {
+      graph.setNodeAttribute(id, 'hidden', true);
+    }
+  });
+}
+
 /** Collect all currently expanded node IDs. */
 function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
   const expanded = new Set<string>();
@@ -317,6 +341,7 @@ export function useExpandCollapseGraph({
       }
 
       if (!cancelled) {
+        applyIsolationHiding(graph, seedIdSet);
         syncMirror(undefined, true);
       }
     };
@@ -743,10 +768,15 @@ export function useExpandCollapseGraph({
 
   /** Reset to seed view: hide all non-seed nodes, clear expanded flags, rerun layout. */
   const resetToSeedView = useCallback(() => {
-    // Hide all non-seed nodes, clear expanded/dimming flags
+    // Hide all non-seed nodes, reset seed visibility, clear expanded/dimming flags
+    const seedIdSetForReset = new Set<string>();
     graph.forEachNode((id, attrs) => {
       if (!attrs.isSeed) {
         graph.setNodeAttribute(id, 'hidden', true);
+      } else {
+        seedIdSetForReset.add(id);
+        // Un-hide all seed nodes before re-applying isolation
+        graph.setNodeAttribute(id, 'hidden', false);
       }
       if (attrs.expanded) {
         graph.setNodeAttribute(id, 'expanded', false);
@@ -755,6 +785,9 @@ export function useExpandCollapseGraph({
         graph.setNodeAttribute(id, 'shouldDim', false);
       }
     });
+
+    // Re-apply isolation hiding after reset (mirrors populateSeedEdges logic)
+    applyIsolationHiding(graph, seedIdSetForReset);
 
     // Rerun force layout on seed nodes (100 ticks)
     try {

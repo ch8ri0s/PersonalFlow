@@ -816,6 +816,114 @@ describe('useExpandCollapseGraph', () => {
     });
   });
 
+  describe('threshold isolation hiding', () => {
+    it('hides isolated seed nodes when total seed count >= 15', async () => {
+      // Create 15 seed nodes; only s0-s1 have an edge; rest are isolated
+      const seeds = Array.from({ length: 15 }, (_, i) => makeSeedNode(`s${i}`));
+      mockNetwork.mockImplementation((id: string) => {
+        if (id === 's0') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              nodes: [
+                { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 0 },
+                { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
+              ],
+              edges: [{ from: 's0', to: 's1', relationType: 'knows' }],
+            },
+          });
+        }
+        return Promise.resolve({
+          success: true,
+          data: { nodes: [], edges: [] },
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
+
+      // s2 through s14 should be hidden (no edges)
+      expect(result.current.graph.getNodeAttribute('s2', 'hidden')).toBe(true);
+      // s0 and s1 should be visible (have an edge between them)
+      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).not.toBe(
+        true
+      );
+      expect(result.current.graph.getNodeAttribute('s1', 'hidden')).not.toBe(
+        true
+      );
+    });
+
+    it('shows all seed nodes including isolated when total < 15', async () => {
+      const seeds = Array.from({ length: 10 }, (_, i) => makeSeedNode(`s${i}`));
+      mockNetwork.mockResolvedValue({
+        success: true,
+        data: { nodes: [], edges: [] },
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
+
+      // All nodes visible despite having no edges (total < 15)
+      for (let i = 0; i < seeds.length; i++) {
+        expect(
+          result.current.graph.getNodeAttribute(`s${i}`, 'hidden')
+        ).not.toBe(true);
+      }
+    });
+
+    it('re-applies isolation hiding after resetToSeedView', async () => {
+      const seeds = Array.from({ length: 15 }, (_, i) => makeSeedNode(`s${i}`));
+      mockNetwork.mockImplementation((id: string) => {
+        if (id === 's0') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              nodes: [
+                { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 0 },
+                { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
+              ],
+              edges: [{ from: 's0', to: 's1', relationType: 'knows' }],
+            },
+          });
+        }
+        return Promise.resolve({
+          success: true,
+          data: { nodes: [], edges: [] },
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
+
+      // Isolated nodes should be hidden
+      expect(result.current.graph.getNodeAttribute('s5', 'hidden')).toBe(true);
+
+      // Reset to seed view
+      act(() => {
+        result.current.resetToSeedView();
+      });
+
+      // Isolated nodes should still be hidden after reset
+      expect(result.current.graph.getNodeAttribute('s5', 'hidden')).toBe(true);
+      // Connected nodes should remain visible
+      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).not.toBe(
+        true
+      );
+      expect(result.current.graph.getNodeAttribute('s1', 'hidden')).not.toBe(
+        true
+      );
+    });
+  });
+
   describe('edge filtering', () => {
     it('passes edges through applyGraphFilters', async () => {
       const seeds = [makeSeedNode('s1')];

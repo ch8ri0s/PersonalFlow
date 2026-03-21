@@ -3,11 +3,14 @@
  * Graph Legend
  *
  * Displays entity types, edge types, and analytics indicators.
+ * When `standalone` is true (sigma mode), renders as an absolutely-positioned
+ * div rather than a ReactFlow Panel (which requires a ReactFlow context).
  */
 
 import React from 'react';
 import { Panel } from '@xyflow/react';
 import { useTranslation } from '../../hooks';
+import type { GraphFilterOptions } from '../../hooks/domain/useExpandCollapseGraph';
 
 export const ENTITY_COLORS = {
   Contact: '#3b82f6', // blue
@@ -25,6 +28,14 @@ const LEGEND_TYPES = [
   { type: 'Company', color: ENTITY_COLORS.Company },
   { type: 'Tag', color: ENTITY_COLORS.Tag },
 ] as const;
+
+/** Maps edge type key → filterByRelationType value(s) */
+const EDGE_TYPE_FILTER: Record<string, string[]> = {
+  worksAtCurrent: ['works_at'],
+  worksAtFormer: ['works_at'],
+  taggedWith: ['tagged_with'],
+  social: ['knows'],
+};
 
 const EDGE_TYPES = [
   {
@@ -60,6 +71,12 @@ const ANALYTICS_INDICATORS = [
 
 export interface GraphLegendProps {
   className?: string;
+  /** When true, renders as positioned div rather than ReactFlow Panel */
+  standalone?: boolean;
+  /** Current active filter options — used to show active state */
+  filterOptions?: GraphFilterOptions;
+  /** Called when user clicks an edge type to toggle the filter */
+  onFilterChange?: (opts: GraphFilterOptions) => void;
 }
 
 const LEGEND_I18N_KEYS: Record<string, string> = {
@@ -68,13 +85,27 @@ const LEGEND_I18N_KEYS: Record<string, string> = {
   Tag: 'legend.tag',
 };
 
-export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
+const LegendContent: React.FC<
+  Omit<GraphLegendProps, 'standalone' | 'className'>
+> = ({ filterOptions, onFilterChange }) => {
   const { tGraphMode } = useTranslation();
+
+  const activeRelationTypes = filterOptions?.filterByRelationType ?? [];
+
+  const isEdgeTypeActive = (key: string): boolean => {
+    const filter = EDGE_TYPE_FILTER[key];
+    if (!filter || activeRelationTypes.length === 0) return false;
+    return filter.some((r) => activeRelationTypes.includes(r));
+  };
+
+  const handleEdgeTypeClick = (key: string) => {
+    if (!onFilterChange) return;
+    const filter = EDGE_TYPE_FILTER[key] ?? [];
+    onFilterChange({ filterByRelationType: filter });
+  };
+
   return (
-    <Panel
-      position="bottom-left"
-      className={`bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`}
-    >
+    <>
       {/* Entity types */}
       <div className="flex gap-3 flex-wrap">
         {LEGEND_TYPES.map(({ type, color }) => (
@@ -95,24 +126,38 @@ export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
 
       {/* Edge types */}
       <div className="flex gap-3 flex-wrap mt-2">
-        {EDGE_TYPES.map(({ key, color, dashArray, i18nKey }) => (
-          <div key={key} className="flex items-center gap-1.5">
-            <svg width="16" height="8" aria-hidden="true">
-              <line
-                x1="0"
-                y1="4"
-                x2="16"
-                y2="4"
-                stroke={color}
-                strokeWidth="2"
-                strokeDasharray={dashArray}
-              />
-            </svg>
-            <span className="text-muted-foreground text-xs">
-              {tGraphMode(i18nKey)}
-            </span>
-          </div>
-        ))}
+        {EDGE_TYPES.map(({ key, color, dashArray, i18nKey }) => {
+          const active = isEdgeTypeActive(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => handleEdgeTypeClick(key)}
+              className={`flex items-center gap-1.5 rounded px-1 -mx-1 transition-colors ${
+                active
+                  ? 'bg-accent text-accent-foreground'
+                  : 'hover:bg-accent/50'
+              } ${onFilterChange ? 'cursor-pointer' : 'cursor-default'}`}
+              aria-pressed={active}
+              aria-label={tGraphMode(i18nKey)}
+            >
+              <svg width="16" height="8" aria-hidden="true">
+                <line
+                  x1="0"
+                  y1="4"
+                  x2="16"
+                  y2="4"
+                  stroke={color}
+                  strokeWidth="2"
+                  strokeDasharray={dashArray}
+                />
+              </svg>
+              <span className="text-muted-foreground text-xs">
+                {tGraphMode(i18nKey)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Analytics indicators */}
@@ -151,6 +196,35 @@ export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
           </span>
         </div>
       </div>
+    </>
+  );
+};
+
+export const GraphLegend: React.FC<GraphLegendProps> = ({
+  className = '',
+  standalone = false,
+  filterOptions,
+  onFilterChange,
+}) => {
+  const panelClass = `bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`;
+
+  if (standalone) {
+    return (
+      <div className={`absolute bottom-4 left-4 z-10 ${panelClass}`}>
+        <LegendContent
+          filterOptions={filterOptions}
+          onFilterChange={onFilterChange}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <Panel position="bottom-left" className={panelClass}>
+      <LegendContent
+        filterOptions={filterOptions}
+        onFilterChange={onFilterChange}
+      />
     </Panel>
   );
 };

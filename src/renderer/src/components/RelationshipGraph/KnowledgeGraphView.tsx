@@ -13,12 +13,16 @@ import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
+import { GraphLegend } from './GraphLegend';
 import { useUIStore } from '../../stores/uiStore';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
 import { useTranslation } from '../../hooks';
 import { logger } from '../../utils/logger';
-import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
+import type {
+  GraphMirrorState,
+  GraphFilterOptions,
+} from '../../hooks/domain/useExpandCollapseGraph';
 import {
   transformRelationType,
   formatRelationLabel,
@@ -113,17 +117,43 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     viewMode: seedViewMode,
   });
 
+  // Legend filter override — set when user clicks an edge type in the legend.
+  // Merged on top of prop-based filterOptions (legend overrides filterByRelationType only).
+  const [legendFilterOverride, setLegendFilterOverride] =
+    useState<GraphFilterOptions | null>(null);
+
+  const handleLegendFilterChange = (opts: GraphFilterOptions) => {
+    setLegendFilterOverride((prev) => {
+      // Toggle off if the same filterByRelationType is already active
+      const same =
+        JSON.stringify(prev?.filterByRelationType) ===
+        JSON.stringify(opts.filterByRelationType);
+      return same ? null : opts;
+    });
+  };
+
   // Memoized filter options to avoid creating a new object reference on every
   // render, which would invalidate useCallback deps in useExpandCollapseGraph.
   const filterOptions = useMemo(
-    () => ({
-      filterByRelationType,
-      showOnlyCurrentEmployment,
-      filterByJobTitle,
-      filterByCompany,
-      filterByTag,
-    }),
+    () =>
+      legendFilterOverride
+        ? {
+            filterByRelationType:
+              legendFilterOverride.filterByRelationType ?? filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
+          }
+        : {
+            filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
+          },
     [
+      legendFilterOverride,
       filterByRelationType,
       showOnlyCurrentEmployment,
       filterByJobTitle,
@@ -534,6 +564,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         }
         visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
       />
+
+      {/* Legend (sigma mode only — ReactFlowGraph renders its own inside ReactFlow context) */}
+      {sigmaEnabled && (
+        <GraphLegend
+          standalone
+          filterOptions={filterOptions}
+          onFilterChange={handleLegendFilterChange}
+        />
+      )}
 
       {/* Node details */}
       {selectedNode && (

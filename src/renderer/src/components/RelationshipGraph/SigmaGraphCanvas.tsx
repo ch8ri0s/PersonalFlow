@@ -359,8 +359,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             let hasVisibleEdge = false;
             graph.forEachEdge(node, (_edge, edgeAttrs) => {
               if (!hasVisibleEdge) {
-                const edgeType = edgeAttrs.type as string | undefined;
-                if (edgeType && activeFilter.includes(edgeType)) {
+                const relationType = edgeAttrs.relationType as
+                  | string
+                  | undefined;
+                if (relationType && activeFilter.includes(relationType)) {
                   hasVisibleEdge = true;
                 }
               }
@@ -413,8 +415,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         // Visual filter — hide edges not matching active relation type filter
         const activeFilter = filterOptionsRef.current?.filterByRelationType;
         if (activeFilter && activeFilter.length > 0) {
-          const edgeType = edgeData.type as string | undefined;
-          if (!edgeType || !activeFilter.includes(edgeType)) {
+          const relationType = edgeData.relationType as string | undefined;
+          if (!relationType || !activeFilter.includes(relationType)) {
             res.hidden = true;
             return res;
           }

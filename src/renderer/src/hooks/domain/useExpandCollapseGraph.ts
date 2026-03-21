@@ -325,7 +325,7 @@ export function useExpandCollapseGraph({
 
             try {
               graph.mergeEdge(edge.from, edge.to, {
-                type: edge.relationType,
+                relationType: edge.relationType,
                 label: edge.relationType.replace(/_/g, ' '),
                 hidden: false,
               });
@@ -568,7 +568,7 @@ export function useExpandCollapseGraph({
           }
           try {
             graph.mergeEdge(edge.source, edge.target, {
-              type: edge.type,
+              relationType: edge.type,
               label: edge.label,
               hidden: false,
             });
@@ -655,7 +655,7 @@ export function useExpandCollapseGraph({
                 if (!graph.hasNode(le.from) || !graph.hasNode(le.to)) continue;
                 try {
                   graph.mergeEdge(le.from, le.to, {
-                    type: le.relationType,
+                    relationType: le.relationType,
                     label: le.relationType.replace(/_/g, ' '),
                     hidden: false,
                   });

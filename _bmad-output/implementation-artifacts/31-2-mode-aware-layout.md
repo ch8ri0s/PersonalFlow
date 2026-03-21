@@ -3,7 +3,7 @@
 **Epic:** 31 — Graph Intelligence Layer
 **Story ID:** 31-2
 **Story Key:** 31-2-mode-aware-layout
-**Status:** ready-for-dev
+**Status:** review
 
 ---
 

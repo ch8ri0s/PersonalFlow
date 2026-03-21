@@ -8,17 +8,26 @@
  * consumers (NodeDetailsPanel, GraphSidebar, GraphStatsPanel).
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
 import type { SigmaNodeAttributes } from './useGraphSeed';
 import { sigmaNodeSize, sigmaNodeColor } from './useGraphSeed';
 import { applyGraphFilters } from '../../components/RelationshipGraph/graphFilters';
-import type {
-  GraphNode,
-  GraphEdge,
-} from '../../components/RelationshipGraph/types';
 import { logger } from '../../utils/logger';
+import {
+  PARTIAL_LAYOUT_TICKS,
+  COMPANY_MASS,
+  type NetworkResponse,
+  networkNodeToGraphNode,
+  networkEdgeToGraphEdge,
+  computeInitialPosition,
+  bfsReachableFromSeeds,
+  countVisibleNodes,
+  applyMinConnectionsFilter,
+  collectExpandedNodeIds,
+  runLayeredLayout,
+} from './useExpandCollapseGraph.helpers';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -30,10 +39,6 @@ export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
 const MAX_NEIGHBORS = 20;
 /** Maximum parallel smart-leaf auto-expands per click */
 const MAX_LEAF_AUTO_EXPAND = 10;
-/** Radius (px) for deterministic initial position of new nodes */
-const INITIAL_POSITION_RADIUS = 100;
-/** Number of force-layout ticks for partial layout after expand */
-const PARTIAL_LAYOUT_TICKS = 50;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -48,30 +53,6 @@ export interface LastExpansion {
   nodeId: string;
   addedNodeIds: string[];
   addedEdgeIds: string[];
-}
-
-interface NetworkNode {
-  entity: {
-    id: string;
-    name: string;
-    type: string;
-    properties?: Record<string, unknown>;
-    confidence?: number;
-  };
-  depth: number;
-}
-
-interface NetworkEdge {
-  from: string;
-  to: string;
-  relationType: string;
-  properties?: Record<string, unknown>;
-  isCurrent?: boolean;
-}
-
-interface NetworkResponse {
-  nodes: NetworkNode[];
-  edges: NetworkEdge[];
 }
 
 export interface GraphFilterOptions {
@@ -99,147 +80,6 @@ export interface UseExpandCollapseGraphReturn {
   clearAllDimming: () => void;
   resetToSeedView: () => void;
   isNodeLoading: (nodeId: string) => boolean;
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function networkNodeToGraphNode(nn: NetworkNode): GraphNode {
-  return {
-    id: nn.entity.id,
-    label: nn.entity.name || `${nn.entity.type} ${nn.entity.id.slice(0, 8)}`,
-    type: nn.entity.type,
-    data: {
-      entity: {
-        id: nn.entity.id,
-        type: nn.entity.type,
-        name: nn.entity.name,
-        properties: (nn.entity.properties ?? {}) as Record<
-          string,
-          string | number | boolean
-        >,
-      },
-    },
-  };
-}
-
-function networkEdgeToGraphEdge(ne: NetworkEdge, index: number): GraphEdge {
-  return {
-    id: `${ne.from}-${ne.to}-${ne.relationType}-${index}`,
-    source: ne.from,
-    target: ne.to,
-    type: ne.relationType,
-    label: ne.relationType.replace(/_/g, ' '),
-    data: {
-      isCurrent: ne.isCurrent,
-    },
-  };
-}
-
-/** Compute deterministic position for a new node around its parent. */
-function computeInitialPosition(
-  parentX: number,
-  parentY: number,
-  index: number,
-  total: number
-): { x: number; y: number } {
-  const angle = (2 * Math.PI * index) / Math.max(total, 1);
-  return {
-    x: parentX + INITIAL_POSITION_RADIUS * Math.cos(angle),
-    y: parentY + INITIAL_POSITION_RADIUS * Math.sin(angle),
-  };
-}
-
-/**
- * Build the set of visible node IDs reachable from seed nodes via BFS.
- *
- * @param excludeNodeId - When collapsing, temporarily exclude this node from
- *   BFS roots so its exclusive children become orphans. The node itself is
- *   re-added to the survivor set afterwards (seeds are always visible).
- */
-function bfsReachableFromSeeds(
-  graph: MultiGraph,
-  excludeNodeId?: string
-): Set<string> {
-  const survivors = new Set<string>();
-  const queue: string[] = [];
-
-  graph.forEachNode((nodeId, attrs) => {
-    if (attrs.isSeed && !attrs.hidden && nodeId !== excludeNodeId) {
-      queue.push(nodeId);
-      survivors.add(nodeId);
-    }
-  });
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    graph.forEachNeighbor(current, (neighbor, attrs) => {
-      if (!attrs.hidden && !survivors.has(neighbor)) {
-        survivors.add(neighbor);
-        queue.push(neighbor);
-      }
-    });
-  }
-
-  // The excluded node is always a survivor (seeds are always visible)
-  if (excludeNodeId) {
-    survivors.add(excludeNodeId);
-  }
-
-  return survivors;
-}
-
-/** Count visible (non-hidden) nodes in the graph. */
-function countVisibleNodes(graph: MultiGraph): number {
-  let count = 0;
-  graph.forEachNode((_id, attrs) => {
-    if (!attrs.hidden) count++;
-  });
-  return count;
-}
-
-/**
- * Hides seed nodes that don't meet the minimum connection threshold.
- * minConnections:
- *   0 = show all nodes (orphans included)
- *   1 = show nodes with at least 1 seed-to-seed edge
- *   2 = show nodes with at least 2 seed-to-seed edges (default)
- */
-function applyMinConnectionsFilter(
-  graph: MultiGraph,
-  seedIdSet: Set<string>,
-  minConnections: number
-): void {
-  if (minConnections <= 0) return; // 0 = show everything
-
-  // Count distinct seed neighbors per seed node (undirected, deduplicated)
-  const neighborSets = new Map<string, Set<string>>();
-  graph.forEachEdge((_edge, _attrs, src, tgt) => {
-    if (seedIdSet.has(src) && seedIdSet.has(tgt)) {
-      if (!neighborSets.has(src)) neighborSets.set(src, new Set());
-      if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
-      neighborSets.get(src)!.add(tgt);
-      neighborSets.get(tgt)!.add(src);
-    }
-  });
-  const connectionCounts = new Map<string, number>(
-    [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
-  );
-
-  graph.forEachNode((id, attrs) => {
-    if (attrs.isSeed) {
-      const count = connectionCounts.get(id) ?? 0;
-      graph.setNodeAttribute(id, 'hidden', count < minConnections);
-    }
-  });
-}
-
-/** Collect all currently expanded node IDs. */
-function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
-  const expanded = new Set<string>();
-  graph.forEachNode((id, attrs) => {
-    if (attrs.expanded) expanded.add(id);
-  });
-  return expanded;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -276,6 +116,12 @@ export function useExpandCollapseGraph({
     return g;
   }, [seedNodes]);
 
+  // Stable ref to latest filterOptions — avoids stale closure in layout callbacks
+  const filterOptionsRef = useRef(filterOptions);
+  useEffect(() => {
+    filterOptionsRef.current = filterOptions;
+  }, [filterOptions]);
+
   const [mirrorState, setMirrorState] = useState<GraphMirrorState>({
     visibleNodeCount: seedNodes.length,
     selectedNodeId: null,
@@ -303,6 +149,59 @@ export function useExpandCollapseGraph({
     },
     [graph]
   );
+
+  // ── Mode-Switch Layout Re-run ──────────────────────────────────────────────
+  // When the filter mode switches between Tags and All/Work, re-run layout
+  // so the graph reorganises without losing expansion state.
+  const isTagsMode =
+    filterOptions?.filterByRelationType?.includes('tagged_with') ?? false;
+  const prevIsTagsModeRef = useRef(isTagsMode);
+  useEffect(() => {
+    const wasTagsMode = prevIsTagsModeRef.current;
+    prevIsTagsModeRef.current = isTagsMode;
+    // Only re-layout on actual mode change (not on initial mount)
+    if (wasTagsMode === isTagsMode) return;
+    if (graph.order === 0) return;
+
+    if (isTagsMode) {
+      try {
+        runLayeredLayout(graph);
+      } catch (err) {
+        logger.error(
+          'useExpandCollapseGraph: mode-switch layered layout failed',
+          {
+            error: err instanceof Error ? err.message : String(err),
+          }
+        );
+      }
+    } else {
+      graph.forEachNode((id, attrs) => {
+        graph.setNodeAttribute(
+          id,
+          'mass',
+          attrs.entityType === 'Company' ? COMPANY_MASS : 1
+        );
+      });
+      try {
+        forceLayout.assign(graph, {
+          maxIterations: PARTIAL_LAYOUT_TICKS,
+          settings: {
+            attraction: 0.0005,
+            repulsion: 0.1,
+            gravity: 0.0001,
+          },
+        });
+      } catch (err) {
+        logger.error(
+          'useExpandCollapseGraph: mode-switch force layout failed',
+          {
+            error: err instanceof Error ? err.message : String(err),
+          }
+        );
+      }
+    }
+    syncMirror();
+  }, [isTagsMode, graph, syncMirror]);
 
   // ── Seed Edge Population ───────────────────────────────────────────────────
   // Fetch degree-1 network for each seed and add edges between seeds only.
@@ -461,11 +360,37 @@ export function useExpandCollapseGraph({
   );
 
   /**
-   * Run partial force layout — pin existing nodes, simulate 50 ticks,
-   * then assign positions from the mapping.
+   * Run partial force layout — pin existing nodes, simulate 50 ticks.
+   * In Tags mode: runs layered layout instead (Y-bands + horizontal repulsion).
+   * In All/Work mode: Company nodes get higher mass to act as gravity wells.
    */
   const runPartialLayout = useCallback(
     (existingNodeIds: Set<string>) => {
+      const isTagsMode =
+        filterOptionsRef.current?.filterByRelationType?.includes(
+          'tagged_with'
+        ) ?? false;
+
+      if (isTagsMode) {
+        try {
+          runLayeredLayout(graph);
+        } catch (err) {
+          logger.error('useExpandCollapseGraph: layered layout failed', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        return;
+      }
+
+      // All/Work mode — set company mass before layout
+      graph.forEachNode((id, attrs) => {
+        graph.setNodeAttribute(
+          id,
+          'mass',
+          attrs.entityType === 'Company' ? COMPANY_MASS : 1
+        );
+      });
+
       try {
         forceLayout.assign(graph, {
           maxIterations: PARTIAL_LAYOUT_TICKS,
@@ -852,20 +777,42 @@ export function useExpandCollapseGraph({
     // Re-apply min-connections filter after reset (mirrors populateSeedEdges logic)
     applyMinConnectionsFilter(graph, seedIdSetForReset, minSeedConnections);
 
-    // Rerun force layout on seed nodes (100 ticks)
-    try {
-      forceLayout.assign(graph, {
-        maxIterations: 100,
-        settings: {
-          attraction: 0.0005,
-          repulsion: 0.1,
-          gravity: 0.0001,
-        },
+    // Rerun layout on seed nodes — mode-aware
+    const isTagsModeReset =
+      filterOptionsRef.current?.filterByRelationType?.includes('tagged_with') ??
+      false;
+
+    if (isTagsModeReset) {
+      try {
+        runLayeredLayout(graph);
+      } catch (err) {
+        logger.error('useExpandCollapseGraph: seed layered layout failed', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } else {
+      // All/Work mode — company gravity
+      graph.forEachNode((id, attrs) => {
+        graph.setNodeAttribute(
+          id,
+          'mass',
+          attrs.entityType === 'Company' ? COMPANY_MASS : 1
+        );
       });
-    } catch (err) {
-      logger.error('useExpandCollapseGraph: seed layout failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      try {
+        forceLayout.assign(graph, {
+          maxIterations: 100,
+          settings: {
+            attraction: 0.0005,
+            repulsion: 0.1,
+            gravity: 0.0001,
+          },
+        });
+      } catch (err) {
+        logger.error('useExpandCollapseGraph: seed layout failed', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
     // Clear last expansion (nothing to undo)

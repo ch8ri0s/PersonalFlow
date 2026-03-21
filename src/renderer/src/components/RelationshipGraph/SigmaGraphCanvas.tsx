@@ -89,6 +89,8 @@ interface SigmaGraphCanvasProps {
   resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
   /** Ref callback to receive sigma camera controls */
   cameraRef?: React.MutableRefObject<SigmaCameraControls | null>;
+  /** Ref callback to expose the graphology graph for reading bridge/community attrs */
+  graphRef?: React.MutableRefObject<import('graphology').MultiGraph | null>;
 }
 
 /**
@@ -137,6 +139,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   onMirrorStateChange,
   resetToSeedRef,
   cameraRef,
+  graphRef,
 }) => {
   const pocChecked = useRef(false);
   const { tGraphMode: _tGraphMode } = useTranslation();
@@ -193,6 +196,17 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       resetToSeedRef.current = expandCollapse.resetToSeedView;
     }
   }, [resetToSeedRef, expandCollapse.resetToSeedView]);
+
+  // Expose graphology graph to parent via ref (for bridge/community attribute reads)
+  useEffect(() => {
+    if (graphRef) {
+      graphRef.current = expandCollapse.graph;
+      return () => {
+        graphRef.current = null;
+      };
+    }
+    return undefined;
+  }, [graphRef, expandCollapse.graph]);
 
   // Notify parent of mirror state changes
   const prevMirrorRef = useRef(expandCollapse.mirrorState);
@@ -497,6 +511,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           res.size = 1.0;
         }
 
+        // Bridge edge override — amber if either endpoint is a bridge
+        if (!res.hidden) {
+          const [src, tgt] = graph.extremities(edge);
+          const srcBridge = graph.getNodeAttribute(src, 'isBridge') as boolean;
+          const tgtBridge = graph.getNodeAttribute(tgt, 'isBridge') as boolean;
+          if (srcBridge || tgtBridge) {
+            res.color = '#f59e0b';
+          }
+        }
+
         return res;
       },
     });
@@ -657,6 +681,30 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         ellipse.setAttribute('stroke-width', '1.5');
         ellipse.setAttribute('stroke-dasharray', '5,3');
         svg.appendChild(ellipse);
+      });
+
+      // Draw bridge glow rings (amber circles behind bridge nodes)
+      graph.forEachNode((id, attrs) => {
+        if (attrs.hidden || !attrs.isBridge) return;
+        const gx = attrs.x as number;
+        const gy = attrs.y as number;
+        const nodeSize = attrs.size as number;
+        const vp = renderer.graphToViewport({ x: gx, y: gy });
+        const glowR = nodeSize * 1.8 * renderer.getCamera().ratio;
+
+        const circle = document.createElementNS(
+          'http://www.w3.org/2000/svg',
+          'circle'
+        );
+        circle.setAttribute('cx', String(vp.x));
+        circle.setAttribute('cy', String(vp.y));
+        circle.setAttribute('r', String(Math.max(glowR, 6)));
+        circle.setAttribute('fill', '#f59e0b');
+        circle.setAttribute('fill-opacity', '0.25');
+        circle.setAttribute('stroke', '#f59e0b');
+        circle.setAttribute('stroke-opacity', '0.50');
+        circle.setAttribute('stroke-width', '1');
+        svg.appendChild(circle);
       });
     };
 

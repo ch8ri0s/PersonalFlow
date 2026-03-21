@@ -2702,7 +2702,9 @@
       "delete": "Delete"
     },
     "nodeDetails": {
-      "connections": "Connections ({{count}})"
+      "connections": "Connections ({{count}})",
+      "bridgeContact": "Bridge contact",
+      "connectsCommunities": "Connects {{count}} communities"
     },
     "hint": {
       "expandInstruction": "Click any contact to explore their connections"

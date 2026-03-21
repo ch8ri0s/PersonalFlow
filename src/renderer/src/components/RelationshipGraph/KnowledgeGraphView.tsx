@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type { MultiGraph } from 'graphology';
 import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
@@ -89,6 +90,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const resetToSeedRef = useRef<(() => void) | null>(null);
   // Sigma camera controls ref — wired to GraphControls zoom/reset when sigma is active
   const cameraRef = useRef<SigmaCameraControls | null>(null);
+  // Graphology graph ref — read-only access for bridge/community attrs
+  const sigmaGraphRef = useRef<MultiGraph | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const setGraphStats = useUIStore((state) => state.setGraphStats);
@@ -374,6 +377,23 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     ? graphData.nodes.find((node) => node.id === selectedNodeId)
     : null;
 
+  // Compute bridge info for selected node from graphology attributes (sigma mode only)
+  const bridgeInfo = useMemo(() => {
+    if (!selectedNodeId || !sigmaGraphRef.current) return null;
+    const graph = sigmaGraphRef.current;
+    if (!graph.hasNode(selectedNodeId)) return null;
+    const isBridge = graph.getNodeAttribute(selectedNodeId, 'isBridge') as
+      | boolean
+      | undefined;
+    if (!isBridge) return null;
+    const communityIds = new Set<number>();
+    graph.forEachNeighbor(selectedNodeId, (_neighbor, attrs) => {
+      const cid = attrs.communityId as number | undefined;
+      if (cid != null && cid >= 0) communityIds.add(cid);
+    });
+    return { isBridge: true, communityCount: communityIds.size };
+  }, [selectedNodeId]);
+
   const selectedNodeConnections = selectedNodeId
     ? graphData.edges
         .filter(
@@ -489,6 +509,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           onMirrorStateChange={setSigmaMirrorState}
           resetToSeedRef={resetToSeedRef}
           cameraRef={cameraRef}
+          graphRef={sigmaGraphRef}
         />
       ) : (
         <ReactFlowGraph
@@ -520,6 +541,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           node={selectedNode}
           connections={selectedNodeConnections as any[]}
           onClose={() => setSelectedNodeId(null)}
+          isBridge={bridgeInfo?.isBridge}
+          communityCount={bridgeInfo?.communityCount}
         />
       )}
     </div>

@@ -450,6 +450,10 @@ export function useExpandCollapseGraph({
           networkNodeToGraphNode(n)
         );
 
+        // NOTE: edges added under a previous filter remain in the graph (hidden by
+        // SigmaGraphCanvas edgeReducer). This is intentional — switching filter modes
+        // is a visual lens, not a data operation. Re-expanding a node under a new
+        // filter will additionally add the newly-relevant edges.
         const filtered = applyGraphFilters(
           graphNodes,
           graphEdges,

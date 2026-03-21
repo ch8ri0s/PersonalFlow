@@ -2671,7 +2671,13 @@
       "title": "Types d'entités",
       "contact": "Contact",
       "company": "Entreprise",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Travaille chez (actuel)",
+      "worksAtFormer": "Travaillait chez (ancien)",
+      "taggedWith": "Étiqueté avec",
+      "social": "Social / connaît",
+      "bridge": "Contact pont",
+      "community": "Communauté"
     },
     "help": {
       "title": "Aide du graphe",

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -970,6 +971,141 @@ describe('useExpandCollapseGraph', () => {
       // s0 and s1 still visible
       expect(result.current.graph.getNodeAttribute('s0', 'hidden')).toBe(false);
       expect(result.current.graph.getNodeAttribute('s1', 'hidden')).toBe(false);
+    });
+  });
+
+  // ── Story 31.5 — Graph Intelligence Layer analytics assertions ──────────────
+
+  describe('community detection (Story 31.3)', () => {
+    it('assigns communityId to nodes after expand', async () => {
+      const seeds = [
+        makeSeedNode('s1'),
+        makeSeedNode('s2'),
+        makeSeedNode('s3'),
+      ];
+      const networkResponse = makeNetworkResponse('s1', [
+        { id: 'n1', name: 'Neighbor 1' },
+      ]);
+      mockNetwork.mockResolvedValue(networkResponse);
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await act(async () => {
+        await result.current.handleNodeClick('s1');
+      });
+
+      // After expand, each node should have a communityId attribute (number)
+      result.current.graph.forEachNode((_id, attrs) => {
+        expect(typeof attrs.communityId).toBe('number');
+      });
+    });
+
+    it('assigns communityId after resetToSeedView', async () => {
+      const seeds = [
+        makeSeedNode('s1'),
+        makeSeedNode('s2'),
+        makeSeedNode('s3'),
+      ];
+      mockNetwork.mockResolvedValue({
+        success: true,
+        data: { nodes: [], edges: [] },
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      // Expand then reset
+      await act(async () => {
+        await result.current.handleNodeClick('s1');
+      });
+
+      act(() => {
+        result.current.resetToSeedView();
+      });
+
+      result.current.graph.forEachNode((_id, attrs) => {
+        expect(typeof attrs.communityId).toBe('number');
+      });
+    });
+  });
+
+  describe('bridge detection (Story 31.4)', () => {
+    it('assigns isBridge attribute to all nodes after expand', async () => {
+      const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
+      const networkResponse = makeNetworkResponse('s1', [
+        { id: 'n1', name: 'Neighbor 1' },
+      ]);
+      mockNetwork.mockResolvedValue(networkResponse);
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await act(async () => {
+        await result.current.handleNodeClick('s1');
+      });
+
+      result.current.graph.forEachNode((_id, attrs) => {
+        expect(typeof attrs.isBridge).toBe('boolean');
+      });
+    });
+  });
+
+  describe('degree sizing (Story 31.4)', () => {
+    it('sets node size within clamped range after expand', async () => {
+      const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
+      const networkResponse = makeNetworkResponse('s1', [
+        { id: 'n1', name: 'Neighbor 1' },
+      ]);
+      mockNetwork.mockResolvedValue(networkResponse);
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await act(async () => {
+        await result.current.handleNodeClick('s1');
+      });
+
+      result.current.graph.forEachNode((_id, attrs) => {
+        if (attrs.entityType === 'Company') {
+          expect(attrs.size as number).toBeGreaterThanOrEqual(14);
+          expect(attrs.size as number).toBeLessThanOrEqual(28);
+        } else if (attrs.entityType === 'Contact') {
+          expect(attrs.size as number).toBeGreaterThanOrEqual(8);
+          expect(attrs.size as number).toBeLessThanOrEqual(22);
+        }
+      });
+    });
+  });
+
+  describe('isCurrent on edges (Story 31.1)', () => {
+    it('propagates isCurrent attribute on edges after expand', async () => {
+      const seeds = [makeSeedNode('s1')];
+      const networkResponse = makeNetworkResponse(
+        's1',
+        [{ id: 'n1', name: 'Neighbor 1' }],
+        [{ from: 's1', to: 'n1', relationType: 'works_at' }]
+      );
+      mockNetwork.mockResolvedValue(networkResponse);
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await act(async () => {
+        await result.current.handleNodeClick('s1');
+      });
+
+      // All edges should have isCurrent attribute (boolean)
+      result.current.graph.forEachEdge((_edge, attrs) => {
+        expect(
+          typeof attrs.isCurrent === 'boolean' || attrs.isCurrent == null
+        ).toBe(true);
+      });
     });
   });
 

@@ -2671,7 +2671,13 @@
       "title": "Entity Types",
       "contact": "Contact",
       "company": "Company",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Works at (current)",
+      "worksAtFormer": "Works at (former)",
+      "taggedWith": "Tagged with",
+      "social": "Social / knows",
+      "bridge": "Bridge contact",
+      "community": "Community"
     },
     "help": {
       "title": "Graph Help",

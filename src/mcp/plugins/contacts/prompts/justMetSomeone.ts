@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * just-met-someone prompt — Guide AI through recording a new contact.
- * Story 30.5
+ * Story 32.5
  */
 
 import * as z from 'zod/v4';

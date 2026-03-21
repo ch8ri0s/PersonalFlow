@@ -3,7 +3,7 @@
  * MCP Server Types
  *
  * Shared types for the PersonalFLOW MCP server plugin architecture.
- * Story 30.1
+ * Story 32.1
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

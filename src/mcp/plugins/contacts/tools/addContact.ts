@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * add-contact tool — Create a contact with company, tags, notes in one call.
- * Story 30.2
+ * Story 32.2
  */
 
 import * as z from 'zod/v4';

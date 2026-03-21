@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * add-note tool — Add a timestamped note to a contact via ContactWorkflowService.
- * Story 30.2
+ * Story 32.2
  */
 
 import * as z from 'zod/v4';

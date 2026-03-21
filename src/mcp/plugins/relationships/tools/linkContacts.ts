@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * link-contacts tool — Create a typed relationship between two contacts.
- * Story 30.3
+ * Story 32.3
  */
 
 import * as z from 'zod/v4';

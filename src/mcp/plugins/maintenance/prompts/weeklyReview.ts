@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * weekly-review prompt — Review CRM health and surface what needs attention.
- * Story 30.5
+ * Story 32.5
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

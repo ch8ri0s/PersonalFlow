@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * get-contact tool — Full profile view of a single contact.
- * Story 30.2
+ * Story 32.2
  */
 
 import * as z from 'zod/v4';

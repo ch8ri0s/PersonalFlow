@@ -7,7 +7,7 @@
  * Initializes: DB → Repositories → Core KG services → Workflow services → Settings → NoteFileService
  * Skips: Electron window, OAuth server, LinkedIn HTTP server, AI subprocess, PostHog, etc.
  *
- * Story 30.1
+ * Story 32.1
  */
 
 import { join, dirname } from 'path';

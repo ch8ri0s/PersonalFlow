@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * update-contact tool — Update any contact fields (partial update).
- * Story 30.2
+ * Story 32.2
  */
 
 import * as z from 'zod/v4';

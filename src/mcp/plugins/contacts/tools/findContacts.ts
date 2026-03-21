@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * find-contacts tool — Search contacts by name, email, company, tag, or free text.
- * Story 30.2
+ * Story 32.2
  */
 
 import * as z from 'zod/v4';

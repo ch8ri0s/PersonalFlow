@@ -14,7 +14,7 @@
  *   PERSONALFLOW_DB_PATH     — path to SQLite database
  *   PERSONALFLOW_NOTES_DIR   — path to markdown notes directory
  *
- * Story 30.1
+ * Story 32.1
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

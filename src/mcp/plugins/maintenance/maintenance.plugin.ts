@@ -3,7 +3,7 @@
  * Maintenance Plugin — Duplicates, merge, and CRM summary.
  * Tools: find-duplicates, merge-contacts, crm-summary
  * Prompts: weekly-review
- * Story 30.4 + 30.5
+ * Story 32.4 + 30.5
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

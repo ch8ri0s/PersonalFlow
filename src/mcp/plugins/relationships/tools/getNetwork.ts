@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * get-network tool — Show a contact's connections (degree 1-2).
- * Story 30.3
+ * Story 32.3
  */
 
 import * as z from 'zod/v4';

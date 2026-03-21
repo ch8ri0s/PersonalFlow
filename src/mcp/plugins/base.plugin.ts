@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Base Plugin — abstract class implementing MCPPlugin lifecycle.
- * Story 30.1
+ * Story 32.1
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

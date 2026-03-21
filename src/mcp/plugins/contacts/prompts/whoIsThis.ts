@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * who-is-this prompt — Pull up everything known about a person.
- * Story 30.5
+ * Story 32.5
  */
 
 import * as z from 'zod/v4';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * crm-summary tool — Dashboard overview of PersonalFLOW CRM health.
- * Story 30.4
+ * Story 32.4
  */
 
 import * as z from 'zod/v4';

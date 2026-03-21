@@ -4615,32 +4615,32 @@ So that I get higher accuracy results while keeping the in-app SLM as a reliable
 
 ---
 
-## Epic 30: MCP Server — AI Agent Access to PersonalFLOW
+## Epic 32: MCP Server — AI Agent Access to PersonalFLOW
 
 AI agents (Claude Code, Cursor, Codex, etc.) can query and update the user's PersonalFLOW contact graph via natural language — through a standalone headless MCP server with a curated plugin architecture. No Electron required. The user's relationship data becomes an AI-native resource.
 
 **FRs covered:** FR60, FR60a–FR60g (new), FR37 (MCP consent), also exercises FR1, FR2, FR4, FR6, FR8, FR12, FR17, FR20, FR21, FR31, FR66, FR68
 **NFRs covered:** NFR-I6, NFR-D6, NFR-S7, NFR-D1, NFR-D3, NFR-R1, NFR-S10
 
-### FR Coverage Map (Epic 30)
+### FR Coverage Map (Epic 32)
 
 ```
-FR60:  Epic 30 — MCP server interface for external LLM clients (primary)
-FR60a: Epic 30 (Story 30.1) — Standalone headless Node.js process, no Electron dependency
-FR60b: Epic 30 (Story 30.1) — Plugin architecture with declared service dependencies
-FR60c: Epic 30 (Story 30.1) — Graceful plugin degradation when service deps unavailable
-FR60d: Epic 30 (Story 30.1) — Bootstrap DB creation + pending migrations if DB doesn't exist
-FR60e: Epic 30 (Story 30.5) — 3 MCP prompts: just-met-someone, who-is-this, weekly-review
-FR60f: Epic 30 (Story 30.2) — add-contact compound workflow (dedup + company + note in one call)
-FR60g: Epic 30 (Story 30.2) — Direct markdown note file R/W via NoteFileService
-FR37:  Epic 30 (Story 30.6) — MCP consent management in Electron settings (also covered Epic 6)
-FR66:  Epic 30 (Story 30.4) — crm-summary tool surfaces graph statistics (also covered Epic 1)
-FR68:  Epic 30 (Story 30.6) — Plain-language description of MCP data access before enabling (also covered Epic 6)
+FR60:  Epic 32 — MCP server interface for external LLM clients (primary)
+FR60a: Epic 32 (Story 32.1) — Standalone headless Node.js process, no Electron dependency
+FR60b: Epic 32 (Story 32.1) — Plugin architecture with declared service dependencies
+FR60c: Epic 32 (Story 32.1) — Graceful plugin degradation when service deps unavailable
+FR60d: Epic 32 (Story 32.1) — Bootstrap DB creation + pending migrations if DB doesn't exist
+FR60e: Epic 32 (Story 32.5) — 3 MCP prompts: just-met-someone, who-is-this, weekly-review
+FR60f: Epic 32 (Story 32.2) — add-contact compound workflow (dedup + company + note in one call)
+FR60g: Epic 32 (Story 32.2) — Direct markdown note file R/W via NoteFileService
+FR37:  Epic 32 (Story 32.6) — MCP consent management in Electron settings (also covered Epic 6)
+FR66:  Epic 32 (Story 32.4) — crm-summary tool surfaces graph statistics (also covered Epic 1)
+FR68:  Epic 32 (Story 32.6) — Plain-language description of MCP data access before enabling (also covered Epic 6)
 ```
 
 ---
 
-### Story 30.1: MCP Server Foundation — Headless Boot & Plugin Loader
+### Story 32.1: MCP Server Foundation — Headless Boot & Plugin Loader
 
 As a developer,
 I want a standalone headless MCP server that boots without Electron, initializes core services, and loads plugins dynamically,
@@ -4701,7 +4701,7 @@ So that AI agents can connect via stdio and discover available tools.
 
 ---
 
-### Story 30.2: Contacts Plugin — Core Contact Management Tools
+### Story 32.2: Contacts Plugin — Core Contact Management Tools
 
 As an AI agent user,
 I want to add, find, view, update contacts and add notes through natural language commands,
@@ -4766,7 +4766,7 @@ So that I can manage my PersonalFLOW contact graph from Claude Code without open
 
 ---
 
-### Story 30.3: Relationships Plugin — Link Contacts & Explore Network
+### Story 32.3: Relationships Plugin — Link Contacts & Explore Network
 
 As an AI agent user,
 I want to link two contacts with typed relationship context and explore a contact's network,
@@ -4813,7 +4813,7 @@ So that the "who knows who and how" core of PersonalFLOW is accessible from Clau
 
 ---
 
-### Story 30.4: Maintenance Plugin — Duplicates, Merge & CRM Summary
+### Story 32.4: Maintenance Plugin — Duplicates, Merge & CRM Summary
 
 As an AI agent user,
 I want to detect duplicates, merge contacts, and get a summary of my CRM health,
@@ -4869,7 +4869,7 @@ So that I can keep my PersonalFLOW contact graph clean from Claude Code.
 
 ---
 
-### Story 30.5: MCP Prompts — AI Agent Workflow Playbooks
+### Story 32.5: MCP Prompts — AI Agent Workflow Playbooks
 
 As an AI agent user,
 I want structured workflow prompts that guide me through common PersonalFLOW tasks,
@@ -4921,7 +4921,7 @@ So that I can accomplish multi-step contact management workflows with a single n
 
 ---
 
-### Story 30.6: Settings & Consent — MCP Integration Control in Electron UI
+### Story 32.6: Settings & Consent — MCP Integration Control in Electron UI
 
 As a PersonalFLOW user,
 I want to view and manage the MCP server integration from the Electron settings panel,

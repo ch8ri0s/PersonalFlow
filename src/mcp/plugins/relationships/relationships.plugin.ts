@@ -2,7 +2,7 @@
 /**
  * Relationships Plugin — Link contacts and explore network.
  * Tools: link-contacts, get-network
- * Story 30.3
+ * Story 32.3
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

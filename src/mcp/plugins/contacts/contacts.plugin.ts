@@ -3,7 +3,7 @@
  * Contacts Plugin — Core contact management tools.
  * Tools: add-contact, find-contacts, get-contact, update-contact, add-note
  * Prompts: just-met-someone, who-is-this
- * Story 30.2 + 30.5
+ * Story 32.2 + 30.5
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

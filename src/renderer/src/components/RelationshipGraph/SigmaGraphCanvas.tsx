@@ -351,8 +351,26 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       nodeReducer: (node, nodeData) => {
         const res: Partial<NodeDisplayData> = { ...nodeData };
 
-        // Visual filter — hide non-seed nodes that have no visible edges
+        // Visual filter — hide nodes that don't belong to the active mode
         const activeFilter = filterOptionsRef.current?.filterByRelationType;
+        const isTagMode =
+          activeFilter?.length === 1 && activeFilter[0] === 'tagged_with';
+
+        // In tag mode: hide Email/Phone/Company nodes (only Contact + Tag)
+        if (isTagMode) {
+          const entityType = nodeData.entityType as string | undefined;
+          if (
+            entityType === 'Email' ||
+            entityType === 'Phone' ||
+            entityType === 'Company'
+          ) {
+            res.hidden = true;
+            res.label = '';
+            return res;
+          }
+        }
+
+        // Hide non-seed nodes with no visible edges after relation type filter
         if (activeFilter && activeFilter.length > 0) {
           const isSeed = graph.getNodeAttribute(node, 'isSeed') as boolean;
           if (!isSeed) {

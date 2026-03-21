@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGraphSeed — fetches the top 20 contacts + top 5 companies
+ * useGraphSeed — fetches all entities relevant to the current graph view mode,
  * sorted by updated_at DESC, returning SigmaNodeAttributes-shaped objects.
+ *
+ * - allRelationships / workRelationships: all Contacts + all Companies
+ * - tagLinked: all Contacts + all Tags
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -63,7 +66,18 @@ function toSigmaNode(entity: any, entityType: string): SigmaNodeAttributes {
   };
 }
 
-export function useGraphSeed({ enabled = true }: { enabled?: boolean } = {}) {
+export type GraphSeedMode =
+  | 'allRelationships'
+  | 'workRelationships'
+  | 'tagLinked';
+
+export function useGraphSeed({
+  enabled = true,
+  viewMode = 'allRelationships',
+}: {
+  enabled?: boolean;
+  viewMode?: GraphSeedMode;
+} = {}) {
   const [seedNodes, setSeedNodes] = useState<SigmaNodeAttributes[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,33 +86,37 @@ export function useGraphSeed({ enabled = true }: { enabled?: boolean } = {}) {
     setIsLoading(true);
     setError(null);
     try {
-      const [contactsResult, companiesResult] = await Promise.all([
+      // tagLinked mode: contacts + tags (no companies)
+      // all/work modes: contacts + companies
+      const isTagMode = viewMode === 'tagLinked';
+      const secondaryType = isTagMode ? 'Tag' : 'Company';
+
+      const [contactsResult, secondaryResult] = await Promise.all([
         window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
-        window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+        window.kg.entity.getByType({ type: secondaryType, lightweight: true }),
       ]);
 
       const contactEntities =
         contactsResult.data?.entities || contactsResult.data || [];
-      const companyEntities =
-        companiesResult.data?.entities || companiesResult.data || [];
+      const secondaryEntities =
+        secondaryResult.data?.entities || secondaryResult.data || [];
 
       const contacts = Array.isArray(contactEntities) ? contactEntities : [];
-      const companies = Array.isArray(companyEntities) ? companyEntities : [];
+      const secondary = Array.isArray(secondaryEntities)
+        ? secondaryEntities
+        : [];
 
-      // Sort by updated_at DESC
+      // Sort by updated_at DESC — no slice, show entire contact base
       const sortedContacts = [...contacts].sort(
         (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
       );
-      const sortedCompanies = [...companies].sort(
+      const sortedSecondary = [...secondary].sort(
         (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
       );
 
-      const topContacts = sortedContacts.slice(0, 20);
-      const topCompanies = sortedCompanies.slice(0, 5);
-
       const nodes: SigmaNodeAttributes[] = [
-        ...topContacts.map((e) => toSigmaNode(e, 'Contact')),
-        ...topCompanies.map((e) => toSigmaNode(e, 'Company')),
+        ...sortedContacts.map((e) => toSigmaNode(e, 'Contact')),
+        ...sortedSecondary.map((e) => toSigmaNode(e, secondaryType)),
       ];
 
       setSeedNodes(nodes);
@@ -111,7 +129,7 @@ export function useGraphSeed({ enabled = true }: { enabled?: boolean } = {}) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [viewMode]);
 
   useEffect(() => {
     if (!enabled) return;

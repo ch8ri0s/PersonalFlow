@@ -14,6 +14,7 @@ import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { useUIStore } from '../../stores/uiStore';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
+import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
 import { useTranslation } from '../../hooks';
 import { logger } from '../../utils/logger';
 import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
@@ -93,9 +94,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const setGraphStats = useUIStore((state) => state.setGraphStats);
   const { tGraphMode } = useTranslation();
 
+  // Derive seed view mode from the active relation type filter
+  const seedViewMode: GraphSeedMode = filterByRelationType?.includes(
+    'tagged_with'
+  )
+    ? 'tagLinked'
+    : filterByRelationType?.includes('works_at')
+      ? 'workRelationships'
+      : 'allRelationships';
+
   // Fetch seed nodes only when sigma is enabled — avoids wasted IPC calls
   // for the majority of users who have not enabled the experimental flag.
-  const { seedNodes } = useGraphSeed({ enabled: sigmaEnabled });
+  const { seedNodes } = useGraphSeed({
+    enabled: sigmaEnabled,
+    viewMode: seedViewMode,
+  });
 
   // Memoized filter options to avoid creating a new object reference on every
   // render, which would invalidate useCallback deps in useExpandCollapseGraph.

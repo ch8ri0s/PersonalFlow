@@ -23,8 +23,8 @@ import { logger } from '../../utils/logger';
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 /** Seed count at which isolated seed nodes are hidden for cleaner views.
- * useGraphSeed caps at 25 nodes (20 contacts + 5 companies), so 15 ensures
- * small databases still show all nodes while typical ones get a cleaner view. */
+ * Small databases (< 15 nodes) show all nodes; larger ones hide disconnected
+ * seeds to reduce visual noise and surface the connected structure first. */
 const ISOLATION_THRESHOLD = 15;
 /** Maximum neighbors revealed per expand click */
 const MAX_NEIGHBORS = 20;

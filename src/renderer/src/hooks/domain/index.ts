@@ -72,7 +72,7 @@ export { useGraphInteractions } from './useGraphInteractions';
 export { useGraphNavigation } from './useGraphNavigation';
 
 export { useGraphSeed } from './useGraphSeed';
-export type { SigmaNodeAttributes } from './useGraphSeed';
+export type { SigmaNodeAttributes, GraphSeedMode } from './useGraphSeed';
 
 export { useNeighborCount } from './useNeighborCount';
 

@@ -4,6 +4,7 @@
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
 import louvain from 'graphology-communities-louvain';
+import betweennessCentrality from 'graphology-metrics/centrality/betweenness';
 import type {
   GraphNode,
   GraphEdge,
@@ -293,6 +294,11 @@ export function runHubSpokeLayout(
 /** Last topology fingerprint for which community detection ran — guards against redundant Louvain passes. */
 let _lastCommunityFingerprint = '';
 
+/** Reset the community fingerprint — call when a new graph instance is created to avoid stale cache. */
+export function resetCommunityFingerprint(): void {
+  _lastCommunityFingerprint = '';
+}
+
 /**
  * Run Louvain community detection on an undirected projection of the graph.
  * Stores `communityId: number` on each node attribute.
@@ -323,4 +329,76 @@ export function detectCommunities(graph: MultiGraph): void {
       graph.setNodeAttribute(id, 'communityId', -1);
     });
   }
+}
+
+// ── Bridge detection ───────────────────────────────────────────────────────────
+
+/** Last topology fingerprint for which bridge detection ran — guards against redundant passes. */
+let _lastBridgeFingerprint = '';
+
+/** Reset the bridge fingerprint — call when a new graph instance is created to avoid stale cache. */
+export function resetBridgeFingerprint(): void {
+  _lastBridgeFingerprint = '';
+}
+
+/**
+ * Compute betweenness centrality and mark nodes in the top 10% (or score > 0.15)
+ * as `isBridge: true`. All other nodes get `isBridge: false`.
+ */
+export function markBridges(graph: MultiGraph): void {
+  const fingerprint = `${graph.order}:${graph.size}`;
+  if (fingerprint === _lastBridgeFingerprint) return;
+  _lastBridgeFingerprint = fingerprint;
+  if (graph.order < 3) {
+    graph.forEachNode((id) => graph.setNodeAttribute(id, 'isBridge', false));
+    return;
+  }
+  try {
+    const scores = betweennessCentrality(graph);
+    const values = Object.values(scores).sort((a, b) => b - a);
+    // Top-10% threshold: node qualifies if score >= 0.15 OR in top 10% by rank
+    const top10Threshold = values[Math.floor(values.length * 0.1)] ?? 0;
+    graph.forEachNode((id) => {
+      const score = scores[id] ?? 0;
+      graph.setNodeAttribute(
+        id,
+        'isBridge',
+        score >= 0.15 || score >= top10Threshold
+      );
+    });
+  } catch {
+    graph.forEachNode((id) => graph.setNodeAttribute(id, 'isBridge', false));
+  }
+}
+
+// ── Degree sizing ──────────────────────────────────────────────────────────────
+
+/**
+ * Set node `size` based on visible edge degree (single-pass O(E+N)).
+ * - Contact: clamp(10 + degree × 1.5, 10, 22)
+ * - Company: clamp(14 + degree × 0.8, 14, 28)
+ * - Tag: fixed size (unchanged)
+ * Base values match `sigmaNodeSize()` so zero-degree nodes keep their seed size.
+ */
+export function applyDegreeSizing(graph: MultiGraph): void {
+  // Single pass over edges to build visible-degree counts
+  const visibleDegree = new Map<string, number>();
+  graph.forEachEdge((_e, eAttrs, src, tgt) => {
+    if (eAttrs.hidden) return;
+    visibleDegree.set(src, (visibleDegree.get(src) ?? 0) + 1);
+    visibleDegree.set(tgt, (visibleDegree.get(tgt) ?? 0) + 1);
+  });
+  graph.forEachNode((id, attrs) => {
+    if (attrs.entityType === 'Tag') return;
+    const degree = visibleDegree.get(id) ?? 0;
+    const isCompany = attrs.entityType === 'Company';
+    const base = isCompany ? 14 : 10;
+    const multiplier = isCompany ? 0.8 : 1.5;
+    const max = isCompany ? 28 : 22;
+    graph.setNodeAttribute(
+      id,
+      'size',
+      Math.min(Math.max(base + degree * multiplier, base), max)
+    );
+  });
 }

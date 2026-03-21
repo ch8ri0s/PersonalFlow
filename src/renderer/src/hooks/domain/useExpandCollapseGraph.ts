@@ -28,6 +28,10 @@ import {
   collectExpandedNodeIds,
   runLayeredLayout,
   detectCommunities,
+  markBridges,
+  applyDegreeSizing,
+  resetCommunityFingerprint,
+  resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -90,8 +94,11 @@ export function useExpandCollapseGraph({
   filterOptions,
   minSeedConnections = DEFAULT_MIN_SEED_CONNECTIONS,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
-  // Stable graph instance — recreated only when seedNodes identity changes
+  // Stable graph instance — recreated only when seedNodes identity changes.
+  // Reset community fingerprint so detectCommunities re-runs on the new graph.
   const graph = useMemo(() => {
+    resetCommunityFingerprint();
+    resetBridgeFingerprint();
     const g = new MultiGraph();
 
     // Add seed nodes
@@ -284,6 +291,8 @@ export function useExpandCollapseGraph({
       if (!cancelled) {
         applyMinConnectionsFilter(graph, seedIdSet, minSeedConnections);
         detectCommunities(graph);
+        markBridges(graph);
+        applyDegreeSizing(graph);
         syncMirror(undefined, true);
       }
     };
@@ -383,6 +392,8 @@ export function useExpandCollapseGraph({
           });
         }
         detectCommunities(graph);
+        markBridges(graph);
+        applyDegreeSizing(graph);
         return;
       }
 
@@ -411,6 +422,8 @@ export function useExpandCollapseGraph({
         });
       }
       detectCommunities(graph);
+      markBridges(graph);
+      applyDegreeSizing(graph);
     },
     [graph]
   );
@@ -821,6 +834,8 @@ export function useExpandCollapseGraph({
     }
 
     detectCommunities(graph);
+    markBridges(graph);
+    applyDegreeSizing(graph);
 
     // Clear last expansion (nothing to undo)
     setLastExpansion(null);

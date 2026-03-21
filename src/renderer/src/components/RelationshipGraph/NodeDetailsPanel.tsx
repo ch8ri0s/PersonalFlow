@@ -50,32 +50,20 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
       </div>
 
       {/* Bridge contact indicator */}
-      {isBridge && (
-        <div
-          className="bridge-indicator"
-          title={
+      {isBridge &&
+        (() => {
+          const label =
             communityCount != null && communityCount > 0
               ? tGraphMode('nodeDetails.connectsCommunities', {
                   count: communityCount,
                 })
-              : tGraphMode('nodeDetails.bridgeContact')
-          }
-          aria-label={
-            communityCount != null && communityCount > 0
-              ? tGraphMode('nodeDetails.connectsCommunities', {
-                  count: communityCount,
-                })
-              : tGraphMode('nodeDetails.bridgeContact')
-          }
-        >
-          ◈{' '}
-          {communityCount != null && communityCount > 0
-            ? tGraphMode('nodeDetails.connectsCommunities', {
-                count: communityCount,
-              })
-            : tGraphMode('nodeDetails.bridgeContact')}
-        </div>
-      )}
+              : tGraphMode('nodeDetails.bridgeContact');
+          return (
+            <div className="bridge-indicator" title={label} aria-label={label}>
+              ◈ {label}
+            </div>
+          );
+        })()}
 
       {/* Node properties (extracted from data object) */}
       {node.data && (

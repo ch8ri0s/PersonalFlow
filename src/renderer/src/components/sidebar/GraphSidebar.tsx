@@ -168,7 +168,7 @@ const MinConnectionsSelector: React.FC<{
       <div className="flex gap-1">
         {MIN_CONNECTION_OPTIONS.map((min) => (
           <Button
-            key={min}
+            key={`minconn-${min}`}
             variant={minSeedConnections === min ? 'default' : 'outline'}
             size="sm"
             onClick={() => setMinSeedConnections(min)}

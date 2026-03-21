@@ -12,6 +12,13 @@ import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
 
+interface LightweightEntity {
+  id: string;
+  name?: string;
+  updated_at?: string;
+  properties?: Record<string, unknown>;
+}
+
 export interface SigmaNodeAttributes {
   id: string;
   label: string;
@@ -36,26 +43,38 @@ export function sigmaNodeColor(entityType: string): string {
   return ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] ?? '#64748b';
 }
 
-function getUpdatedAt(entity: any): number {
-  const raw = entity.updated_at || entity.properties?.updated_at || '';
+function getUpdatedAt(entity: LightweightEntity): number {
+  const raw =
+    entity.updated_at ||
+    (entity.properties?.updated_at as string | undefined) ||
+    '';
   if (!raw) return 0;
   const ts = new Date(raw).getTime();
   return Number.isNaN(ts) ? 0 : ts;
 }
 
-function entityToLabel(entity: any, entityType: string): string {
+function entityToLabel(entity: LightweightEntity, entityType: string): string {
   if (entityType === 'Contact') {
-    return getContactDisplayName(entity.properties ?? entity);
+    return getContactDisplayName(
+      (entity.properties ?? entity) as Record<string, unknown>
+    );
   }
   return entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
 }
 
-function toSigmaNode(entity: any, entityType: string): SigmaNodeAttributes {
+function toSigmaNode(
+  entity: LightweightEntity,
+  entityType: string,
+  index: number,
+  total: number
+): SigmaNodeAttributes {
+  // Deterministic initial position — circular spread avoids random layout churn on refetch
+  const angle = (2 * Math.PI * index) / Math.max(total, 1);
   return {
     id: entity.id,
     label: entityToLabel(entity, entityType),
-    x: Math.random() * 100,
-    y: Math.random() * 100,
+    x: 50 + 40 * Math.cos(angle),
+    y: 50 + 40 * Math.sin(angle),
     size: sigmaNodeSize(entityType),
     color: sigmaNodeColor(entityType),
     entityType,
@@ -114,9 +133,12 @@ export function useGraphSeed({
         (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
       );
 
+      const total = sortedContacts.length + sortedSecondary.length;
       const nodes: SigmaNodeAttributes[] = [
-        ...sortedContacts.map((e) => toSigmaNode(e, 'Contact')),
-        ...sortedSecondary.map((e) => toSigmaNode(e, secondaryType)),
+        ...sortedContacts.map((e, i) => toSigmaNode(e, 'Contact', i, total)),
+        ...sortedSecondary.map((e, i) =>
+          toSigmaNode(e, secondaryType, sortedContacts.length + i, total)
+        ),
       ];
 
       setSeedNodes(nodes);

@@ -480,8 +480,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
         }
 
+        // Hoist extremities — used by both hover isolation and bridge override below
+        const [src, tgt] = graph.extremities(edge);
+
         if (hoverState.hoveredNode) {
-          const [src, tgt] = graph.extremities(edge);
           if (
             src !== hoverState.hoveredNode &&
             tgt !== hoverState.hoveredNode
@@ -513,9 +515,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
         // Bridge edge override — amber if either endpoint is a bridge
         if (!res.hidden) {
-          const [src, tgt] = graph.extremities(edge);
-          const srcBridge = graph.getNodeAttribute(src, 'isBridge') as boolean;
-          const tgtBridge = graph.getNodeAttribute(tgt, 'isBridge') as boolean;
+          const srcBridge = graph.getNodeAttribute(src, 'isBridge') === true;
+          const tgtBridge = graph.getNodeAttribute(tgt, 'isBridge') === true;
           if (srcBridge || tgtBridge) {
             res.color = '#f59e0b';
           }
@@ -685,12 +686,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
       // Draw bridge glow rings (amber circles behind bridge nodes)
       graph.forEachNode((id, attrs) => {
-        if (attrs.hidden || !attrs.isBridge) return;
-        const gx = attrs.x as number;
-        const gy = attrs.y as number;
-        const nodeSize = attrs.size as number;
+        if (attrs.hidden || attrs.isBridge !== true) return;
+        const gx = attrs.x as number | undefined;
+        const gy = attrs.y as number | undefined;
+        const nodeSize = attrs.size as number | undefined;
+        // Skip nodes that haven't been positioned by layout yet
+        if (gx == null || gy == null || nodeSize == null) return;
+        if (!isFinite(gx) || !isFinite(gy) || !isFinite(nodeSize)) return;
         const vp = renderer.graphToViewport({ x: gx, y: gy });
-        const glowR = nodeSize * 1.8 * renderer.getCamera().ratio;
+        // Divide by ratio so the glow ring tracks the visual node size at all zoom levels
+        const cameraRatio = renderer.getCamera().ratio;
+        const glowR =
+          cameraRatio > 0 ? (nodeSize * 1.8) / cameraRatio : nodeSize * 1.8;
 
         const circle = document.createElementNS(
           'http://www.w3.org/2000/svg',
@@ -812,6 +819,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasFullProps> = (
         onMirrorStateChange={props.onMirrorStateChange}
         resetToSeedRef={props.resetToSeedRef}
         cameraRef={props.cameraRef}
+        graphRef={props.graphRef}
       />
     </SigmaErrorBoundary>
   );

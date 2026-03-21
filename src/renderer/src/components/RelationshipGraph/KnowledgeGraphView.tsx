@@ -407,22 +407,26 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     ? graphData.nodes.find((node) => node.id === selectedNodeId)
     : null;
 
-  // Compute bridge info for selected node from graphology attributes (sigma mode only)
+  // Compute bridge info for selected node from graphology attributes (sigma mode only).
+  // sigmaMirrorState is included as a dep because it updates after every markBridges/
+  // applyDegreeSizing call, making the memo reactive to graph topology changes.
   const bridgeInfo = useMemo(() => {
     if (!selectedNodeId || !sigmaGraphRef.current) return null;
     const graph = sigmaGraphRef.current;
     if (!graph.hasNode(selectedNodeId)) return null;
-    const isBridge = graph.getNodeAttribute(selectedNodeId, 'isBridge') as
-      | boolean
-      | undefined;
-    if (!isBridge) return null;
+    if (graph.getNodeAttribute(selectedNodeId, 'isBridge') !== true)
+      return null;
     const communityIds = new Set<number>();
     graph.forEachNeighbor(selectedNodeId, (_neighbor, attrs) => {
       const cid = attrs.communityId as number | undefined;
       if (cid != null && cid >= 0) communityIds.add(cid);
     });
     return { isBridge: true, communityCount: communityIds.size };
-  }, [selectedNodeId]);
+    // sigmaMirrorState is a reactive proxy for graph topology changes — it updates
+    // after every markBridges/applyDegreeSizing call, ensuring this memo re-runs
+    // when isBridge attributes change even though the ref itself is non-reactive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNodeId, sigmaMirrorState]);
 
   const selectedNodeConnections = selectedNodeId
     ? graphData.edges

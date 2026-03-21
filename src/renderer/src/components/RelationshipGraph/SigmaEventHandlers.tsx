@@ -36,7 +36,10 @@ export const SigmaEventHandlers: React.FC<SigmaEventHandlersProps> = ({
   onUndoRef.current = onUndo;
 
   useEffect(() => {
-    const isMac = navigator.platform.toUpperCase().includes('MAC');
+    const platform =
+      (navigator as Navigator & { userAgentData?: { platform: string } })
+        .userAgentData?.platform ?? navigator.platform;
+    const isMac = platform.toUpperCase().includes('MAC');
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!onUndoRef.current) return;

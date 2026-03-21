@@ -7,6 +7,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import Sigma from 'sigma';
+import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 import { ReactFlowGraph } from './ReactFlowGraph';
 import { logger } from '../../utils/logger';
 import { SigmaEventHandlers } from './SigmaEventHandlers';
@@ -23,6 +25,13 @@ import type {
 import type { EntityNodeData } from '../../hooks/domain/useGraphData';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
+
+/** Camera controls interface exposed to parent via ref. */
+export interface SigmaCameraControls {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  reset: () => void;
+}
 
 /**
  * Error boundary wrapping Sigma — on crash, renders ReactFlowGraph fallback.
@@ -63,78 +72,8 @@ interface SigmaGraphCanvasProps {
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
   /** Ref callback to receive the resetToSeedView function from expand/collapse hook */
   resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
-}
-
-/**
- * Sync visible nodes/edges from the graphology graph to GraphData format
- * for the ReactFlowGraph renderer (Phase 1 bridge).
- */
-function graphologyToGraphData(graph: import('graphology').default): GraphData {
-  const nodes: GraphData['nodes'] = [];
-  const edges: GraphData['edges'] = [];
-
-  // NOTE: Full badge rendering (canvas program with +N / − / spinner overlays)
-  // is deferred to Phase 2 when real Sigma WebGL rendering is enabled.
-  // For now, badge state is passed as data attributes on GraphData nodes
-  // and represented in the label text.
-  graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) return;
-    const hiddenNeighborCount = (attrs.hiddenNeighborCount as number) || 0;
-    const expanded = attrs.expanded === true;
-    const loadingNeighbors = attrs.loadingNeighbors === true;
-    const isSeed = attrs.isSeed === true;
-    const shouldDim = attrs.shouldDim === true;
-
-    // Build a descriptive label including badge info for POC phase
-    let label = (attrs.label as string) || id;
-    if (loadingNeighbors) {
-      label = `${label} (...)`;
-    } else if (expanded) {
-      label = `${label} (\u2212)`;
-    } else if (hiddenNeighborCount > 0) {
-      label = `${label} (+${hiddenNeighborCount})`;
-    }
-
-    nodes.push({
-      id,
-      label,
-      type: (attrs.entityType as string) || 'Contact',
-      size: isSeed
-        ? ((attrs.size as number) || 10) + 4
-        : (attrs.size as number),
-      data: {
-        entity: {
-          id,
-          type: (attrs.entityType as string) || 'Contact',
-          name: (attrs.label as string) || id,
-        },
-        metadata: {
-          hiddenNeighborCount,
-          expanded,
-          loadingNeighbors,
-          isSeed,
-          shouldDim,
-        },
-      },
-    });
-  });
-
-  graph.forEachEdge((_edgeKey, attrs, source, target) => {
-    // Skip edges where either endpoint is hidden
-    const sourceHidden = graph.getNodeAttribute(source, 'hidden');
-    const targetHidden = graph.getNodeAttribute(target, 'hidden');
-    if (sourceHidden || targetHidden) return;
-
-    edges.push({
-      id: _edgeKey,
-      source,
-      target,
-      type: (attrs.type as string) || 'related_to',
-      label: attrs.label as string | undefined,
-    });
-  });
-
-  return { nodes, edges };
+  /** Ref callback to receive sigma camera controls */
+  cameraRef?: React.MutableRefObject<SigmaCameraControls | null>;
 }
 
 /**
@@ -162,13 +101,19 @@ const GraphHintBar: React.FC<{
   );
 };
 
+/** Transient hover state — not stored in graphology to avoid conflicts with shouldDim. */
+interface HoverState {
+  hoveredNode?: string;
+  hoveredNeighbors?: Set<string>;
+}
+
 /**
- * Inner component that runs POC self-checks and renders the graph.
- * Phase 1 delegates to ReactFlowGraph; Sigma canvas integration is Phase 2.
+ * Inner component that renders the real Sigma WebGL canvas (Phase 2).
+ * Manages Sigma lifecycle, event wiring, hover dimming, and camera controls.
  */
 const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   data,
-  options,
+  options: _options,
   seedNodes,
   filterOptions,
   onNodeClick,
@@ -176,9 +121,14 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   onFlagDisabled,
   onMirrorStateChange,
   resetToSeedRef,
+  cameraRef,
 }) => {
   const pocChecked = useRef(false);
   const { tGraphMode: _tGraphMode } = useTranslation();
+
+  // Sigma DOM container and instance refs
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sigmaRef = useRef<Sigma | null>(null);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
@@ -204,6 +154,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     seedNodes: stableSeedNodes,
     filterOptions,
   });
+
+  // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
+  const hasSeedNodes = useMemo(
+    () => (stableSeedNodes.length ?? 0) > 0,
+    [stableSeedNodes]
+  );
 
   // Expose resetToSeedView to parent via ref
   useEffect(() => {
@@ -251,15 +207,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       .catch(() => {});
   }, []);
 
+  // WebGL POC check — run once on mount
   useEffect(() => {
     if (pocChecked.current) return;
     pocChecked.current = true;
 
     const runPocChecks = async () => {
       try {
-        // Check 1: sigma + graphology importable (we got here)
-        // Check 2: @react-sigma/core available (we got here)
-        // Check 3: WebGL context available in this Chromium renderer
         const canvas = document.createElement('canvas');
         const gl =
           canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
@@ -268,18 +222,14 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             'WebGL context not available in this Chromium renderer'
           );
         }
-        // Check 4: graphology-layout-force available (imported — we got here)
         logger.info('SigmaGraphCanvas: All POC checks passed');
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : 'Unknown POC check failure';
         logger.error(
           'SigmaGraphCanvas: POC check failed, disabling sigma flag',
-          {
-            error: message,
-          }
+          { error: message }
         );
-        // Disable the flag permanently
         await window.kg
           .invoke('kg:settings:update', { 'experimental.sigmaGraph': false })
           .catch(() => {});
@@ -289,21 +239,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
     runPocChecks();
   }, [onFlagDisabled]);
-
-  // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
-  const hasSeedNodes = useMemo(
-    () => (stableSeedNodes.length ?? 0) > 0,
-    [stableSeedNodes]
-  );
-
-  // Memoize graph→GraphData conversion: graphologyToGraphData traverses every
-  // node/edge on each call. mirrorState is a proxy for "graph content changed"
-  // because graphology mutates in place (same object reference, no identity change).
-  const graphData = useMemo(
-    () => (hasSeedNodes ? graphologyToGraphData(expandCollapse.graph) : data),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hasSeedNodes, expandCollapse.graph, expandCollapse.mirrorState, data]
-  );
 
   /** Resolve entity type and label for a node from graph attrs or data fallback. */
   const resolveNodeMeta = useCallback(
@@ -331,9 +266,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [hasSeedNodes, expandCollapse.graph, data.nodes]
   );
 
+  // Stable event handler refs — kept current without re-registering sigma events
+  const handleNodeClickRef = useRef<(nodeId: string) => void>(() => {});
+  const handleNodeDoubleClickRef = useRef<(nodeId: string) => void>(() => {});
+  const handleNodeRightClickRef = useRef<
+    (nodeId: string, pos: { x: number; y: number }) => void
+  >(() => {});
+  const handlePaneClickRef = useRef<() => void>(() => {});
+
   // Wrap onNodeClick to delegate to expand/collapse when seed nodes active.
-  // Must be stable (useCallback) to avoid re-triggering event registration
-  // effects in SigmaEventHandlers and ReactFlowGraph on every render.
   const handleNodeClick = useCallback(
     (nodeId: string) => {
       if (hasSeedNodes) expandCollapse.handleNodeClick(nodeId);
@@ -373,25 +314,188 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     setContextMenu(null);
   }, [hasSeedNodes, expandCollapse]);
 
-  // Phase 1: render via ReactFlowGraph; Sigma canvas integration is Phase 2
+  // Keep handler refs current so sigma event callbacks always call latest versions
+  useEffect(() => {
+    handleNodeClickRef.current = handleNodeClick;
+    handleNodeDoubleClickRef.current = handleNodeDoubleClick;
+    handleNodeRightClickRef.current = handleNodeRightClick;
+    handlePaneClickRef.current = handlePaneClick;
+  });
+
+  // ── Sigma instance lifecycle ───────────────────────────────────────────────
+  // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
+  useEffect(() => {
+    if (!containerRef.current || !hasSeedNodes) return;
+
+    const graph = expandCollapse.graph;
+
+    // Hover state — stored outside graph to avoid conflicts with shouldDim
+    const hoverState: HoverState = {};
+
+    const renderer = new Sigma(graph, containerRef.current, {
+      minCameraRatio: 0.05,
+      maxCameraRatio: 20,
+      renderEdgeLabels: false,
+      defaultEdgeColor: '#94a3b8',
+      defaultNodeColor: '#3b82f6',
+      // nodeReducer: hover dimming + shouldDim (click-selection dimming)
+      nodeReducer: (node, nodeData) => {
+        const res: Partial<NodeDisplayData> = { ...nodeData };
+
+        // Hover dimming — transient, not stored in graph
+        if (
+          hoverState.hoveredNode &&
+          node !== hoverState.hoveredNode &&
+          !hoverState.hoveredNeighbors?.has(node)
+        ) {
+          res.color = '#cccccc';
+          res.label = '';
+          res.zIndex = 0;
+          return res;
+        }
+
+        // Click-selection dimming — stored in graph as shouldDim
+        if (nodeData.shouldDim) {
+          res.color = '#cccccc';
+          res.label = '';
+          res.zIndex = 0;
+          return res;
+        }
+
+        // Badge label decoration (hidden neighbor count, loading, expanded)
+        const hiddenCount = (nodeData.hiddenNeighborCount as number) || 0;
+        const isLoading = nodeData.loadingNeighbors === true;
+        const isExpanded = nodeData.expanded === true;
+        if (isLoading) {
+          res.label = `${nodeData.label} (...)`;
+        } else if (isExpanded) {
+          res.label = `${nodeData.label} (\u2212)`;
+        } else if (hiddenCount > 0) {
+          res.label = `${nodeData.label} (+${hiddenCount})`;
+        }
+
+        return res;
+      },
+      edgeReducer: (edge, edgeData) => {
+        const res: Partial<EdgeDisplayData> = { ...edgeData };
+
+        if (hoverState.hoveredNode) {
+          const [src, tgt] = graph.extremities(edge);
+          if (
+            src !== hoverState.hoveredNode &&
+            tgt !== hoverState.hoveredNode
+          ) {
+            res.hidden = true;
+          }
+        }
+
+        return res;
+      },
+    });
+
+    sigmaRef.current = renderer;
+
+    // ── Hover events ──
+    renderer.on('enterNode', ({ node }) => {
+      hoverState.hoveredNode = node;
+      hoverState.hoveredNeighbors = new Set(graph.neighbors(node));
+      renderer.refresh({ skipIndexation: true });
+    });
+    renderer.on('leaveNode', () => {
+      hoverState.hoveredNode = undefined;
+      hoverState.hoveredNeighbors = undefined;
+      renderer.refresh({ skipIndexation: true });
+    });
+
+    // ── Click events ──
+    renderer.on('clickNode', ({ node }) => {
+      handleNodeClickRef.current(node);
+    });
+    renderer.on('doubleClickNode', ({ node, event }) => {
+      event.preventSigmaDefault(); // prevent zoom-on-double-click
+      handleNodeDoubleClickRef.current(node);
+    });
+    renderer.on('rightClickNode', ({ node, event }) => {
+      const native = event.original;
+      const x = native instanceof MouseEvent ? native.clientX : 0;
+      const y = native instanceof MouseEvent ? native.clientY : 0;
+      handleNodeRightClickRef.current(node, { x, y });
+    });
+    renderer.on('clickStage', () => {
+      handlePaneClickRef.current();
+    });
+
+    // ── Node drag ──
+    let draggedNode: string | null = null;
+    let isDragging = false;
+
+    renderer.on('downNode', ({ node }) => {
+      isDragging = true;
+      draggedNode = node;
+      graph.setNodeAttribute(node, 'highlighted', true);
+      if (!renderer.getCustomBBox()) renderer.setCustomBBox(renderer.getBBox());
+    });
+
+    renderer.on('moveBody', ({ event }) => {
+      if (!isDragging || !draggedNode) return;
+      const pos = renderer.viewportToGraph(event);
+      graph.setNodeAttribute(draggedNode, 'x', pos.x);
+      graph.setNodeAttribute(draggedNode, 'y', pos.y);
+      event.preventSigmaDefault();
+      event.original.preventDefault();
+      event.original.stopPropagation();
+    });
+
+    const handleMouseUp = () => {
+      if (draggedNode) graph.removeNodeAttribute(draggedNode, 'highlighted');
+      isDragging = false;
+      draggedNode = null;
+    };
+    renderer.on('upNode', handleMouseUp);
+    renderer.on('upStage', handleMouseUp);
+
+    // ── Camera controls ──
+    if (cameraRef) {
+      cameraRef.current = {
+        zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
+        zoomOut: () => renderer.getCamera().animatedUnzoom({ duration: 200 }),
+        reset: () => renderer.getCamera().animatedReset({ duration: 300 }),
+      };
+    }
+
+    logger.info('SigmaGraphCanvas: Sigma WebGL renderer created');
+
+    return () => {
+      renderer.kill();
+      sigmaRef.current = null;
+      if (cameraRef) cameraRef.current = null;
+      logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');
+    };
+    // Re-run when graph identity or hasSeedNodes changes.
+    // cameraRef/onFlagDisabled are stable refs — intentionally omitted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandCollapse.graph, hasSeedNodes]);
+
+  // Refresh sigma after any expand/collapse/dim operation (mirrorState is the proxy)
+  useEffect(() => {
+    sigmaRef.current?.refresh();
+  }, [expandCollapse.mirrorState]);
+
   return (
     <div className="relative w-full h-full">
+      {/* Keyboard event handler (Cmd+Z undo) — renderless */}
       {hasSeedNodes && (
         <SigmaEventHandlers
           graph={expandCollapse.graph}
-          onNodeClick={handleNodeClick}
-          onNodeDoubleClick={handleNodeDoubleClick}
-          onNodeRightClick={handleNodeRightClick}
-          onPaneClick={handlePaneClick}
           onUndo={expandCollapse.handleUndo}
         />
       )}
-      <ReactFlowGraph
-        data={graphData}
-        options={options}
-        onNodeClick={handleNodeClick}
-        onNodeDoubleClick={handleNodeDoubleClick}
-        onPaneClick={handlePaneClick}
+
+      {/* Sigma WebGL canvas container */}
+      <div
+        ref={containerRef}
+        className="w-full h-full"
+        data-testid="sigma-canvas-container"
       />
 
       {/* First-time hint */}
@@ -405,7 +509,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           entity={contextMenu.entity}
           onClose={() => setContextMenu(null)}
           onViewDetails={() => {
-            // Select node in details panel
             if (hasSeedNodes) {
               expandCollapse.selectNode(contextMenu.entity.entityId || null);
             }
@@ -453,6 +556,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasFullProps> = (
         onFlagDisabled={props.onFlagDisabled}
         onMirrorStateChange={props.onMirrorStateChange}
         resetToSeedRef={props.resetToSeedRef}
+        cameraRef={props.cameraRef}
       />
     </SigmaErrorBoundary>
   );

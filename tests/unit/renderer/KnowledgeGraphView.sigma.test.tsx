@@ -58,6 +58,42 @@ vi.mock('graphology-layout-force', () => ({
   },
 }));
 
+// Mock canvas.getContext so WebGL POC check passes in happy-dom
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (
+  contextId: string,
+  ...args: unknown[]
+) {
+  if (contextId === 'webgl' || contextId === 'experimental-webgl') {
+    return {} as WebGLRenderingContext; // non-null = WebGL "available"
+  }
+  return originalGetContext.call(this, contextId as never, ...(args as []));
+} as typeof HTMLCanvasElement.prototype.getContext;
+
+// Mock sigma — jsdom has no WebGL context
+const mockCamera = {
+  animatedZoom: vi.fn(),
+  animatedUnzoom: vi.fn(),
+  animatedReset: vi.fn(),
+};
+const mockSigmaOn = vi.fn();
+const mockSigmaRefresh = vi.fn();
+const mockSigmaKill = vi.fn();
+vi.mock('sigma', () => ({
+  default: class MockSigma {
+    on = mockSigmaOn;
+    setSetting = vi.fn();
+    kill = mockSigmaKill;
+    refresh = mockSigmaRefresh;
+    getCamera = vi.fn(() => mockCamera);
+    getGraph = vi.fn();
+    getCustomBBox = vi.fn(() => null);
+    getBBox = vi.fn(() => ({}));
+    setCustomBBox = vi.fn();
+    viewportToGraph = vi.fn(() => ({ x: 0, y: 0 }));
+  },
+}));
+
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
   Eye: () => <span>Eye</span>,
@@ -171,6 +207,108 @@ function buildNetworkResponse(nodeId: string) {
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
+
+describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
+  function setupSigmaMocks() {
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: '00000000-0000-0000-0000-000000000001',
+              name: 'Test',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupSigmaMocks();
+  });
+
+  it('renders sigma canvas container div when sigma is enabled', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sigma-canvas-container')).toBeDefined();
+    });
+  });
+
+  it('creates Sigma instance on mount when seed nodes are loaded', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    // Wait for seed nodes to load and sigma to initialise
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'enterNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    expect(mockSigmaOn).toHaveBeenCalledWith('clickNode', expect.any(Function));
+    expect(mockSigmaOn).toHaveBeenCalledWith(
+      'doubleClickNode',
+      expect.any(Function)
+    );
+  });
+
+  it('registers all required sigma event listeners', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        const registeredEvents = mockSigmaOn.mock.calls.map(([event]) => event);
+        expect(registeredEvents).toContain('enterNode');
+      },
+      { timeout: 3000 }
+    );
+
+    const registeredEvents = mockSigmaOn.mock.calls.map(
+      ([event]: [string]) => event
+    );
+    expect(registeredEvents).toContain('leaveNode');
+    expect(registeredEvents).toContain('clickNode');
+    expect(registeredEvents).toContain('doubleClickNode');
+    expect(registeredEvents).toContain('rightClickNode');
+    expect(registeredEvents).toContain('clickStage');
+    expect(registeredEvents).toContain('downNode');
+    expect(registeredEvents).toContain('moveBody');
+    expect(registeredEvents).toContain('upNode');
+    expect(registeredEvents).toContain('upStage');
+  });
+});
 
 describe('KnowledgeGraphView sigma integration', () => {
   beforeEach(() => {

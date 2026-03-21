@@ -248,9 +248,10 @@ development_status:
   29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
   epic-29-retrospective: optional
 
-  # Epic 30: Sigma.js Interactive Graph (3 stories)
+  # Epic 30: Sigma.js Interactive Graph (4 stories)
   epic-30: in-progress
   30-1-sigma-foundation-feature-flag-poc: review
   30-2-expand-collapse-stable-layout: review
   30-3-node-ux-polish-integration-audit: review
+  30-4-real-sigma-webgl-canvas: in-progress
   epic-30-retrospective: optional

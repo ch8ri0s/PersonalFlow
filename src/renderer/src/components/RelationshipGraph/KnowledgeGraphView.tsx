@@ -9,6 +9,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
+import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { useUIStore } from '../../stores/uiStore';
@@ -85,6 +86,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     useState<GraphMirrorState | null>(null);
   // Callback ref for resetToSeedView from SigmaGraphCanvas
   const resetToSeedRef = useRef<(() => void) | null>(null);
+  // Sigma camera controls ref — wired to GraphControls zoom/reset when sigma is active
+  const cameraRef = useRef<SigmaCameraControls | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const setGraphStats = useUIStore((state) => state.setGraphStats);
@@ -381,19 +384,33 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         .filter(Boolean)
     : [];
 
-  // Control handlers
-  const handleZoomIn = () =>
-    setGraphOptions((prev) => ({ ...prev, zoom: (prev.zoom || 1) + 0.2 }));
-  const handleZoomOut = () =>
-    setGraphOptions((prev) => ({
-      ...prev,
-      zoom: Math.max(0.1, (prev.zoom || 1) - 0.2),
-    }));
+  // Control handlers — delegate to Sigma camera when sigma is active
+  const handleZoomIn = () => {
+    if (sigmaEnabled && cameraRef.current) {
+      cameraRef.current.zoomIn();
+    } else {
+      setGraphOptions((prev) => ({ ...prev, zoom: (prev.zoom || 1) + 0.2 }));
+    }
+  };
+  const handleZoomOut = () => {
+    if (sigmaEnabled && cameraRef.current) {
+      cameraRef.current.zoomOut();
+    } else {
+      setGraphOptions((prev) => ({
+        ...prev,
+        zoom: Math.max(0.1, (prev.zoom || 1) - 0.2),
+      }));
+    }
+  };
   const handleReset = () => {
-    setGraphOptions({
-      centerNodeId: centerEntityId || undefined,
-      showLabels: graphOptions.showLabels,
-    });
+    if (sigmaEnabled && cameraRef.current) {
+      cameraRef.current.reset();
+    } else {
+      setGraphOptions({
+        centerNodeId: centerEntityId || undefined,
+        showLabels: graphOptions.showLabels,
+      });
+    }
     setSelectedNodeId(null);
   };
   const handleCenterNode = () =>
@@ -458,6 +475,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           onFlagDisabled={() => setSigmaEnabled(false)}
           onMirrorStateChange={setSigmaMirrorState}
           resetToSeedRef={resetToSeedRef}
+          cameraRef={cameraRef}
         />
       ) : (
         <ReactFlowGraph

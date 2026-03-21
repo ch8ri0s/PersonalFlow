@@ -42,6 +42,9 @@ export interface GraphModeState {
   nodeDetailOpen: boolean;
   degrees: number;
   graphViewMode: GraphViewMode;
+  /** Minimum seed-to-seed connections required to display a node in the seed view.
+   * 0 = show all (orphans included), 1 = at least 1 connection, 2 = at least 2 */
+  minSeedConnections: number;
   selectedRelations: string[];
   selectedTags: string[];
   graphStats: GraphStats;
@@ -129,6 +132,7 @@ interface UIActions {
   setGraphRelations: (relations: string[]) => void;
   setGraphTags: (tags: string[]) => void;
   setGraphViewMode: (mode: GraphViewMode) => void;
+  setMinSeedConnections: (min: number) => void;
   setGraphStats: (stats: GraphStats) => void;
 
   // Drawer actions
@@ -193,6 +197,7 @@ const initialGraphMode: GraphModeState = {
   nodeDetailOpen: false,
   degrees: 2,
   graphViewMode: 'allRelationships',
+  minSeedConnections: 2,
   selectedRelations: [],
   selectedTags: [],
   graphStats: {
@@ -496,6 +501,15 @@ export const useUIStore = create<UIStore>()(
           }),
           false,
           'setGraphViewMode'
+        ),
+
+      setMinSeedConnections: (min: number) =>
+        set(
+          (state) => ({
+            graphMode: { ...state.graphMode, minSeedConnections: min },
+          }),
+          false,
+          'setMinSeedConnections'
         ),
 
       setGraphStats: (stats: GraphStats) =>

@@ -15,7 +15,7 @@ import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
 import { BrandMark, BrandLockup } from './components';
 
-const DEGREE_OPTIONS = [1, 2, 3] as const;
+const MIN_CONNECTION_OPTIONS = [0, 1, 2] as const;
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -143,39 +143,44 @@ const ViewModeSelector: React.FC<{
   </div>
 );
 
-/** Degree selector with Level 1/2/3 buttons and dynamic description */
-const DegreeSelector: React.FC<{
-  degrees: number;
-  setGraphDegrees: (deg: number) => void;
+/** Min-connections filter selector (0 = all, 1 = ≥1 connection, 2 = ≥2 connections) */
+const MinConnectionsSelector: React.FC<{
+  minSeedConnections: number;
+  setMinSeedConnections: (min: number) => void;
   tGraphMode: (key: string) => string;
-}> = ({ degrees, setGraphDegrees, tGraphMode }) => {
-  const degreeDescriptions: Record<number, string> = {
-    1: tGraphMode('sidebar.degree1Desc'),
-    2: tGraphMode('sidebar.degree2Desc'),
-    3: tGraphMode('sidebar.degree3Desc'),
+}> = ({ minSeedConnections, setMinSeedConnections, tGraphMode }) => {
+  const labels: Record<number, string> = {
+    0: tGraphMode('sidebar.minConn0Label'),
+    1: tGraphMode('sidebar.minConn1Label'),
+    2: tGraphMode('sidebar.minConn2Label'),
+  };
+  const descriptions: Record<number, string> = {
+    0: tGraphMode('sidebar.minConn0Desc'),
+    1: tGraphMode('sidebar.minConn1Desc'),
+    2: tGraphMode('sidebar.minConn2Desc'),
   };
 
   return (
     <div>
       <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
-        {tGraphMode('sidebar.degreeLabel')}
+        {tGraphMode('sidebar.minConnectionsLabel')}
       </label>
       <div className="flex gap-1">
-        {DEGREE_OPTIONS.map((deg) => (
+        {MIN_CONNECTION_OPTIONS.map((min) => (
           <Button
-            key={deg}
-            variant={degrees === deg ? 'default' : 'outline'}
+            key={min}
+            variant={minSeedConnections === min ? 'default' : 'outline'}
             size="sm"
-            onClick={() => setGraphDegrees(deg)}
+            onClick={() => setMinSeedConnections(min)}
             className="flex-1 h-8 text-xs"
-            data-testid={`graph-sidebar-degree-${deg}`}
+            data-testid={`graph-sidebar-minconn-${min}`}
           >
-            {tGraphMode(`sidebar.degree${deg}Label`)}
+            {labels[min]}
           </Button>
         ))}
       </div>
       <p className="text-xs text-muted-foreground mt-2 px-1">
-        {degreeDescriptions[degrees]}
+        {descriptions[minSeedConnections]}
       </p>
     </div>
   );
@@ -233,10 +238,12 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const { tGraphMode, tNavigation } = useTranslation();
   const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
-  const setGraphDegrees = useUIStore((state) => state.setGraphDegrees);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
+  const setMinSeedConnections = useUIStore(
+    (state) => state.setMinSeedConnections
+  );
 
-  const { graphStats, graphViewMode } = graphMode;
+  const { graphStats, graphViewMode, minSeedConnections } = graphMode;
 
   if (collapsed) {
     return (
@@ -262,9 +269,9 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           setGraphViewMode={setGraphViewMode}
           tGraphMode={tGraphMode}
         />
-        <DegreeSelector
-          degrees={graphMode.degrees}
-          setGraphDegrees={setGraphDegrees}
+        <MinConnectionsSelector
+          minSeedConnections={minSeedConnections}
+          setMinSeedConnections={setMinSeedConnections}
           tGraphMode={tGraphMode}
         />
         <NetworkStatsCard graphStats={graphStats} tGraphMode={tGraphMode} />

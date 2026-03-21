@@ -119,7 +119,11 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 // Mock uiStore
 vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ setGraphStats: vi.fn(), graphStats: {} }),
+    selector({
+      setGraphStats: vi.fn(),
+      graphStats: {},
+      graphMode: { minSeedConnections: 0 },
+    }),
 }));
 
 // Mock LoadingSpinner
@@ -693,7 +697,7 @@ describe('useExpandCollapseGraph', () => {
     let result!: ReturnType<typeof useExpandCollapseGraph>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
+      result = useExpandCollapseGraph({ seedNodes, minSeedConnections: 0 });
       return null;
     }
 

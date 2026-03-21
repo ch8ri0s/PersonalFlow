@@ -22,10 +22,10 @@ import { logger } from '../../utils/logger';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** Seed count at which isolated seed nodes are hidden for cleaner views.
- * Small databases (< 15 nodes) show all nodes; larger ones hide disconnected
- * seeds to reduce visual noise and surface the connected structure first. */
-const ISOLATION_THRESHOLD = 15;
+/** Default minimum seed-to-seed connections to show a node (overridden by prop).
+ * 0 = no filter (show everything). The component layer (SigmaGraphCanvas) passes
+ * the user's chosen value from the store and handles the "< 50 nodes → no filter" rule. */
+export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
 /** Maximum neighbors revealed per expand click */
 const MAX_NEIGHBORS = 20;
 /** Maximum parallel smart-leaf auto-expands per click */
@@ -85,6 +85,8 @@ export interface GraphFilterOptions {
 export interface UseExpandCollapseGraphOptions {
   seedNodes: SigmaNodeAttributes[];
   filterOptions?: GraphFilterOptions;
+  /** Minimum seed-to-seed connections required to show a node in seed view (0/1/2) */
+  minSeedConnections?: number;
 }
 
 export interface UseExpandCollapseGraphReturn {
@@ -196,21 +198,37 @@ function countVisibleNodes(graph: MultiGraph): number {
 }
 
 /**
- * Hides seed nodes that have no edges when the seed count is large enough
- * that isolated nodes add noise over connected structure.
+ * Hides seed nodes that don't meet the minimum connection threshold.
+ * minConnections:
+ *   0 = show all nodes (orphans included)
+ *   1 = show nodes with at least 1 seed-to-seed edge
+ *   2 = show nodes with at least 2 seed-to-seed edges (default)
  */
-function applyIsolationHiding(graph: MultiGraph, seedIdSet: Set<string>): void {
-  if (seedIdSet.size < ISOLATION_THRESHOLD) return;
+function applyMinConnectionsFilter(
+  graph: MultiGraph,
+  seedIdSet: Set<string>,
+  minConnections: number
+): void {
+  if (minConnections <= 0) return; // 0 = show everything
 
-  const connectedSeedIds = new Set<string>();
+  // Count distinct seed neighbors per seed node (undirected, deduplicated)
+  const neighborSets = new Map<string, Set<string>>();
   graph.forEachEdge((_edge, _attrs, src, tgt) => {
-    if (seedIdSet.has(src)) connectedSeedIds.add(src);
-    if (seedIdSet.has(tgt)) connectedSeedIds.add(tgt);
+    if (seedIdSet.has(src) && seedIdSet.has(tgt)) {
+      if (!neighborSets.has(src)) neighborSets.set(src, new Set());
+      if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
+      neighborSets.get(src)!.add(tgt);
+      neighborSets.get(tgt)!.add(src);
+    }
   });
+  const connectionCounts = new Map<string, number>(
+    [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
+  );
 
   graph.forEachNode((id, attrs) => {
-    if (attrs.isSeed && !connectedSeedIds.has(id)) {
-      graph.setNodeAttribute(id, 'hidden', true);
+    if (attrs.isSeed) {
+      const count = connectionCounts.get(id) ?? 0;
+      graph.setNodeAttribute(id, 'hidden', count < minConnections);
     }
   });
 }
@@ -229,6 +247,7 @@ function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
 export function useExpandCollapseGraph({
   seedNodes,
   filterOptions,
+  minSeedConnections = DEFAULT_MIN_SEED_CONNECTIONS,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
   // Stable graph instance — recreated only when seedNodes identity changes
   const graph = useMemo(() => {
@@ -361,7 +380,7 @@ export function useExpandCollapseGraph({
       }
 
       if (!cancelled) {
-        applyIsolationHiding(graph, seedIdSet);
+        applyMinConnectionsFilter(graph, seedIdSet, minSeedConnections);
         syncMirror(undefined, true);
       }
     };
@@ -373,7 +392,28 @@ export function useExpandCollapseGraph({
     // NOTE: `seedNodes` is intentionally NOT in deps. `graph` identity already
     // encodes seedNodes identity (useMemo([seedNodes]) creates a new graph when
     // seedNodes changes). Including seedNodes would cause double-fire.
+    // NOTE: `minSeedConnections` is intentionally NOT in deps here. A separate
+    // effect below re-applies the filter when minSeedConnections changes after
+    // seed edges are already loaded, avoiding a full re-fetch.
   }, [graph, syncMirror]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Re-apply min-connections filter when threshold changes ─────────────────
+  // Only runs after seed edges are already populated (seedEdgesLoaded = true).
+  useEffect(() => {
+    if (!mirrorState.seedEdgesLoaded) return;
+
+    const seedIdSet = new Set<string>();
+    // First un-hide all seed nodes, then re-apply the filter fresh
+    graph.forEachNode((id, attrs) => {
+      if (attrs.isSeed) {
+        seedIdSet.add(id);
+        graph.setNodeAttribute(id, 'hidden', false);
+      }
+    });
+
+    applyMinConnectionsFilter(graph, seedIdSet, minSeedConnections);
+    syncMirror();
+  }, [graph, minSeedConnections, mirrorState.seedEdgesLoaded, syncMirror]);
 
   /** Clear dimming on all visible nodes. */
   const clearAllDimming = useCallback(() => {
@@ -806,8 +846,8 @@ export function useExpandCollapseGraph({
       }
     });
 
-    // Re-apply isolation hiding after reset (mirrors populateSeedEdges logic)
-    applyIsolationHiding(graph, seedIdSetForReset);
+    // Re-apply min-connections filter after reset (mirrors populateSeedEdges logic)
+    applyMinConnectionsFilter(graph, seedIdSetForReset, minSeedConnections);
 
     // Rerun force layout on seed nodes (100 ticks)
     try {
@@ -829,7 +869,7 @@ export function useExpandCollapseGraph({
     setLastExpansion(null);
 
     syncMirror(null);
-  }, [graph, syncMirror]);
+  }, [graph, syncMirror, minSeedConnections]);
 
   return {
     graph,

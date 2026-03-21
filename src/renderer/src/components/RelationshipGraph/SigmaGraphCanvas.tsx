@@ -23,6 +23,7 @@ import type {
   GraphMirrorState,
 } from '../../hooks/domain/useExpandCollapseGraph';
 import type { EntityNodeData } from '../../hooks/domain/useGraphData';
+import { useUIStore } from '../../stores/uiStore';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
 
@@ -149,10 +150,19 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // new [] reference each render which would invalidate useMemo in the hook).
   const stableSeedNodes = useMemo(() => seedNodes ?? [], [seedNodes]);
 
+  // Read min-connections filter from store.
+  // For small graphs (< 50 seeds), bypass the filter — show everything.
+  const storedMinSeedConnections = useUIStore(
+    (state) => state.graphMode.minSeedConnections
+  );
+  const minSeedConnections =
+    stableSeedNodes.length < 50 ? 0 : storedMinSeedConnections;
+
   // Set up expand/collapse graph if seed nodes are provided
   const expandCollapse = useExpandCollapseGraph({
     seedNodes: stableSeedNodes,
     filterOptions,
+    minSeedConnections,
   });
 
   // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues

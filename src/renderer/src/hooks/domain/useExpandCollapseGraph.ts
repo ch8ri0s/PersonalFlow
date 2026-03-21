@@ -8,7 +8,7 @@
  * consumers (NodeDetailsPanel, GraphSidebar, GraphStatsPanel).
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { MultiGraph } from 'graphology';
 import forceLayout from 'graphology-layout-force';
 import type { SigmaNodeAttributes } from './useGraphSeed';
@@ -37,6 +37,7 @@ export interface GraphMirrorState {
   visibleNodeCount: number;
   selectedNodeId: string | null;
   expandedNodeIds: Set<string>;
+  seedEdgesLoaded: boolean;
 }
 
 export interface LastExpansion {
@@ -236,24 +237,98 @@ export function useExpandCollapseGraph({
     visibleNodeCount: seedNodes.length,
     selectedNodeId: null,
     expandedNodeIds: new Set<string>(),
+    seedEdgesLoaded: false,
   });
 
   const [lastExpansion, setLastExpansion] = useState<LastExpansion | null>(
     null
   );
 
-  /** Sync mirror state from the current graph. */
+  /** Sync mirror state from the current graph (defined early for use by useEffect). */
   const syncMirror = useCallback(
-    (selectedNodeId?: string | null) => {
+    (selectedNodeId?: string | null, seedEdgesLoaded?: boolean) => {
       setMirrorState((prev) => ({
         visibleNodeCount: countVisibleNodes(graph),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
         expandedNodeIds: collectExpandedNodeIds(graph),
+        seedEdgesLoaded:
+          seedEdgesLoaded !== undefined
+            ? seedEdgesLoaded
+            : prev.seedEdgesLoaded,
       }));
     },
     [graph]
   );
+
+  // ── Seed Edge Population ───────────────────────────────────────────────────
+  // Fetch degree-1 network for each seed and add edges between seeds only.
+  // This gives the initial view a connected network instead of isolated dots.
+  useEffect(() => {
+    if (seedNodes.length === 0) return;
+    let cancelled = false;
+
+    const populateSeedEdges = async () => {
+      const seedIdSet = new Set<string>();
+      const seedNodeIds: string[] = [];
+      graph.forEachNode((id, attrs) => {
+        if (attrs.isSeed) {
+          seedIdSet.add(id);
+          seedNodeIds.push(id);
+        }
+      });
+
+      if (seedNodeIds.length === 0) return;
+
+      try {
+        const results = await Promise.allSettled(
+          seedNodeIds.map((id) => window.kg.relation.network(id, 1))
+        );
+        if (cancelled) return;
+
+        for (const result of results) {
+          if (result.status !== 'fulfilled') continue;
+          const res = result.value;
+          if (!res.success || !res.data) continue;
+
+          const networkData: NetworkResponse = res.data;
+          const edges = networkData.edges ?? [];
+
+          for (const edge of edges) {
+            // Only add edges where BOTH ends are seed nodes
+            if (!seedIdSet.has(edge.from) || !seedIdSet.has(edge.to)) continue;
+            if (!graph.hasNode(edge.from) || !graph.hasNode(edge.to)) continue;
+
+            try {
+              graph.mergeEdge(edge.from, edge.to, {
+                type: edge.relationType,
+                label: edge.relationType.replace(/_/g, ' '),
+                hidden: false,
+              });
+            } catch {
+              // duplicate edge in multigraph — ignore
+            }
+          }
+        }
+      } catch (err) {
+        logger.error('useExpandCollapseGraph: seed edge population failed', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      if (!cancelled) {
+        syncMirror(undefined, true);
+      }
+    };
+
+    void populateSeedEdges();
+    return () => {
+      cancelled = true;
+    };
+    // NOTE: `seedNodes` is intentionally NOT in deps. `graph` identity already
+    // encodes seedNodes identity (useMemo([seedNodes]) creates a new graph when
+    // seedNodes changes). Including seedNodes would cause double-fire.
+  }, [graph, syncMirror]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Clear dimming on all visible nodes. */
   const clearAllDimming = useCallback(() => {

@@ -25,6 +25,11 @@ const mockNetwork = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: seed edge population gets empty responses
+  mockNetwork.mockResolvedValue({
+    success: true,
+    data: { nodes: [], edges: [] },
+  });
   (window as any).kg = {
     relation: {
       network: mockNetwork,
@@ -315,8 +320,9 @@ describe('useExpandCollapseGraph', () => {
 
       // Since new nodes get hiddenNeighborCount: 0, auto-expand does not fire.
       // This is correct behavior — only nodes with hiddenNeighborCount === 1
-      // trigger auto-expand. The call count should be 1 (just s1).
-      expect(mockNetwork).toHaveBeenCalledTimes(1);
+      // trigger auto-expand. The call count should be 2: seed edge population
+      // for s1 on mount + the explicit expand of s1.
+      expect(mockNetwork).toHaveBeenCalledTimes(2);
     });
 
     it('fires auto-expand for nodes with hiddenNeighborCount === 1', async () => {
@@ -365,8 +371,8 @@ describe('useExpandCollapseGraph', () => {
         await result.current.handleNodeClick('s1');
       });
 
-      // s1 expand call + leaf1 auto-expand call
-      expect(mockNetwork).toHaveBeenCalledTimes(2);
+      // seed edge population for s1 + s1 expand call + leaf1 auto-expand call
+      expect(mockNetwork).toHaveBeenCalledTimes(3);
       expect(mockNetwork).toHaveBeenCalledWith('leaf1', 1);
     });
   });
@@ -703,7 +709,110 @@ describe('useExpandCollapseGraph', () => {
         await result.current.handleNodeClick('nonexistent');
       });
 
-      expect(mockNetwork).not.toHaveBeenCalled();
+      // mockNetwork may have been called by seed edge population, but NOT for 'nonexistent'
+      expect(mockNetwork).not.toHaveBeenCalledWith('nonexistent', 1);
+    });
+  });
+
+  describe('seed edge population', () => {
+    it('fetches degree-1 network for each seed node on mount', async () => {
+      const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
+      mockNetwork.mockResolvedValue({
+        success: true,
+        data: { nodes: [], edges: [] },
+      });
+
+      renderHook(() => useExpandCollapseGraph({ seedNodes: seeds }));
+
+      await waitFor(() => {
+        expect(mockNetwork).toHaveBeenCalledWith('s1', 1);
+        expect(mockNetwork).toHaveBeenCalledWith('s2', 1);
+      });
+    });
+
+    it('adds edges between seed nodes after seed edge population', async () => {
+      const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
+      mockNetwork.mockImplementation((id: string) => {
+        if (id === 's1') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              nodes: [
+                {
+                  entity: { id: 's1', name: 'S1', type: 'Contact' },
+                  depth: 0,
+                },
+                {
+                  entity: { id: 's2', name: 'S2', type: 'Contact' },
+                  depth: 1,
+                },
+              ],
+              edges: [{ from: 's1', to: 's2', relationType: 'knows' }],
+            },
+          });
+        }
+        return Promise.resolve({
+          success: true,
+          data: { nodes: [], edges: [] },
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => {
+        expect(
+          result.current.graph.hasEdge('s1', 's2') ||
+            result.current.graph.hasEdge('s2', 's1') ||
+            result.current.graph.edges('s1', 's2').length > 0 ||
+            result.current.graph.edges('s2', 's1').length > 0
+        ).toBe(true);
+      });
+    });
+
+    it('does NOT add non-seed nodes during seed edge population', async () => {
+      const seeds = [makeSeedNode('s1')];
+      mockNetwork.mockResolvedValue({
+        success: true,
+        data: {
+          nodes: [
+            {
+              entity: { id: 's1', name: 'S1', type: 'Contact' },
+              depth: 0,
+            },
+            {
+              entity: { id: 'outsider', name: 'Outsider', type: 'Contact' },
+              depth: 1,
+            },
+          ],
+          edges: [{ from: 's1', to: 'outsider', relationType: 'knows' }],
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
+
+      expect(result.current.graph.hasNode('outsider')).toBe(false);
+    });
+
+    it('sets mirrorState.seedEdgesLoaded = true after population', async () => {
+      const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
+      mockNetwork.mockResolvedValue({
+        success: true,
+        data: { nodes: [], edges: [] },
+      });
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({ seedNodes: seeds })
+      );
+
+      await waitFor(() => {
+        expect(result.current.mirrorState.seedEdgesLoaded).toBe(true);
+      });
     });
   });
 

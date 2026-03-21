@@ -58,6 +58,11 @@ vi.mock('graphology-layout-force', () => ({
   },
 }));
 
+// Mock graphology-communities-louvain to avoid actual community detection
+vi.mock('graphology-communities-louvain', () => ({
+  default: vi.fn(() => ({})),
+}));
+
 // Mock canvas.getContext so WebGL POC check passes in happy-dom
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (
@@ -77,11 +82,13 @@ const mockCamera = {
   animatedReset: vi.fn(),
 };
 const mockSigmaOn = vi.fn();
+const mockSigmaOff = vi.fn();
 const mockSigmaRefresh = vi.fn();
 const mockSigmaKill = vi.fn();
 vi.mock('sigma', () => ({
   default: class MockSigma {
     on = mockSigmaOn;
+    off = mockSigmaOff;
     setSetting = vi.fn();
     kill = mockSigmaKill;
     refresh = mockSigmaRefresh;
@@ -91,6 +98,7 @@ vi.mock('sigma', () => ({
     getBBox = vi.fn(() => ({}));
     setCustomBBox = vi.fn();
     viewportToGraph = vi.fn(() => ({ x: 0, y: 0 }));
+    graphToViewport = vi.fn(() => ({ x: 0, y: 0 }));
   },
 }));
 

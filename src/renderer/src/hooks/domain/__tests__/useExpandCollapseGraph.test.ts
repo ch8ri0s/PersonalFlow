@@ -12,6 +12,10 @@ vi.mock('graphology-layout-force', () => ({
   },
 }));
 
+vi.mock('graphology-communities-louvain', () => ({
+  default: vi.fn(() => ({})),
+}));
+
 vi.mock('../../../utils/logger', () => ({
   logger: {
     info: vi.fn(),

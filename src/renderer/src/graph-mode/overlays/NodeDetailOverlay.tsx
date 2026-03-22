@@ -17,6 +17,7 @@ import {
   Briefcase,
   Globe,
   Tag,
+  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
@@ -64,9 +65,9 @@ interface NodeDetailOverlayProps {
 function getProp(entity: EntityData, key: string): string | undefined {
   // Check direct camelCase fields first (transformed entity shape)
   const entityRecord = entity as unknown as Record<string, unknown>;
-  // eslint-disable-next-line security/detect-object-injection
   const directVal = Object.hasOwn(entityRecord, key)
-    ? entityRecord[key]
+    ? // eslint-disable-next-line security/detect-object-injection
+      entityRecord[key]
     : undefined;
   if (directVal != null && directVal !== '') return String(directVal);
 
@@ -114,8 +115,19 @@ function getContactRows(entity: EntityData): InfoRow[] {
   return rows;
 }
 
+interface ContactSummary {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+  first_name?: string;
+  last_name?: string;
+}
+
 /** Build info rows for a company entity */
-function getCompanyRows(entity: EntityData): InfoRow[] {
+function getCompanyRows(
+  entity: EntityData,
+  contacts: ContactSummary[]
+): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -126,6 +138,21 @@ function getCompanyRows(entity: EntityData): InfoRow[] {
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
+
+  if (contacts.length > 0) {
+    const preview = contacts.slice(0, 3).map((c) => {
+      const first = c.firstName || c.first_name || '';
+      const last = c.lastName || c.last_name || '';
+      return `${first} ${last}`.trim() || 'Unknown';
+    });
+    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
+    rows.push({
+      icon: <Users size={13} />,
+      label: 'Contacts',
+      value: `${contacts.length} — ${preview.join(', ')}${more}`,
+    });
+  }
+
   return rows;
 }
 
@@ -142,10 +169,14 @@ function getTagRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows based on entity type */
-function getInfoRows(entity: EntityData, resolvedType: string): InfoRow[] {
+function getInfoRows(
+  entity: EntityData,
+  resolvedType: string,
+  contacts: ContactSummary[]
+): InfoRow[] {
   const type = resolvedType.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
-  if (type === 'company') return getCompanyRows(entity);
+  if (type === 'company') return getCompanyRows(entity, contacts);
   if (type === 'tag') return getTagRows(entity);
   return [];
 }
@@ -223,15 +254,54 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
+  const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setCompanyContacts([]);
+
+    const loadCompanyContacts = async (companyId: string) => {
+      try {
+        const relsResult = await window.kg.relation.query({
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          limit: 50,
+        });
+        if (
+          !relsResult?.success ||
+          !Array.isArray(relsResult.data) ||
+          relsResult.data.length === 0
+        )
+          return;
+        const contactIds: string[] = relsResult.data.map(
+          (r: { from_entity_id: string }) => r.from_entity_id
+        );
+        const batchResult = await window.kg.entity.getBatch({
+          ids: contactIds,
+        });
+        if (batchResult?.success && Array.isArray(batchResult.data)) {
+          setCompanyContacts(batchResult.data as ContactSummary[]);
+        }
+      } catch (relError) {
+        logger.warn('Failed to fetch company contacts', { relError });
+      }
+    };
+
     const fetchEntity = async () => {
       setLoading(true);
       try {
         const result = await window.kg.entity.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
+          const resolvedType = (
+            result.data.entity_type ||
+            result.data.type ||
+            nodeEntityType ||
+            ''
+          ).toLowerCase();
+          if (resolvedType === 'company') {
+            await loadCompanyContacts(entityId);
+          }
         } else {
           logger.warn('Entity not found for detail overlay', {
             entityId,
@@ -247,7 +317,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     };
 
     fetchEntity();
-  }, [entityId]);
+  }, [entityId, nodeEntityType]);
 
   const handleOpenInClassic = () => {
     switchToClassic();
@@ -267,7 +337,9 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     entity?.name || entity?.displayName || nodeLabel || 'Unknown';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity ? getInfoRows(entity, entityType) : [];
+  const infoRows = entity
+    ? getInfoRows(entity, entityType, companyContacts)
+    : [];
 
   return (
     <div

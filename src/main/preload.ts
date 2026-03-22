@@ -202,6 +202,8 @@ const relationAPI = {
     limit?: number;
     offset?: number;
   }) => ipcRenderer.invoke('kg:relation:query', params),
+  getBatch: (params: { entity_ids: string[]; relation_types?: string[] }) =>
+    ipcRenderer.invoke('kg:relation:getBatch', params),
 };
 
 // Semantic search options interface for type safety

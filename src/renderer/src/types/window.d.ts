@@ -123,6 +123,10 @@ interface RelationOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult>;
+  getBatch: (params: {
+    entity_ids: string[];
+    relation_types?: string[];
+  }) => Promise<ServiceResult>;
 }
 
 // Company Dashboard types

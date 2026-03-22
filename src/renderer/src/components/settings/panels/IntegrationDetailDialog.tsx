@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Clock,
   AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -71,6 +72,8 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const integrationType = service
     ? serviceIdToIntegrationType[service.id] || service.id
@@ -96,6 +99,28 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   useEffect(() => {
     fetchSyncHistory();
   }, [fetchSyncHistory]);
+
+  const handleDeleteImported = useCallback(async () => {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
+    setDeleting(true);
+    try {
+      const result = await window.kg.invoke('macContacts:resetAllImports', {});
+      if (result?.success) {
+        setConfirmingDelete(false);
+        onRefresh?.();
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }, [confirmingDelete, onRefresh]);
+
+  // Reset confirmation state when dialog closes
+  useEffect(() => {
+    if (!open) setConfirmingDelete(false);
+  }, [open]);
 
   if (!service) return null;
 
@@ -372,6 +397,26 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
           >
             {service.status.connected && (
               <>
+                {isMacContacts && (
+                  <Button
+                    variant={confirmingDelete ? 'destructive' : 'outline'}
+                    size="sm"
+                    onClick={handleDeleteImported}
+                    disabled={deleting}
+                    data-testid="integration-detail-delete-imported-button"
+                  >
+                    <Trash2 className="h-4 w-4 mr-1" aria-hidden="true" />
+                    {deleting
+                      ? tSettings('integrations.macContacts.resetting')
+                      : confirmingDelete
+                        ? tSettings(
+                            'integrations.macContacts.resetConfirm.confirm'
+                          )
+                        : tSettings(
+                            'integrations.macContacts.deleteImportedContacts'
+                          )}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"

@@ -83,12 +83,14 @@ const mockCamera = {
 };
 const mockSigmaOn = vi.fn();
 const mockSigmaOff = vi.fn();
+const mockSigmaOnce = vi.fn();
 const mockSigmaRefresh = vi.fn();
 const mockSigmaKill = vi.fn();
 vi.mock('sigma', () => ({
   default: class MockSigma {
     on = mockSigmaOn;
     off = mockSigmaOff;
+    once = mockSigmaOnce;
     setSetting = vi.fn();
     kill = mockSigmaKill;
     refresh = mockSigmaRefresh;
@@ -369,19 +371,16 @@ describe('KnowledgeGraphView sigma integration', () => {
     network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
   });
 
-  it('loads sigma setting on mount and renders graph view', async () => {
-    // We test that KnowledgeGraphView calls kg:settings:get for sigma flag
-    // Hook-level tests below cover the expand/collapse/dimming logic
+  it('renders graph view and fetches seed nodes on mount', async () => {
+    // Sigma is always active — no feature flag check required.
+    // Verify that seed nodes are fetched via entity.getByType.
     const { KnowledgeGraphView } =
       await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
 
     render(<KnowledgeGraphView />);
 
-    // Verify the sigma flag was checked
     await waitFor(() => {
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get', {
-        key: 'experimental.sigmaGraph',
-      });
+      expect(window.kg.entity.getByType).toHaveBeenCalled();
     });
   });
 

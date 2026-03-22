@@ -27,22 +27,50 @@ import { logger } from '../../utils/logger';
 
 interface EntityData {
   id: string;
-  name: string;
-  entity_type: string;
+  // Raw entity shape (snake_case)
+  name?: string;
+  entity_type?: string;
+  type?: string;
   properties?: Record<string, string>;
   observations?: Array<{
     id: string;
     attribute: string;
     value: string;
   }>;
+  // Transformed contact shape (camelCase)
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
+  jobTitle?: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+  // Transformed company shape (camelCase)
+  industry?: string;
+  website?: string;
+  domain?: string;
+  sector?: string;
 }
 
 interface NodeDetailOverlayProps {
   entityId: string;
+  /** Graph node label (used as fallback when entity fetch fails) */
+  nodeLabel?: string;
+  /** Graph node entity type (used as fallback when entity fetch fails) */
+  nodeEntityType?: string;
 }
 
-/** Extract a property value from entity properties or observations */
+/** Extract a property value from entity properties, direct fields, or observations */
 function getProp(entity: EntityData, key: string): string | undefined {
+  // Check direct camelCase fields first (transformed entity shape)
+  const entityRecord = entity as unknown as Record<string, unknown>;
+  // eslint-disable-next-line security/detect-object-injection
+  const directVal = Object.hasOwn(entityRecord, key)
+    ? entityRecord[key]
+    : undefined;
+  if (directVal != null && directVal !== '') return String(directVal);
+
+  // Check properties bag (raw entity shape)
   const props = entity.properties ?? {};
   if (Object.hasOwn(props, key)) {
     const val = props[key as keyof typeof props];
@@ -66,7 +94,12 @@ function pushRow(
 /** Build info rows for a contact entity */
 function getContactRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
-  pushRow(rows, <Briefcase size={13} />, 'Job', getProp(entity, 'job_title'));
+  pushRow(
+    rows,
+    <Briefcase size={13} />,
+    'Job',
+    getProp(entity, 'jobTitle') || getProp(entity, 'job_title')
+  );
   pushRow(rows, <Building2 size={13} />, 'Company', getProp(entity, 'company'));
   pushRow(rows, <Mail size={13} />, 'Email', getProp(entity, 'email'));
   pushRow(rows, <Phone size={13} />, 'Phone', getProp(entity, 'phone'));
@@ -109,16 +142,81 @@ function getTagRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows based on entity type */
-function getInfoRows(entity: EntityData): InfoRow[] {
-  const type = entity.entity_type?.toLowerCase();
+function getInfoRows(entity: EntityData, resolvedType: string): InfoRow[] {
+  const type = resolvedType.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
   if (type === 'company') return getCompanyRows(entity);
   if (type === 'tag') return getTagRows(entity);
   return [];
 }
 
+/** Content area rendered after entity loads (or fails to load). */
+const NodeDetailContent: React.FC<{
+  entity: EntityData | null;
+  infoRows: InfoRow[];
+  onOpenInClassic: () => void;
+  notFoundLabel: string;
+  openInClassicLabel: string;
+}> = ({
+  entity,
+  infoRows,
+  onOpenInClassic,
+  notFoundLabel,
+  openInClassicLabel,
+}) => {
+  const footer = (
+    <div className="px-3 py-2 border-t border-border">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onOpenInClassic}
+        className="w-full gap-1.5 h-7 text-xs"
+        data-testid="open-in-classic-button"
+      >
+        <ExternalLink size={12} />
+        {openInClassicLabel}
+      </Button>
+    </div>
+  );
+
+  if (!entity) {
+    return (
+      <>
+        <div className="px-3 py-3 text-xs text-muted-foreground text-center">
+          {notFoundLabel}
+        </div>
+        {footer}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {infoRows.length > 0 ? (
+        <div className="px-3 py-2.5 space-y-1.5">
+          {infoRows.map((row) => (
+            <div key={row.label} className="flex items-start gap-2 text-xs">
+              <span className="text-muted-foreground mt-0.5 shrink-0">
+                {row.icon}
+              </span>
+              <span className="text-foreground break-words">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="px-3 py-3 text-xs text-muted-foreground">
+          {notFoundLabel}
+        </div>
+      )}
+      {footer}
+    </>
+  );
+};
+
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   entityId,
+  nodeLabel,
+  nodeEntityType,
 }) => {
   const { tGraphMode } = useTranslation();
   const navigate = useNavigate();
@@ -134,6 +232,12 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         const result = await window.kg.entity.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
+        } else {
+          logger.warn('Entity not found for detail overlay', {
+            entityId,
+            success: result?.success,
+            error: (result as unknown as Record<string, unknown>)?.error,
+          });
         }
       } catch (error) {
         logger.error('Failed to fetch entity for detail overlay', { error });
@@ -147,24 +251,23 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
 
   const handleOpenInClassic = () => {
     switchToClassic();
-    const entityType = entity?.entity_type?.toLowerCase() || 'contacts';
+    const type = (
+      entity?.entity_type ||
+      nodeEntityType ||
+      'Contact'
+    ).toLowerCase();
     const route =
-      entityType === 'company'
-        ? `/companies/${entityId}`
-        : `/contacts/${entityId}`;
+      type === 'company' ? `/companies/${entityId}` : `/contacts/${entityId}`;
     navigate(route);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeNodeDetail();
-    }
-  };
-
-  const entityType = entity?.entity_type || 'Contact';
+  const entityType =
+    entity?.entity_type || entity?.type || nodeEntityType || 'Contact';
+  const displayName =
+    entity?.name || entity?.displayName || nodeLabel || 'Unknown';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity ? getInfoRows(entity) : [];
+  const infoRows = entity ? getInfoRows(entity, entityType) : [];
 
   return (
     <div
@@ -172,7 +275,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
       role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(e) => e.key === 'Escape' && closeNodeDetail()}
       tabIndex={-1}
       data-testid="node-detail-overlay"
     >
@@ -184,7 +287,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
             style={{ backgroundColor: color }}
           />
           <h3 className="text-sm font-semibold text-foreground truncate">
-            {loading ? '...' : entity?.name || 'Unknown'}
+            {loading ? '...' : displayName}
           </h3>
           <span
             className="text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0"
@@ -210,45 +313,14 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         <div className="flex items-center justify-center py-6">
           <LoadingSpinner size="xs" centered={false} />
         </div>
-      ) : entity ? (
-        <>
-          {infoRows.length > 0 ? (
-            <div className="px-3 py-2.5 space-y-1.5">
-              {infoRows.map((row) => (
-                <div key={row.label} className="flex items-start gap-2 text-xs">
-                  <span className="text-muted-foreground mt-0.5 shrink-0">
-                    {row.icon}
-                  </span>
-                  <span className="text-foreground break-words">
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="px-3 py-3 text-xs text-muted-foreground">
-              {tGraphMode('nodeDetail.notFound')}
-            </div>
-          )}
-
-          {/* Footer */}
-          <div className="px-3 py-2 border-t border-border">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleOpenInClassic}
-              className="w-full gap-1.5 h-7 text-xs"
-              data-testid="open-in-classic-button"
-            >
-              <ExternalLink size={12} />
-              {tGraphMode('nodeDetail.openInClassic')}
-            </Button>
-          </div>
-        </>
       ) : (
-        <div className="px-3 py-3 text-xs text-muted-foreground text-center">
-          {tGraphMode('nodeDetail.notFound')}
-        </div>
+        <NodeDetailContent
+          entity={entity}
+          infoRows={infoRows}
+          onOpenInClassic={handleOpenInClassic}
+          notFoundLabel={tGraphMode('nodeDetail.notFound')}
+          openInClassicLabel={tGraphMode('nodeDetail.openInClassic')}
+        />
       )}
     </div>
   );

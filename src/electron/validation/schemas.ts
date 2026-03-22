@@ -8,7 +8,15 @@ import * as path from 'node:path';
 import { z } from 'zod';
 
 // ===== COMMON SCHEMAS =====
-export const uuidSchema = z.string().uuid();
+// Accept standard UUID format (8-4-4-4-12) OR legacy 32-char hex IDs created by
+// SQLite migrations via lower(hex(randomblob(16))). Zod 4's z.string().uuid()
+// enforces RFC 4122 version/variant bits which rejects those legacy IDs.
+export const uuidSchema = z
+  .string()
+  .regex(
+    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i,
+    'Invalid UUID'
+  );
 
 /**
  * Safe file path schema — blocks path traversal sequences.

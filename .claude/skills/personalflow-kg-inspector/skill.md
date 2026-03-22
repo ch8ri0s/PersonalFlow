@@ -1,7 +1,7 @@
 ---
 name: personalflow-kg-inspector
 description: Use when debugging Knowledge Graph state, investigating entity/relation data issues, finding orphaned records, or analyzing database integrity. Provides SQL queries and scripts for PersonalFlow's SQLite KG tables.
-allowed-tools: Read, Bash, Grep
+allowed-tools: Read, Bash, Grep, mcp__chrome-devtools__*
 ---
 
 # PersonalFlow Knowledge Graph Inspector
@@ -15,7 +15,57 @@ Queries and scripts for debugging and analyzing PersonalFlow's Knowledge Graph S
 - Checking database integrity after migrations
 - User says "check the data", "what's in the DB", "find orphans", "KG state"
 
-## Database Location
+## Connecting via Chrome DevTools MCP (preferred for live data)
+
+The app exposes `window.kg.*` IPC in the Electron renderer at port **9222** (dev mode only):
+
+```
+1. mcp__chrome-devtools__navigate_page(url="http://localhost:9222/json")
+2. mcp__chrome-devtools__evaluate_script(function="() => document.body.innerText")
+   → find the page with "title": "PersonalFLOW"
+3. mcp__chrome-devtools__list_pages()  → get index
+4. mcp__chrome-devtools__select_page(pageId=<index>)
+5. mcp__chrome-devtools__evaluate_script(function="() => typeof window.kg")
+   → must return "object"
+```
+
+### Live KG queries via IPC
+
+```javascript
+// Entity counts by type
+const types = ['Contact', 'Company', 'Tag', 'Email', 'Phone'];
+const counts = await Promise.all(
+  types.map((t) =>
+    window.kg.entity
+      .getByType({ type: t, lightweight: true })
+      .then((r) => ({
+        type: t,
+        count: (r.data?.entities || r.data || []).length,
+      }))
+  )
+);
+console.table(counts);
+
+// All tags
+const tags = await window.kg.entity.getByType({
+  type: 'Tag',
+  lightweight: true,
+});
+console.log(tags.data?.entities || tags.data);
+
+// Relations for an entity
+const rels = await window.kg.relation.getBatch({ entity_ids: ['<id>'] });
+console.log(rels.data?.['<id>']);
+
+// All tagged_with relations for a contact
+const net = await window.kg.relation.getNetwork({
+  entityId: '<id>',
+  maxDepth: 1,
+});
+console.log(net.data);
+```
+
+## Database Location (for direct SQL access)
 
 Development DB is at the Electron userData path:
 

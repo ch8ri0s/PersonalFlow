@@ -36,6 +36,8 @@ export interface GraphStats {
 export interface GraphModeState {
   centerEntityId: string | null;
   selectedNodeId: string | null;
+  selectedNodeLabel: string | null;
+  selectedNodeEntityType: string | null;
   zoom: number;
   searchOverlayOpen: boolean;
   filterPanelOpen: boolean;
@@ -125,7 +127,11 @@ interface UIActions {
   openGraphSearch: () => void;
   closeGraphSearch: () => void;
   toggleGraphFilter: () => void;
-  openNodeDetail: (nodeId: string) => void;
+  openNodeDetail: (
+    nodeId: string,
+    nodeLabel?: string,
+    nodeEntityType?: string
+  ) => void;
   closeNodeDetail: () => void;
   closeAllGraphOverlays: () => void;
   setGraphDegrees: (degrees: number) => void;
@@ -191,6 +197,8 @@ export type UIStore = UIState & UIActions;
 const initialGraphMode: GraphModeState = {
   centerEntityId: null,
   selectedNodeId: null,
+  selectedNodeLabel: null,
+  selectedNodeEntityType: null,
   zoom: 1,
   searchOverlayOpen: false,
   filterPanelOpen: false,
@@ -427,12 +435,18 @@ export const useUIStore = create<UIStore>()(
           'toggleGraphFilter'
         ),
 
-      openNodeDetail: (nodeId: string) =>
+      openNodeDetail: (
+        nodeId: string,
+        nodeLabel?: string,
+        nodeEntityType?: string
+      ) =>
         set(
           (state) => ({
             graphMode: {
               ...state.graphMode,
               selectedNodeId: nodeId,
+              selectedNodeLabel: nodeLabel ?? null,
+              selectedNodeEntityType: nodeEntityType ?? null,
               nodeDetailOpen: true,
             },
           }),
@@ -447,6 +461,8 @@ export const useUIStore = create<UIStore>()(
               ...state.graphMode,
               nodeDetailOpen: false,
               selectedNodeId: null,
+              selectedNodeLabel: null,
+              selectedNodeEntityType: null,
             },
           }),
           false,

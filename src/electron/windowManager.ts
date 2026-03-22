@@ -58,9 +58,9 @@ function setupCSP(): void {
     : [
         "default-src 'self'",
         "script-src 'self'", // No unsafe-inline/eval in production
-        "style-src 'self' 'unsafe-inline'", // Some CSS-in-JS requires this
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // CSS-in-JS + external fonts
         "img-src 'self' data: blob:",
-        "font-src 'self' data:",
+        "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
         `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
         "worker-src 'self' blob:",
         'upgrade-insecure-requests',

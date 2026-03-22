@@ -19,12 +19,12 @@ const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 /** Map graphViewMode to the relation types to filter by (empty = no filter) */
 const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
   workRelationships: ['works_at'],
-  tagLinked: ['tagged_with'],
+  // Tag mode shows full 3-band layout: tagged_with (Tag→Contact) + works_at (Contact→Company)
+  tagLinked: ['tagged_with', 'works_at'],
 };
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
-  const graphRefreshTrigger = useUIStore((state) => state.graphRefreshTrigger);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
@@ -33,8 +33,12 @@ export const GraphModeCanvas: React.FC = () => {
   // Register keyboard shortcuts
   useGraphModeKeyboard();
 
-  const handleNodeClick = (nodeId: string) => {
-    openNodeDetail(nodeId);
+  const handleNodeClick = (
+    nodeId: string,
+    nodeLabel?: string,
+    nodeEntityType?: string
+  ) => {
+    openNodeDetail(nodeId, nodeLabel, nodeEntityType);
   };
 
   const handleNodeDoubleClick = (nodeId: string) => {
@@ -56,11 +60,7 @@ export const GraphModeCanvas: React.FC = () => {
       {/* Full-screen graph */}
       <div className="absolute inset-0">
         <KnowledgeGraphView
-          showAll={!graphMode.centerEntityId}
-          entityId={graphMode.centerEntityId || undefined}
-          degrees={graphMode.degrees}
           filterByRelationType={filterByRelationType}
-          refreshTrigger={graphRefreshTrigger}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
         />
@@ -73,7 +73,11 @@ export const GraphModeCanvas: React.FC = () => {
 
       <Suspense fallback={null}>
         {graphMode.nodeDetailOpen && graphMode.selectedNodeId && (
-          <NodeDetailOverlay entityId={graphMode.selectedNodeId} />
+          <NodeDetailOverlay
+            entityId={graphMode.selectedNodeId}
+            nodeLabel={graphMode.selectedNodeLabel ?? undefined}
+            nodeEntityType={graphMode.selectedNodeEntityType ?? undefined}
+          />
         )}
       </Suspense>
     </div>

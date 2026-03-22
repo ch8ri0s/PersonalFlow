@@ -2,6 +2,7 @@
 // Helper functions for useExpandCollapseGraph — extracted to keep hook file under max-lines limit.
 
 import { MultiGraph } from 'graphology';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
 import forceLayout from 'graphology-layout-force';
 import louvain from 'graphology-communities-louvain';
 import betweennessCentrality from 'graphology-metrics/centrality/betweenness';
@@ -12,15 +13,18 @@ import type {
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** Radius (px) for deterministic initial position of new nodes */
-export const INITIAL_POSITION_RADIUS = 100;
-/** Y-band assignments for layered (Tags mode) layout — fraction of graph space */
+/** Radius (graph units) for deterministic initial position of new nodes.
+ * Larger radius ensures contacts spread apart from company nodes. */
+export const INITIAL_POSITION_RADIUS = 200;
+/** Fallback Y positions (Sigma Y-up: positive = top). Tags top, Contacts middle, Companies bottom. */
 export const LAYERED_Y_BANDS: Record<string, number> = {
-  Tag: 0.15,
-  Contact: 0.5,
-  Company: 0.85,
+  Tag: 300,
+  Contact: 0,
+  Company: -300,
 };
-/** Graph coordinate space height used for layered layout Y assignment */
+/** Minimum horizontal gap between nodes in the same band */
+export const LAYERED_X_GAP = 60;
+/** Graph coordinate space height used for layered layout Y assignment (legacy, kept for compat) */
 export const LAYERED_GRAPH_HEIGHT = 10;
 /** Mass multiplier for Company nodes in hub-spoke (All/Work) layout */
 export const COMPANY_MASS = 5;
@@ -145,11 +149,53 @@ export function bfsReachableFromSeeds(
   return survivors;
 }
 
-/** Count visible (non-hidden) nodes in the graph. */
-export function countVisibleNodes(graph: MultiGraph): number {
+/**
+ * Count visible (non-hidden) nodes in the graph.
+ * When filterByRelationType is provided, also excludes nodes that have
+ * no edges matching the filter (mirrors the nodeReducer visual filter).
+ */
+export function countVisibleNodes(
+  graph: MultiGraph,
+  filterByRelationType?: string[]
+): number {
   let count = 0;
-  graph.forEachNode((_id, attrs) => {
-    if (!attrs.hidden) count++;
+  graph.forEachNode((id, attrs) => {
+    if (attrs.hidden) return;
+    // When a relation type filter is active, skip nodes with no matching edges
+    if (filterByRelationType && filterByRelationType.length > 0) {
+      let hasMatchingEdge = false;
+      graph.forEachEdge(id, (_edge, edgeAttrs) => {
+        if (hasMatchingEdge) return;
+        const relType = edgeAttrs.relationType as string | undefined;
+        if (relType && filterByRelationType.includes(relType)) {
+          hasMatchingEdge = true;
+        }
+      });
+      if (!hasMatchingEdge) return;
+    }
+    count++;
+  });
+  return count;
+}
+
+export function countVisibleEdges(
+  graph: MultiGraph,
+  filterByRelationType?: string[]
+): number {
+  let count = 0;
+  graph.forEachEdge((_id, attrs, src, tgt) => {
+    if (attrs.hidden) return;
+    // Only count edges where both endpoints are visible
+    if (
+      graph.getNodeAttribute(src, 'hidden') ||
+      graph.getNodeAttribute(tgt, 'hidden')
+    )
+      return;
+    if (filterByRelationType && filterByRelationType.length > 0) {
+      const relType = attrs.relationType as string | undefined;
+      if (!relType || !filterByRelationType.includes(relType)) return;
+    }
+    count++;
   });
   return count;
 }
@@ -157,25 +203,94 @@ export function countVisibleNodes(graph: MultiGraph): number {
 /**
  * Hides seed nodes that don't meet the minimum connection threshold.
  * minConnections:
- *   0 = show all nodes (orphans included)
- *   1 = show nodes with at least 1 seed-to-seed edge
- *   2 = show nodes with at least 2 seed-to-seed edges (default)
+ *   0 = show all tagged nodes (orphan contacts shown, untagged-with nodes hidden)
+ *   1 = show tags with at least 1 contact, and their connected contacts/companies
+ *   2 = show tags with at least 2 contacts, and their connected contacts/companies
+ *
+ * In tag mode (isTagMode=true) the filter is ALWAYS applied from the Tag node
+ * perspective, even for minConnections=0:
+ *   - Company nodes are hidden (they have no tagged_with edges and corrupt the
+ *     camera extent if left visible in the graphology graph)
+ *   - Contact nodes with no tagged_with edges are hidden (consistent with the
+ *     Sigma nodeReducer which hides nodes with no matching-filter edges)
+ *   - minConnections additionally gates how many contacts a Tag must have
+ *
+ * This ensures graphExtent() only measures the visible layered bands,
+ * preventing camera zoom-out to huge Company Y-coordinates.
  */
 export function applyMinConnectionsFilter(
   graph: MultiGraph,
   seedIdSet: Set<string>,
-  minConnections: number
+  minConnections: number,
+  isTagMode = false,
+  filterByRelationType?: string[]
 ): void {
-  if (minConnections <= 0) return;
+  if (!isTagMode && minConnections <= 0) return;
 
+  if (isTagMode) {
+    // Tag mode: tag-centered cascade.
+    // Step 1: Show only Tag nodes that have >= minConnections tagged_with contacts.
+    // (minConnections=0 means any tag with ≥0 contacts, i.e. all tags)
+    const effectiveMin = Math.max(0, minConnections);
+    const visibleTagIds = new Set<string>();
+    graph.forEachNode((id, attrs) => {
+      if (!attrs.isSeed || attrs.entityType !== 'Tag') return;
+      let contactCount = 0;
+      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
+        const relType = edgeAttrs.relationType as string | undefined;
+        if (relType !== 'tagged_with') return;
+        const neighborId = src === id ? tgt : src;
+        if (seedIdSet.has(neighborId)) contactCount++;
+      });
+      const show = contactCount >= effectiveMin;
+      graph.setNodeAttribute(id, 'hidden', !show);
+      if (show) visibleTagIds.add(id);
+    });
+
+    // Step 2: Show only Contact nodes that have at least one tagged_with edge
+    // pointing to a visible Tag. Contacts with no tagged_with edges at all are
+    // hidden so they don't bloat the camera extent.
+    const visibleContactIds = new Set<string>();
+    graph.forEachNode((id, attrs) => {
+      if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
+      let hasVisibleTag = false;
+      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
+        if (hasVisibleTag) return;
+        const relType = edgeAttrs.relationType as string | undefined;
+        if (relType !== 'tagged_with') return;
+        const neighborId = src === id ? tgt : src;
+        if (visibleTagIds.has(neighborId)) hasVisibleTag = true;
+      });
+      graph.setNodeAttribute(id, 'hidden', !hasVisibleTag);
+      if (hasVisibleTag) visibleContactIds.add(id);
+    });
+
+    // Step 3: Hide ALL Company nodes in tag mode — they have no tagged_with
+    // edges and are already hidden by the Sigma nodeReducer. Keeping them
+    // graphology-visible would corrupt graphExtent() and zoom the camera out
+    // to the Company Y-band coordinates, making the tag/contact bands invisible.
+    graph.forEachNode((id, attrs) => {
+      if (!attrs.isSeed || attrs.entityType !== 'Company') return;
+      graph.setNodeAttribute(id, 'hidden', true);
+    });
+
+    void visibleContactIds; // suppress unused-var warning (kept for future cascade use)
+    return;
+  }
+
+  // All/Work mode: filter all seed nodes by their seed-to-seed edge count.
+  // Only count edges matching the active relation type filter (if any).
   const neighborSets = new Map<string, Set<string>>();
-  graph.forEachEdge((_edge, _attrs, src, tgt) => {
-    if (seedIdSet.has(src) && seedIdSet.has(tgt)) {
-      if (!neighborSets.has(src)) neighborSets.set(src, new Set());
-      if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
-      neighborSets.get(src)!.add(tgt);
-      neighborSets.get(tgt)!.add(src);
+  graph.forEachEdge((_edge, edgeAttrs, src, tgt) => {
+    if (!seedIdSet.has(src) || !seedIdSet.has(tgt)) return;
+    if (filterByRelationType && filterByRelationType.length > 0) {
+      const relType = edgeAttrs.relationType as string | undefined;
+      if (!relType || !filterByRelationType.includes(relType)) return;
     }
+    if (!neighborSets.has(src)) neighborSets.set(src, new Set());
+    if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
+    neighborSets.get(src)!.add(tgt);
+    neighborSets.get(tgt)!.add(src);
   });
   const connectionCounts = new Map<string, number>(
     [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
@@ -205,7 +320,7 @@ export function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
  * Each pair of nodes in the same band pushes apart on X until MIN_X_GAP apart.
  */
 export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
-  const MIN_X_GAP = 1.5;
+  const MIN_X_GAP = 50;
   const MAX_PASSES = 20;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     let moved = false;
@@ -230,24 +345,18 @@ export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
 
 /**
  * Layered layout for Tags mode:
- * 1. Assign Y coordinates by entity type band (Tag → Contact → Company)
- * 2. Spread nodes horizontally within each band via simple repulsion
+ * 1. Assign fixed Y coordinates by entity type band (Tag=0, Contact=10, Company=20)
+ * 2. Distribute nodes evenly across X within each band
+ *
+ * Y values are absolute (not fractions of spread) so band separation is
+ * consistent regardless of node count or current camera zoom.
  */
 export function runLayeredLayout(graph: MultiGraph): void {
-  const xs: number[] = [];
-  graph.forEachNode((_, attrs) => {
-    if (!attrs.hidden) xs.push(attrs.x as number);
-  });
-  const minX = xs.length ? Math.min(...xs) : 0;
-  const maxX = xs.length ? Math.max(...xs) : LAYERED_GRAPH_HEIGHT;
-  const spread = Math.max(maxX - minX, LAYERED_GRAPH_HEIGHT);
-
   const bands: Record<string, string[]> = { Tag: [], Contact: [], Company: [] };
+
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
     const entityType = attrs.entityType as string;
-    const yFraction = LAYERED_Y_BANDS[entityType] ?? LAYERED_Y_BANDS['Contact'];
-    graph.setNodeAttribute(id, 'y', yFraction * spread);
     if (bands[entityType] !== undefined) {
       bands[entityType].push(id);
     } else {
@@ -255,15 +364,51 @@ export function runLayeredLayout(graph: MultiGraph): void {
     }
   });
 
+  // Minimum gap = 2× max node size so nodes never overlap.
+  // Node sizes: Company=14, Contact/Tag=10 → min gap = 30 units.
+  // IDEAL_GAP is large enough to prevent visual crowding at any zoom level.
+  // No upper cap — the camera will zoom to fit regardless of total width.
+  const MIN_GAP = 30;
+  const IDEAL_GAP = 150; // generous spacing — camera zooms to fit
+
+  const computedBandWidths: number[] = [];
+
   for (const ids of Object.values(bands)) {
-    if (ids.length > 1) {
-      const step = spread / (ids.length + 1);
-      ids.forEach((id, idx) => {
-        graph.setNodeAttribute(id, 'x', minX + step * (idx + 1));
-      });
-      spreadHorizontally(graph, ids);
+    if (ids.length === 0) {
+      computedBandWidths.push(0);
+      continue;
     }
+    if (ids.length === 1) {
+      graph.setNodeAttribute(ids[0], 'x', 0);
+      computedBandWidths.push(0);
+      continue;
+    }
+    // Use IDEAL_GAP but never less than MIN_GAP (no overlap guarantee)
+    const gap = Math.max(MIN_GAP, IDEAL_GAP);
+    const totalWidth = (ids.length - 1) * gap;
+    const startX = -(totalWidth / 2);
+    ids.forEach((id, idx) => {
+      graph.setNodeAttribute(id, 'x', startX + idx * gap);
+    });
+    computedBandWidths.push(totalWidth);
   }
+
+  // Y separation: 1.5× the widest band width so bands don't visually merge, min 2000.
+  // Sigma uses math coordinates (Y-up): positive Y = top of screen.
+  // Layout: Tags top (+Y), Contacts middle (0), Companies bottom (−Y).
+  const ySeparation = Math.max(Math.max(...computedBandWidths) * 1.5, 2000);
+
+  const yBands: Record<string, number> = {
+    Tag: ySeparation,
+    Contact: 0,
+    Company: -ySeparation,
+  };
+
+  graph.forEachNode((id, attrs) => {
+    if (attrs.hidden) return;
+    const entityType = attrs.entityType as string;
+    graph.setNodeAttribute(id, 'y', yBands[entityType] ?? 0);
+  });
 }
 
 /**
@@ -286,6 +431,56 @@ export function runHubSpokeLayout(
       repulsion: settings?.repulsion ?? 0.1,
       gravity: settings?.gravity ?? 0.0001,
     },
+  });
+}
+
+/**
+ * Run ForceAtlas2 on only the visible (non-hidden) nodes.
+ *
+ * Builds a temporary subgraph with visible nodes and their visible edges,
+ * runs FA2, then copies the computed positions back to the main graph.
+ * This prevents hidden nodes from occupying space in the force simulation
+ * and produces a cleaner, more spread-out layout for filtered views.
+ */
+export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
+  const sub = new MultiGraph();
+
+  // Add visible nodes — preserve fixed attribute for pinned nodes
+  graph.forEachNode((id, attrs) => {
+    if (attrs.hidden) return;
+    sub.addNode(id, {
+      x: attrs.x as number,
+      y: attrs.y as number,
+      mass: attrs.entityType === 'Company' ? COMPANY_MASS : 1,
+      fixed: attrs.fixed === true,
+    });
+  });
+
+  if (sub.order < 2) return;
+
+  // Add edges between visible nodes (skip hidden edges)
+  graph.forEachEdge((_edge, attrs, src, tgt) => {
+    if (attrs.hidden) return;
+    if (!sub.hasNode(src) || !sub.hasNode(tgt)) return;
+    sub.addEdge(src, tgt);
+  });
+
+  const iterations = sub.order > 2000 ? 100 : 50;
+  forceAtlas2.assign(sub, {
+    iterations,
+    settings: {
+      gravity: 0.05,
+      scalingRatio: sub.order > 500 ? 20 : sub.order > 100 ? 15 : 10,
+      barnesHutOptimize: sub.order > 500,
+      strongGravityMode: false,
+      slowDown: 5,
+    },
+  });
+
+  // Copy computed positions back to the main graph
+  sub.forEachNode((id, attrs) => {
+    graph.setNodeAttribute(id, 'x', attrs.x);
+    graph.setNodeAttribute(id, 'y', attrs.y);
   });
 }
 
@@ -342,8 +537,10 @@ export function resetBridgeFingerprint(): void {
 }
 
 /**
- * Compute betweenness centrality and mark nodes in the top 10% (or score > 0.15)
- * as `isBridge: true`. All other nodes get `isBridge: false`.
+ * Compute betweenness centrality and mark true bridge nodes —
+ * those whose score exceeds 3× the median non-zero score.
+ * This dynamic threshold adapts to graph density, avoiding the
+ * "almost every node is highlighted" problem of fixed cutoffs.
  */
 export function markBridges(graph: MultiGraph): void {
   const fingerprint = `${graph.order}:${graph.size}`;
@@ -355,16 +552,20 @@ export function markBridges(graph: MultiGraph): void {
   }
   try {
     const scores = betweennessCentrality(graph);
-    const values = Object.values(scores).sort((a, b) => b - a);
-    // Top-10% threshold: node qualifies if score >= 0.15 OR in top 10% by rank
-    const top10Threshold = values[Math.floor(values.length * 0.1)] ?? 0;
+    const nonZero = Object.values(scores)
+      .filter((v) => v > 0)
+      .sort((a, b) => a - b);
+    // Median of non-zero scores — robust against the many zero-score leaf nodes
+    const median =
+      nonZero.length > 0 ? nonZero[Math.floor(nonZero.length / 2)] : 0;
+    // 3× median picks only clear outliers; cap at 5% of nodes max
+    const dynamicThreshold = median * 3;
+    const sorted = Object.values(scores).sort((a, b) => b - a);
+    const top5Threshold = sorted[Math.floor(sorted.length * 0.05)] ?? 0;
+    const threshold = Math.max(dynamicThreshold, top5Threshold);
     graph.forEachNode((id) => {
       const score = scores[id] ?? 0;
-      graph.setNodeAttribute(
-        id,
-        'isBridge',
-        score >= 0.15 || score >= top10Threshold
-      );
+      graph.setNodeAttribute(id, 'isBridge', score > threshold && score > 0);
     });
   } catch {
     graph.forEachNode((id) => graph.setNodeAttribute(id, 'isBridge', false));

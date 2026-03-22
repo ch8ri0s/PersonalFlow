@@ -110,12 +110,12 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
       const result = await window.kg.invoke('macContacts:resetAllImports', {});
       if (result?.success) {
         setConfirmingDelete(false);
-        onRefresh?.();
+        if (service) onRefresh(service.id);
       }
     } finally {
       setDeleting(false);
     }
-  }, [confirmingDelete, onRefresh]);
+  }, [confirmingDelete, onRefresh, service]);
 
   // Reset confirmation state when dialog closes
   useEffect(() => {

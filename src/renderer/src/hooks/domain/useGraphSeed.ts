@@ -62,19 +62,45 @@ function entityToLabel(entity: LightweightEntity, entityType: string): string {
   return entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
 }
 
+/** Approximate initial Y positions (Sigma Y-up: positive = top of screen).
+ * runLayeredLayout will recompute final Y and X based on actual node counts.
+ * These just prevent a jarring initial jump from circle to layered layout. */
+const TAG_MODE_Y_BANDS: Record<string, number> = {
+  Tag: 15000,
+  Contact: 0,
+  Company: -15000,
+};
+
 function toSigmaNode(
   entity: LightweightEntity,
   entityType: string,
   index: number,
-  total: number
+  bandTotal: number,
+  isTagMode: boolean
 ): SigmaNodeAttributes {
-  // Deterministic initial position — circular spread avoids random layout churn on refetch
-  const angle = (2 * Math.PI * index) / Math.max(total, 1);
+  let x: number;
+  let y: number;
+
+  if (isTagMode) {
+    // Pre-position at the correct Y band. runLayeredLayout will refine X
+    // spacing after seed edges load, but having correct Y from the start
+    // avoids a jarring jump from circle to bands.
+    y = TAG_MODE_Y_BANDS[entityType] ?? TAG_MODE_Y_BANDS['Contact'];
+    // Spread evenly across X using the same 60-unit gap as runLayeredLayout
+    const bandWidth = Math.max(bandTotal - 1, 1) * 60;
+    x = bandTotal > 1 ? -(bandWidth / 2) + index * 60 : 0;
+  } else {
+    // Circular spread — avoids random layout churn on refetch
+    const angle = (2 * Math.PI * index) / Math.max(bandTotal, 1);
+    x = 50 + 40 * Math.cos(angle);
+    y = 50 + 40 * Math.sin(angle);
+  }
+
   return {
     id: entity.id,
     label: entityToLabel(entity, entityType),
-    x: 50 + 40 * Math.cos(angle),
-    y: 50 + 40 * Math.sin(angle),
+    x,
+    y,
     size: sigmaNodeSize(entityType),
     color: sigmaNodeColor(entityType),
     entityType,
@@ -105,43 +131,112 @@ export function useGraphSeed({
     setIsLoading(true);
     setError(null);
     try {
-      // tagLinked mode: contacts + tags (no companies)
-      // all/work modes: contacts + companies
       const isTagMode = viewMode === 'tagLinked';
-      const secondaryType = isTagMode ? 'Tag' : 'Company';
 
-      const [contactsResult, secondaryResult] = await Promise.all([
-        window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
-        window.kg.entity.getByType({ type: secondaryType, lightweight: true }),
-      ]);
+      if (isTagMode) {
+        // Tag mode: fetch all 3 types for the layered layout
+        // Tags (top) → Contacts (middle) → Companies (bottom)
+        const [contactsResult, tagsResult, companiesResult] = await Promise.all(
+          [
+            window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
+            window.kg.entity.getByType({ type: 'Tag', lightweight: true }),
+            window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+          ]
+        );
 
-      const contactEntities =
-        contactsResult.data?.entities || contactsResult.data || [];
-      const secondaryEntities =
-        secondaryResult.data?.entities || secondaryResult.data || [];
+        const contactEntities =
+          contactsResult.data?.entities || contactsResult.data || [];
+        const tagEntities = tagsResult.data?.entities || tagsResult.data || [];
+        const companyEntities =
+          companiesResult.data?.entities || companiesResult.data || [];
 
-      const contacts = Array.isArray(contactEntities) ? contactEntities : [];
-      const secondary = Array.isArray(secondaryEntities)
-        ? secondaryEntities
-        : [];
+        const contacts = Array.isArray(contactEntities) ? contactEntities : [];
+        const tags = Array.isArray(tagEntities) ? tagEntities : [];
+        const companies = Array.isArray(companyEntities) ? companyEntities : [];
 
-      // Sort by updated_at DESC — no slice, show entire contact base
-      const sortedContacts = [...contacts].sort(
-        (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-      );
-      const sortedSecondary = [...secondary].sort(
-        (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-      );
+        const sortedContacts = [...contacts].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
+        const sortedTags = [...tags].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
+        const sortedCompanies = [...companies].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
 
-      const total = sortedContacts.length + sortedSecondary.length;
-      const nodes: SigmaNodeAttributes[] = [
-        ...sortedContacts.map((e, i) => toSigmaNode(e, 'Contact', i, total)),
-        ...sortedSecondary.map((e, i) =>
-          toSigmaNode(e, secondaryType, sortedContacts.length + i, total)
-        ),
-      ];
+        const nodes: SigmaNodeAttributes[] = [
+          ...sortedTags.map((e, i) =>
+            toSigmaNode(e, 'Tag', i, sortedTags.length, true)
+          ),
+          ...sortedContacts.map((e, i) =>
+            toSigmaNode(e, 'Contact', i, sortedContacts.length, true)
+          ),
+          ...sortedCompanies.map((e, i) =>
+            toSigmaNode(e, 'Company', i, sortedCompanies.length, true)
+          ),
+        ];
 
-      setSeedNodes(nodes);
+        setSeedNodes(nodes);
+      } else if (viewMode === 'workRelationships') {
+        // Work mode: company-centered — seed only Companies.
+        // Contacts appear when a Company node is expanded (clicked).
+        const companiesResult = await window.kg.entity.getByType({
+          type: 'Company',
+          lightweight: true,
+        });
+
+        const companyEntities2 =
+          companiesResult.data?.entities || companiesResult.data || [];
+        const companies = Array.isArray(companyEntities2)
+          ? companyEntities2
+          : [];
+
+        const sortedCompanies = [...companies].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
+
+        const nodes: SigmaNodeAttributes[] = sortedCompanies.map((e, i) =>
+          toSigmaNode(e, 'Company', i, sortedCompanies.length, false)
+        );
+
+        setSeedNodes(nodes);
+      } else {
+        // All mode: contacts + companies, circular spread
+        const [contactsResult, companiesResult] = await Promise.all([
+          window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
+          window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+        ]);
+
+        const contactEntities2 =
+          contactsResult.data?.entities || contactsResult.data || [];
+        const companyEntities2 =
+          companiesResult.data?.entities || companiesResult.data || [];
+        const contacts = Array.isArray(contactEntities2)
+          ? contactEntities2
+          : [];
+        const companies = Array.isArray(companyEntities2)
+          ? companyEntities2
+          : [];
+
+        const sortedContacts = [...contacts].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
+        const sortedCompanies = [...companies].sort(
+          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
+        );
+
+        const total = sortedContacts.length + sortedCompanies.length;
+        const nodes: SigmaNodeAttributes[] = [
+          ...sortedContacts.map((e, i) =>
+            toSigmaNode(e, 'Contact', i, total, false)
+          ),
+          ...sortedCompanies.map((e, i) =>
+            toSigmaNode(e, 'Company', sortedContacts.length + i, total, false)
+          ),
+        ];
+
+        setSeedNodes(nodes);
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to fetch seed data';

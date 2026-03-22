@@ -13,6 +13,12 @@ vi.mock('graphology-layout-force', () => ({
   },
 }));
 
+vi.mock('graphology-layout-forceatlas2', () => ({
+  default: {
+    assign: vi.fn(),
+  },
+}));
+
 vi.mock('graphology-communities-louvain', () => ({
   default: vi.fn(() => ({})),
 }));
@@ -27,10 +33,15 @@ vi.mock('../../../utils/logger', () => ({
 }));
 
 const mockNetwork = vi.fn();
+const mockGetBatch = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Default: seed edge population gets empty responses
+  // Default: seed edge population gets empty batch response
+  mockGetBatch.mockResolvedValue({
+    success: true,
+    data: {},
+  });
   mockNetwork.mockResolvedValue({
     success: true,
     data: { nodes: [], edges: [] },
@@ -38,6 +49,7 @@ beforeEach(() => {
   (window as any).kg = {
     relation: {
       network: mockNetwork,
+      getBatch: mockGetBatch,
     },
     invoke: vi.fn(),
   };
@@ -49,9 +61,22 @@ afterEach(() => {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/**
+ * Convert short test IDs (e.g. 's1') to valid UUIDs.
+ * The hook filters non-UUID IDs before sending to getBatch.
+ */
+function U(shortId: string): string {
+  const hex = Array.from(shortId)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
+    .join('')
+    .padEnd(12, '0')
+    .slice(0, 12);
+  return `00000000-0000-4000-8000-${hex}`;
+}
+
 function makeSeedNode(id: string, entityType = 'Contact'): SigmaNodeAttributes {
   return {
-    id,
+    id: U(id),
     label: `Node ${id}`,
     x: 50,
     y: 50,
@@ -107,8 +132,8 @@ describe('useExpandCollapseGraph', () => {
       );
 
       expect(result.current.graph.order).toBe(2);
-      expect(result.current.graph.hasNode('s1')).toBe(true);
-      expect(result.current.graph.hasNode('s2')).toBe(true);
+      expect(result.current.graph.hasNode(U('s1'))).toBe(true);
+      expect(result.current.graph.hasNode(U('s2'))).toBe(true);
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
       expect(result.current.mirrorState.expandedNodeIds.size).toBe(0);
       expect(result.current.mirrorState.selectedNodeId).toBeNull();
@@ -119,7 +144,9 @@ describe('useExpandCollapseGraph', () => {
       const { result } = renderHook(() =>
         useExpandCollapseGraph({ seedNodes: seeds })
       );
-      expect(result.current.graph.getNodeAttribute('s1', 'isSeed')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'isSeed')).toBe(
+        true
+      );
     });
   });
 
@@ -127,7 +154,7 @@ describe('useExpandCollapseGraph', () => {
     it('calls window.kg.relation.network on expand', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -135,16 +162,16 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
-      expect(mockNetwork).toHaveBeenCalledWith('s1', 1);
+      expect(mockNetwork).toHaveBeenCalledWith(U('s1'), 1);
     });
 
     it('adds new nodes to the graph after expand', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [
+        makeNetworkResponse(U('s1'), [
           { id: 'n1', name: 'Neighbor 1' },
           { id: 'n2', name: 'Neighbor 2' },
         ])
@@ -155,7 +182,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.graph.hasNode('n1')).toBe(true);
@@ -166,7 +193,7 @@ describe('useExpandCollapseGraph', () => {
     it('marks expanded node as expanded: true', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -174,10 +201,10 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         true
       );
     });
@@ -185,7 +212,7 @@ describe('useExpandCollapseGraph', () => {
     it('updates mirror state after expand', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -193,17 +220,19 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
-      expect(result.current.mirrorState.expandedNodeIds.has('s1')).toBe(true);
+      expect(result.current.mirrorState.expandedNodeIds.has(U('s1'))).toBe(
+        true
+      );
     });
 
     it('sets edges on graph after expand', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -211,7 +240,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.graph.size).toBeGreaterThanOrEqual(1);
@@ -220,7 +249,7 @@ describe('useExpandCollapseGraph', () => {
     it('records lastExpansion for undo', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -228,11 +257,11 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.lastExpansion).not.toBeNull();
-      expect(result.current.lastExpansion!.nodeId).toBe('s1');
+      expect(result.current.lastExpansion!.nodeId).toBe(U('s1'));
       expect(result.current.lastExpansion!.addedNodeIds).toContain('n1');
     });
   });
@@ -245,14 +274,14 @@ describe('useExpandCollapseGraph', () => {
         name: `Neighbor ${i}`,
       }));
 
-      mockNetwork.mockResolvedValue(makeNetworkResponse('s1', neighbors));
+      mockNetwork.mockResolvedValue(makeNetworkResponse(U('s1'), neighbors));
 
       const { result } = renderHook(() =>
         useExpandCollapseGraph({ seedNodes: seeds })
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // Count non-seed nodes
@@ -271,18 +300,18 @@ describe('useExpandCollapseGraph', () => {
         name: `Neighbor ${i}`,
       }));
 
-      mockNetwork.mockResolvedValue(makeNetworkResponse('s1', neighbors));
+      mockNetwork.mockResolvedValue(makeNetworkResponse(U('s1'), neighbors));
 
       const { result } = renderHook(() =>
         useExpandCollapseGraph({ seedNodes: seeds })
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(
-        result.current.graph.getNodeAttribute('s1', 'remainingNeighborCount')
+        result.current.graph.getNodeAttribute(U('s1'), 'remainingNeighborCount')
       ).toBe(5);
     });
   });
@@ -298,8 +327,8 @@ describe('useExpandCollapseGraph', () => {
       }));
 
       mockNetwork.mockImplementation(async (nodeId: string) => {
-        if (nodeId === 's1') {
-          return makeNetworkResponse('s1', neighbors);
+        if (nodeId === U('s1')) {
+          return makeNetworkResponse(U('s1'), neighbors);
         }
         // Leaf auto-expand returns one extra neighbor
         return makeNetworkResponse(nodeId, [
@@ -311,37 +340,27 @@ describe('useExpandCollapseGraph', () => {
         useExpandCollapseGraph({ seedNodes: seeds })
       );
 
-      // Set hiddenNeighborCount on leaf nodes after first expand
-      // Note: the hook sets hiddenNeighborCount: 0 for new nodes by default,
-      // so we need the leaf condition to be true. We'll need to modify the seed
-      // or accept that with default 0, no auto-expand fires.
-      // Since the hook checks graph.getNodeAttribute(id, 'hiddenNeighborCount') === 1
-      // and new nodes have 0, the auto-expand won't fire unless we set it.
-      // This tests that when the condition IS met, it caps at 10.
-
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // Since new nodes get hiddenNeighborCount: 0, auto-expand does not fire.
       // This is correct behavior — only nodes with hiddenNeighborCount === 1
-      // trigger auto-expand. The call count should be 2: seed edge population
-      // for s1 on mount + the explicit expand of s1.
-      expect(mockNetwork).toHaveBeenCalledTimes(2);
+      // trigger auto-expand. The call count should be 1: the explicit expand of s1.
+      // (Seed edge population now uses getBatch, not per-seed network calls.)
+      expect(mockNetwork).toHaveBeenCalledTimes(1);
     });
 
-    it('fires auto-expand for nodes with hiddenNeighborCount === 1', async () => {
+    it('does not auto-expand leaf nodes (auto-expand removed)', async () => {
       const seeds = [makeSeedNode('s1')];
 
       // Set up: s1 expand returns one neighbor that already exists in graph
-      // with hiddenNeighborCount = 1
+      // with hiddenNeighborCount = 1. Previously this triggered auto-expand;
+      // now it should NOT (auto-expand was removed for performance).
       mockNetwork.mockImplementation(async (nodeId: string) => {
-        if (nodeId === 's1') {
-          return makeNetworkResponse('s1', [{ id: 'leaf1', name: 'Leaf 1' }]);
-        }
-        if (nodeId === 'leaf1') {
-          return makeNetworkResponse('leaf1', [
-            { id: 'child1', name: 'Child 1' },
+        if (nodeId === U('s1')) {
+          return makeNetworkResponse(U('s1'), [
+            { id: 'leaf1', name: 'Leaf 1' },
           ]);
         }
         return { success: true, data: { nodes: [], edges: [] } };
@@ -351,10 +370,7 @@ describe('useExpandCollapseGraph', () => {
         useExpandCollapseGraph({ seedNodes: seeds })
       );
 
-      // Manually set up a pre-existing node with hiddenNeighborCount=1 so
-      // when expand adds it, the auto-expand condition fires.
-      // Since the hook creates new nodes with hiddenNeighborCount: 0,
-      // we need to test with a node already in the graph.
+      // Manually set up a pre-existing node with hiddenNeighborCount=1
       act(() => {
         result.current.graph.addNode('leaf1', {
           label: 'Leaf 1',
@@ -373,12 +389,12 @@ describe('useExpandCollapseGraph', () => {
       });
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
-      // seed edge population for s1 + s1 expand call + leaf1 auto-expand call
-      expect(mockNetwork).toHaveBeenCalledTimes(3);
-      expect(mockNetwork).toHaveBeenCalledWith('leaf1', 1);
+      // Only the explicit s1 expand call fires — no auto-expand of leaf1
+      expect(mockNetwork).toHaveBeenCalledTimes(1);
+      expect(mockNetwork).toHaveBeenCalledWith(U('s1'), 1);
     });
   });
 
@@ -386,7 +402,7 @@ describe('useExpandCollapseGraph', () => {
     it('hides orphaned nodes on collapse (BFS from seeds)', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -395,7 +411,7 @@ describe('useExpandCollapseGraph', () => {
 
       // Expand s1 to add n1
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.graph.hasNode('n1')).toBe(true);
@@ -403,10 +419,10 @@ describe('useExpandCollapseGraph', () => {
 
       // Collapse s1 — n1 has no other path to a seed, so it should be hidden
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         false
       );
       expect(result.current.graph.getNodeAttribute('n1', 'hidden')).toBe(true);
@@ -417,13 +433,13 @@ describe('useExpandCollapseGraph', () => {
 
       // s1 and s2 both connect to sharedNode
       mockNetwork.mockImplementation(async (nodeId: string) => {
-        if (nodeId === 's1') {
-          return makeNetworkResponse('s1', [
+        if (nodeId === U('s1')) {
+          return makeNetworkResponse(U('s1'), [
             { id: 'shared', name: 'Shared Node' },
           ]);
         }
-        if (nodeId === 's2') {
-          return makeNetworkResponse('s2', [
+        if (nodeId === U('s2')) {
+          return makeNetworkResponse(U('s2'), [
             { id: 'shared', name: 'Shared Node' },
           ]);
         }
@@ -436,17 +452,17 @@ describe('useExpandCollapseGraph', () => {
 
       // Expand both s1 and s2
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       await act(async () => {
-        await result.current.handleNodeClick('s2');
+        await result.current.handleNodeClick(U('s2'));
       });
 
       // Both should be expanded
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         true
       );
-      expect(result.current.graph.getNodeAttribute('s2', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s2'), 'expanded')).toBe(
         true
       );
 
@@ -457,7 +473,7 @@ describe('useExpandCollapseGraph', () => {
 
       // Collapse s1 — shared node should remain visible because s2 is still connected
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(result.current.graph.getNodeAttribute('shared', 'hidden')).toBe(
@@ -468,7 +484,7 @@ describe('useExpandCollapseGraph', () => {
     it('updates mirror state after collapse', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -476,16 +492,18 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       // After collapse, n1 is hidden (orphan), only s1 is visible
       expect(result.current.mirrorState.visibleNodeCount).toBe(1);
-      expect(result.current.mirrorState.expandedNodeIds.has('s1')).toBe(false);
+      expect(result.current.mirrorState.expandedNodeIds.has(U('s1'))).toBe(
+        false
+      );
     });
   });
 
@@ -493,7 +511,7 @@ describe('useExpandCollapseGraph', () => {
     it('hides added nodes and clears expanded flag on undo', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [
+        makeNetworkResponse(U('s1'), [
           { id: 'n1', name: 'Neighbor 1' },
           { id: 'n2', name: 'Neighbor 2' },
         ])
@@ -504,10 +522,10 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         true
       );
       expect(result.current.graph.getNodeAttribute('n1', 'hidden')).toBe(false);
@@ -516,7 +534,7 @@ describe('useExpandCollapseGraph', () => {
         result.current.handleUndo();
       });
 
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         false
       );
       expect(result.current.graph.getNodeAttribute('n1', 'hidden')).toBe(true);
@@ -526,7 +544,7 @@ describe('useExpandCollapseGraph', () => {
     it('clears lastExpansion after undo (single-level)', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -534,7 +552,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       expect(result.current.lastExpansion).not.toBeNull();
 
@@ -562,7 +580,7 @@ describe('useExpandCollapseGraph', () => {
     it('updates mirror state after undo', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -570,7 +588,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
 
@@ -578,7 +596,9 @@ describe('useExpandCollapseGraph', () => {
         result.current.handleUndo();
       });
       expect(result.current.mirrorState.visibleNodeCount).toBe(1);
-      expect(result.current.mirrorState.expandedNodeIds.has('s1')).toBe(false);
+      expect(result.current.mirrorState.expandedNodeIds.has(U('s1'))).toBe(
+        false
+      );
     });
   });
 
@@ -586,7 +606,7 @@ describe('useExpandCollapseGraph', () => {
     it('mirror state is updated on every graph mutation', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [{ id: 'n1', name: 'Neighbor 1' }])
+        makeNetworkResponse(U('s1'), [{ id: 'n1', name: 'Neighbor 1' }])
       );
 
       const { result } = renderHook(() =>
@@ -598,17 +618,21 @@ describe('useExpandCollapseGraph', () => {
 
       // Expand
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
-      expect(result.current.mirrorState.expandedNodeIds.has('s1')).toBe(true);
+      expect(result.current.mirrorState.expandedNodeIds.has(U('s1'))).toBe(
+        true
+      );
 
       // Collapse
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
       expect(result.current.mirrorState.visibleNodeCount).toBe(1);
-      expect(result.current.mirrorState.expandedNodeIds.has('s1')).toBe(false);
+      expect(result.current.mirrorState.expandedNodeIds.has(U('s1'))).toBe(
+        false
+      );
     });
 
     it('selectNode updates selectedNodeId in mirror state', () => {
@@ -619,10 +643,10 @@ describe('useExpandCollapseGraph', () => {
       );
 
       act(() => {
-        result.current.selectNode('s1');
+        result.current.selectNode(U('s1'));
       });
 
-      expect(result.current.mirrorState.selectedNodeId).toBe('s1');
+      expect(result.current.mirrorState.selectedNodeId).toBe(U('s1'));
     });
   });
 
@@ -630,7 +654,7 @@ describe('useExpandCollapseGraph', () => {
     it('places new nodes at angle offset from parent', async () => {
       const seeds = [makeSeedNode('s1')];
       mockNetwork.mockResolvedValue(
-        makeNetworkResponse('s1', [
+        makeNetworkResponse(U('s1'), [
           { id: 'n1', name: 'Neighbor 1' },
           { id: 'n2', name: 'Neighbor 2' },
         ])
@@ -641,7 +665,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       const n1x = result.current.graph.getNodeAttribute('n1', 'x') as number;
@@ -652,11 +676,11 @@ describe('useExpandCollapseGraph', () => {
       // Nodes should have different positions
       expect(n1x !== n2x || n1y !== n2y).toBe(true);
 
-      // Nodes should be roughly 100px from parent (50, 50)
+      // Nodes should be roughly INITIAL_POSITION_RADIUS (200) from parent (50, 50)
       const dist1 = Math.sqrt((n1x - 50) ** 2 + (n1y - 50) ** 2);
       const dist2 = Math.sqrt((n2x - 50) ** 2 + (n2y - 50) ** 2);
-      expect(dist1).toBeCloseTo(100, 0);
-      expect(dist2).toBeCloseTo(100, 0);
+      expect(dist1).toBeCloseTo(200, 0);
+      expect(dist2).toBeCloseTo(200, 0);
     });
   });
 
@@ -673,16 +697,16 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // Node should not be marked expanded
-      expect(result.current.graph.getNodeAttribute('s1', 'expanded')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'expanded')).toBe(
         false
       );
       // Loading should be cleared
       expect(
-        result.current.graph.getNodeAttribute('s1', 'loadingNeighbors')
+        result.current.graph.getNodeAttribute(U('s1'), 'loadingNeighbors')
       ).toBe(false);
     });
 
@@ -695,11 +719,11 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       expect(
-        result.current.graph.getNodeAttribute('s1', 'loadingNeighbors')
+        result.current.graph.getNodeAttribute(U('s1'), 'loadingNeighbors')
       ).toBe(false);
     });
 
@@ -720,46 +744,35 @@ describe('useExpandCollapseGraph', () => {
   });
 
   describe('seed edge population', () => {
-    it('fetches degree-1 network for each seed node on mount', async () => {
+    it('fetches all seed relations in a single getBatch call on mount', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      mockNetwork.mockResolvedValue({
-        success: true,
-        data: { nodes: [], edges: [] },
-      });
 
       renderHook(() => useExpandCollapseGraph({ seedNodes: seeds }));
 
       await waitFor(() => {
-        expect(mockNetwork).toHaveBeenCalledWith('s1', 1);
-        expect(mockNetwork).toHaveBeenCalledWith('s2', 1);
+        expect(mockGetBatch).toHaveBeenCalledWith({
+          entity_ids: [U('s1'), U('s2')],
+        });
+        // Should NOT use per-seed network calls for seed population
+        expect(mockNetwork).not.toHaveBeenCalled();
       });
     });
 
     it('adds edges between seed nodes after seed edge population', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      mockNetwork.mockImplementation((id: string) => {
-        if (id === 's1') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              nodes: [
-                {
-                  entity: { id: 's1', name: 'S1', type: 'Contact' },
-                  depth: 0,
-                },
-                {
-                  entity: { id: 's2', name: 'S2', type: 'Contact' },
-                  depth: 1,
-                },
-              ],
-              edges: [{ from: 's1', to: 's2', relationType: 'knows' }],
+      mockGetBatch.mockResolvedValue({
+        success: true,
+        data: {
+          [U('s1')]: [
+            {
+              from_entity_id: U('s1'),
+              to_entity_id: U('s2'),
+              relation_type: 'knows',
+              is_current: true,
             },
-          });
-        }
-        return Promise.resolve({
-          success: true,
-          data: { nodes: [], edges: [] },
-        });
+          ],
+          [U('s2')]: [],
+        },
       });
 
       const { result } = renderHook(() =>
@@ -767,31 +780,30 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await waitFor(() => {
+        const s1 = U('s1');
+        const s2 = U('s2');
         expect(
-          result.current.graph.hasEdge('s1', 's2') ||
-            result.current.graph.hasEdge('s2', 's1') ||
-            result.current.graph.edges('s1', 's2').length > 0 ||
-            result.current.graph.edges('s2', 's1').length > 0
+          result.current.graph.hasEdge(s1, s2) ||
+            result.current.graph.hasEdge(s2, s1) ||
+            result.current.graph.edges(s1, s2).length > 0 ||
+            result.current.graph.edges(s2, s1).length > 0
         ).toBe(true);
       });
     });
 
-    it('does NOT add non-seed nodes during seed edge population', async () => {
+    it('does NOT add non-seed edges during seed edge population', async () => {
       const seeds = [makeSeedNode('s1')];
-      mockNetwork.mockResolvedValue({
+      mockGetBatch.mockResolvedValue({
         success: true,
         data: {
-          nodes: [
+          [U('s1')]: [
             {
-              entity: { id: 's1', name: 'S1', type: 'Contact' },
-              depth: 0,
-            },
-            {
-              entity: { id: 'outsider', name: 'Outsider', type: 'Contact' },
-              depth: 1,
+              from_entity_id: U('s1'),
+              to_entity_id: 'outsider',
+              relation_type: 'knows',
+              is_current: true,
             },
           ],
-          edges: [{ from: 's1', to: 'outsider', relationType: 'knows' }],
         },
       });
 
@@ -801,15 +813,13 @@ describe('useExpandCollapseGraph', () => {
 
       await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
 
+      // outsider is not a seed node, so no edge should be added
       expect(result.current.graph.hasNode('outsider')).toBe(false);
+      expect(result.current.graph.size).toBe(0);
     });
 
     it('sets mirrorState.seedEdgesLoaded = true after population', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      mockNetwork.mockResolvedValue({
-        success: true,
-        data: { nodes: [], edges: [] },
-      });
 
       const { result } = renderHook(() =>
         useExpandCollapseGraph({ seedNodes: seeds })
@@ -824,40 +834,42 @@ describe('useExpandCollapseGraph', () => {
   describe('min-connections filter', () => {
     it('hides seed nodes with fewer connections than minSeedConnections (default 2)', async () => {
       // s0↔s1↔s2 chain: s0 has 1 conn, s1 has 2 conns, s2 has 1 conn; s3 isolated
-      const seeds = ['s0', 's1', 's2', 's3'].map(makeSeedNode);
-      mockNetwork.mockImplementation((id: string) => {
-        const edgeMap: Record<
-          string,
-          { from: string; to: string; relationType: string }[]
-        > = {
-          s0: [{ from: 's0', to: 's1', relationType: 'knows' }],
-          s1: [
-            { from: 's1', to: 's0', relationType: 'knows' },
-            { from: 's1', to: 's2', relationType: 'knows' },
+      const seeds = ['s0', 's1', 's2', 's3'].map((id) => makeSeedNode(id));
+      mockGetBatch.mockResolvedValue({
+        success: true,
+        data: {
+          [U('s0')]: [
+            {
+              from_entity_id: U('s0'),
+              to_entity_id: U('s1'),
+              relation_type: 'knows',
+              is_current: true,
+            },
           ],
-          s2: [{ from: 's2', to: 's1', relationType: 'knows' }],
-          s3: [],
-        };
-        const nodeMap: Record<string, any[]> = {
-          s0: [
-            { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 0 },
-            { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
+          [U('s1')]: [
+            {
+              from_entity_id: U('s1'),
+              to_entity_id: U('s0'),
+              relation_type: 'knows',
+              is_current: true,
+            },
+            {
+              from_entity_id: U('s1'),
+              to_entity_id: U('s2'),
+              relation_type: 'knows',
+              is_current: true,
+            },
           ],
-          s1: [
-            { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 0 },
-            { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 1 },
-            { entity: { id: 's2', name: 'S2', type: 'Contact' }, depth: 1 },
+          [U('s2')]: [
+            {
+              from_entity_id: U('s2'),
+              to_entity_id: U('s1'),
+              relation_type: 'knows',
+              is_current: true,
+            },
           ],
-          s2: [
-            { entity: { id: 's2', name: 'S2', type: 'Contact' }, depth: 0 },
-            { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
-          ],
-          s3: [{ entity: { id: 's3', name: 'S3', type: 'Contact' }, depth: 0 }],
-        };
-        return Promise.resolve({
-          success: true,
-          data: { nodes: nodeMap[id] ?? [], edges: edgeMap[id] ?? [] },
-        });
+          [U('s3')]: [],
+        },
       });
 
       const { result } = renderHook(() =>
@@ -867,33 +879,38 @@ describe('useExpandCollapseGraph', () => {
       await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
 
       // s1 has 2 connections → visible
-      expect(result.current.graph.getNodeAttribute('s1', 'hidden')).toBe(false);
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
+        false
+      );
       // s0, s2 each have 1 connection → hidden (< 2)
-      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).toBe(true);
-      expect(result.current.graph.getNodeAttribute('s2', 'hidden')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
+        true
+      );
+      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+        true
+      );
       // s3 has 0 connections → hidden
-      expect(result.current.graph.getNodeAttribute('s3', 'hidden')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s3'), 'hidden')).toBe(
+        true
+      );
     });
 
     it('shows all connected nodes when minSeedConnections = 1', async () => {
-      const seeds = ['s0', 's1', 's2'].map(makeSeedNode);
-      mockNetwork.mockImplementation((id: string) => {
-        if (id === 's0') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              nodes: [
-                { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 0 },
-                { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
-              ],
-              edges: [{ from: 's0', to: 's1', relationType: 'knows' }],
+      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
+      mockGetBatch.mockResolvedValue({
+        success: true,
+        data: {
+          [U('s0')]: [
+            {
+              from_entity_id: U('s0'),
+              to_entity_id: U('s1'),
+              relation_type: 'knows',
+              is_current: true,
             },
-          });
-        }
-        return Promise.resolve({
-          success: true,
-          data: { nodes: [], edges: [] },
-        });
+          ],
+          [U('s1')]: [],
+          [U('s2')]: [],
+        },
       });
 
       const { result } = renderHook(() =>
@@ -903,18 +920,20 @@ describe('useExpandCollapseGraph', () => {
       await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
 
       // s0 and s1 each have 1 connection → visible with minSeedConnections = 1
-      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).toBe(false);
-      expect(result.current.graph.getNodeAttribute('s1', 'hidden')).toBe(false);
+      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
+        false
+      );
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
+        false
+      );
       // s2 has 0 connections → hidden
-      expect(result.current.graph.getNodeAttribute('s2', 'hidden')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+        true
+      );
     });
 
     it('shows all seed nodes including isolated when minSeedConnections = 0', async () => {
-      const seeds = ['s0', 's1', 's2'].map(makeSeedNode);
-      mockNetwork.mockResolvedValue({
-        success: true,
-        data: { nodes: [], edges: [] },
-      });
+      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
 
       const { result } = renderHook(() =>
         useExpandCollapseGraph({ seedNodes: seeds, minSeedConnections: 0 })
@@ -924,29 +943,28 @@ describe('useExpandCollapseGraph', () => {
 
       // All nodes visible — minSeedConnections = 0 means show all
       for (const id of ['s0', 's1', 's2']) {
-        expect(result.current.graph.getNodeAttribute(id, 'hidden')).toBe(false);
+        expect(result.current.graph.getNodeAttribute(U(id), 'hidden')).toBe(
+          false
+        );
       }
     });
 
     it('re-applies min-connections filter after resetToSeedView', async () => {
-      const seeds = ['s0', 's1', 's2'].map(makeSeedNode);
-      mockNetwork.mockImplementation((id: string) => {
-        if (id === 's0') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              nodes: [
-                { entity: { id: 's0', name: 'S0', type: 'Contact' }, depth: 0 },
-                { entity: { id: 's1', name: 'S1', type: 'Contact' }, depth: 1 },
-              ],
-              edges: [{ from: 's0', to: 's1', relationType: 'knows' }],
+      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
+      mockGetBatch.mockResolvedValue({
+        success: true,
+        data: {
+          [U('s0')]: [
+            {
+              from_entity_id: U('s0'),
+              to_entity_id: U('s1'),
+              relation_type: 'knows',
+              is_current: true,
             },
-          });
-        }
-        return Promise.resolve({
-          success: true,
-          data: { nodes: [], edges: [] },
-        });
+          ],
+          [U('s1')]: [],
+          [U('s2')]: [],
+        },
       });
 
       const { result } = renderHook(() =>
@@ -957,9 +975,13 @@ describe('useExpandCollapseGraph', () => {
       await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
 
       // s2 should be hidden (0 connections)
-      expect(result.current.graph.getNodeAttribute('s2', 'hidden')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+        true
+      );
       // s0 and s1 visible
-      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).toBe(false);
+      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
+        false
+      );
 
       // Reset to seed view
       act(() => {
@@ -967,10 +989,16 @@ describe('useExpandCollapseGraph', () => {
       });
 
       // s2 should still be hidden after reset
-      expect(result.current.graph.getNodeAttribute('s2', 'hidden')).toBe(true);
+      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+        true
+      );
       // s0 and s1 still visible
-      expect(result.current.graph.getNodeAttribute('s0', 'hidden')).toBe(false);
-      expect(result.current.graph.getNodeAttribute('s1', 'hidden')).toBe(false);
+      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
+        false
+      );
+      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
+        false
+      );
     });
   });
 
@@ -983,7 +1011,7 @@ describe('useExpandCollapseGraph', () => {
         makeSeedNode('s2'),
         makeSeedNode('s3'),
       ];
-      const networkResponse = makeNetworkResponse('s1', [
+      const networkResponse = makeNetworkResponse(U('s1'), [
         { id: 'n1', name: 'Neighbor 1' },
       ]);
       mockNetwork.mockResolvedValue(networkResponse);
@@ -993,7 +1021,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // After expand, each node should have a communityId attribute (number)
@@ -1019,7 +1047,7 @@ describe('useExpandCollapseGraph', () => {
 
       // Expand then reset
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       act(() => {
@@ -1035,7 +1063,7 @@ describe('useExpandCollapseGraph', () => {
   describe('bridge detection (Story 31.4)', () => {
     it('assigns isBridge attribute to all nodes after expand', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      const networkResponse = makeNetworkResponse('s1', [
+      const networkResponse = makeNetworkResponse(U('s1'), [
         { id: 'n1', name: 'Neighbor 1' },
       ]);
       mockNetwork.mockResolvedValue(networkResponse);
@@ -1045,7 +1073,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       result.current.graph.forEachNode((_id, attrs) => {
@@ -1057,7 +1085,7 @@ describe('useExpandCollapseGraph', () => {
   describe('degree sizing (Story 31.4)', () => {
     it('sets node size within clamped range after expand', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      const networkResponse = makeNetworkResponse('s1', [
+      const networkResponse = makeNetworkResponse(U('s1'), [
         { id: 'n1', name: 'Neighbor 1' },
       ]);
       mockNetwork.mockResolvedValue(networkResponse);
@@ -1067,7 +1095,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       result.current.graph.forEachNode((_id, attrs) => {
@@ -1086,9 +1114,9 @@ describe('useExpandCollapseGraph', () => {
     it('propagates isCurrent attribute on edges after expand', async () => {
       const seeds = [makeSeedNode('s1')];
       const networkResponse = makeNetworkResponse(
-        's1',
+        U('s1'),
         [{ id: 'n1', name: 'Neighbor 1' }],
-        [{ from: 's1', to: 'n1', relationType: 'works_at' }]
+        [{ from: U('s1'), to: 'n1', relationType: 'works_at' }]
       );
       mockNetwork.mockResolvedValue(networkResponse);
 
@@ -1097,7 +1125,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // All edges should have isCurrent attribute (boolean)
@@ -1113,9 +1141,9 @@ describe('useExpandCollapseGraph', () => {
     it('passes edges through applyGraphFilters', async () => {
       const seeds = [makeSeedNode('s1')];
       const networkResponse = makeNetworkResponse(
-        's1',
+        U('s1'),
         [{ id: 'n1', name: 'Neighbor 1' }],
-        [{ from: 's1', to: 'n1', relationType: 'works_at' }]
+        [{ from: U('s1'), to: 'n1', relationType: 'works_at' }]
       );
       mockNetwork.mockResolvedValue(networkResponse);
 
@@ -1128,7 +1156,7 @@ describe('useExpandCollapseGraph', () => {
       );
 
       await act(async () => {
-        await result.current.handleNodeClick('s1');
+        await result.current.handleNodeClick(U('s1'));
       });
 
       // The node should still be added, but the edge should be filtered out

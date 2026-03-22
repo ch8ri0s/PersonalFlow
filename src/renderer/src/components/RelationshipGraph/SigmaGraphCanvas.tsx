@@ -24,6 +24,7 @@ import type {
 } from '../../hooks/domain/useExpandCollapseGraph';
 import type { EntityNodeData } from '../../hooks/domain/useGraphData';
 import { useUIStore } from '../../stores/uiStore';
+import { drawDashedEdges } from './drawDashedEdges';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
 
@@ -149,6 +150,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const sigmaRef = useRef<Sigma | null>(null);
   // SVG element for community halo overlay
   const halosRef = useRef<SVGSVGElement>(null);
+  // Canvas for dashed-edge overlay (former employment)
+  const dashCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
@@ -317,7 +320,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Wrap onNodeClick to delegate to expand/collapse when seed nodes active.
   const handleNodeClick = useCallback(
     (nodeId: string) => {
-      if (hasSeedNodes) expandCollapse.handleNodeClick(nodeId);
+      if (hasSeedNodes) {
+        expandCollapse.selectNode(nodeId); // dim non-neighbors immediately
+        expandCollapse.handleNodeClick(nodeId); // expand/collapse (async)
+      }
       onNodeClick?.(nodeId);
     },
     [hasSeedNodes, expandCollapse, onNodeClick]
@@ -381,55 +387,54 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // Hover state — stored outside graph to avoid conflicts with shouldDim
     const hoverState: HoverState = {};
 
+    // Detect dark mode for WebGL label color (CSS classes don't reach canvas)
+    const isDark = document.documentElement.classList.contains('dark');
+    const labelColor = isDark ? '#e2e8f0' : '#1e293b';
+
     const renderer = new Sigma(graph, containerRef.current, {
       minCameraRatio: 0.05,
       maxCameraRatio: 20,
       renderEdgeLabels: false,
       defaultEdgeColor: '#94a3b8',
       defaultNodeColor: '#3b82f6',
+      labelColor: { color: labelColor },
       // nodeReducer: filter-as-lens + hover dimming + shouldDim (click-selection dimming)
       nodeReducer: (node, nodeData) => {
         const res: Partial<NodeDisplayData> = { ...nodeData };
 
         // Visual filter — hide nodes that don't belong to the active mode
         const activeFilter = filterOptionsRef.current?.filterByRelationType;
-        const isTagMode =
-          activeFilter?.length === 1 && activeFilter[0] === 'tagged_with';
+        const isTagMode = activeFilter?.includes('tagged_with') === true;
 
-        // In tag mode: hide Email/Phone/Company nodes (only Contact + Tag)
+        // In tag mode: hide Email/Phone nodes (not Contact, Tag, or Company)
+        // Company nodes appear in the bottom Y-band of the layered layout
         if (isTagMode) {
           const entityType = nodeData.entityType as string | undefined;
-          if (
-            entityType === 'Email' ||
-            entityType === 'Phone' ||
-            entityType === 'Company'
-          ) {
+          if (entityType === 'Email' || entityType === 'Phone') {
             res.hidden = true;
             res.label = '';
             return res;
           }
         }
 
-        // Hide non-seed nodes with no visible edges after relation type filter
+        // Hide nodes with no visible edges matching the active relation type filter.
+        // This catches both non-seed nodes and seed nodes that have edges of other
+        // types but none matching the current view mode (e.g. Contact with only
+        // 'knows' edges in Work Relationships mode).
         if (activeFilter && activeFilter.length > 0) {
-          const isSeed = graph.getNodeAttribute(node, 'isSeed') as boolean;
-          if (!isSeed) {
-            let hasVisibleEdge = false;
-            graph.forEachEdge(node, (_edge, edgeAttrs) => {
-              if (!hasVisibleEdge) {
-                const relationType = edgeAttrs.relationType as
-                  | string
-                  | undefined;
-                if (relationType && activeFilter.includes(relationType)) {
-                  hasVisibleEdge = true;
-                }
-              }
-            });
+          let hasVisibleEdge = false;
+          graph.forEachEdge(node, (_edge, edgeAttrs) => {
             if (!hasVisibleEdge) {
-              res.hidden = true;
-              res.label = '';
-              return res;
+              const relationType = edgeAttrs.relationType as string | undefined;
+              if (relationType && activeFilter.includes(relationType)) {
+                hasVisibleEdge = true;
+              }
             }
+          });
+          if (!hasVisibleEdge) {
+            res.hidden = true;
+            res.label = '';
+            return res;
           }
         }
 
@@ -500,8 +505,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         const relationType = edgeData.relationType as string | undefined;
         const isCurrent = (edgeData.isCurrent as boolean | undefined) ?? true;
         if (relationType === 'works_at') {
-          res.color = isCurrent ? '#10b981' : '#10b98166'; // teal / faded teal (~40% opacity)
-          res.size = isCurrent ? 2.5 : 1.5;
+          if (!isCurrent) {
+            // Former employment: hide from WebGL — drawn as dashed line on canvas overlay
+            res.hidden = true;
+            return res;
+          }
+          res.color = '#10b981'; // teal for current employment
+          res.size = 2.5;
         } else if (relationType === 'tagged_with') {
           res.color = '#ec4899';
           res.size = 2.0;
@@ -609,8 +619,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
       // No halos in Tags mode — layered bands provide visual grouping
       const activeFilter = filterOptionsRef.current?.filterByRelationType;
-      const isTagsMode =
-        activeFilter?.length === 1 && activeFilter[0] === 'tagged_with';
+      const isTagsMode = activeFilter?.includes('tagged_with') === true;
       if (isTagsMode) {
         clearSvg(svg);
         return;
@@ -715,12 +724,23 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       });
     };
 
-    renderer.on('afterRender', redrawHalos);
+    const redrawOverlays = () => {
+      redrawHalos();
+      drawDashedEdges({
+        canvas: dashCanvasRef.current,
+        container: containerRef.current,
+        graph,
+        renderer,
+        filterByRelationType: filterOptionsRef.current?.filterByRelationType,
+      });
+    };
+
+    renderer.on('afterRender', redrawOverlays);
 
     logger.info('SigmaGraphCanvas: Sigma WebGL renderer created');
 
     return () => {
-      renderer.off('afterRender', redrawHalos);
+      renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
       if (cameraRef) cameraRef.current = null;
@@ -731,9 +751,23 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandCollapse.graph, hasSeedNodes]);
 
-  // Refresh sigma after any expand/collapse/dim operation (mirrorState is the proxy)
+  // Refresh sigma after any expand/collapse/dim operation (mirrorState is the proxy).
+  // When layoutVersion bumps (seed load or minConnections change), also reset camera
+  // so it fits the new bounding box. Wait for afterRender so nodeExtent is updated.
+  const prevLayoutVersionRef = useRef(0);
   useEffect(() => {
     sigmaRef.current?.refresh();
+    const layoutChanged =
+      expandCollapse.mirrorState.layoutVersion !== prevLayoutVersionRef.current;
+    prevLayoutVersionRef.current = expandCollapse.mirrorState.layoutVersion;
+    if (layoutChanged) {
+      const sigma = sigmaRef.current;
+      if (sigma) {
+        sigma.once('afterRender', () => {
+          sigma.getCamera().animatedReset({ duration: 300 });
+        });
+      }
+    }
   }, [expandCollapse.mirrorState]);
 
   return (
@@ -751,6 +785,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         ref={containerRef}
         className="w-full h-full"
         data-testid="sigma-canvas-container"
+      />
+
+      {/* Dashed-edge canvas overlay — former employment drawn as dashed lines */}
+      <canvas
+        ref={dashCanvasRef}
+        className="absolute inset-0 pointer-events-none"
+        aria-hidden="true"
       />
 
       {/* Community halo SVG overlay — absolutely positioned, non-interactive */}

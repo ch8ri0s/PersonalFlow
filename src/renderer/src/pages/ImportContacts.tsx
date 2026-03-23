@@ -4,10 +4,12 @@
  *
  * Main page for CSV bulk import workflow
  * Feature: 001-csv-bulk-import (T033-T036)
+ * Story: 10.1 - Import Contacts from CSV
  */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useToast } from '../hooks/app/useToast';
 import {
   ArrowLeft,
@@ -87,6 +89,7 @@ interface ImportResult {
 const ImportContacts: React.FC = () => {
   const navigate = useNavigate();
   const toast = useToast();
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<ImportSession | null>(null);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
@@ -139,7 +142,9 @@ const ImportContacts: React.FC = () => {
     } catch (error) {
       logger.error('CSV upload failed', error as Record<string, any>);
       setUploadError((error as Error).message);
-      toast.error(`Upload failed: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.uploadFailed', { message: (error as Error).message })
+      );
     } finally {
       setIsUploading(false);
     }
@@ -169,7 +174,9 @@ const ImportContacts: React.FC = () => {
         'Mapping configuration failed',
         error as Record<string, any>
       );
-      toast.error(`Failed to save mappings: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.mappingFailed', { message: (error as Error).message })
+      );
     }
   };
 
@@ -203,7 +210,9 @@ const ImportContacts: React.FC = () => {
       setValidationResult(result.data);
     } catch (error) {
       logger.error('Validation failed', error as Record<string, any>);
-      toast.error(`Validation failed: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.validationFailed', { message: (error as Error).message })
+      );
     } finally {
       setIsValidating(false);
     }
@@ -218,14 +227,16 @@ const ImportContacts: React.FC = () => {
         output_path: `validation-errors-${session?.sessionId}.csv`,
       });
 
-      toast.success('Error report downloaded successfully!');
+      toast.success(t('bulkImport.errorReportDownloaded'));
     } catch (error) {
       logger.error(
         'Error report download failed',
         error as Record<string, any>
       );
       toast.error(
-        `Failed to download error report: ${(error as Error).message}`
+        t('bulkImport.errorReportFailed', {
+          message: (error as Error).message,
+        })
       );
     }
   };
@@ -253,11 +264,15 @@ const ImportContacts: React.FC = () => {
   };
 
   const steps = [
-    { key: 'upload', label: 'Upload CSV', icon: Upload },
-    { key: 'mapping', label: 'Map Columns', icon: Settings },
-    { key: 'validation', label: 'Validate Data', icon: CheckCircle },
-    { key: 'options', label: 'Configure', icon: Sliders },
-    { key: 'execution', label: 'Import', icon: FileText },
+    { key: 'upload', label: t('bulkImport.stepUpload'), icon: Upload },
+    { key: 'mapping', label: t('bulkImport.stepMapping'), icon: Settings },
+    {
+      key: 'validation',
+      label: t('bulkImport.stepValidation'),
+      icon: CheckCircle,
+    },
+    { key: 'options', label: t('bulkImport.stepConfigure'), icon: Sliders },
+    { key: 'execution', label: t('bulkImport.stepImport'), icon: FileText },
   ];
 
   const currentStepIndex = steps.findIndex((s) => s.key === currentStep);
@@ -274,8 +289,8 @@ const ImportContacts: React.FC = () => {
     >
       {/* Header */}
       <PageHeader
-        title="Import Contacts from CSV"
-        description="Upload a CSV file and map columns to import contacts"
+        title={t('bulkImport.pageTitle')}
+        description={t('bulkImport.pageDescription')}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -285,7 +300,7 @@ const ImportContacts: React.FC = () => {
               data-testid="page-import-contacts-back-button"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Contacts
+              {t('bulkImport.backToContacts')}
             </Button>
             <Button
               variant="outline"
@@ -294,7 +309,7 @@ const ImportContacts: React.FC = () => {
               data-testid="page-import-contacts-history-button"
             >
               <History className="w-4 h-4 mr-2" />
-              View History
+              {t('bulkImport.viewHistory')}
             </Button>
           </div>
         }
@@ -368,7 +383,7 @@ const ImportContacts: React.FC = () => {
           {currentStep === 'upload' && (
             <div>
               <h2 className="text-lg font-semibold text-foreground mb-6">
-                Upload CSV File
+                {t('bulkImport.uploadCsvFile')}
               </h2>
               <CSVUploadZone
                 onFileSelected={handleFileSelected}

@@ -2,72 +2,345 @@ import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
+/**
+ * Custom plugin to inject CJS shims at the very start of files.
+ * This fixes a bug in electron-vite's esmShimPlugin where the regex
+ * incorrectly identifies property names containing 'import' as import statements.
+ */
+function fixCjsShimPlugin() {
+  const CJSShim = `
+// -- CommonJS Shims --
+import __cjs_mod__ from 'node:module';
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
+const require = __cjs_mod__.createRequire(import.meta.url);
+`;
+  const CJSyntaxRe = /__filename|__dirname|require\(|require\.resolve\(/;
+
+  return {
+    name: 'fix-cjs-shim',
+    apply: 'build',
+    enforce: 'post',
+    renderChunk(code, _chunk, { format }) {
+      if (format === 'es' && CJSyntaxRe.test(code)) {
+        // If electron-vite's shim was incorrectly injected mid-code, fix it
+        const badShimPattern = /([^;\n])\s*\n\s*\/\/ -- CommonJS Shims --/g;
+        if (badShimPattern.test(code)) {
+          // Remove the incorrectly placed shim
+          let fixedCode = code.replace(
+            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_mod__ from 'node:module';\nconst __filename = import\.meta\.filename;\nconst __dirname = import\.meta\.dirname;\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+            ''
+          );
+          // Also handle the older format
+          fixedCode = fixedCode.replace(
+            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_url__ from 'node:url';\nimport __cjs_path__ from 'node:path';\nimport __cjs_mod__ from 'node:module';\nconst __filename = __cjs_url__\.fileURLToPath\(import\.meta\.url\);\nconst __dirname = __cjs_path__\.dirname\(__filename\);\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+            ''
+          );
+          // Inject at the very start
+          return CJSShim + fixedCode;
+        }
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   main: {
     build: {
       outDir: 'dist-electron/main',
+      minify: false,
       rollupOptions: {
-        external: ['better-sqlite3', 'onnxruntime-node', '@xenova/transformers', 'googleapis', 'google-auth-library', 'gcp-metadata', 'dompurify']
-      }
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          'ai-worker': resolve(__dirname, 'src/electron/ai-worker/index.ts'),
+        },
+        external: [
+          'better-sqlite3',
+          'better-sqlite3-multiple-ciphers',
+          'onnxruntime-node',
+          '@huggingface/transformers',
+          'googleapis',
+          'google-auth-library',
+          'gcp-metadata',
+          'dompurify',
+          'cheerio',
+          'bcrypt',
+          'ollama',
+        ],
+        output: {
+          format: 'es',
+          // Allow code splitting for ai-worker to be separate
+          inlineDynamicImports: false,
+          entryFileNames: '[name].js',
+          chunkFileNames: 'chunks/[name].js',
+        },
+      },
     },
+    plugins: [fixCjsShimPlugin()],
     resolve: {
       alias: {
-        '@': resolve(__dirname, 'src')
-      }
-    }
+        '@': resolve(__dirname, 'src'),
+      },
+    },
   },
   preload: {
     build: {
       outDir: 'dist-electron/preload',
+      sourcemap: process.env.NODE_ENV === 'development',
+      minify: process.env.NODE_ENV !== 'development',
       rollupOptions: {
         input: {
-          preload: resolve(__dirname, 'src/preload.ts')
+          preload: resolve(__dirname, 'src/main/preload.ts'),
         },
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs',
-          dir: 'dist-electron/preload'
-        }
-      }
+          dir: 'dist-electron/preload',
+        },
+        external: [
+          // Keep heavy dependencies external to speed up preload compilation
+          'better-sqlite3',
+          'better-sqlite3-multiple-ciphers',
+          'onnxruntime-node',
+          '@huggingface/transformers',
+          'googleapis',
+          'google-auth-library',
+          'gcp-metadata',
+          'electron-store',
+        ],
+      },
     },
     resolve: {
       alias: {
-        '@': resolve(__dirname, 'src')
-      }
-    }
+        '@': resolve(__dirname, 'src'),
+      },
+    },
+    // Optimize preload compilation
+    optimizeDeps: {
+      // Exclude heavy deps from preload pre-bundling
+      exclude: [
+        'electron',
+        'better-sqlite3',
+        'better-sqlite3-multiple-ciphers',
+        '@huggingface/transformers',
+        'onnxruntime-node',
+        'googleapis',
+      ],
+    },
+    esbuild: {
+      // Faster compilation for preload
+      target: 'node22',
+      platform: 'node',
+      format: 'cjs',
+      // Skip minification in dev for faster builds
+      minify: process.env.NODE_ENV !== 'development',
+    },
+    define: {
+      // Reduce bundle size by defining constants
+      __DEV__: JSON.stringify(process.env.NODE_ENV === 'development'),
+      'process.env.NODE_ENV': JSON.stringify(
+        process.env.NODE_ENV || 'development'
+      ),
+    },
   },
   renderer: {
     root: 'src/renderer',
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      sourcemap: true
+      sourcemap: true,
+      // Explicitly disable SSR for Electron app
+      ssr: false,
+      // Optimize for SPA (Single Page Application)
+      rollupOptions: {
+        output: {
+          manualChunks: undefined,
+        },
+      },
     },
     server: {
       port: 3003,
       strictPort: false,
-      host: true
+      host: true,
+      // Disable hmr overlay for faster startup
+      hmr: {
+        port: 3003,
+        overlay: false,
+        timeout: 10000,
+        clientPort: 3003,
+        host: 'localhost',
+      },
+      // Faster file watching with more ignores
+      watch: {
+        ignored: [
+          '!**/node_modules/**',
+          '**/node_modules/**',
+          '**/.git/**',
+          '**/dist/**',
+          '**/dist-electron/**',
+          '**/coverage/**',
+          '**/build/**',
+          '**/release/**',
+          '**/ai-models-cache/**',
+          '**/.logs/**',
+          '**/logs/**',
+          '**/playwright-report/**',
+          // Ignore all SQLite database files and related files
+          '**/*.sqlite',
+          '**/*.sqlite-shm',
+          '**/*.sqlite-wal',
+          '**/*.db',
+          '**/*.db-shm',
+          '**/*.db-wal',
+          // Ignore test database files in root
+          '**/test-database.*',
+          '**/database-dev.*',
+          '**/database.*',
+          // Ignore electron user data directories
+          '**/electron-data-*/**',
+          '**/userData/**',
+          // Ignore temporary and cache directories
+          '**/.cache/**',
+          '**/.temp/**',
+          '**/tmp/**',
+          // Ignore test artifacts
+          '**/test-data/**',
+          '**/tests/e2e-results/**',
+          '**/.test-results.json',
+        ],
+        usePolling: false,
+        // Reduce file change detection delay
+        awaitWriteFinish: false,
+      },
     },
     plugins: [
       react({
         // Configure React Fast Refresh to be more lenient
         fastRefresh: true,
-        // Include additional file extensions for React component detection
-        include: '**/*.{jsx,tsx,ts,js}',
-        // Configure babel to better handle React components
+        // Only include JSX/TSX files (not .ts/.js which may not contain JSX)
+        // This speeds up startup by skipping non-React TypeScript files
+        include: '**/*.{jsx,tsx}',
+        // Use ESBuild for JSX transformation instead of Babel
+        jsxRuntime: 'automatic',
+        // Explicitly disable SSR-related processing
+        jsxImportSource: 'react',
+        // Optimize for client-side rendering only
         babel: {
-          plugins: [
-            // Ensure React Fast Refresh works correctly
-            ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }]
-          ]
-        }
-      })
+          plugins: [],
+        },
+      }),
     ],
     resolve: {
       alias: {
         '@renderer': resolve(__dirname, 'src/renderer/src'),
-        '@': resolve(__dirname, 'src')
-      }
-    }
-  }
+        '@': resolve(__dirname, 'src'),
+      },
+    },
+    optimizeDeps: {
+      // NOTE: Do NOT use force: true - it rebuilds deps on EVERY startup (adds 30-90 seconds)
+      // Vite caches deps in node_modules/.vite - only rebuilds when deps change
+      // Pre-bundle ONLY essential dependencies needed for initial render
+      // Heavy libraries are loaded on-demand when their routes/components mount
+      include: [
+        // Core React ecosystem - CRITICAL for fast startup
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-router',
+        'react-router-dom',
+
+        // External store sync (needed by zustand, react-i18next, @xyflow/react)
+        // These are CJS modules that MUST be pre-bundled for ESM compatibility
+        'use-sync-external-store',
+        'use-sync-external-store/shim',
+        'use-sync-external-store/shim/with-selector',
+
+        // Zustand modules (dependencies of @xyflow/react)
+        // Must be pre-bundled to fix CJS/ESM compatibility with use-sync-external-store
+        'zustand',
+        'zustand/vanilla',
+        'zustand/traditional',
+
+        // @xyflow/react and dependencies - MUST be pre-bundled for zustand CJS/ESM interop
+        // Cannot be in exclude list when zustand/traditional is used
+        '@xyflow/react',
+        '@xyflow/system',
+
+        // i18n (loaded synchronously in App.tsx)
+        'i18next',
+        'react-i18next',
+        'i18next-browser-languagedetector',
+
+        // UI utilities (small, used everywhere)
+        'react-hot-toast',
+        'clsx',
+        'class-variance-authority',
+        'tailwind-merge',
+
+        // NOTE: lucide-react lazy loaded on route/component mount
+      ],
+      exclude: [
+        // Heavy native dependencies that should not be pre-bundled
+        '@huggingface/transformers',
+        'onnxruntime-node',
+        'better-sqlite3',
+        'better-sqlite3-multiple-ciphers',
+        'electron',
+        'googleapis',
+        'google-auth-library',
+        'gcp-metadata',
+
+        // Heavy UI libraries - lazy loaded on route/component mount
+        'framer-motion',
+        '@tanstack/react-table',
+        '@tanstack/react-virtual',
+        'lucide-react', // Large icon library - loads with first component using it
+        // NOTE: @xyflow/react and @xyflow/system moved to include for zustand CJS/ESM interop
+
+        // Development dependencies - never load in dev mode
+        'vitest',
+        '@testing-library/react',
+        '@testing-library/jest-dom',
+
+        // Electron-specific modules
+        'electron-store',
+        'electron-updater',
+      ],
+    },
+    css: {
+      devSourcemap: true,
+      // Optimize CSS processing for Tailwind v4
+      preprocessorOptions: {
+        css: {
+          charset: false,
+        },
+      },
+      // PostCSS configuration moved to postcss.config.cjs to avoid duplication
+    },
+    esbuild: {
+      // Optimize for faster HMR
+      target: 'esnext',
+      supported: {
+        'top-level-await': true,
+      },
+      // Faster development builds
+      minifyIdentifiers: false,
+      minifySyntax: false,
+      minifyWhitespace: false,
+      keepNames: true,
+    },
+    // Additional performance optimizations
+    define: {
+      __DEV__: JSON.stringify(true),
+      // Ensure we're in client-side mode
+      'process.env.SSR': JSON.stringify(false),
+      'import.meta.env.SSR': JSON.stringify(false),
+    },
+    clearScreen: false,
+    // Explicitly configure as SPA
+    appType: 'spa',
+  },
 });

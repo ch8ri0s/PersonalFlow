@@ -1,0 +1,129 @@
+<testsuites id="" name="" tests="17" failures="0" skipped="0" errors="0" time="184.43096500000001">
+<testsuite name="duplicate-merge-comprehensive.electron.test.ts" timestamp="2026-02-27T15:24:54.642Z" hostname="electron" tests="17" failures="0" skipped="0" time="172.128" errors="0">
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should create two identical contacts" classname="duplicate-merge-comprehensive.electron.test.ts" time="24.698">
+<system-out>
+<![CDATA[App launched and ready for tests
+  Created contact: MrgA1772205895401 Mergewell
+  Toggled "Skip duplicate check" ON
+  Created contact: MrgA1772205895401 Mergewell
+  Found 2 contact(s) matching "MrgA1772205895401 Mergewell" out of 10 table rows
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should find duplicate group after scanning" classname="duplicate-merge-comprehensive.electron.test.ts" time="7.687">
+<system-out>
+<![CDATA[  Confidence threshold set to 20%
+  Scanning for duplicates...
+  Found 38 duplicate group(s)
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should display comparison view when group is clicked" classname="duplicate-merge-comprehensive.electron.test.ts" time="1.049">
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should show merge preview and confirm merge" classname="duplicate-merge-comprehensive.electron.test.ts" time="1.138">
+<system-out>
+<![CDATA[  Merge confirmed and completed
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should have one fewer contact after merge" classname="duplicate-merge-comprehensive.electron.test.ts" time="12.743">
+<system-out>
+<![CDATA[  After merge: 1 contact(s) with run-specific emails out of 9 rows
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S1: should not show the merged group as pending after re-scan" classname="duplicate-merge-comprehensive.electron.test.ts" time="7.674">
+<system-out>
+<![CDATA[  Confidence threshold set to 20%
+  Scanning for duplicates...
+  Found 38 duplicate group(s)
+  Group card text: ReviewedMrgA1772205895401 Mergewell270% match confidenceDetected 2/27/2026Review
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S2: should create two identical contacts for undo scenario" classname="duplicate-merge-comprehensive.electron.test.ts" time="24.492">
+<system-out>
+<![CDATA[  Created contact: MrgB1772205895401 Undoable
+  Toggled "Skip duplicate check" ON
+  Created contact: MrgB1772205895401 Undoable
+  Found 2 contact(s) matching "MrgB1772205895401 Undoable" out of 11 table rows
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S2: should find and merge the duplicate group" classname="duplicate-merge-comprehensive.electron.test.ts" time="10.296">
+<system-out>
+<![CDATA[  Confidence threshold set to 20%
+  Scanning for duplicates...
+  Found 42 duplicate group(s)
+  Merge completed for undo scenario
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S2: should undo the merge via history tab" classname="duplicate-merge-comprehensive.electron.test.ts" time="23.201">
+<system-out>
+<![CDATA[  Clicked Refresh on merge history
+  Found 8 merge history item(s)
+  Undo dialog may have already closed
+  Undo confirmed
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S2: should restore at least one duplicate after undo" classname="duplicate-merge-comprehensive.electron.test.ts" time="14.779">
+<system-out>
+<![CDATA[  Found 1 contact(s) matching "MrgB1772205895401 Undoable" out of 10 table rows
+  After undo: 1 contact(s) restored
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S2: should show the undo was recorded in merge history" classname="duplicate-merge-comprehensive.electron.test.ts" time="6.654">
+<system-out>
+<![CDATA[  Merge history has 8 item(s) after undo
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: should create two contacts with different names but same email" classname="duplicate-merge-comprehensive.electron.test.ts" time="15.217">
+<system-out>
+<![CDATA[  Created contact: DmsA1772205895401 Dismisser
+  Toggled "Skip duplicate check" ON
+  Created contact: DmsB1772205895401 Dismisser
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: should find the duplicate group and open comparison" classname="duplicate-merge-comprehensive.electron.test.ts" time="9.198">
+<system-out>
+<![CDATA[  Confidence threshold set to 20%
+  Scanning for duplicates...
+  Found 47 duplicate group(s)
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: should dismiss the group as not duplicates" classname="duplicate-merge-comprehensive.electron.test.ts" time="0.033">
+<system-out>
+<![CDATA[  Dismissed duplicate group
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: dismiss action should return to list view" classname="duplicate-merge-comprehensive.electron.test.ts" time="0.009">
+<system-out>
+<![CDATA[  47 duplicate group(s) visible after dismiss
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: contacts still appear as duplicates after re-scan (new group)" classname="duplicate-merge-comprehensive.electron.test.ts" time="5.646">
+<system-out>
+<![CDATA[  Confidence threshold set to 20%
+  Scanning for duplicates...
+  Found 52 duplicate group(s)
+  Contacts re-detected as duplicates (new group) — expected behavior
+]]>
+</system-out>
+</testcase>
+<testcase name="Duplicate Merge Comprehensive E2E Tests › S3: both contacts should still exist after dismiss" classname="duplicate-merge-comprehensive.electron.test.ts" time="7.614">
+<system-out>
+<![CDATA[  Found 1 contact(s) matching "DmsA1772205895401 Dismisser" out of 12 table rows
+  Found 1 contact(s) matching "DmsB1772205895401 Dismisser" out of 12 table rows
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect } from 'react';
-import { ThemeManager, Theme } from '../utils/ThemeManager';
+import { ThemeManager, Theme } from '../utils/themeManager';
 
 interface UseThemeReturn {
   isDarkMode: boolean;
@@ -35,4 +36,4 @@ export const useTheme = (): UseThemeReturn => {
     themeMode,
     setThemeMode: handleThemeChange,
   };
-}; 
+};

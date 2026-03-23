@@ -20,28 +20,34 @@ async function testOAuthFlow() {
     const oauthService = new LinkedInOAuthService(settingsService);
 
     console.log('🚀 Starting LinkedIn OAuth test...');
-    
+
     // Check if already authenticated
     const isAuthenticated = await oauthService.isAuthenticated();
-    console.log(`Authentication status: ${isAuthenticated ? '✅ Authenticated' : '❌ Not authenticated'}`);
+    console.log(
+      `Authentication status: ${isAuthenticated ? '✅ Authenticated' : '❌ Not authenticated'}`
+    );
 
     if (!isAuthenticated) {
       console.log('🌐 Starting authorization flow (will open browser)...');
       const result = await oauthService.authenticateUser();
-      
+
       if (result.success) {
         console.log('✅ OAuth flow completed successfully!');
-        
+
         // Test API access
-        const accessToken = await oauthService.getAccessToken();
-        console.log(`🔑 Access token obtained: ${accessToken ? 'Yes' : 'No'}`);
+        const hasAccessToken = !!(await oauthService.getAccessToken());
+        console.log(
+          `🔑 Access token obtained: ${hasAccessToken ? 'Yes' : 'No'}`
+        );
       } else {
         console.log(`❌ OAuth flow failed: ${result.message}`);
       }
     } else {
       console.log('✅ Already authenticated, testing API access...');
-      const accessToken = await oauthService.getAccessToken();
-      console.log(`🔑 Access token available: ${accessToken ? 'Yes' : 'No'}`);
+      const hasAccessToken = !!(await oauthService.getAccessToken());
+      console.log(
+        `🔑 Access token available: ${hasAccessToken ? 'Yes' : 'No'}`
+      );
     }
 
     console.log('🏁 Test completed');

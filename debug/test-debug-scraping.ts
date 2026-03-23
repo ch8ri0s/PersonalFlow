@@ -1,6 +1,6 @@
 // scripts/test-debug-scraping.ts
 import { app } from 'electron';
-import LinkedInScraperService from '../src/services/LinkedInScraperService';
+import LinkedInScraperService from '../src/services/linkedin/LinkedInScraperService';
 import SettingsService from '../src/services/SettingsService';
 import { Database } from 'better-sqlite3';
 import path from 'path';

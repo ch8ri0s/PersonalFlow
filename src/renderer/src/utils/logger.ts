@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Frontend logging utility that integrates with the backend logger
  * Provides similar API to the backend logger but forwards logs to the main process
@@ -36,7 +37,11 @@ class RendererLogger {
   /**
    * Format log message with timestamp (for legacy compatibility)
    */
-  formatLogMessage(level: string, message: string, data: Record<string, any> = {}): string {
+  formatLogMessage(
+    level: string,
+    message: string,
+    data: Record<string, any> = {}
+  ): string {
     const timestamp = `[${new Date().toISOString()}] `;
     const dataStr =
       data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
@@ -106,4 +111,4 @@ class RendererLogger {
 export const logger = new RendererLogger();
 
 // Also export as default for ESM compatibility
-export default logger; 
+export default logger;

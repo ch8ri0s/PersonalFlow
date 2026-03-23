@@ -1,72 +1,87 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Window management module
  * Handles window creation, management, and UI-related functionality
  */
-import { BrowserWindow, dialog, app, session } from 'electron';
-import { join, dirname } from 'path';
-import { logger } from '../utils/logger';
+import { BrowserWindow, dialog, session, shell } from 'electron';
+import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { logger } from '../utils/logger';
 import fs from 'fs';
-import path from 'path';
-import { getCSPWithFreshNonce, getCurrentNonce } from './cspConfig';
+
+// ESM-native __dirname
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
+const VITE_DEV_SERVER_URL =
+  process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
 // Keep a global reference of the window object to prevent garbage collection
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * Sets up Content Security Policy with fresh nonce for each request
- * DEVELOPMENT: CSP completely disabled for dev builds
+ * Content Security Policy configuration
+ * Provides defense-in-depth against XSS and code injection attacks
+ *
+ * Story 6-11: CSP connect-src is the primary enforcement mechanism for
+ * preventing third-party data transmission. Only allowlisted domains
+ * can receive outbound connections.
+ *
+ * Allowlisted domains:
+ * - *.googleapis.com (Gmail sync, user-authorized)
+ * - accounts.google.com (Google OAuth)
+ * - *.github.com / github.com (app updates)
+ * - localhost / 127.0.0.1 (local AI models)
  */
-function setupCSP() {
-  // Skip CSP entirely in development mode
-  if (isDev) {
-    logger.info('Development mode: Skipping CSP setup for easier development');
-    return;
-  }
+function setupCSP(): void {
+  // Production connect-src: only allowlisted domains (Story 6-11)
+  const allowedConnectSources = [
+    "'self'",
+    'https://*.googleapis.com',
+    'https://accounts.google.com',
+    'https://github.com',
+    'https://*.github.com',
+  ].join(' ');
 
-  // Only apply CSP in production
+  const cspPolicy = isDev
+    ? [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required for Vite HMR
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
+        "img-src 'self' data: blob:",
+        "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
+        "connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* " +
+          allowedConnectSources, // Dev + allowlisted domains (127.0.0.1 for LinkedIn extension health check)
+        "worker-src 'self' blob:",
+      ].join('; ')
+    : [
+        "default-src 'self'",
+        "script-src 'self'", // No unsafe-inline/eval in production
+        "style-src 'self' 'unsafe-inline'", // Some CSS-in-JS requires this
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
+        "worker-src 'self' blob:",
+        'upgrade-insecure-requests',
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join('; ');
+
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    // Generate fresh CSP with new nonce for each request
-    const cspHeader = getCSPWithFreshNonce();
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [cspHeader]
-      }
+        'Content-Security-Policy': cspPolicy,
+      },
     });
   });
 
-  // Also set up request interception to inject nonce into HTML for production builds
-  session.defaultSession.protocol.interceptFileProtocol('file', (request, callback) => {
-    const url = request.url.substr(7); // Remove 'file://' prefix
-    
-    // If it's the main HTML file, inject the nonce
-    if (url.endsWith('index.html')) {
-      try {
-        let content = fs.readFileSync(url, 'utf8');
-        const currentNonce = getCurrentNonce();
-        
-        // Inject nonce into any inline scripts
-        content = content.replace(
-          /<script(?!\s+src)([^>]*)>/gi,
-          `<script nonce="${currentNonce}"$1>`
-        );
-        
-        // Create a temporary file with the modified content
-        const tempPath = path.join(app.getPath('temp'), 'index-with-nonce.html');
-        fs.writeFileSync(tempPath, content);
-        callback(tempPath);
-      } catch (error) {
-        logger.error('Error injecting nonce into HTML:', error as Record<string, any>);
-        callback(url);
-      }
-    } else {
-      callback(url);
-    }
-  });
+  logger.info(
+    `CSP configured for ${isDev ? 'development' : 'production'} mode`
+  );
 }
 
 /**
@@ -74,7 +89,7 @@ function setupCSP() {
  */
 function resolvePreloadPath(): string {
   const projectRoot = process.cwd();
-  
+
   // Development environment paths
   if (isDev) {
     const devPath = join(projectRoot, 'dist-electron/preload/preload.cjs');
@@ -85,7 +100,10 @@ function resolvePreloadPath(): string {
   }
 
   // Production environment paths
-  const prodPath = join(process.resourcesPath, 'dist-electron/preload/preload.cjs');
+  const prodPath = join(
+    process.resourcesPath,
+    'dist-electron/preload/preload.cjs'
+  );
   if (fs.existsSync(prodPath)) {
     return prodPath;
   }
@@ -96,7 +114,7 @@ function resolvePreloadPath(): string {
     join(projectRoot, 'dist-electron', 'preload', 'preload.cjs'),
     join(projectRoot, 'dist-electron', 'preload.cjs'),
     join(__dirname, '..', 'preload', 'preload.cjs'),
-    join(__dirname, 'preload.cjs')
+    join(__dirname, 'preload.cjs'),
   ];
 
   for (const fallbackPath of fallbackPaths) {
@@ -115,24 +133,92 @@ export function createWindow(): BrowserWindow {
   try {
     setupCSP();
 
+    // Determine the icon path based on environment
+    const iconPath = isDev
+      ? join(process.cwd(), 'assets', 'icon-dev.png')
+      : join(process.cwd(), 'assets', 'icon.png');
+
     mainWindow = new BrowserWindow({
       width: 1200,
       height: 800,
+      icon: iconPath,
+      title: isDev ? 'PersonalFLOW (Dev)' : 'PersonalFLOW',
+      ...(process.platform === 'darwin'
+        ? {
+            titleBarStyle: 'hiddenInset' as const,
+            trafficLightPosition: { x: 12, y: 16 },
+          }
+        : {}),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: false,
-        webSecurity: true,
-        preload: resolvePreloadPath()
-      }
+        sandbox: true,
+        // SECURITY: webSecurity=false in dev disables same-origin policy, required for
+        // Vite HMR cross-origin requests. Always true in production builds. Accepted risk
+        // because dev mode is localhost-only and never shipped. (SEC-OWASP-007)
+        webSecurity: !isDev,
+        preload: resolvePreloadPath(),
+      },
     });
 
     if (isDev) {
       mainWindow.loadURL(VITE_DEV_SERVER_URL);
       mainWindow.webContents.openDevTools();
     } else {
-      mainWindow.loadFile(join(process.resourcesPath, 'dist/index.html'));
+      // Try different paths for production HTML file
+      const possiblePaths = [
+        // Packaged app path
+        join(process.resourcesPath, 'dist/index.html'),
+        // Local production testing path
+        join(process.cwd(), 'dist/index.html'),
+        // Fallback paths
+        join(__dirname, '..', '..', 'dist', 'index.html'),
+        join(__dirname, 'dist', 'index.html'),
+      ];
+
+      let htmlPath: string | null = null;
+      for (const path of possiblePaths) {
+        if (fs.existsSync(path)) {
+          htmlPath = path;
+          break;
+        }
+      }
+
+      if (htmlPath) {
+        logger.info(`Loading production HTML from: ${htmlPath}`);
+        mainWindow.loadFile(htmlPath);
+      } else {
+        logger.error('Could not find production HTML file', {
+          possiblePaths,
+          resourcesPath: process.resourcesPath,
+          cwd: process.cwd(),
+          __dirname,
+        });
+        throw new Error('Could not find production HTML file');
+      }
     }
+
+    // SECURITY: Prevent navigation to external URLs
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+      const allowedOrigins = isDev ? ['localhost', '127.0.0.1'] : [];
+      try {
+        const parsedUrl = new URL(url);
+        if (!allowedOrigins.some((o) => parsedUrl.hostname === o)) {
+          event.preventDefault();
+          logger.warn('Blocked navigation to external URL:', { url });
+        }
+      } catch {
+        event.preventDefault();
+      }
+    });
+
+    // SECURITY: Handle window.open() - open in system browser
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://') || url.startsWith('http://')) {
+        shell.openExternal(url);
+      }
+      return { action: 'deny' };
+    });
 
     mainWindow.on('closed', () => {
       mainWindow = null;
@@ -150,7 +236,18 @@ export function createWindow(): BrowserWindow {
  * Shows an error dialog
  */
 export function showErrorDialog(title: string, content: string): void {
-  dialog.showErrorBox(title, content);
+  try {
+    if (dialog && typeof dialog.showErrorBox === 'function') {
+      dialog.showErrorBox(title, content);
+    } else {
+      // Fallback to console if dialog is not available
+      logger.error(`ERROR: ${title} - ${content}`);
+    }
+  } catch (error) {
+    // Fallback to console if dialog fails
+    logger.error(`ERROR: ${title} - ${content}`);
+    logger.error('Dialog error:', { error });
+  }
 }
 
 /**
@@ -182,7 +279,9 @@ export function ensureWindow(): BrowserWindow {
 /**
  * Loads the main window content (for development mode)
  */
-export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
+export async function loadMainWindowContent(
+  window: BrowserWindow
+): Promise<void> {
   try {
     if (isDev) {
       await window.loadURL(VITE_DEV_SERVER_URL);
@@ -191,7 +290,10 @@ export async function loadMainWindowContent(window: BrowserWindow): Promise<void
     }
     logger.info('Main window content loaded successfully');
   } catch (error) {
-    logger.error('Error loading main window content:', error as Record<string, any>);
+    logger.error(
+      'Error loading main window content:',
+      error as Record<string, any>
+    );
     throw error;
   }
 }

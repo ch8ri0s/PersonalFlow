@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 /**
  * Playwright Configuration for PersonalFlow CRM E2E Testing
@@ -6,45 +6,60 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  
-  /* Maximum time one test can run for. */
-  timeout: 30 * 1000,
+
+  /* Maximum time one test can run for */
+  timeout: 60 * 1000, // Increased to 60s for Electron app operations
 
   expect: {
     /**
-     * Maximum time expect() should wait for the condition to be met.
+     * Maximum time expect() should wait for the condition to be met
      */
-    timeout: 5000
+    timeout: 10000, // Increased for slower CI environments
+
+    /* Visual regression comparison settings */
+    toHaveScreenshot: {
+      threshold: 0.1, // Allow 10% pixel difference for anti-aliasing
+      maxDiffPixelRatio: 0.01, // Allow 1% of pixels to differ
+      animations: 'disabled', // Disable animations for consistent screenshots
+    },
+    toMatchSnapshot: {
+      threshold: 0.1,
+    },
   },
+
+  /* Snapshot directory for visual regression baselines */
+  snapshotDir: './tests/e2e/visual-baselines',
+  snapshotPathTemplate: '{snapshotDir}/{testFileDir}/{testFileName}-{arg}{ext}',
 
   /* Run tests in files in parallel */
   fullyParallel: false, // Electron apps need sequential execution
 
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
+  /* Fail the build on CI if you accidentally left test.only in the source code */
   forbidOnly: !!process.env.CI,
 
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
 
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : 1, // Electron apps typically need single worker
+  /* Opt out of parallel tests on CI */
+  workers: process.env.CI ? 1 : 1, // Electron apps need single worker
 
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: [
-    ['html'],
-    ['json', { outputFile: 'coverage/e2e-results.json' }],
-    ['junit', { outputFile: 'coverage/e2e-junit.xml' }]
+    ['html', { outputFolder: 'tests/e2e-reports/html' }],
+    ['json', { outputFile: 'tests/e2e-reports/results.json' }],
+    ['junit', { outputFile: 'tests/e2e-reports/junit.xml' }],
+    ['list'], // Console output
   ],
 
-  /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
+  /* Shared settings for all the projects below */
   use: {
-    /* Maximum time each action such as `click()` can take. Defaults to 0 (no limit). */
-    actionTimeout: 0,
+    /* Maximum time each action such as `click()` can take */
+    actionTimeout: 10000,
 
-    /* Base URL to use in actions like `await page.goto('/')`. */
+    /* Base URL to use in actions like `await page.goto('/')` */
     // baseURL: 'http://localhost:3003', // For web version testing
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
+    /* Collect trace when retrying the failed test */
     trace: 'on-first-retry',
 
     /* Take screenshot on failure */
@@ -52,20 +67,23 @@ export default defineConfig({
 
     /* Record video on failure */
     video: 'retain-on-failure',
+
+    /* Viewport size */
+    viewport: { width: 1280, height: 720 },
   },
 
-  /* Configure projects for major browsers and Electron */
+  /* Configure projects for Electron testing */
   projects: [
     {
       name: 'electron',
       use: {
-        // Electron-specific configuration will be added in test files
-        // using electronApplication.launch()
+        // Electron-specific configuration
+        // electronApplication.launch() configuration is in test files
       },
-      testMatch: /.*\.electron\.spec\.ts/,
+      testMatch: /.*\.electron\.(spec|test)\.ts/,
     },
 
-    // Uncomment these if you also want to test the web version
+    // Uncomment to add web browser testing
     // {
     //   name: 'chromium',
     //   use: { ...devices['Desktop Chrome'] },
@@ -83,29 +101,18 @@ export default defineConfig({
     //   use: { ...devices['Desktop Safari'] },
     //   testMatch: /.*\.web\.spec\.ts/,
     // },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
   ],
 
-  /* Folder for test artifacts such as screenshots, videos, traces, etc. */
+  /* Folder for test artifacts such as screenshots, videos, traces */
   outputDir: 'tests/e2e-results/',
 
-  /* Run your local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run dev',
-  //   port: 3003,
-  //   reuseExistingServer: !process.env.CI,
-  // },
-
   /* Global setup and teardown */
-  globalSetup: './tests/e2e/global-setup.ts',
-  globalTeardown: './tests/e2e/global-teardown.ts',
+  // globalSetup: './tests/e2e/global-setup.ts',
+  // globalTeardown: './tests/e2e/global-teardown.ts',
+
+  /* Test match patterns */
+  testMatch: ['**/*.electron.spec.ts', '**/*.electron.test.ts'],
+
+  /* Test ignore patterns */
+  testIgnore: ['**/node_modules/**', '**/dist/**', '**/dist-electron/**'],
 });

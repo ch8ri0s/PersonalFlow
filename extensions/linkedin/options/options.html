@@ -1,0 +1,84 @@
+<!-- extensions/linkedin/options/options.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PersonalFLOW Extension Settings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Rethink Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 400px;
+      margin: 40px auto;
+      padding: 20px;
+      color: #1E3D59;
+    }
+    h1 { font-size: 18px; margin-bottom: 20px; color: #1E3D59; }
+    h2 { font-size: 14px; margin: 20px 0 10px; color: #48749E; text-transform: uppercase; letter-spacing: 0.5px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+    .field input[type="number"], .field input[type="text"] {
+      width: 100%; padding: 6px 10px; font-size: 13px;
+      border: 1px solid rgba(30, 61, 89, 0.15); border-radius: 10px;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: #48749E;
+      box-shadow: 0 0 0 2px rgba(72, 116, 158, 0.25);
+    }
+    .field-row { display: flex; align-items: center; gap: 8px; }
+    .status { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .dot-green { background: #10b981; }
+    .dot-red { background: #d4183d; }
+    button { padding: 6px 14px; font-size: 13px; border: 1px solid rgba(30, 61, 89, 0.15); border-radius: 10px; background: #E6EAF0; cursor: pointer; font-family: 'Rethink Sans', -apple-system, sans-serif; }
+    button:hover { background: #DEEEFE; }
+    .saved { color: #10b981; font-size: 12px; opacity: 0; transition: opacity 0.3s; }
+    .saved.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <h1>PersonalFLOW Extension Settings</h1>
+
+  <h2>Connection</h2>
+  <div class="field">
+    <label>Port</label>
+    <input type="number" id="port" value="8080" min="1024" max="65535">
+  </div>
+  <div class="status">
+    <span class="dot" id="status-dot"></span>
+    <span id="status-text">Checking...</span>
+  </div>
+
+  <h2>Defaults</h2>
+  <div class="field field-row">
+    <input type="checkbox" id="auto-tag" checked>
+    <label for="auto-tag">Auto-tag imports</label>
+  </div>
+  <div class="field">
+    <label>Default tag</label>
+    <input type="text" id="default-tag" value="linkedin-import">
+  </div>
+
+  <h2>Queue</h2>
+  <div class="status">
+    <span>Offline queue: <strong id="queue-count">0</strong> contacts</span>
+  </div>
+  <div style="margin-top: 8px; display: flex; gap: 8px;">
+    <button id="btn-sync">Sync Now</button>
+    <button id="btn-clear">Clear Queue</button>
+  </div>
+
+  <h2>About</h2>
+  <p style="font-size: 12px; color: #48749E;">
+    PersonalFLOW LinkedIn Grabber v1.0.0<br>
+    <span id="pf-version"></span>
+  </p>
+
+  <p class="saved" id="saved-msg">Settings saved</p>
+
+  <script src="options.js" type="module"></script>
+</body>
+</html>

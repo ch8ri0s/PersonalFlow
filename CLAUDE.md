@@ -1,172 +1,250 @@
-# CLAUDE.md
+# CLAUDE.md - PersonalFLOW Knowledge Graph CRM
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code when working with PersonalFLOW.
 
-## Essential Development Commands
+## Product Overview
 
-### Development
+PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure (3 core tables: entities, relations, observations).
+
+**Stack**: Electron 40 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
+
+**Architecture**: 7 service facades + factory-pattern IPC handlers (43 files) + repository pattern
+
+> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+
+## Critical Rules
+
+### Naming Conventions
+
+**Backend uses `snake_case`, Frontend uses `camelCase`** — this is non-negotiable.
+
+- SQL/services/handlers: `first_name`, `is_current`, `linkedin_url`
+- React/hooks/components: `firstName`, `isCurrent`, `linkedinUrl`
+- Transformer layer converts between the two
+
+> Complete guide: [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
+
+### Branding
+
+Product name is **PersonalFLOW** (capital FLOW) in all user-facing text. Exceptions: npm package `personalflow`, appId `com.personalflow.crm`, GitHub repo `PersonalFlow`, code identifiers like `PersonalFlowField`.
+
+### i18n
+
+ALL user-facing strings must use translation keys via `useTranslation()`. No hardcoded text.
+
+### React Keys
+
+ALWAYS use stable IDs (`item.id`, `emp.relationId`), NEVER array indices.
+
+### Accessibility
+
+ALWAYS include `DialogDescription` in modals (use `sr-only` class if visually hidden). Icon-only buttons need `aria-label`. See full checklist in the Patterns section below.
+
+### Import Patterns
+
+```typescript
+import type { Entity } from '../services/kg/EntityService.types'; // Production: type-only
+import { EntityService } from '../services/kg/EntityServiceFacade'; // Tests: import facade
+```
+
+### Options Object Pattern
+
+Functions with >4 parameters must use an options object (ESLint `max-params` rule, max 5).
+
+## Architecture
+
+### Service Layer
+
+```
+/src/services/kg/
+  EntityServiceFacade.ts          # CRUD, query, batch
+  RelationshipServiceFacade.ts    # Relationships, network
+  SearchServiceFacade.ts          # FTS, semantic, duplicate search
+  IntelligenceServiceFacade.ts    # AI suggestions
+  SettingsService.ts / UserService.ts / WorkflowService.ts
+  workflows/                      # 14 workflow services + deduplication/ + merge/
+  integrations/                   # LinkedIn, Gmail, Apple Contacts
+```
+
+### Repository Layer
+
+```
+/src/repositories/
+  BaseRepository.ts → EntityRepository, RelationRepository,
+  AISuggestionRepository, AppleSyncStateRepository, ContactSnapshotRepository,
+  DuplicateGroupRepository, MergeHistoryRepository, RepositoryManager
+  + helpers/, interfaces/, vector/
+```
+
+### IPC Handlers (Factory Pattern)
+
+```
+/src/electron/handlers/migrated/   # 35 files + contact/ (8 files)
+  entityHandlers, relationHandlers, searchHandlers, settingsHandlers,
+  userHandlers, intelligenceHandlers, contactWorkflowHandlers,
+  duplicateHandlers, mergeHandlers, gmailHandlers, linkedinHandlers,
+  bulkImportHandlers, systemHandlers, ...
+```
+
+Channels: `kg:entity:*`, `kg:relation:*`, `kg:search:*`, `kg:workflow:*`, `kg:settings:*`, `kg:duplicate:*`, `kg:merge:*`, `kg:gmail:*`, `kg:linkedin:*`, `kg:system:*`
+
+### LinkedIn Chrome Extension
+
+```
+/extensions/linkedin/             # Chrome extension for LinkedIn contact capture
+  utils/api-client.js             # HTTP client with session token auth (X-PF-Token)
+  utils/constants.js              # Ports, storage keys, timeouts
+```
+
+The extension communicates with a local HTTP server in `src/electron/linkedinApiServer.ts` via `/api/linkedin/*` routes. Auth uses a per-session token fetched from `/api/linkedin/auth` (restricted to `chrome-extension://` origins).
+
+### Database
+
+```
+/src/database/migrations/          # 32 migration files
+```
+
+### AI/LLM (Local-First)
+
+- Text Generation: `Xenova/flan-t5-base` (580M params)
+- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs)
+- Provider: AIProviderManager with Ollama -> Transformers.js fallback
+
+## Key Patterns
+
+### Modal Data Flow
+
+Multi-step modals MUST follow: Step local state -> `handleNext()` packages stepData -> `onNext(stepData)` -> modal merges into contactData -> `handleSubmit()` on last step. NEVER call `handleSubmit()` directly — it bypasses step data collection.
+
+### Soft Delete
+
+Entities/relations use `is_current` flag (1=active, 0=deleted) + `valid_to` timestamp. Observations are immutable (CASCADE delete). Undo window: 10-30s.
+
+### Accessibility Checklist
+
+Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators.
+
+> Full patterns: [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md) | [`/docs/04-specification/patterns/component-patterns.md`](/docs/04-specification/patterns/component-patterns.md)
+
+## Development Workflow
+
+### Commands
+
 ```bash
-npm run dev                    # Start Electron development server (main command)
-npm run typecheck              # TypeScript type checking for all projects
-npm run lint                   # ESLint linting
-npm run test                   # Run all tests (unit, integration)
-npm run test:watch             # Run tests in watch mode
+npm run dev                        # Start Electron development
+npm run typecheck                  # TypeScript (must pass before commit)
+npm run lint                       # ESLint --max-warnings=0 (must pass)
+npm run format                     # Prettier
+npm test                           # All 13,400+ tests
+npm run test:unit                  # Unit tests only
+npm run test:integration           # Integration tests
+npm run migration:create <name>    # New migration
+npm run migration:up / down        # Run/revert migrations
 ```
 
-### Building & Native Dependencies
-```bash
-npm run build                  # Production build for current platform
-npm run rebuild-electron       # Rebuild native modules for Electron (Node.js 18)
-npm run rebuild-node          # Rebuild native modules for current Node.js
-```
+### Git Flow
 
-### Database Operations
-```bash
-npm run migration:up          # Run pending database migrations
-npm run migration:pending     # List pending migrations
-npm run migration:create <name> # Create new migration file
-npm run db:check             # Check database consistency
-npm run db:fix               # Fix database issues
-```
+Protected branches: `main` (production), `dev` (integration) — no direct push.
 
-### Testing Commands
-```bash
-npm run test:unit            # Unit tests only
-npm run test:integration     # Integration tests (uses real SQLite)
-npm run test:services        # Service layer tests
-npm run test:coverage        # Generate coverage reports
-npm run test:e2e            # Playwright end-to-end tests
-```
+- `feature/<name>` from `dev` | `release/<version>` from `dev` | `hotfix/<name>` from `main`
+- Commands: `/feature`, `/release`, `/hotfix`, `/finish`, `/flow-status`
 
-## Architecture Overview
+### Planning Documents
 
-PersonalFlow CRM is an Electron-based desktop application with a React frontend, following a service-oriented architecture with clear separation between main process, renderer, and business logic.
+Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-specification/` or `/docs/05-implementation/` when done. Delete from `.scratch/`.
 
-### Project Structure
-```
-src/
-├── main.ts                   # Main Electron process entry
-├── preload.ts               # Secure IPC bridge
-├── electron/                # Electron-specific code
-│   ├── handlers/            # IPC handlers by domain (15+ modules)
-│   ├── serviceManager.ts    # Service registry & initialization
-│   └── windowManager.ts     # Window lifecycle management
-├── services/                # Business logic services (20+ services)
-├── renderer/src/            # React UI application
-│   ├── components/          # React components
-│   ├── pages/              # Route components
-│   └── services/           # Frontend-specific services
-├── database/               # Database schema & migrations
-└── types/                  # TypeScript type definitions
-```
+## Important Reminders
 
-### Service Architecture
+- Do what has been asked; nothing more, nothing less
+- NEVER create files unless absolutely necessary
+- ALWAYS prefer editing existing files over creating new ones
+- NEVER proactively create documentation files unless explicitly requested
+- All changes MUST pass TypeScript and ESLint checks before commit
+- **Verify before done**: Run `npm run typecheck`, `npm run lint`, and affected tests before claiming work is complete
+- **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding
+- **Self-improvement**: After any user correction, update MEMORY.md with a rule that prevents repeating the mistake
 
-Services follow a hierarchical initialization pattern with dependency injection:
+---
 
-**Core Services (Required):**
-- `DatabaseService` (singleton, SQLite + encryption)
-- `SettingsService` 
-- `UserService`
-- `OrganizationService`
-- `ContactService` (with enhanced wrapper)
+> Documentation: [`/docs/04-specification/`](/docs/04-specification/) (specs) | [`/docs/05-implementation/`](/docs/05-implementation/) (impl details)
 
-**Optional Services (graceful degradation):**
-- `KnowledgeGraphService` (semantic data)
-- `AIService` + `TransformersService` (local AI)
-- `LinkedInScraperService`
-- `CompanyTrackingService`
-- `ContactEnhancementService`
+<!-- gitnexus:start -->
 
-### IPC Communication Pattern
+# GitNexus — Code Intelligence
 
-The app uses a structured IPC pattern with type-safe handlers:
+This project is indexed by GitNexus as **PersonalFlow** (16048 symbols, 38044 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
-1. **Preload** exposes 140+ methods via `contextBridge`
-2. **Handlers** are organized by domain (contact, organization, AI, etc.)
-3. **Services** are injected into handlers during registration
-4. **Error handling** uses consistent `ServiceResult<T>` interface
+> If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
-### Database & Migrations
+## Always Do
 
-- **Database**: SQLite with better-sqlite3, AES-256 encryption
-- **Migrations**: Umzug-based with TypeScript files in `src/database/migrations/`
-- **Pattern**: Each migration has `up()` and `down()` functions
-- **Location**: Migrations are ASAR-unpacked for production builds
+- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
+- **MUST run `gitnexus_detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows.
+- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
+- When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
+- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
 
-## Development Guidelines
+## When Debugging
 
-### Code Quality
-- **TypeScript**: Strict typing enabled, use composite projects
-- **Testing**: Multi-project Jest setup (main-process, renderer, services, integration)
-- **Coverage**: Minimum 70% global, 80% services, 90% critical services
-- **File Naming**: PascalCase for TypeScript files (recent migration from kebab-case)
+1. `gitnexus_query({query: "<error or symptom>"})` — find execution flows related to the issue
+2. `gitnexus_context({name: "<suspect function>"})` — see all callers, callees, and process participation
+3. `READ gitnexus://repo/PersonalFlow/process/{processName}` — trace the full execution flow step by step
+4. For regressions: `gitnexus_detect_changes({scope: "compare", base_ref: "main"})` — see what your branch changed
 
-### Service Development
-- Implement `BaseService` interface with `initialize()` and `shutdown()`
-- Use dependency injection through constructor
-- Return `ServiceResult<T>` for consistent error handling
-- Register handlers only after service availability check
+## When Refactoring
 
-### Testing Patterns
-- **Unit Tests**: Mock all external dependencies
-- **Integration Tests**: Use `TestDatabaseService` with real SQLite
-- **E2E Tests**: Playwright for full application flows
-- **Mocking**: Comprehensive mocks in `tests/__mocks__/`
+- **Renaming**: MUST use `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` first. Review the preview — graph edits are safe, text_search edits need manual review. Then run with `dry_run: false`.
+- **Extracting/Splitting**: MUST run `gitnexus_context({name: "target"})` to see all incoming/outgoing refs, then `gitnexus_impact({target: "target", direction: "upstream"})` to find all external callers before moving code.
+- After any refactor: run `gitnexus_detect_changes({scope: "all"})` to verify only expected files changed.
 
-### Native Module Handling
+## Never Do
 
-The project handles Node.js version conflicts between Electron (Node.js 22) and system Node.js:
+- NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
+- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
+- NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
+- NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
 
-- **Before dev**: `npm run predev` rebuilds for Electron
-- **Before tests**: `npm run pretest` rebuilds for current Node.js
-- **Manual**: Use `rebuild-electron`, `rebuild-node`, or `rebuild-all`
+## Tools Quick Reference
 
-Key native modules: `better-sqlite3`, `keytar`, `onnxruntime-node`
+| Tool             | When to use                   | Command                                                                 |
+| ---------------- | ----------------------------- | ----------------------------------------------------------------------- |
+| `query`          | Find code by concept          | `gitnexus_query({query: "auth validation"})`                            |
+| `context`        | 360-degree view of one symbol | `gitnexus_context({name: "validateUser"})`                              |
+| `impact`         | Blast radius before editing   | `gitnexus_impact({target: "X", direction: "upstream"})`                 |
+| `detect_changes` | Pre-commit scope check        | `gitnexus_detect_changes({scope: "staged"})`                            |
+| `rename`         | Safe multi-file rename        | `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` |
+| `cypher`         | Custom graph queries          | `gitnexus_cypher({query: "MATCH ..."})`                                 |
 
-## Important Technical Details
+## Impact Risk Levels
 
-### Build Configuration
-- **Electron-Vite**: Unified build system for main/preload/renderer
-- **External Modules**: better-sqlite3, onnxruntime-node, @xenova/transformers
-- **ASAR Unpacking**: Native modules and migrations must be unpacked
+| Depth | Meaning                               | Action                |
+| ----- | ------------------------------------- | --------------------- |
+| d=1   | WILL BREAK — direct callers/importers | MUST update these     |
+| d=2   | LIKELY AFFECTED — indirect deps       | Should test           |
+| d=3   | MAY NEED TESTING — transitive         | Test if critical path |
 
-### Security Measures
-- Context isolation with secure preload script
-- CSP configuration for renderer security
-- Keychain integration for credentials
-- Input validation at IPC boundaries
+## Resources
 
-### AI Integration
-- Local Mistral 7B model via @xenova/transformers
-- Optional external APIs (OpenAI, Claude) with user API keys
-- LangChain orchestration for AI workflows
+| Resource                                      | Use for                                  |
+| --------------------------------------------- | ---------------------------------------- |
+| `gitnexus://repo/PersonalFlow/context`        | Codebase overview, check index freshness |
+| `gitnexus://repo/PersonalFlow/clusters`       | All functional areas                     |
+| `gitnexus://repo/PersonalFlow/processes`      | All execution flows                      |
+| `gitnexus://repo/PersonalFlow/process/{name}` | Step-by-step execution trace             |
 
-### Platform-Specific Notes
-- **macOS**: Code signing and notarization required for distribution
-- **Windows**: NSIS installer with proper native module handling
-- **Development**: Supports Node.js 18+ (recommended: 22.x for Electron 37+ compatibility)
+## Self-Check Before Finishing
 
-## Common Troubleshooting
+Before completing any code modification task, verify:
 
-### Native Module Issues
-```bash
-npm run rebuild-all          # Rebuild for both environments
-npm run check-versions       # Check Node.js compatibility
-```
+1. `gitnexus_impact` was run for all modified symbols
+2. No HIGH/CRITICAL risk warnings were ignored
+3. `gitnexus_detect_changes()` confirms changes match expected scope
+4. All d=1 (WILL BREAK) dependents were updated
 
-### Database Issues
-```bash
-npm run db:check            # Diagnose database problems
-npm run db:fix              # Attempt automatic fixes
-```
+## CLI
 
-### Development Server Issues
-- Ensure port 3003 is available (Vite dev server)
-- Check native modules are rebuilt for Electron
-- Verify all required services are initialized
+- Re-index: `npx gitnexus analyze`
+- Check freshness: `npx gitnexus status`
+- Generate docs: `npx gitnexus wiki`
 
-### Testing Issues
-- Ensure native modules are rebuilt for current Node.js before tests
-- Check test database permissions and cleanup
-- Use `npm run test:debug` for debugging failing tests
+<!-- gitnexus:end -->

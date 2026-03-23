@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * useCommandPaletteLogic Hook
+ *
+ * Extracted from CommandPalette.tsx for ESLint max-lines compliance.
+ * Story 3.3: Cmd+K Command Palette
+ * Story 16.4: Unified search, slash commands, recent activity
+ */
+
+import * as React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
+import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
+import { useUIStore } from '../../stores/uiStore';
+import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import type { CommandItem } from './CommandPaletteItems';
+
+// Available commands when user types "/"
+export const COMMANDS: CommandItem[] = [
+  {
+    id: 'create-contact',
+    labelKey: 'commandPalette.commands.createContact',
+    action: () => {},
+  },
+  {
+    id: 'create-company',
+    labelKey: 'commandPalette.commands.createCompany',
+    action: () => {},
+  },
+  {
+    id: 'recent',
+    labelKey: 'commandPalette.commands.recent',
+    action: () => {},
+  },
+  {
+    id: 'activity',
+    labelKey: 'commandPalette.commands.activity',
+    action: () => {},
+  },
+  {
+    id: 'settings',
+    labelKey: 'commandPalette.commands.settings',
+    shortcut: 'S',
+    action: () => {},
+  },
+  {
+    id: 'dashboard',
+    labelKey: 'commandPalette.commands.goToDashboard',
+    action: () => {},
+  },
+  {
+    id: 'contacts',
+    labelKey: 'commandPalette.commands.goToContacts',
+    action: () => {},
+  },
+  {
+    id: 'companies',
+    labelKey: 'commandPalette.commands.goToCompanies',
+    action: () => {},
+  },
+];
+
+/**
+ * Parse a search query into initial contact data for pre-populating the create modal.
+ * - Contains "@" → email field
+ * - Contains a space → firstName + lastName
+ * - Otherwise → firstName
+ */
+export function parseSearchQueryToContactData(
+  query: string
+): Record<string, any> {
+  const trimmed = query.trim();
+  if (!trimmed) return {};
+
+  if (trimmed.includes('@')) {
+    return { emails: [{ value: trimmed }] };
+  }
+
+  const spaceIndex = trimmed.indexOf(' ');
+  if (spaceIndex > 0) {
+    return {
+      firstName: trimmed.slice(0, spaceIndex),
+      lastName: trimmed.slice(spaceIndex + 1).trim(),
+    };
+  }
+
+  return { firstName: trimmed };
+}
+
+/** Format last interaction date for display using i18n */
+export const useFormatLastInteraction = () => {
+  const { t } = useTranslation();
+
+  return React.useCallback(
+    (date?: string): string => {
+      if (!date) return '';
+      const d = new Date(date);
+      const now = new Date();
+      const diffMs = now.getTime() - d.getTime();
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+      if (diffDays === 0) return t('commandPalette.lastInteraction.today');
+      if (diffDays === 1) return t('commandPalette.lastInteraction.yesterday');
+      if (diffDays < 7)
+        return t('commandPalette.lastInteraction.daysAgo', { count: diffDays });
+      if (diffDays < 30)
+        return t('commandPalette.lastInteraction.weeksAgo', {
+          count: Math.floor(diffDays / 7),
+        });
+      if (diffDays < 365)
+        return t('commandPalette.lastInteraction.monthsAgo', {
+          count: Math.floor(diffDays / 30),
+        });
+      return d.toLocaleDateString();
+    },
+    [t]
+  );
+};
+
+/** Custom hook for command palette logic */
+// eslint-disable-next-line max-lines-per-function -- Orchestrator hook managing search, commands, and navigation
+export const useCommandPaletteLogic = (
+  open: boolean,
+  onOpenChange: (open: boolean) => void
+) => {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  const [inputValue, setInputValue] = React.useState('');
+  const [semanticResults, setSemanticResults] = React.useState<
+    ContactSearchResult[]
+  >([]);
+  const [isSemanticSearching, setIsSemanticSearching] = React.useState(false);
+  const { results, isSearching, setSearchQuery, clearSearch, hasSearched } =
+    useContactTextSearch({ debounceMs: 100, limit: 10 });
+  const { recentEntries, refresh: refreshRecent } = useNavigationHistory({
+    autoFetch: false,
+    limit: 5,
+    entityType: undefined,
+  });
+
+  const isCommandMode = inputValue.startsWith('/');
+  const commandQuery = isCommandMode ? inputValue.slice(1).trim() : '';
+  const searchQuery = isCommandMode ? '' : inputValue;
+
+  const filteredCommands = React.useMemo(() => {
+    if (!isCommandMode) return [];
+    const query = commandQuery.toLowerCase();
+    return COMMANDS.filter((cmd) => {
+      const label = t(cmd.labelKey);
+      return label.toLowerCase().includes(query);
+    });
+  }, [isCommandMode, commandQuery, t]);
+
+  React.useEffect(() => {
+    if (!isCommandMode) setSearchQuery(searchQuery);
+  }, [searchQuery, isCommandMode, setSearchQuery]);
+
+  // Semantic search fallback: when fullText returns 0 results and query >= 3 chars
+  React.useEffect(() => {
+    if (
+      !isCommandMode &&
+      results.length === 0 &&
+      inputValue.trim().length >= 3 &&
+      hasSearched &&
+      !isSearching
+    ) {
+      let cancelled = false;
+      setIsSemanticSearching(true);
+
+      (async () => {
+        try {
+          // IPC schema for kg:search:semantic uses snake_case param names
+          const res = await window.kg.search.semantic(inputValue.trim(), {
+            entity_types: ['Contact', 'Company'],
+            limit: 5,
+          });
+
+          if (!cancelled && res.success && res.data) {
+            const semanticData: ContactSearchResult[] = (
+              Array.isArray(res.data) ? res.data : res.data.results || []
+            ).map((item: any) => ({
+              entity: {
+                id: item.entity?.id || item.id,
+                name: item.entity?.name || item.name || 'Unknown',
+                type: item.entity?.type || item.type || 'Contact',
+                properties: item.entity?.properties || item.properties || {},
+              },
+              matchType: 'semantic' as const,
+            }));
+            setSemanticResults(semanticData);
+          }
+        } catch {
+          // Semantic search failure is non-fatal
+          if (!cancelled) setSemanticResults([]);
+        } finally {
+          if (!cancelled) setIsSemanticSearching(false);
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    } else {
+      setSemanticResults([]);
+      setIsSemanticSearching(false);
+    }
+  }, [results.length, inputValue, hasSearched, isSearching, isCommandMode]);
+
+  // Fetch recent entries when palette opens
+  React.useEffect(() => {
+    if (open) {
+      refreshRecent();
+    }
+  }, [open, refreshRecent]);
+
+  React.useEffect(() => {
+    if (!open) {
+      setInputValue('');
+      clearSearch();
+      setSemanticResults([]);
+    }
+  }, [open, clearSearch]);
+
+  const handleSelectEntity = React.useCallback(
+    (entityId: string, entityType: string) => {
+      onOpenChange(false);
+      const route = entityType === 'Company' ? '/companies' : '/contacts';
+      navigate(`${route}/${entityId}`);
+    },
+    [navigate, onOpenChange]
+  );
+
+  // handleSelectRecentEntry reuses handleSelectEntity since they share the same logic
+  const handleSelectRecentEntry = handleSelectEntity;
+
+  const handleSelectCommand = React.useCallback(
+    (command: CommandItem) => {
+      onOpenChange(false);
+      if (command.id === 'create-contact') {
+        useUIStore.getState().setShowGlobalAddModal(true);
+        return;
+      }
+      if (command.id === 'create-company') {
+        useUIStore.getState().setShowGlobalAddCompanyModal(true);
+        return;
+      }
+      if (command.id === 'recent' || command.id === 'activity') {
+        // Recent/activity commands navigate to dashboard
+        navigate('/dashboard');
+        return;
+      }
+      const routes: Record<string, string> = {
+        settings: '/settings',
+        dashboard: '/dashboard',
+        contacts: '/contacts',
+        companies: '/companies',
+      };
+      if (routes[command.id]) {
+        navigate(routes[command.id]);
+      } else {
+        command.action();
+      }
+    },
+    [navigate, onOpenChange]
+  );
+
+  const handleCreateFromSearch = React.useCallback(() => {
+    onOpenChange(false);
+    const initialData = parseSearchQueryToContactData(inputValue);
+    useUIStore.getState().setShowGlobalAddModal(true, initialData);
+  }, [onOpenChange, inputValue]);
+
+  const handleCreateCompanyFromSearch = React.useCallback(() => {
+    onOpenChange(false);
+    const trimmed = inputValue.trim();
+    useUIStore
+      .getState()
+      .setShowGlobalAddCompanyModal(true, trimmed ? { name: trimmed } : {});
+  }, [onOpenChange, inputValue]);
+
+  // Determine if we should show recent entries (empty input, not command mode)
+  const showRecent = !isCommandMode && inputValue.trim() === '';
+
+  // Split results by entity type for unified search
+  const contactResults = React.useMemo(
+    () => results.filter((r) => r.entity.type === 'Contact'),
+    [results]
+  );
+
+  const companyResults = React.useMemo(
+    () => results.filter((r) => r.entity.type === 'Company'),
+    [results]
+  );
+
+  // Default view: limit recent entries to 2
+  const defaultRecentEntries = React.useMemo(
+    () => (showRecent ? recentEntries.slice(0, 2) : []),
+    [showRecent, recentEntries]
+  );
+
+  // Default view: show command examples when input is empty
+  const showDefaultView = showRecent;
+
+  return {
+    inputValue,
+    setInputValue,
+    isCommandMode,
+    isSearching: isSearching || isSemanticSearching,
+    results,
+    contactResults,
+    companyResults,
+    semanticResults,
+    filteredCommands,
+    recentEntries,
+    defaultRecentEntries,
+    showRecent,
+    showDefaultView,
+    handleSelectEntity,
+    handleSelectCommand,
+    handleSelectRecentEntry,
+    handleCreateFromSearch,
+    handleCreateCompanyFromSearch,
+  };
+};

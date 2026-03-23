@@ -1,0 +1,414 @@
+/**
+ * Component-Specific Styles - PersonalFlow
+ * Contains styles for UI components that need specific styling
+ */
+
+/* =============================================================================
+   CONTACT COMPONENTS
+   ============================================================================= */
+
+/* Contact Cards */
+.contact-card {
+  display: flex;
+  align-items: center;
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-default);
+  border: 1px solid var(--border-default);
+  transition: all 0.2s ease;
+  text-decoration: none;
+  color: var(--foreground);
+}
+
+.contact-card:hover {
+  transform: translateY(-2px);
+  background-color: var(--hover-bg);
+  border-color: var(--color-brand-300);
+}
+
+.contact-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--color-brand-600);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+  margin-right: 1rem;
+  font-size: 0.875rem;
+}
+
+.contact-info h3 {
+  margin: 0 0 0.25rem 0;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.contact-info .job-title,
+.contact-info .company,
+.contact-info .email {
+  margin: 0.125rem 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* =============================================================================
+   SEARCH AND FILTERS
+   ============================================================================= */
+
+.search-container {
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+}
+
+.filters-container {
+  background-color: var(--surface-subtle);
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+/* =============================================================================
+   ENHANCEMENT COMPONENTS
+   ============================================================================= */
+
+/* Confidence Indicators */
+.confidence-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.confidence-indicator--high {
+  background-color: var(--color-success-100);
+  color: var(--color-success-700);
+}
+
+.confidence-indicator--medium {
+  background-color: var(--color-warning-100);
+  color: var(--color-warning-600);
+}
+
+.confidence-indicator--low {
+  background-color: var(--color-error-100);
+  color: var(--color-error-600);
+}
+
+.dark .confidence-indicator--high {
+  background-color: var(--color-success-950);
+  color: var(--color-success-300);
+}
+
+.dark .confidence-indicator--medium {
+  background-color: var(--color-warning-950);
+  color: var(--color-warning-300);
+}
+
+.dark .confidence-indicator--low {
+  background-color: var(--color-error-950);
+  color: var(--color-error-300);
+}
+
+/* Enhancement Progress */
+.enhancement-progress {
+  width: 100%;
+  height: 0.5rem;
+  background-color: var(--surface-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.enhancement-progress-bar {
+  height: 100%;
+  background-color: var(--color-brand-600);
+  transition: width 0.3s ease;
+}
+
+/* Enhancement Cards */
+.enhancement-card {
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-default);
+  border: 1px solid var(--border-default);
+  transition: all 0.2s ease;
+}
+
+.enhancement-card:hover {
+  background-color: var(--hover-bg);
+  border-color: var(--color-brand-300);
+}
+
+.enhancement-card--accepted {
+  border-color: var(--color-success-300);
+  background-color: var(--color-success-50);
+}
+
+.enhancement-card--rejected {
+  border-color: var(--color-error-300);
+  background-color: var(--color-error-50);
+}
+
+.dark .enhancement-card--accepted {
+  background-color: var(--color-success-950);
+  border-color: var(--color-success-700);
+}
+
+.dark .enhancement-card--rejected {
+  background-color: var(--color-error-950);
+  border-color: var(--color-error-700);
+}
+
+/* =============================================================================
+   RELATIONSHIP COMPONENTS
+   ============================================================================= */
+
+.relationship-node {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.relationship-node:hover {
+  filter: brightness(1.1);
+}
+
+.relationship-link {
+  stroke: var(--muted-foreground);
+  stroke-width: 2;
+  opacity: 0.6;
+  transition: all 0.2s ease;
+}
+
+.relationship-link:hover {
+  stroke: var(--color-brand-500);
+  opacity: 1;
+}
+
+/* =============================================================================
+   MODAL AND DIALOG STYLES
+   ============================================================================= */
+
+.modal-overlay {
+  background-color: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+}
+
+.modal-content {
+  background-color: var(--surface-default);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* =============================================================================
+   UTILITY STATES
+   ============================================================================= */
+
+.loading-indicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 3rem;
+  color: var(--muted-foreground);
+}
+
+.loading-spinner {
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--surface-subtle);
+  border-top: 2px solid var(--color-brand-600);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes dot-fade {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dot-fade {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.empty-state p {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+}
+
+.empty-state-icon {
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: 1rem;
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+/* =============================================================================
+   FORM COMPONENTS
+   ============================================================================= */
+
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.form-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--foreground);
+  transition: background-color 0.2s ease;
+}
+
+.form-input:focus {
+  outline: none;
+  background-color: var(--surface-subtle, var(--muted));
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.form-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.form-error {
+  color: var(--color-error-600);
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+.form-help {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+/* =============================================================================
+   BUTTON VARIANTS
+   ============================================================================= */
+
+.btn-outline {
+  border: 1px solid var(--border-default);
+  background-color: transparent;
+  color: var(--foreground);
+}
+
+.btn-outline:hover {
+  background-color: var(--hover-bg);
+  border-color: var(--color-brand-300);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--foreground);
+}
+
+.btn-ghost:hover {
+  background-color: var(--hover-bg);
+}
+
+.btn-destructive {
+  background-color: var(--color-error-600);
+  color: var(--color-error-foreground);
+}
+
+.btn-destructive:hover {
+  background-color: var(--color-error-700);
+}
+
+/* =============================================================================
+   RESPONSIVE DESIGN
+   ============================================================================= */
+
+@media (max-width: 768px) {
+  .contact-card {
+    padding: 0.75rem;
+  }
+  
+  .contact-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.75rem;
+    margin-right: 0.75rem;
+  }
+  
+  .filters-container {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+  
+  .enhancement-card {
+    padding: 0.75rem;
+  }
+  
+  .modal-content {
+    margin: 1rem;
+    max-height: calc(100vh - 2rem);
+  }
+}
+
+@media (max-width: 480px) {
+  .form-input {
+    padding: 0.625rem;
+  }
+  
+  .enhancement-card {
+    padding: 0.625rem;
+  }
+  
+  .contact-info h3 {
+    font-size: 0.875rem;
+  }
+  
+  .contact-info .job-title,
+  .contact-info .company,
+  .contact-info .email {
+    font-size: 0.75rem;
+  }
+}

@@ -1,0 +1,474 @@
+// extensions/linkedin/popup/popup.js
+/**
+ * Popup Logic
+ * Coordinates between content script extraction, API client, and UI states.
+ */
+
+import {
+  checkHealth,
+  sendContact,
+  sendBatchContacts,
+  launchApp,
+  getQueue,
+  lookupContact,
+  updateContact,
+} from '../utils/api-client.js';
+
+// DOM references
+const states = {
+  notLinkedin: document.getElementById('state-not-linkedin'),
+  offline: document.getElementById('state-offline'),
+  loading: document.getElementById('state-loading'),
+  error: document.getElementById('state-error'),
+  profile: document.getElementById('state-profile'),
+  network: document.getElementById('state-network'),
+  success: document.getElementById('state-success'),
+  duplicate: document.getElementById('state-duplicate'),
+};
+
+const connectionStatus = document.getElementById('connection-status');
+const errorMessage = document.getElementById('error-message');
+const successMessage = document.getElementById('success-message');
+const queueBadge = document.getElementById('queue-badge');
+
+// Current state
+let currentContactData = null;
+let networkContacts = [];
+let existingContactId = null;
+
+/**
+ * Show a specific state, hide all others
+ */
+function showState(stateName) {
+  Object.entries(states).forEach(([name, el]) => {
+    el.hidden = name !== stateName;
+  });
+}
+
+/**
+ * Update connection status badge
+ */
+function setConnectionStatus(status, text) {
+  connectionStatus.className = `status-badge status-${status}`;
+  connectionStatus.querySelector('.status-text').textContent = text;
+}
+
+/**
+ * Initialize popup
+ */
+async function init() {
+  showState('loading');
+
+  // Check connection
+  const health = await checkHealth();
+
+  if (health.connected) {
+    setConnectionStatus('connected', `Connected (${health.port})`);
+  } else {
+    setConnectionStatus('offline', 'Offline');
+  }
+
+  // Update queue badge
+  const queue = await getQueue();
+  if (queue.length > 0) {
+    queueBadge.textContent = `${queue.length} queued`;
+    queueBadge.hidden = false;
+  }
+
+  // Get active tab
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+
+  if (!tab?.url?.includes('linkedin.com')) {
+    showState('notLinkedin');
+    return;
+  }
+
+  // Extract data from the page
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: 'EXTRACT_PROFILE',
+      tabId: tab.id,
+    });
+
+    if (result.type === 'profile' && result.data) {
+      currentContactData = result.data;
+      populateProfileForm(result.data);
+
+      // Check if this contact already exists
+      if (result.data.first_name && result.data.last_name) {
+        try {
+          const lookup = await lookupContact(
+            result.data.first_name,
+            result.data.last_name
+          );
+          if (lookup.found && lookup.contact) {
+            existingContactId = lookup.contact.id;
+            setUpdateMode(true);
+          }
+        } catch {
+          // Lookup failed — fall back to normal create flow
+        }
+      }
+
+      showState('profile');
+    } else if (result.type === 'network' && result.data) {
+      networkContacts = result.data;
+      populateNetworkList(result.data);
+      showState('network');
+    } else {
+      showState('notLinkedin');
+    }
+  } catch (err) {
+    errorMessage.textContent = err.message || 'Failed to extract data';
+    showState('error');
+  }
+}
+
+/**
+ * Populate profile form with extracted data
+ */
+function populateProfileForm(data) {
+  const fields = [
+    'first_name',
+    'last_name',
+    'job_title',
+    'company',
+    'email',
+    'phone',
+    'location',
+    'linkedin_url',
+    'profile_photo_url',
+    'company_logo_url',
+  ];
+
+  fields.forEach((field) => {
+    const input = document.getElementById(field);
+    if (input && data[field]) {
+      input.value = data[field];
+    }
+  });
+
+  // Highlight missing optional fields
+  ['email', 'phone', 'company'].forEach((field) => {
+    const input = document.getElementById(field);
+    if (input && !data[field]) {
+      input.classList.add('field-missing');
+      input.placeholder = 'Not found — add manually';
+    }
+  });
+}
+
+/**
+ * Populate network contact list
+ */
+function populateNetworkList(contacts) {
+  const list = document.getElementById('network-list');
+  const countEl = document.getElementById('network-count');
+  countEl.textContent = `${contacts.length} contacts`;
+
+  list.innerHTML = '';
+
+  contacts.forEach((contact, index) => {
+    const item = document.createElement('div');
+    item.className = 'network-item';
+    item.dataset.index = index;
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'network-checkbox';
+    checkbox.dataset.index = index;
+    checkbox.checked = true;
+
+    const info = document.createElement('div');
+    info.className = 'network-item-info';
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'network-item-name';
+    nameDiv.textContent = `${contact.first_name} ${contact.last_name}`;
+
+    const headlineDiv = document.createElement('div');
+    headlineDiv.className = 'network-item-headline';
+    headlineDiv.textContent = contact.headline || '';
+
+    info.appendChild(nameDiv);
+    info.appendChild(headlineDiv);
+    item.appendChild(checkbox);
+    item.appendChild(info);
+
+    list.appendChild(item);
+  });
+
+  updateBatchButton();
+}
+
+/**
+ * Get selected network contacts
+ */
+function getSelectedContacts() {
+  const checkboxes = document.querySelectorAll('.network-checkbox:checked');
+  return Array.from(checkboxes).map(
+    (cb) => networkContacts[parseInt(cb.dataset.index)]
+  );
+}
+
+/**
+ * Update batch save button text
+ */
+function updateBatchButton() {
+  const selected = getSelectedContacts();
+  const btn = document.getElementById('btn-save-batch');
+  btn.textContent = `Save ${selected.length} contacts`;
+  btn.disabled = selected.length === 0;
+}
+
+/**
+ * Read form data from profile form
+ */
+function readFormData() {
+  const form = document.getElementById('contact-form');
+  const formData = new FormData(form);
+  const data = {};
+
+  for (const [key, value] of formData.entries()) {
+    if (value) data[key] = value;
+  }
+
+  return data;
+}
+
+/**
+ * Toggle between update mode and create mode
+ */
+function setUpdateMode(isUpdate) {
+  const banner = document.getElementById('existing-contact-banner');
+  const btnSave = document.getElementById('btn-save');
+  const btnSaveNew = document.getElementById('btn-save-new');
+
+  banner.hidden = !isUpdate;
+  btnSave.textContent = isUpdate
+    ? 'Update in PersonalFLOW'
+    : 'Save to PersonalFLOW';
+  btnSaveNew.hidden = !isUpdate;
+}
+
+/**
+ * Handle save contact
+ */
+async function handleSaveContact(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save');
+  const isUpdate = !!existingContactId;
+  btn.classList.add('loading');
+  btn.textContent = isUpdate ? 'Updating...' : 'Saving...';
+
+  try {
+    const contactData = readFormData();
+
+    // Transform email/phone to arrays for backend
+    if (contactData.email) {
+      contactData.emails = [contactData.email];
+      delete contactData.email;
+    }
+    if (contactData.phone) {
+      contactData.phones = [contactData.phone];
+      delete contactData.phone;
+    }
+
+    if (isUpdate) {
+      const result = await updateContact(existingContactId, contactData);
+      if (result.success) {
+        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
+        showState('success');
+      } else {
+        errorMessage.textContent = result.error || 'Update failed';
+        showState('error');
+      }
+      return;
+    }
+
+    const result = await sendContact(contactData, 'check');
+
+    if (result.queued) {
+      successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
+      showState('success');
+    } else if (result.success && result.data.is_new) {
+      successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
+      showState('success');
+    } else if (
+      result.success &&
+      result.data.duplicates_found?.length > 0
+    ) {
+      showDuplicateState(contactData, result.data.duplicates_found);
+    } else if (result.success && result.data.was_merged) {
+      successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
+      showState('success');
+    } else {
+      errorMessage.textContent = result.error || 'Save failed';
+      showState('error');
+    }
+  } catch (err) {
+    errorMessage.textContent = err.message || 'Save failed';
+    showState('error');
+  } finally {
+    btn.classList.remove('loading');
+    btn.textContent = isUpdate
+      ? 'Update in PersonalFLOW'
+      : 'Save to PersonalFLOW';
+  }
+}
+
+/**
+ * Show duplicate decision UI
+ */
+function showDuplicateState(contactData, duplicates) {
+  currentContactData = contactData;
+  const info = document.getElementById('duplicate-info');
+  const dup = duplicates[0];
+
+  info.innerHTML = `
+    <strong>${escapeHtml(dup.name || `${dup.first_name} ${dup.last_name}`)}</strong>
+    ${dup.match_reason ? `<br><small>Match: ${escapeHtml(dup.match_reason)}</small>` : ''}
+  `;
+
+  showState('duplicate');
+}
+
+/**
+ * Handle batch save
+ */
+async function handleBatchSave() {
+  const btn = document.getElementById('btn-save-batch');
+  btn.classList.add('loading');
+
+  try {
+    const selected = getSelectedContacts();
+    const result = await sendBatchContacts(selected, 'skip');
+
+    if (result.success) {
+      const imported = result.data.imported || 0;
+      const skipped = result.data.skipped || 0;
+      successMessage.textContent = `${imported} saved, ${skipped} skipped.`;
+      showState('success');
+    } else {
+      errorMessage.textContent = result.error || 'Batch save failed';
+      showState('error');
+    }
+  } catch (err) {
+    errorMessage.textContent = err.message || 'Batch save failed';
+    showState('error');
+  } finally {
+    btn.classList.remove('loading');
+  }
+}
+
+/**
+ * Escape HTML to prevent XSS
+ */
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// --- Event Listeners ---
+
+document
+  .getElementById('contact-form')
+  .addEventListener('submit', handleSaveContact);
+document
+  .getElementById('btn-save-batch')
+  .addEventListener('click', handleBatchSave);
+document
+  .getElementById('btn-launch')
+  .addEventListener('click', () => launchApp());
+document.getElementById('btn-retry').addEventListener('click', init);
+document
+  .getElementById('btn-done')
+  .addEventListener('click', () => window.close());
+document.getElementById('btn-options').addEventListener('click', (e) => {
+  e.preventDefault();
+  chrome.runtime.openOptionsPage();
+});
+
+// Save as new contact (bypasses update mode)
+document
+  .getElementById('btn-save-new')
+  .addEventListener('click', async () => {
+    const btn = document.getElementById('btn-save-new');
+    btn.classList.add('loading');
+    try {
+      existingContactId = null;
+      const contactData = readFormData();
+      if (contactData.email) {
+        contactData.emails = [contactData.email];
+        delete contactData.email;
+      }
+      if (contactData.phone) {
+        contactData.phones = [contactData.phone];
+        delete contactData.phone;
+      }
+      const result = await sendContact(contactData, 'create_anyway');
+      if (result.success) {
+        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
+        showState('success');
+      } else {
+        errorMessage.textContent = result.error || 'Save failed';
+        showState('error');
+      }
+    } catch (err) {
+      errorMessage.textContent = err.message || 'Save failed';
+      showState('error');
+    } finally {
+      btn.classList.remove('loading');
+    }
+  });
+
+// Select all checkbox
+document.getElementById('select-all').addEventListener('change', (e) => {
+  document.querySelectorAll('.network-checkbox').forEach((cb) => {
+    cb.checked = e.target.checked;
+  });
+  updateBatchButton();
+});
+
+// Network checkbox changes
+document.getElementById('network-list').addEventListener('change', () => {
+  updateBatchButton();
+});
+
+// Duplicate action buttons
+document
+  .getElementById('btn-save-anyway')
+  .addEventListener('click', async () => {
+    if (currentContactData) {
+      const result = await sendContact(currentContactData, 'create_anyway');
+      if (result.success) {
+        successMessage.textContent = 'Contact saved!';
+        showState('success');
+      }
+    }
+  });
+
+document.getElementById('btn-skip').addEventListener('click', () => {
+  successMessage.textContent = 'Skipped.';
+  showState('success');
+});
+
+document
+  .getElementById('btn-merge')
+  .addEventListener('click', async () => {
+    if (currentContactData) {
+      // For now, merge = create_anyway (full merge requires entity ID matching)
+      const result = await sendContact(currentContactData, 'create_anyway');
+      if (result.success) {
+        successMessage.textContent = 'Contact merged!';
+        showState('success');
+      }
+    }
+  });
+
+// Initialize
+init();

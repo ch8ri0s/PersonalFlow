@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 // Simple test to verify Jest configuration is working
 describe('Jest Configuration Test', () => {
   it('should run tests successfully', () => {
@@ -5,12 +6,12 @@ describe('Jest Configuration Test', () => {
   });
 
   it('should have access to test utilities', () => {
-    expect(jest).toBeDefined();
-    expect(jest.fn).toBeDefined();
+    expect(vi).toBeDefined();
+    expect(vi.fn).toBeDefined();
   });
 
   it('should handle async operations', async () => {
-    const asyncFunction = jest.fn().mockResolvedValue('test-value');
+    const asyncFunction = vi.fn().mockResolvedValue('test-value');
     const result = await asyncFunction();
     expect(result).toBe('test-value');
     expect(asyncFunction).toHaveBeenCalled();

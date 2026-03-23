@@ -1,0 +1,200 @@
+name: Dev Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_bump:
+        description: 'Version bump type'
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      skip_tests:
+        description: 'Skip tests'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: dev-release
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  NODE_OPTIONS: '--max-old-space-size=6144'
+
+jobs:
+  prepare:
+    name: Prepare Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Compute dev version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CURRENT=$(node -p "require('./package.json').version")
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+
+          case "${{ inputs.version_bump }}" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            patch) PATCH=$((PATCH + 1)) ;;
+          esac
+
+          BASE="${MAJOR}.${MINOR}.${PATCH}"
+
+          # Find highest existing dev number for this base version
+          LATEST_DEV=$(gh release list --limit 100 --json tagName -q \
+            "[.[] | select(.tagName | startswith(\"v${BASE}-dev.\")) | .tagName | ltrimstr(\"v${BASE}-dev.\") | tonumber] | max // 0")
+
+          DEV_NUM=$((LATEST_DEV + 1))
+          VERSION="${BASE}-dev.${DEV_NUM}"
+
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "tag=v${VERSION}" >> $GITHUB_OUTPUT
+          echo "Dev release version: ${VERSION} (tag: v${VERSION})"
+
+  test:
+    name: Test
+    runs-on: macos-latest
+    needs: prepare
+    if: inputs.skip_tests != true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npm run rebuild:node
+
+      - name: Run unit tests
+        run: npm run test:ci:unit
+        env:
+          CI: true
+          NODE_ENV: test
+
+  build:
+    name: Build macOS arm64
+    runs-on: macos-latest
+    needs: [prepare, test]
+    if: always() && needs.prepare.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Set dev version
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version
+
+      - run: npm ci
+      - run: npm run rebuild:electron
+      - run: npm run copy-native-deps
+      - run: npm run prepare-icon:dev
+
+      - name: Build Electron app
+        run: electron-vite build
+        env:
+          CI: true
+
+      - name: Package with electron-builder
+        run: |
+          npx electron-builder --mac dmg zip \
+            --arm64 \
+            --publish never \
+            --config electron-builder.config.js
+        env:
+          CI: true
+          DEV_RELEASE: 'true'
+          CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: List artifacts
+        run: |
+          echo "Build output:"
+          find release/ -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.yml" -o -name "*.yaml" \) | head -20
+          ls -lh release/${{ needs.prepare.outputs.version }}/ 2>/dev/null || ls -lh release/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-release-macos
+          path: |
+            release/**/*.dmg
+            release/**/*.zip
+            release/**/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    needs: [prepare, build]
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-release-macos
+          path: artifacts
+
+      - name: Generate release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || echo "")
+          if [ -n "$PREV_TAG" ]; then
+            NOTES=$(git log --pretty=format:"- %s (%h)" "${PREV_TAG}..HEAD" 2>/dev/null | head -30)
+          else
+            NOTES=$(git log --pretty=format:"- %s (%h)" -20)
+          fi
+
+          cat > release-notes.md <<EOF
+          ## PersonalFLOW ${{ needs.prepare.outputs.version }} (Dev)
+
+          Development build for testing. Install side-by-side with production.
+
+          ### Changes since last release
+          ${NOTES}
+
+          ### Install
+          Download the DMG, open it, drag PersonalFLOW (Dev) to Applications.
+          You may need to right-click > Open on first launch (signed but not notarized).
+          EOF
+
+      - name: Create GitHub pre-release
+        run: |
+          gh release create "${{ needs.prepare.outputs.tag }}" \
+            --title "PersonalFLOW ${{ needs.prepare.outputs.version }} (Dev)" \
+            --notes-file release-notes.md \
+            --prerelease \
+            artifacts/**/*
+        env:
+          GH_TOKEN: ${{ github.token }}

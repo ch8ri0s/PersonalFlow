@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * App setup and initialization module
  * Handles directory creation, permission management, and environment setup
@@ -6,8 +7,6 @@ import { app, BrowserWindow } from 'electron';
 import { join, dirname } from 'path';
 import fs from 'fs';
 import { logger } from '../utils/logger';
-import { fileURLToPath } from 'url';
-import path from 'path';
 
 // Define paths type
 interface ApplicationPaths {
@@ -18,15 +17,26 @@ interface ApplicationPaths {
   exportsPath: string;
   backupsPath: string;
   logsPath: string;
+  notesPath: string;
 }
 
 /**
  * Paths configuration for the application
+ * Note: userDataPath is initialized lazily to avoid calling app.getPath before app is ready
  */
 export const paths: ApplicationPaths = {
-  userDataPath: app.getPath('userData'),
+  get userDataPath() {
+    // Allow E2E tests to override userData path
+    if (process.env.ELECTRON_USER_DATA) {
+      return process.env.ELECTRON_USER_DATA;
+    }
+    return app.getPath('userData');
+  },
   get dbPath() {
-    return join(this.userDataPath, 'database.db');
+    // Use separate database for development vs production
+    const isDev = process.env.NODE_ENV === 'development';
+    const dbName = isDev ? 'database-dev.db' : 'database.db';
+    return join(this.userDataPath, dbName);
   },
   get encryptionKeyPath() {
     return join(this.userDataPath, 'encryption.key');
@@ -42,6 +52,9 @@ export const paths: ApplicationPaths = {
   },
   get logsPath() {
     return join(this.userDataPath, 'logs');
+  },
+  get notesPath() {
+    return join(this.userDataPath, 'notes');
   },
 };
 
@@ -59,7 +72,7 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
     // Temporarily disable electron-reload to fix infinite initialization loop
     // TODO: Fix electron-reload configuration to prevent multiple restarts
     logger.info('electron-reload disabled to prevent initialization loops');
-    
+
     // Use dynamic import for electron-reload
     // const electronReload = await import('electron-reload');
     // // Use the current directory for CommonJS compatibility
@@ -77,6 +90,33 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
 }
 
 /**
+ * Fix file permissions for a sensitive file
+ * @param filePath - Path to the file
+ * @returns {boolean} True if permissions are correct or were fixed, false on failure
+ */
+function fixFilePermissions(filePath: string): boolean {
+  try {
+    // Check permissions
+    fs.accessSync(filePath, fs.constants.R_OK | fs.constants.W_OK);
+    return true;
+  } catch {
+    logger.warn(
+      `File ${filePath} has incorrect permissions, attempting to fix`
+    );
+    try {
+      fs.chmodSync(filePath, 0o600); // Secure permissions - user read/write only
+      logger.info(`Successfully fixed permissions for ${filePath}`);
+      return true;
+    } catch (chmodError: any) {
+      logger.error(
+        `Failed to fix permissions for ${filePath}: ${chmodError.message}`
+      );
+      return false;
+    }
+  }
+}
+
+/**
  * Ensure all required directories exist and have proper permissions
  * @returns {boolean} True if all directories are ready, false otherwise
  */
@@ -89,6 +129,7 @@ export function ensureDirectories(): boolean {
       paths.exportsPath,
       paths.backupsPath,
       paths.logsPath,
+      paths.notesPath,
     ];
 
     // Create directories if they don't exist
@@ -109,24 +150,8 @@ export function ensureDirectories(): boolean {
     ];
 
     for (const file of sensitiveFiles) {
-      if (file.exists) {
-        try {
-          // Check permissions
-          fs.accessSync(file.path, fs.constants.R_OK | fs.constants.W_OK);
-        } catch (error) {
-          logger.warn(
-            `File ${file.path} has incorrect permissions, attempting to fix`
-          );
-          try {
-            fs.chmodSync(file.path, 0o600); // Secure permissions - user read/write only
-            logger.info(`Successfully fixed permissions for ${file.path}`);
-          } catch (chmodError: any) {
-            logger.error(
-              `Failed to fix permissions for ${file.path}: ${chmodError.message}`
-            );
-            return false;
-          }
-        }
+      if (file.exists && !fixFilePermissions(file.path)) {
+        return false;
       }
     }
 

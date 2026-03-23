@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * VirtualizedDataTable - Main entry point
+ *
+ * This file composes the decomposed components into the main VirtualizedDataTable export.
+ * The component is split into:
+ * - hooks/useTableSettings.ts - Table settings persistence
+ * - hooks/useTableInstance.ts - TanStack Table instance creation
+ * - hooks/usePaginationState.ts - Pagination state management
+ * - components/TableLayout.tsx - Main layout composition
+ * - components/VirtualizedTable.tsx - Virtualized rendering
+ * - calculations.ts - Footer statistics calculations
+ * - helpers.ts - Utility functions
+ */
+
+import React, { useCallback, useEffect } from 'react';
+import type {
+  ColumnDef,
+  RowSelectionState,
+  SortingState,
+  OnChangeFn,
+} from '@tanstack/react-table';
+
+import { useTableSettings } from './hooks/useTableSettings';
+import { useTableInstance } from './hooks/useTableInstance';
+import { usePaginationState } from './hooks/usePaginationState';
+import { TableLayout } from './components/TableLayout';
+import type { TableSettings } from './helpers';
+
+export interface VirtualizedDataTableProps<TData, TValue> {
+  columns: ColumnDef<TData, TValue>[];
+  data: TData[];
+  searchColumn?: string;
+  searchPlaceholder?: string;
+  pagination?: boolean;
+  pageSize?: number;
+  emptyMessage?: string;
+  virtualized?: boolean;
+  estimatedRowHeight?: number;
+  overscan?: number;
+  showColumnStats?: boolean;
+  showFooterStats?: boolean;
+  columnCalculations?: { [key: string]: string };
+  onCalculationChange?: (columnId: string, calculationType: string) => void;
+  persistentSettings?: {
+    key: string;
+    onSettingsChange?: (settings: TableSettings) => void;
+  };
+  /** Callback when user wants to create entity from search term (empty state) */
+  onCreateFromSearch?: (searchTerm: string) => void;
+  /** Label for the create-from-search button */
+  createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
+  /** External row selection state (for bulk operations) */
+  rowSelection?: RowSelectionState;
+  /** Callback when row selection changes */
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /** Total row count from server (enables server-side pagination mode) */
+  serverRowCount?: number;
+  /** Callback when page changes in server-side mode */
+  onServerPaginationChange?: (pagination: {
+    pageIndex: number;
+    pageSize: number;
+  }) => void;
+  /** External pagination state for server-side mode */
+  serverPagination?: { pageIndex: number; pageSize: number };
+  /** Callback when sort changes in server-side mode */
+  onSortChange?: (
+    sort: { field: string; direction: 'asc' | 'desc' } | null
+  ) => void;
+}
+
+export const VirtualizedDataTable = <TData, TValue>({
+  columns,
+  data,
+  searchColumn,
+  searchPlaceholder = 'Search...',
+  pagination = true,
+  pageSize: defaultPageSize = 50,
+  emptyMessage = 'No results found.',
+  virtualized = true,
+  estimatedRowHeight = 52,
+  overscan = 10,
+  showColumnStats: _showColumnStats = false,
+  showFooterStats: _showFooterStats = false,
+  columnCalculations: _columnCalculations = {},
+  onCalculationChange: _onCalculationChange,
+  persistentSettings,
+  onCreateFromSearch,
+  createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
+  rowSelection: externalRowSelection,
+  onRowSelectionChange: externalOnRowSelectionChange,
+  serverRowCount,
+  onServerPaginationChange,
+  serverPagination,
+  onSortChange,
+}: VirtualizedDataTableProps<TData, TValue>) => {
+  // Server-side mode: sorting is handled by the backend
+  const isServerSide = serverRowCount !== undefined;
+
+  // Table settings persistence (localStorage + backend sync)
+  const {
+    sorting,
+    setSorting,
+    columnVisibility,
+    setColumnVisibility,
+    currentPageSize,
+    setCurrentPageSize,
+    savedSettings,
+  } = useTableSettings({
+    persistentKey: persistentSettings?.key,
+    defaultPageSize,
+    onSettingsChange: persistentSettings?.onSettingsChange,
+    skipPageSizeSync: isServerSide,
+  });
+
+  // Wrap setSorting to propagate sort changes to server-side parent
+  const handleSortingChange = useCallback(
+    (updaterOrValue: SortingState | ((prev: SortingState) => SortingState)) => {
+      setSorting(updaterOrValue);
+      if (onSortChange) {
+        const newSorting =
+          typeof updaterOrValue === 'function'
+            ? updaterOrValue(sorting)
+            : updaterOrValue;
+        if (newSorting.length > 0) {
+          const s = newSorting[0];
+          onSortChange({ field: s.id, direction: s.desc ? 'desc' : 'asc' });
+        } else {
+          onSortChange(null);
+        }
+      }
+    },
+    [setSorting, onSortChange, sorting]
+  );
+
+  // TanStack Table instance
+  const { table, hasSearchFilter, columnFilters } = useTableInstance({
+    columns,
+    data,
+    sorting,
+    setSorting: handleSortingChange,
+    columnVisibility,
+    setColumnVisibility,
+    columnSizing: savedSettings.columnSizing || {},
+    rowSelection: externalRowSelection,
+    onRowSelectionChange: externalOnRowSelectionChange,
+    manualSorting: isServerSide,
+  });
+
+  // Get current search term from column filters
+  const currentSearchTerm = searchColumn
+    ? (columnFilters.find((f) => f.id === searchColumn)?.value as string) || ''
+    : '';
+
+  // Save column sizing when it changes
+  const columnSizing = table.getState().columnSizing;
+  useEffect(() => {
+    if (persistentSettings?.key && Object.keys(columnSizing).length > 0) {
+      // Settings save is handled internally by useTableSettings
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- columnSizing changes tracked
+  }, [columnSizing]);
+
+  const { rows } = table.getRowModel();
+
+  // In server-side mode, disable virtualization (small page sizes don't need it)
+  const effectiveVirtualized =
+    serverRowCount !== undefined ? false : virtualized;
+
+  // Pagination state and navigation
+  const {
+    paginationState,
+    currentPageData,
+    totalPages,
+    totalRows,
+    goToFirstPage,
+    goToPreviousPage,
+    goToNextPage,
+    goToLastPage,
+    goToPage,
+  } = usePaginationState({
+    rows,
+    currentPageSize,
+    virtualized: effectiveVirtualized,
+    pagination,
+    serverRowCount,
+    serverPagination,
+    onServerPaginationChange,
+  });
+
+  // Clear search handler
+  const handleClearSearch = () => {
+    if (searchColumn) {
+      table.getColumn(searchColumn)?.setFilterValue('');
+    }
+  };
+
+  return (
+    <TableLayout
+      table={table}
+      rows={rows}
+      searchColumn={searchColumn}
+      searchPlaceholder={searchPlaceholder}
+      currentPageSize={currentPageSize}
+      onPageSizeChange={setCurrentPageSize}
+      columnsLength={columns.length}
+      hasSearchFilter={hasSearchFilter(searchColumn)}
+      emptyMessage={emptyMessage}
+      onClearSearch={handleClearSearch}
+      virtualized={effectiveVirtualized}
+      estimatedRowHeight={estimatedRowHeight}
+      overscan={overscan}
+      currentPageData={currentPageData}
+      pagination={pagination}
+      paginationState={paginationState}
+      totalPages={totalPages}
+      totalRows={totalRows}
+      goToFirstPage={goToFirstPage}
+      goToPreviousPage={goToPreviousPage}
+      goToNextPage={goToNextPage}
+      goToLastPage={goToLastPage}
+      goToPage={goToPage}
+      searchTerm={currentSearchTerm}
+      onCreateFromSearch={onCreateFromSearch}
+      createFromSearchLabel={createFromSearchLabel}
+      noResultsMessage={noResultsMessage}
+      clearSearchLabel={clearSearchLabel}
+    />
+  );
+};
+
+// Re-export types
+export type { TableSettings } from './helpers';

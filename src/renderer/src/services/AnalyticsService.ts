@@ -1,65 +1,112 @@
-import { ServiceResult } from '../../../types/services'
+// SPDX-License-Identifier: EUPL-1.2
+import { logger } from '../utils/logger';
 
-interface AnalyticsService {
-  trackEvent(event: string, properties?: Record<string, any>): Promise<void>
-  trackPageView(url: string, properties?: Record<string, any>): Promise<void>
-  identifyUser(userId: string, properties?: Record<string, any>): Promise<void>
-  flush(): Promise<void>
+interface IAnalyticsService {
+  trackEvent(event: string, properties?: Record<string, any>): Promise<void>;
+  trackPageView(url: string, properties?: Record<string, any>): Promise<void>;
+  flush(): Promise<void>;
+  trackClick(element: string, properties?: Record<string, any>): Promise<void>;
+  trackFormSubmit(
+    formName: string,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackFeatureUsed(
+    feature: string,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackSearch(
+    query: string,
+    results: number,
+    properties?: Record<string, any>
+  ): Promise<void>;
+  trackError(error: Error, context?: Record<string, any>): Promise<void>;
+  getStatus(): Promise<{ enabled: boolean; providerConfigured: boolean }>;
 }
 
-class AnalyticsService implements AnalyticsService {
-  async trackEvent(event: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsTrack) {
-      console.warn('Analytics API not available')
-      return
-    }
-    
+class AnalyticsService implements IAnalyticsService {
+  async trackEvent(
+    event: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
     try {
-      await window.electronAPI.analyticsTrack(event, properties)
+      await window.kg?.invoke('analytics:track', { event, properties });
     } catch (error) {
-      console.error('Failed to track event:', error)
+      logger.debug('Failed to track event:', { error });
     }
   }
 
-  async trackPageView(url: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsPage) {
-      console.warn('Analytics API not available')
-      return
-    }
-    
+  async trackPageView(
+    url: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
     try {
-      await window.electronAPI.analyticsPage(url, properties)
+      await window.kg?.invoke('analytics:page', { page: url, properties });
     } catch (error) {
-      console.error('Failed to track page view:', error)
-    }
-  }
-
-  async identifyUser(userId: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsIdentify) {
-      console.warn('Analytics API not available')
-      return
-    }
-    
-    try {
-      await window.electronAPI.analyticsIdentify(userId, properties)
-    } catch (error) {
-      console.error('Failed to identify user:', error)
+      logger.debug('Failed to track page view:', { error });
     }
   }
 
   async flush(): Promise<void> {
-    if (!window.electronAPI?.analyticsFlush) {
-      console.warn('Analytics API not available')
-      return
-    }
-    
     try {
-      await window.electronAPI.analyticsFlush()
+      await window.kg?.invoke('analytics:flush', {});
     } catch (error) {
-      console.error('Failed to flush analytics:', error)
+      logger.debug('Failed to flush analytics:', { error });
+    }
+  }
+
+  async trackClick(
+    element: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('click', { element, ...properties });
+  }
+
+  async trackFormSubmit(
+    formName: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('form_submit', {
+      form_name: formName,
+      ...properties,
+    });
+  }
+
+  async trackFeatureUsed(
+    feature: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('feature_used', { feature, ...properties });
+  }
+
+  async trackSearch(
+    query: string,
+    results: number,
+    properties?: Record<string, any>
+  ): Promise<void> {
+    return this.trackEvent('search', { query, results, ...properties });
+  }
+
+  async trackError(error: Error, context?: Record<string, any>): Promise<void> {
+    return this.trackEvent('error', {
+      error_name: error.name,
+      error_message: error.message,
+      error_stack: error.stack,
+      ...context,
+    });
+  }
+
+  async getStatus(): Promise<{
+    enabled: boolean;
+    providerConfigured: boolean;
+  }> {
+    try {
+      const result = await window.kg?.invoke('analytics:getStatus', {});
+      return result?.data ?? { enabled: false, providerConfigured: false };
+    } catch {
+      return { enabled: false, providerConfigured: false };
     }
   }
 }
 
-export const analyticsService = new AnalyticsService()
-export default analyticsService
+export const analyticsService = new AnalyticsService();
+export default analyticsService;

@@ -1,0 +1,32 @@
+name: public-profile-enhancement
+version: 1
+type: prompt
+format: handlebars
+metadata:
+  description: >-
+    Selects the best public profile candidate (from multiple providers) and extracts jobTitle and headline.
+  output_schema: |
+    {
+      "linkedinUrl": "string?",
+      "jobTitle": "string?",
+      "headline": "string?"
+    }
+
+prompt: |
+  You are selecting the best public profile match and extracting lightweight details.
+  Respond strictly as JSON with optional fields: {"linkedinUrl","jobTitle","headline"}.
+
+  Target: {{target}}
+
+  Candidates (top 5):
+  {{candidates}}
+
+  Supported providers: {{providers}}
+  Provider weights (higher = more trusted): {{weights}}
+
+  Instructions:
+  - Choose one best candidate.
+  - Prefer higher provider weight when multiple candidates look similar.
+  - If a provider appears that is not in the Supported providers list, ignore it.
+  - If job title or headline is obvious from the candidate title/snippet, include it.
+

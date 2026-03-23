@@ -5,7 +5,7 @@
  * Run this instead of the app to see detailed logs
  */
 
-import { GmailService } from '../src/main/services/gmailService.js';
+import { GmailService } from '../src/services/GmailService.js';
 
 console.log('🔍 Debug App OAuth Flow\n');
 

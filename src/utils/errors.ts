@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * Custom error classes for the application
  */
@@ -39,9 +40,14 @@ export class DatabaseError extends Error {
 }
 
 export class ServiceError extends Error {
-  constructor(message: string) {
+  public code?: string;
+  public context?: Record<string, any>;
+
+  constructor(message: string, code?: string, context?: Record<string, any>) {
     super(message);
     this.name = 'ServiceError';
+    this.code = code;
+    this.context = context;
 
     // Fix prototype chain for ES5 compatibility
     Object.setPrototypeOf(this, ServiceError.prototype);
@@ -68,5 +74,18 @@ export class AuthenticationError extends Error {
 
     // Fix prototype chain for ES5 compatibility
     Object.setPrototypeOf(this, AuthenticationError.prototype);
+  }
+}
+
+export class SecurityError extends Error {
+  public context?: Record<string, any>;
+
+  constructor(message: string, context?: Record<string, any>) {
+    super(message);
+    this.name = 'SecurityError';
+    this.context = context;
+
+    // Fix prototype chain for ES5 compatibility
+    Object.setPrototypeOf(this, SecurityError.prototype);
   }
 }

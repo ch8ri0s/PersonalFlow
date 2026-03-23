@@ -1,0 +1,822 @@
+/**
+ * Global Design System - PersonalFLOW
+ * Consolidates design tokens, themes, and base styles
+ * Single source of truth for the design system
+ */
+
+@import "tailwindcss";
+
+@source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
+@source "src/renderer/index.html";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 14px;
+
+  /* Core Colors - Light Theme (CSV: Deep Space Blue + Sandy Brown) */
+  --background: #FBFBFF;
+  --foreground: #092C4C;
+  --card: #FBFBFF;
+  --card-foreground: #092C4C;
+  --popover: #FBFBFF;
+  --popover-foreground: #092C4C;
+  --primary: #092C4C;
+  --primary-foreground: #ffffff;
+  --secondary: #E4E9EE;
+  --secondary-foreground: #092C4C;
+  --muted: #E4E9EE;
+  --muted-foreground: #3F88C5;
+  --accent: #D6E8F5;
+  --accent-foreground: #092C4C;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(9, 44, 76, 0.15);
+  --input: transparent;
+  --input-background: #ffffff;
+  --switch-background: #B6C9CF;
+  --ring: #3F88C5;
+
+  /* Chart Colors */
+  --chart-1: #F2994A;
+  --chart-2: #092C4C;
+  --chart-3: #3F88C5;
+  --chart-4: #44BBA4;
+  --chart-5: #A8D5C8;
+
+  /* Radius */
+  --radius: 0.625rem;
+
+  /* Sidebar Colors */
+  --sidebar: #F0F2F6;
+  --sidebar-foreground: #092C4C;
+  --sidebar-primary: #092C4C;
+  --sidebar-primary-foreground: var(--background);
+  --sidebar-accent: color-mix(in oklab, #F2994A 8%, transparent);
+  --sidebar-accent-foreground: #092C4C;
+  --sidebar-border: #E4E9EE;
+  --sidebar-ring: #3F88C5;
+
+  /* Action Colors (Orange CTA) */
+  --action-primary: #F2994A;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #FDE8D0;
+  --action-accent: #FFF5EC;
+
+  /* Extended Gray Scale - Cool-tinted */
+  --color-gray-50: #F8F9FB;
+  --color-gray-100: #F0F2F5;
+  --color-gray-200: #E2E5EA;
+  --color-gray-300: #C8CDD5;
+  --color-gray-400: #A3A3A3;
+  --color-gray-500: #6B7280;
+  --color-gray-600: #4B5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1F2937;
+  --color-gray-900: #111827;
+
+  /* Brand Colors - Navy scale */
+  --color-brand-50: #F4F8FE;
+  --color-brand-100: #DEEEFE;
+  --color-brand-200: #C6EBF7;
+  --color-brand-300: #B6C9CF;
+  --color-brand-400: #48749E;
+  --color-brand-500: #1E3D59;
+  --color-brand-600: #17304A;
+  --color-brand-700: #11243B;
+  --color-brand-800: #0B182C;
+  --color-brand-900: #060D1D;
+
+  /* Orange Scale */
+  --color-orange-50: #FFF8EE;
+  --color-orange-100: #FEF0DB;
+  --color-orange-200: #FDD9A8;
+  --color-orange-300: #FBC275;
+  --color-orange-400: #FA9819;
+  --color-orange-500: #E88A0F;
+  --color-orange-600: #CD4900;
+  --color-orange-700: #A03800;
+  --color-orange-800: #732800;
+  --color-orange-900: #4A1A00;
+
+  /* Success Colors */
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
+  --color-success-300: #86efac;
+  --color-success-400: #4ade80;
+  --color-success-600: #16a34a;
+  --color-success-700: #15803d;
+  --color-success-800: #166534;
+  --color-success-950: #052e16;
+
+  /* Warning Colors */
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-200: #fde68a;
+  --color-warning-400: #fbbf24;
+  --color-warning-600: #d97706;
+  --color-warning-800: #92400e;
+
+  /* Error Colors */
+  --color-error-50: #fef2f2;
+  --color-error-100: #fee2e2;
+  --color-error-300: #fca5a5;
+  --color-error-500: #ef4444;
+  --color-error-600: #dc2626;
+  --color-error-700: #b91c1c;
+  --color-error-950: #450a0a;
+
+  /* Info Colors */
+  --color-info-50: #eff6ff;
+  --color-info-100: #dbeafe;
+  --color-info-200: #bfdbfe;
+  --color-info-400: #60a5fa;
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
+
+  /* Context-specific Brand Colors (sidebar variants) */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-700: #047857;
+  --color-emerald-900: #064e3b;
+
+  --color-purple-50: #faf5ff;
+  --color-purple-100: #f3e8ff;
+  --color-purple-700: #7c3aed;
+  --color-purple-900: #581c87;
+
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-700: #4338ca;
+  --color-indigo-900: #312e81;
+
+  --color-slate-50: #f8fafc;
+  --color-slate-200: #e2e8f0;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+
+  /* Surface tokens */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint: color-mix(in oklab, var(--color-brand-50) 45%, transparent);
+
+  /* Entity type tints - subtle color backgrounds for pages/cards */
+  --tint-contact: color-mix(in oklab, #3b82f6 4%, var(--background));
+  --tint-company: color-mix(in oklab, #10b981 4%, var(--background));
+  --tint-email: color-mix(in oklab, #6366f1 4%, var(--background));
+  --tint-meeting: color-mix(in oklab, #f59e0b 4%, var(--background));
+  --tint-note: color-mix(in oklab, #64748b 4%, var(--background));
+
+  /* Gradient accents */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-200), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-100) 8%, var(--background)), var(--background));
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--accent) 35%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #C6DFF0 0%, #D6E8F5 30%, #EAF2FB 55%, #F4F6FE 80%, #FBFBFF 100%);
+  --gradient-atmosphere: linear-gradient(135deg, #44BBA4, #3F88C5 50%, #D6E8F5);
+  --gradient-ocean: linear-gradient(135deg, #44BBA4, #3F88C5 50%, #092C4C);
+  --gradient-sky: linear-gradient(135deg, #092C4C, #3F88C5 50%, #D6E8F5);
+  --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 92%, var(--color-brand-100)), var(--background));
+
+  /* Hover and interaction states */
+  --hover-bg: rgba(9, 44, 76, 0.08);
+  --selected-bg: var(--accent);
+  --focus-ring-color: var(--ring);
+
+  /* Border tokens */
+  --border-default: var(--border);
+  --border-subtle: rgba(9, 44, 76, 0.08);
+}
+
+.dark {
+  /* Core Colors - Dark Theme (CSV dark) */
+  --background: #060E18;
+  --foreground: #E4E9EE;
+  --card: #0B1A2B;
+  --card-foreground: #E4E9EE;
+  --popover: #0B1A2B;
+  --popover-foreground: #E4E9EE;
+  --primary: #E4E9EE;
+  --primary-foreground: #092C4C;
+  --secondary: #122338;
+  --secondary-foreground: #E4E9EE;
+  --muted: #122338;
+  --muted-foreground: #6BA3D6;
+  --accent: #122338;
+  --accent-foreground: #E4E9EE;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #092C4C;
+  --input: #122338;
+  --input-background: #122338;
+  --switch-background: #1A3350;
+  --ring: #3F88C5;
+
+  /* Chart Colors - Dark */
+  --chart-1: #F2994A;
+  --chart-2: #6BA3D6;
+  --chart-3: #60a5fa;
+  --chart-4: #44BBA4;
+  --chart-5: #6ee7b7;
+
+  /* Sidebar Colors - Dark */
+  --sidebar: var(--background);
+  --sidebar-foreground: #E4E9EE;
+  --sidebar-primary: #F2994A;
+  --sidebar-primary-foreground: #E4E9EE;
+  --sidebar-accent: color-mix(in oklab, #F2994A 10%, transparent);
+  --sidebar-accent-foreground: #E4E9EE;
+  --sidebar-border: #092C4C;
+  --sidebar-ring: #3F88C5;
+
+  /* Action Colors - Dark */
+  --action-primary: #F2994A;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #2A1A0A;
+  --action-accent: #1F150A;
+
+  /* Gray Scale - Dark Theme (inverted) */
+  --color-gray-50: #111827;
+  --color-gray-100: #1F2937;
+  --color-gray-200: #374151;
+  --color-gray-300: #4B5563;
+  --color-gray-400: #6B7280;
+  --color-gray-500: #9CA3AF;
+  --color-gray-600: #D1D5DB;
+  --color-gray-700: #E5E7EB;
+  --color-gray-800: #F3F4F6;
+  --color-gray-900: #F9FAFB;
+
+  /* Surface tokens - Dark */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+
+  /* Entity type tints - Dark (8% mix against card surface for visibility) */
+  --tint-contact: color-mix(in oklab, #3b82f6 8%, #111D2E);
+  --tint-company: color-mix(in oklab, #10b981 8%, #111D2E);
+  --tint-email: color-mix(in oklab, #6366f1 8%, #111D2E);
+  --tint-meeting: color-mix(in oklab, #f59e0b 8%, #111D2E);
+  --tint-note: color-mix(in oklab, #64748b 8%, #111D2E);
+
+  /* Gradient accents - Dark */
+  --gradient-toolbar-border: linear-gradient(to right, var(--color-brand-800), transparent);
+  --gradient-graph-canvas: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-brand-900) 12%, var(--background)), var(--background));
+  --gradient-background: radial-gradient(ellipse at bottom right, color-mix(in oklab, var(--accent) 12%, var(--background)) 0%, var(--background) 65%);
+  --gradient-hero: radial-gradient(ellipse at top left, #122338 0%, #0F1D2D 30%, #0B1722 55%, #08111B 80%, #060E18 100%);
+  --gradient-atmosphere: linear-gradient(135deg, #122338, #0B1A2B 50%, #060E18);
+  --gradient-ocean: linear-gradient(135deg, #0A3D2E, #092C4C 50%, #060E18);
+  --gradient-sky: linear-gradient(135deg, #060E18, #092C4C 50%, #122338);
+  --gradient-sidebar: linear-gradient(180deg, color-mix(in oklab, var(--background) 88%, var(--color-brand-400)), var(--background));
+
+  /* Hover and interaction states - Dark */
+  --hover-bg: rgba(107, 163, 214, 0.1);
+  --hover-bg-dark: var(--hover-bg);
+  --selected-bg: var(--accent);
+  --selected-bg-dark: var(--accent);
+}
+
+/* ========================================
+   Color Palettes
+   Each palette overrides the short CSS variables.
+   "navy" is the default (no data-palette needed).
+   ======================================== */
+
+/* Navy palette - Original Navy + Orange brand identity */
+[data-palette="navy"] {
+  --background: #fefefe;
+  --foreground: #1E3D59;
+  --card: #ffffff;
+  --card-foreground: #1E3D59;
+  --popover: #ffffff;
+  --popover-foreground: #1E3D59;
+  --primary: #1E3D59;
+  --primary-foreground: #ffffff;
+  --secondary: #E8EBEF;
+  --secondary-foreground: #1E3D59;
+  --muted: #E8EBEF;
+  --muted-foreground: #48749E;
+  --accent: #DEEEFE;
+  --accent-foreground: #1E3D59;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(30, 61, 89, 0.15);
+  --input: transparent;
+  --input-background: #F4F6F8;
+  --ring: #48749E;
+  --action-primary: #FA9819;
+  --action-primary-foreground: #1E3D59;
+  --action-secondary: #FEF0DB;
+  --action-accent: #FFF8EE;
+  --sidebar: #E6EAF0;
+  --sidebar-foreground: #1E3D59;
+  --sidebar-primary: #1E3D59;
+  --sidebar-primary-foreground: #E6EAF0;
+  --sidebar-accent: color-mix(in oklab, #FA9819 8%, transparent);
+  --sidebar-accent-foreground: #1E3D59;
+  --sidebar-border: #C8D0DA;
+  --sidebar-ring: #48749E;
+  --chart-1: #FA9819;
+  --chart-2: #1E3D59;
+  --chart-3: #48749E;
+  --chart-4: #B6C9CF;
+  --chart-5: #10b981;
+  --hover-bg: rgba(30, 61, 89, 0.08);
+}
+
+[data-palette="navy"].dark,
+.dark[data-palette="navy"] {
+  --background: #0C1420;
+  --foreground: #E8EBEF;
+  --card: #111D2E;
+  --card-foreground: #E8EBEF;
+  --popover: #111D2E;
+  --popover-foreground: #E8EBEF;
+  --primary: #E8EBEF;
+  --primary-foreground: #1E3D59;
+  --secondary: #1A2A3D;
+  --secondary-foreground: #E8EBEF;
+  --muted: #1A2A3D;
+  --muted-foreground: #7FA0BB;
+  --accent: #162D48;
+  --accent-foreground: #E8EBEF;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #1E3D59;
+  --input: #1A2A3D;
+  --input-background: #1A2A3D;
+  --ring: #6BA3D6;
+  --action-primary: #E88A0F;
+  --action-primary-foreground: #1E3D59;
+  --action-secondary: #2A1F0F;
+  --action-accent: #1F180A;
+  --sidebar: #111D2E;
+  --sidebar-foreground: #E8EBEF;
+  --sidebar-primary: #E88A0F;
+  --sidebar-primary-foreground: #E8EBEF;
+  --sidebar-accent: color-mix(in oklab, #E88A0F 10%, transparent);
+  --sidebar-accent-foreground: #E8EBEF;
+  --sidebar-border: #1E3D59;
+  --sidebar-ring: #6BA3D6;
+  --chart-1: #FBB040;
+  --chart-2: #7FA0BB;
+  --chart-3: #60a5fa;
+  --chart-4: #B6C9CF;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(127, 160, 187, 0.1);
+}
+
+/* Ocean palette - Cerulean + Teal */
+[data-palette="ocean"] {
+  --background: #fefefe;
+  --foreground: #0078A8;
+  --card: #ffffff;
+  --card-foreground: #005F85;
+  --popover: #ffffff;
+  --popover-foreground: #005F85;
+  --primary: #0078A8;
+  --primary-foreground: #ffffff;
+  --secondary: #E0F2F8;
+  --secondary-foreground: #005F85;
+  --muted: #E0F2F8;
+  --muted-foreground: #3EBDC6;
+  --accent: #D4F0F7;
+  --accent-foreground: #005F85;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 120, 168, 0.15);
+  --input: transparent;
+  --input-background: #F0F8FB;
+  --ring: #3EBDC6;
+  --action-primary: #3EBDC6;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #D4F0F2;
+  --action-accent: #EEFAFB;
+  --sidebar: #F0F8FB;
+  --sidebar-foreground: #005F85;
+  --sidebar-primary: #0078A8;
+  --sidebar-primary-foreground: #F0F8FB;
+  --sidebar-accent: color-mix(in oklab, #3EBDC6 8%, transparent);
+  --sidebar-accent-foreground: #005F85;
+  --sidebar-border: #E0F2F8;
+  --sidebar-ring: #3EBDC6;
+  --chart-1: #3EBDC6;
+  --chart-2: #0078A8;
+  --chart-3: #A8EAD5;
+  --chart-4: #005F85;
+  --chart-5: #10b981;
+  --hover-bg: rgba(0, 120, 168, 0.08);
+}
+
+[data-palette="ocean"].dark,
+.dark[data-palette="ocean"] {
+  --background: #041820;
+  --foreground: #E0F2F8;
+  --card: #082530;
+  --card-foreground: #E0F2F8;
+  --popover: #082530;
+  --popover-foreground: #E0F2F8;
+  --primary: #E0F2F8;
+  --primary-foreground: #005F85;
+  --secondary: #0C3040;
+  --secondary-foreground: #E0F2F8;
+  --muted: #0C3040;
+  --muted-foreground: #5AC8D0;
+  --accent: #0C3040;
+  --accent-foreground: #E0F2F8;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #0078A8;
+  --input: #0C3040;
+  --input-background: #0C3040;
+  --ring: #3EBDC6;
+  --action-primary: #3EBDC6;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #0A2A2C;
+  --action-accent: #081F20;
+  --sidebar: #082530;
+  --sidebar-foreground: #E0F2F8;
+  --sidebar-primary: #3EBDC6;
+  --sidebar-primary-foreground: #E0F2F8;
+  --sidebar-accent: color-mix(in oklab, #3EBDC6 10%, transparent);
+  --sidebar-accent-foreground: #E0F2F8;
+  --sidebar-border: #0078A8;
+  --sidebar-ring: #3EBDC6;
+  --chart-1: #3EBDC6;
+  --chart-2: #5AC8D0;
+  --chart-3: #60a5fa;
+  --chart-4: #A8EAD5;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(90, 200, 208, 0.1);
+}
+
+/* Slate palette - Neutral + Indigo */
+[data-palette="slate"] {
+  --background: #fefefe;
+  --foreground: #334155;
+  --card: #ffffff;
+  --card-foreground: #334155;
+  --popover: #ffffff;
+  --popover-foreground: #334155;
+  --primary: #334155;
+  --primary-foreground: #ffffff;
+  --secondary: #E2E8F0;
+  --secondary-foreground: #334155;
+  --muted: #E2E8F0;
+  --muted-foreground: #64748B;
+  --accent: #E0E7FF;
+  --accent-foreground: #334155;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(51, 65, 85, 0.15);
+  --input: transparent;
+  --input-background: #F1F5F9;
+  --ring: #6366F1;
+  --action-primary: #6366F1;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #E0E7FF;
+  --action-accent: #EEF2FF;
+  --sidebar: #F1F5F9;
+  --sidebar-foreground: #334155;
+  --sidebar-primary: #334155;
+  --sidebar-primary-foreground: #F1F5F9;
+  --sidebar-accent: color-mix(in oklab, #6366F1 8%, transparent);
+  --sidebar-accent-foreground: #334155;
+  --sidebar-border: #E2E8F0;
+  --sidebar-ring: #6366F1;
+  --chart-1: #6366F1;
+  --chart-2: #334155;
+  --chart-3: #64748B;
+  --chart-4: #818CF8;
+  --chart-5: #10b981;
+  --hover-bg: rgba(51, 65, 85, 0.08);
+}
+
+[data-palette="slate"].dark,
+.dark[data-palette="slate"] {
+  --background: #0F172A;
+  --foreground: #E2E8F0;
+  --card: #1E293B;
+  --card-foreground: #E2E8F0;
+  --popover: #1E293B;
+  --popover-foreground: #E2E8F0;
+  --primary: #E2E8F0;
+  --primary-foreground: #334155;
+  --secondary: #1E293B;
+  --secondary-foreground: #E2E8F0;
+  --muted: #1E293B;
+  --muted-foreground: #94A3B8;
+  --accent: #1E293B;
+  --accent-foreground: #E2E8F0;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #334155;
+  --input: #1E293B;
+  --input-background: #1E293B;
+  --ring: #6366F1;
+  --action-primary: #818CF8;
+  --action-primary-foreground: #ffffff;
+  --action-secondary: #1E1B4B;
+  --action-accent: #16143A;
+  --sidebar: #1E293B;
+  --sidebar-foreground: #E2E8F0;
+  --sidebar-primary: #818CF8;
+  --sidebar-primary-foreground: #E2E8F0;
+  --sidebar-accent: color-mix(in oklab, #818CF8 10%, transparent);
+  --sidebar-accent-foreground: #E2E8F0;
+  --sidebar-border: #334155;
+  --sidebar-ring: #6366F1;
+  --chart-1: #818CF8;
+  --chart-2: #94A3B8;
+  --chart-3: #60a5fa;
+  --chart-4: #A5B4FC;
+  --chart-5: #6ee7b7;
+  --hover-bg: rgba(148, 163, 184, 0.1);
+}
+
+/* Display Density - Comfortable (default) */
+:root {
+  --density-spacing: 1rem;
+  --density-padding: 1rem;
+  --density-gap: 0.75rem;
+  --density-row-height: 2.5rem;
+}
+
+/* Display Density - Compact */
+[data-density="compact"] {
+  --density-spacing: 0.5rem;
+  --density-padding: 0.5rem;
+  --density-gap: 0.375rem;
+  --density-row-height: 2rem;
+}
+
+/* Apply density variables to common layout elements */
+[data-density="compact"] table tbody tr {
+  height: var(--density-row-height);
+}
+
+[data-density="compact"] table tbody td {
+  padding-top: var(--density-padding);
+  padding-bottom: var(--density-padding);
+}
+
+[data-density="compact"] [data-slot="card-content"] {
+  padding: var(--density-padding);
+  gap: var(--density-gap);
+}
+
+/* Tailwind color mapping */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-switch-background: var(--switch-background);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-foreground: var(--action-primary-foreground);
+  --color-action-secondary: var(--action-secondary);
+  --color-action-accent: var(--action-accent);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-orange-50: var(--color-orange-50);
+  --color-orange-100: var(--color-orange-100);
+  --color-orange-200: var(--color-orange-200);
+  --color-orange-300: var(--color-orange-300);
+  --color-orange-400: var(--color-orange-400);
+  --color-orange-500: var(--color-orange-500);
+  --color-orange-600: var(--color-orange-600);
+  --color-orange-700: var(--color-orange-700);
+  --color-orange-800: var(--color-orange-800);
+  --color-orange-900: var(--color-orange-900);
+  --color-success-50: var(--color-success-50);
+  --color-success-100: var(--color-success-100);
+  --color-success-200: var(--color-success-200);
+  --color-success-300: var(--color-success-300);
+  --color-success-400: var(--color-success-400);
+  --color-success-600: var(--color-success-600);
+  --color-success-700: var(--color-success-700);
+  --color-success-800: var(--color-success-800);
+  --color-success-950: var(--color-success-950);
+  --color-warning-50: var(--color-warning-50);
+  --color-warning-100: var(--color-warning-100);
+  --color-warning-200: var(--color-warning-200);
+  --color-warning-400: var(--color-warning-400);
+  --color-warning-600: var(--color-warning-600);
+  --color-warning-800: var(--color-warning-800);
+  --color-error-50: var(--color-error-50);
+  --color-error-100: var(--color-error-100);
+  --color-error-300: var(--color-error-300);
+  --color-error-500: var(--color-error-500);
+  --color-error-600: var(--color-error-600);
+  --color-error-700: var(--color-error-700);
+  --color-error-950: var(--color-error-950);
+  --color-info-50: var(--color-info-50);
+  --color-info-100: var(--color-info-100);
+  --color-info-200: var(--color-info-200);
+  --color-info-400: var(--color-info-400);
+  --color-info-600: var(--color-info-600);
+  --color-info-700: var(--color-info-700);
+  --font-family-serif: 'Hedvig Letters Serif', Georgia, serif;
+}
+
+/* Blue Action Utilities */
+@layer utilities {
+  .btn-action {
+    @apply bg-action-primary text-action-primary-foreground hover:bg-action-primary/90 border-action-primary;
+  }
+  
+  .border-action {
+    @apply border-action-primary;
+  }
+  
+  .text-action {
+    @apply text-action-primary;
+  }
+  
+  .bg-action-accent {
+    @apply bg-action-accent;
+  }
+  
+  .hover\:bg-action-accent:hover {
+    @apply bg-action-accent;
+  }
+}
+
+/* Base styles */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Rethink Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+}
+
+/* Base typography */
+@layer base {
+  :where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h3 {
+      font-size: 1.125rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h4 {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    p {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    label {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    button {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    input {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+    }
+  }
+}
+
+html {
+  font-size: var(--font-size);
+}
+
+/* Common background utilities */
+.bg-background { 
+  background-color: var(--color-background); 
+}
+
+.bg-muted { 
+  background-color: var(--color-muted); 
+}
+
+/* Blue action utilities */
+.btn-action {
+  background-color: var(--color-action-primary);
+  color: var(--color-action-primary-foreground);
+}
+
+.btn-action:hover {
+  background-color: color-mix(in oklab, var(--action-primary) 85%, black);
+}
+
+.text-action {
+  color: var(--color-action-primary);
+}
+
+.border-action {
+  border-color: var(--color-action-secondary);
+}
+
+.bg-action-accent {
+  background-color: var(--color-action-accent);
+}
+
+/* Text utilities */
+.text-foreground {
+  color: var(--color-foreground);
+}
+
+.text-muted-foreground {
+  color: var(--color-muted-foreground);
+}
+
+/* Global form element reset - borderless inputs */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+input[type="url"],
+input[type="tel"],
+input[type="number"],
+textarea,
+select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="tel"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ring) 30%, transparent);
+  outline: none;
+  background-color: var(--surface-subtle, var(--muted));
+}

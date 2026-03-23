@@ -1,15 +1,16 @@
-import React, { useEffect } from 'react';
+// SPDX-License-Identifier: EUPL-1.2
+import React from 'react';
 import { SidePanel } from './SidePanel';
-import { Contact } from '../../types/Contacts';
+import { Contact } from '../../types/contacts';
+import { Badge } from '../../ui';
 import {
   Mail,
   MessageSquare,
   Phone,
   Building,
   User,
-  MapPin
+  MapPin,
 } from 'lucide-react';
-import './ContactDetailsSidebar.css';
 
 interface ContactDetailsSidebarProps {
   open: boolean;
@@ -20,13 +21,27 @@ interface ContactDetailsSidebarProps {
 export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
   open,
   onClose,
-  contact
+  contact,
 }) => {
   if (!contact) return null;
 
-  const contactFullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unnamed Contact';
-  const address = contact.address ? contact.address.split(',') : [];
-  
+  const contactFullName =
+    contact.displayName && contact.displayName !== 'Unnamed Contact'
+      ? contact.displayName
+      : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() ||
+        'Unnamed Contact';
+  // Extract primary address from addresses array
+  const primaryAddress =
+    contact.addresses?.find((a) => a.isPrimary) || contact.addresses?.[0];
+  const addressParts: string[] = [];
+  if (primaryAddress) {
+    if (primaryAddress.street) addressParts.push(primaryAddress.street);
+    if (primaryAddress.city) addressParts.push(primaryAddress.city);
+    if (primaryAddress.state) addressParts.push(primaryAddress.state);
+    if (primaryAddress.postalCode) addressParts.push(primaryAddress.postalCode);
+    if (primaryAddress.country) addressParts.push(primaryAddress.country);
+  }
+
   return (
     <SidePanel
       open={open}
@@ -38,7 +53,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
     >
       <div className="contact-info-section">
         <h2 className="contact-info-heading">Contact information</h2>
-        
+
         <div className="contact-info-grid">
           {/* Email Field */}
           <div className="contact-info-field">
@@ -52,7 +67,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               </div>
             </div>
           </div>
-          
+
           {/* Chat Field */}
           <div className="contact-info-field">
             <div className="field-icon">
@@ -65,7 +80,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               </div>
             </div>
           </div>
-          
+
           {/* Work Phone Field */}
           <div className="contact-info-field">
             <div className="field-icon">
@@ -78,7 +93,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               </div>
             </div>
           </div>
-          
+
           {/* Company Field */}
           <div className="contact-info-field">
             <div className="field-icon">
@@ -91,7 +106,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               </div>
             </div>
           </div>
-          
+
           {/* Job Title Field */}
           <div className="contact-info-field">
             <div className="field-icon">
@@ -100,13 +115,13 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
             <div className="field-content">
               <div className="field-label">Job title</div>
               <div className="field-value">
-                {contact.job_title || 'No job title'}
+                {contact.jobTitle || 'No job title'}
               </div>
             </div>
           </div>
-          
+
           {/* Business Address Field */}
-          {(contact.address || address.length > 0) && (
+          {addressParts.length > 0 && (
             <div className="contact-info-field address-field">
               <div className="field-icon">
                 <MapPin size={20} />
@@ -114,32 +129,32 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               <div className="field-content">
                 <div className="field-label">Business address</div>
                 <div className="field-value address-value">
-                  {address.length > 0 ? (
-                    address.map((line: string, index: number) => (
-                      <div key={index} className="address-line">
-                        {line.trim()}
-                      </div>
-                    ))
-                  ) : contact.address || 'No address'}
+                  {addressParts.map((line: string) => (
+                    <div key={line} className="address-line">
+                      {line.trim()}
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           )}
         </div>
       </div>
-      
+
       {/* Tags Section */}
       {contact.tags && contact.tags.length > 0 && (
         <div className="contact-info-section">
           <h2 className="contact-info-heading">Tags</h2>
           <div className="tags-container">
-            {contact.tags.map((tag, index) => (
-              <span key={index} className="contact-tag">{tag}</span>
+            {contact.tags.map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-xs">
+                {tag}
+              </Badge>
             ))}
           </div>
         </div>
       )}
-      
+
       {/* Notes Section */}
       {contact.notes && (
         <div className="contact-info-section">

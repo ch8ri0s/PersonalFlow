@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { BaseService } from '../../BaseService';
+import type { ServiceResult } from '../../../types/services';
+import type { DatabaseService } from '../../../types/services';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+import { v4 as uuidv4 } from 'uuid';
+import { RequestContext } from '../../../types/RequestContext';
+import { RelationshipValidator } from '../validation/RelationshipValidator';
+import { RelationshipEventEmitter } from '../events/RelationshipEventEmitter';
+import {
+  RelationValidationHelper,
+  RelationBuilderHelper,
+  RelationDatabaseHelper,
+  BatchOperationsHelper,
+  QueryOperationsHelper,
+} from './helpers';
+
+// Import types from RelationshipService.types
+import type {
+  Relation,
+  CreateRelationOptions,
+  QueryRelationOptions,
+  RelationType,
+} from '../RelationshipService.types';
+
+/**
+ * Handles basic CRUD operations for relationships in the Knowledge Graph.
+ * Extracted from RelationshipService following the facade pattern.
+ */
+export class RelationshipCRUDService extends BaseService {
+  private stmtCache: Map<string, any> = new Map();
+  private validator: RelationshipValidator;
+  private validationEnabled: boolean = true;
+  private eventEmitter: RelationshipEventEmitter;
+  private eventsEnabled: boolean = true;
+  private validationHelper: RelationValidationHelper;
+  private builderHelper: RelationBuilderHelper;
+  private dbHelper: RelationDatabaseHelper;
+  private batchHelper: BatchOperationsHelper;
+  private queryHelper: QueryOperationsHelper;
+
+  constructor(db: DatabaseService) {
+    super('RelationshipCRUDService', db);
+    this.validator = new RelationshipValidator(db);
+    this.eventEmitter = new RelationshipEventEmitter();
+    this.validationHelper = new RelationValidationHelper(
+      this.validator,
+      this.validationEnabled
+    );
+    this.builderHelper = new RelationBuilderHelper();
+    this.dbHelper = new RelationDatabaseHelper();
+    this.batchHelper = new BatchOperationsHelper();
+    this.queryHelper = new QueryOperationsHelper();
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Initialize the relationship validator
+    await this.validator.initialize();
+  }
+
+  /**
+   * Get the validator instance
+   */
+  getValidator(): RelationshipValidator {
+    return this.validator;
+  }
+
+  /**
+   * Get the event emitter instance
+   */
+  getEventEmitter(): RelationshipEventEmitter {
+    return this.eventEmitter;
+  }
+
+  /**
+   * Enable or disable validation
+   */
+  setValidationEnabled(enabled: boolean): void {
+    this.validationEnabled = enabled;
+    // Update helper with new validation setting
+    this.validationHelper = new RelationValidationHelper(
+      this.validator,
+      enabled
+    );
+  }
+
+  /**
+   * Enable or disable events
+   */
+  setEventsEnabled(enabled: boolean): void {
+    this.eventsEnabled = enabled;
+  }
+
+  /**
+   * Check if validation is enabled
+   */
+  isValidationEnabled(): boolean {
+    return this.validationEnabled;
+  }
+
+  /**
+   * Check if events are enabled
+   */
+  isEventsEnabled(): boolean {
+    return this.eventsEnabled;
+  }
+
+  /**
+   * Prepare a statement with caching
+   */
+  private prepare(sql: string): any {
+    if (!this.stmtCache.has(sql)) {
+      const db = this.db!.db;
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
+      this.stmtCache.set(sql, db.prepare(sql));
+    }
+    const stmt = this.stmtCache.get(sql);
+    if (!stmt) {
+      throw new Error(
+        `Failed to retrieve prepared statement for query: ${sql.substring(0, 50)}...`
+      );
+    }
+    return stmt;
+  }
+
+  /**
+   * Clear prepared statement cache
+   */
+  clearStatementCache(): void {
+    this.stmtCache.clear();
+  }
+
+  /**
+   * Create a new relationship between entities
+   */
+  async createRelation(
+    options: CreateRelationOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation>> {
+    const reqContext =
+      context || this.createDefaultContext('createRelation', options.userId);
+
+    return this.withRetryAndContext(
+      async () => {
+        await this.validationHelper.validateRelationshipIfEnabled(options);
+        this.validationHelper.verifyEntitiesExist(
+          this.db!.db,
+          options.from,
+          options.to
+        );
+
+        const id = uuidv4();
+        const now = new Date();
+        const properties = this.builderHelper.buildRelationProperties(options);
+        const relation = this.builderHelper.buildRelationObject(
+          id,
+          now,
+          options,
+          properties
+        );
+
+        this.dbHelper.insertRelationToDatabase(
+          this.prepare.bind(this),
+          relation,
+          properties
+        );
+        await this.emitAfterCreateEventIfEnabled(relation, options.userId, now);
+
+        return relation;
+      },
+      'createRelation',
+      reqContext
+    );
+  }
+
+  /**
+   * Emit afterCreate event if events are enabled
+   */
+  private async emitAfterCreateEventIfEnabled(
+    relation: Relation,
+    userId: string | undefined,
+    timestamp: Date
+  ): Promise<void> {
+    if (!this.eventsEnabled) {
+      return;
+    }
+
+    await this.eventEmitter.emitAsync('afterCreate', {
+      relation,
+      userId,
+      timestamp,
+    });
+  }
+
+  /**
+   * Get a relationship by ID
+   */
+  async getRelation(
+    id: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation | null>> {
+    const reqContext = context || this.createDefaultContext('getRelation');
+
+    return this.withRetryAndContext(
+      async () => {
+        // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
+        // Solution: Query without is_current filter, then filter in application code
+        const stmt = this.prepare(`
+        SELECT * FROM relations WHERE id = ?
+      `);
+
+        const row = stmt.get(id) as any;
+
+        // Application-level filtering for is_current
+        if (!row || row.is_current !== 1) {
+          return null;
+        }
+
+        return this.dbHelper.rowToRelation(row);
+      },
+      'getRelation',
+      reqContext
+    );
+  }
+
+  /**
+   * Delete a relationship (soft delete)
+   */
+  async deleteRelation(
+    id: string,
+    userId?: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<void>> {
+    const reqContext =
+      context || this.createDefaultContext('deleteRelation', userId);
+
+    return this.withRetryAndContext(
+      async () => {
+        // WORKAROUND: better-sqlite3 bug - UPDATE queries ignore is_current in WHERE clause
+        // Solution: Pre-validate with application-level filtering, then UPDATE without is_current
+
+        // 1. Validate relation exists and is_current with application-level filtering
+        const checkStmt = this.prepare('SELECT * FROM relations WHERE id = ?');
+        const existingRow = checkStmt.get(id) as any;
+
+        // Application-level filtering for is_current
+        if (!existingRow || existingRow.is_current !== 1) {
+          throw new Error(`Relation ${id} not found`);
+        }
+
+        // 2. Soft delete - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
+        // We already validated is_current in step 1 with application-level filtering
+        const stmt = this.prepare(`
+        UPDATE relations
+        SET
+          is_current = ?,
+          valid_to = ?,
+          updated_at = ?,
+          created_by = ?
+        WHERE id = ?
+      `);
+
+        const result = stmt.run(
+          0, // is_current = 0
+          new Date().toISOString(),
+          new Date().toISOString(),
+          userId,
+          id
+        );
+
+        if (result.changes === 0) {
+          throw new Error(`Relation ${id} not found or delete failed`);
+        }
+      },
+      'deleteRelation',
+      reqContext
+    );
+  }
+
+  /**
+   * Update a relationship's properties
+   */
+  async updateRelation(
+    id: string,
+    updates: {
+      properties?: Record<string, any>;
+      valid_to?: string;
+      strength?: number;
+      confidence?: number;
+    },
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        const existingResult = await this.getRelation(id);
+        if (!existingResult.data) {
+          throw new Error(`Relation ${id} not found`);
+        }
+        const existing = existingResult.data;
+
+        const updatedProperties = this.builderHelper.mergeRelationProperties(
+          existing,
+          updates
+        );
+
+        this.dbHelper.executeRelationUpdate(this.prepare.bind(this), {
+          id,
+          updatedProperties,
+          updates,
+          existing,
+          userId,
+        });
+
+        const updatedResult = await this.getRelation(id);
+        if (!updatedResult.data) {
+          throw new Error('Failed to retrieve updated relation');
+        }
+        return updatedResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateRelation',
+      }
+    );
+  }
+
+  /**
+   * Query relationships with filters
+   */
+  async queryRelations(
+    options: QueryRelationOptions
+  ): Promise<ServiceResult<Relation[]>> {
+    return safeExecute(
+      async () => {
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
+        return this.queryHelper.queryRelations(
+          db,
+          options,
+          this.dbHelper.rowToRelation.bind(this.dbHelper)
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'queryRelations',
+      }
+    );
+  }
+
+  /**
+   * Get all relationships for an entity
+   */
+  async getEntityRelations(
+    entityId: string,
+    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+  ): Promise<ServiceResult<Relation[]>> {
+    return safeExecute(
+      async () => {
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
+        return this.queryHelper.getEntityRelations(
+          db,
+          entityId,
+          direction,
+          this.dbHelper.rowToRelation.bind(this.dbHelper)
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'queryRelations',
+      }
+    );
+  }
+
+  /**
+   * Check if relationship exists
+   */
+  async relationExists(
+    from: string,
+    to: string,
+    type: RelationType | string
+  ): Promise<ServiceResult<boolean>> {
+    return safeExecute(
+      async () => {
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
+        return this.queryHelper.relationExists(db, from, to, type);
+      },
+      {
+        service: this.serviceName,
+        operation: 'relationExists',
+      }
+    );
+  }
+
+  /**
+   * Get relationships for multiple entities in a single query (batch operation)
+   * Eliminates N+1 query problem by fetching all relationships at once
+   *
+   * @param entityIds - Array of entity IDs to fetch relationships for
+   * @param relationTypes - Optional filter for specific relation types
+   * @returns Record mapping entity IDs to their relationships
+   *
+   * @example
+   * // Fetch emails and phones for 100 contacts in 1 query instead of 200
+   * const relations = await relationshipService.getBatchRelationships(
+   *   contactIds,
+   *   ['has_email', 'has_phone']
+   * );
+   * // Returns: { contactId1: [Relation, ...], contactId2: [...] }
+   */
+  async getBatchRelationships(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Promise<ServiceResult<Record<string, Relation[]>>> {
+    return safeExecute(
+      async () => {
+        return this.batchHelper.processBatchRelationships(
+          entityIds,
+          relationTypes,
+          (chunk, types) =>
+            this.batchHelper.fetchRelationChunk(
+              this.db!.db,
+              chunk,
+              types,
+              this.dbHelper.rowToRelation.bind(this.dbHelper)
+            )
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'getBatchRelationships',
+      }
+    );
+  }
+}

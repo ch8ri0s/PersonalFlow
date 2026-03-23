@@ -1,0 +1,35 @@
+name: Legacy markers check
+
+on:
+  pull_request:
+    branches: [ "**" ]
+  push:
+    branches: [ main ]
+
+jobs:
+  legacy-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Legacy markers scan
+        run: |
+          echo "🔍 Scanning for legacy markers..."
+          npm run check:legacy || {
+            echo "⚠️ Legacy markers found - non-blocking for now"
+            echo "Run 'npm run legacy:baseline:update' to update baseline"
+            exit 0
+          }
+          echo "✅ No new legacy markers introduced"
+
+

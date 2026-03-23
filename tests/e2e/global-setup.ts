@@ -1,10 +1,10 @@
 import { chromium, FullConfig } from '@playwright/test';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { cwd } from 'process';
 import { spawn, ChildProcess } from 'child_process';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 let devServer: ChildProcess | null = null;
 
@@ -19,9 +19,9 @@ async function waitForServer(url: string, maxAttempts = 30): Promise<boolean> {
     } catch (error) {
       // Server not ready yet
     }
-    
+
     console.log(`⏳ Waiting for server... (attempt ${i + 1}/${maxAttempts})`);
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   return false;
 }
@@ -34,7 +34,7 @@ async function globalSetup(config: FullConfig) {
   console.log('🚀 Starting global e2e setup...');
 
   // Set up test database path
-  const testDbPath = path.join(__dirname, '../../e2e-test.db');
+  const testDbPath = path.join(PROJECT_ROOT, 'e2e-test.db');
   process.env.TEST_DATABASE_PATH = testDbPath;
 
   // Start the main dev server (which includes both main and renderer)
@@ -42,19 +42,19 @@ async function globalSetup(config: FullConfig) {
   devServer = spawn('npm', ['run', 'dev'], {
     stdio: 'pipe',
     shell: true,
-    env: { ...process.env, NODE_ENV: 'development' }
+    env: { ...process.env, NODE_ENV: 'development' },
   });
 
   // Store the process for cleanup
   (global as any).__DEV_SERVER__ = devServer;
 
   let serverReady = false;
-  
+
   if (devServer.stdout) {
     devServer.stdout.on('data', (data) => {
       const output = data.toString();
       console.log('📦 Dev server:', output);
-      
+
       // Look for the renderer server ready message
       if (output.includes('➜') && output.includes('localhost:')) {
         serverReady = true;
@@ -71,9 +71,11 @@ async function globalSetup(config: FullConfig) {
   // Wait for the server to be ready
   let attempts = 0;
   while (!serverReady && attempts < 30) {
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
     attempts++;
-    console.log(`⏳ Waiting for dev server to be ready... (attempt ${attempts}/30)`);
+    console.log(
+      `⏳ Waiting for dev server to be ready... (attempt ${attempts}/30)`
+    );
   }
 
   if (!serverReady) {

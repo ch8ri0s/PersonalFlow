@@ -1,9 +1,24 @@
-import { Umzug, SequelizeStorage } from 'umzug';
-import path from 'path';
-import fs from 'fs';
-import { Database } from 'better-sqlite3';
-import { logger } from '../utils/logger.js';
-import { app } from 'electron';
+// SPDX-License-Identifier: EUPL-1.2
+import { Umzug } from 'umzug';
+import * as path from 'path';
+import * as fs from 'fs';
+import type BetterSqlite3 from 'better-sqlite3';
+import { logger } from '../utils/logger';
+
+// Type alias for the database
+type Database = BetterSqlite3.Database;
+
+// Simple logger to avoid circular dependencies
+const simpleLogger = {
+  info: (message: string, ...args: any[]) =>
+    logger.info(`[INFO] ${message}`, ...args),
+  warn: (message: string, ...args: any[]) =>
+    logger.warn(`[WARN] ${message}`, ...args),
+  error: (message: string, ...args: any[]) =>
+    logger.error(`[ERROR] ${message}`, ...args),
+  debug: (message: string, ...args: any[]) =>
+    logger.debug(`[DEBUG] ${message}`, ...args),
+};
 
 /**
  * A custom storage implementation for Umzug that uses better-sqlite3
@@ -34,10 +49,11 @@ class BetterSqliteStorage {
         VALUES (?, ?)
       `);
       stmt.run(name, new Date().toISOString());
-      logger.info(`Migration logged: ${name}`);
+      simpleLogger.info(`Migration logged: ${name}`);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`Failed to log migration: ${name}`, { error: errorMessage });
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      simpleLogger.error(`Failed to log migration: ${name}`, errorMessage);
       throw error;
     }
   }
@@ -49,10 +65,11 @@ class BetterSqliteStorage {
         WHERE name = ?
       `);
       stmt.run(name);
-      logger.info(`Migration unlogged: ${name}`);
+      simpleLogger.info(`Migration unlogged: ${name}`);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`Failed to unlog migration: ${name}`, { error: errorMessage });
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      simpleLogger.error(`Failed to unlog migration: ${name}`, errorMessage);
       throw error;
     }
   }
@@ -66,8 +83,9 @@ class BetterSqliteStorage {
       const rows = stmt.all() as { name: string }[];
       return rows.map((row) => row.name);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Failed to get executed migrations', { error: errorMessage });
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      simpleLogger.error('Failed to get executed migrations', errorMessage);
       throw error;
     }
   }
@@ -78,15 +96,9 @@ class BetterSqliteStorage {
  * Handles both development and packaged app scenarios
  */
 function getMigrationsDirectory(): string {
-  // Check if we're running from ASAR (packaged app)
-  if (process.env.NODE_ENV === 'production' && __dirname.includes('app.asar')) {
-    // In packaged app, migrations are unpacked to app.asar.unpacked
-    const asarPath = __dirname.replace('app.asar', 'app.asar.unpacked');
-    return path.join(asarPath, 'migrations');
-  } else {
-    // Development mode - use the source migrations directory
-    return path.join(__dirname, 'migrations');
-  }
+  // Always use the project root + src/database/migrations for CLI
+  const projectRoot = process.cwd();
+  return path.join(projectRoot, 'src', 'database', 'migrations');
 }
 
 /**
@@ -103,47 +115,120 @@ export function createMigrator(db: Database) {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
 
+  // Note: Using dynamic import() for ES modules - no need for ts-node registration
+  // TypeScript will be transpiled by the build tooling
+
   return new Umzug({
     migrations: {
       glob: ['*.ts', { cwd: migrationsDir }],
       resolve: (params) => {
-        // Load the migration module
-        const migration = require(path.join(migrationsDir, params.name));
         return {
           name: params.name,
           up: async () => {
-            logger.info(`Running migration up: ${params.name}`);
-            if (typeof migration.up === 'function') {
-              return migration.up(db);
+            simpleLogger.info(`Running migration up: ${params.name}`);
+            try {
+              // Use dynamic import() instead of require() for ES modules
+              const migrationPath = path.join(migrationsDir, params.name);
+              // Convert to file:// URL for ES module import
+              const migrationUrl = `file://${migrationPath}`;
+              const migration = await import(migrationUrl);
+
+              const upFn =
+                typeof migration.up === 'function'
+                  ? migration.up
+                  : typeof migration.default?.up === 'function'
+                    ? migration.default.up
+                    : null;
+
+              if (!upFn) {
+                const error = new Error(
+                  `Migration ${params.name} does not have an up function`
+                );
+                simpleLogger.error(
+                  'Migration validation failed:',
+                  error.message
+                );
+                throw error;
+              }
+
+              // Wrap in transaction for atomicity
+              // NOTE: Migration functions must NOT start their own transactions
+              // (SQLite does not support nested transactions via BEGIN)
+              db.exec('BEGIN');
+              try {
+                await upFn(db);
+                db.exec('COMMIT');
+              } catch (txError) {
+                db.exec('ROLLBACK');
+                throw txError;
+              }
+            } catch (error) {
+              const errorMessage =
+                error instanceof Error ? error.message : String(error);
+              simpleLogger.error(
+                `Failed to load migration ${params.name}:`,
+                errorMessage
+              );
+              throw error;
             }
-            if (typeof migration.default?.up === 'function') {
-              return migration.default.up(db);
-            }
-            throw new Error(
-              `Migration ${params.name} does not have an up function`
-            );
           },
           down: async () => {
-            logger.info(`Running migration down: ${params.name}`);
-            if (typeof migration.down === 'function') {
-              return migration.down(db);
+            simpleLogger.info(`Running migration down: ${params.name}`);
+            try {
+              // Use dynamic import() instead of require() for ES modules
+              const migrationPath = path.join(migrationsDir, params.name);
+              // Convert to file:// URL for ES module import
+              const migrationUrl = `file://${migrationPath}`;
+              const migration = await import(migrationUrl);
+
+              const downFn =
+                typeof migration.down === 'function'
+                  ? migration.down
+                  : typeof migration.default?.down === 'function'
+                    ? migration.default.down
+                    : null;
+
+              if (!downFn) {
+                const error = new Error(
+                  `Migration ${params.name} does not have a down function`
+                );
+                simpleLogger.error(
+                  'Migration validation failed:',
+                  error.message
+                );
+                throw error;
+              }
+
+              // Wrap in transaction for atomicity
+              // NOTE: Migration functions must NOT start their own transactions
+              // (SQLite does not support nested transactions via BEGIN)
+              db.exec('BEGIN');
+              try {
+                await downFn(db);
+                db.exec('COMMIT');
+              } catch (txError) {
+                db.exec('ROLLBACK');
+                throw txError;
+              }
+            } catch (error) {
+              const errorMessage =
+                error instanceof Error ? error.message : String(error);
+              simpleLogger.error(
+                `Failed to load migration ${params.name}:`,
+                errorMessage
+              );
+              throw error;
             }
-            if (typeof migration.default?.down === 'function') {
-              return migration.default.down(db);
-            }
-            throw new Error(
-              `Migration ${params.name} does not have a down function`
-            );
           },
         };
       },
     },
     storage: new BetterSqliteStorage(db),
     logger: {
-      info: (message) => logger.info(String(message)),
-      warn: (message) => logger.warn(String(message)),
-      error: (message) => logger.error(String(message)),
-      debug: (message) => logger.debug(String(message)),
+      info: (message) => simpleLogger.info(String(message)),
+      warn: (message) => simpleLogger.warn(String(message)),
+      error: (message) => simpleLogger.error(String(message)),
+      debug: (message) => simpleLogger.debug(String(message)),
     },
   });
 }
@@ -170,6 +255,23 @@ export function generateMigrationName(name: string): string {
  * @returns The path to the created migration file
  */
 export function createMigrationFile(name: string): string {
+  // Validate migration name
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    const error = new Error(
+      'Migration name is required and must be a non-empty string'
+    );
+    simpleLogger.error('Migration creation failed:', error.message);
+    throw error;
+  }
+
+  // Sanitize migration name
+  const sanitizedName = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (sanitizedName !== name.trim()) {
+    simpleLogger.warn(
+      `Migration name sanitized from '${name}' to '${sanitizedName}'`
+    );
+  }
+
   const migrationsDir = getMigrationsDirectory();
 
   // Ensure migrations directory exists
@@ -177,14 +279,27 @@ export function createMigrationFile(name: string): string {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
 
-  const filename = generateMigrationName(name);
+  const filename = generateMigrationName(sanitizedName);
   const filePath = path.join(migrationsDir, filename);
+
+  // Check if file already exists
+  if (fs.existsSync(filePath)) {
+    const error = new Error(`Migration file already exists: ${filename}`);
+    simpleLogger.error('Migration creation failed:', error.message);
+    throw error;
+  }
 
   const template = `/**
  * Migration: ${name}
  * Created at: ${new Date().toISOString()}
+ *
+ * IMPORTANT: Never use SELECT * in data migration queries.
+ * Always list columns explicitly to prevent column count mismatches.
+ * For table recreation, prefer the safeTableRecreate helper from migrationHelpers.ts.
  */
-import { Database } from 'better-sqlite3';
+import type BetterSqlite3 from 'better-sqlite3';
+
+type Database = BetterSqlite3.Database;
 
 export async function up(db: Database): Promise<void> {
   // Implement schema changes for migration up
@@ -202,6 +317,6 @@ export async function down(db: Database): Promise<void> {
 `;
 
   fs.writeFileSync(filePath, template);
-  logger.info(`Created migration file: ${filePath}`);
+  simpleLogger.info(`Created migration file: ${filePath}`);
   return filePath;
 }

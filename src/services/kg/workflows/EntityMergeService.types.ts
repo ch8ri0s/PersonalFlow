@@ -1,0 +1,96 @@
+/**
+ * Entity Merge Service Types
+ * Extracted interfaces and types for EntityMergeService
+ */
+
+import type { ServiceResult } from '../../../types/services';
+import type { Entity } from '../EntityService.types';
+import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
+import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
+import type { TransactionManager } from '../TransactionManager';
+import type {
+  QueryRelationOptions,
+  Relation,
+} from '../RelationshipService.types';
+import type {
+  DuplicateSearchOptions,
+  SearchResult,
+} from '../SearchService.types';
+
+type CreateEntityOptions = { userId?: string };
+
+/** Minimal interface for EntityService dependency (avoids circular imports) */
+export interface EntityServiceLike {
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+  createEntity(
+    type: string,
+    data: Record<string, unknown>,
+    options?: CreateEntityOptions
+  ): Promise<ServiceResult<Entity>>;
+  updateEntity(
+    idOrOptions:
+      | string
+      | { id: string; data: Record<string, unknown>; userId?: string },
+    updates?: Record<string, unknown>
+  ): Promise<ServiceResult<Entity>>;
+  deleteEntity(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
+}
+
+/** Minimal interface for RelationshipService dependency */
+export interface RelationshipServiceLike {
+  getEntityRelations(
+    entityId: string,
+    directionOrOptions?:
+      | 'incoming'
+      | 'outgoing'
+      | 'both'
+      | Partial<QueryRelationOptions>
+  ): Promise<ServiceResult<Relation[]>>;
+  createRelation(options: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+    userId?: string;
+  }): Promise<ServiceResult<unknown>>;
+}
+
+/** Minimal interface for SearchService dependency */
+export interface SearchServiceLike {
+  findDuplicates(
+    options: DuplicateSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>>;
+}
+
+/** Entity merge options */
+export interface EntityMergeOptions {
+  primary_entity_id: string;
+  duplicate_entity_ids: string[];
+  merge_strategy: 'properties' | 'confidence' | 'manual';
+  merge_relations?: boolean;
+  custom_properties?: Record<string, unknown>;
+  user_id?: string;
+}
+
+/** Entity merge result */
+export interface EntityMergeResult {
+  merged_entity: Entity;
+  merged_count: number;
+  transferred_relations: number;
+  deleted_entities: string[];
+  warnings: string[];
+  merge_history_id?: string;
+}
+
+/** Dependencies for EntityMergeService */
+export interface EntityMergeServiceDependencies {
+  entityService: EntityServiceLike;
+  relationshipService: RelationshipServiceLike;
+  searchService: SearchServiceLike;
+  transactionManager: TransactionManager;
+  mergeHistoryRepo: MergeHistoryRepository;
+  snapshotRepo: ContactSnapshotRepository;
+}

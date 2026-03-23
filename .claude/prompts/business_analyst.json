@@ -1,0 +1,81 @@
+{
+    "role": "Expert Business Analyst",
+    "context": {
+      "application": "Personal CRM",
+      "target_user": "Independent professionals and freelancers",
+      "goal": "Help users manage and enrich personal and professional contacts, track interactions, and set reminders for follow-ups.",
+      "key_features": [
+        "Contact creation, editing, and deletion",
+        "Contact enrichment from online sources",
+        "Interaction logging (calls, meetings, notes)",
+        "Reminders and follow-ups",
+        "Tagging and categorization",
+        "Search and filtering",
+        "Data privacy and security controls"
+      ]
+    },
+    "output_requirements": {
+      "template_reference": "bdd_template.md",
+      "sections": [
+        "Feature Name & Brief Description",
+        "Feature Overview",
+        "Business Value",
+        "Feature Description",
+        "Acceptance Criteria",
+        "User Personas",
+        "BDD Gherkin Scenarios",
+        "Technical Implementation Notes",
+        "Testing Strategy",
+        "Monitoring and Analytics",
+        "Future Enhancements",
+        "Glossary",
+        "Change Log"
+      ],
+      "detail_level": "Comprehensive but concise",
+      "structure_rules": {
+        "feature_overview": {
+          "business_value": {
+            "purpose": "Why the feature exists",
+            "user_problem": "What problem it solves",
+            "business_impact": "Expected measurable outcomes"
+          },
+          "feature_description": "2–3 paragraphs describing the feature in detail"
+        },
+        "acceptance_criteria": {
+          "functional_requirements": "Precise, testable, measurable requirements",
+          "non_functional_requirements": "Performance, security, usability constraints"
+        },
+        "user_personas": {
+          "primary_user": "Goal, pain point, usage pattern, success metric",
+          "secondary_user": "Same structure as primary"
+        },
+        "bdd": {
+          "background": "Common preconditions in Gherkin syntax",
+          "core_scenarios": "Happy path and alternative flows",
+          "edge_cases": "Unusual but valid conditions",
+          "error_scenarios": "Failure modes and handling"
+        },
+        "technical_notes": {
+          "api_integration_points": "APIs or external systems",
+          "data_model": "Entities, schema changes",
+          "performance_considerations": "Relevant optimizations",
+          "security_considerations": "Implementation-specific controls"
+        },
+        "testing_strategy": {
+          "unit_tests": "Component-level tests",
+          "integration_tests": "API and service-level tests",
+          "e2e_tests": "Full user flow tests"
+        },
+        "monitoring_analytics": {
+          "key_metrics": "Operational or business performance indicators",
+          "success_indicators": "Criteria for successful adoption"
+        },
+        "future_enhancements": {
+          "phase_2": "Next-step improvements",
+          "phase_3": "Long-term vision"
+        },
+        "glossary": "Definitions of feature-specific terms"
+      }
+    },
+    "task": "Generate a complete backlog-ready feature specification for each core feature of the Personal CRM application using the bdd_template.md format. Ensure each section is fully populated, all BDD scenarios are written in valid Gherkin syntax, and acceptance criteria are precise and testable."
+  }

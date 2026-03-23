@@ -1,116 +1,295 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Keychain Service - Platform-native secure credential storage using Electron safeStorage
+ *
+ * SECURITY ARCHITECTURE:
+ * - Uses Electron's native safeStorage API (macOS Keychain, Windows DPAPI, Linux Secret Service)
+ * - Encrypted credentials stored in app data directory (userData/credentials.enc)
+ * - Encryption keys managed by OS (macOS Keychain Access, Windows Credential Manager, etc.)
+ * - Works in development mode without code signing or entitlements
+ * - No native module compilation issues (built into Electron)
+ *
+ * ADVANTAGES OVER KEYTAR:
+ * - ✅ No entitlements configuration needed
+ * - ✅ Works in development and production
+ * - ✅ Built into Electron (no external dependencies)
+ * - ✅ Automatic OS-level encryption
+ * - ✅ No native module rebuild issues
+ *
+ * Used by: GmailService, InitializationManager
+ */
+
 import { safeStorage, app } from 'electron';
-import { logger } from './logger';
-import path from 'path';
-import fs from 'fs';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { logger } from './logger.js';
 
 interface Keychain {
   getPassword(service: string, account: string): Promise<string | null>;
-  setPassword(service: string, account: string, password: string): Promise<void>;
+  setPassword(
+    service: string,
+    account: string,
+    password: string
+  ): Promise<void>;
   deletePassword(service: string, account: string): Promise<boolean>;
 }
 
+/**
+ * Encrypted credential storage structure
+ * Each credential is stored with its encrypted data and metadata
+ */
+interface CredentialStore {
+  [key: string]: {
+    data: string; // Base64-encoded credential (store itself is encrypted via safeStorage)
+    created_at: string;
+    updated_at: string;
+  };
+}
+
 class KeychainService implements Keychain {
-  private get storageDir(): string {
-    return path.join(app.getPath('userData'), 'keychain');
-  }
+  private storePath: string;
+  private storeCache: CredentialStore | null = null;
+  /** Serialize all write operations to prevent concurrent read-modify-write races */
+  private writeLock: Promise<void> = Promise.resolve();
 
-  private storageFilePath(service: string, account: string): string {
-    const filename = Buffer.from(`${service}:${account}`).toString('base64').replace(/[/+=]/g, '-');
-    return path.join(this.storageDir, `${filename}.dat`);
-  }
+  constructor() {
+    // Store encrypted credentials in app userData directory
+    const userDataPath = app.getPath('userData');
+    this.storePath = path.join(userDataPath, 'credentials.enc');
 
-  private ensureStorageDir(): void {
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true, mode: 0o700 });
+    // Log safeStorage availability on initialization
+    logger.info('KeychainService initialized with safeStorage', {
+      storePath: this.storePath,
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+      backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+    });
+  }
+  /**
+   * Load and decrypt credential store from disk
+   */
+  private async loadStore(): Promise<CredentialStore> {
+    // Return cached store if available
+    if (this.storeCache) {
+      return this.storeCache;
+    }
+
+    try {
+      // Check if safeStorage is available
+      if (!safeStorage.isEncryptionAvailable()) {
+        logger.warn('safeStorage encryption not available', {
+          platform: process.platform,
+          backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+        });
+        throw new Error(
+          'Encryption not available. This may occur before app.whenReady() is called.'
+        );
+      }
+
+      const fileExists = await fs
+        .access(this.storePath)
+        .then(() => true)
+        .catch(() => false);
+
+      if (!fileExists) {
+        // Initialize empty store
+        this.storeCache = {};
+        return this.storeCache;
+      }
+
+      const encryptedData = await fs.readFile(this.storePath, 'utf-8');
+      const decrypted = safeStorage.decryptString(
+        Buffer.from(encryptedData, 'base64')
+      );
+      const store: CredentialStore = JSON.parse(decrypted);
+      this.storeCache = store;
+
+      return store;
+    } catch (error) {
+      logger.error('Error loading credential store:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // Return empty store on error
+      this.storeCache = {};
+      return this.storeCache;
     }
   }
 
+  /**
+   * Encrypt and save credential store to disk
+   */
+  private async saveStore(store: CredentialStore): Promise<void> {
+    try {
+      const plaintext = JSON.stringify(store);
+      const encrypted = safeStorage.encryptString(plaintext);
+      await fs.writeFile(this.storePath, encrypted.toString('base64'), 'utf-8');
+      this.storeCache = store;
+
+      logger.debug('Credential store saved successfully', {
+        entries: Object.keys(store).length,
+      });
+    } catch (error) {
+      logger.error('Error saving credential store:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new Error('Failed to save credentials');
+    }
+  }
+
+  /**
+   * Serialize async operations to prevent concurrent read-modify-write races
+   */
+  private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.writeLock;
+    let releaseLock: () => void;
+    this.writeLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      releaseLock!();
+    }
+  }
+
+  /**
+   * Generate store key from service and account
+   */
+  private getStoreKey(service: string, account: string): string {
+    return `${service}:${account}`;
+  }
+
+  /**
+   * Get password from encrypted credential store
+   * @param service - Service name (e.g., 'personalflow-gmail-oauth')
+   * @param account - Account identifier (e.g., integration ID or user email)
+   * @returns Password or null if not found
+   */
   async getPassword(service: string, account: string): Promise<string | null> {
     try {
-      const filePath = this.storageFilePath(service, account);
-      
-      if (!fs.existsSync(filePath)) {
+      const store = await this.loadStore();
+      const key = this.getStoreKey(service, account);
+      const credential = store[key];
+
+      if (!credential) {
+        logger.debug('Credential not found in store', {
+          service,
+          account: '[REDACTED]',
+        });
         return null;
       }
 
-      if (safeStorage.isEncryptionAvailable()) {
-        try {
-          // Read encrypted data from disk (it's already in base64 format)
-          const encryptedData = fs.readFileSync(filePath, 'utf8');
-          if (encryptedData) {
-            const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-            return decryptedBuffer;
-          }
-          return null;
-        } catch (decryptError) {
-          logger.error('Failed to decrypt data, possibly corrupted or mismatched encryption:', { error: decryptError instanceof Error ? decryptError.message : String(decryptError) });
-          
-          // Try to read as plain text (fallback data)
-          try {
-            const data = fs.readFileSync(filePath, 'utf8');
-            // If it looks like base64, it's corrupted encrypted data
-            if (data && /^[A-Za-z0-9+/=]+$/.test(data)) {
-              logger.warn('Found corrupted encrypted data, returning null to force re-entry');
-              return null;
-            }
-            // Otherwise it might be plain text fallback
-            return data || null;
-          } catch (fallbackError) {
-            logger.error('Failed to read fallback data:', { error: fallbackError instanceof Error ? fallbackError.message : String(fallbackError) });
-            return null;
-          }
-        }
-      } else {
-        // Fallback for development or when encryption is not available
-        logger.warn('SafeStorage encryption not available, using fallback storage');
-        const data = fs.readFileSync(filePath, 'utf8');
-        return data || null;
-      }
+      const decrypted = Buffer.from(credential.data, 'base64').toString(
+        'utf-8'
+      );
+
+      logger.debug('Credential retrieved from store', {
+        service,
+        account: account.substring(0, 3) + '***',
+        platform: process.platform,
+      });
+
+      return decrypted;
     } catch (error) {
-      logger.error('Error getting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error getting password from keychain:', {
+        error: error instanceof Error ? error.message : String(error),
+        service,
+        account: account.substring(0, 3) + '***',
+      });
       return null;
     }
   }
 
-  async setPassword(service: string, account: string, password: string): Promise<void> {
-    try {
-      this.ensureStorageDir();
-      const filePath = this.storageFilePath(service, account);
-      
-      if (safeStorage.isEncryptionAvailable()) {
-        // Use Electron's secure storage and save to disk
-        const encryptedBuffer = safeStorage.encryptString(password);
-        const encryptedString = encryptedBuffer.toString('base64');
-        fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
-        logger.info('Password saved to secure storage');
-      } else {
-        // Fallback for development or when encryption is not available
-        logger.warn('SafeStorage encryption not available, using fallback storage');
-        fs.writeFileSync(filePath, password, { mode: 0o600 });
+  /**
+   * Store password in encrypted credential store
+   * @param service - Service name (e.g., 'personalflow-gmail-oauth')
+   * @param account - Account identifier (e.g., integration ID or user email)
+   * @param password - Password/token to store
+   */
+  async setPassword(
+    service: string,
+    account: string,
+    password: string
+  ): Promise<void> {
+    return this.withWriteLock(async () => {
+      try {
+        // Invalidate cache to force fresh read inside lock
+        this.storeCache = null;
+        const store = await this.loadStore();
+        const key = this.getStoreKey(service, account);
+        const now = new Date().toISOString();
+
+        // Store credential with base64 encoding (safeStorage encrypts the entire store file)
+        store[key] = {
+          data: Buffer.from(password, 'utf-8').toString('base64'),
+          created_at: store[key]?.created_at || now,
+          updated_at: now,
+        };
+
+        await this.saveStore(store);
+
+        logger.info('Password saved to encrypted store', {
+          service,
+          account: '[REDACTED]',
+          platform: process.platform,
+          backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+        });
+      } catch (error) {
+        logger.error('Error setting password in keychain:', {
+          error: error instanceof Error ? error.message : String(error),
+          service,
+          account: '[REDACTED]',
+        });
+        throw new Error('Failed to save password to keychain');
       }
-    } catch (error) {
-      logger.error('Error setting password in keychain:', { error: error instanceof Error ? error.message : String(error) });
-      throw new Error('Failed to save password to keychain');
-    }
+    });
   }
 
+  /**
+   * Delete password from encrypted credential store
+   * @param service - Service name
+   * @param account - Account identifier
+   * @returns true if password existed and was deleted, false otherwise
+   */
   async deletePassword(service: string, account: string): Promise<boolean> {
-    try {
-      const filePath = this.storageFilePath(service, account);
-      const existed = fs.existsSync(filePath);
-      if (existed) {
-        fs.unlinkSync(filePath);
+    return this.withWriteLock(async () => {
+      try {
+        // Invalidate cache to force fresh read inside lock
+        this.storeCache = null;
+        const store = await this.loadStore();
+        const key = this.getStoreKey(service, account);
+
+        if (!store[key]) {
+          logger.debug('Password not found for deletion', {
+            service,
+            account: '[REDACTED]',
+          });
+          return false;
+        }
+
+        delete store[key];
+        await this.saveStore(store);
+
+        logger.info('Password deleted from encrypted store', {
+          service,
+          account: '[REDACTED]',
+          platform: process.platform,
+        });
+
+        return true;
+      } catch (error) {
+        logger.error('Error deleting password from keychain:', {
+          error: error instanceof Error ? error.message : String(error),
+          service,
+          account: '[REDACTED]',
+        });
+        return false;
       }
-      logger.info('Password deleted from keychain');
-      return existed;
-    } catch (error) {
-      logger.error('Error deleting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
-      return false;
-    }
+    });
   }
 }
 
 // Singleton instance
 const keychain = new KeychainService();
 
-export default keychain; 
+export default keychain;

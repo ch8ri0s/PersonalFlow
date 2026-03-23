@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run test *)",
+      "Bash(npm run build *)",
+      "Bash(git commit *)",
+      "Bash(npx vitest *)"
+    ]
+  },
+  "env": { "ENABLE_LSP_TOOL": "1" }
+}

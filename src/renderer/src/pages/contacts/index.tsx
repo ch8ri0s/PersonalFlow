@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Contacts Page - Refactored version
+ * Main container for contact management
+ */
+
+import React, { useCallback, useMemo } from 'react';
+import { Plus } from 'lucide-react';
+import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
+import { PageHeader } from '../../components/molecules/PageHeader';
+import { TableCard } from '../../components/organisms/TableCard';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
+import { ErrorMessage } from '../../components/ErrorMessage';
+import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
+import { SearchEmptyState } from '../../components/contacts';
+import { ContactActions } from './ContactActions';
+import { ContactModals } from './ContactModals';
+import { useContactsLogic } from './useContactsLogic';
+import { useTranslation } from '../../hooks';
+import { Button } from '../../ui';
+import { Contact } from '../../types';
+import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
+import { useUIStore } from '../../stores/uiStore';
+
+/**
+ * Contacts Page Component
+ * Reduced from 564 lines to ~70 lines
+ * Business logic extracted to useContactsLogic hook
+ */
+export const ContactsPage: React.FC = () => {
+  const { tContacts, tCommon, t } = useTranslation();
+  const contactsLogic = useContactsLogic();
+  const {
+    contacts,
+    loading,
+    error,
+    submitting,
+    localError,
+    companyFilter,
+    companyFilterName: _companyFilterName,
+    handleCompanyFilterChange,
+    handleAddContact,
+    handleEditContact,
+    handleDeleteContact,
+    handleExport,
+    handleCreateFromSearch,
+    // Text search (used by Command Palette and empty state)
+    searchQuery,
+    searchResults,
+    isSearching,
+    hasSearched,
+    clearSearch,
+  } = contactsLogic;
+
+  // Sort change handler — updates Zustand store and resets to page 1
+  const handleSortChange = useCallback(
+    (sort: { field: string; direction: 'asc' | 'desc' } | null) => {
+      useUIStore.getState().setPaginationFor('contacts', {
+        pageIndex: 0,
+        pageSize: contactsLogic.pagination.pageSize,
+        sort,
+      });
+    },
+    [contactsLogic.pagination.pageSize]
+  );
+
+  // Transform search results to Contact[] format for the table
+  const searchResultContacts = useMemo<Contact[]>(() => {
+    if (!searchResults || searchResults.length === 0) return [];
+
+    return searchResults.map((result) => {
+      const entity = result.entity;
+      const props = entity.properties || {};
+
+      return {
+        id: entity.id,
+        firstName: props.first_name || '',
+        lastName: props.last_name || '',
+        email: props.email || props.primary_email || '',
+        phone: props.phone || props.primary_phone || '',
+        company: props.company || '',
+        companyId: props.company_id,
+        jobTitle: props.job_title || '',
+        bio: props.bio || props.notes || '',
+        linkedinUrl: props.linkedin_url || '',
+        createdAt: entity.properties?.created_at,
+        updatedAt: entity.properties?.updated_at,
+      } as Contact;
+    });
+  }, [searchResults]);
+
+  // Build highlight map from search results (for AC #2, #3 highlighting)
+  const searchHighlightMap = useMemo<
+    Map<string, HighlightRanges> | undefined
+  >(() => {
+    if (!searchResults || searchResults.length === 0 || !searchQuery) {
+      return undefined;
+    }
+
+    const map = new Map<string, HighlightRanges>();
+    for (const result of searchResults) {
+      if (result.highlightRanges) {
+        map.set(result.entity.id, result.highlightRanges);
+      }
+    }
+    return map.size > 0 ? map : undefined;
+  }, [searchResults, searchQuery]);
+
+  // Determine which contacts to show: search results or all contacts
+  const displayContacts = useMemo(() => {
+    if (searchQuery && searchQuery.length > 0) {
+      return searchResultContacts;
+    }
+    return contacts;
+  }, [searchQuery, searchResultContacts, contacts]);
+
+  // Determine loading state
+  const isLoadingContacts = loading || isSearching;
+
+  // Determine if we should show the empty search state (AC #4)
+  const showSearchEmptyState =
+    searchQuery &&
+    searchQuery.length > 0 &&
+    hasSearched &&
+    !isSearching &&
+    displayContacts.length === 0;
+
+  if (loading && (!contacts || !contacts.length)) {
+    return (
+      <div
+        className="flex h-full items-center justify-center"
+        data-testid="page-contacts-loading"
+      >
+        <LoadingSpinner />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        className="flex h-full items-center justify-center"
+        data-testid="page-contacts-error"
+      >
+        <ErrorMessage message={error.message} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
+      <PageHeader
+        title={`${tContacts('title')} · ${searchQuery ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
+        actions={
+          <div className="flex items-center gap-4">
+            <CompanyFilterDropdown
+              value={companyFilter}
+              onChange={handleCompanyFilterChange}
+              placeholder={
+                tContacts('filterByCompany') || 'Filter by company...'
+              }
+              data-testid="contacts-company-filter"
+            />
+            <Button
+              onClick={handleAddContact}
+              className="h-9 px-4 btn-action"
+              data-testid="page-contacts-create-button"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              {tCommon('create')}
+            </Button>
+            <ContactActions onExport={handleExport} disabled={submitting} />
+          </div>
+        }
+        data-testid="page-contacts-header"
+      />
+      <div
+        className="flex-1 overflow-hidden"
+        data-testid="page-contacts-content"
+      >
+        <TableCard title="" data-testid="page-contacts-table-card">
+          {showSearchEmptyState ? (
+            <SearchEmptyState
+              searchQuery={searchQuery}
+              onCreateContact={handleCreateFromSearch}
+              onClearSearch={clearSearch}
+              noResultsMessage={
+                t('accessibility.noResultsFound') || 'No results found'
+              }
+              clearSearchLabel={
+                t('accessibility.clearSearch') || 'Clear search'
+              }
+              createContactLabel={
+                t('accessibility.createAsNewContact') || 'Create as new contact'
+              }
+            />
+          ) : (
+            <VirtualizedContactTable
+              contacts={displayContacts ?? []}
+              onEditContact={handleEditContact}
+              onDeleteContact={handleDeleteContact}
+              onCreateFromSearch={handleCreateFromSearch}
+              isLoading={isLoadingContacts}
+              error={localError}
+              highlightMap={searchHighlightMap}
+              totalContacts={
+                searchQuery ? undefined : contactsLogic.totalContacts
+              }
+              serverPagination={
+                searchQuery ? undefined : contactsLogic.pagination
+              }
+              onServerPaginationChange={
+                searchQuery ? undefined : contactsLogic.setPagination
+              }
+              onSortChange={searchQuery ? undefined : handleSortChange}
+              data-testid="page-contacts-table"
+            />
+          )}
+        </TableCard>
+      </div>
+      <ContactModals {...contactsLogic} />
+    </div>
+  );
+};
+
+export default ContactsPage;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 export interface Settings {
   theme?: 'light' | 'dark' | 'system';
   contactTableSort?: {
@@ -19,4 +20,4 @@ export interface Settings {
     useProxy?: boolean;
   };
   // ... other settings
-} 
+}

@@ -1,0 +1,156 @@
+/**
+ * Toast Notification Styles
+ * Theme-aware styles for react-hot-toast in PersonalFlow CRM
+ */
+
+/* CSS variables for toast theming */
+:root {
+  /* Toast surface — light primary tint from theme */
+  --toast-bg: var(--card);
+  --toast-text: var(--card-foreground);
+
+  /* Status accent colors (used for left border + icon) */
+  --toast-success-accent: var(--color-success-600);
+  --toast-error-accent: var(--color-error-500);
+  --toast-info-accent: var(--color-info-600);
+  --toast-warning-accent: var(--color-warning-600);
+  --toast-loading-accent: var(--muted-foreground);
+
+  /* Toast positioning */
+  --toast-offset-top: 80px; /* Offset to clear navbar */
+  --toast-slide-distance: 100px;
+}
+
+/* Dark mode toast colors */
+.dark {
+  --toast-bg: var(--card);
+  --toast-text: var(--card-foreground);
+
+  --toast-success-accent: var(--color-success-400);
+  --toast-error-accent: var(--color-error-500);
+  --toast-info-accent: var(--color-info-400);
+  --toast-warning-accent: var(--color-warning-400);
+  --toast-loading-accent: var(--muted-foreground);
+}
+
+/* Custom toast container styles */
+.toast-container {
+  z-index: 9999;
+}
+
+.toast-container > div {
+  pointer-events: auto !important;
+}
+
+/* Keyboard focus styles for accessibility */
+.toast-container [role="status"]:focus-visible,
+.toast-container [role="alert"]:focus-visible {
+  outline: 2px solid var(--color-info-600);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Loading spinner animation */
+@keyframes toast-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: toast-spin 1s linear infinite;
+}
+
+/* Toast enter animation */
+@keyframes toast-enter {
+  from {
+    transform: translateX(var(--toast-slide-distance));
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+/* Toast exit animation */
+@keyframes toast-exit {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(var(--toast-slide-distance));
+    opacity: 0;
+  }
+}
+
+/* Apply animations to toast items */
+.toast-container > div > div {
+  animation: toast-enter 0.3s ease-out;
+}
+
+.toast-container > div > div[data-visible="false"] {
+  animation: toast-exit 0.2s ease-in;
+}
+
+/* Ensure proper text rendering */
+.toast-container * {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Override default toast styles for better integration */
+.toast-container [data-hot-toast] {
+  /* Remove default padding/margin that might interfere */
+  margin: 0;
+}
+
+/* Responsive adjustments for smaller screens */
+@media (max-width: 640px) {
+  .toast-container > div {
+    max-width: 90vw;
+    min-width: 280px;
+  }
+
+  :root {
+    --toast-offset-top: 60px; /* Smaller offset on mobile */
+  }
+}
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+  :root {
+    --toast-success-accent: var(--color-success-700);
+    --toast-error-accent: var(--color-error-700);
+    --toast-info-accent: var(--color-info-700);
+    --toast-warning-accent: var(--color-warning-800);
+  }
+
+  .toast-container [role="status"],
+  .toast-container [role="alert"] {
+    border: 2px solid currentColor;
+  }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .toast-container > div > div {
+    animation: none;
+    transition: none;
+  }
+
+  .animate-spin {
+    animation: none;
+  }
+}
+
+/* Print styles - hide toasts when printing */
+@media print {
+  .toast-container {
+    display: none !important;
+  }
+}

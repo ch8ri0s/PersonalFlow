@@ -18,14 +18,24 @@
       "@/*": ["./src/renderer/*"]
     }
   },
-  "include": ["src/renderer", "src/types", "src/lib", "vite.config.ts", "*.tsx"],
+  "include": ["src/renderer", "src/types", "src/lib", "src/contracts", "vite.config.ts", "*.tsx"],
   "exclude": [
     "node_modules",
     "dist*",
     "dist-electron*",
     "**/*.test.*",
-    "tests",
-    "src/main.ts",
-    "src/electron/**/*"
+    "**/*.spec.*",
+    "tests/**/*",
+    "src/electron/**/*",
+    "src/services/**/*",
+    "src/utils/metrics/**/*",
+    "src/utils/logging/**/*",
+    "src/renderer/src/ui/shadcn/**/*",
+    "figma_export/**/*",
+    "**/__mocks__/**/*",
+    "**/setupTests.*",
+    "cypress.config.ts",
+    "vitest.config.ts",
+    "playwright.config.js"
   ]
 }

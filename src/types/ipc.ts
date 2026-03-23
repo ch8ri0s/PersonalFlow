@@ -1,16 +1,52 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TypeScript definitions for IPC-related types
  * This file defines the contract between the main and renderer processes.
  */
-import {
-  Contact,
-  Note,
-  Organization,
-  Reminder,
-  Settings,
-  User
-} from './database';
+
+import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
+
+// Unified Knowledge Graph Types
+export type EntityType =
+  | 'contact'
+  | 'company'
+  | 'interaction'
+  | 'entity'
+  | 'observation'
+  | 'relation';
+export type QueryOperation =
+  | 'get'
+  | 'list'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'search'
+  | 'companyConfirmation';
+
+export interface UnifiedQuery {
+  entityType: EntityType;
+  operation: QueryOperation;
+  id?: string;
+  filters?: Record<string, any>;
+  relations?: string[];
+  data?: any;
+  searchTerm?: string;
+  sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  limit?: number;
+  offset?: number;
+}
+
+export interface QueryResult<T = any> {
+  success: boolean;
+  data: T;
+  error?: string;
+  meta?: {
+    total?: number;
+    count?: number;
+    page?: number;
+  };
+}
 
 /**
  * Defines the mapping between IPC channel names and their expected command
@@ -19,7 +55,18 @@ import { ServiceResult } from './services';
  * This provides strong typing for all IPC calls.
  */
 export interface IpcCommands {
-  // Contact
+  // Unified Knowledge Graph - Primary Interface
+  'kg:query': (query: UnifiedQuery) => Promise<QueryResult<any>>;
+  'kg:subscribe': (params: {
+    entityType: EntityType;
+    subscriberId: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  'kg:unsubscribe': (params: {
+    entityType: EntityType;
+    subscriberId: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+
+  // Contact (Legacy - being phased out)
   'contact:getAll': () => Promise<Contact[]>;
   'contact:getById': (id: string) => Promise<Contact | null>;
   'contact:create': (
@@ -49,15 +96,6 @@ export interface IpcCommands {
   'note:save': (note: Partial<Note>) => Promise<ServiceResult<Note>>;
   'note:delete': (noteId: string) => Promise<ServiceResult<boolean>>;
 
-  // Reminder
-  'reminder:getUpcoming': () => Promise<Reminder[]>;
-  'reminder:getById': (id: string) => Promise<Reminder | null>;
-  'reminder:getByContactId': (contactId: string) => Promise<Reminder[]>;
-  'reminder:save': (
-    reminder: Partial<Reminder>
-  ) => Promise<ServiceResult<Reminder>>;
-  'reminder:delete': (reminderId: string) => Promise<ServiceResult<boolean>>;
-
   // Organization
   'organization:getAll': () => Promise<Organization[]>;
   'organization:getById': (id: string) => Promise<Organization | null>;
@@ -71,15 +109,19 @@ export interface IpcCommands {
   'organization:delete': (id: string) => Promise<ServiceResult<boolean>>;
 
   // AI
-  'ai:generateOutreach': (contactId: string, purpose: string) => Promise<string>;
+  'ai:generateOutreach': (
+    contactId: string,
+    purpose: string
+  ) => Promise<string>;
   'ai:summarizeNotes': (contactId: string) => Promise<string>;
   'ai:getModels': () => Promise<any[]>;
   'ai:changeModel': (modelId: string) => Promise<boolean>;
   'ai:clearCache': () => Promise<boolean>;
 
-  // Settings
-  'settings:getAll': () => Promise<Settings>;
-  'settings:save': (settings: Partial<Settings>) => Promise<boolean>;
+  // Settings - Simple App Configuration (Separate from KG)
+  'settings:get': () => Promise<Settings>;
+  'settings:save': (settings: Settings) => Promise<boolean>;
+  'settings:update': (settings: Partial<Settings>) => Promise<boolean>;
 
   // Sync
   'sync:start': () => Promise<ServiceResult<boolean>>;
@@ -130,9 +172,65 @@ export interface IpcCommands {
   'gmail:sync': () => Promise<ServiceResult<boolean>>;
 
   // System
+  'system:isServicesReady': () => Promise<boolean>;
   'system:resetDatabase': () => Promise<void>;
   'system:getAppVersion': () => Promise<string>;
+  'system:getAppInfo': () => Promise<{
+    version: string;
+    isDev: boolean;
+    platform: string;
+    electronVersion: string;
+    nodeVersion: string;
+  }>;
+  'system:openExternal': (url: string) => Promise<void>;
   'system:isDev': () => Promise<boolean>;
+
+  // Updates
+  'check-for-updates': () => Promise<any>;
+  'install-update': () => Promise<void>;
+
+  // Logging
+  log: (
+    level: string,
+    message: string,
+    data?: Record<string, any>
+  ) => Promise<void>;
+
+  // Company Intelligence
+  'company:enqueueBulkEnrichment': (params: {
+    companyIds: string[];
+    options?: {
+      priority?: number;
+      batchSize?: number;
+      includeDeduplication?: boolean;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:enqueueContactExtraction': (params: {
+    contactIds: string[];
+    options?: {
+      priority?: number;
+      batchSize?: number;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:enqueueDeduplicationScan': (params: {
+    options?: {
+      priority?: number;
+      confidenceThreshold?: number;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:getJobProgress': (params: {
+    jobId: string;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
+  'company:getActiveJobs': () => Promise<ServiceResult<any[]>>;
+  'company:cancelJob': (params: {
+    jobId: string;
+  }) => Promise<ServiceResult<void>>;
 }
 
 /**
@@ -148,7 +246,7 @@ export type IpcChannel = keyof IpcCommands;
 export interface IpcEvents {
   'init-progress': (data: { percent: number; message: string }) => void;
   'sync-status-change': (status: any) => void;
-  'reminder-notification': (reminder: Reminder) => void;
+  'services-ready': () => void;
   'export-complete': (result: {
     success: boolean;
     path?: string;
@@ -161,4 +259,28 @@ export interface IpcEvents {
   }) => void;
   'enrich-progress': (progress: any) => void;
   'linkedin-2fa-required': () => void;
+  'kg:change': (change: {
+    entityType: EntityType;
+    operation: 'created' | 'updated' | 'deleted';
+    entityId: string;
+    data?: any;
+    timestamp: string;
+  }) => void;
+  'update-available': (info: any) => void;
+  'update-not-available': (info: any) => void;
+  'update-downloaded': (info: any) => void;
+  'download-progress': (progress: any) => void;
+  'company-intelligence-progress': (progress: {
+    jobId: string;
+    status: string;
+    percentage: number;
+    total: number;
+    processed: number;
+    failed: number;
+  }) => void;
+  'company-intelligence-complete': (result: {
+    jobId: string;
+    status: string;
+    summary: any;
+  }) => void;
 }

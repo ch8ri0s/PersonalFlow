@@ -1,0 +1,283 @@
+{
+  "description": "Test cases for contact deduplication validation",
+  "testCases": [
+    {
+      "name": "Exact name match with different emails",
+      "contact": {
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "john.doe@newcompany.com",
+        "company": "New Company",
+        "job_title": "Senior Developer"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-1",
+          "first_name": "John",
+          "last_name": "Doe",
+          "email": "johndoe@oldcompany.com",
+          "confidence": 85
+        }
+      ]
+    },
+    {
+      "name": "Similar name with same company",
+      "contact": {
+        "first_name": "Jonathan",
+        "last_name": "Doe",
+        "email": "jonathan.doe@acme.com",
+        "company": "ACME Corp",
+        "job_title": "Engineering Manager"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-2",
+          "first_name": "Jon",
+          "last_name": "Doe",
+          "email": "jdoe@acme.com",
+          "company": "ACME Corp",
+          "confidence": 75
+        }
+      ]
+    },
+    {
+      "name": "Same email different name variations",
+      "contact": {
+        "first_name": "Bob",
+        "last_name": "Smith",
+        "email": "robert.smith@gmail.com",
+        "phone": "+1-555-0123"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-3",
+          "first_name": "Robert",
+          "last_name": "Smith",
+          "email": "robert.smith@gmail.com",
+          "confidence": 95
+        }
+      ]
+    },
+    {
+      "name": "Typo in last name",
+      "contact": {
+        "first_name": "Alice",
+        "last_name": "Johnsone",
+        "email": "alice.j@tech.com",
+        "company": "Tech Solutions"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-4",
+          "first_name": "Alice",
+          "last_name": "Johnson",
+          "email": "alice.johnson@tech.com",
+          "company": "Tech Solutions",
+          "confidence": 80
+        }
+      ]
+    },
+    {
+      "name": "Middle name variation",
+      "contact": {
+        "first_name": "David Michael",
+        "last_name": "Brown",
+        "email": "david.brown@finance.com",
+        "job_title": "CFO"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-5",
+          "first_name": "David",
+          "last_name": "Brown",
+          "email": "d.brown@finance.com",
+          "job_title": "Chief Financial Officer",
+          "confidence": 70
+        }
+      ]
+    },
+    {
+      "name": "No duplicates - unique contact",
+      "contact": {
+        "first_name": "Unique",
+        "last_name": "Person",
+        "email": "unique.person@nowhere.com",
+        "company": "Nowhere Inc"
+      },
+      "expectedDuplicates": []
+    },
+    {
+      "name": "Phone number match only",
+      "contact": {
+        "first_name": "Phone",
+        "last_name": "Matcher",
+        "email": "different.email@example.com",
+        "phone": "+33-6-12-34-56-78"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-6",
+          "first_name": "Philippe",
+          "last_name": "Matcher",
+          "email": "old.email@example.fr",
+          "phone": "+33612345678",
+          "confidence": 65
+        }
+      ]
+    },
+    {
+      "name": "LinkedIn profile match",
+      "contact": {
+        "first_name": "Sarah",
+        "last_name": "Connor",
+        "email": "sarah.c@skynet.com",
+        "linkedin": "https://linkedin.com/in/sarahconnor"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-7",
+          "first_name": "Sarah",
+          "last_name": "Connor",
+          "email": "s.connor@resistance.org",
+          "linkedin": "linkedin.com/in/sarahconnor",
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "name": "Multiple potential duplicates",
+      "contact": {
+        "first_name": "Michael",
+        "last_name": "Jordan",
+        "email": "mj@basketball.com",
+        "company": "Chicago Bulls"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-8",
+          "first_name": "Michael",
+          "last_name": "Jordan",
+          "email": "mjordan@bulls.com",
+          "company": "Chicago Bulls",
+          "confidence": 85
+        },
+        {
+          "id": "existing-9",
+          "first_name": "Mike",
+          "last_name": "Jordan",
+          "email": "mike.j@nba.com",
+          "confidence": 70
+        }
+      ]
+    },
+    {
+      "name": "Company name variation",
+      "contact": {
+        "first_name": "Emma",
+        "last_name": "Watson",
+        "email": "emma@company.com",
+        "company": "International Business Machines"
+      },
+      "expectedDuplicates": [
+        {
+          "id": "existing-10",
+          "first_name": "Emma",
+          "last_name": "Watson",
+          "email": "e.watson@ibm.com",
+          "company": "IBM",
+          "confidence": 75
+        }
+      ]
+    }
+  ],
+  "existingContacts": [
+    {
+      "id": "existing-1",
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "johndoe@oldcompany.com",
+      "company": "Old Company",
+      "job_title": "Developer",
+      "created_at": "2024-01-01T10:00:00Z"
+    },
+    {
+      "id": "existing-2",
+      "first_name": "Jon",
+      "last_name": "Doe",
+      "email": "jdoe@acme.com",
+      "company": "ACME Corp",
+      "job_title": "Senior Engineer",
+      "created_at": "2024-01-02T10:00:00Z"
+    },
+    {
+      "id": "existing-3",
+      "first_name": "Robert",
+      "last_name": "Smith",
+      "email": "robert.smith@gmail.com",
+      "phone": "+1-555-0123",
+      "created_at": "2024-01-03T10:00:00Z"
+    },
+    {
+      "id": "existing-4",
+      "first_name": "Alice",
+      "last_name": "Johnson",
+      "email": "alice.johnson@tech.com",
+      "company": "Tech Solutions",
+      "job_title": "Product Manager",
+      "created_at": "2024-01-04T10:00:00Z"
+    },
+    {
+      "id": "existing-5",
+      "first_name": "David",
+      "last_name": "Brown",
+      "email": "d.brown@finance.com",
+      "company": "Finance Corp",
+      "job_title": "Chief Financial Officer",
+      "created_at": "2024-01-05T10:00:00Z"
+    },
+    {
+      "id": "existing-6",
+      "first_name": "Philippe",
+      "last_name": "Matcher",
+      "email": "old.email@example.fr",
+      "phone": "+33612345678",
+      "company": "French Company",
+      "created_at": "2024-01-06T10:00:00Z"
+    },
+    {
+      "id": "existing-7",
+      "first_name": "Sarah",
+      "last_name": "Connor",
+      "email": "s.connor@resistance.org",
+      "linkedin": "linkedin.com/in/sarahconnor",
+      "company": "Resistance",
+      "created_at": "2024-01-07T10:00:00Z"
+    },
+    {
+      "id": "existing-8",
+      "first_name": "Michael",
+      "last_name": "Jordan",
+      "email": "mjordan@bulls.com",
+      "company": "Chicago Bulls",
+      "job_title": "Basketball Player",
+      "created_at": "2024-01-08T10:00:00Z"
+    },
+    {
+      "id": "existing-9",
+      "first_name": "Mike",
+      "last_name": "Jordan",
+      "email": "mike.j@nba.com",
+      "company": "NBA",
+      "created_at": "2024-01-09T10:00:00Z"
+    },
+    {
+      "id": "existing-10",
+      "first_name": "Emma",
+      "last_name": "Watson",
+      "email": "e.watson@ibm.com",
+      "company": "IBM",
+      "job_title": "Software Architect",
+      "created_at": "2024-01-10T10:00:00Z"
+    }
+  ]
+}

@@ -32,7 +32,7 @@ export class TestDatabaseService {
 
   // Public interface matching DatabaseService
   isConnected = jest.fn().mockReturnValue(true);
-  
+
   initialize = jest.fn().mockImplementation(async () => {
     if (!this.connectionStatus) {
       throw new Error('Database connection failed');
@@ -53,11 +53,11 @@ export class TestDatabaseService {
   rollbackTransaction = jest.fn().mockResolvedValue(undefined);
 
   encrypt = jest.fn().mockImplementation((data: any) => `encrypted:${data}`);
-  decrypt = jest.fn().mockImplementation((data: any) => 
-    typeof data === 'string' ? data.replace('encrypted:', '') : '');
-
-  sqlEscape = jest.fn().mockImplementation((str: any) => 
-    str?.replace(/'/g, "''") || '');
+  decrypt = jest
+    .fn()
+    .mockImplementation((data: any) =>
+      typeof data === 'string' ? data.replace('encrypted:', '') : ''
+    );
 
   prepare = jest.fn().mockReturnValue({
     run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
@@ -89,22 +89,26 @@ export class TestDatabaseService {
   // Contact-specific test helpers
   addMockContact(contact: Contact): void {
     this.contacts.set(contact.id, contact);
-    
+
     // Update dbGet to return this contact when queried by ID
     this.dbGet.mockImplementation(async (sql: string, params?: any[]) => {
       if (sql === 'SELECT 1') {
         return { result: 1 };
       }
-      
-      if (sql.includes('SELECT') && sql.includes('contacts') && params?.[0] === contact.id) {
+
+      if (
+        sql.includes('SELECT') &&
+        sql.includes('contacts') &&
+        params?.[0] === contact.id
+      ) {
         return contact;
       }
-      
+
       // Check for email uniqueness
       if (sql.includes('email') && params?.[0] === contact.email) {
         return { contact_id: contact.id };
       }
-      
+
       return null;
     });
   }
@@ -114,11 +118,11 @@ export class TestDatabaseService {
       if (sql === 'SELECT 1') {
         return { result: 1 };
       }
-      
+
       if (params?.[0] === contactId) {
         return null;
       }
-      
+
       return null;
     });
   }
@@ -128,31 +132,36 @@ export class TestDatabaseService {
       if (sql === 'SELECT 1') {
         return { result: 1 };
       }
-      
+
       if (sql.includes('email') && params?.[0] === email) {
         return { contact_id: existingContactId || 'existing-contact-id' };
       }
-      
+
       return null;
     });
   }
 
   mockSuccessfulCreate(contactData: Partial<Contact>): void {
     const contactId = contactData.id || global.crypto.randomUUID();
-    
+
     // Mock table info call
     this.dbAll.mockResolvedValueOnce([
-      { name: 'id' }, { name: 'first_name' }, { name: 'last_name' },
-      { name: 'email' }, { name: 'phone' }, { name: 'company' },
-      { name: 'created_at' }, { name: 'updated_at' }
+      { name: 'id' },
+      { name: 'first_name' },
+      { name: 'last_name' },
+      { name: 'email' },
+      { name: 'phone' },
+      { name: 'company' },
+      { name: 'created_at' },
+      { name: 'updated_at' },
     ]);
-    
+
     // Mock email uniqueness check
     this.dbGet.mockResolvedValueOnce(null);
-    
+
     // Mock successful insert
     this.dbRun.mockResolvedValueOnce({ changes: 1, lastID: contactId });
-    
+
     // Mock contact retrieval
     const fullContact = {
       id: contactId,
@@ -163,28 +172,31 @@ export class TestDatabaseService {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
-    
+
     this.dbGet.mockResolvedValueOnce(fullContact);
     this.dbAll.mockResolvedValueOnce([]); // Tags
   }
 
-  mockSuccessfulUpdate(existingContact: Contact, updates: Partial<Contact>): void {
+  mockSuccessfulUpdate(
+    existingContact: Contact,
+    updates: Partial<Contact>
+  ): void {
     // Mock existing contact lookup
     this.dbGet.mockResolvedValueOnce(existingContact);
-    
+
     // If email update, mock no duplicate
     if (updates.email) {
       this.dbGet.mockResolvedValueOnce(null);
     }
-    
+
     // Mock successful update
     this.dbRun.mockResolvedValueOnce({ changes: 1 });
-    
+
     // Mock updated contact retrieval
-    const updatedContact = { 
-      ...existingContact, 
-      ...updates, 
-      updated_at: new Date().toISOString() 
+    const updatedContact = {
+      ...existingContact,
+      ...updates,
+      updated_at: new Date().toISOString(),
     };
     this.dbGet.mockResolvedValueOnce(updatedContact);
     this.dbAll.mockResolvedValueOnce([]); // Tags

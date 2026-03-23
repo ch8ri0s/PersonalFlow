@@ -1,174 +1,270 @@
-import React, { useEffect, useState } from 'react';
-import { Button } from './ui/button';
-import { Alert, AlertDescription, AlertTitle } from './ui/alert';
-import { Download, AlertCircle, CheckCircle } from 'lucide-react';
+// SPDX-License-Identifier: EUPL-1.2
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Download,
+  X,
+  RefreshCw,
+  CheckCircle,
+  AlertTriangle,
+} from 'lucide-react';
+import { Button } from './ui';
+import { logger } from '../utils/logger';
+import {
+  useUpdateNotification,
+  type UpdateInfo,
+} from '../hooks/app/useUpdateNotification';
 
-interface UpdateInfo {
-  version: string;
-  releaseDate: string;
-  releaseNotes?: string;
+export type { UpdateInfo };
+
+interface UpdateNotificationProps {
+  className?: string;
+  'data-testid'?: string;
 }
 
-interface DownloadProgress {
-  bytesPerSecond: number;
-  percent: number;
-  transferred: number;
-  total: number;
-}
+export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
+  className = '',
+  'data-testid': dataTestId,
+}) => {
+  const { t } = useTranslation();
+  const {
+    updateInfo,
+    isDownloading,
+    downloadProgress,
+    isReady,
+    isInstalling,
+    isVisible,
+    errorMessage,
+    handleDownload,
+    handleInstall,
+    handleDismiss,
+    clearError,
+  } = useUpdateNotification();
 
-const UpdateNotification: React.FC = () => {
-  const [updateAvailable, setUpdateAvailable] = useState<UpdateInfo | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
-  const [updateDownloaded, setUpdateDownloaded] = useState<UpdateInfo | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
-
-  useEffect(() => {
-    // Listen for update events from the main process
-    const handleUpdateAvailable = (event: any, info: UpdateInfo) => {
-      setUpdateAvailable(info);
-    };
-
-    const handleDownloadProgress = (event: any, progress: DownloadProgress) => {
-      setDownloadProgress(progress);
-    };
-
-    const handleUpdateDownloaded = (event: any, info: UpdateInfo) => {
-      setUpdateDownloaded(info);
-      setDownloadProgress(null);
-    };
-
-    // Set up IPC listeners if window.api exists
-    if (window.api) {
-      window.api.on('update-available', handleUpdateAvailable);
-      window.api.on('download-progress', handleDownloadProgress);
-      window.api.on('update-downloaded', handleUpdateDownloaded);
-    }
-
-    return () => {
-      // Clean up listeners
-      if (window.api) {
-        window.api.removeListener('update-available', handleUpdateAvailable);
-        window.api.removeListener('download-progress', handleDownloadProgress);
-        window.api.removeListener('update-downloaded', handleUpdateDownloaded);
-      }
-    };
-  }, []);
-
-  const checkForUpdates = async () => {
-    setIsChecking(true);
+  const handleOpenGitHub = async () => {
     try {
-      if (window.api) {
-        await window.api.invoke('check-for-updates');
-      }
+      await window.kg.version.openReleases();
     } catch (error) {
-      console.error('Error checking for updates:', error);
-    } finally {
-      setIsChecking(false);
+      logger.error(
+        'Failed to open releases page:',
+        error as Record<string, any>
+      );
+      if (updateInfo?.version) {
+        window.kg.system(
+          'openExternal',
+          `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+        );
+      }
     }
   };
 
-  const installUpdate = () => {
-    if (window.api) {
-      window.api.invoke('install-update');
-    }
+  const handleRetryDownload = async () => {
+    clearError();
+    await handleDownload();
   };
 
-  const dismissUpdate = () => {
-    setUpdateAvailable(null);
-    setUpdateDownloaded(null);
-  };
-
-  // Show update downloaded notification
-  if (updateDownloaded) {
-    return (
-      <Alert className="mb-4 border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20">
-        <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
-        <AlertTitle className="text-green-800 dark:text-green-200">
-          Update Ready to Install
-        </AlertTitle>
-        <AlertDescription className="text-green-700 dark:text-green-300">
-          Version {updateDownloaded.version} has been downloaded and is ready to install.
-          <div className="mt-3 flex gap-2">
-            <Button onClick={installUpdate} size="sm">
-              Restart & Install
-            </Button>
-            <Button onClick={dismissUpdate} variant="outline" size="sm">
-              Later
-            </Button>
-          </div>
-        </AlertDescription>
-      </Alert>
-    );
+  if (!isVisible || !updateInfo) {
+    return null;
   }
 
-  // Show download progress
-  if (downloadProgress) {
-    return (
-      <Alert className="mb-4 border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20">
-        <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-        <AlertTitle className="text-blue-800 dark:text-blue-200">
-          Downloading Update
-        </AlertTitle>
-        <AlertDescription className="text-blue-700 dark:text-blue-300">
-          <div className="mb-2">
-            Progress: {Math.round(downloadProgress.percent)}%
-          </div>
-          <div className="w-full bg-blue-200 dark:bg-blue-800 rounded-full h-2">
-            <div
-              className="bg-blue-600 dark:bg-blue-400 h-2 rounded-full transition-all duration-300"
-              style={{ width: `${downloadProgress.percent}%` }}
+  const tid = (suffix: string) =>
+    dataTestId ? `${dataTestId}-${suffix}` : `update-notification-${suffix}`;
+
+  return (
+    <div
+      className={`fixed top-4 right-4 z-50 max-w-md ${className}`}
+      data-testid={dataTestId || 'update-notification'}
+    >
+      <div
+        className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-4"
+        data-testid={tid('card')}
+      >
+        <div
+          className="flex items-start justify-between mb-3"
+          data-testid={tid('header')}
+        >
+          <div
+            className="flex items-center gap-2"
+            data-testid={tid('title-section')}
+          >
+            <Download
+              className="h-5 w-5 text-info-600"
+              aria-hidden="true"
+              data-testid={tid('icon')}
             />
+            <h3
+              className="font-semibold text-gray-900 dark:text-white"
+              data-testid={tid('title')}
+            >
+              {t('updates.availableTitle')}
+            </h3>
           </div>
-          <div className="text-xs mt-1">
-            {(downloadProgress.transferred / 1024 / 1024).toFixed(1)} MB of{' '}
-            {(downloadProgress.total / 1024 / 1024).toFixed(1)} MB
-          </div>
-        </AlertDescription>
-      </Alert>
-    );
-  }
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleDismiss}
+            className="h-6 w-6 p-0"
+            aria-label={t('common.dismiss')}
+            data-testid={tid('dismiss-button')}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
 
-  // Show update available notification
-  if (updateAvailable) {
-    return (
-      <Alert className="mb-4 border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-900/20">
-        <AlertCircle className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
-        <AlertTitle className="text-yellow-800 dark:text-yellow-200">
-          Update Available
-        </AlertTitle>
-        <AlertDescription className="text-yellow-700 dark:text-yellow-300">
-          Version {updateAvailable.version} is available.
-          {updateAvailable.releaseNotes && (
-            <div className="mt-2 text-sm">
-              {updateAvailable.releaseNotes}
+        <div className="space-y-3" data-testid={tid('content')}>
+          <div data-testid={tid('info')}>
+            <p
+              className="text-sm text-gray-600 dark:text-gray-300"
+              data-testid={tid('version-text')}
+            >
+              {t('updates.versionAvailable', { version: updateInfo.version })}
+            </p>
+            {updateInfo.releaseNotes && (
+              <p
+                className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2"
+                data-testid={tid('release-notes')}
+              >
+                {updateInfo.releaseNotes}
+              </p>
+            )}
+          </div>
+
+          {/* Error Message */}
+          {errorMessage && (
+            <div
+              className="flex items-center gap-2 text-xs text-danger-600 dark:text-danger-400"
+              data-testid={tid('error-message')}
+            >
+              <AlertTriangle
+                className="h-4 w-4 flex-shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t('updates.errorOccurred', { error: errorMessage })}</span>
             </div>
           )}
-          <div className="mt-3 flex gap-2">
-            <Button onClick={dismissUpdate} variant="outline" size="sm">
-              Download in Background
-            </Button>
-            <Button onClick={dismissUpdate} variant="ghost" size="sm">
-              Dismiss
+
+          {/* Download Progress */}
+          {isDownloading && !errorMessage && (
+            <div className="space-y-2" data-testid={tid('progress-section')}>
+              <div
+                className="flex items-center justify-between text-xs text-gray-500"
+                data-testid={tid('progress-text')}
+              >
+                <span>{t('updates.downloading')}</span>
+                <span data-testid={tid('progress-percent')}>
+                  {Math.round(downloadProgress)}%
+                </span>
+              </div>
+              <div
+                className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2"
+                data-testid={tid('progress-bar-container')}
+              >
+                <div
+                  className="bg-info-600 h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${downloadProgress}%` }}
+                  role="progressbar"
+                  aria-valuenow={downloadProgress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  data-testid={tid('progress-bar')}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div className="flex gap-2" data-testid={tid('actions')}>
+            {errorMessage && (
+              <Button
+                onClick={handleRetryDownload}
+                size="sm"
+                className="flex items-center gap-2"
+                data-testid={tid('retry-button')}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {t('updates.retry')}
+              </Button>
+            )}
+
+            {!errorMessage && !isDownloading && !isReady && (
+              <Button
+                onClick={handleDownload}
+                size="sm"
+                className="flex items-center gap-2"
+                data-testid={tid('download-button')}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {t('updates.downloadNow')}
+              </Button>
+            )}
+
+            {!errorMessage && isReady && !isInstalling && (
+              <Button
+                onClick={handleInstall}
+                size="sm"
+                className="flex items-center gap-2"
+                data-testid={tid('install-button')}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {t('updates.installAndRestart')}
+              </Button>
+            )}
+
+            {isInstalling && (
+              <Button
+                disabled
+                size="sm"
+                className="flex items-center gap-2"
+                data-testid={tid('installing-button')}
+              >
+                <RefreshCw
+                  className="h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                  data-testid={tid('installing-spinner')}
+                />
+                {t('updates.installing')}
+              </Button>
+            )}
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenGitHub}
+              className="flex items-center gap-2"
+              data-testid={tid('view-release-button')}
+            >
+              {t('updates.viewRelease')}
             </Button>
           </div>
-        </AlertDescription>
-      </Alert>
-    );
-  }
 
-  // Manual check button (optional, for settings page)
-  return (
-    <div className="flex items-center gap-2">
-      <Button 
-        onClick={checkForUpdates} 
-        disabled={isChecking}
-        variant="outline"
-        size="sm"
-      >
-        {isChecking ? 'Checking...' : 'Check for Updates'}
-      </Button>
+          {/* Status Messages */}
+          {isDownloading &&
+            !errorMessage &&
+            downloadProgress > 0 &&
+            downloadProgress < 100 && (
+              <p
+                className="text-xs text-gray-500 dark:text-gray-400"
+                data-testid={tid('downloading-message')}
+              >
+                {t('updates.downloadingMessage')}
+              </p>
+            )}
+
+          {!errorMessage && isReady && !isInstalling && (
+            <div
+              className="flex items-center gap-2 text-xs text-success-600 dark:text-success-400"
+              data-testid={tid('success-message')}
+            >
+              <CheckCircle
+                className="h-4 w-4"
+                aria-hidden="true"
+                data-testid={tid('success-icon')}
+              />
+              {t('updates.readyToInstall')}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
-
-export default UpdateNotification; 

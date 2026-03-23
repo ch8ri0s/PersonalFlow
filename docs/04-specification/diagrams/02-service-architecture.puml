@@ -1,0 +1,128 @@
+@startuml PersonalFlow-Service-Architecture
+!theme plain
+!define STYLE_CORE <<core,lightcoral>>
+!define STYLE_BUSINESS <<business,lightblue>>
+!define STYLE_INTELLIGENCE <<intelligence,lightgreen>>
+!define STYLE_INTEGRATION <<integration,lightyellow>>
+!define STYLE_UTILITY <<utility,lightgray>>
+
+title PersonalFLOW - Service Architecture
+
+package "Core Services" STYLE_CORE {
+  [DatabaseService] as DB
+  [SecurityService] as Security
+  [UserService] as User
+  [SettingsService] as Settings
+}
+
+package "Business Services" STYLE_BUSINESS {
+  [ContactService] as Contact
+  [CompanyService] as Company
+  [InteractionService] as Interaction
+  [ReminderService] as Reminder
+}
+
+package "Intelligence Services" STYLE_INTELLIGENCE {
+  [AIService] as AI
+  [KnowledgeGraphService] as KnowledgeGraph
+  [CompanyIntelligenceService] as CompanyIntel
+  [VectorStoreService] as VectorStore
+}
+
+package "Integration Services" STYLE_INTEGRATION {
+  [GmailService] as Gmail
+  [LinkedInService] as LinkedIn
+  [APIService] as API
+}
+
+package "Utility Services" STYLE_UTILITY {
+  [AnalyticsService] as Analytics
+  [ImportExportService] as ImportExport
+  [PerformanceMonitoringService] as Performance
+}
+
+' Core service dependencies (Phase 1)
+DB <-- Security
+DB <-- User
+DB <-- Settings
+
+' Business service dependencies (Phase 1)
+Contact --> DB
+Contact --> Security
+Contact --> Company
+Company --> DB
+Company --> Security
+Interaction --> DB
+Interaction --> Contact
+Reminder --> DB
+Reminder --> Contact
+
+' Intelligence service dependencies (Phase 2)
+AI --> DB
+AI --> VectorStore
+KnowledgeGraph --> DB
+KnowledgeGraph --> Contact
+KnowledgeGraph --> Company
+CompanyIntel --> DB
+CompanyIntel --> Company
+CompanyIntel --> AI
+VectorStore --> DB
+
+' Integration service dependencies
+Gmail --> Security
+Gmail --> Contact
+Gmail --> Company
+LinkedIn --> Security
+LinkedIn --> Contact
+LinkedIn --> CompanyIntel
+API --> Security
+
+' Utility service dependencies
+Analytics --> DB
+Analytics --> Security
+ImportExport --> Contact
+ImportExport --> Company
+Performance --> DB
+
+' Service Manager coordination
+package "Service Management" {
+  [DIContainer] as DI
+  [ServiceManager] as ServiceMgr
+}
+
+DI --> DB
+DI --> Security
+DI --> User
+DI --> Settings
+DI --> Contact
+DI --> Company
+DI --> Interaction
+DI --> Reminder
+DI --> AI
+DI --> KnowledgeGraph
+
+ServiceMgr --> DI
+
+note right of ServiceMgr
+  **Initialization Phases:**
+  1. Core Services (DB, Security, User)
+  2. Business Services (Contact, Company)
+  3. Intelligence Services (AI, KnowledgeGraph) 
+  4. Integration & Utility Services
+  
+  **Graceful Degradation:**
+  - Optional services fail safely
+  - Core functionality always available
+  - User notified of unavailable features
+end note
+
+note bottom of DB
+  **Service Patterns:**
+  - All services extend BaseService
+  - ServiceResult<T> return pattern
+  - Dependency injection via DIContainer
+  - Comprehensive error handling
+  - Background processing support
+end note
+
+@enduml

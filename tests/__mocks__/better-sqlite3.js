@@ -1,21 +1,23 @@
 // Mock for better-sqlite3 in tests
+import { vi } from 'vitest';
+
 const mockDatabase = {
-  prepare: jest.fn(() => ({
-    run: jest.fn(),
-    get: jest.fn(),
-    all: jest.fn(),
-    finalize: jest.fn(),
+  prepare: vi.fn(() => ({
+    run: vi.fn(),
+    get: vi.fn(),
+    all: vi.fn(),
+    finalize: vi.fn(),
   })),
-  exec: jest.fn(),
-  close: jest.fn(),
-  backup: jest.fn(),
-  serialize: jest.fn(),
-  function: jest.fn(),
-  aggregate: jest.fn(),
-  pragma: jest.fn(),
-  checkpoint: jest.fn(),
-  defaultSafeIntegers: jest.fn(),
-  unsafeMode: jest.fn(),
+  exec: vi.fn(),
+  close: vi.fn(),
+  backup: vi.fn(),
+  serialize: vi.fn(),
+  function: vi.fn(),
+  aggregate: vi.fn(),
+  pragma: vi.fn(),
+  checkpoint: vi.fn(),
+  defaultSafeIntegers: vi.fn(),
+  unsafeMode: vi.fn(),
   readonly: false,
   name: ':memory:',
   open: true,
@@ -23,6 +25,7 @@ const mockDatabase = {
   memory: true,
 };
 
-module.exports = jest.fn(() => mockDatabase);
-module.exports.SqliteError = Error;
-module.exports.default = module.exports;
+const mockConstructor = vi.fn(() => mockDatabase);
+mockConstructor.SqliteError = Error;
+
+export default mockConstructor;

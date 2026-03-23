@@ -1,0 +1,99 @@
+/* Development optimized Tailwind CSS */
+@import "tailwindcss";
+
+/* Optimized source paths for development */
+@source "src/renderer/src/components/**/*.{ts,tsx}";
+@source "src/renderer/src/pages/**/*.{ts,tsx}";
+@source "src/renderer/src/layout/**/*.{ts,tsx}";
+@source "src/renderer/src/App.tsx";
+@source "src/renderer/src/main.tsx";
+@source "src/renderer/index.html";
+
+@theme {
+  --font-family-sans: 'Rethink Sans', Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-family-serif: 'Hedvig Letters Serif', Georgia, serif;
+
+  /* Core color definitions (Navy + Orange brand identity) */
+  --color-background: #fefefe;
+  --color-foreground: #1E3D59;
+  --color-card: #ffffff;
+  --color-card-foreground: #1E3D59;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1E3D59;
+  --color-primary: #1E3D59;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #E8EBEF;
+  --color-secondary-foreground: #1E3D59;
+  --color-muted: #E8EBEF;
+  --color-muted-foreground: #48749E;
+  --color-accent: #DEEEFE;
+  --color-accent-foreground: #1E3D59;
+  --color-destructive: #d4183d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: rgba(30, 61, 89, 0.15);
+  --color-input: transparent;
+  --color-ring: #48749E;
+
+  /* Action colors (Orange CTA) */
+  --color-action-primary: #FA9819;
+  --color-action-primary-foreground: #ffffff;
+  --color-action-secondary: #FEF0DB;
+  --color-action-accent: #FFF8EE;
+
+  /* Radius */
+  --radius: 0.625rem;
+}
+
+@layer base {
+  html {
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-feature-settings: "rlig" 1, "calt" 1, "cv01", "cv02", "cv03", "ss01";
+  }
+
+  *:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-ring);
+  }
+}
+
+@layer components {
+  .card {
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    border-radius: var(--radius);
+    border: none;
+  }
+
+  .button-primary {
+    background-color: var(--color-action-primary);
+    color: var(--color-action-primary-foreground);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+
+  .button-primary:hover {
+    background-color: var(--color-action-primary);
+    opacity: 0.9;
+  }
+
+  .table-row:hover {
+    background-color: var(--color-action-accent);
+  }
+
+  .table-row[aria-selected='true'],
+  .table-row[data-selected='true'],
+  .table-row.is-selected {
+    background-color: var(--color-action-secondary);
+  }
+}

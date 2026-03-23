@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: EUPL-1.2
+/** Match strategy helpers for DuplicateScanService — extracted for file-size compliance. */
+
+import type { Entity } from '../../../types/kg';
+import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
+import { normalizeEmail } from '../../../utils/validationUtils';
+import * as fuzz from 'fuzzball';
+
+export function checkEmailExactMatch(
+  contact1: Entity,
+  contact2: Entity,
+  reasons: MatchReason[]
+): void {
+  const email1 = contact1.properties?.email;
+  const email2 = contact2.properties?.email;
+
+  if (email1 && email2) {
+    const normalized1 = normalizeEmail(email1);
+    const normalized2 = normalizeEmail(email2);
+
+    if (normalized1 === normalized2) {
+      reasons.push({
+        type: 'email_exact',
+        field: 'email',
+        similarity: 1.0,
+        details: `Emails match: ${normalized1}`,
+      });
+    }
+  }
+}
+
+export function checkNameFuzzyMatch(
+  contact1: Entity,
+  contact2: Entity,
+  reasons: MatchReason[]
+): void {
+  const firstName1 = contact1.properties?.first_name;
+  const lastName1 = contact1.properties?.last_name;
+  const firstName2 = contact2.properties?.first_name;
+  const lastName2 = contact2.properties?.last_name;
+
+  if (firstName1 && firstName2) {
+    const similarity =
+      fuzz.ratio(firstName1.toLowerCase(), firstName2.toLowerCase()) / 100;
+    if (similarity >= 0.8) {
+      reasons.push({
+        type: 'name_fuzzy',
+        field: 'first_name',
+        similarity,
+        details: `First names similar: ${firstName1} ≈ ${firstName2}`,
+      });
+    }
+  }
+
+  if (lastName1 && lastName2) {
+    const similarity =
+      fuzz.ratio(lastName1.toLowerCase(), lastName2.toLowerCase()) / 100;
+    if (similarity >= 0.8) {
+      reasons.push({
+        type: 'name_fuzzy',
+        field: 'last_name',
+        similarity,
+        details: `Last names similar: ${lastName1} ≈ ${lastName2}`,
+      });
+    }
+  }
+}
+
+export function checkPhoneMatch(
+  contact1: Entity,
+  contact2: Entity,
+  reasons: MatchReason[]
+): void {
+  const phone1 = contact1.properties?.phone;
+  const phone2 = contact2.properties?.phone;
+
+  if (phone1 && phone2) {
+    const normalized1 = phone1.replace(/\D/g, '');
+    const normalized2 = phone2.replace(/\D/g, '');
+
+    if (normalized1 === normalized2 && normalized1.length >= 10) {
+      reasons.push({
+        type: 'phone_match',
+        field: 'phone',
+        similarity: 1.0,
+        details: `Phones match: ${normalized1}`,
+      });
+    }
+  }
+}
+
+export function calculateMultiStrategyConfidence(
+  reasons: MatchReason[]
+): number {
+  if (reasons.length === 0) return 0;
+
+  const weights: Record<MatchReasonType, number> = {
+    email_exact: 1.0,
+    phone_match: 0.9,
+    name_fuzzy: 0.7,
+    embedding_similar: 0.8,
+  };
+
+  let totalWeight = 0,
+    weightedSum = 0;
+  for (const reason of reasons) {
+    const weight = weights[reason.type] || 0.5;
+    weightedSum += (reason.similarity || 0.5) * weight;
+    totalWeight += weight;
+  }
+
+  return totalWeight > 0 ? weightedSum / totalWeight : 0;
+}

@@ -1,0 +1,909 @@
+/**
+ * ContactDetail Page Tests
+ * Tests for the Contact Detail page with Knowledge Graph API integration
+ *
+ * Uses window.kg.contact.getDetail API which returns contact with employment data
+ */
+
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ContactDetail } from '../../../src/renderer/src/pages/ContactDetail';
+import type { Contact } from '../../../src/renderer/src/types/contacts';
+import type { Company } from '../../../src/renderer/src/types/entities';
+
+// Mock navigate function
+let mockNavigate = vi.fn();
+
+// Mock react-router-dom
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+// Mock react-hot-toast
+vi.mock('react-hot-toast', () => {
+  const mockToast = Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    loading: vi.fn(),
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+  });
+  return { default: mockToast, toast: mockToast, Toaster: () => null };
+});
+
+// Mock i18next
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => {
+      const translations: Record<string, string> = {
+        'contacts.backToContacts': 'Back to Contacts',
+        'contacts.addNote': 'Add Note',
+        'contacts.addTag': 'Add Tag',
+        'contacts.editContact': 'Edit Contact',
+        'contacts.information': 'Information',
+        'contacts.company': 'Company',
+        'contacts.notes': 'Notes',
+        'contacts.unnamedContact': 'Unnamed Contact',
+        'contacts.notFound': 'Contact not found',
+        'contacts.errorLoadingDetails': 'Error loading contact details',
+        'contacts.errorOccurred': 'An error occurred',
+        'contacts.position': 'Position',
+        'contacts.companyDetails': 'Company Details',
+        'contacts.companyName': 'Company Name',
+        'contacts.viewFullProfile': 'View Full Profile',
+        'contacts.confirmDelete': 'Confirm Delete',
+        'contacts.confirmDeleteDescription':
+          'Are you sure you want to delete this contact?',
+        'contacts.deleteContact': 'Delete Contact',
+        'contacts.noCompanyAssociated': 'No company associated',
+        'contacts.noCompanyDescription':
+          'This contact is not linked to any company',
+        'contacts.linkToCompany': 'Link to Company',
+        'forms.contactInformation': 'Contact Information',
+        'companies.industry': 'Industry',
+        'common.delete': 'Delete',
+        'common.cancel': 'Cancel',
+      };
+      return translations[key] || key;
+    },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
+// Hoisted mocks for hooks
+const {
+  mockRefreshNotes,
+  mockOpenNoteDialog,
+  mockCloseNoteDialog,
+  mockHandleDeleteConfirm,
+  mockUseContactDelete,
+} = vi.hoisted(() => {
+  // Create a stateful mock for useContactDelete
+  let deleteDialogOpen = false;
+
+  const useContactDeleteMock = vi.fn(() => ({
+    deleteDialogOpen,
+    handleDeleteDialogOpenChange: vi.fn((open: boolean) => {
+      deleteDialogOpen = open;
+    }),
+    handleDeleteConfirm: vi.fn(),
+    isDeleting: false,
+    isLoadingCascadeImpact: false,
+    cascadeImpact: null,
+  }));
+
+  // Add reset method for tests
+  (useContactDeleteMock as any).resetState = () => {
+    deleteDialogOpen = false;
+  };
+
+  return {
+    mockRefreshNotes: vi.fn(),
+    mockOpenNoteDialog: vi.fn(),
+    mockCloseNoteDialog: vi.fn(),
+    mockHandleDeleteConfirm: vi.fn(),
+    mockUseContactDelete: useContactDeleteMock,
+  };
+});
+
+// Mock hooks
+vi.mock('../../../src/renderer/src/hooks', () => ({
+  useEntityNavigation: () => ({
+    navigateToPrevious: vi.fn(),
+    navigateToNext: vi.fn(),
+    hasPrevious: false,
+    hasNext: false,
+    currentPosition: 1,
+    totalItems: 2,
+  }),
+  useEntityNotes: () => ({
+    notes: [],
+    isLoadingNotes: false,
+    refreshNotes: mockRefreshNotes,
+    isNoteDialogOpen: false,
+    editingNote: null,
+    openNoteDialog: mockOpenNoteDialog,
+    openEditNoteDialog: vi.fn(),
+    closeNoteDialog: mockCloseNoteDialog,
+    handleNoteAdded: vi.fn(),
+    handleNoteDeleted: vi.fn(),
+    handleNoteUpdated: vi.fn(),
+  }),
+  useContactInlineEdit: () => ({
+    updateField: vi.fn().mockResolvedValue(undefined),
+    undo: vi.fn().mockResolvedValue(true),
+    canUndo: vi.fn().mockReturnValue(false),
+    getLastChange: vi.fn().mockReturnValue(null),
+    clearUndoStack: vi.fn(),
+  }),
+  useContactUndoKeyboard: vi.fn(),
+  useContactDelete: mockUseContactDelete,
+  useToast: () => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    promise: vi.fn(),
+    successWithUndo: vi.fn(),
+    dismiss: vi.fn(),
+    dismissAll: vi.fn(),
+  }),
+  useTrackNavigation: () => ({
+    trackVisit: vi.fn(),
+  }),
+}));
+
+// Mock ErrorBoundary
+vi.mock('../../../src/renderer/src/components/ErrorBoundary', () => ({
+  ErrorBoundary: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
+// Mock ErrorState
+vi.mock('../../../src/renderer/src/components/ErrorState', () => ({
+  ErrorState: ({
+    title,
+    message,
+    onRetry,
+    onBack,
+  }: {
+    title: string;
+    message: string;
+    onRetry: () => void;
+    onBack: () => void;
+  }) => (
+    <div data-testid="error-state">
+      <div>{title}</div>
+      <div>{message}</div>
+      <button onClick={onRetry}>Retry</button>
+      <button onClick={onBack}>Back</button>
+    </div>
+  ),
+}));
+
+// Mock ContactModal
+vi.mock('../../../src/renderer/src/components/ContactModal', () => ({
+  ContactModal: ({
+    open,
+    onOpenChange,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) =>
+    open ? (
+      <div data-testid="contact-modal">
+        <button onClick={() => onOpenChange(false)}>Close</button>
+      </div>
+    ) : null,
+}));
+
+// Mock ContactDetailSkeleton
+vi.mock(
+  '../../../src/renderer/src/components/ui/ContactDetailSkeleton',
+  () => ({
+    ContactDetailSkeleton: () => (
+      <div data-testid="contact-detail-skeleton" className="animate-pulse">
+        Loading...
+      </div>
+    ),
+  })
+);
+
+// Mock EmptyState
+vi.mock('../../../src/renderer/src/components/ui/EmptyState', () => ({
+  EmptyState: ({
+    title,
+    description,
+  }: {
+    title: string;
+    description: string;
+  }) => (
+    <div data-testid="empty-state">
+      <div>{title}</div>
+      <div>{description}</div>
+    </div>
+  ),
+}));
+
+// Mock ContactInfoTab and CompanyTab
+vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
+  ContactInfoTab: ({ contact }: { contact: Contact }) => (
+    <div data-testid="contact-info-tab">
+      <div data-testid="contact-email">{contact.email}</div>
+      <div data-testid="contact-phone">{contact.phone}</div>
+      {contact.location && (
+        <div data-testid="contact-location">{contact.location}</div>
+      )}
+      {contact.bio && <div data-testid="contact-bio">{contact.bio}</div>}
+    </div>
+  ),
+  CompanyTab: ({ company }: { company: Company | null }) => (
+    <div data-testid="company-tab">
+      {company ? (
+        <>
+          <h2>Company Details</h2>
+          <div data-testid="company-name">{company.name}</div>
+          {company.industry && (
+            <div data-testid="company-industry">{company.industry}</div>
+          )}
+        </>
+      ) : (
+        <div data-testid="no-company">No company associated</div>
+      )}
+    </div>
+  ),
+}));
+
+// Mock EntityNotesTab
+vi.mock('../../../src/renderer/src/components/Notes', () => ({
+  EntityNotesTab: ({
+    notes,
+  }: {
+    notes: Array<{ id: string; content: string }>;
+  }) => (
+    <div data-testid="entity-notes-tab">
+      {notes?.length === 0 && <div data-testid="no-notes">No notes yet</div>}
+      {notes?.map((note) => (
+        <div key={note.id} data-testid={`note-${note.id}`}>
+          {note.content}
+        </div>
+      ))}
+    </div>
+  ),
+}));
+
+// Mock EmploymentHistoryCard
+vi.mock('../../../src/renderer/src/components/Employment', () => ({
+  EmploymentHistoryCard: () => (
+    <div data-testid="employment-history">Employment History</div>
+  ),
+}));
+
+// Mock ContactConnectionsSection (Story 3.6)
+vi.mock('../../../src/renderer/src/components/Connections', () => ({
+  ContactConnectionsSection: () => (
+    <div data-testid="connections-section">Connections</div>
+  ),
+}));
+
+// Mock NoteEditorDialog - this is controlled by isNoteDialogOpen from useEntityNotes
+vi.mock('../../../src/renderer/src/components/CompanyDetail', () => ({
+  NoteEditorDialog: ({
+    open,
+    onOpenChange,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) =>
+    open ? (
+      <div data-testid="note-editor-dialog">
+        <button onClick={() => onOpenChange(false)}>Close Dialog</button>
+      </div>
+    ) : null,
+}));
+
+// Mock DetailPageHeader and EntityCard
+vi.mock(
+  '../../../src/renderer/src/components/DetailPage/DetailPageHeader',
+  () => ({
+    DetailPageHeader: ({
+      children,
+      onBack,
+      actions,
+    }: {
+      children: React.ReactNode;
+      onBack: () => void;
+      actions: Array<{
+        label: string;
+        onClick: () => void;
+        'data-testid'?: string;
+      }>;
+    }) => (
+      <div data-testid="detail-page-header">
+        <button onClick={onBack} data-testid="back-button">
+          Back
+        </button>
+        {actions?.map((action, index: number) => (
+          <button
+            key={index}
+            onClick={action.onClick}
+            data-testid={action['data-testid']}
+          >
+            {action.label}
+          </button>
+        ))}
+        {children}
+      </div>
+    ),
+    EntityCard: ({
+      name,
+      status,
+      subtitle,
+      tags,
+    }: {
+      name: string;
+      status: string;
+      subtitle?: React.ReactNode;
+      tags?: string[];
+    }) => (
+      <div data-testid="entity-card">
+        <div data-testid="entity-name">{name}</div>
+        <div data-testid="entity-status">{status}</div>
+        {subtitle && <div data-testid="entity-subtitle">{subtitle}</div>}
+        {tags && tags.length > 0 && (
+          <div data-testid="entity-tags">
+            {tags.map((tag: string, i: number) => (
+              <span key={i} data-testid={`tag-${tag}`}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    ),
+  })
+);
+
+// Mock logger
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+// Test data factories
+const createMockContact = (overrides: Partial<Contact> = {}): Contact => ({
+  id: 'contact-123',
+  firstName: 'John',
+  lastName: 'Doe',
+  email: 'john.doe@example.com',
+  phone: '+1-555-0100',
+  jobTitle: 'Software Engineer',
+  location: 'San Francisco, CA',
+  bio: 'Experienced software engineer',
+  tags: ['client', 'high-priority'],
+  avatarUrl: 'https://example.com/avatar.jpg',
+  createdAt: '2024-01-15T10:00:00Z',
+  updatedAt: '2024-01-20T14:30:00Z',
+  ...overrides,
+});
+
+const createMockCompany = (overrides: Partial<Company> = {}): Company => ({
+  id: 'company-456',
+  name: 'Acme Corp',
+  industry: 'Technology',
+  description: 'Leading technology company',
+  website: 'https://acme.com',
+  location: 'San Francisco, CA',
+  size: '100-500',
+  founded: '2010',
+  specialties: ['Software', 'Cloud Computing', 'AI'],
+  createdAt: '2024-01-01T00:00:00Z',
+  updatedAt: '2024-01-15T00:00:00Z',
+  ...overrides,
+});
+
+const createMockEmployment = (company?: Company) => ({
+  id: 'employment-1',
+  position: 'Senior Software Engineer',
+  startDate: '2022-01-01',
+  isCurrent: true,
+  company: company,
+});
+
+// Helper to create contact:getDetail response
+const createGetDetailResponse = (
+  contact: Contact,
+  employment?: ReturnType<typeof createMockEmployment>[]
+) => ({
+  success: true,
+  data: {
+    contact,
+    employment: employment || [],
+  },
+});
+
+describe('ContactDetail Page', () => {
+  const user = userEvent.setup();
+
+  beforeEach(() => {
+    mockNavigate = vi.fn();
+    vi.clearAllMocks();
+    // Reset delete hook mock to default state
+    mockUseContactDelete.mockReturnValue({
+      deleteDialogOpen: false,
+      handleDeleteDialogOpenChange: vi.fn(),
+      handleDeleteConfirm: vi.fn(),
+      isDeleting: false,
+      isLoadingCascadeImpact: false,
+      cascadeImpact: null,
+    });
+
+    // Setup default window.kg mocks
+    window.kg = {
+      contact: {
+        getDetail: vi.fn(),
+        updateTags: vi.fn(),
+        getAvailableTags: vi.fn(),
+      },
+      entity: {
+        delete: vi.fn().mockResolvedValue({ success: true }),
+      },
+    } as unknown as typeof window.kg;
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const renderContactDetail = (contactId = 'contact-123') => {
+    return render(
+      <MemoryRouter initialEntries={[`/contacts/${contactId}`]}>
+        <Routes>
+          <Route path="/contacts/:id" element={<ContactDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  };
+
+  describe('Loading State', () => {
+    it('should render loading skeleton initially', () => {
+      window.kg.contact.getDetail = vi.fn(() => new Promise(() => {}));
+
+      renderContactDetail();
+
+      expect(screen.getByTestId('contact-detail-skeleton')).toBeInTheDocument();
+    });
+  });
+
+  describe('Data Fetching', () => {
+    it('should fetch contact details using window.kg.contact.getDetail', async () => {
+      const mockContact = createMockContact();
+      const mockGetDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+      window.kg.contact.getDetail = mockGetDetail;
+
+      renderContactDetail('contact-123');
+
+      await waitFor(() => {
+        expect(mockGetDetail).toHaveBeenCalledWith({
+          id: 'contact-123',
+          includeEmployment: true,
+          includeLastInteraction: true,
+        });
+      });
+    });
+
+    it('should display contact name after loading', async () => {
+      const mockContact = createMockContact();
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
+      });
+    });
+
+    it('should display contact with employment and company data', async () => {
+      const mockContact = createMockContact();
+      const mockCompany = createMockCompany();
+      const mockEmployment = createMockEmployment(mockCompany);
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(
+          createGetDetailResponse(mockContact, [mockEmployment])
+        );
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
+      });
+
+      // Subtitle should show employment position and company
+      await waitFor(() => {
+        const subtitle = screen.getByTestId('entity-subtitle');
+        expect(subtitle).toHaveTextContent(/Senior Software Engineer/);
+        expect(subtitle).toHaveTextContent(/Acme Corp/);
+      });
+    });
+
+    it('should handle contact without employment data', async () => {
+      const mockContact = createMockContact({ jobTitle: 'Freelancer' });
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact, []));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
+      });
+
+      // Should fall back to contact.jobTitle
+      await waitFor(() => {
+        const subtitle = screen.getByTestId('entity-subtitle');
+        expect(subtitle).toHaveTextContent('Freelancer');
+      });
+    });
+  });
+
+  describe('Error Handling', () => {
+    it('should display error state when contact fetch fails', async () => {
+      window.kg.contact.getDetail = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Contact not found',
+      });
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('error-state')).toBeInTheDocument();
+      });
+    });
+
+    it('should display error state on network error', async () => {
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockRejectedValue(new Error('Network error'));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('error-state')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Tab Navigation', () => {
+    beforeEach(() => {
+      const mockContact = createMockContact();
+      const mockCompany = createMockCompany();
+      const mockEmployment = createMockEmployment(mockCompany);
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(
+          createGetDetailResponse(mockContact, [mockEmployment])
+        );
+    });
+
+    it('should display three tabs: Information, Company, Notes', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('tab', { name: /information/i })
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole('tab', { name: /company/i })
+        ).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /notes/i })).toBeInTheDocument();
+      });
+    });
+
+    it('should show Information tab content by default', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('contact-info-tab')).toBeInTheDocument();
+      });
+    });
+
+    it('should switch to Company tab when clicked', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('tab', { name: /company/i })
+        ).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('tab', { name: /company/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Company Details')).toBeInTheDocument();
+      });
+    });
+
+    it('should switch to Notes tab and trigger refreshNotes', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: /notes/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('tab', { name: /notes/i }));
+
+      await waitFor(() => {
+        expect(mockRefreshNotes).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('User Actions', () => {
+    beforeEach(() => {
+      const mockContact = createMockContact();
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+    });
+
+    it('should navigate back when back button is clicked', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('back-button')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByTestId('back-button'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+    });
+
+    it('should open edit modal when edit button is clicked', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('contact-edit-button')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByTestId('contact-edit-button'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('contact-modal')).toBeInTheDocument();
+      });
+    });
+
+    it('should call openNoteDialog when add note button is clicked', async () => {
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('contact-add-note-button')
+        ).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByTestId('contact-add-note-button'));
+
+      // Verify the hook's openNoteDialog function was called
+      // The actual dialog rendering is controlled by the useEntityNotes hook's isNoteDialogOpen state
+      expect(mockOpenNoteDialog).toHaveBeenCalled();
+    });
+
+    it('should call handleDeleteDialogOpenChange when delete button is clicked', async () => {
+      // Track calls to handleDeleteDialogOpenChange
+      const mockHandleDeleteDialogOpenChange = vi.fn();
+      mockUseContactDelete.mockReturnValue({
+        deleteDialogOpen: false,
+        handleDeleteDialogOpenChange: mockHandleDeleteDialogOpenChange,
+        handleDeleteConfirm: vi.fn(),
+        isDeleting: false,
+        isLoadingCascadeImpact: false,
+        cascadeImpact: null,
+      });
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('contact-delete-button')).toBeInTheDocument();
+      });
+
+      // Click delete button to open dialog
+      await user.click(screen.getByTestId('contact-delete-button'));
+
+      // Verify the hook's handleDeleteDialogOpenChange was called with true
+      expect(mockHandleDeleteDialogOpenChange).toHaveBeenCalledWith(true);
+    });
+
+    it('should display delete dialog and call handleDeleteConfirm when confirmed', async () => {
+      // Track calls to handleDeleteConfirm - must return a proper result to avoid unhandled rejection
+      const mockHandleDeleteConfirm = vi.fn().mockResolvedValue({
+        success: true,
+        deletedAt: new Date().toISOString(),
+        cascadeCounts: { relations: 0, observations: 0 },
+      });
+      mockUseContactDelete.mockReturnValue({
+        deleteDialogOpen: true, // Dialog is open
+        handleDeleteDialogOpenChange: vi.fn(),
+        handleDeleteConfirm: mockHandleDeleteConfirm,
+        handleRestore: vi.fn().mockResolvedValue({ success: true }),
+        isDeleting: false,
+        isLoadingCascadeImpact: false,
+        cascadeImpact: null,
+        cascadeImpactError: false,
+        canUndo: false,
+        undoTimeRemaining: 0,
+      });
+
+      renderContactDetail();
+
+      // Wait for dialog to be shown (deleteDialogOpen is true)
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('contact-delete-confirm')
+        ).toBeInTheDocument();
+      });
+
+      // Click confirm button
+      await user.click(screen.getByTestId('contact-delete-confirm'));
+
+      // Verify the hook's handleDeleteConfirm was called
+      expect(mockHandleDeleteConfirm).toHaveBeenCalled();
+    });
+  });
+
+  describe('Company Tab Content', () => {
+    it('should display company information when company exists', async () => {
+      const mockContact = createMockContact();
+      const mockCompany = createMockCompany();
+      const mockEmployment = createMockEmployment(mockCompany);
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(
+          createGetDetailResponse(mockContact, [mockEmployment])
+        );
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('tab', { name: /company/i })
+        ).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('tab', { name: /company/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+        expect(screen.getByText('Technology')).toBeInTheDocument();
+      });
+    });
+
+    it('should display empty state when no company is associated', async () => {
+      const mockContact = createMockContact();
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact, []));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('tab', { name: /company/i })
+        ).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('tab', { name: /company/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('No company associated')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Contact Display Variations', () => {
+    it('should display tags when present', async () => {
+      const mockContact = createMockContact({
+        tags: ['vip', 'partner', 'lead'],
+      });
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('tag-vip')).toBeInTheDocument();
+        expect(screen.getByTestId('tag-partner')).toBeInTheDocument();
+        expect(screen.getByTestId('tag-lead')).toBeInTheDocument();
+      });
+    });
+
+    it('should handle contact with minimal data', async () => {
+      const minimalContact = createMockContact({
+        firstName: 'Jane',
+        lastName: '',
+        email: undefined,
+        phone: undefined,
+        jobTitle: undefined,
+        location: undefined,
+        bio: undefined,
+        tags: [],
+      });
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(minimalContact));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent('Jane');
+      });
+    });
+
+    it('should use displayName when available', async () => {
+      const mockContact = createMockContact({
+        displayName: 'Dr. John Smith',
+        firstName: 'John',
+        lastName: 'Doe',
+      });
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent(
+          'Dr. John Smith'
+        );
+      });
+    });
+
+    it('should fallback to email when no name is available', async () => {
+      const mockContact = createMockContact({
+        displayName: undefined,
+        firstName: '',
+        lastName: '',
+        email: 'contact@example.com',
+        emails: [{ email: 'primary@example.com', isPrimary: true }],
+      });
+
+      window.kg.contact.getDetail = vi
+        .fn()
+        .mockResolvedValue(createGetDetailResponse(mockContact));
+
+      renderContactDetail();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-name')).toHaveTextContent(
+          'primary@example.com'
+        );
+      });
+    });
+  });
+});

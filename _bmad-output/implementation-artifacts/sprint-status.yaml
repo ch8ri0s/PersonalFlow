@@ -1,0 +1,249 @@
+# generated: 2026-03-08
+# project: PersonalFlow
+# project_key: personalflow
+# tracking_system: file-system
+# story_location: _bmad-output/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - SM typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+
+generated: 2026-03-08
+project: PersonalFlow
+project_key: personalflow
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+
+development_status:
+  # Epic 1: Core Contact & Company Management (13 stories)
+  epic-1: done
+  1-1-create-contact-with-basic-fields: done
+  1-2-view-contact-profile: done
+  1-3-edit-contact-fields-inline: done
+  1-4-delete-contact-with-cascade: done
+  1-5-create-company-entity: done
+  1-6-link-contact-to-company: done
+  1-7-view-contacts-by-company: done
+  1-8-record-employment-history-with-dates: done
+  1-9-view-career-history-timeline: done
+  1-10-add-observations-to-entities: done
+  1-11-view-recently-modified-entities: done
+  1-12-create-entity-from-search-context: done
+  1-13-bulk-operations-on-contacts: done
+  epic-1-retrospective: done
+
+  # Epic 2: Local AI Infrastructure (6 stories)
+  epic-2: done
+  2-1-initialize-ai-utilityprocess: done
+  2-2-entity-extraction-from-text: done
+  2-3-compute-entity-similarity-embeddings: done
+  2-4-ai-provider-fallback-chain: done
+  2-5-display-ai-confidence-indicators: done
+  2-6-require-human-confirmation-for-ai-actions: done
+  epic-2-retrospective: done
+
+  # Epic 3: Search & Discovery (9 stories)
+  epic-3: done
+  3-1-text-search-for-contacts: done
+  3-2-semantic-search-across-knowledge-graph: done
+  3-3-cmd-k-command-palette: done
+  3-4-view-last-interaction-date: done
+  3-5-traverse-knowledge-graph-for-connections: done
+  3-6-explore-2nd-and-3rd-degree-connections: done
+  3-7-view-relationship-chain-between-entities: done
+  3-8-recent-and-frequent-navigation: done
+  3-9-save-relationship-paths: done
+  epic-3-retrospective: done
+
+  # Epic 4: Duplicate Detection & Merge (4 stories)
+  epic-4: done
+  4-1-ai-powered-duplicate-detection: done
+  4-2-view-duplicate-suggestions: done
+  4-3-merge-duplicate-contacts: done
+  4-4-undo-contact-merge: done
+  epic-4-retrospective: done
+
+  # Epic 5: Gmail Integration (11 stories)
+  epic-5: done
+  5-1-connect-gmail-via-oauth: done
+  5-2-discover-contacts-from-gmail: done
+  5-3-extract-companies-from-gmail-data: done
+  5-4-review-gmail-suggestions: done
+  5-5-revoke-gmail-access: done
+  5-6-refresh-gmail-import: done
+  5-7-smart-gmail-suggestion-intelligence: done
+  5-8-gmail-calendar-connection-preview: done
+  5-9-data-source-scan-adapter-backend: done
+  5-10-generic-ipc-and-frontend: done
+  5-11-validate-with-csv-adapter: done
+  epic-5-retrospective: done
+
+  # Epic 6: Privacy, Security & Data Sovereignty (12 stories, gate story + 11 feature stories)
+  epic-6: done
+  6-0-technical-foundation-gate: done
+  6-1-view-data-storage-location: done
+  6-2-view-encryption-status: done
+  6-3-secure-local-storage: done
+  6-4-manage-consent-per-integration: done
+  6-5-view-integration-data-access-descriptions: done
+  6-6-view-audit-log: done
+  6-7-export-contact-graph: done
+  6-8-offline-operation: done
+  6-9-no-account-required: done
+  6-10-no-telemetry-by-default: done
+  6-11-no-third-party-data-transmission: done
+  epic-6-retrospective: done
+
+  # Epic 7: Settings, Preferences & Updates (7 stories)
+  epic-7: in-progress
+  7-1-configure-application-preferences: done
+  7-2-manage-integrations-panel: done
+  7-3-manage-user-profile: done
+  7-4-view-graph-statistics: backlog # frozen — deprioritized
+  7-5-display-connectivity-status: backlog # frozen — deprioritized
+  7-6-monitor-import-progress: done
+  7-7-automatic-updates: done
+  epic-7-retrospective: optional
+
+  # Epic 8: Onboarding & First-Run Experience (5 stories)
+  epic-8: done
+  8-1-first-run-welcome-and-path-selection: done
+  8-2-gmail-onboarding-flow: done
+  8-3-manual-contact-onboarding-flow: done
+  8-4-onboarding-completion-and-value-demonstration: done
+  8-5-linkedin-extension-onboarding: done
+  epic-8-retrospective: done
+
+  # Epic 9: Mac Contacts Sync - Growth (7 stories)
+  epic-9: in-progress
+  9-1-import-contacts-from-mac-contacts: done
+  9-2-detect-mac-contacts-changes: done
+  9-3-bidirectional-sync-with-conflict-resolution: done
+  9-4-apple-contacts-import-deduplication: done
+  9-5-apple-contacts-connection-ux: done
+  9-6-intra-contact-method-deduplication: review
+  9-7-full-sync-capability: review
+  epic-9-retrospective: optional
+
+  # Epic 10: CSV Import/Export - Growth (2 stories)
+  epic-10: in-progress
+  10-1-import-contacts-from-csv: ready-for-dev
+  10-2-export-contacts-to-csv: ready-for-dev
+  epic-10-retrospective: optional
+
+  # Epic 11: Relationship Intelligence - Growth (5 stories)
+  epic-11: backlog
+  11-1-view-meeting-history: backlog
+  11-2-calculate-relationship-strength-score: backlog
+  11-3-view-interaction-timeline: backlog
+  11-4-network-visualization: backlog
+  11-5-infer-companies-from-email-content: backlog
+  epic-11-retrospective: optional
+
+  # Epic 12: LinkedIn Enrichment - Growth (3 stories)
+  epic-12: backlog
+  12-1-linkedin-authentication-via-embedded-browser: backlog
+  12-2-enrich-contact-with-linkedin-data: backlog
+  12-3-throttling-and-rate-limiting-for-linkedin: backlog
+  epic-12-retrospective: optional
+
+  # Epic 13: Platform Extensibility - Vision (2 stories)
+  epic-13: backlog
+  13-1-mcp-server-interface: backlog
+  13-2-proactive-ai-relationship-suggestions: backlog
+  epic-13-retrospective: optional
+
+  # Epic 14: Advanced Visualization & Cross-Platform - Vision (3 stories)
+  epic-14: backlog
+  14-1-interactive-graph-exploration: backlog
+  14-2-android-contacts-sync: backlog
+  14-3-team-graph-sharing: backlog
+  epic-14-retrospective: optional
+
+  # Epic 15: Activity Center — Unified Workflow Visibility (4 stories)
+  epic-15: done
+  15-1-activity-registry-and-first-integration: done
+  15-2-activity-center-ui: done
+  15-3-complete-workflow-coverage-and-notification-tiers: done
+  15-4-expandable-activity-cards-with-step-details: done
+  epic-15-retrospective: optional
+
+  # Epic 16: UX Graph Experience & Enhanced Command Palette (5 stories)
+  epic-16: done
+  16-1-graph-data-model-tags-and-employment-visualization: done
+  16-2-toolbar-parity-between-classic-and-graph-modes: done
+  16-3-graph-mode-sidebar-with-stats-and-controls: done
+  16-4-enhanced-command-palette-semantic-search-and-quick-create: done
+  16-5-tag-entity-normalization: done
+  epic-16-retrospective: optional
+
+  # Epic 17: Rich Notes & Backlinks (1 story)
+  epic-17: in-progress
+  17-1-rich-notes-with-markdown-and-backlinks: ready-for-dev
+  epic-17-retrospective: optional
+
+  # Epic 18: Email Content Extraction (1 story)
+  epic-18: in-progress
+  18-1-email-content-extraction-pipeline: ready-for-dev
+  epic-18-retrospective: optional
+
+  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (5 stories, gate story + 4 feature stories)
+  epic-23: in-progress
+  23-0-hardware-compatibility-gate: ready-for-dev
+  23-1-swap-model-references-and-pipeline-type: ready-for-dev
+  23-2-optimize-prompts-for-gemma-chat-format: ready-for-dev
+  23-3-update-model-cache-for-dev-and-production: ready-for-dev
+  23-4-update-tests-and-verify-end-to-end: ready-for-dev
+  epic-23-retrospective: optional
+
+  # Epic 24: Premium Feature Licensing (5 stories)
+  epic-24: backlog
+  24-1-license-types-verification-service-and-ipc-handlers: backlog
+  24-2-license-settings-panel: backlog
+  24-3-premiumgate-component-and-feature-gating-hook: backlog
+  24-4-gate-existing-premium-features: backlog
+  24-5-data-aware-premium-previews: backlog
+  epic-24-retrospective: optional
+
+  # Epic 28: PostHog Telemetry Integration (5 stories)
+  epic-28: in-progress
+  28-1-strip-posthog-service-to-dumb-pipe: done
+  28-2-wire-telemetry-service-as-consent-authority: done
+  28-3-fix-analytics-ipc-bridge-and-preload: done
+  28-4-privacy-settings-provider-status-indicator: review
+  28-5-verification-zero-network-calls-when-disabled: review
+  epic-28-retrospective: optional
+
+  # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
+  epic-29: in-progress
+  29-1-llm-provider-registry-foundation: ready-for-dev
+  29-2-privacy-middleware-and-audit-logging: ready-for-dev
+  29-3-natural-language-knowledge-graph-query: ready-for-dev
+  29-4-cloud-ai-provider-settings-ui: ready-for-dev
+  29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
+  epic-29-retrospective: optional

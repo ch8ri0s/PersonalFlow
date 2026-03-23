@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { FormItem, FormLabel, FormMessage } from './ui/form';
-import { cn } from "../utils/Cn";
+import { FormItem, FormLabel, FormMessage } from '../ui';
+import { cn } from '../utils/cn';
 
 interface FormFieldProps {
   label: string;
@@ -10,6 +11,7 @@ interface FormFieldProps {
   required?: boolean;
   className?: string;
   children: React.ReactNode;
+  'data-testid'?: string;
 }
 
 export const FormField: React.FC<FormFieldProps> = ({
@@ -20,27 +22,41 @@ export const FormField: React.FC<FormFieldProps> = ({
   required = false,
   className,
   children,
+  'data-testid': dataTestId,
 }) => {
   return (
-    <FormItem className={cn("space-y-1.5", className)}>
-      <FormLabel 
-        htmlFor={htmlFor} 
-        className={cn(
-          error ? "text-error-700" : "text-gray-700"
-        )}
+    <FormItem
+      className={cn('space-y-1.5', className)}
+      data-testid={dataTestId || 'form-field'}
+    >
+      <FormLabel
+        htmlFor={htmlFor}
+        className={cn(error ? 'text-error-700' : 'text-gray-700')}
+        data-testid={dataTestId ? `${dataTestId}-label` : 'form-field-label'}
       >
         {label}
         {required && <span className="text-error-500 ml-0.5">*</span>}
       </FormLabel>
-      
+
       {description && (
-        <p className="text-xs text-gray-500 -mt-0.5">{description}</p>
+        <p
+          className="text-xs text-gray-500 -mt-0.5"
+          data-testid={
+            dataTestId ? `${dataTestId}-description` : 'form-field-description'
+          }
+        >
+          {description}
+        </p>
       )}
-      
+
       {children}
-      
+
       {error && (
-        <FormMessage>{error}</FormMessage>
+        <FormMessage
+          data-testid={dataTestId ? `${dataTestId}-error` : 'form-field-error'}
+        >
+          {error}
+        </FormMessage>
       )}
     </FormItem>
   );

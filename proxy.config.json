@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Development Proxy Configuration for PersonalFlow CRM",
+  "port": 3100,
+  "mode": "mock",
+  "services": {
+    "linkedin": {
+      "enabled": true,
+      "baseUrl": "https://api.linkedin.com",
+      "endpoints": {
+        "/v2/me": {
+          "methods": ["GET"],
+          "description": "Get current user profile",
+          "mockDelay": 100
+        },
+        "/v2/emailAddress": {
+          "methods": ["GET"],
+          "description": "Get user email address",
+          "mockDelay": 80
+        },
+        "/v2/people": {
+          "methods": ["GET"],
+          "description": "Search people",
+          "mockDelay": 200
+        },
+        "/v2/organizationalEntityAcls": {
+          "methods": ["GET"],
+          "description": "Get organization access control",
+          "mockDelay": 150
+        }
+      }
+    },
+    "posthog": {
+      "enabled": true,
+      "baseUrl": "https://app.posthog.com",
+      "endpoints": {
+        "/capture": {
+          "methods": ["POST"],
+          "description": "Capture analytics event",
+          "mockDelay": 50
+        },
+        "/decide": {
+          "methods": ["POST"],
+          "description": "Feature flag decisions",
+          "mockDelay": 80
+        },
+        "/batch": {
+          "methods": ["POST"],
+          "description": "Batch event capture",
+          "mockDelay": 100
+        }
+      }
+    },
+    "opik": {
+      "enabled": true,
+      "baseUrl": "https://www.comet.com/opik",
+      "endpoints": {
+        "/v1/traces": {
+          "methods": ["POST", "GET"],
+          "description": "LLM trace tracking",
+          "mockDelay": 120
+        },
+        "/v1/spans": {
+          "methods": ["POST", "GET"],
+          "description": "LLM span tracking",
+          "mockDelay": 100
+        },
+        "/v1/feedback": {
+          "methods": ["POST"],
+          "description": "Submit feedback",
+          "mockDelay": 80
+        }
+      }
+    }
+  },
+  "errorSimulation": {
+    "rateLimit": {
+      "enabled": true,
+      "probability": 0.1,
+      "status": 429,
+      "retryAfter": 60
+    },
+    "timeout": {
+      "enabled": false,
+      "probability": 0.05,
+      "delay": 30000
+    },
+    "serverError": {
+      "enabled": false,
+      "probability": 0.02,
+      "status": 500
+    }
+  },
+  "logging": {
+    "enabled": true,
+    "verbose": true,
+    "logRequests": true,
+    "logResponses": true,
+    "logToFile": false,
+    "logFilePath": ".proxy-logs/proxy.log"
+  },
+  "cors": {
+    "enabled": true,
+    "origin": "*",
+    "credentials": true
+  },
+  "recording": {
+    "enabled": true,
+    "directory": ".proxy-recordings",
+    "autoSave": true,
+    "includeHeaders": false,
+    "includeSensitiveData": false
+  }
+}

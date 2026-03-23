@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
-    "module": "CommonJS",
-    "moduleResolution": "Node",
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
@@ -11,15 +11,19 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
+    "downlevelIteration": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": false,
     "outDir": "dist-electron/main",
     "baseUrl": ".",
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "types": ["node", "electron"]
   },
   "include": [
     "src/main/**/*",
-    "src/main.ts",
-    "src/preload.ts",
+    "src/preload/**/*",
+    "src/contracts/**/*",
     "src/electron/**/*",
     "src/types/**/*",
     "src/utils/**/*",
@@ -33,7 +37,16 @@
     "dist*",
     "dist-electron*",
     "**/*.test.*",
-    "tests",
-    "src/renderer/**/*"
+    "**/*.spec.*",
+    "tests/**/*",
+    "src/renderer/**/*",
+    "src/utils/test-utils.tsx",
+    "src/utils/test-mocks.ts",
+    "cypress.config.ts",
+    "vitest.config.ts",
+    "playwright.config.js",
+    "**/__mocks__/**/*",
+    "**/setupTests.*",
+    "src/database/migrations-backup/**/*"
   ]
 }

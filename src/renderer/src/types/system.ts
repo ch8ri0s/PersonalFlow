@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * System response types for IPC communication
  */
@@ -16,4 +17,4 @@ export interface LogOptions {
   level: 'info' | 'warn' | 'error' | 'debug';
   message: string;
   data?: Record<string, any>;
-} 
+}

@@ -1,10 +1,10 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 describe('ES Module Configuration Test', () => {
   it('should support ES module imports', () => {
     // Test that basic ES module syntax works
-    expect(jest).toBeDefined();
-    expect(typeof jest.fn).toBe('function');
+    expect(vi).toBeDefined();
+    expect(typeof vi.fn).toBe('function');
   });
 
   it('should handle dynamic imports', async () => {

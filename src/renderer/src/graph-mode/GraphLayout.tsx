@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * GraphLayout - Full-screen graph mode shell
+ *
+ * Renders the shared TopBar (with viewMode="graph") and GraphModeCanvas.
+ * Layout mirrors AppLayout: TopBar full-width on top, sidebar + canvas in body row.
+ */
+
+import React, { Suspense, lazy } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { TopBar } from '../components/TopBar';
+import { GraphModeCanvas } from './GraphModeCanvas';
+import { GraphSidebar } from '../components/sidebar/GraphSidebar';
+import { AiChatSidebar } from '../components/AiChatSidebar';
+import { useTheme } from '../hooks/app/useTheme';
+import { useSidebar } from '../hooks/app/useSidebar';
+import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useUIStore, selectViewMode } from '../stores/uiStore';
+import { Toaster } from 'react-hot-toast';
+import { getToastConfig } from '../config/toastConfig';
+import type { ContactSubmissionData } from '../components/ContactModal/types';
+import { logger } from '../utils/logger';
+
+const ContactModal = lazy(() =>
+  import('../components/ContactModal').then((m) => ({
+    default: m.ContactModal,
+  }))
+);
+
+const CompanyModal = lazy(() =>
+  import('../components/CompanyModal').then((m) => ({
+    default: m.CompanyModal,
+  }))
+);
+
+const CommandPalette = lazy(() =>
+  import('../components/CommandPalette').then((m) => ({
+    default: m.CommandPalette,
+  }))
+);
+
+export const GraphLayout: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { isDarkMode, themeMode, setThemeMode } = useTheme();
+  const { sidebarCollapsed, toggleSidebar } = useSidebar();
+  const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
+    useCommandPalette();
+  const viewMode = useUIStore(selectViewMode);
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
+  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
+  const globalAddModalInitialData = useUIStore(
+    (state) => state.globalAddModalInitialData
+  );
+  const setShowGlobalAddModal = useUIStore(
+    (state) => state.setShowGlobalAddModal
+  );
+  const showGlobalAddCompanyModal = useUIStore(
+    (state) => state.showGlobalAddCompanyModal
+  );
+  const globalAddCompanyModalInitialData = useUIStore(
+    (state) => state.globalAddCompanyModalInitialData
+  );
+  const setShowGlobalAddCompanyModal = useUIStore(
+    (state) => state.setShowGlobalAddCompanyModal
+  );
+  const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
+  const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
+  const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
+
+  const toastConfig = getToastConfig(isDarkMode);
+
+  const handleViewModeChange = (mode: 'classic' | 'graph') => {
+    if (mode === 'graph') {
+      switchToGraph(location.pathname);
+    } else {
+      const route = switchToClassic();
+      navigate(route);
+    }
+  };
+
+  const handleContactCreated = async (data: ContactSubmissionData) => {
+    logger.info('Creating contact from graph mode toolbar', { data });
+    try {
+      const { dataService } = await import('../services/UnifiedDataService');
+      const result = await dataService.query({
+        entityType: 'contact',
+        operation: 'create',
+        data,
+      });
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to create contact');
+      }
+      setShowGlobalAddModal(false);
+      triggerGraphRefresh();
+    } catch (error) {
+      logger.error('Error creating contact from graph mode', { error });
+      throw error;
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-screen w-screen bg-sidebar">
+      {/* Inner container — inset with padding on all sides, rounded on all 4 corners */}
+      <div
+        className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
+        style={{
+          background: 'var(--gradient-background)',
+          transform: 'translateZ(0)',
+        }}
+      >
+        {/* TopBar — full width, always above sidebar + content */}
+        <TopBar
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleSidebar={toggleSidebar}
+          onToggleAiAssistant={toggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
+        />
+
+        {/* Body row — Sidebar | Graph Canvas */}
+        <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
+          <GraphSidebar
+            collapsed={sidebarCollapsed}
+            onCollapse={toggleSidebar}
+          />
+
+          <div className="flex flex-1 flex-col min-w-0 rounded-2xl overflow-hidden">
+            <GraphModeCanvas />
+          </div>
+
+          {/* AI Chat Sidebar — flex child, collapsible */}
+          {aiAssistantOpen && (
+            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+          )}
+        </div>
+      </div>
+      {/* end inner rounded container */}
+
+      {/* Global Add Contact Modal */}
+      <Suspense fallback={<div />}>
+        <ContactModal
+          mode="create"
+          open={showGlobalAddModal}
+          onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
+          onSubmit={handleContactCreated}
+          initialData={globalAddModalInitialData}
+        />
+      </Suspense>
+
+      {/* Global Add Company Modal */}
+      <Suspense fallback={<div />}>
+        <CompanyModal
+          open={showGlobalAddCompanyModal}
+          onOpenChange={(open) => !open && setShowGlobalAddCompanyModal(false)}
+          initialData={globalAddCompanyModalInitialData}
+        />
+      </Suspense>
+
+      {/* Command Palette */}
+      <Suspense fallback={<div />}>
+        <CommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+        />
+      </Suspense>
+
+      <Toaster {...toastConfig} />
+    </div>
+  );
+};
+
+export default GraphLayout;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
  * TypeScript definitions for logger-related types
  */
@@ -37,4 +38,8 @@ export interface Logger {
   // Configuration
   setOptions(options: LogOptions): void;
   getOptions(): LogOptions;
+
+  // Directory information
+  getLogDirectory(): string;
+  getCurrentLogFile(): string | null;
 }

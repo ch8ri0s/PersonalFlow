@@ -1,0 +1,525 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Contact Bulk Operations IPC Handlers
+ * Handles bulk delete, bulk tag, and bulk export operations for contacts
+ */
+import { IPCHandlerFactory } from '../../ipcHandlerFactory';
+import { Services } from '../../../../types/serviceManager';
+import { schemas } from '../../../validation/schemas';
+import { logger } from '../../../../utils/logger';
+import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
+import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
+
+/**
+ * Concurrency limit for parallel batch operations
+ */
+const BATCH_CONCURRENCY = 10;
+
+/**
+ * Bulk delete request params
+ */
+interface BulkDeleteParams {
+  contactIds: string[];
+}
+
+/**
+ * Bulk update tags request params
+ */
+interface BulkUpdateTagsParams {
+  contactIds: string[];
+  tags: string[];
+  operation: 'add' | 'remove' | 'set';
+}
+
+/**
+ * Bulk export request params
+ */
+interface BulkExportParams {
+  contactIds: string[];
+  format?: 'csv' | 'json' | 'vcard';
+}
+
+/**
+ * Bulk restore request params
+ */
+interface BulkRestoreParams {
+  snapshots: Array<{ id: string; data: Record<string, unknown> }>;
+}
+
+/**
+ * Register all contact bulk operation handlers
+ */
+export function registerContactBulkOperationsHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // ===== BULK DELETE CONTACTS =====
+  factory.register({
+    channel: 'contact:bulkDelete',
+    schema: schemas.workflow.bulkDelete,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
+    handler: async (params: BulkDeleteParams) => {
+      logger.info('Bulk delete contacts', {
+        count: params.contactIds.length,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+        };
+      }
+
+      const results: Array<{ id: string; success: boolean; error?: string }> =
+        [];
+      const snapshots: Array<{ id: string; data: any }> = [];
+
+      // First, capture snapshots for potential undo
+      for (const contactId of params.contactIds) {
+        try {
+          const entityResult =
+            await services.kgEntityService.getEntity(contactId);
+          if (entityResult.success && entityResult.data) {
+            snapshots.push({
+              id: contactId,
+              data: entityResult.data,
+            });
+          }
+        } catch (error) {
+          logger.warn('Failed to capture snapshot for contact', {
+            contactId,
+            error,
+          });
+        }
+      }
+
+      // Perform deletions in parallel batches for better performance
+      const deleteContact = async (contactId: string) => {
+        try {
+          const deleteResult =
+            await services.kgEntityService!.deleteEntity(contactId);
+          return {
+            id: contactId,
+            success: deleteResult.success,
+            error: deleteResult.error,
+          };
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : 'Unknown error';
+          return {
+            id: contactId,
+            success: false,
+            error: errorMessage,
+          };
+        }
+      };
+
+      // Process in parallel batches with concurrency limit
+      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(deleteContact));
+        results.push(...batchResults);
+      }
+
+      const successCount = results.filter((r) => r.success).length;
+      const failedCount = results.filter((r) => !r.success).length;
+
+      logger.info('Bulk delete completed', {
+        total: params.contactIds.length,
+        successful: successCount,
+        failed: failedCount,
+      });
+
+      return {
+        success: failedCount === 0,
+        data: {
+          total: params.contactIds.length,
+          successful: successCount,
+          failed: failedCount,
+          results,
+          // Include snapshots for undo support
+          snapshots: snapshots.length > 0 ? snapshots : undefined,
+        },
+      };
+    },
+  });
+
+  // ===== BULK UPDATE TAGS =====
+  factory.register({
+    channel: 'contact:bulkUpdateTags',
+    schema: schemas.workflow.bulkUpdateTags,
+    rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
+    handler: async (params: BulkUpdateTagsParams) => {
+      logger.info('Bulk update tags', {
+        count: params.contactIds.length,
+        operation: params.operation,
+        tags: params.tags,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+        };
+      }
+
+      // Sanitize input tags
+      const sanitizedInputTags = sanitizeTagList(params.tags);
+
+      // Helper to update a single contact's tags
+      const updateContactTags = async (
+        contactId: string
+      ): Promise<{ id: string; success: boolean; error?: string }> => {
+        try {
+          // Get current contact
+          const entityResult =
+            await services.kgEntityService!.getEntity(contactId);
+          if (!entityResult.success || !entityResult.data) {
+            return {
+              id: contactId,
+              success: false,
+              error: 'Contact not found',
+            };
+          }
+
+          const contact = entityResult.data;
+          if (contact.type !== 'Contact') {
+            return {
+              id: contactId,
+              success: false,
+              error: 'Entity is not a Contact',
+            };
+          }
+
+          // Get current tags
+          const currentTags: string[] = contact.properties?.tags || [];
+
+          // Apply operation
+          let newTags: string[];
+          switch (params.operation) {
+            case 'set':
+              newTags = sanitizedInputTags;
+              break;
+            case 'add':
+              newTags = sanitizeTagList([
+                ...currentTags,
+                ...sanitizedInputTags,
+              ]);
+              break;
+            case 'remove': {
+              const tagsToRemove = new Set(
+                sanitizedInputTags.map((t) => t.toLowerCase())
+              );
+              const sanitizedCurrentTags = sanitizeTagList(currentTags);
+              newTags = sanitizedCurrentTags.filter(
+                (t) => !tagsToRemove.has(t.toLowerCase())
+              );
+              break;
+            }
+          }
+
+          // Update properties.tags on entity (backward compatibility)
+          const updateResult = await services.kgEntityService!.updateEntity(
+            contactId,
+            { tags: newTags }
+          );
+
+          if (!updateResult.success) {
+            return {
+              id: contactId,
+              success: false,
+              error: updateResult.error,
+            };
+          }
+
+          // Dual-write: sync tagged_with relations
+          if (services.kgRelationshipService && services.db) {
+            try {
+              const tagNormService = new TagNormalizationService(
+                services.db,
+                services.kgEntityService!,
+                services.kgRelationshipService
+              );
+              await tagNormService.normalizeEntityTags(contactId);
+            } catch (error) {
+              logger.warn('Failed to sync tagged_with relations in bulk op', {
+                contactId,
+                error: (error as Error).message,
+              });
+            }
+          }
+
+          return {
+            id: contactId,
+            success: true,
+          };
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : 'Unknown error';
+          return {
+            id: contactId,
+            success: false,
+            error: errorMessage,
+          };
+        }
+      };
+
+      // Process in parallel batches with concurrency limit
+      const results: Array<{ id: string; success: boolean; error?: string }> =
+        [];
+      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(updateContactTags));
+        results.push(...batchResults);
+      }
+
+      const successCount = results.filter((r) => r.success).length;
+      const failedCount = results.filter((r) => !r.success).length;
+
+      logger.info('Bulk update tags completed', {
+        total: params.contactIds.length,
+        successful: successCount,
+        failed: failedCount,
+      });
+
+      return {
+        success: failedCount === 0,
+        data: {
+          total: params.contactIds.length,
+          successful: successCount,
+          failed: failedCount,
+          results,
+        },
+      };
+    },
+  });
+
+  // ===== BULK EXPORT CONTACTS =====
+  factory.register({
+    channel: 'contact:bulkExport',
+    schema: schemas.workflow.bulkExport,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
+    handler: async (params: BulkExportParams) => {
+      logger.info('Bulk export contacts', {
+        count: params.contactIds.length,
+        format: params.format || 'csv',
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+        };
+      }
+
+      // Helper to fetch a single contact
+      const fetchContact = async (contactId: string): Promise<any | null> => {
+        try {
+          const entityResult =
+            await services.kgEntityService!.getEntity(contactId);
+          if (entityResult.success && entityResult.data) {
+            return entityResult.data;
+          }
+          return null;
+        } catch (error) {
+          logger.warn('Failed to fetch contact for export', {
+            contactId,
+            error,
+          });
+          return null;
+        }
+      };
+
+      // Fetch contacts in parallel batches
+      const contacts: any[] = [];
+      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(fetchContact));
+        contacts.push(...batchResults.filter(Boolean));
+      }
+
+      const format = params.format || 'csv';
+      let exportData: any;
+
+      if (format === 'csv') {
+        // Enhanced CSV export with more fields
+        const headers = [
+          'id',
+          'first_name',
+          'last_name',
+          'email',
+          'phone',
+          'company',
+          'job_title',
+          'bio',
+          'linkedin_url',
+          'location',
+          'website',
+          'tags',
+          'created_at',
+          'updated_at',
+        ];
+        const rows = contacts.map((contact: any) => {
+          const props = contact.properties || {};
+          return [
+            contact.id,
+            props.first_name || '',
+            props.last_name || '',
+            props.email || '',
+            props.phone || '',
+            props.company || '',
+            props.job_title || '',
+            props.bio || '',
+            props.linkedin_url || '',
+            props.location || '',
+            props.website || '',
+            (props.tags || []).join(';'),
+            contact.created_at || '',
+            contact.updated_at || '',
+          ];
+        });
+
+        exportData = {
+          headers,
+          rows,
+          format: 'csv',
+        };
+      } else if (format === 'vcard') {
+        // Generate vCard 3.0 format with UID and enhanced fields
+        const vcards = contacts.map((contact: any) => {
+          const props = contact.properties || {};
+          const firstName = props.first_name || '';
+          const lastName = props.last_name || '';
+          const email = props.email || '';
+          const phone = props.phone || '';
+          const company = props.company || '';
+          const jobTitle = props.job_title || '';
+          const bio = props.bio || '';
+          const website = props.website || '';
+          const linkedinUrl = props.linkedin_url || '';
+          const location = props.location || '';
+
+          return [
+            'BEGIN:VCARD',
+            'VERSION:3.0',
+            `UID:${contact.id}`,
+            `N:${lastName};${firstName};;;`,
+            `FN:${firstName} ${lastName}`.trim(),
+            email ? `EMAIL;TYPE=INTERNET:${email}` : '',
+            phone ? `TEL;TYPE=CELL:${phone}` : '',
+            company ? `ORG:${company}` : '',
+            jobTitle ? `TITLE:${jobTitle}` : '',
+            bio ? `NOTE:${bio.replace(/\n/g, '\\n')}` : '',
+            website ? `URL:${website}` : '',
+            linkedinUrl ? `X-SOCIALPROFILE;TYPE=linkedin:${linkedinUrl}` : '',
+            location ? `ADR;TYPE=WORK:;;${location};;;;` : '',
+            `REV:${contact.updated_at || new Date().toISOString()}`,
+            'END:VCARD',
+          ]
+            .filter(Boolean)
+            .join('\n');
+        });
+
+        exportData = {
+          content: vcards.join('\n\n'),
+          format: 'vcard',
+        };
+      } else {
+        // JSON format
+        exportData = {
+          contacts,
+          total: contacts.length,
+          format: 'json',
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          ...exportData,
+          exportedCount: contacts.length,
+          requestedCount: params.contactIds.length,
+        },
+      };
+    },
+  });
+
+  // ===== BULK RESTORE CONTACTS =====
+  factory.register({
+    channel: 'contact:bulkRestore',
+    schema: schemas.workflow.bulkRestore,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
+    handler: async (params: BulkRestoreParams) => {
+      logger.info('Bulk restore contacts', {
+        count: params.snapshots.length,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+        };
+      }
+
+      const results: Array<{ id: string; success: boolean; error?: string }> =
+        [];
+
+      // Restore entities from snapshots
+      for (const snapshot of params.snapshots) {
+        try {
+          // Extract entity data from snapshot
+          const entityData = snapshot.data as {
+            type?: string;
+            properties?: Record<string, unknown>;
+          };
+          const entityType = entityData.type || 'Contact';
+          const properties = entityData.properties || {};
+
+          // Re-create the entity with the same ID
+          const createResult = await services.kgEntityService.createEntity(
+            entityType,
+            {
+              ...properties,
+              id: snapshot.id, // Preserve original ID
+            }
+          );
+
+          results.push({
+            id: snapshot.id,
+            success: createResult.success,
+            error: createResult.error,
+          });
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : 'Unknown error';
+          results.push({
+            id: snapshot.id,
+            success: false,
+            error: errorMessage,
+          });
+        }
+      }
+
+      const successCount = results.filter((r) => r.success).length;
+      const failedCount = results.filter((r) => !r.success).length;
+
+      logger.info('Bulk restore completed', {
+        total: params.snapshots.length,
+        successful: successCount,
+        failed: failedCount,
+      });
+
+      return {
+        success: failedCount === 0,
+        data: {
+          total: params.snapshots.length,
+          successful: successCount,
+          failed: failedCount,
+          results,
+        },
+      };
+    },
+  });
+
+  logger.info('✅ Contact bulk operations handlers registered');
+}

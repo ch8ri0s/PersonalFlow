@@ -1,0 +1,284 @@
+# 🚨 DEPRECATED: This workflow has been replaced by optimized-unified-ci-cd.yml
+# Status: DISABLED - New optimized workflow provides better performance and consolidation
+# Migration: Completed with optimized-unified-ci-cd.yml
+name: Pull Request Checks (DEPRECATED)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# DISABLED: Replaced by optimized-unified-ci-cd.yml (better performance and smart execution)
+if: false
+
+jobs:
+  # Quick checks for fast feedback
+  quick-checks:
+    name: Quick Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline
+        env:
+          npm_config_audit: false
+          npm_config_fund: false
+
+      - name: TypeScript type checking
+        run: npm run typecheck
+
+      - name: ESLint linting
+        run: npm run lint
+
+      - name: Check for TODO/FIXME comments
+        run: |
+          echo "Checking for TODO/FIXME comments in changed files..."
+          git diff --name-only origin/main...HEAD | xargs grep -l "TODO\|FIXME" || echo "No TODO/FIXME found"
+
+  # Test coverage analysis
+  coverage-analysis:
+    name: Coverage Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          npm_config_audit: false
+          npm_config_fund: false
+
+      - name: Rebuild native modules
+        run: npm run rebuild-node
+
+      - name: Generate coverage for changed files
+        run: |
+          # Get list of changed TypeScript files
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD | grep -E '\.(ts|tsx)$' | grep -v test | tr '\n' ' ')
+          echo "Changed files: $CHANGED_FILES"
+          
+          if [ -n "$CHANGED_FILES" ]; then
+            npm run test:coverage
+            echo "Coverage report generated for PR changes"
+          else
+            echo "No TypeScript files changed"
+          fi
+        env:
+          CI: true
+
+      - name: Comment coverage report
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            
+            try {
+              const coveragePath = path.join(process.cwd(), 'coverage', 'coverage-summary.json');
+              if (fs.existsSync(coveragePath)) {
+                const coverage = JSON.parse(fs.readFileSync(coveragePath, 'utf8'));
+                const total = coverage.total;
+                
+                const comment = `## 📊 Test Coverage Report
+                
+                | Metric | Coverage | Threshold |
+                |--------|----------|----------|
+                | Lines | ${total.lines.pct}% | 70% |
+                | Functions | ${total.functions.pct}% | 70% |
+                | Branches | ${total.branches.pct}% | 70% |
+                | Statements | ${total.statements.pct}% | 70% |
+                
+                ${total.lines.pct >= 70 ? '✅' : '❌'} Coverage thresholds ${
+                  total.lines.pct >= 70 && total.functions.pct >= 70 && 
+                  total.branches.pct >= 70 && total.statements.pct >= 70 
+                    ? 'met' : 'not met'
+                }`;
+                
+                github.rest.issues.createComment({
+                  issue_number: context.issue.number,
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  body: comment
+                });
+              }
+            } catch (error) {
+              console.log('Coverage report not found or invalid');
+            }
+
+  # Security scan for PR changes
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          npm_config_audit: false
+          npm_config_fund: false
+
+      - name: Run security audit
+        run: |
+          npm audit --audit-level moderate --json > audit-results.json || true
+          if [ -s audit-results.json ]; then
+            echo "Security vulnerabilities found:"
+            cat audit-results.json
+          else
+            echo "No security vulnerabilities found"
+          fi
+
+      - name: Check for sensitive data
+        run: |
+          echo "Checking for potential sensitive data..."
+          # Check for common patterns that might indicate secrets
+          git diff --name-only origin/main...HEAD | xargs grep -l -i "password\|secret\|key\|token" || echo "No sensitive patterns found"
+
+  # Performance impact analysis
+  performance-check:
+    name: Performance Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build size analysis
+        run: |
+          echo "Analyzing build size impact..."
+          npm run build
+          du -sh dist-electron/ || echo "Build size analysis completed"
+
+      - name: Bundle analysis
+        run: |
+          echo "Bundle analysis would go here"
+          # Could integrate with webpack-bundle-analyzer or similar
+
+  # Database migration check
+  migration-check:
+    name: Migration Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check for new migrations
+        run: |
+          if git diff --name-only origin/main...HEAD | grep -q "src/database/migrations/"; then
+            echo "New migrations detected"
+            npm run migration:pending
+            echo "Migration check completed"
+          else
+            echo "No new migrations detected"
+          fi
+
+  # Auto-assign reviewers based on changed files
+  assign-reviewers:
+    name: Assign Reviewers
+    runs-on: ubuntu-latest
+    if: github.event.action == 'opened'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Auto-assign reviewers
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const changedFiles = await github.rest.repos.compareCommits({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: context.payload.pull_request.base.sha,
+              head: context.payload.pull_request.head.sha,
+            });
+            
+            const files = changedFiles.data.files.map(file => file.filename);
+            const reviewers = [];
+            
+            // Define code owners based on file patterns
+            const codeOwners = {
+              'src/services/': ['backend-team'],
+              'src/renderer/': ['frontend-team'],
+              'src/database/': ['database-team'],
+              'tests/': ['qa-team']
+            };
+            
+            // Find appropriate reviewers
+            for (const file of files) {
+              for (const [pattern, owners] of Object.entries(codeOwners)) {
+                if (file.startsWith(pattern)) {
+                  reviewers.push(...owners);
+                }
+              }
+            }
+            
+            // Remove duplicates and current author
+            const uniqueReviewers = [...new Set(reviewers)]
+              .filter(reviewer => reviewer !== context.payload.pull_request.user.login);
+            
+            if (uniqueReviewers.length > 0) {
+              console.log('Would assign reviewers:', uniqueReviewers);
+              // Uncomment when you have actual reviewers to assign
+              // await github.rest.pulls.requestReviewers({
+              //   owner: context.repo.owner,
+              //   repo: context.repo.repo,
+              //   pull_number: context.issue.number,
+              //   reviewers: uniqueReviewers.slice(0, 2) // Limit to 2 reviewers
+              // });
+            }

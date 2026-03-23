@@ -1,14 +1,37 @@
+// SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import PageHeader from '../components/molecules/PageHeader';
 
-export const NotFound: React.FC = () => {
+const NotFound: React.FC = () => {
+  const { t } = useTranslation();
+
   return (
-    <div className="flex flex-col items-center justify-center h-full">
-      <h1 className="text-4xl font-bold">404 - Not Found</h1>
-      <p className="mt-4 text-lg">Sorry, the page you are looking for does not exist.</p>
-      <Link to="/" className="mt-8 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-700">
-        Go Home
-      </Link>
+    <div
+      className="flex flex-col gap-6 p-6 h-full"
+      data-testid="page-not-found"
+    >
+      <PageHeader
+        title={t('notFound.title')}
+        description={t('notFound.description')}
+        data-testid="page-not-found-header"
+      />
+      <div
+        className="flex flex-col items-center justify-center flex-1"
+        data-testid="page-not-found-content"
+      >
+        <Link
+          to="/"
+          className="mt-4 px-4 py-2 rounded-md bg-indigo-600 text-white hover:bg-indigo-500"
+          data-testid="page-not-found-home-link"
+        >
+          {t('notFound.goHome')}
+        </Link>
+      </div>
     </div>
   );
-}; 
+};
+
+export { NotFound };
+export default NotFound;

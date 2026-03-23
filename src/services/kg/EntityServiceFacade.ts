@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * EntityServiceFacade - Backward Compatibility Layer
+ *
+ * Maintains the same API as the original EntityService while delegating
+ * to specialized services following SOLID principles.
+ *
+ * This facade allows gradual migration without breaking existing code.
+ */
+
+import { BaseService } from '../BaseService';
+import type { DatabaseService, ServiceResult } from '../../types/services';
+import type {
+  Entity,
+  EntityType,
+  EntityCreateData,
+  EntityUpdateData,
+  EntityQueryFilter,
+  EntityQueryOptions,
+  EntityQueryResult,
+  ContactListOptions,
+  ContactListResult,
+  ContactListStats,
+  CacheStats,
+  DeleteEntityResult,
+} from '../../types/kg';
+
+import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
+import {
+  EntityBatchService,
+  BatchCreateResult,
+  BatchUpdateResult,
+  BatchDeleteResult,
+} from './batch/EntityBatchService';
+import { EntityQueryBuilder } from './query/EntityQueryBuilder';
+import { EntityCacheService } from './cache/EntityCacheService';
+import { ContactListService } from './contacts/ContactListService';
+import { EntityValidationService } from './validation/EntityValidationService';
+
+/**
+ * EntityServiceFacade
+ *
+ * Delegates to specialized services:
+ * - EntityCRUDService: Basic CRUD operations
+ * - EntityBatchService: Batch operations
+ * - EntityQueryBuilder: Complex queries
+ * - EntityCacheService: Caching
+ * - ContactListService: Contact list management
+ * - EntityValidationService: Validation
+ */
+
+export class EntityServiceFacade extends BaseService {
+  // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
+  constructor(
+    db: DatabaseService,
+    private entityCRUD: EntityCRUDFacade,
+    private entityBatch: EntityBatchService,
+    private entityQuery: EntityQueryBuilder,
+    private entityCache: EntityCacheService,
+    private contactList: ContactListService,
+    private entityValidation: EntityValidationService
+  ) {
+    super('EntityServiceFacade', db);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // No initialization required
+  }
+
+  // ==================== CRUD Operations ====================
+
+  async createEntity(
+    typeOrOptions:
+      | EntityType
+      | {
+          type: EntityType;
+          name?: string;
+          data: EntityCreateData;
+          userId?: string;
+          confidence?: number;
+          source?: string;
+        },
+    data?: EntityCreateData
+  ): Promise<ServiceResult<Entity>> {
+    // Support both signatures:
+    // 1. createEntity(type, data) - new signature
+    // 2. createEntity({ type, name, data, userId, confidence, source }) - legacy signature
+    if (typeof typeOrOptions === 'string') {
+      // New signature: createEntity(type, data)
+      return this.entityCRUD.create(typeOrOptions, data!);
+    } else {
+      // Legacy signature: createEntity({ type, name, data, userId })
+      return this.entityCRUD.create(typeOrOptions.type, typeOrOptions.data, {
+        userId: typeOrOptions.userId,
+        confidence: typeOrOptions.confidence,
+        source: typeOrOptions.source,
+      });
+    }
+  }
+
+  /**
+   * Create entity with optional duplicate detection
+   * Returns duplicates if found, allowing caller to decide action (skip, merge, or create anyway)
+   *
+   * @param type - Entity type (Contact, Company, etc.)
+   * @param data - Entity data to create
+   * @param options - Create options including duplicate check settings
+   * @returns Result containing either created entity or duplicate information
+   */
+  async createEntityWithDuplicateCheck(
+    type: EntityType,
+    data: EntityCreateData,
+    options?: {
+      userId?: string;
+      confidence?: number;
+      source?: string;
+      /** Skip duplicate check and create anyway (default: false) */
+      skipDuplicateCheck?: boolean;
+      /** Similarity threshold for duplicate detection (0-1, default: 0.7) */
+      similarityThreshold?: number;
+      /** Maximum duplicates to return (default: 5) */
+      maxDuplicates?: number;
+    }
+  ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
+    return this.entityCRUD.createWithDuplicateCheck(type, data, options);
+  }
+
+  async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
+    return this.entityCRUD.getById(id);
+  }
+
+  async updateEntity(
+    idOrOptions:
+      | string
+      | { id: string; data: EntityUpdateData; userId?: string },
+    updates?: EntityUpdateData
+  ): Promise<ServiceResult<Entity>> {
+    // Support both signatures:
+    // 1. updateEntity(id, updates) - new signature
+    // 2. updateEntity({ id, data, userId }) - legacy signature
+    if (typeof idOrOptions === 'string') {
+      // New signature: updateEntity(id, updates)
+      // Wrap direct properties into EntityUpdateData structure if needed
+      const updateData: EntityUpdateData = updates!.properties
+        ? updates!
+        : { properties: updates as any };
+      return this.entityCRUD.update(idOrOptions, updateData);
+    } else {
+      // Legacy signature: updateEntity({ id, data, userId })
+      // Wrap direct properties into EntityUpdateData structure if needed
+      const updateData: EntityUpdateData = idOrOptions.data.properties
+        ? idOrOptions.data
+        : { properties: idOrOptions.data as any };
+      return this.entityCRUD.update(idOrOptions.id, updateData, {
+        userId: idOrOptions.userId,
+      });
+    }
+  }
+
+  async deleteEntity(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<DeleteEntityResult>> {
+    return this.entityCRUD.delete(id, { userId });
+  }
+
+  async getCascadeImpact(
+    id: string
+  ): Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  > {
+    return this.entityCRUD.getCascadeImpact(id);
+  }
+
+  async restoreEntity(
+    id: string,
+    deletedAt: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.restore(id, deletedAt, { userId });
+  }
+
+  async entityExists(id: string): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.exists(id);
+  }
+
+  // ==================== Query Operations ====================
+
+  async queryEntities(
+    filters: EntityQueryFilter,
+    options?: EntityQueryOptions
+  ): Promise<ServiceResult<EntityQueryResult>> {
+    return this.entityQuery.buildEntityQuery(filters, options);
+  }
+
+  async searchEntities(
+    filters: EntityQueryFilter,
+    options?: EntityQueryOptions
+  ): Promise<ServiceResult<Entity[]>> {
+    const result = await this.entityQuery.buildEntityQuery(filters, options);
+    if (!result.success) {
+      return {
+        success: false,
+        error: result.error,
+      };
+    }
+
+    return {
+      success: true,
+      data: result.data!.entities,
+    };
+  }
+
+  async countEntities(
+    filters: EntityQueryFilter
+  ): Promise<ServiceResult<number>> {
+    return this.entityQuery.countEntities(filters);
+  }
+
+  // ==================== Batch Operations ====================
+
+  async batchCreate(
+    entities: any[]
+  ): Promise<ServiceResult<BatchCreateResult>> {
+    return this.entityBatch.batchCreate(entities as any);
+  }
+
+  async batchUpdate(updates: any[]): Promise<ServiceResult<BatchUpdateResult>> {
+    return this.entityBatch.batchUpdate(updates as any);
+  }
+
+  async batchDelete(ids: string[]): Promise<ServiceResult<BatchDeleteResult>> {
+    return this.entityBatch.batchDelete(ids);
+  }
+
+  async batchGet(ids: string[]): Promise<ServiceResult<Entity[]>> {
+    return this.entityBatch.batchGet(ids);
+  }
+
+  // Alias for batchGet - used by IPC handlers
+  async getEntitiesByIds(ids: string[]): Promise<ServiceResult<Entity[]>> {
+    return this.entityBatch.batchGet(ids);
+  }
+
+  // ==================== Contact List Operations ====================
+
+  async getContactList(
+    options?: ContactListOptions
+  ): Promise<ServiceResult<ContactListResult>> {
+    return this.contactList.getContactList(options);
+  }
+
+  async refreshContactCache(): Promise<ServiceResult<void>> {
+    return this.contactList.refreshContactCache();
+  }
+
+  async getContactListStats(): Promise<ServiceResult<ContactListStats>> {
+    return this.contactList.getContactListStats();
+  }
+
+  // ==================== Cache Operations ====================
+
+  getCacheStats(): CacheStats {
+    return this.entityCache.getCacheStats();
+  }
+
+  clearCache(): void {
+    this.entityCache.clearCache();
+  }
+
+  // ==================== Validation Operations ====================
+
+  extractEntityName(type: EntityType, data: Record<string, any>): string {
+    return this.entityValidation.extractEntityName(type, data);
+  }
+
+  sanitizeEntityData(data: Record<string, any>): Record<string, any> {
+    return this.entityValidation.sanitizeEntityData(data);
+  }
+
+  mergeEntityData(
+    existing: Record<string, any>,
+    updates: Record<string, any>
+  ): Record<string, any> {
+    return this.entityValidation.mergeEntityData(existing, updates);
+  }
+
+  // ==================== Navigation Operations ====================
+
+  /**
+   * Get navigation info for an entity (previous and next IDs)
+   * Delegates to EntityQueryBuilder for efficient cursor-based navigation
+   */
+  async getEntityNavigation(
+    currentId: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+    return this.entityQuery.getEntityNavigation(currentId, entityType);
+  }
+
+  // ==================== Convenience Methods (Legacy Compatibility) ====================
+
+  /**
+   * Get entities by type - convenience wrapper around queryEntities
+   * @deprecated Use queryEntities({ type }) instead
+   */
+  async getEntitiesByType(
+    type: EntityType,
+    limit?: number
+  ): Promise<ServiceResult<Entity[]>> {
+    const result = await this.queryEntities({ type }, { limit });
+    if (!result.success) {
+      return result as unknown as ServiceResult<Entity[]>;
+    }
+    return {
+      success: true,
+      data: result.data!.entities,
+    };
+  }
+
+  /**
+   * Get entity version history (all versions, not just current)
+   * Returns entities ordered by created_at DESC
+   */
+  async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
+    const stmt = (this.db as any).db.prepare(`
+      SELECT * FROM entities
+      WHERE id = ?
+      ORDER BY created_at DESC
+    `);
+
+    const rows = stmt.all(id) as any[];
+    const entities = rows.map((row) => this.rowToEntity(row));
+
+    return {
+      success: true,
+      data: entities,
+    };
+  }
+
+  private rowToEntity(row: any): Entity {
+    return {
+      id: row.id,
+      type: row.type as EntityType,
+      name: row.name,
+      properties: row.properties ? JSON.parse(row.properties) : null,
+      embedding: row.embedding,
+      confidence: row.confidence || 1.0,
+      source: row.source,
+      is_current: row.is_current,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at,
+      created_by: row.created_by,
+      updated_by: row.updated_by,
+    };
+  }
+
+  /**
+   * Check if entity exists (alias for entityExists)
+   * @deprecated Use entityExists instead
+   */
+  async exists(id: string): Promise<ServiceResult<boolean>> {
+    return this.entityExists(id);
+  }
+}
+
+/**
+ * Export facade as EntityService for backward compatibility
+ * This allows existing code to import { EntityService } from './EntityServiceFacade'
+ */
+export { EntityServiceFacade as EntityService };

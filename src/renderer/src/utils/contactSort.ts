@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { logger } from './logger';
 /**
  * Contact table sorting utilities
  */
@@ -6,7 +8,7 @@
 export type SortDirection = 'asc' | 'desc';
 
 // Contact sort field
-export type ContactSortField = 
+export type ContactSortField =
   | 'name'
   | 'email'
   | 'company'
@@ -23,7 +25,7 @@ export interface SortState {
 // Default sort state
 export const DEFAULT_SORT: SortState = {
   field: 'updated_at',
-  direction: 'desc'
+  direction: 'desc',
 };
 
 // Local storage key for sort preference
@@ -36,15 +38,15 @@ export function getStoredSort(): SortState | null {
   try {
     const sortJson = localStorage.getItem(SORT_STORAGE_KEY);
     if (!sortJson) return null;
-    
+
     const sort = JSON.parse(sortJson);
     if (sort && sort.field && sort.direction) {
       return sort as SortState;
     }
-    
+
     return null;
   } catch (e) {
-    console.error('Error reading sort preferences', e);
+    logger.error('Error reading sort preferences', { error: e });
     return null;
   }
 }
@@ -56,7 +58,7 @@ export function storeSort(sort: SortState): void {
   try {
     localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify(sort));
   } catch (e) {
-    console.error('Error storing sort preferences', e);
+    logger.error('Error storing sort preferences', { error: e });
   }
 }
 
@@ -102,7 +104,7 @@ export function toggleSortDirection(direction: SortDirection): SortDirection {
 export function getSortLabel(sort: SortState): string {
   const fieldLabel = getSortFieldLabel(sort.field);
   const directionLabel = sort.direction === 'asc' ? 'ascending' : 'descending';
-  
+
   return `${fieldLabel} (${directionLabel})`;
 }
 
@@ -112,6 +114,6 @@ export function getSortLabel(sort: SortState): string {
 export function getSortDisplay(sort: SortState): string {
   const fieldLabel = getSortFieldLabel(sort.field);
   const directionIcon = getSortDirectionIcon(sort.direction);
-  
+
   return `${fieldLabel} ${directionIcon}`;
 }

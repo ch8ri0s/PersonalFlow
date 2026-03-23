@@ -1,0 +1,622 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
+import '@testing-library/jest-dom';
+
+// ── Mocks ────────────────────────────────────────────────────────────────────
+
+const mockNavigate = vi.fn();
+const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
+const mockUpdateStep = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => mockNavigate,
+}));
+
+vi.mock('../../../src/renderer/src/hooks/app/useOnboarding', () => ({
+  useOnboarding: () => ({
+    isCompleted: false,
+    currentStep: 0,
+    loading: false,
+    completeOnboarding: mockCompleteOnboarding,
+    updateStep: mockUpdateStep,
+  }),
+}));
+
+// Store reference to the progress callback so tests can invoke it
+let capturedProgressCallback: ((progress: any) => void) | null = null;
+const mockOnProgress = vi.fn((callback: (progress: any) => void) => {
+  capturedProgressCallback = callback;
+  return () => {
+    capturedProgressCallback = null;
+  };
+});
+
+// Import after mocks are set up
+const { GmailOnboarding } =
+  await import('../../../src/renderer/src/pages/onboarding/GmailOnboarding');
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function resetKgMocks() {
+  // Default: startOAuth succeeds, getStatus returns connected (immediately)
+  (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+    (channel: string) => {
+      if (channel === 'gmail:startOAuth') {
+        return Promise.resolve({
+          success: true,
+          data: { auth_url: 'https://accounts.google.com/...', state: 'abc' },
+        });
+      }
+      if (channel === 'gmail:getStatus') {
+        return Promise.resolve({
+          success: true,
+          data: { connected: true, authenticated: true },
+        });
+      }
+      return Promise.resolve({ success: true });
+    }
+  );
+
+  // Reset gmailScan mocks
+  (window.kg.gmailScan.start as ReturnType<typeof vi.fn>).mockResolvedValue({
+    success: true,
+  });
+  (
+    window.kg.gmailScan.createSuggestions as ReturnType<typeof vi.fn>
+  ).mockResolvedValue({
+    success: true,
+    data: { total_discovered: 15, suggestions_created: 12 },
+  });
+  (
+    window.kg.gmailScan.onProgress as ReturnType<typeof vi.fn>
+  ).mockImplementation(mockOnProgress);
+
+  capturedProgressCallback = null;
+}
+
+/**
+ * Drive the component through OAuth → discovery using real timers.
+ * The 2s poll interval fires naturally; waitFor retries until the
+ * discovery step appears (up to 5s timeout).
+ */
+async function driveToDiscovery() {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('gmail-connect-button'));
+  });
+
+  // Wait for the entire chain: startOAuth resolves → poll interval fires →
+  // getStatus returns connected → startDiscovery → onProgress subscribed
+  await waitFor(
+    () => {
+      expect(
+        screen.getByTestId('gmail-onboarding-discovery')
+      ).toBeInTheDocument();
+    },
+    { timeout: 5000 }
+  );
+}
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+describe('GmailOnboarding', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetKgMocks();
+  });
+
+  // ── AC1: Explanation screen with privacy info ────────────────────────────
+
+  describe('AC1: Gmail explanation screen with privacy info', () => {
+    it('renders the explanation step by default', () => {
+      render(<GmailOnboarding />);
+
+      expect(
+        screen.getByTestId('gmail-onboarding-explanation')
+      ).toBeInTheDocument();
+      expect(screen.getByText('Connect Your Gmail')).toBeInTheDocument();
+    });
+
+    it('displays privacy note about data staying private', () => {
+      render(<GmailOnboarding />);
+
+      expect(screen.getByText('Your data stays private')).toBeInTheDocument();
+    });
+
+    it('explains data access scope', () => {
+      render(<GmailOnboarding />);
+
+      expect(screen.getByText(/only reads email headers/i)).toBeInTheDocument();
+    });
+
+    it('shows the Connect Gmail button', () => {
+      render(<GmailOnboarding />);
+
+      expect(screen.getByTestId('gmail-connect-button')).toBeInTheDocument();
+      expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
+    });
+
+    it('shows Back to Welcome link', () => {
+      render(<GmailOnboarding />);
+
+      expect(screen.getByText('Back to Welcome')).toBeInTheDocument();
+    });
+
+    it('calls updateStep(1) on mount to track onboarding progress', () => {
+      render(<GmailOnboarding />);
+
+      expect(mockUpdateStep).toHaveBeenCalledWith(1);
+    });
+  });
+
+  // ── AC2: OAuth connection ────────────────────────────────────────────────
+
+  describe('AC2: OAuth connection via gmail:startOAuth', () => {
+    it('shows connecting state when Connect Gmail is clicked', async () => {
+      // Make startOAuth hang (never resolve)
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
+        new Promise(() => {})
+      );
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-connecting')
+        ).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Connecting to Gmail...')).toBeInTheDocument();
+    });
+
+    it('triggers gmail:startOAuth via window.kg.invoke', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
+        new Promise(() => {})
+      );
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(window.kg.invoke).toHaveBeenCalledWith('gmail:startOAuth', {});
+      });
+    });
+
+    it('shows cancel button during connecting state', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
+        new Promise(() => {})
+      );
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('gmail-cancel-button')).toBeInTheDocument();
+      });
+    });
+
+    it('returns to explanation step when cancel is clicked', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
+        new Promise(() => {})
+      );
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-connecting')
+        ).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-cancel-button'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-explanation')
+        ).toBeInTheDocument();
+      });
+    });
+  });
+
+  // ── AC3: Contact discovery progress with real-time count ─────────────────
+
+  describe('AC3: Contact discovery progress with real-time count', () => {
+    it('transitions to discovery step after OAuth + status poll shows connected', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      expect(
+        screen.getByTestId('gmail-onboarding-discovery')
+      ).toBeInTheDocument();
+    }, 10000);
+
+    it('displays scanning message during discovery', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      expect(screen.getByText('Discovering Your Contacts')).toBeInTheDocument();
+    }, 10000);
+
+    it('subscribes to gmailScan.onProgress for real-time updates', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      expect(window.kg.gmailScan.onProgress).toHaveBeenCalled();
+    }, 10000);
+
+    it('updates contact count in real-time from progress events', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      // Simulate progress event with discovered contacts
+      act(() => {
+        capturedProgressCallback!({
+          status: 'scanning',
+          discoveredContacts: 7,
+          scannedEmails: 100,
+        });
+      });
+
+      // Check the real-time count is displayed
+      expect(screen.getByText('7')).toBeInTheDocument();
+    }, 10000);
+  });
+
+  // ── AC4: Discovery completion summary ────────────────────────────────────
+
+  describe('AC4: Discovery completion summary with contact/company breakdown', () => {
+    it('transitions to summary after scan completes', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      // Simulate scan completion
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-summary')
+        ).toBeInTheDocument();
+      });
+    }, 10000);
+
+    it('displays contact count in summary', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-summary')
+        ).toBeInTheDocument();
+      });
+
+      // The suggestions_created count (12) from createSuggestions mock
+      expect(screen.getByText('12')).toBeInTheDocument();
+      expect(screen.getByText('Contacts Found')).toBeInTheDocument();
+      expect(screen.getByText('Companies Found')).toBeInTheDocument();
+    }, 10000);
+
+    it('shows Continue button in summary', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('gmail-continue-button')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Continue to Dashboard')).toBeInTheDocument();
+    }, 10000);
+
+    it('completes onboarding and navigates to dashboard on Continue', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('gmail-continue-button')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-continue-button'));
+      });
+
+      await waitFor(() => {
+        expect(mockCompleteOnboarding).toHaveBeenCalled();
+      });
+      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    }, 10000);
+  });
+
+  // ── AC5: Error handling ──────────────────────────────────────────────────
+
+  describe('AC5: Error handling with retry/skip/try-manual options', () => {
+    it('shows error state when OAuth fails', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth denied',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-error')
+        ).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Connection Failed')).toBeInTheDocument();
+    });
+
+    it('shows error state when OAuth throws', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('Network error')
+      );
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-error')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('displays Retry button in error state', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth failed',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Retry')).toBeInTheDocument();
+      });
+    });
+
+    it('displays Try Manual Instead button in error state', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth failed',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Try Manual Instead')).toBeInTheDocument();
+      });
+    });
+
+    it('displays Skip button in error state', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth failed',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Skip')).toBeInTheDocument();
+      });
+    });
+
+    it('navigates to manual onboarding on Try Manual Instead click', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth failed',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Try Manual Instead')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Try Manual Instead'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/manual');
+    });
+
+    it('completes onboarding and navigates to dashboard on Skip click', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: false,
+        error: 'OAuth failed',
+      });
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Skip')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Skip'));
+      });
+
+      await waitFor(() => {
+        expect(mockCompleteOnboarding).toHaveBeenCalled();
+      });
+      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('retries OAuth when Retry is clicked from error state', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          success: false,
+          error: 'OAuth failed',
+        })
+        .mockReturnValueOnce(new Promise(() => {})); // Hang on retry
+
+      render(<GmailOnboarding />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Retry')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Retry'));
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-connecting')
+        ).toBeInTheDocument();
+      });
+
+      // invoke should have been called twice (initial + retry)
+      expect(window.kg.invoke).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows error from scan progress error event', async () => {
+      render(<GmailOnboarding />);
+
+      await driveToDiscovery();
+
+      await waitFor(() => {
+        expect(capturedProgressCallback).not.toBeNull();
+      });
+
+      act(() => {
+        capturedProgressCallback!({
+          status: 'error',
+          errorMessage: 'Rate limit exceeded',
+          discoveredContacts: 0,
+          scannedEmails: 0,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-error')
+        ).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument();
+    }, 10000);
+  });
+
+  // ── Navigation ───────────────────────────────────────────────────────────
+
+  describe('Navigation', () => {
+    it('navigates back to welcome when back link is clicked', () => {
+      render(<GmailOnboarding />);
+
+      fireEvent.click(screen.getByText('Back to Welcome'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('/welcome');
+    });
+  });
+});

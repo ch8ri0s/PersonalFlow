@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * SettingsTabs - Tab navigation and content component for Settings page
+ */
+
+import React from 'react';
+import {
+  Settings as SettingsIcon,
+  Shield,
+  Link,
+  Bot,
+  UserCircle,
+} from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
+import { useTranslation, useUserProfile } from '../../hooks';
+import { changeLanguage } from '../../i18n';
+
+// Import panels
+import IntegrationsPanel from '../../components/settings/panels/IntegrationsPanel';
+import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
+import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
+import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
+import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
+
+// Import types for props
+import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
+import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
+import type {
+  IntegrationService,
+  IntegrationActions,
+} from '../../components/settings/types';
+import type { Settings } from '../../hooks/app/useSettings';
+
+interface SettingsTabsProps {
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  settings: GeneralSettings & AISettings;
+  themeMode: 'light' | 'dark' | 'system';
+  updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
+  setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
+  showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
+  setShowPromptModal: (show: boolean) => void;
+  integrationServices: IntegrationService[];
+  integrationActions: IntegrationActions;
+}
+
+export const SettingsTabs: React.FC<SettingsTabsProps> = ({
+  activeTab,
+  onTabChange,
+  settings,
+  themeMode,
+  updateSetting,
+  setThemeMode,
+  showMessage,
+  setShowPromptModal,
+  integrationServices,
+  integrationActions,
+}) => {
+  const { tSettings } = useTranslation();
+
+  const { profile, saving, updateProfile } = useUserProfile();
+
+  const tabs = [
+    { id: 'general', label: tSettings('tabs.general'), icon: SettingsIcon },
+    { id: 'profile', label: tSettings('tabs.profile'), icon: UserCircle },
+    { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
+    { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
+    { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
+  ];
+
+  return (
+    <Tabs
+      value={activeTab}
+      onValueChange={onTabChange}
+      className="w-full"
+      data-testid="page-settings-tabs-container"
+    >
+      <TabsList
+        className="grid w-full grid-cols-5"
+        data-testid="page-settings-tabs-list"
+      >
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <TabsTrigger
+            key={id}
+            value={id}
+            className="flex items-center gap-2"
+            data-testid={`page-settings-tab-${id}`}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">{label}</span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+
+      <div className="mt-6" data-testid="page-settings-tabs-content">
+        <TabsContent value="general" data-testid="page-settings-general-panel">
+          <GeneralSettingsPanel
+            settings={{ ...settings, theme: themeMode }}
+            onSettingsChange={(changes) => {
+              Object.entries(changes).forEach(([key, value]) => {
+                updateSetting(
+                  key as keyof Settings,
+                  value as Settings[keyof Settings]
+                );
+              });
+            }}
+            onLanguageChange={async (language) => {
+              // Change the i18n language immediately for UI update
+              await changeLanguage(language);
+            }}
+            onThemeChange={(theme) => {
+              setThemeMode(theme);
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="profile" data-testid="page-settings-profile-panel">
+          <UserProfilePanel
+            profile={profile}
+            saving={saving}
+            onProfileChange={(updates) => updateProfile(updates)}
+          />
+        </TabsContent>
+
+        <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
+          <PrivacySettingsPanel />
+        </TabsContent>
+
+        <TabsContent
+          value="integrations"
+          data-testid="page-settings-integrations-panel"
+        >
+          <IntegrationsPanel
+            services={integrationServices}
+            actions={integrationActions}
+            onShowMessage={showMessage}
+          />
+        </TabsContent>
+
+        <TabsContent value="ai" data-testid="page-settings-ai-panel">
+          <AISettingsPanel
+            settings={settings}
+            onSettingsChange={(changes) => {
+              Object.entries(changes).forEach(([key, value]) => {
+                updateSetting(
+                  key as keyof Settings,
+                  value as Settings[keyof Settings]
+                );
+              });
+            }}
+            onShowMessage={showMessage}
+            onManagePrompts={() => setShowPromptModal(true)}
+          />
+        </TabsContent>
+      </div>
+    </Tabs>
+  );
+};

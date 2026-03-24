@@ -3,7 +3,8 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog } from 'electron';
+import { shell, dialog, app } from 'electron';
+import { join } from 'path';
 import * as fs from 'fs';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -215,8 +216,15 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
+      const mcpServerPath = join(
+        app.getAppPath(),
+        'dist-mcp',
+        'mcp',
+        'server.js'
+      );
       const result = await services.kgSettingsService?.getDatabaseInfo(
-        paths.dbPath
+        paths.dbPath,
+        mcpServerPath
       );
       if (!result) {
         throw new Error('Settings service not available');

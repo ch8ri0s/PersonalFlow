@@ -16,6 +16,7 @@ export interface DatabaseInfo {
   database_path: string;
   file_size_bytes: number;
   last_modified: string;
+  mcp_server_path?: string;
 }
 
 export interface EncryptionStatus {
@@ -1063,7 +1064,7 @@ export class SettingsService extends BaseService {
       },
       {
         key: 'mcp_enabled',
-        value: true,
+        value: false,
         category: 'integrations',
         description:
           'Enable AI agent access via MCP (Model Context Protocol) server',
@@ -1185,7 +1186,10 @@ export class SettingsService extends BaseService {
   /**
    * Get database file path and size information
    */
-  async getDatabaseInfo(dbPath: string): Promise<ServiceResult<DatabaseInfo>> {
+  async getDatabaseInfo(
+    dbPath: string,
+    mcpServerPath?: string
+  ): Promise<ServiceResult<DatabaseInfo>> {
     return safeExecute(
       async () => {
         // Validate path to prevent path traversal
@@ -1203,6 +1207,7 @@ export class SettingsService extends BaseService {
           database_path: resolvedPath,
           file_size_bytes: stats.size,
           last_modified: stats.mtime.toISOString(),
+          ...(mcpServerPath ? { mcp_server_path: mcpServerPath } : {}),
         };
       },
       { service: this.serviceName, operation: 'getDatabaseInfo' }

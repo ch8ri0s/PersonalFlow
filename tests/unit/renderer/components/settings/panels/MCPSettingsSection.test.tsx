@@ -18,7 +18,7 @@ describe('MCPSettingsSection', () => {
     // Default mock: mcp_enabled = true, db path available
     mockInvoke.mockImplementation(async (channel: string) => {
       if (channel === 'kg:settings:get') {
-        return { success: true, data: { value: true } };
+        return { success: true, data: true };
       }
       if (channel === 'kg:settings:get-database-info') {
         return {
@@ -49,12 +49,25 @@ describe('MCPSettingsSection', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the config snippet section', async () => {
+  it('renders the config section collapsed by default', async () => {
     await act(async () => {
       render(<MCPSettingsSection />);
     });
 
     expect(screen.getByTestId('mcp-config-section')).toBeInTheDocument();
+    expect(screen.queryByTestId('mcp-json-snippet')).not.toBeInTheDocument();
+  });
+
+  it('expands config snippet section when toggle clicked', async () => {
+    await act(async () => {
+      render(<MCPSettingsSection />);
+    });
+
+    const configToggle = screen.getByTestId('mcp-config-toggle');
+    await act(async () => {
+      fireEvent.click(configToggle);
+    });
+
     expect(screen.getByTestId('mcp-json-snippet')).toBeInTheDocument();
   });
 
@@ -70,7 +83,7 @@ describe('MCPSettingsSection', () => {
   it('renders status badge as Disabled when mcp_enabled is false', async () => {
     mockInvoke.mockImplementation(async (channel: string) => {
       if (channel === 'kg:settings:get') {
-        return { success: true, data: { value: false } };
+        return { success: true, data: false };
       }
       if (channel === 'kg:settings:get-database-info') {
         return { success: true, data: { database_path: '/test/path.db' } };
@@ -108,7 +121,7 @@ describe('MCPSettingsSection', () => {
     // Start disabled
     mockInvoke.mockImplementation(async (channel: string) => {
       if (channel === 'kg:settings:get') {
-        return { success: true, data: { value: false } };
+        return { success: true, data: false };
       }
       if (channel === 'kg:settings:get-database-info') {
         return { success: true, data: { database_path: '/test/path.db' } };
@@ -150,9 +163,13 @@ describe('MCPSettingsSection', () => {
 
   // ─── Copy to Clipboard ──────────────────────────────────
 
-  it('renders copy button for mcp.json snippet', async () => {
+  it('renders copy button for mcp.json snippet when expanded', async () => {
     await act(async () => {
       render(<MCPSettingsSection />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
     });
 
     expect(screen.getByTestId('mcp-copy-button')).toBeInTheDocument();
@@ -166,6 +183,10 @@ describe('MCPSettingsSection', () => {
 
     await act(async () => {
       render(<MCPSettingsSection />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
     });
 
     const copyButton = screen.getByTestId('mcp-copy-button');
@@ -222,6 +243,10 @@ describe('MCPSettingsSection', () => {
   it('includes actual database path in mcp.json snippet', async () => {
     await act(async () => {
       render(<MCPSettingsSection />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
     });
 
     const snippet = screen.getByTestId('mcp-json-snippet');

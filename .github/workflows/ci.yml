@@ -13,6 +13,7 @@ concurrency:
 env:
   NODE_VERSION: '22'
   NODE_OPTIONS: '--max-old-space-size=4096'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   preflight:
@@ -24,7 +25,7 @@ jobs:
       should_test: ${{ steps.detect.outputs.should_test }}
       should_build: ${{ steps.detect.outputs.should_build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -70,7 +71,7 @@ jobs:
     if: needs.preflight.outputs.should_lint == 'true'
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v4
         with:
@@ -89,7 +90,7 @@ jobs:
     if: needs.preflight.outputs.should_test == 'true'
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v4
         with:
@@ -122,7 +123,7 @@ jobs:
     if: needs.preflight.outputs.should_build == 'true'
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v4
         with:

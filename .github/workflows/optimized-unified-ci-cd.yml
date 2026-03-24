@@ -40,6 +40,7 @@ env:
   npm_config_audit: 'false'
   npm_config_fund: 'false'
   npm_config_python: 'python3'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   # 🔍 Smart change detection for PersonalFlow
@@ -62,7 +63,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -183,7 +184,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with enhanced caching
         uses: actions/setup-node@v4
@@ -305,7 +306,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with matrix-specific caching
         uses: actions/setup-node@v4
@@ -422,7 +423,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with build caching
         uses: actions/setup-node@v4
@@ -512,7 +513,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js for release
         uses: actions/setup-node@v4
@@ -591,7 +592,7 @@ jobs:
           echo "| 🔨 Build Validation | ${{ needs.build-validation.result }} | Multi-platform | ~12 min |" >> $GITHUB_STEP_SUMMARY
           # Release build status (conditional)
           if [ "${{ github.event_name }}" = "release" ]; then
-            echo "| 🚀 Release Build | ${{ needs.release-build.result || 'N/A' }} | Active | ~25 min |" >> $GITHUB_STEP_SUMMARY
+            echo "| 🚀 Release Build | Active | Active | ~25 min |" >> $GITHUB_STEP_SUMMARY
           else
             echo "| 🚀 Release Build | Skipped | Not triggered | N/A |" >> $GITHUB_STEP_SUMMARY
           fi

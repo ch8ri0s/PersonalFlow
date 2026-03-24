@@ -8,7 +8,14 @@
  * - Plain-language data access description
  * - Copyable mcp.json configuration snippet
  */
-import React, { FC, useState, useCallback, useEffect } from 'react';
+import React, {
+  FC,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import { Bot, Copy, Check } from 'lucide-react';
 import {
   Card,
@@ -29,15 +36,18 @@ const MCPSettingsSection: FC = () => {
   const [copied, setCopied] = useState(false);
   const [dbPath, setDbPath] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load initial mcp_enabled state and database path
   useEffect(() => {
+    let isMounted = true;
     const loadState = async () => {
       try {
         const [settingResult, dbInfoResult] = await Promise.all([
           window.kg.invoke('kg:settings:get', { key: 'mcp_enabled' }),
           window.kg.invoke('kg:settings:get-database-info', {}),
         ]);
+
+        if (!isMounted) return;
 
         if (settingResult?.success && settingResult.data?.value !== undefined) {
           setMcpEnabled(settingResult.data.value === true);
@@ -51,6 +61,10 @@ const MCPSettingsSection: FC = () => {
       }
     };
     loadState();
+    return () => {
+      isMounted = false;
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
   }, []);
 
   const handleToggle = useCallback(
@@ -81,47 +95,35 @@ const MCPSettingsSection: FC = () => {
     [tSettings]
   );
 
-  const handleCopy = useCallback(async () => {
-    const snippet = JSON.stringify(
-      {
-        mcpServers: {
-          personalflow: {
-            command: 'node',
-            args: ['<path-to-personalflow>/dist-mcp/server.js'],
-            env: {
-              PERSONALFLOW_DB_PATH: dbPath || '<your-database-path>',
+  const mcpJsonSnippet = useMemo(
+    () =>
+      JSON.stringify(
+        {
+          mcpServers: {
+            personalflow: {
+              command: 'node',
+              args: ['<path-to-personalflow>/dist-mcp/server.js'],
+              env: {
+                PERSONALFLOW_DB_PATH: dbPath || '<your-database-path>',
+              },
             },
           },
         },
-      },
-      null,
-      2
-    );
+        null,
+        2
+      ),
+    [dbPath]
+  );
 
+  const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(snippet);
+      await navigator.clipboard.writeText(mcpJsonSnippet);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard API may fail in some contexts
     }
-  }, [dbPath]);
-
-  const mcpJsonSnippet = JSON.stringify(
-    {
-      mcpServers: {
-        personalflow: {
-          command: 'node',
-          args: ['<path-to-personalflow>/dist-mcp/server.js'],
-          env: {
-            PERSONALFLOW_DB_PATH: dbPath || '<your-database-path>',
-          },
-        },
-      },
-    },
-    null,
-    2
-  );
+  }, [mcpJsonSnippet]);
 
   return (
     <Card data-testid="mcp-settings-section">
@@ -141,29 +143,20 @@ const MCPSettingsSection: FC = () => {
                 : tSettings('integrations.mcp.disabled')}
             </Badge>
           </div>
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="mcp-enabled-toggle"
-              className="text-sm text-muted-foreground sr-only"
-            >
-              {tSettings('integrations.mcp.toggleLabel')}
-            </label>
-            <Switch
-              id="mcp-enabled-toggle"
-              checked={mcpEnabled}
-              onCheckedChange={handleToggle}
-              disabled={isToggling}
-              aria-label={tSettings('integrations.mcp.toggleLabel')}
-              data-testid="mcp-enabled-toggle"
-            />
-          </div>
+          <Switch
+            id="mcp-enabled-toggle"
+            checked={mcpEnabled}
+            onCheckedChange={handleToggle}
+            disabled={isToggling}
+            aria-label={tSettings('integrations.mcp.toggleLabel')}
+            data-testid="mcp-enabled-toggle"
+          />
         </div>
         <CardDescription className="text-xs">
           {tSettings('integrations.mcp.description')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* Data access description (FR68) */}
         <p
           className="text-sm text-muted-foreground"
           data-testid="mcp-data-access-description"
@@ -171,7 +164,6 @@ const MCPSettingsSection: FC = () => {
           {tSettings('integrations.mcp.dataAccess')}
         </p>
 
-        {/* Status message after toggle */}
         {statusMessage && (
           <p
             className="text-sm text-muted-foreground bg-muted p-2 rounded"
@@ -181,13 +173,11 @@ const MCPSettingsSection: FC = () => {
           </p>
         )}
 
-        {/* MCP Configuration section */}
         <div className="space-y-3" data-testid="mcp-config-section">
           <h4 className="text-sm font-medium text-foreground">
             {tSettings('integrations.mcp.configTitle')}
           </h4>
 
-          {/* Binary path */}
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="font-medium">
               {tSettings('integrations.mcp.binaryPath')}:
@@ -197,7 +187,6 @@ const MCPSettingsSection: FC = () => {
             </code>
           </div>
 
-          {/* Database path */}
           {dbPath && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="font-medium">
@@ -209,7 +198,6 @@ const MCPSettingsSection: FC = () => {
             </div>
           )}
 
-          {/* mcp.json snippet */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">

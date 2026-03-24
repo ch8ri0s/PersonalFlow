@@ -255,7 +255,7 @@ development_status:
   32-3-relationships-plugin-link-contacts-and-explore-network: done
   32-4-maintenance-plugin-duplicates-merge-and-crm-summary: done
   32-5-mcp-prompts-ai-agent-workflow-playbooks: done
-  32-6-settings-and-consent-mcp-integration-control: in-progress
+  32-6-settings-and-consent-mcp-integration-control: review
   epic-32-retrospective: optional
 
   # Epic 19: Network Identity & Registration (6 stories)

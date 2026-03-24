@@ -7,7 +7,7 @@
  * Uses chunked processing for large exports with progress callbacks.
  */
 import { promises as fsPromises } from 'fs';
-import { BaseService } from '../../BaseService';
+import { DatabaseService as DatabaseBaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
@@ -52,7 +52,10 @@ interface ContactExportData {
 /** Batch size for chunked processing */
 const BATCH_SIZE = 50;
 
-export class ExportService extends BaseService {
+/** Maximum contacts to fetch when exporting all */
+const MAX_EXPORT_ALL = 100000;
+
+export class ExportService extends DatabaseBaseService {
   constructor(
     db: DatabaseService,
     private entityService: EntityServiceFacade,
@@ -166,11 +169,26 @@ export class ExportService extends BaseService {
     contactIds: string[],
     onProgress?: ExportProgressCallback
   ): Promise<ContactExportData[]> {
+    // Empty array means "export all contacts" — fetch IDs via entity service
+    let ids = contactIds;
+    if (ids.length === 0) {
+      const allResult = await this.entityService.queryEntities(
+        { type: 'Contact' },
+        { limit: MAX_EXPORT_ALL }
+      );
+      if (allResult.success && allResult.data) {
+        ids = allResult.data.entities.map((e: Entity) => e.id);
+      }
+      if (ids.length === 0) {
+        logger.warn('Export: no contacts found to export');
+      }
+    }
+
     const results: ContactExportData[] = [];
-    const total = contactIds.length;
+    const total = ids.length;
 
     for (let i = 0; i < total; i += BATCH_SIZE) {
-      const batchIds = contactIds.slice(i, i + BATCH_SIZE);
+      const batchIds = ids.slice(i, i + BATCH_SIZE);
       const batchResults = await this.fetchBatch(batchIds);
       results.push(...batchResults);
       this.reportProgress(

@@ -47,7 +47,9 @@ vi.mock('../../../../src/renderer/src/utils/cn', () => ({
 
 vi.mock('lucide-react', () => ({
   Download: (props: any) => <span data-testid="icon-download" {...props} />,
-  FileSpreadsheet: (props: any) => <span data-testid="icon-spreadsheet" {...props} />,
+  FileSpreadsheet: (props: any) => (
+    <span data-testid="icon-spreadsheet" {...props} />
+  ),
   FileText: (props: any) => <span data-testid="icon-filetext" {...props} />,
   Loader2: (props: any) => <span data-testid="icon-loader" {...props} />,
   CheckCircle2: (props: any) => <span data-testid="icon-check" {...props} />,
@@ -55,17 +57,34 @@ vi.mock('lucide-react', () => ({
 }));
 
 vi.mock('../../../../src/renderer/src/ui', () => ({
-  Dialog: ({ children, open }: any) => (open ? <div data-testid="dialog-root">{children}</div> : null),
-  DialogContent: ({ children, ...props }: any) => <div data-testid={props['data-testid']} {...props}>{children}</div>,
+  Dialog: ({ children, open }: any) =>
+    open ? <div data-testid="dialog-root">{children}</div> : null,
+  DialogContent: ({ children, ...props }: any) => (
+    <div data-testid={props['data-testid']} {...props}>
+      {children}
+    </div>
+  ),
   DialogDescription: ({ children }: any) => <div>{children}</div>,
   DialogFooter: ({ children }: any) => <div>{children}</div>,
   DialogHeader: ({ children }: any) => <div>{children}</div>,
   DialogTitle: ({ children }: any) => <div>{children}</div>,
   Button: ({ children, onClick, disabled, ...props }: any) => (
-    <button data-testid={props['data-testid']} onClick={onClick} disabled={disabled}>{children}</button>
+    <button
+      data-testid={props['data-testid']}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
   ),
-  RadioGroup: ({ children, ...props }: any) => <div data-testid={props['data-testid']} {...props}>{children}</div>,
-  RadioGroupItem: ({ value }: any) => <input type="radio" value={value} readOnly />,
+  RadioGroup: ({ children, ...props }: any) => (
+    <div data-testid={props['data-testid']} {...props}>
+      {children}
+    </div>
+  ),
+  RadioGroupItem: ({ value }: any) => (
+    <input type="radio" value={value} readOnly />
+  ),
   Label: ({ children, ...props }: any) => <label {...props}>{children}</label>,
   Checkbox: ({ checked, onCheckedChange, id }: any) => (
     <input
@@ -75,7 +94,9 @@ vi.mock('../../../../src/renderer/src/ui', () => ({
       onChange={() => onCheckedChange?.(!checked)}
     />
   ),
-  Progress: ({ value }: any) => <div data-testid="progress-bar" data-value={value} />,
+  Progress: ({ value }: any) => (
+    <div data-testid="progress-bar" data-value={value} />
+  ),
 }));
 
 import { ExportDialog } from '../../../../src/renderer/src/components/export/ExportDialog';
@@ -188,5 +209,39 @@ describe('ExportDialog', () => {
     mockSelectedFields = [];
     render(<ExportDialog {...defaultProps} />);
     expect(screen.getByTestId('export-confirm')).toBeDisabled();
+  });
+
+  it('should show total contact count when exporting all (empty contactIds)', () => {
+    render(
+      <ExportDialog {...defaultProps} contactIds={[]} totalContacts={42} />
+    );
+    expect(
+      screen.getByText('Export 42 contact(s) to a file.')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('export-confirm')).toHaveTextContent(
+      'Export 42 contact(s)'
+    );
+  });
+
+  it('should show selected count when contactIds has items', () => {
+    render(<ExportDialog {...defaultProps} contactIds={['c1']} />);
+    expect(
+      screen.getByText('Export 1 contact(s) to a file.')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('export-confirm')).toHaveTextContent(
+      'Export 1 contact(s)'
+    );
+  });
+
+  it('should pass empty array to exportContacts when no contacts selected', () => {
+    render(<ExportDialog {...defaultProps} contactIds={[]} />);
+    fireEvent.click(screen.getByTestId('export-confirm'));
+    expect(mockExportContacts).toHaveBeenCalledWith([]);
+  });
+
+  it('should pass specific contactIds to exportContacts when selected', () => {
+    render(<ExportDialog {...defaultProps} contactIds={['c1']} />);
+    fireEvent.click(screen.getByTestId('export-confirm'));
+    expect(mockExportContacts).toHaveBeenCalledWith(['c1']);
   });
 });

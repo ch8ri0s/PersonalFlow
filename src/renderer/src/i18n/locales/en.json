@@ -59,7 +59,8 @@
     "unknown": "Unknown",
     "notSet": "Not set",
     "source": "Source",
-    "status": "Status"
+    "status": "Status",
+    "done": "Done"
   },
   "notes": {
     "editNote": "Edit note",
@@ -2096,7 +2097,26 @@
     "updateExistingContacts": "Update Existing Contacts",
     "createAnyway": "Create Anyway (Not Recommended)",
     "createCompanies": "Create Companies:",
-    "loadingGmailSuggestions": "Loading Gmail suggestions..."
+    "loadingGmailSuggestions": "Loading Gmail suggestions...",
+    "pageTitle": "Import Contacts from CSV",
+    "pageDescription": "Upload a CSV file and map columns to import contacts",
+    "backToContacts": "Back to Contacts",
+    "viewHistory": "View History",
+    "stepUpload": "Upload CSV",
+    "stepMapping": "Map Columns",
+    "stepValidation": "Validate Data",
+    "stepConfigure": "Configure",
+    "stepImport": "Import",
+    "uploadCsvFile": "Upload CSV File",
+    "uploadFailed": "Upload failed: {{message}}",
+    "mappingFailed": "Failed to save mappings: {{message}}",
+    "validationFailed": "Validation failed: {{message}}",
+    "errorReportDownloaded": "Error report downloaded successfully!",
+    "errorReportFailed": "Failed to download error report: {{message}}",
+    "importOptions": "Import Options",
+    "importOptionsDescription": "Configure how your contacts should be imported",
+    "back": "Back",
+    "startImport": "Start Import"
   },
   "analytics": {
     "totalSyncs": "Total Syncs",
@@ -2516,6 +2536,10 @@
     "selectAll": "Select All",
     "deselectAll": "Deselect All",
     "fieldsSelected": "{{count}} of {{total}} fields selected",
+    "scopeLabel": "Contacts to Export",
+    "scopeAll": "All Contacts",
+    "scopeFiltered": "Current Filter",
+    "scopeSelected": "Selected Contacts",
     "exportButton": "Export {{count}} contact(s)",
     "exporting": "Exporting contacts...",
     "progressDetail": "{{current}} of {{total}} contacts",
@@ -2523,6 +2547,9 @@
     "successDetail": "Successfully exported {{count}} contact(s) as {{format}}.",
     "errorTitle": "Export Failed",
     "retry": "Retry",
+    "multiValueLabel": "Multi-value Fields",
+    "multiValueSemicolon": "Semicolon-separated (e.g., a@b.com; c@d.com)",
+    "multiValueColumns": "Multiple columns (e.g., Email, Email 2, Email 3)",
     "category": {
       "basic": "Basic Info",
       "contact": "Contact Details",

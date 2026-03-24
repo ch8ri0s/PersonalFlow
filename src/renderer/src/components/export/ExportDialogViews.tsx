@@ -257,7 +257,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
   const { t } = useTranslation();
 
   return (
-    <div className="py-8 space-y-4" data-testid="export-progress">
+    <div
+      className="py-8 space-y-4"
+      data-testid="export-progress"
+      aria-live="polite"
+    >
       <div className="flex items-center justify-center">
         <LoadingSpinner size="md" centered={false} />
       </div>
@@ -312,8 +316,8 @@ export const SuccessView: React.FC<SuccessViewProps> = ({
         <p className="text-sm text-muted-foreground">
           {t('export.successDetail', {
             count,
-            format: format.toUpperCase(),
-            defaultValue: `Successfully exported ${count} contact(s) as ${format.toUpperCase()}.`,
+            format: format?.toUpperCase() ?? '',
+            defaultValue: `Successfully exported ${count} contact(s) as ${format?.toUpperCase() ?? ''}.`,
           })}
         </p>
         <p className="text-xs text-muted-foreground break-all">{path}</p>

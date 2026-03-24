@@ -64,7 +64,9 @@ export interface UseContactsLogicReturn {
     updates: Partial<Contact>
   ) => Promise<void>;
   handleCloseModals: () => void;
-  handleExport: () => Promise<void>;
+  handleExport: () => void;
+  showExportDialog: boolean;
+  setShowExportDialog: (open: boolean) => void;
   handleImport: (file: File) => Promise<void>;
   refetch: () => void;
   onCloseModals: () => void;
@@ -72,15 +74,6 @@ export interface UseContactsLogicReturn {
   onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
   /** Handler for creating contact from search term (empty state) */
   handleCreateFromSearch: (searchTerm: string) => void;
-}
-
-// Helper function for export
-async function exportContacts(): Promise<void> {
-  const response = await window.kg.invoke('contact:export', {});
-  if (!response.success) {
-    throw new Error(response.error || 'Export failed');
-  }
-  logger.info('Contacts exported successfully');
 }
 
 // Helper function for import
@@ -211,6 +204,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
   // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showExportDialog, setShowExportDialog] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [initialContactData, setInitialContactData] = useState<
     Partial<Contact> | undefined
@@ -268,13 +262,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
     [trackFeatureUsage]
   );
 
-  const handleExport = useCallback(async () => {
-    try {
-      trackFeatureUsage('contacts_exported');
-      await exportContacts();
-    } catch (err) {
-      logger.error('Export error:', err as Record<string, any>);
-    }
+  const handleExport = useCallback(() => {
+    trackFeatureUsage('contacts_export_dialog_opened');
+    setShowExportDialog(true);
   }, [trackFeatureUsage]);
 
   const handleImport = useCallback(
@@ -323,6 +313,8 @@ export function useContactsLogic(): UseContactsLogicReturn {
     handleUpdateContact,
     handleCloseModals,
     handleExport,
+    showExportDialog,
+    setShowExportDialog,
     handleImport,
     refetch,
     onCloseModals: handleCloseModals,

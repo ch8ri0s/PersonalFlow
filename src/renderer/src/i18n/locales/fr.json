@@ -59,7 +59,8 @@
     "unknown": "Inconnu",
     "notSet": "Non défini",
     "source": "Source",
-    "status": "Statut"
+    "status": "Statut",
+    "done": "Terminé"
   },
   "notes": {
     "editNote": "Modifier la note",

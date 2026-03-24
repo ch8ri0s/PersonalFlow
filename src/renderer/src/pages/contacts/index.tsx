@@ -15,6 +15,7 @@ import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
 import { SearchEmptyState } from '../../components/contacts';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
+import { ExportDialog } from '../../components/export/ExportDialog';
 import { useContactsLogic } from './useContactsLogic';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
@@ -30,6 +31,9 @@ import { useUIStore } from '../../stores/uiStore';
 export const ContactsPage: React.FC = () => {
   const { tContacts, tCommon, t } = useTranslation();
   const contactsLogic = useContactsLogic();
+  const [selectedContactIds, setSelectedContactIds] = React.useState<string[]>(
+    []
+  );
   const {
     contacts,
     loading,
@@ -43,6 +47,8 @@ export const ContactsPage: React.FC = () => {
     handleEditContact,
     handleDeleteContact,
     handleExport,
+    showExportDialog,
+    setShowExportDialog,
     handleCreateFromSearch,
     // Text search (used by Command Palette and empty state)
     searchQuery,
@@ -213,12 +219,25 @@ export const ContactsPage: React.FC = () => {
                 searchQuery ? undefined : contactsLogic.setPagination
               }
               onSortChange={searchQuery ? undefined : handleSortChange}
+              onSelectedIdsChange={setSelectedContactIds}
               data-testid="page-contacts-table"
             />
           )}
         </TableCard>
       </div>
       <ContactModals {...contactsLogic} />
+      {showExportDialog && (
+        <ExportDialog
+          open={showExportDialog}
+          onOpenChange={setShowExportDialog}
+          contactIds={selectedContactIds}
+          totalContacts={
+            selectedContactIds.length === 0
+              ? contactsLogic.totalContacts
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 };

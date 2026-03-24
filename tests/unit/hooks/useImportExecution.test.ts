@@ -1,4 +1,6 @@
 /**
+ * @vitest-environment happy-dom
+ *
  * useImportExecution Hook Unit Tests
  *
  * Tests the import execution hook:

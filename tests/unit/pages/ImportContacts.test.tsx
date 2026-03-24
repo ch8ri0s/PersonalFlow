@@ -1,4 +1,6 @@
 /**
+ * @vitest-environment happy-dom
+ *
  * ImportContacts Page Unit Tests
  *
  * Tests the CSV import workflow page:
@@ -239,8 +241,8 @@ describe('ImportContacts Page', () => {
       renderImportContacts();
 
       expect(screen.getByTestId('page-header')).toBeInTheDocument();
-      // i18n mock returns the key as value
-      expect(screen.getByText('bulkImport.pageTitle')).toBeInTheDocument();
+      // i18n resolves via the real en.json translations loaded by the hooks barrel
+      expect(screen.getByText('Import Contacts from CSV')).toBeInTheDocument();
     });
 
     it('renders progress steps', () => {

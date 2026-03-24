@@ -1,4 +1,6 @@
 /**
+ * @vitest-environment happy-dom
+ *
  * useColumnMapping Hook Unit Tests
  *
  * Tests the column mapping hook:

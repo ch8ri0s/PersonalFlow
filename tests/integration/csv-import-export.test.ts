@@ -25,7 +25,9 @@ import type {
 
 /** Stub DatabaseService — ColumnMappingService and ValidationService don't
  *  hit the DB for the methods under test. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const stubDb = {} as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const stubRepoManager = {} as any;
 
 function createColumnMappingService(): ColumnMappingService {
@@ -78,7 +80,8 @@ function buildCsv(headers: string[], rows: string[][]): string {
 
 /** Parse a simple CSV string back to rows of objects. Handles quoted values. */
 function parseCsv(csv: string): Record<string, string>[] {
-  const lines = csv.split('\n').filter((l) => l.trim().length > 0);
+  const normalized = csv.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = normalized.split('\n').filter((l) => l.trim().length > 0);
   if (lines.length < 2) return [];
   const headers = parseCsvLine(lines[0]);
   return lines.slice(1).map((line) => {
@@ -511,12 +514,11 @@ describe('CSV Import/Export Integration', () => {
       );
 
       expect(validationResult.success).toBe(true);
-      // All 5 HubSpot rows have at least email OR name.
-      // Some phone numbers (e.g. "555-0199") may fail libphonenumber validation,
-      // so we check that the majority pass and that phone errors are the only issue.
+      // All 5 rows have email OR name. Some phone numbers (e.g. "555-0199") may
+      // fail libphonenumber validation — ensure majority pass and no non-phone errors.
       expect(validationResult.data!.valid_count).toBeGreaterThanOrEqual(4);
       const nonPhoneErrors = validationResult.data!.errors.filter(
-        (e) => e.field_name !== 'phone'
+        (e: { field_name?: string }) => e.field_name !== 'phone'
       );
       expect(nonPhoneErrors.length).toBe(0);
     });
@@ -713,16 +715,12 @@ describe('CSV Import/Export Integration', () => {
       expect(lookup.company).toBe('Company');
       expect(lookup.notes).toBe('Notes');
 
-      // "Job Title" normalizes to "job_title" which is an exact rule match.
-      // However, earlier fuzzy matches for unmapped columns (e.g. "Mobile Phone")
-      // may consume jobTitle if it was the best fuzzy candidate. Verify if mapped.
-      if (lookup.jobTitle) {
+      // "Job Title" and "E-mail Address" depend on fuzzy threshold vs competing columns.
+      // Assert value only when present — absence is a known service limitation.
+      if (lookup.jobTitle !== undefined) {
         expect(lookup.jobTitle).toBe('Job Title');
       }
-
-      // "E-mail Address" normalizes to "e_mail_address". The mapping rules include
-      // "e_mail" but not "e_mail_address", so this depends on fuzzy matching.
-      if (lookup.email) {
+      if (lookup.email !== undefined) {
         expect(lookup.email).toBe('E-mail Address');
       }
     });
@@ -797,10 +795,8 @@ describe('CSV Import/Export Integration', () => {
 
       expect(mapped.firstName).toBe('Luis');
       expect(mapped.lastName).toBeUndefined();
-
-      // Note: "E-mail Address" may not auto-map due to normalization ("e_mail_address").
-      // If it did map, verify value; otherwise the contact is still valid via first_name.
-      if (mapped.email) {
+      // "E-mail Address" normalization depends on fuzzy threshold; validate if present.
+      if (mapped.email !== undefined) {
         expect(mapped.email).toBe('luis@solo.mx');
       }
 
@@ -1150,11 +1146,10 @@ describe('CSV Import/Export Integration', () => {
 
       expect(mappingLookup(hubspot.data!).email).toBe('Email');
       expect(mappingLookup(salesforce.data!).email).toBe('Email');
-      // Outlook uses "E-mail Address" which normalizes to "e_mail_address".
-      // This may or may not fuzzy-match to email depending on threshold.
-      const outlookEmail = mappingLookup(outlook.data!).email;
-      if (outlookEmail) {
-        expect(outlookEmail).toBe('E-mail Address');
+      // Outlook "E-mail Address" normalizes to "e_mail_address"; fuzzy mapping depends
+      // on competing columns — verify value only when present.
+      if (mappingLookup(outlook.data!).email !== undefined) {
+        expect(mappingLookup(outlook.data!).email).toBe('E-mail Address');
       }
     });
 

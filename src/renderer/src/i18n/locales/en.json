@@ -59,7 +59,8 @@
     "unknown": "Unknown",
     "notSet": "Not set",
     "source": "Source",
-    "status": "Status"
+    "status": "Status",
+    "done": "Done"
   },
   "notes": {
     "editNote": "Edit note",

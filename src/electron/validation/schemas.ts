@@ -2020,11 +2020,11 @@ export const bulkImportDetectDuplicatesSchema = z.object({
 
 // ===== EXPORT SCHEMAS (Story 6-7) =====
 export const exportToVCardSchema = z.object({
-  contact_ids: z.array(uuidSchema).min(1).max(10000),
+  contact_ids: z.array(uuidSchema).max(10000), // Empty array = export all contacts
 });
 
 export const exportToCsvSchema = z.object({
-  contact_ids: z.array(uuidSchema).min(1).max(10000),
+  contact_ids: z.array(uuidSchema).max(10000), // Empty array = export all contacts
   selected_fields: z.array(z.string().min(1).max(100)).min(1).max(50),
 });
 

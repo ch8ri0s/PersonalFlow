@@ -1,4 +1,6 @@
 /**
+ * @vitest-environment happy-dom
+ *
  * useImportHistory Hook Unit Tests
  *
  * Tests the import history hook:

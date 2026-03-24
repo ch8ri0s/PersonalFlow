@@ -933,6 +933,10 @@
       "deduplication": {
         "title": "Deduplication",
         "description": "Configure duplicate detection thresholds"
+      },
+      "mcpServer": {
+        "title": "AI Agent Access (MCP)",
+        "description": "Allow AI agents to read and write contact data via MCP"
       }
     },
     "integrationServices": {
@@ -1230,6 +1234,23 @@
             "bio": "Bio / Notes"
           }
         }
+      },
+      "mcp": {
+        "title": "AI Agent Access (MCP)",
+        "description": "Allow AI agents to read and write your contact data through the Model Context Protocol.",
+        "dataAccess": "AI agents can create, read, update, and search contacts, companies, relationships, and observations in your Knowledge Graph.",
+        "enableConfirmation": "AI agents can now read and write contact data via MCP. Start the MCP server to connect AI tools.",
+        "disableNote": "MCP access has been revoked. Any running MCP server process must be restarted for this to take effect.",
+        "configTitle": "MCP Configuration",
+        "binaryPath": "Server Binary",
+        "dbPath": "Database Path",
+        "mcpJsonTitle": "Claude Code Configuration",
+        "mcpJsonHint": "Add this to your Claude Code mcp.json or .mcp.json file:",
+        "copyButton": "Copy",
+        "copiedMessage": "Copied to clipboard",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "toggleLabel": "Enable AI agent access via MCP"
       }
     },
     "connected": "Connected",

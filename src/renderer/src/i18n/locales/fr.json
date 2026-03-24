@@ -632,6 +632,10 @@
       "deduplication": {
         "title": "Déduplication",
         "description": "Configurez les seuils de détection des doublons"
+      },
+      "mcpServer": {
+        "title": "Accès Agent IA (MCP)",
+        "description": "Permettre aux agents IA de lire et écrire les données de contact via MCP"
       }
     },
     "integrationServices": {
@@ -928,6 +932,23 @@
             "bio": "Bio / Notes"
           }
         }
+      },
+      "mcp": {
+        "title": "Accès Agent IA (MCP)",
+        "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
+        "dataAccess": "Les agents IA peuvent créer, lire, mettre à jour et rechercher des contacts, entreprises, relations et observations dans votre graphe de connaissances.",
+        "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
+        "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
+        "configTitle": "Configuration MCP",
+        "binaryPath": "Binaire du serveur",
+        "dbPath": "Chemin de la base de données",
+        "mcpJsonTitle": "Configuration Claude Code",
+        "mcpJsonHint": "Ajoutez ceci à votre fichier mcp.json ou .mcp.json de Claude Code :",
+        "copyButton": "Copier",
+        "copiedMessage": "Copié dans le presse-papiers",
+        "enabled": "Activé",
+        "disabled": "Désactivé",
+        "toggleLabel": "Activer l'accès agent IA via MCP"
       }
     },
     "connected": "Connecté",

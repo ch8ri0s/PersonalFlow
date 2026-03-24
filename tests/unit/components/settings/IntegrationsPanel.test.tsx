@@ -28,6 +28,14 @@ vi.mock('lucide-react', () => ({
   Trash2: () => <div data-testid="trash-icon" />,
 }));
 
+// Mock MCPSettingsSection (tested separately)
+vi.mock(
+  '../../../../src/renderer/src/components/settings/panels/MCPSettingsSection',
+  () => ({
+    default: () => <div data-testid="mcp-settings-section" />,
+  })
+);
+
 // Mock AppleContactsWelcomeModal
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/AppleContactsWelcomeModal',

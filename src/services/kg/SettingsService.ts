@@ -1062,6 +1062,14 @@ export class SettingsService extends BaseService {
         is_user_configurable: false,
       },
       {
+        key: 'mcp_enabled',
+        value: true,
+        category: 'integrations',
+        description:
+          'Enable AI agent access via MCP (Model Context Protocol) server',
+        is_user_configurable: true,
+      },
+      {
         key: 'app.autoUpdate',
         value: true,
         category: 'ui',

@@ -224,8 +224,8 @@ development_status:
   # Epic 24: Premium Feature Licensing (5 stories)
   epic-24: in-progress
   24-1-license-types-verification-service-and-ipc-handlers: ready-for-dev
-  24-2-license-settings-panel: backlog
-  24-3-premiumgate-component-and-feature-gating-hook: backlog
+  24-2-license-settings-panel: ready-for-dev
+  24-3-premiumgate-component-and-feature-gating-hook: ready-for-dev
   24-4-gate-existing-premium-features: backlog
   24-5-data-aware-premium-previews: backlog
   epic-24-retrospective: optional
@@ -247,3 +247,47 @@ development_status:
   29-4-cloud-ai-provider-settings-ui: ready-for-dev
   29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
   epic-29-retrospective: optional
+
+  # Epic 32: MCP Server — AI Agent Access to PersonalFLOW (6 stories)
+  epic-32: in-progress
+  32-1-mcp-server-foundation-headless-boot-and-plugin-loader: done
+  32-2-contacts-plugin-core-contact-management-tools: done
+  32-3-relationships-plugin-link-contacts-and-explore-network: done
+  32-4-maintenance-plugin-duplicates-merge-and-crm-summary: done
+  32-5-mcp-prompts-ai-agent-workflow-playbooks: done
+  32-6-settings-and-consent-mcp-integration-control: in-progress
+  epic-32-retrospective: optional
+
+  # Epic 19: Network Identity & Registration (6 stories)
+  epic-19: in-progress
+  19-1-convex-project-setup-and-clerk-authentication: ready-for-dev
+  19-2-e2e-encryption-service-and-key-management: ready-for-dev
+  19-3-join-the-personalflow-network: ready-for-dev
+  19-4-leave-the-personalflow-network: ready-for-dev
+  19-5-configure-shared-contact-card: ready-for-dev
+  19-6-network-privacy-controls: ready-for-dev
+  epic-19-retrospective: optional
+
+  # Epic 20: Contact Discovery (4 stories)
+  epic-20: in-progress
+  20-1-bloom-filter-server-side-generation: ready-for-dev
+  20-2-download-bloom-filter-and-local-contact-check: ready-for-dev
+  20-3-phase-2-hash-confirmation: ready-for-dev
+  20-4-discovery-results-display: ready-for-dev
+  epic-20-retrospective: optional
+
+  # Epic 21: N+2 Introductions & Permissions (7 stories)
+  epic-21: in-progress
+  21-1-request-n2-introduction: ready-for-dev
+  21-2-intermediary-permission-request-notification: ready-for-dev
+  21-3-grant-permission-and-encrypted-card-delivery: ready-for-dev
+  21-4-deny-permission-with-cooldown: ready-for-dev
+  21-5-receive-and-decrypt-introduction-card: ready-for-dev
+  21-6-permission-request-expiry: ready-for-dev
+  21-7-auto-accept-from-trusted-contacts: ready-for-dev
+  epic-21-retrospective: optional
+
+  # Epic 22: Introduction Inbox & Network Management (1 story)
+  epic-22: in-progress
+  22-1-introduction-inbox-ui: ready-for-dev
+  epic-22-retrospective: optional

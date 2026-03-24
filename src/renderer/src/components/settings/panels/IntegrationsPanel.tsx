@@ -29,6 +29,7 @@ import { useTranslation } from '../../../hooks';
 import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
+import MCPSettingsSection from './MCPSettingsSection';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
 
 /** LinkedIn extension card — sideloading UI instead of OAuth */
@@ -526,6 +527,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
           ))}
         </CardContent>
       </Card>
+
+      {/* MCP Settings Section (Story 32.6) */}
+      <MCPSettingsSection />
 
       {/* Integration Detail Dialog (AC4) */}
       <IntegrationDetailDialog

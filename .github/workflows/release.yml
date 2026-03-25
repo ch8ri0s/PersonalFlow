@@ -93,7 +93,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js with caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -180,7 +180,7 @@ jobs:
           fi
 
       - name: 📤 Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: personalflow-${{ needs.pre-release-check.outputs.version }}-${{ matrix.platform }}
           path: |

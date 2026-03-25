@@ -116,7 +116,7 @@ jobs:
       - run: npm run prepare-icon:dev
 
       - name: Build Electron app
-        run: electron-vite build
+        run: npx electron-vite build
         env:
           CI: true
 

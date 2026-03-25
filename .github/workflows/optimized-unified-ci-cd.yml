@@ -289,6 +289,9 @@ jobs:
   test-suite:
     name: 🧪 PersonalFlow Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [preflight, security-quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.security-quality.result == 'success' || needs.security-quality.result == 'skipped')
     strategy:
@@ -404,6 +407,9 @@ jobs:
   build-validation:
     name: 🔨 PersonalFlow Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [preflight, security-quality]
     if: always() && needs.preflight.outputs.should_build == 'true' && (needs.security-quality.result == 'success' || needs.security-quality.result == 'skipped')
     strategy:
@@ -432,6 +438,15 @@ jobs:
           npm cache clean --force || true
           # Install with scripts for native modules needed in build
           npm ci --prefer-offline --no-audit --no-fund
+
+      - name: ⚡ Verify Electron installation
+        run: |
+          npx electron --version || {
+            echo "Electron failed, reinstalling..."
+            rm -rf node_modules/electron
+            npm install electron --no-save
+            npx electron --version
+          }
 
       - name: 🔨 PersonalFlow build process
         run: |
@@ -490,6 +505,9 @@ jobs:
   release-build:
     name: 🚀 PersonalFlow Release (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [test-suite, build-validation]
     if: github.event_name == 'release' && (needs.test-suite.result == 'success' || needs.test-suite.result == 'skipped') && needs.build-validation.result == 'success'
     strategy:

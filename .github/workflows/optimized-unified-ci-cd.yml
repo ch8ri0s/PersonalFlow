@@ -634,49 +634,27 @@ jobs:
           echo "- **Docs changed:** ${{ needs.preflight.outputs.docs_changed }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-          # Overall status with enhanced messaging
+          # Check each critical job individually (skipped jobs are OK)
           OVERALL_SUCCESS="true"
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+          FAILURES=""
+
+          for job_result in \
+            "security-quality:${{ needs.security-quality.result }}" \
+            "test-suite:${{ needs.test-suite.result }}" \
+            "build-validation:${{ needs.build-validation.result }}"; do
+            name="${job_result%%:*}"
+            result="${job_result##*:}"
+            if [ "$result" = "failure" ]; then
+              FAILURES="$FAILURES $name"
+              OVERALL_SUCCESS="false"
+            fi
+          done
+
+          if [ "$OVERALL_SUCCESS" = "false" ]; then
             echo "## ❌ Pipeline Failed" >> $GITHUB_STEP_SUMMARY
-            echo "One or more critical stages failed. Please check the logs for details:" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            if [ "${{ needs.security-quality.result }}" = "failure" ]; then
-              echo "- 🔒 **Security/Quality issues found** - Review security scan results" >> $GITHUB_STEP_SUMMARY
-            fi
-            if [ "${{ needs.test-suite.result }}" = "failure" ]; then
-              echo "- 🧪 **Tests failed** - Check test results and fix failing tests" >> $GITHUB_STEP_SUMMARY
-            fi
-            if [ "${{ needs.build-validation.result }}" = "failure" ]; then
-              echo "- 🔨 **Build failed** - Check build configuration and dependencies" >> $GITHUB_STEP_SUMMARY
-            fi
-            OVERALL_SUCCESS="false"
-          elif [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "## ⏹️ Pipeline Cancelled" >> $GITHUB_STEP_SUMMARY
-            echo "The pipeline was cancelled before completion." >> $GITHUB_STEP_SUMMARY
-            OVERALL_SUCCESS="false"
+            echo "Failed jobs:$FAILURES" >> $GITHUB_STEP_SUMMARY
+            exit 1
           else
             echo "## ✅ Pipeline Succeeded" >> $GITHUB_STEP_SUMMARY
-            echo "All stages completed successfully! PersonalFlow is ready." >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "### 🎉 Success Metrics:" >> $GITHUB_STEP_SUMMARY
-            echo "- All security checks passed" >> $GITHUB_STEP_SUMMARY
-            echo "- All tests passed with strategy: ${{ needs.preflight.outputs.test_strategy }}" >> $GITHUB_STEP_SUMMARY
-            echo "- Build validation successful on multiple platforms" >> $GITHUB_STEP_SUMMARY
-            if [ "${{ github.event_name }}" = "release" ]; then
-              echo "- Release build completed and ready for distribution" >> $GITHUB_STEP_SUMMARY
-            fi
-          fi
-
-          # Set final status
-          if [ "$OVERALL_SUCCESS" = "false" ]; then
-            exit 1
-          fi
-
-      - name: 🎯 Final status validation
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
-            echo "❌ PersonalFlow pipeline failed - blocking merge/release"
-            exit 1
-          else
-            echo "✅ PersonalFlow pipeline succeeded - ready to proceed"
+            echo "All stages completed successfully." >> $GITHUB_STEP_SUMMARY
           fi

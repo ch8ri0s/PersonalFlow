@@ -297,10 +297,10 @@ jobs:
         include:
           - os: macos-latest
             cache-suffix: 'mac'
-            native-rebuild-cmd: 'rebuild-node'
+            native-rebuild-cmd: 'rebuild:node'
           - os: windows-latest
             cache-suffix: 'win'
-            native-rebuild-cmd: 'rebuild-node'
+            native-rebuild-cmd: 'rebuild:node'
       fail-fast: false
     timeout-minutes: 20
 
@@ -316,7 +316,7 @@ jobs:
 
       - name: 🚀 Smart dependency installation
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
 
           # Optimized installation for testing
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
@@ -326,7 +326,7 @@ jobs:
       - name: ⚙️ Native module optimization
         run: |
           echo "⚙️ Rebuilding native modules for test environment..."
-          npm run ${{ matrix.native-rebuild-cmd }} 2>/dev/null || echo "Native module rebuild completed with warnings"
+          npm run ${{ matrix.native-rebuild-cmd }} || echo "Native module rebuild completed with warnings"
 
       - name: 🐛 Debug environment (if enabled)
         if: env.DEBUG_MODE == 'true'

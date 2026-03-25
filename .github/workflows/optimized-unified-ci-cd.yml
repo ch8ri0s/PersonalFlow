@@ -259,6 +259,14 @@ jobs:
           }
           echo "✅ ESLint check completed"
 
+      - name: 📐 Component size check
+        run: npm run check:components || echo "⚠️ Component size warnings (non-blocking)"
+        continue-on-error: true
+
+      - name: 🔄 Circular dependency check
+        run: npm run check:circular || echo "⚠️ Circular dependency warnings (non-blocking)"
+        continue-on-error: true
+
       - name: 🔒 Enhanced dependency security audit
         run: |
           echo "🔒 PersonalFlow dependency security scan..."

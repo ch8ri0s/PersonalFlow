@@ -26,6 +26,7 @@ jspm_packages/
 
 # Build outputs
 dist/
+dist-mcp/
 build/
 out/
 

@@ -58,7 +58,7 @@ Thumbs.db
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-test-database.*
+test-database.db*
 database-dev.*
 
 # Encryption keys

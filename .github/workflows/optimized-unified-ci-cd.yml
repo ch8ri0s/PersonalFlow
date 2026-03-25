@@ -187,7 +187,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup Node.js with enhanced caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -320,7 +320,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup Node.js with matrix-specific caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -391,7 +391,7 @@ jobs:
 
       - name: 📤 Upload coverage to Codecov
         if: matrix.os == 'macos-latest' && hashFiles('coverage/lcov.info') != ''
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
         with:
           file: ./coverage/lcov.info
           flags: personalflow-tests
@@ -401,7 +401,7 @@ jobs:
 
       - name: 💾 Archive test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: test-results-${{ matrix.cache-suffix }}
           path: |
@@ -436,7 +436,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup Node.js with build caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -498,7 +498,7 @@ jobs:
 
       - name: 💾 Archive build artifacts (macOS only)
         if: matrix.os == 'macos-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: personalflow-build-artifacts
           path: |
@@ -535,7 +535,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup Node.js for release
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -571,7 +571,7 @@ jobs:
           echo "✅ PersonalFlow release build completed"
 
       - name: 📤 Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: personalflow-release-${{ matrix.platform }}
           path: |

@@ -194,7 +194,7 @@ jobs:
 
       - name: 🚀 Optimized dependency installation
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # Use npm ci with optimized flags for security scanning
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts --silent
           echo "✅ Dependencies installed (security scan mode)"
@@ -264,19 +264,19 @@ jobs:
           echo "🔒 PersonalFlow dependency security scan..."
 
           # Generate comprehensive audit report
-          npm audit --audit-level moderate --json > audit-results.json 2>/dev/null || true
+          npm audit --audit-level moderate --json > audit-results.json || true
 
           if [ -s audit-results.json ]; then
             echo "Security audit results found"
 
             # Check for critical/high vulnerabilities with better parsing
-            CRITICAL=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-results.json 2>/dev/null || echo "0")
-            HIGH=$(jq -r '.metadata.vulnerabilities.high // 0' audit-results.json 2>/dev/null || echo "0")
+            CRITICAL=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-results.json || echo "0")
+            HIGH=$(jq -r '.metadata.vulnerabilities.high // 0' audit-results.json || echo "0")
 
             if [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 0 ]; then
               echo "❌ Critical/High vulnerabilities: Critical=$CRITICAL, High=$HIGH"
               # Show detailed vulnerability information
-              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical" or .value.severity == "high") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json 2>/dev/null | head -10 || true
+              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical" or .value.severity == "high") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json | head -10 || true
               exit 1
             else
               echo "✅ No critical/high vulnerabilities found"
@@ -338,8 +338,6 @@ jobs:
           echo "Test strategy: ${{ needs.preflight.outputs.test_strategy }}"
           if [ "${{ runner.os }}" = "macOS" ]; then
             echo "Memory: $(vm_stat | head -3)"
-          else
-            echo "Memory: $(free -h | head -2)" 2>/dev/null || echo "Memory info not available"
           fi
           echo "=================================="
 
@@ -377,7 +375,7 @@ jobs:
         if: matrix.os == 'macos-latest' && needs.preflight.outputs.test_strategy != 'skip'
         run: |
           echo "📊 Generating PersonalFlow coverage report..."
-          npm run test:ci:coverage 2>/dev/null || echo "Coverage generation completed with warnings"
+          npm run test:ci:coverage || echo "Coverage generation completed with warnings"
         continue-on-error: true
 
       - name: 📤 Upload coverage to Codecov
@@ -414,10 +412,8 @@ jobs:
         include:
           - os: macos-latest
             platform: 'darwin'
-            electron-rebuild-cmd: 'rebuild-electron'
           - os: windows-latest
             platform: 'win32'
-            electron-rebuild-cmd: 'rebuild-electron'
       fail-fast: false
     timeout-minutes: 15
 
@@ -433,14 +429,9 @@ jobs:
 
       - name: 🚀 Optimized build dependencies
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # Install with scripts for native modules needed in build
           npm ci --prefer-offline --no-audit --no-fund
-
-      - name: ⚙️ Electron native modules optimization
-        run: |
-          echo "⚙️ Rebuilding native modules for Electron..."
-          npm run ${{ matrix.electron-rebuild-cmd }} 2>/dev/null || echo "Electron rebuild completed with warnings"
 
       - name: 🔨 PersonalFlow build process
         run: |
@@ -452,27 +443,29 @@ jobs:
         run: |
           echo "✅ Validating PersonalFlow build artifacts..."
 
-          # Check main process (flexible path detection)
-          if [ -f "dist-electron/main/main.js" ] || [ -f "dist-electron/main.js" ]; then
+          # Check main process — electron-vite outputs to dist-electron/main/index.js
+          if [ -f "dist-electron/main/index.js" ] || [ -f "dist-electron/main/main.js" ] || [ -f "dist-electron/main.js" ]; then
             echo "✅ Main process build found"
           else
             echo "❌ Main process build missing"
             echo "Build structure:"
-            find dist-electron -name "*.js" | head -10 || true
+            find dist-electron -name "*.js" -maxdepth 2 2>/dev/null | head -10 || ls -R dist-electron/ 2>/dev/null | head -20 || true
             exit 1
           fi
 
-          # Check preload (flexible detection)
-          if find dist-electron -name "preload*" -type f | head -1 | grep -q .; then
+          # Check preload — electron-vite outputs to dist-electron/preload/
+          if [ -d "dist-electron/preload" ] || find dist-electron -name "preload*" -type f 2>/dev/null | head -1 | grep -q .; then
             echo "✅ Preload script found"
           else
             echo "❌ Preload script missing"
             exit 1
           fi
 
-          # Check renderer
-          if [ -d "dist-electron/renderer" ] || [ -d "dist" ]; then
+          # Check renderer — electron-vite outputs to dist/ (separate from dist-electron)
+          if [ -d "dist" ] && [ -n "$(ls dist/ 2>/dev/null)" ]; then
             echo "✅ Renderer build found"
+          elif [ -d "dist-electron/renderer" ]; then
+            echo "✅ Renderer build found (in dist-electron)"
           else
             echo "❌ Renderer build missing"
             exit 1
@@ -523,7 +516,7 @@ jobs:
 
       - name: 📦 Install release dependencies
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # For release builds, install with scripts for platform-specific modules
           npm ci
 

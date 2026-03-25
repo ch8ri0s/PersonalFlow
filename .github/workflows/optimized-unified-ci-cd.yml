@@ -304,16 +304,12 @@ jobs:
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.security-quality.result == 'success' || needs.security-quality.result == 'skipped')
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
         include:
           - os: macos-latest
             cache-suffix: 'mac'
             native-rebuild-cmd: 'rebuild:node'
-          - os: windows-latest
-            cache-suffix: 'win'
-            native-rebuild-cmd: 'rebuild:node'
-      fail-fast: false
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code

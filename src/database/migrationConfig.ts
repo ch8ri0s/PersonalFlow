@@ -81,7 +81,18 @@ class BetterSqliteStorage {
         ORDER BY executed_at
       `);
       const rows = stmt.all() as { name: string }[];
-      return rows.map((row) => row.name);
+      // Normalize extensions: Electron records .ts, compiled MCP uses .js.
+      // Return both variants so umzug matches either file extension.
+      const names = new Set<string>();
+      for (const row of rows) {
+        names.add(row.name);
+        if (row.name.endsWith('.ts')) {
+          names.add(row.name.replace(/\.ts$/, '.js'));
+        } else if (row.name.endsWith('.js')) {
+          names.add(row.name.replace(/\.js$/, '.ts'));
+        }
+      }
+      return Array.from(names);
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -92,13 +103,23 @@ class BetterSqliteStorage {
 }
 
 /**
- * Get the appropriate migrations directory path
- * Handles both development and packaged app scenarios
+ * Get the appropriate migrations directory path and file glob pattern.
+ * Handles dev (TypeScript source), compiled MCP (dist-mcp), and packaged app scenarios.
  */
-function getMigrationsDirectory(): string {
-  // Always use the project root + src/database/migrations for CLI
+function getMigrationsConfig(): { dir: string; glob: string } {
+  // When compiled to dist-mcp, __dirname is dist-mcp/database/
+  // Detect by checking whether this file is inside a dist- directory
+  const selfDir = __dirname;
+  if (selfDir.includes('dist-mcp') || selfDir.includes('dist/')) {
+    // Running from compiled output — migrations are compiled .js files next to this file
+    return { dir: path.join(selfDir, 'migrations'), glob: '*.js' };
+  }
+  // Dev/CLI mode — use TypeScript source files from project root
   const projectRoot = process.cwd();
-  return path.join(projectRoot, 'src', 'database', 'migrations');
+  return {
+    dir: path.join(projectRoot, 'src', 'database', 'migrations'),
+    glob: '*.ts',
+  };
 }
 
 /**
@@ -108,7 +129,7 @@ function getMigrationsDirectory(): string {
  * @returns An Umzug instance configured for the project
  */
 export function createMigrator(db: Database) {
-  const migrationsDir = getMigrationsDirectory();
+  const { dir: migrationsDir, glob: migrationGlob } = getMigrationsConfig();
 
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {
@@ -118,20 +139,26 @@ export function createMigrator(db: Database) {
   // Note: Using dynamic import() for ES modules - no need for ts-node registration
   // TypeScript will be transpiled by the build tooling
 
+  // Load migration module: use require() for compiled CJS (.js), import() for TS source
+  const loadMigration = async (migrationPath: string) => {
+    if (migrationPath.endsWith('.js')) {
+      return require(migrationPath);
+    }
+    const migrationUrl = `file://${migrationPath}`;
+    return import(migrationUrl);
+  };
+
   return new Umzug({
     migrations: {
-      glob: ['*.ts', { cwd: migrationsDir }],
+      glob: [migrationGlob, { cwd: migrationsDir }],
       resolve: (params) => {
         return {
           name: params.name,
           up: async () => {
             simpleLogger.info(`Running migration up: ${params.name}`);
             try {
-              // Use dynamic import() instead of require() for ES modules
               const migrationPath = path.join(migrationsDir, params.name);
-              // Convert to file:// URL for ES module import
-              const migrationUrl = `file://${migrationPath}`;
-              const migration = await import(migrationUrl);
+              const migration = await loadMigration(migrationPath);
 
               const upFn =
                 typeof migration.up === 'function'
@@ -175,11 +202,8 @@ export function createMigrator(db: Database) {
           down: async () => {
             simpleLogger.info(`Running migration down: ${params.name}`);
             try {
-              // Use dynamic import() instead of require() for ES modules
               const migrationPath = path.join(migrationsDir, params.name);
-              // Convert to file:// URL for ES module import
-              const migrationUrl = `file://${migrationPath}`;
-              const migration = await import(migrationUrl);
+              const migration = await loadMigration(migrationPath);
 
               const downFn =
                 typeof migration.down === 'function'
@@ -272,7 +296,7 @@ export function createMigrationFile(name: string): string {
     );
   }
 
-  const migrationsDir = getMigrationsDirectory();
+  const { dir: migrationsDir } = getMigrationsConfig();
 
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {

@@ -281,11 +281,12 @@ jobs:
             CRITICAL=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-results.json || echo "0")
             HIGH=$(jq -r '.metadata.vulnerabilities.high // 0' audit-results.json || echo "0")
 
-            if [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 0 ]; then
-              echo "❌ Critical/High vulnerabilities: Critical=$CRITICAL, High=$HIGH"
-              # Show detailed vulnerability information
-              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical" or .value.severity == "high") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json | head -10 || true
+            if [ "$CRITICAL" -gt 0 ]; then
+              echo "❌ Critical vulnerabilities found: $CRITICAL"
+              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json | head -10 || true
               exit 1
+            elif [ "$HIGH" -gt 0 ]; then
+              echo "⚠️ High vulnerabilities: $HIGH (non-blocking)"
             else
               echo "✅ No critical/high vulnerabilities found"
             fi

@@ -161,10 +161,7 @@ jobs:
             echo "should_build=false" >> $GITHUB_OUTPUT
           fi
 
-          echo "🎯 Execution strategy:"
-          echo "  - Tests: $([ "${{ env.SKIP_TESTS }}" = "true" ] && echo "SKIP" || echo "${test_strategy:-skip}")"
-          echo "  - Security scan: $([ "$should_security_scan" = "true" ] && echo "YES" || echo "NO")"
-          echo "  - Build: $([ "$should_build" = "true" ] && echo "YES" || echo "NO")"
+          echo "🎯 Execution strategy applied"
 
       - name: 🚀 Cache strategy planning
         id: cache-planning

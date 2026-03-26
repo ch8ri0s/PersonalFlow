@@ -3,13 +3,15 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog } from 'electron';
+import { shell, dialog, app } from 'electron';
+import { join } from 'path';
 import * as fs from 'fs';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
+import { getSharedAuditLogService } from './privacyHandlers';
 
 async function exportEncryptedDatabase(
   services: Services
@@ -107,6 +109,25 @@ export function registerSettingsHandlers(
         if (!result) {
           throw new Error('Settings service not available');
         }
+
+        // Audit log for MCP consent changes (Story 32.6)
+        if (params.key === 'mcp_enabled') {
+          try {
+            const auditService = getSharedAuditLogService()();
+            const description = params.value
+              ? 'MCP server access enabled by user'
+              : 'MCP server access disabled by user';
+            await auditService.logEvent('consent_change', description, {
+              integration: 'mcp',
+              processed_locally: true,
+            });
+          } catch (auditError) {
+            logger.warn('Failed to log MCP consent audit entry', {
+              auditError,
+            });
+          }
+        }
+
         logger.info('[SETTINGS-UPDATE-HANDLER] Single update result:', {
           result: JSON.stringify(result, null, 2),
         });
@@ -195,8 +216,15 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
+      const mcpServerPath = join(
+        app.getAppPath(),
+        'dist-mcp',
+        'mcp',
+        'server.js'
+      );
       const result = await services.kgSettingsService?.getDatabaseInfo(
-        paths.dbPath
+        paths.dbPath,
+        mcpServerPath
       );
       if (!result) {
         throw new Error('Settings service not available');

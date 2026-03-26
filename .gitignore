@@ -26,6 +26,7 @@ jspm_packages/
 
 # Build outputs
 dist/
+dist-mcp/
 build/
 out/
 
@@ -57,7 +58,7 @@ Thumbs.db
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-test-database.*
+test-database.db*
 database-dev.*
 
 # Encryption keys

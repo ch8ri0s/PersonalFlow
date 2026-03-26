@@ -60,6 +60,8 @@ interface VirtualizedContactTableProps {
   onSortChange?: (
     sort: { field: string; direction: 'asc' | 'desc' } | null
   ) => void;
+  /** Callback when the set of selected contact IDs changes */
+  onSelectedIdsChange?: (ids: string[]) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -79,6 +81,7 @@ export const VirtualizedContactTable: React.FC<
   serverPagination,
   onServerPaginationChange,
   onSortChange,
+  onSelectedIdsChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -133,6 +136,11 @@ export const VirtualizedContactTable: React.FC<
   }, [rowSelection, contacts]);
 
   const selectedCount = selectedContactIds.length;
+
+  // Notify parent when selection changes
+  useEffect(() => {
+    onSelectedIdsChange?.(selectedContactIds);
+  }, [selectedContactIds, onSelectedIdsChange]);
 
   // Clear selection
   const handleClearSelection = useCallback(() => {

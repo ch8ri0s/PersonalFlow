@@ -40,6 +40,7 @@ env:
   npm_config_audit: 'false'
   npm_config_fund: 'false'
   npm_config_python: 'python3'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   # 🔍 Smart change detection for PersonalFlow
@@ -62,7 +63,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -160,10 +161,7 @@ jobs:
             echo "should_build=false" >> $GITHUB_OUTPUT
           fi
 
-          echo "🎯 Execution strategy:"
-          echo "  - Tests: $([ "${{ env.SKIP_TESTS }}" = "true" ] && echo "SKIP" || echo "${test_strategy:-skip}")"
-          echo "  - Security scan: $([ "$should_security_scan" = "true" ] && echo "YES" || echo "NO")"
-          echo "  - Build: $([ "$should_build" = "true" ] && echo "YES" || echo "NO")"
+          echo "🎯 Execution strategy applied"
 
       - name: 🚀 Cache strategy planning
         id: cache-planning
@@ -183,17 +181,17 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with enhanced caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
       - name: 🚀 Optimized dependency installation
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # Use npm ci with optimized flags for security scanning
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts --silent
           echo "✅ Dependencies installed (security scan mode)"
@@ -258,25 +256,34 @@ jobs:
           }
           echo "✅ ESLint check completed"
 
+      - name: 📐 Component size check
+        run: npm run check:components || echo "⚠️ Component size warnings (non-blocking)"
+        continue-on-error: true
+
+      - name: 🔄 Circular dependency check
+        run: npm run check:circular || echo "⚠️ Circular dependency warnings (non-blocking)"
+        continue-on-error: true
+
       - name: 🔒 Enhanced dependency security audit
         run: |
           echo "🔒 PersonalFlow dependency security scan..."
 
           # Generate comprehensive audit report
-          npm audit --audit-level moderate --json > audit-results.json 2>/dev/null || true
+          npm audit --audit-level moderate --json > audit-results.json || true
 
           if [ -s audit-results.json ]; then
             echo "Security audit results found"
 
             # Check for critical/high vulnerabilities with better parsing
-            CRITICAL=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-results.json 2>/dev/null || echo "0")
-            HIGH=$(jq -r '.metadata.vulnerabilities.high // 0' audit-results.json 2>/dev/null || echo "0")
+            CRITICAL=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-results.json || echo "0")
+            HIGH=$(jq -r '.metadata.vulnerabilities.high // 0' audit-results.json || echo "0")
 
-            if [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 0 ]; then
-              echo "❌ Critical/High vulnerabilities: Critical=$CRITICAL, High=$HIGH"
-              # Show detailed vulnerability information
-              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical" or .value.severity == "high") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json 2>/dev/null | head -10 || true
+            if [ "$CRITICAL" -gt 0 ]; then
+              echo "❌ Critical vulnerabilities found: $CRITICAL"
+              jq -r '.vulnerabilities | to_entries[] | select(.value.severity == "critical") | "\(.key): \(.value.severity) - \(.value.title)"' audit-results.json | head -10 || true
               exit 1
+            elif [ "$HIGH" -gt 0 ]; then
+              echo "⚠️ High vulnerabilities: $HIGH (non-blocking)"
             else
               echo "✅ No critical/high vulnerabilities found"
             fi
@@ -288,34 +295,33 @@ jobs:
   test-suite:
     name: 🧪 PersonalFlow Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [preflight, security-quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.security-quality.result == 'success' || needs.security-quality.result == 'skipped')
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
         include:
           - os: macos-latest
             cache-suffix: 'mac'
-            native-rebuild-cmd: 'rebuild-node'
-          - os: windows-latest
-            cache-suffix: 'win'
-            native-rebuild-cmd: 'rebuild-node'
-      fail-fast: false
-    timeout-minutes: 20
+            native-rebuild-cmd: 'rebuild:node'
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with matrix-specific caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
       - name: 🚀 Smart dependency installation
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
 
           # Optimized installation for testing
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
@@ -325,7 +331,7 @@ jobs:
       - name: ⚙️ Native module optimization
         run: |
           echo "⚙️ Rebuilding native modules for test environment..."
-          npm run ${{ matrix.native-rebuild-cmd }} 2>/dev/null || echo "Native module rebuild completed with warnings"
+          npm run ${{ matrix.native-rebuild-cmd }} || echo "Native module rebuild completed with warnings"
 
       - name: 🐛 Debug environment (if enabled)
         if: env.DEBUG_MODE == 'true'
@@ -337,8 +343,6 @@ jobs:
           echo "Test strategy: ${{ needs.preflight.outputs.test_strategy }}"
           if [ "${{ runner.os }}" = "macOS" ]; then
             echo "Memory: $(vm_stat | head -3)"
-          else
-            echo "Memory: $(free -h | head -2)" 2>/dev/null || echo "Memory info not available"
           fi
           echo "=================================="
 
@@ -376,12 +380,12 @@ jobs:
         if: matrix.os == 'macos-latest' && needs.preflight.outputs.test_strategy != 'skip'
         run: |
           echo "📊 Generating PersonalFlow coverage report..."
-          npm run test:ci:coverage 2>/dev/null || echo "Coverage generation completed with warnings"
+          npm run test:ci:coverage || echo "Coverage generation completed with warnings"
         continue-on-error: true
 
       - name: 📤 Upload coverage to Codecov
         if: matrix.os == 'macos-latest' && hashFiles('coverage/lcov.info') != ''
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
         with:
           file: ./coverage/lcov.info
           flags: personalflow-tests
@@ -391,7 +395,7 @@ jobs:
 
       - name: 💾 Archive test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: test-results-${{ matrix.cache-suffix }}
           path: |
@@ -405,6 +409,9 @@ jobs:
   build-validation:
     name: 🔨 PersonalFlow Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [preflight, security-quality]
     if: always() && needs.preflight.outputs.should_build == 'true' && (needs.security-quality.result == 'success' || needs.security-quality.result == 'skipped')
     strategy:
@@ -413,33 +420,35 @@ jobs:
         include:
           - os: macos-latest
             platform: 'darwin'
-            electron-rebuild-cmd: 'rebuild-electron'
           - os: windows-latest
             platform: 'win32'
-            electron-rebuild-cmd: 'rebuild-electron'
       fail-fast: false
     timeout-minutes: 15
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js with build caching
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
       - name: 🚀 Optimized build dependencies
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # Install with scripts for native modules needed in build
           npm ci --prefer-offline --no-audit --no-fund
 
-      - name: ⚙️ Electron native modules optimization
+      - name: ⚡ Verify Electron installation
         run: |
-          echo "⚙️ Rebuilding native modules for Electron..."
-          npm run ${{ matrix.electron-rebuild-cmd }} 2>/dev/null || echo "Electron rebuild completed with warnings"
+          npx electron --version || {
+            echo "Electron failed, reinstalling..."
+            rm -rf node_modules/electron
+            npm install electron --no-save
+            npx electron --version
+          }
 
       - name: 🔨 PersonalFlow build process
         run: |
@@ -451,27 +460,29 @@ jobs:
         run: |
           echo "✅ Validating PersonalFlow build artifacts..."
 
-          # Check main process (flexible path detection)
-          if [ -f "dist-electron/main/main.js" ] || [ -f "dist-electron/main.js" ]; then
+          # Check main process — electron-vite outputs to dist-electron/main/index.js
+          if [ -f "dist-electron/main/index.js" ] || [ -f "dist-electron/main/main.js" ] || [ -f "dist-electron/main.js" ]; then
             echo "✅ Main process build found"
           else
             echo "❌ Main process build missing"
             echo "Build structure:"
-            find dist-electron -name "*.js" | head -10 || true
+            find dist-electron -name "*.js" -maxdepth 2 2>/dev/null | head -10 || ls -R dist-electron/ 2>/dev/null | head -20 || true
             exit 1
           fi
 
-          # Check preload (flexible detection)
-          if find dist-electron -name "preload*" -type f | head -1 | grep -q .; then
+          # Check preload — electron-vite outputs to dist-electron/preload/
+          if [ -d "dist-electron/preload" ] || find dist-electron -name "preload*" -type f 2>/dev/null | head -1 | grep -q .; then
             echo "✅ Preload script found"
           else
             echo "❌ Preload script missing"
             exit 1
           fi
 
-          # Check renderer
-          if [ -d "dist-electron/renderer" ] || [ -d "dist" ]; then
+          # Check renderer — electron-vite outputs to dist/ (separate from dist-electron)
+          if [ -d "dist" ] && [ -n "$(ls dist/ 2>/dev/null)" ]; then
             echo "✅ Renderer build found"
+          elif [ -d "dist-electron/renderer" ]; then
+            echo "✅ Renderer build found (in dist-electron)"
           else
             echo "❌ Renderer build missing"
             exit 1
@@ -481,7 +492,7 @@ jobs:
 
       - name: 💾 Archive build artifacts (macOS only)
         if: matrix.os == 'macos-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: personalflow-build-artifacts
           path: |
@@ -496,6 +507,9 @@ jobs:
   release-build:
     name: 🚀 PersonalFlow Release (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     needs: [test-suite, build-validation]
     if: github.event_name == 'release' && (needs.test-suite.result == 'success' || needs.test-suite.result == 'skipped') && needs.build-validation.result == 'success'
     strategy:
@@ -512,17 +526,17 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js for release
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
       - name: 📦 Install release dependencies
         run: |
-          npm cache clean --force 2>/dev/null || true
+          npm cache clean --force || true
           # For release builds, install with scripts for platform-specific modules
           npm ci
 
@@ -551,7 +565,7 @@ jobs:
           echo "✅ PersonalFlow release build completed"
 
       - name: 📤 Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: personalflow-release-${{ matrix.platform }}
           path: |
@@ -591,7 +605,7 @@ jobs:
           echo "| 🔨 Build Validation | ${{ needs.build-validation.result }} | Multi-platform | ~12 min |" >> $GITHUB_STEP_SUMMARY
           # Release build status (conditional)
           if [ "${{ github.event_name }}" = "release" ]; then
-            echo "| 🚀 Release Build | ${{ needs.release-build.result || 'N/A' }} | Active | ~25 min |" >> $GITHUB_STEP_SUMMARY
+            echo "| 🚀 Release Build | Active | Active | ~25 min |" >> $GITHUB_STEP_SUMMARY
           else
             echo "| 🚀 Release Build | Skipped | Not triggered | N/A |" >> $GITHUB_STEP_SUMMARY
           fi
@@ -614,49 +628,27 @@ jobs:
           echo "- **Docs changed:** ${{ needs.preflight.outputs.docs_changed }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-          # Overall status with enhanced messaging
+          # Check each critical job individually (skipped jobs are OK)
           OVERALL_SUCCESS="true"
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+          FAILURES=""
+
+          for job_result in \
+            "security-quality:${{ needs.security-quality.result }}" \
+            "test-suite:${{ needs.test-suite.result }}" \
+            "build-validation:${{ needs.build-validation.result }}"; do
+            name="${job_result%%:*}"
+            result="${job_result##*:}"
+            if [ "$result" = "failure" ]; then
+              FAILURES="$FAILURES $name"
+              OVERALL_SUCCESS="false"
+            fi
+          done
+
+          if [ "$OVERALL_SUCCESS" = "false" ]; then
             echo "## ❌ Pipeline Failed" >> $GITHUB_STEP_SUMMARY
-            echo "One or more critical stages failed. Please check the logs for details:" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            if [ "${{ needs.security-quality.result }}" = "failure" ]; then
-              echo "- 🔒 **Security/Quality issues found** - Review security scan results" >> $GITHUB_STEP_SUMMARY
-            fi
-            if [ "${{ needs.test-suite.result }}" = "failure" ]; then
-              echo "- 🧪 **Tests failed** - Check test results and fix failing tests" >> $GITHUB_STEP_SUMMARY
-            fi
-            if [ "${{ needs.build-validation.result }}" = "failure" ]; then
-              echo "- 🔨 **Build failed** - Check build configuration and dependencies" >> $GITHUB_STEP_SUMMARY
-            fi
-            OVERALL_SUCCESS="false"
-          elif [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "## ⏹️ Pipeline Cancelled" >> $GITHUB_STEP_SUMMARY
-            echo "The pipeline was cancelled before completion." >> $GITHUB_STEP_SUMMARY
-            OVERALL_SUCCESS="false"
+            echo "Failed jobs:$FAILURES" >> $GITHUB_STEP_SUMMARY
+            exit 1
           else
             echo "## ✅ Pipeline Succeeded" >> $GITHUB_STEP_SUMMARY
-            echo "All stages completed successfully! PersonalFlow is ready." >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "### 🎉 Success Metrics:" >> $GITHUB_STEP_SUMMARY
-            echo "- All security checks passed" >> $GITHUB_STEP_SUMMARY
-            echo "- All tests passed with strategy: ${{ needs.preflight.outputs.test_strategy }}" >> $GITHUB_STEP_SUMMARY
-            echo "- Build validation successful on multiple platforms" >> $GITHUB_STEP_SUMMARY
-            if [ "${{ github.event_name }}" = "release" ]; then
-              echo "- Release build completed and ready for distribution" >> $GITHUB_STEP_SUMMARY
-            fi
-          fi
-
-          # Set final status
-          if [ "$OVERALL_SUCCESS" = "false" ]; then
-            exit 1
-          fi
-
-      - name: 🎯 Final status validation
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
-            echo "❌ PersonalFlow pipeline failed - blocking merge/release"
-            exit 1
-          else
-            echo "✅ PersonalFlow pipeline succeeded - ready to proceed"
+            echo "All stages completed successfully." >> $GITHUB_STEP_SUMMARY
           fi

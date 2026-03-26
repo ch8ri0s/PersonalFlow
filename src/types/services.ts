@@ -574,10 +574,6 @@ export interface SecureStorageService {
   deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
   generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
   isAvailable(): boolean;
-  migrateKeyToSecureStorage(
-    keyId: string,
-    oldKeyPath: string
-  ): Promise<ServiceResult<Buffer | null>>;
   listStoredKeys(): Promise<ServiceResult<string[]>>;
   getStorageStatus(): Promise<
     ServiceResult<{

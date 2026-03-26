@@ -5,6 +5,7 @@
  */
 import { app, BrowserWindow } from 'electron';
 import { join, dirname } from 'path';
+import { homedir } from 'os';
 import fs from 'fs';
 import { logger } from '../utils/logger';
 
@@ -30,7 +31,12 @@ export const paths: ApplicationPaths = {
     if (process.env.ELECTRON_USER_DATA) {
       return process.env.ELECTRON_USER_DATA;
     }
-    return app.getPath('userData');
+    // Headless mode (MCP server, tests) — app is not available
+    try {
+      return app.getPath('userData');
+    } catch {
+      return join(homedir(), '.personalflow', 'data');
+    }
   },
   get dbPath() {
     // Use separate database for development vs production

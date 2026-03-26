@@ -108,7 +108,9 @@ describe('ExportService', () => {
 
     mockEntityService = {
       batchGet: vi.fn().mockImplementation(async (ids: string[]) => {
-        const results = ids.map((id: string) => allEntities[id]).filter(Boolean);
+        const results = ids
+          .map((id: string) => allEntities[id])
+          .filter(Boolean);
         return { success: true, data: results };
       }),
       queryEntities: vi.fn().mockResolvedValue({
@@ -118,31 +120,58 @@ describe('ExportService', () => {
     };
 
     mockRelationshipService = {
-      getBatchRelationships: vi.fn().mockImplementation(async (entityIds: string[]) => {
-        const relationsMap: Record<string, any[]> = {};
-        for (const entityId of entityIds) {
-          if (entityId === 'c1') {
-            relationsMap[entityId] = [
-              { id: 'r1', from_entity_id: 'c1', to_entity_id: 'e1', relation_type: 'has_email', is_current: true },
-              { id: 'r2', from_entity_id: 'c1', to_entity_id: 'p1', relation_type: 'has_phone', is_current: true },
-              {
-                id: 'r3', from_entity_id: 'c1', to_entity_id: 'co1', relation_type: 'works_at',
-                is_current: true, properties: { job_title: 'Engineer' },
-              },
-            ];
-          } else {
-            relationsMap[entityId] = [];
+      getBatchRelationships: vi
+        .fn()
+        .mockImplementation(async (entityIds: string[]) => {
+          const relationsMap: Record<string, any[]> = {};
+          for (const entityId of entityIds) {
+            if (entityId === 'c1') {
+              relationsMap[entityId] = [
+                {
+                  id: 'r1',
+                  from_entity_id: 'c1',
+                  to_entity_id: 'e1',
+                  relation_type: 'has_email',
+                  is_current: true,
+                },
+                {
+                  id: 'r2',
+                  from_entity_id: 'c1',
+                  to_entity_id: 'p1',
+                  relation_type: 'has_phone',
+                  is_current: true,
+                },
+                {
+                  id: 'r3',
+                  from_entity_id: 'c1',
+                  to_entity_id: 'co1',
+                  relation_type: 'works_at',
+                  is_current: true,
+                  properties: { job_title: 'Engineer' },
+                },
+              ];
+            } else {
+              relationsMap[entityId] = [];
+            }
           }
-        }
-        return { success: true, data: relationsMap };
-      }),
+          return { success: true, data: relationsMap };
+        }),
     };
 
     mockDb = {
       isConnected: vi.fn().mockReturnValue(true),
+      db: {
+        prepare: vi.fn().mockReturnValue({
+          all: vi.fn().mockReturnValue([{ id: 'c1' }, { id: 'c2' }]),
+        }),
+      },
     } as any;
 
-    exportService = new ExportService(mockDb, mockEntityService, mockRelationshipService);
+    exportService = new ExportService(
+      mockDb,
+      mockEntityService,
+      mockRelationshipService
+    );
   });
 
   describe('getExportableFields', () => {
@@ -175,7 +204,10 @@ describe('ExportService', () => {
 
   describe('exportToVCard', () => {
     it('should export contacts to vCard 4.0 format', async () => {
-      const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c1'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(1);
@@ -194,21 +226,24 @@ describe('ExportService', () => {
     it('should include email addresses in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('EMAIL;TYPE=WORK:john@example.com');
     });
 
     it('should include phone numbers in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('TEL;TYPE=MOBILE:+1234567890');
     });
 
     it('should include organization and title in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('ORG:Acme Corp');
       expect(content).toContain('TITLE:Engineer');
     });
@@ -216,24 +251,30 @@ describe('ExportService', () => {
     it('should include bio as NOTE in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('NOTE:Software engineer');
     });
 
     it('should include REV timestamp in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toMatch(/REV:\d{8}T\d{6}Z/);
     });
 
     it('should export multiple contacts', async () => {
-      const result = await exportService.exportToVCard(['c1', 'c2'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c1', 'c2'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(2);
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const vcardCount = (content.match(/BEGIN:VCARD/g) || []).length;
       expect(vcardCount).toBe(2);
     });
@@ -241,14 +282,25 @@ describe('ExportService', () => {
     it('should escape special characters in vCard values', async () => {
       const specialContact = {
         ...contact1,
-        properties: { first_name: 'John, Jr.', last_name: 'Doe;Smith', bio: 'Line1\nLine2' },
+        properties: {
+          first_name: 'John, Jr.',
+          last_name: 'Doe;Smith',
+          bio: 'Line1\nLine2',
+        },
       };
-      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [specialContact] });
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: true,
+        data: [specialContact],
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c1: [] },
+      });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('FN:John\\, Jr. Doe\\;Smith');
       expect(content).toContain('NOTE:Line1\\nLine2');
     });
@@ -258,17 +310,25 @@ describe('ExportService', () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf', onProgress);
 
       expect(onProgress).toHaveBeenCalled();
-      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1][0];
+      const lastCall =
+        onProgress.mock.calls[onProgress.mock.calls.length - 1][0];
       expect(lastCall.percentage).toBe(100);
     });
 
     it('should handle contact with no relations gracefully', async () => {
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c2: [] } });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c2: [] },
+      });
 
-      const result = await exportService.exportToVCard(['c2'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c2'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('FN:Jane Smith');
       expect(content).not.toContain('EMAIL');
       expect(content).not.toContain('TEL');
@@ -295,7 +355,8 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const headerLine = content.split('\n')[0];
       expect(headerLine).toBe('First Name,Last Name,Email');
     });
@@ -307,7 +368,8 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const lines = content.split('\n');
       expect(lines.length).toBe(2); // header + 1 data row
       expect(lines[1]).toContain('John');
@@ -321,19 +383,39 @@ describe('ExportService', () => {
         success: true,
         data: {
           c1: [
-            { id: 'r1', from_entity_id: 'c1', to_entity_id: 'e1', relation_type: 'has_email', is_current: true },
-            { id: 'r2', from_entity_id: 'c1', to_entity_id: 'e2', relation_type: 'has_email', is_current: true },
+            {
+              id: 'r1',
+              from_entity_id: 'c1',
+              to_entity_id: 'e1',
+              relation_type: 'has_email',
+              is_current: true,
+            },
+            {
+              id: 'r2',
+              from_entity_id: 'c1',
+              to_entity_id: 'e2',
+              relation_type: 'has_email',
+              is_current: true,
+            },
           ],
         },
       });
       mockEntityService.batchGet.mockImplementation(async (ids: string[]) => {
-        const entities: Record<string, any> = { c1: contact1, e1: email1, e2: email2 };
-        return { success: true, data: ids.map((id: string) => entities[id]).filter(Boolean) };
+        const entities: Record<string, any> = {
+          c1: contact1,
+          e1: email1,
+          e2: email2,
+        };
+        return {
+          success: true,
+          data: ids.map((id: string) => entities[id]).filter(Boolean),
+        };
       });
 
       await exportService.exportToCsv(['c1'], ['email'], '/tmp/export.csv');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain('john@example.com; john2@example.com');
     });
@@ -345,7 +427,8 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain('Acme Corp');
       expect(dataLine).toContain('Engineer');
@@ -356,12 +439,23 @@ describe('ExportService', () => {
         ...contact1,
         properties: { first_name: 'John, Jr.', last_name: 'Doe', bio: '' },
       };
-      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [commaContact] });
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: true,
+        data: [commaContact],
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c1: [] },
+      });
 
-      await exportService.exportToCsv(['c1'], ['first_name'], '/tmp/export.csv');
+      await exportService.exportToCsv(
+        ['c1'],
+        ['first_name'],
+        '/tmp/export.csv'
+      );
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toBe('"John, Jr."');
     });
@@ -369,14 +463,29 @@ describe('ExportService', () => {
     it('should protect against CSV formula injection', async () => {
       const formulaContact = {
         ...contact1,
-        properties: { first_name: '=1+1', last_name: '@SUM(A1:A10)', bio: '+cmd|/c calc' },
+        properties: {
+          first_name: '=1+1',
+          last_name: '@SUM(A1:A10)',
+          bio: '+cmd|/c calc',
+        },
       };
-      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [formulaContact] });
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: true,
+        data: [formulaContact],
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c1: [] },
+      });
 
-      await exportService.exportToCsv(['c1'], ['first_name', 'last_name', 'bio'], '/tmp/export.csv');
+      await exportService.exportToCsv(
+        ['c1'],
+        ['first_name', 'last_name', 'bio'],
+        '/tmp/export.csv'
+      );
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain("'=1+1");
       expect(dataLine).toContain("'@SUM(A1:A10)");
@@ -404,7 +513,8 @@ describe('ExportService', () => {
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(2);
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       const lines = content.split('\n');
       expect(lines.length).toBe(3); // header + 2 data rows
     });
@@ -427,7 +537,12 @@ describe('ExportService', () => {
       const progressUpdates: any[] = [];
       const onProgress = vi.fn((p) => progressUpdates.push({ ...p }));
 
-      await exportService.exportToCsv(['c1'], ['first_name'], '/tmp/export.csv', onProgress);
+      await exportService.exportToCsv(
+        ['c1'],
+        ['first_name'],
+        '/tmp/export.csv',
+        onProgress
+      );
 
       expect(onProgress).toHaveBeenCalled();
       const phases = progressUpdates.map((p) => p.phase);
@@ -442,12 +557,19 @@ describe('ExportService', () => {
         ...contact1,
         properties: { first_name: 'John', last_name: '', bio: '' },
       };
-      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [firstNameOnly] });
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: true,
+        data: [firstNameOnly],
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c1: [] },
+      });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('FN:John');
       expect(content).toContain('N:;John;;;');
     });
@@ -457,13 +579,93 @@ describe('ExportService', () => {
         ...contact1,
         properties: { first_name: '', last_name: '', bio: '' },
       };
-      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [noNameContact] });
-      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: true,
+        data: [noNameContact],
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: { c1: [] },
+      });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('FN:Unknown');
+    });
+  });
+
+  describe('export all contacts (empty contactIds)', () => {
+    // Mock entityService.queryEntities for "export all" tests
+    beforeEach(() => {
+      mockEntityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [{ id: 'c1' }, { id: 'c2' }],
+          total: 2,
+          limit: 100000,
+          offset: 0,
+        },
+      });
+    });
+
+    it('should export all contacts when contactIds is empty', async () => {
+      const result = await exportService.exportToVCard([], '/tmp/export.vcf');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.count).toBe(2);
+      expect(mockEntityService.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact' },
+        { limit: 100000 }
+      );
+    });
+
+    it('should export all contacts to CSV when contactIds is empty', async () => {
+      const result = await exportService.exportToCsv(
+        [],
+        ['first_name', 'last_name'],
+        '/tmp/export.csv'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.count).toBe(2);
+
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      const lines = content.split('\n');
+      expect(lines.length).toBe(3); // header + 2 data rows
+    });
+
+    it('should export only 1 contact when specific contactId is provided', async () => {
+      const result = await exportService.exportToVCard(
+        ['c1'],
+        '/tmp/export.vcf'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.count).toBe(1);
+
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      const vcardCount = (content.match(/BEGIN:VCARD/g) || []).length;
+      expect(vcardCount).toBe(1);
+    });
+
+    it('should export only 1 contact to CSV when specific contactId is provided', async () => {
+      const result = await exportService.exportToCsv(
+        ['c1'],
+        ['first_name', 'last_name'],
+        '/tmp/export.csv'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.count).toBe(1);
+
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      const lines = content.split('\n');
+      expect(lines.length).toBe(2); // header + 1 data row
     });
   });
 
@@ -471,7 +673,10 @@ describe('ExportService', () => {
     it('should skip non-existent contacts', async () => {
       mockEntityService.batchGet.mockResolvedValue({ success: true, data: [] });
 
-      const result = await exportService.exportToVCard(['nonexistent'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['nonexistent'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(0);
@@ -483,16 +688,25 @@ describe('ExportService', () => {
         data: [{ ...contact1, type: 'Company' }],
       });
 
-      const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c1'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(0);
     });
 
     it('should handle entity service failure gracefully', async () => {
-      mockEntityService.batchGet.mockResolvedValue({ success: false, error: 'DB error' });
+      mockEntityService.batchGet.mockResolvedValue({
+        success: false,
+        error: 'DB error',
+      });
 
-      const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c1'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(0);
@@ -504,10 +718,14 @@ describe('ExportService', () => {
         error: 'Relations error',
       });
 
-      const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
+      const result = await exportService.exportToVCard(
+        ['c1'],
+        '/tmp/export.vcf'
+      );
 
       expect(result.success).toBe(true);
-      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
       expect(content).toContain('FN:John Doe');
       // No email/phone since relations failed
       expect(content).not.toContain('EMAIL');

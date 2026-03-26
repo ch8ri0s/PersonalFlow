@@ -28,12 +28,15 @@ export interface ExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contactIds: string[];
+  /** Total contact count to display when exporting all (contactIds is empty) */
+  totalContacts?: number;
 }
 
 export const ExportDialog: React.FC<ExportDialogProps> = ({
   open,
   onOpenChange,
   contactIds,
+  totalContacts,
 }) => {
   const { t } = useTranslation();
   const {
@@ -84,6 +87,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     onOpenChange(false);
   }, [onOpenChange]);
 
+  // Effective count: specific selection or total contacts
+  const displayCount =
+    contactIds.length > 0 ? contactIds.length : (totalContacts ?? 0);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg" data-testid="export-dialog">
@@ -94,8 +101,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           </DialogTitle>
           <DialogDescription>
             {t('export.description', {
-              count: contactIds.length,
-              defaultValue: `Export ${contactIds.length} contact(s) to a file.`,
+              count: displayCount,
+              defaultValue: `Export ${displayCount} contact(s) to a file.`,
             })}
           </DialogDescription>
         </DialogHeader>
@@ -123,7 +130,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
             selectedFields={selectedFields}
             onFieldToggle={handleFieldToggle}
             onSelectAllFields={handleSelectAllFields}
-            contactCount={contactIds.length}
+            contactCount={displayCount}
             onExport={handleExport}
             onCancel={handleClose}
           />

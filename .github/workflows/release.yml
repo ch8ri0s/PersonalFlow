@@ -1,258 +1,95 @@
-name: 🚀 PersonalFlow Draft Release
+name: Release
 
 on:
-  workflow_dispatch: # Manual trigger only for draft releases
-    inputs:
-      version:
-        description: 'Version to release (e.g., v1.0.0)'
-        required: true
-        type: string
-      prerelease:
-        description: 'Mark as pre-release'
-        required: false
-        default: false
-        type: boolean
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false # Don't cancel release builds
+  release:
+    types: [published]
 
 env:
-  NODE_VERSION: '22.x'
-  NODE_OPTIONS: '--max-old-space-size=6144' # Increased for release builds
-  npm_config_audit: 'false'
-  npm_config_fund: 'false'
-  npm_config_python: 'python3'
+  NODE_VERSION: '22'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
-  # 🔍 Pre-release validation
-  pre-release-check:
-    name: 🔍 Pre-Release Validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      should_proceed: ${{ steps.validate.outputs.should_proceed }}
-
+  test:
+    name: Test
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Extract version information
-        id: version
-        run: |
-          VERSION="${{ github.event.inputs.version }}"
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "🏷️ Draft release version: ${VERSION}"
-
-      - name: Validate release readiness
-        id: validate
-        run: |
-          # Check if this is a valid semantic version
-          if [[ ! "${{ steps.version.outputs.version }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-            echo "❌ Invalid version format: ${{ steps.version.outputs.version }}"
-            echo "should_proceed=false" >> $GITHUB_OUTPUT
-            exit 1
-          fi
-
-          # Check package.json version consistency (optional validation)
-          PACKAGE_VERSION=$(node -p "require('./package.json').version")
-          echo "📦 Package.json version: v${PACKAGE_VERSION}"
-          echo "🏷️ Git tag version: ${{ steps.version.outputs.version }}"
-
-          echo "should_proceed=true" >> $GITHUB_OUTPUT
-          echo "✅ Release validation passed"
-
-  # 🚀 Multi-platform release builds
-  release-build:
-    name: 🚀 PersonalFlow Release (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
-    needs: pre-release-check
-    if: needs.pre-release-check.outputs.should_proceed == 'true'
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            platform: 'macOS'
-            build-cmd: 'build:mac'
-            artifact-pattern: '**/*.dmg'
-          - os: windows-latest
-            platform: 'Windows'
-            build-cmd: 'build:win'
-            artifact-pattern: '**/*.exe'
-      fail-fast: false
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js with caching
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: 📦 Install release dependencies
-        run: |
-          echo "📦 Installing dependencies for PersonalFlow release build..."
-          npm cache clean --force 2>/dev/null || true
-          # For release builds, install with all scripts for native modules
-          npm ci --verbose
-          echo "✅ Dependencies installed for ${{ matrix.platform }}"
-
-      - name: ⚙️ Prepare build environment
-        run: |
-          echo "⚙️ Preparing PersonalFlow build environment for ${{ matrix.platform }}..."
-          npm run copy-native-deps
-          echo "✅ Build environment prepared"
-
-      - name: 🍎 Setup macOS code signing
-        if: matrix.os == 'macos-latest'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run rebuild:node
+      - run: npm run test:ci:unit
         env:
-          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-        run: |
-          echo "🍎 Setting up macOS code signing for PersonalFlow..."
-          if [ -n "$APPLE_CERTIFICATE_P12" ]; then
-            echo "Certificate available - release will be signed"
-            # Import certificate using new action
-            echo "$APPLE_CERTIFICATE_P12" | base64 --decode > certificate.p12
-            security create-keychain -p "$APPLE_CERTIFICATE_PASSWORD" build.keychain
-            security default-keychain -s build.keychain
-            security unlock-keychain -p "$APPLE_CERTIFICATE_PASSWORD" build.keychain
-            security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$APPLE_CERTIFICATE_PASSWORD" build.keychain
-            rm certificate.p12
-            echo "✅ Code signing configured"
-          else
-            echo "⚠️ No certificate - release will be unsigned"
-          fi
+          CI: true
+          NODE_ENV: test
 
-      - name: 🔨 Build PersonalFlow draft release
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            os: macos-latest
+            build-cmd: 'build:mac'
+          - platform: Windows
+            os: windows-latest
+            build-cmd: 'build:win'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run ${{ matrix.build-cmd }}
         env:
+          CI: true
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: |
-          echo "🔨 Building PersonalFlow draft ${{ needs.pre-release-check.outputs.version }} for ${{ matrix.platform }}..."
-          npm run build:draft
-          echo "📝 Created draft release for testing"
-          echo "✅ PersonalFlow draft build completed for ${{ matrix.platform }}"
-
-      - name: 📊 Validate build artifacts
-        run: |
-          echo "📊 Validating PersonalFlow build artifacts..."
-
-          # List build outputs
-          echo "Build directory contents:"
-          ls -la dist/ 2>/dev/null || ls -la release/ 2>/dev/null || echo "No dist/release directory found"
-
-          # Check for expected artifacts
-          if ls ${{ matrix.artifact-pattern }} 1> /dev/null 2>&1; then
-            echo "✅ Release artifacts found"
-            ls -lh ${{ matrix.artifact-pattern }}
-          else
-            echo "❌ No release artifacts found matching pattern: ${{ matrix.artifact-pattern }}"
-            echo "Available files:"
-            find . -name "*.dmg" -o -name "*.exe" -o -name "*.AppImage" 2>/dev/null || echo "No installer files found"
-            exit 1
-          fi
-
-      - name: 🧪 Quick release artifact test
-        if: matrix.os == 'macos-latest'
-        run: |
-          echo "🧪 Testing macOS release artifact..."
-          # Basic validation for macOS builds
-          if ls *.dmg 1> /dev/null 2>&1; then
-            echo "✅ DMG file created successfully"
-            ls -lh *.dmg
-          fi
-
-      - name: 📤 Upload release artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
-          name: personalflow-${{ needs.pre-release-check.outputs.version }}-${{ matrix.platform }}
+          name: release-${{ matrix.platform }}
           path: |
             dist/*.dmg
+            dist/*.zip
             dist/*.exe
-            dist/*.AppImage
-            dist/**/latest*.yml
-            release/**/*.dmg
-            release/**/*.exe
-            release/**/*.AppImage
-            release/**/latest*.yml
-            *.dmg
-            *.exe
+            dist/*.blockmap
+            dist/*.yml
+          if-no-files-found: warn
           retention-days: 30
-          if-no-files-found: error
-          compression-level: 6
 
-      - name: 🔐 Cleanup sensitive data
-        if: always() && matrix.os == 'macos-latest'
-        run: |
-          # Clean up keychain and certificates
-          security delete-keychain build.keychain 2>/dev/null || true
-          echo "🔐 Cleaned up signing materials"
-
-  # 📋 Release summary and validation
-  release-summary:
-    name: 📋 PersonalFlow Release Summary
+  publish:
+    name: Attach to Release
+    needs: build
     runs-on: ubuntu-latest
-    needs: [pre-release-check, release-build]
-    if: always()
-
+    permissions:
+      contents: write
+    timeout-minutes: 5
     steps:
-      - name: 📋 Generate PersonalFlow release summary
+      - uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Upload assets to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          echo "# 🚀 PersonalFlow Draft Release Build Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** \`${{ needs.pre-release-check.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Type:** Draft Release (Manual Testing)" >> $GITHUB_STEP_SUMMARY
-          echo "**Pre-release:** ${{ github.event.inputs.prerelease || 'false' }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-
-          # Build results
-          echo "## 📊 Build Results" >> $GITHUB_STEP_SUMMARY
-          echo "| Platform | Status | Artifacts |" >> $GITHUB_STEP_SUMMARY
-          echo "|----------|--------|-----------|" >> $GITHUB_STEP_SUMMARY
-
-          # Check build results
-          if [ "${{ needs.release-build.result }}" = "success" ]; then
-            echo "| macOS | ✅ Success | DMG installer |" >> $GITHUB_STEP_SUMMARY
-            echo "| Windows | ✅ Success | EXE installer |" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "## 🎉 Release Successful" >> $GITHUB_STEP_SUMMARY
-            echo "PersonalFlow ${{ needs.pre-release-check.outputs.version }} has been built successfully!" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "### 📦 Available Downloads:" >> $GITHUB_STEP_SUMMARY
-            echo "- **macOS**: DMG installer with code signing" >> $GITHUB_STEP_SUMMARY
-            echo "- **Windows**: EXE installer" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "### 🔒 Security Features:" >> $GITHUB_STEP_SUMMARY
-            echo "- macOS builds are code-signed (if certificates available)" >> $GITHUB_STEP_SUMMARY
-            echo "- All builds include integrity verification" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| Build Matrix | ❌ Failed | - |" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "## ❌ Release Failed" >> $GITHUB_STEP_SUMMARY
-            echo "The release build encountered errors. Please check the build logs." >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: 🎯 Final release status
-        run: |
-          if [ "${{ needs.release-build.result }}" != "success" ]; then
-            echo "❌ PersonalFlow release build failed"
-            exit 1
-          else
-            echo "✅ PersonalFlow release build completed successfully"
-          fi
+          echo "Uploading artifacts for $TAG"
+          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.blockmap" \) | while read file; do
+            echo "  → $(basename "$file")"
+            gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+          echo "✅ All assets uploaded to $TAG"

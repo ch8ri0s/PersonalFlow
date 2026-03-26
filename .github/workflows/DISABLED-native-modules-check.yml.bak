@@ -13,6 +13,9 @@ on:
       - main
       - dev
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   check-native-modules:
     name: Verify Native Modules Build
@@ -30,7 +33,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -68,7 +71,7 @@ jobs:
       - name: Run Native Module Tests
         run: |
           node -e "require('better-sqlite3-multiple-ciphers')"
-          node -e "require('bcrypt')"
+          node -e "require('bcryptjs')"
         timeout-minutes: 5
 
   build-test:
@@ -82,7 +85,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

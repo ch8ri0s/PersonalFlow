@@ -147,6 +147,13 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['mac', 'contacts', 'sync', 'import'],
       tabId: 'integrations',
     },
+    {
+      id: 'mcp-server',
+      title: tSettings('items.mcpServer.title'),
+      description: tSettings('items.mcpServer.description'),
+      keywords: ['mcp', 'agent', 'ai', 'access', 'protocol'],
+      tabId: 'integrations',
+    },
     // AI tab
     {
       id: 'ai-model',

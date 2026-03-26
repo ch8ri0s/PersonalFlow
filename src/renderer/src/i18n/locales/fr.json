@@ -59,7 +59,8 @@
     "unknown": "Inconnu",
     "notSet": "Non défini",
     "source": "Source",
-    "status": "Statut"
+    "status": "Statut",
+    "done": "Terminé"
   },
   "notes": {
     "editNote": "Modifier la note",
@@ -631,6 +632,10 @@
       "deduplication": {
         "title": "Déduplication",
         "description": "Configurez les seuils de détection des doublons"
+      },
+      "mcpServer": {
+        "title": "Accès Agent IA (MCP)",
+        "description": "Permettre aux agents IA de lire et écrire les données de contact via MCP"
       }
     },
     "integrationServices": {
@@ -927,6 +932,23 @@
             "bio": "Bio / Notes"
           }
         }
+      },
+      "mcp": {
+        "title": "Accès Agent IA (MCP)",
+        "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
+        "dataAccess": "Les agents IA peuvent créer, lire, mettre à jour et rechercher des contacts, entreprises, relations et observations dans votre graphe de connaissances.",
+        "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
+        "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
+        "configTitle": "Configuration MCP",
+        "binaryPath": "Binaire du serveur",
+        "dbPath": "Chemin de la base de données",
+        "mcpJsonTitle": "Configuration Claude Code",
+        "mcpJsonHint": "Ajoutez ceci à votre fichier mcp.json ou .mcp.json de Claude Code :",
+        "copyButton": "Copier",
+        "copiedMessage": "Copié dans le presse-papiers",
+        "enabled": "Activé",
+        "disabled": "Désactivé",
+        "toggleLabel": "Activer l'accès agent IA via MCP"
       }
     },
     "connected": "Connecté",
@@ -2089,7 +2111,26 @@
     "updateExistingContacts": "Mettre à jour les contacts existants",
     "createAnyway": "Créer quand même (Non recommandé)",
     "createCompanies": "Créer des entreprises :",
-    "loadingGmailSuggestions": "Chargement des suggestions Gmail..."
+    "loadingGmailSuggestions": "Chargement des suggestions Gmail...",
+    "pageTitle": "Importer des contacts depuis CSV",
+    "pageDescription": "Téléchargez un fichier CSV et associez les colonnes pour importer des contacts",
+    "backToContacts": "Retour aux Contacts",
+    "viewHistory": "Voir l'historique",
+    "stepUpload": "Télécharger CSV",
+    "stepMapping": "Associer les colonnes",
+    "stepValidation": "Valider les données",
+    "stepConfigure": "Configurer",
+    "stepImport": "Importer",
+    "uploadCsvFile": "Télécharger un fichier CSV",
+    "uploadFailed": "Échec du téléchargement : {{message}}",
+    "mappingFailed": "Échec de la sauvegarde des associations : {{message}}",
+    "validationFailed": "Échec de la validation : {{message}}",
+    "errorReportDownloaded": "Rapport d'erreurs téléchargé avec succès !",
+    "errorReportFailed": "Échec du téléchargement du rapport d'erreurs : {{message}}",
+    "importOptions": "Options d'importation",
+    "importOptionsDescription": "Configurez comment vos contacts doivent être importés",
+    "back": "Retour",
+    "startImport": "Lancer l'importation"
   },
   "analytics": {
     "totalSyncs": "Total des synchronisations",
@@ -2514,6 +2555,10 @@
     "selectAll": "Tout sélectionner",
     "deselectAll": "Tout désélectionner",
     "fieldsSelected": "{{count}} sur {{total}} champs sélectionnés",
+    "scopeLabel": "Contacts à exporter",
+    "scopeAll": "Tous les contacts",
+    "scopeFiltered": "Filtre actuel",
+    "scopeSelected": "Contacts sélectionnés",
     "exportButton": "Exporter {{count}} contact(s)",
     "exporting": "Export des contacts en cours...",
     "progressDetail": "{{current}} sur {{total}} contacts",
@@ -2521,6 +2566,9 @@
     "successDetail": "{{count}} contact(s) exporté(s) avec succès au format {{format}}.",
     "errorTitle": "Échec de l'export",
     "retry": "Réessayer",
+    "multiValueLabel": "Champs multi-valeurs",
+    "multiValueSemicolon": "Séparés par des points-virgules (ex. : a@b.com; c@d.com)",
+    "multiValueColumns": "Colonnes multiples (ex. : Email, Email 2, Email 3)",
     "category": {
       "basic": "Informations de base",
       "contact": "Coordonnées",

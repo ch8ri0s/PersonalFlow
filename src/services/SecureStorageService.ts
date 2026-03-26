@@ -12,7 +12,7 @@ import {
   scrypt,
   createHash,
 } from 'crypto';
-import { app, safeStorage } from 'electron';
+import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { logger } from '../utils/logger';
@@ -43,12 +43,11 @@ export class SecureStorageService {
    * Check if platform secure storage is available
    */
   private isSecureStorageAvailable(): boolean {
-    try {
-      // safeStorage is available in Electron 15+
-      return safeStorage && safeStorage.isEncryptionAvailable();
-    } catch {
-      return false;
-    }
+    // safeStorage is deliberately disabled: the MCP server runs in headless
+    // Node.js where safeStorage is unavailable, so using it in Electron would
+    // produce a key that MCP can never read. Both processes use the JSON file
+    // (AES-256-GCM, machine-derived key) which is cross-process compatible.
+    return false;
   }
 
   /**
@@ -77,23 +76,7 @@ export class SecureStorageService {
    */
   async getEncryptionKey(): Promise<Buffer | null> {
     try {
-      // First try to get from platform secure storage
-      if (this.isSecureStorageAvailable()) {
-        const key = await this.getKeyFromSecureStorage();
-        if (key) return key;
-      }
-
-      // Fallback to encrypted file storage
-      const key = await this.getKeyFromFile();
-      if (key) {
-        // Migrate to secure storage if available
-        if (this.isSecureStorageAvailable()) {
-          await this.migrateKeyToSecureStorage(key);
-        }
-        return key;
-      }
-
-      return null;
+      return await this.getKeyFromFile();
     } catch (error) {
       logger.error('Failed to retrieve encryption key', error as Error);
       return null;
@@ -145,65 +128,15 @@ export class SecureStorageService {
   }
 
   /**
-   * Store key using platform secure storage or encrypted file
+   * Store key in encrypted file and backup
    */
   private async storeKey(key: Buffer): Promise<void> {
-    if (this.isSecureStorageAvailable()) {
-      await this.storeKeyInSecureStorage(key);
-    } else {
-      await this.storeKeyInFile(key);
-    }
-
-    // Also store a backup
+    await this.storeKeyInFile(key);
     await this.storeBackupKey(key);
   }
 
   /**
-   * Store key using Electron's safeStorage API
-   */
-  private async storeKeyInSecureStorage(key: Buffer): Promise<void> {
-    try {
-      const encrypted = safeStorage.encryptString(key.toString('hex'));
-
-      // Ensure directory exists
-      const dir = path.dirname(this.keyPath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-
-      // Write encrypted key to file
-      fs.writeFileSync(this.keyPath, encrypted);
-
-      // Set secure permissions (owner read/write only)
-      fs.chmodSync(this.keyPath, 0o600);
-
-      logger.debug('Stored key using platform secure storage');
-    } catch (error) {
-      logger.error('Failed to store key in secure storage', error as Error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get key from Electron's safeStorage API
-   */
-  private async getKeyFromSecureStorage(): Promise<Buffer | null> {
-    try {
-      if (!fs.existsSync(this.keyPath)) {
-        return null;
-      }
-
-      const encrypted = fs.readFileSync(this.keyPath);
-      const decrypted = safeStorage.decryptString(encrypted);
-      return Buffer.from(decrypted, 'hex');
-    } catch (error) {
-      logger.debug('Failed to get key from secure storage', error as Error);
-      return null;
-    }
-  }
-
-  /**
-   * Store key in encrypted file (fallback when safeStorage not available)
+   * Store key in encrypted file (AES-256-GCM with machine-derived key)
    */
   private async storeKeyInFile(key: Buffer): Promise<void> {
     try {
@@ -242,7 +175,18 @@ export class SecureStorageService {
   }
 
   /**
-   * Get key from encrypted file
+   * Detect whether a key file buffer is JSON (AES-256-GCM fallback format)
+   * vs a raw binary blob written by safeStorage.
+   */
+  private isJsonKeyFile(data: Buffer): boolean {
+    return data.length > 0 && data[0] === 0x7b; // '{'
+  }
+
+  /**
+   * Get key from encrypted file.
+   * Handles two on-disk formats:
+   *   JSON  — written by storeKeyInFile(); decryptable without safeStorage
+   *   Binary — legacy safeStorage blob (pre-MCP); cannot be decrypted headlessly
    */
   private async getKeyFromFile(): Promise<Buffer | null> {
     try {
@@ -250,7 +194,26 @@ export class SecureStorageService {
         return null;
       }
 
-      const data = JSON.parse(fs.readFileSync(this.keyPath, 'utf-8'));
+      const raw = fs.readFileSync(this.keyPath);
+
+      if (!this.isJsonKeyFile(raw)) {
+        // Binary safeStorage format — only decryptable via safeStorage
+        if (this.isSecureStorageAvailable()) {
+          // safeStorage could decrypt this, but is deliberately disabled
+          return null;
+        }
+        // In headless mode: OS keychain is unavailable, cannot decrypt
+        logger.error(
+          '[SecureStorageService] Encryption key is stored in safeStorage binary format ' +
+            'but safeStorage is unavailable in headless/MCP mode. ' +
+            'Launch the Electron app once to regenerate the key file in portable JSON format, ' +
+            'or set DATABASE_ENCRYPTION=false to disable encryption.'
+        );
+        return null;
+      }
+
+      // JSON format: decrypt with machine-derived AES-256-GCM key
+      const data = JSON.parse(raw.toString('utf-8'));
       const machineKey = await this.getMachineKey();
 
       const decipher = createDecipheriv(
@@ -302,9 +265,18 @@ export class SecureStorageService {
    */
   private async getMachineKey(): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      // Use machine ID and app name as salt
+      // Use machine ID and app name as salt.
+      // The fallback MUST match what Electron's app.getName() returns.
+      // app.getName() returns package.json "productName" (root-level) or "name".
+      // Since productName is under "build" (not root), app.getName() = "personalflow".
+      let appName = 'personalflow';
+      try {
+        appName = app.getName();
+      } catch {
+        // headless mode — app not available
+      }
       const salt = createHash('sha256')
-        .update(app.getName())
+        .update(appName)
         .update(process.platform)
         .update(process.arch)
         .digest();
@@ -322,9 +294,15 @@ export class SecureStorageService {
    */
   private async getBackupMachineKey(): Promise<Buffer> {
     return new Promise((resolve, reject) => {
+      let appVersion = '0.0.0';
+      try {
+        appVersion = app.getVersion();
+      } catch {
+        // headless mode — app not available
+      }
       const salt = createHash('sha256')
         .update('backup')
-        .update(app.getVersion())
+        .update(appVersion)
         .update(process.version)
         .digest();
 
@@ -339,31 +317,19 @@ export class SecureStorageService {
    * Get a unique machine identifier
    */
   private getMachineId(): string {
-    // Combine various system properties to create a unique ID
+    // Combine various system properties to create a unique ID.
+    // Use paths.userDataPath so that ELECTRON_USER_DATA env var (set in
+    // MCP / headless mode) produces the same ID as the Electron app does.
+    const userDataPath = paths.userDataPath;
     const parts = [
       process.platform,
       process.arch,
       require('os').hostname(),
       require('os').homedir(),
-      app.getPath('userData'),
+      userDataPath,
     ];
 
     return createHash('sha256').update(parts.join('|')).digest('hex');
-  }
-
-  /**
-   * Migrate key from file storage to secure storage
-   */
-  async migrateKeyToSecureStorage(key: Buffer): Promise<Buffer> {
-    if (this.isSecureStorageAvailable()) {
-      try {
-        await this.storeKeyInSecureStorage(key);
-        logger.info('Migrated encryption key to secure storage');
-      } catch (error) {
-        logger.warn('Failed to migrate key to secure storage', error as Error);
-      }
-    }
-    return key;
   }
 
   /**

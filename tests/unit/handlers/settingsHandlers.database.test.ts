@@ -1,9 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock electron modules before imports
+const mockShell = vi.hoisted(() => ({
+  showItemInFolder: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
-  shell: {
-    showItemInFolder: vi.fn(),
+  app: {
+    getPath: vi.fn().mockReturnValue('/mock/userData'),
+    getAppPath: vi.fn().mockReturnValue('/mock/app'),
+    getName: vi.fn().mockReturnValue('personalflow'),
+    getVersion: vi.fn().mockReturnValue('0.4.0'),
+  },
+  shell: mockShell,
+  safeStorage: {
+    isEncryptionAvailable: vi.fn().mockReturnValue(false),
   },
 }));
 
@@ -76,7 +87,10 @@ describe('Settings Database IPC Handlers', () => {
 
       expect(
         mockServices.kgSettingsService!.getDatabaseInfo
-      ).toHaveBeenCalledWith('/mock/userData/database-dev.db');
+      ).toHaveBeenCalledWith(
+        '/mock/userData/database-dev.db',
+        expect.any(String)
+      );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');
       expect(result.data.file_size_bytes).toBe(1048576);
@@ -122,19 +136,23 @@ describe('Settings Database IPC Handlers', () => {
 
   describe('kg:settings:show-database-folder', () => {
     it('should call shell.showItemInFolder with database path', async () => {
-      const handler = registeredHandlers.get('kg:settings:show-database-folder');
+      const handler = registeredHandlers.get(
+        'kg:settings:show-database-folder'
+      );
       expect(handler).toBeDefined();
 
       const result = await handler.handler();
 
-      expect(shell.showItemInFolder).toHaveBeenCalledWith(
+      expect(mockShell.showItemInFolder).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db'
       );
       expect(result.success).toBe(true);
     });
 
     it('should have a restrictive rate limit', () => {
-      const handler = registeredHandlers.get('kg:settings:show-database-folder');
+      const handler = registeredHandlers.get(
+        'kg:settings:show-database-folder'
+      );
       expect(handler.rateLimit.maxRequests).toBe(10);
     });
   });

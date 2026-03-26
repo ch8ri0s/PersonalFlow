@@ -1,0 +1,536 @@
+/**
+ * @vitest-environment happy-dom
+ *
+ * ImportContacts Page Unit Tests
+ *
+ * Tests the CSV import workflow page:
+ * - Step transitions (upload → mapping → validation → options → execution)
+ * - Component rendering at each step
+ * - IPC call verification
+ * - Error handling
+ *
+ * Story: 10.1 - Import Contacts from CSV
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import React from 'react';
+
+// Must mock child components before importing the page
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/CSVUploadZone',
+  () => ({
+    CSVUploadZone: ({
+      onFileSelected,
+      isUploading,
+      error,
+    }: {
+      onFileSelected: (file: File) => void;
+      isUploading?: boolean;
+      error?: string | null;
+    }) => (
+      <div data-testid="csv-upload-zone">
+        <button
+          data-testid="upload-file-button"
+          onClick={() => onFileSelected(new File(['a,b\n1,2'], 'test.csv'))}
+          disabled={isUploading}
+        >
+          Upload
+        </button>
+        {isUploading && (
+          <span data-testid="uploading-indicator">Uploading...</span>
+        )}
+        {error && <span data-testid="upload-error">{error}</span>}
+      </div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/ColumnMappingInterface',
+  () => ({
+    ColumnMappingInterface: ({
+      onMappingsConfigured,
+      onBack,
+    }: {
+      csvColumns: string[];
+      previewRows: any[];
+      onMappingsConfigured: (mappings: any[]) => void;
+      onBack: () => void;
+    }) => (
+      <div data-testid="column-mapping-interface">
+        <button
+          data-testid="confirm-mappings"
+          onClick={() =>
+            onMappingsConfigured([
+              {
+                csv_column_name: 'First Name',
+                mapped_to_field: 'firstName',
+                confidence: 100,
+                sample_values: ['John'],
+              },
+            ])
+          }
+        >
+          Confirm
+        </button>
+        <button data-testid="mapping-back" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/ValidationResults',
+  () => ({
+    ValidationResults: ({
+      onStartValidation,
+      onProceedToImport,
+      onBack,
+    }: {
+      sessionId: string;
+      validationResult: any;
+      isValidating: boolean;
+      onStartValidation: () => void;
+      onDownloadErrorReport: () => void;
+      onProceedToImport: () => void;
+      onBack: () => void;
+    }) => (
+      <div data-testid="validation-results">
+        <button data-testid="start-validation" onClick={onStartValidation}>
+          Validate
+        </button>
+        <button data-testid="proceed-to-import" onClick={onProceedToImport}>
+          Proceed
+        </button>
+        <button data-testid="validation-back" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/ImportOptionsPanel',
+  () => ({
+    ImportOptionsPanel: ({
+      onOptionsConfigured,
+      onBack,
+    }: {
+      onOptionsConfigured: (options: any) => void;
+      onBack: () => void;
+      validRowCount: number;
+      duplicateCount: number;
+    }) => (
+      <div data-testid="import-options-panel">
+        <button
+          data-testid="start-import"
+          onClick={() =>
+            onOptionsConfigured({
+              duplicate_handling: 'skip',
+              create_companies: true,
+              auto_tag: false,
+              batch_size: 50,
+            })
+          }
+        >
+          Start Import
+        </button>
+        <button data-testid="options-back" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    ),
+    ImportOptions: {},
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/ImportExecution',
+  () => ({
+    ImportExecution: ({
+      onBack,
+    }: {
+      sessionId: string;
+      mappings: any[];
+      importOptions: any;
+      onImportComplete: (result: any) => void;
+      onBack: () => void;
+    }) => (
+      <div data-testid="import-execution">
+        <span>Importing...</span>
+        <button data-testid="execution-back" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/ImportHistory',
+  () => ({
+    ImportHistory: ({ onClose }: { onClose: () => void }) => (
+      <div data-testid="import-history">
+        <button data-testid="close-history" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    ),
+  })
+);
+
+vi.mock('../../../src/renderer/src/components/molecules/PageHeader', () => ({
+  PageHeader: ({
+    title,
+    description,
+    actions,
+  }: {
+    title: string;
+    description?: string;
+    actions?: React.ReactNode;
+    'data-testid'?: string;
+  }) => (
+    <div data-testid="page-header">
+      <h1>{title}</h1>
+      {description && <p>{description}</p>}
+      {actions}
+    </div>
+  ),
+}));
+
+// Mock the navigate function
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+// Import the component after mocks
+import ImportContacts from '../../../src/renderer/src/pages/ImportContacts';
+
+describe('ImportContacts Page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const renderImportContacts = () => {
+    return render(
+      <MemoryRouter>
+        <ImportContacts />
+      </MemoryRouter>
+    );
+  };
+
+  describe('Initial render', () => {
+    it('renders the import page with upload step', () => {
+      renderImportContacts();
+
+      expect(screen.getByTestId('page-import-contacts')).toBeInTheDocument();
+      expect(screen.getByTestId('csv-upload-zone')).toBeInTheDocument();
+    });
+
+    it('renders the page header with i18n keys', () => {
+      renderImportContacts();
+
+      expect(screen.getByTestId('page-header')).toBeInTheDocument();
+      // i18n resolves via the real en.json translations loaded by the hooks barrel
+      expect(screen.getByText('Import Contacts from CSV')).toBeInTheDocument();
+    });
+
+    it('renders progress steps', () => {
+      renderImportContacts();
+
+      expect(
+        screen.getByTestId('page-import-contacts-steps-container')
+      ).toBeInTheDocument();
+    });
+
+    it('renders back to contacts button', () => {
+      renderImportContacts();
+
+      const backButton = screen.getByTestId('page-import-contacts-back-button');
+      expect(backButton).toBeInTheDocument();
+    });
+
+    it('navigates back to contacts on back button click', () => {
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('page-import-contacts-back-button'));
+      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+    });
+
+    it('renders view history button', () => {
+      renderImportContacts();
+
+      expect(
+        screen.getByTestId('page-import-contacts-history-button')
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('History view', () => {
+    it('shows import history when view history is clicked', () => {
+      renderImportContacts();
+
+      fireEvent.click(
+        screen.getByTestId('page-import-contacts-history-button')
+      );
+      expect(screen.getByTestId('import-history')).toBeInTheDocument();
+    });
+
+    it('returns to import page when history is closed', () => {
+      renderImportContacts();
+
+      // Open history
+      fireEvent.click(
+        screen.getByTestId('page-import-contacts-history-button')
+      );
+      expect(screen.getByTestId('import-history')).toBeInTheDocument();
+
+      // Close history
+      fireEvent.click(screen.getByTestId('close-history'));
+      expect(screen.getByTestId('csv-upload-zone')).toBeInTheDocument();
+    });
+  });
+
+  describe('Upload → Mapping transition', () => {
+    it('transitions to mapping step after successful upload', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        success: true,
+        data: {
+          session_id: 'test-session-123',
+          parse_result: {
+            filename: 'test.csv',
+            total_rows: 2,
+            preview_rows: [
+              { 'First Name': 'John', 'Last Name': 'Doe' },
+              { 'First Name': 'Jane', 'Last Name': 'Smith' },
+            ],
+          },
+        },
+      });
+
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('column-mapping-interface')
+        ).toBeInTheDocument();
+      });
+
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'bulk-import:upload-csv',
+        expect.objectContaining({
+          file_name: 'test.csv',
+          max_preview_rows: 5,
+        })
+      );
+    });
+
+    it('shows error on upload failure', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        success: false,
+        error: 'File too large',
+      });
+
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('upload-error')).toHaveTextContent(
+          'File too large'
+        );
+      });
+    });
+  });
+
+  describe('Mapping → Validation transition', () => {
+    it('transitions to validation step after mappings configured', async () => {
+      // Mock upload
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            parse_result: {
+              filename: 'test.csv',
+              total_rows: 2,
+              preview_rows: [{ 'First Name': 'John' }],
+            },
+          },
+        })
+        // Mock configure-mapping
+        .mockResolvedValueOnce({
+          success: true,
+          data: { saved_count: 1 },
+        });
+
+      renderImportContacts();
+
+      // Upload file
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('column-mapping-interface')
+        ).toBeInTheDocument();
+      });
+
+      // Confirm mappings
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('validation-results')).toBeInTheDocument();
+      });
+
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'bulk-import:configure-mapping',
+        expect.objectContaining({
+          session_id: 'test-session-123',
+        })
+      );
+    });
+  });
+
+  describe('Validation → Options transition', () => {
+    it('transitions to options step when proceed is clicked', async () => {
+      // Mock upload + configure-mapping + validate
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            parse_result: {
+              filename: 'test.csv',
+              total_rows: 2,
+              preview_rows: [{ 'First Name': 'John' }],
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { saved_count: 1 },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            valid_count: 2,
+            error_count: 0,
+            duplicate_count: 0,
+            errors: [],
+            validated_at: new Date().toISOString(),
+          },
+        });
+
+      renderImportContacts();
+
+      // Upload → Mapping → Validation
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+      await waitFor(() => screen.getByTestId('validation-results'));
+
+      // Start validation
+      fireEvent.click(screen.getByTestId('start-validation'));
+      await waitFor(() => {
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'bulk-import:validate',
+          expect.objectContaining({
+            session_id: 'test-session-123',
+            check_duplicates: true,
+          })
+        );
+      });
+
+      // Proceed to options
+      fireEvent.click(screen.getByTestId('proceed-to-import'));
+      await waitFor(() => {
+        expect(screen.getByTestId('import-options-panel')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Options → Execution transition', () => {
+    it('transitions to execution step when import is started', async () => {
+      // Setup: get to options step
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            parse_result: {
+              filename: 'test.csv',
+              total_rows: 2,
+              preview_rows: [{ 'First Name': 'John' }],
+            },
+          },
+        })
+        .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            valid_count: 2,
+            error_count: 0,
+            duplicate_count: 0,
+            errors: [],
+            validated_at: new Date().toISOString(),
+          },
+        });
+
+      renderImportContacts();
+
+      // Navigate through steps
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+      await waitFor(() => screen.getByTestId('validation-results'));
+      fireEvent.click(screen.getByTestId('start-validation'));
+      await waitFor(() => expect(window.kg.invoke).toHaveBeenCalledTimes(3));
+      fireEvent.click(screen.getByTestId('proceed-to-import'));
+      await waitFor(() => screen.getByTestId('import-options-panel'));
+
+      // Start import
+      fireEvent.click(screen.getByTestId('start-import'));
+      await waitFor(() => {
+        expect(screen.getByTestId('import-execution')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Back navigation', () => {
+    it('navigates back from mapping to upload', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        success: true,
+        data: {
+          session_id: 'test-session-123',
+          parse_result: {
+            filename: 'test.csv',
+            total_rows: 2,
+            preview_rows: [{ 'First Name': 'John' }],
+          },
+        },
+      });
+
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+
+      fireEvent.click(screen.getByTestId('mapping-back'));
+      expect(screen.getByTestId('csv-upload-zone')).toBeInTheDocument();
+    });
+  });
+});

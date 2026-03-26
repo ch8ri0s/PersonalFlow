@@ -230,6 +230,11 @@ export class DatabaseEncryptionService {
       progressCallback?.(20, 'Creating encrypted database');
       progressCallback?.(30, 'Copying schema and data');
 
+      // Disable FK enforcement during copy — tables may be created in schema
+      // order that violates FK constraints (e.g. ai_suggestion_audit before
+      // ai_suggestions). Re-enabled implicitly when the connection is closed.
+      targetDb.exec('PRAGMA foreign_keys = OFF');
+
       // Copy all database content
       const tables = MigrationHelper.getAllTables(sourceDb);
       MigrationHelper.copyTables(sourceDb, targetDb, tables, progressCallback);

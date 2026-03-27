@@ -1,9 +1,22 @@
 const { join } = require('path');
+const { existsSync, readFileSync } = require('fs');
 
 /**
  * Electron Builder Configuration
  * Handles different build environments and signing configurations
  */
+
+// Load .env.local for Apple signing/notarization credentials when building locally.
+// In CI, these are injected as environment variables via GitHub secrets.
+const envLocalPath = join(__dirname, '.env.local');
+if (existsSync(envLocalPath)) {
+  for (const line of readFileSync(envLocalPath, 'utf-8').split('\n')) {
+    const match = line.match(/^\s*([\w]+)\s*=\s*"?([^"]*)"?\s*$/);
+    if (match && !process.env[match[1]]) {
+      process.env[match[1]] = match[2];
+    }
+  }
+}
 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';

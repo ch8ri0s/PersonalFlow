@@ -194,6 +194,8 @@ export default [eslintJs.configs.recommended, {
     'fix-ui-attributes.js',
     'migrate-to-typescript.js',
     'run-migration.js',
+    // Convex cloud functions have their own tsconfig (convex/tsconfig.json)
+    'convex/**',
     // Exclude vitest shim from ESLint parser project errors
     'vitest.shims.d.ts',
   ],

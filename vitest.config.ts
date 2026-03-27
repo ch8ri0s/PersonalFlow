@@ -173,6 +173,7 @@ export default defineConfig({
             'tests/unit/preload/**/*.{test,spec}.{js,ts}',
             'tests/unit/oauth/**/*.{test,spec}.{js,ts}',
             'tests/unit/connectors/**/*.{test,spec}.{js,ts}',
+            'tests/unit/plugins/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',
             'tests/unit/emailParser.test.ts',

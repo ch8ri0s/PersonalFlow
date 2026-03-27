@@ -6,8 +6,11 @@
 
 module.exports = {
   // TypeScript files - run ESLint and Prettier
+  // Exclude convex/ files (they use Convex's own build system and tsconfig)
   '*.{ts,tsx}': async (files) => {
-    const filePaths = files.join(' ');
+    const filtered = files.filter((f) => !f.includes('/convex/'));
+    if (filtered.length === 0) return [];
+    const filePaths = filtered.join(' ');
 
     return [
       `eslint --fix --max-warnings 0 --no-warn-ignored ${filePaths}`,

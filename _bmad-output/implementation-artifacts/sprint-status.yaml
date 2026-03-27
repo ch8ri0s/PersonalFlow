@@ -260,7 +260,7 @@ development_status:
 
   # Epic 19: Network Identity & Registration (6 stories)
   epic-19: in-progress
-  19-1-convex-project-setup-and-clerk-authentication: ready-for-dev
+  19-1-convex-project-setup-and-clerk-authentication: review
   19-2-e2e-encryption-service-and-key-management: ready-for-dev
   19-3-join-the-personalflow-network: ready-for-dev
   19-4-leave-the-personalflow-network: ready-for-dev

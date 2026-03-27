@@ -320,8 +320,8 @@ describe('Database encryption persistence across launches', () => {
         }).toThrow();
       });
 
-      it('unencrypted DB can be migrated to encrypted on first encrypted launch', async () => {
-        // Create an unencrypted database first
+      it('unencrypted DB can be encrypted in-place via PRAGMA rekey', async () => {
+        // Create an unencrypted database
         const plainDb = new Database(dbPath);
         plainDb.exec(
           'CREATE TABLE entities (id TEXT PRIMARY KEY, name TEXT, entity_type TEXT)'
@@ -335,41 +335,14 @@ describe('Database encryption persistence across launches', () => {
 
         expect(isDatabaseEncrypted(dbPath)).toBe(false);
 
-        // Generate key
+        // Encrypt in-place using PRAGMA rekey (what the real code does)
         const key = randomBytes(32);
         await keyManager.storeKey(key);
 
-        // Migrate: open unencrypted, create encrypted copy, swap
-        const sourceDb = new Database(dbPath, { readonly: true });
-        const encryptedPath = dbPath + '.encrypted';
-        const encDb = openEncryptedDb(encryptedPath, key);
-
-        // Copy schema and data
-        const tables = sourceDb
-          .prepare(
-            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-          )
-          .all() as any[];
-        for (const table of tables) {
-          encDb.exec(table.sql);
-          const rows = sourceDb.prepare(`SELECT * FROM ${table.name}`).all();
-          if (rows.length > 0) {
-            const cols = Object.keys(rows[0] as any);
-            const placeholders = cols.map(() => '?').join(',');
-            const insert = encDb.prepare(
-              `INSERT INTO ${table.name} (${cols.join(',')}) VALUES (${placeholders})`
-            );
-            for (const row of rows) {
-              insert.run(...cols.map((c) => (row as any)[c]));
-            }
-          }
-        }
-        sourceDb.close();
-        encDb.close();
-
-        // Swap files
-        fs.unlinkSync(dbPath);
-        fs.renameSync(encryptedPath, dbPath);
+        const db = new Database(dbPath);
+        db.exec("PRAGMA cipher = 'aes256cbc'");
+        db.exec(`PRAGMA rekey = "x'${key.toString('hex')}'"`);
+        db.close();
 
         expect(isDatabaseEncrypted(dbPath)).toBe(true);
 
@@ -382,8 +355,8 @@ describe('Database encryption persistence across launches', () => {
         });
       });
 
-      it('migration flushes WAL and cleans up sidecar files', async () => {
-        // Create an unencrypted database with WAL mode
+      it('in-place encryption preserves WAL data after checkpoint', async () => {
+        // Create an unencrypted database with WAL mode and unflushed data
         const plainDb = new Database(dbPath);
         plainDb.pragma('journal_mode = WAL');
         plainDb.exec(
@@ -394,8 +367,6 @@ describe('Database encryption persistence across launches', () => {
             'INSERT INTO entities (id, name, entity_type) VALUES (?, ?, ?)'
           )
           .run('e1', 'Alice', 'Contact');
-        // Do NOT close — leave WAL files on disk
-        // Write more data so WAL has unflushed content
         plainDb
           .prepare(
             'INSERT INTO entities (id, name, entity_type) VALUES (?, ?, ?)'
@@ -403,52 +374,24 @@ describe('Database encryption persistence across launches', () => {
           .run('e2', 'Bob', 'Contact');
         plainDb.close();
 
-        // WAL sidecar files should exist
         const shmPath = dbPath + '-shm';
         const walPath = dbPath + '-wal';
-        // Note: -shm/-wal may or may not exist depending on OS/SQLite version,
-        // but the WAL data should be captured during migration regardless.
 
-        // Checkpoint WAL to flush data into main file (what the real code does)
+        // Checkpoint WAL then clean up sidecars (what the real code does)
         const checkpointDb = new Database(dbPath);
         checkpointDb.pragma('wal_checkpoint(TRUNCATE)');
         checkpointDb.close();
+        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
 
-        // Generate key and migrate
+        // Encrypt in-place
         const key = randomBytes(32);
         await keyManager.storeKey(key);
 
-        const sourceDb = new Database(dbPath, { readonly: true });
-        const encryptedPath = dbPath + '.encrypted';
-        const encDb = openEncryptedDb(encryptedPath, key);
-
-        const tables = sourceDb
-          .prepare(
-            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-          )
-          .all() as any[];
-        for (const table of tables) {
-          encDb.exec(table.sql);
-          const rows = sourceDb.prepare(`SELECT * FROM ${table.name}`).all();
-          if (rows.length > 0) {
-            const cols = Object.keys(rows[0] as any);
-            const placeholders = cols.map(() => '?').join(',');
-            const insert = encDb.prepare(
-              `INSERT INTO ${table.name} (${cols.join(',')}) VALUES (${placeholders})`
-            );
-            for (const row of rows) {
-              insert.run(...cols.map((c) => (row as any)[c]));
-            }
-          }
-        }
-        sourceDb.close();
-        encDb.close();
-
-        // Swap files AND clean up WAL sidecars (what the real code now does)
-        fs.unlinkSync(dbPath);
-        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
-        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
-        fs.renameSync(encryptedPath, dbPath);
+        const db = new Database(dbPath);
+        db.exec("PRAGMA cipher = 'aes256cbc'");
+        db.exec(`PRAGMA rekey = "x'${key.toString('hex')}'"`);
+        db.close();
 
         // WAL files must not exist after migration
         expect(fs.existsSync(shmPath)).toBe(false);

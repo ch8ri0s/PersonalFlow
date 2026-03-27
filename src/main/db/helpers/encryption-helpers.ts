@@ -69,48 +69,34 @@ function checkpointWal(dbPath: string): void {
 }
 
 /**
- * Perform migration from unencrypted to encrypted database
+ * Perform migration from unencrypted to encrypted database.
+ *
+ * Uses PRAGMA rekey to encrypt the database in-place — no temp files,
+ * no schema copying, no data round-tripping through JavaScript.
+ * A backup of the unencrypted database is created first in case
+ * the encryption fails and needs to be rolled back.
  */
 export async function performEncryptionMigration(
   encryptionService: DatabaseEncryptionService,
   dbPath: string
 ): Promise<void> {
   const backupPath = `${dbPath}.unencrypted.backup`;
-  const tempPath = `${dbPath}.encrypted`;
 
   try {
     logger.info('Starting database encryption migration');
 
-    // Clean up leftover temp file from any previous failed attempt
-    if (fs.existsSync(tempPath)) {
-      fs.unlinkSync(tempPath);
-      logger.info(
-        'Cleaned up leftover temp file from previous migration attempt'
-      );
-    }
-
-    // Flush WAL into main file so the backup is complete
+    // Flush WAL into main file before backup so copy is complete
     checkpointWal(dbPath);
+    removeWalFiles(dbPath);
 
-    // Create backup of unencrypted database (WAL already flushed)
+    // Create backup of unencrypted database
     fs.copyFileSync(dbPath, backupPath);
     logger.info(`Created backup of unencrypted database: ${backupPath}`);
 
-    // Migrate to encrypted database
-    await encryptionService.migrateToEncrypted(
-      dbPath,
-      tempPath,
-      (percent, message) => {
-        logger.info(`Migration progress: ${percent}% - ${message}`);
-      }
-    );
-
-    // Replace original with encrypted database and clean up stale WAL files.
-    // If old -shm/-wal files are left behind, SQLite would try to apply
-    // the unencrypted WAL to the newly encrypted database — corrupting it.
-    fs.unlinkSync(dbPath);
-    removeWalFiles(dbPath);
-    fs.renameSync(tempPath, dbPath);
+    // Encrypt in-place via PRAGMA rekey
+    await encryptionService.encryptInPlace(dbPath, (percent, message) => {
+      logger.info(`Migration progress: ${percent}% - ${message}`);
+    });
 
     logger.info('Database encryption migration completed successfully');
     logger.info(`Unencrypted backup kept at: ${backupPath}`);
@@ -120,16 +106,7 @@ export async function performEncryptionMigration(
       error as Error
     );
 
-    // Clean up failed temp file
-    if (fs.existsSync(tempPath)) {
-      try {
-        fs.unlinkSync(tempPath);
-      } catch {
-        /* ignore cleanup errors */
-      }
-    }
-
-    // Restore backup if migration failed
+    // Restore backup if encryption failed
     if (fs.existsSync(backupPath)) {
       try {
         fs.copyFileSync(backupPath, dbPath);

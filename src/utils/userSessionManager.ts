@@ -158,11 +158,20 @@ export class UserSessionManager {
       },
     });
 
-    if (!createResult.success || !createResult.data) {
-      throw new Error('Failed to create default user');
+    if (createResult.success && createResult.data) {
+      return createResult.data;
     }
 
-    return createResult.data;
+    // User may already exist (e.g. restored database) — try to find by username
+    const existingResult = await userService.findUserByUsername(osUsername);
+    if (existingResult.success && existingResult.data) {
+      logger.info('Found existing user after create conflict', {
+        username: existingResult.data.properties.username,
+      });
+      return existingResult.data;
+    }
+
+    throw new Error('Failed to create or find default user');
   }
 
   /**

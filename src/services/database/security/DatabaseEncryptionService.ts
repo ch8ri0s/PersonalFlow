@@ -6,10 +6,12 @@
  */
 
 import { randomBytes, pbkdf2Sync } from 'crypto';
+import * as fs from 'fs';
 import { logger } from '../../../utils/logger';
-import { SecureStorageService } from '../../SecureStorageService';
+import { secureStorage } from '../../SecureStorageService';
 import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import * as MigrationHelper from './helpers/DatabaseMigrationHelper';
+import { paths } from '../../../electron/appSetup';
 
 export interface EncryptionConfig {
   algorithm?: 'sqlcipher' | 'chacha20' | 'aes256cbc';
@@ -22,13 +24,8 @@ export interface EncryptionConfig {
 
 export class DatabaseEncryptionService {
   private static instance: DatabaseEncryptionService;
-  private secureStorage: SecureStorageService;
   private encryptionKey: Buffer | null = null;
   private isInitialized = false;
-
-  constructor() {
-    this.secureStorage = new SecureStorageService();
-  }
 
   static getInstance(): DatabaseEncryptionService {
     if (!DatabaseEncryptionService.instance) {
@@ -49,12 +46,27 @@ export class DatabaseEncryptionService {
 
     try {
       // Try to get existing key
-      this.encryptionKey = await this.secureStorage.getEncryptionKey();
+      this.encryptionKey = await secureStorage.getEncryptionKey();
 
       if (!this.encryptionKey) {
-        // Generate new key if none exists
+        // Safety check: if an encrypted database already exists, generating a
+        // new key would make it unreadable. Abort instead of silently corrupting.
+        const dbPath = paths.dbPath;
+        if (fs.existsSync(dbPath)) {
+          const isEncrypted = await this.isDatabaseEncrypted(dbPath);
+          if (isEncrypted) {
+            throw new Error(
+              'Encryption key could not be retrieved but an encrypted database ' +
+                `already exists at "${dbPath}". Generating a new key would make ` +
+                'the database unreadable. Restore the encryption key from backup ' +
+                'or set DATABASE_ENCRYPTION=false to disable encryption.'
+            );
+          }
+        }
+
+        // No encrypted database exists — safe to generate a new key
         logger.info('No encryption key found, generating new one');
-        this.encryptionKey = await this.secureStorage.generateEncryptionKey();
+        this.encryptionKey = await secureStorage.generateEncryptionKey();
       }
 
       this.isInitialized = true;
@@ -64,7 +76,9 @@ export class DatabaseEncryptionService {
         'Failed to initialize DatabaseEncryptionService',
         error as Error
       );
-      throw new Error('Failed to initialize database encryption');
+      throw error instanceof Error
+        ? error
+        : new Error('Failed to initialize database encryption');
     }
   }
 
@@ -337,7 +351,7 @@ export class DatabaseEncryptionService {
     try {
       // Generate new key if not provided
       if (!newKey) {
-        newKey = await this.secureStorage.rotateEncryptionKey();
+        newKey = await secureStorage.rotateEncryptionKey();
       }
 
       // Open database with current key
@@ -363,7 +377,7 @@ export class DatabaseEncryptionService {
 
       // Update stored key
       this.encryptionKey = newKey;
-      await this.secureStorage.updateEncryptionKey(newKey);
+      await secureStorage.updateEncryptionKey(newKey);
 
       logger.info('Successfully rekeyed database');
     } catch (error) {

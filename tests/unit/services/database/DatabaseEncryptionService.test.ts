@@ -50,7 +50,6 @@ vi.mock('fs', () => ({
 }));
 
 // Mock SecureStorageService — must match real API: getEncryptionKey returns Buffer|null
-// Note: vi.mock is hoisted; use a class so `new SecureStorageService()` works
 vi.mock('../../../../src/services/SecureStorageService', () => {
   const key = Buffer.alloc(32, 0xab);
   class MockSecureStorageService {
@@ -91,6 +90,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 import { DatabaseEncryptionService } from '../../../../src/services/database/security/DatabaseEncryptionService';
+import { secureStorage as mockSecureStorage } from '../../../../src/services/SecureStorageService';
 
 describe('DatabaseEncryptionService', () => {
   let service: DatabaseEncryptionService;
@@ -164,6 +164,48 @@ describe('DatabaseEncryptionService', () => {
     it('should not re-initialize if already initialized', async () => {
       await service.initialize();
       await service.initialize(); // Second call should be no-op
+    });
+  });
+
+  describe('initialize - key regeneration safety', () => {
+    it('should throw when key retrieval fails and encrypted database exists', async () => {
+      // Simulate key retrieval failure
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      // Simulate encrypted database file exists
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.spyOn(service, 'isDatabaseEncrypted').mockResolvedValue(true);
+
+      await expect(service.initialize()).rejects.toThrow(
+        'Encryption key could not be retrieved but an encrypted database already exists'
+      );
+    });
+
+    it('should generate new key when no database file exists', async () => {
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(false);
+
+      await service.initialize();
+
+      expect(secureStorage.generateEncryptionKey).toHaveBeenCalled();
+    });
+
+    it('should generate new key when database exists but is unencrypted', async () => {
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.spyOn(service, 'isDatabaseEncrypted').mockResolvedValue(false);
+
+      await service.initialize();
+
+      expect(secureStorage.generateEncryptionKey).toHaveBeenCalled();
     });
   });
 

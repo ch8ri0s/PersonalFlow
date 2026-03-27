@@ -107,13 +107,24 @@ class BetterSqliteStorage {
  * Handles dev (TypeScript source), compiled MCP (dist-mcp), and packaged app scenarios.
  */
 function getMigrationsConfig(): { dir: string; glob: string } {
-  // When compiled to dist-mcp, __dirname is dist-mcp/database/
-  // Detect by checking whether this file is inside a dist- directory
   const selfDir = __dirname;
+
+  // Packaged Electron app — migrations are shipped as .ts files in asar
+  // __dirname is .../app.asar/dist-electron/main, migrations are at .../app.asar/src/database/migrations
+  if (selfDir.includes('dist-electron')) {
+    const appRoot = selfDir.replace(/dist-electron.*$/, '');
+    const migrationsDir = path.join(appRoot, 'src', 'database', 'migrations');
+    // In packaged apps, migrations may not be importable (no ts-node).
+    // If the directory doesn't exist, return it anyway — createMigrator
+    // will handle the missing dir gracefully (no pending migrations).
+    return { dir: migrationsDir, glob: '*.ts' };
+  }
+
+  // Compiled MCP (dist-mcp) — migrations are compiled .js files next to this file
   if (selfDir.includes('dist-mcp') || selfDir.includes('dist/')) {
-    // Running from compiled output — migrations are compiled .js files next to this file
     return { dir: path.join(selfDir, 'migrations'), glob: '*.js' };
   }
+
   // Dev/CLI mode — use TypeScript source files from project root
   const projectRoot = process.cwd();
   return {
@@ -131,13 +142,12 @@ function getMigrationsConfig(): { dir: string; glob: string } {
 export function createMigrator(db: Database) {
   const { dir: migrationsDir, glob: migrationGlob } = getMigrationsConfig();
 
-  // Ensure migrations directory exists
+  // If migrations directory doesn't exist (e.g. packaged app), no migrations to run
   if (!fs.existsSync(migrationsDir)) {
-    fs.mkdirSync(migrationsDir, { recursive: true });
+    simpleLogger.info(
+      `Migrations directory not found: ${migrationsDir} — skipping`
+    );
   }
-
-  // Note: Using dynamic import() for ES modules - no need for ts-node registration
-  // TypeScript will be transpiled by the build tooling
 
   // Load migration module: use require() for compiled CJS (.js), import() for TS source
   const loadMigration = async (migrationPath: string) => {

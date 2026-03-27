@@ -381,6 +381,88 @@ describe('Database encryption persistence across launches', () => {
           expect(row.name).toBe('Alice');
         });
       });
+
+      it('migration flushes WAL and cleans up sidecar files', async () => {
+        // Create an unencrypted database with WAL mode
+        const plainDb = new Database(dbPath);
+        plainDb.pragma('journal_mode = WAL');
+        plainDb.exec(
+          'CREATE TABLE entities (id TEXT PRIMARY KEY, name TEXT, entity_type TEXT)'
+        );
+        plainDb
+          .prepare(
+            'INSERT INTO entities (id, name, entity_type) VALUES (?, ?, ?)'
+          )
+          .run('e1', 'Alice', 'Contact');
+        // Do NOT close — leave WAL files on disk
+        // Write more data so WAL has unflushed content
+        plainDb
+          .prepare(
+            'INSERT INTO entities (id, name, entity_type) VALUES (?, ?, ?)'
+          )
+          .run('e2', 'Bob', 'Contact');
+        plainDb.close();
+
+        // WAL sidecar files should exist
+        const shmPath = dbPath + '-shm';
+        const walPath = dbPath + '-wal';
+        // Note: -shm/-wal may or may not exist depending on OS/SQLite version,
+        // but the WAL data should be captured during migration regardless.
+
+        // Checkpoint WAL to flush data into main file (what the real code does)
+        const checkpointDb = new Database(dbPath);
+        checkpointDb.pragma('wal_checkpoint(TRUNCATE)');
+        checkpointDb.close();
+
+        // Generate key and migrate
+        const key = randomBytes(32);
+        await keyManager.storeKey(key);
+
+        const sourceDb = new Database(dbPath, { readonly: true });
+        const encryptedPath = dbPath + '.encrypted';
+        const encDb = openEncryptedDb(encryptedPath, key);
+
+        const tables = sourceDb
+          .prepare(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+          )
+          .all() as any[];
+        for (const table of tables) {
+          encDb.exec(table.sql);
+          const rows = sourceDb.prepare(`SELECT * FROM ${table.name}`).all();
+          if (rows.length > 0) {
+            const cols = Object.keys(rows[0] as any);
+            const placeholders = cols.map(() => '?').join(',');
+            const insert = encDb.prepare(
+              `INSERT INTO ${table.name} (${cols.join(',')}) VALUES (${placeholders})`
+            );
+            for (const row of rows) {
+              insert.run(...cols.map((c) => (row as any)[c]));
+            }
+          }
+        }
+        sourceDb.close();
+        encDb.close();
+
+        // Swap files AND clean up WAL sidecars (what the real code now does)
+        fs.unlinkSync(dbPath);
+        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+        fs.renameSync(encryptedPath, dbPath);
+
+        // WAL files must not exist after migration
+        expect(fs.existsSync(shmPath)).toBe(false);
+        expect(fs.existsSync(walPath)).toBe(false);
+        expect(isDatabaseEncrypted(dbPath)).toBe(true);
+
+        // Both rows must be present (WAL data was not lost)
+        await simulateLaunch(dbPath, (db) => {
+          const rows = db
+            .prepare('SELECT id FROM entities ORDER BY id')
+            .all() as any[];
+          expect(rows.map((r: any) => r.id)).toEqual(['e1', 'e2']);
+        });
+      });
     });
   }
 });

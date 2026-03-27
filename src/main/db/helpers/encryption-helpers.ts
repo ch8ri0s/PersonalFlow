@@ -37,6 +37,38 @@ export async function shouldMigrateToEncrypted(
 }
 
 /**
+ * Remove WAL-mode sidecar files (-shm, -wal) for a database path.
+ * These must be cleaned up when swapping database files to prevent
+ * SQLite from applying a stale WAL to a newly encrypted database.
+ */
+function removeWalFiles(dbPath: string): void {
+  for (const suffix of ['-shm', '-wal']) {
+    const filePath = dbPath + suffix;
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      logger.debug(`Removed WAL sidecar: ${filePath}`);
+    }
+  }
+}
+
+/**
+ * Checkpoint WAL into the main database file so that a file-level copy
+ * captures all committed data. Opens the database, runs TRUNCATE
+ * checkpoint (which also removes the WAL file), then closes.
+ */
+function checkpointWal(dbPath: string): void {
+  // Dynamic import to avoid pulling in the constructor at module level
+  const { getDatabaseConstructor } = require('../../../database/sqliteLoader');
+  const DatabaseConstructor = getDatabaseConstructor();
+  const db = new DatabaseConstructor(dbPath);
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Perform migration from unencrypted to encrypted database
  */
 export async function performEncryptionMigration(
@@ -57,7 +89,10 @@ export async function performEncryptionMigration(
       );
     }
 
-    // Create backup of unencrypted database
+    // Flush WAL into main file so the backup is complete
+    checkpointWal(dbPath);
+
+    // Create backup of unencrypted database (WAL already flushed)
     fs.copyFileSync(dbPath, backupPath);
     logger.info(`Created backup of unencrypted database: ${backupPath}`);
 
@@ -70,8 +105,11 @@ export async function performEncryptionMigration(
       }
     );
 
-    // Replace original with encrypted database
+    // Replace original with encrypted database and clean up stale WAL files.
+    // If old -shm/-wal files are left behind, SQLite would try to apply
+    // the unencrypted WAL to the newly encrypted database — corrupting it.
     fs.unlinkSync(dbPath);
+    removeWalFiles(dbPath);
     fs.renameSync(tempPath, dbPath);
 
     logger.info('Database encryption migration completed successfully');

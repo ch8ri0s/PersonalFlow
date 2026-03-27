@@ -76,7 +76,11 @@ vi.mock('../../../src/repositories/ContactSnapshotRepository', () => ({
   ContactSnapshotRepository: class MockContactSnapshotRepository {},
 }));
 
-import { resolveDbPath, resolveNotesDir, headlessInit } from '../../../src/mcp/headlessInit';
+import {
+  resolveDbPath,
+  resolveNotesDir,
+  headlessInit,
+} from '../../../src/mcp/headlessInit';
 import { mkdirSync } from 'fs';
 
 describe('MCP headlessInit', () => {
@@ -94,7 +98,9 @@ describe('MCP headlessInit', () => {
 
   describe('resolveDbPath', () => {
     it('returns CLI path when provided', () => {
-      expect(resolveDbPath('/custom/path/db.sqlite')).toBe('/custom/path/db.sqlite');
+      expect(resolveDbPath('/custom/path/db.sqlite')).toBe(
+        '/custom/path/db.sqlite'
+      );
     });
 
     it('returns env var path when set', () => {
@@ -107,9 +113,9 @@ describe('MCP headlessInit', () => {
       expect(resolveDbPath('/cli/path/db.sqlite')).toBe('/cli/path/db.sqlite');
     });
 
-    it('defaults to ~/.personalflow/data/personalflow.db', () => {
+    it('defaults to ~/.personalflow/data/database.db', () => {
       const result = resolveDbPath();
-      expect(result).toBe('/home/testuser/.personalflow/data/personalflow.db');
+      expect(result).toBe('/home/testuser/.personalflow/data/database.db');
     });
 
     it('creates default directory with recursive flag', () => {
@@ -175,7 +181,9 @@ describe('MCP headlessInit', () => {
 
     it('creates parent directory for custom db path', async () => {
       await headlessInit('/custom/dir/test.db');
-      expect(mkdirSync).toHaveBeenCalledWith('/custom/dir', { recursive: true });
+      expect(mkdirSync).toHaveBeenCalledWith('/custom/dir', {
+        recursive: true,
+      });
     });
   });
 });

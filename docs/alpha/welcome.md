@@ -27,8 +27,8 @@ Your entire Knowledge Graph lives in a single SQLite file on your machine:
 
 | Platform | Location |
 |----------|----------|
-| macOS    | `~/Library/Application Support/PersonalFLOW/personalflow.db` |
-| Windows  | `%APPDATA%\PersonalFLOW\personalflow.db` |
+| macOS    | `~/Library/Application Support/PersonalFLOW/database.db` |
+| Windows  | `%APPDATA%\PersonalFLOW\database.db` |
 
 **Your data never leaves your device.** There is no server, no sync, no telemetry.
 

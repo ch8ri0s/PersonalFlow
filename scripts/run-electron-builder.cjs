@@ -4,25 +4,27 @@
  * then spawns electron-builder with all remaining CLI args.
  *
  * In CI, credentials come from GitHub secrets (already in process.env),
- * so the dotenv call is a no-op.
+ * so the dotenv call is a no-op when .env.local doesn't exist.
  */
 const { execFileSync } = require('child_process');
+const { existsSync } = require('fs');
 const path = require('path');
 
-// Load .env.local into process.env (does not override existing vars)
-require('dotenv').config({
-  path: path.join(__dirname, '..', '.env.local'),
-  override: false,
-});
+// Load .env.local if it exists (local builds only — CI uses GitHub secrets)
+const envLocalPath = path.join(__dirname, '..', '.env.local');
+if (existsSync(envLocalPath)) {
+  require('dotenv').config({ path: envLocalPath, override: false });
+}
 
 const args = process.argv.slice(2);
 
+// Use .cmd extension on Windows for npm binaries
+const isWindows = process.platform === 'win32';
+const binName = isWindows ? 'electron-builder.cmd' : 'electron-builder';
+const binPath = path.join(__dirname, '..', 'node_modules', '.bin', binName);
+
 try {
-  execFileSync(
-    path.join(__dirname, '..', 'node_modules', '.bin', 'electron-builder'),
-    args,
-    { stdio: 'inherit', env: process.env }
-  );
+  execFileSync(binPath, args, { stdio: 'inherit', env: process.env });
 } catch (error) {
   process.exit(error.status || 1);
 }

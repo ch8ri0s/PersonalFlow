@@ -422,13 +422,7 @@
         "**/node_modules/@huggingface/transformers/**/*",
         "**/database/migrations/**/*"
       ],
-      "signIgnore": [
-        "node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.dylib",
-        "node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib",
-        "node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node",
-        "node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib",
-        "node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node"
-      ],
+      "signIgnore": [],
       "extendInfo": {
         "CFBundleName": "PersonalFLOW",
         "CFBundleDisplayName": "PersonalFLOW",

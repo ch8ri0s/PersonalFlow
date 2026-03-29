@@ -57,7 +57,7 @@ export class TransformersService extends BaseService {
   private readonly config: TransformersConfig = {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'Xenova/flan-t5-base',
+    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheModels: true,
     modelsPath: './models',
   };
@@ -179,10 +179,10 @@ export class TransformersService extends BaseService {
         // Lazily create text generation pipeline
         if (!this.textGenerationPipeline) {
           this.textGenerationPipeline = await this.pipeline(
-            'text2text-generation',
+            'text-generation',
             this.config.textModel,
             {
-              dtype: 'q8',
+              dtype: 'q4',
               revision: 'main',
               cache_dir: this.config.modelsPath,
             }
@@ -194,17 +194,24 @@ export class TransformersService extends BaseService {
           options.return_json
         );
 
-        // Generate text with improved settings for Flan-T5-base
-        const output = await this.textGenerationPipeline(enhancedPrompt, {
-          max_new_tokens: options.max_new_tokens || 200,
-          temperature: options.temperature || 0.3,
-          do_sample: options.do_sample !== false,
-          top_p: options.top_p || 0.95,
-          repetition_penalty: 1.1,
-          return_full_text: options.return_full_text || false,
-        });
+        // Generate text with Gemma 3 1B IT chat format
+        const output = await this.textGenerationPipeline(
+          [{ role: 'user', content: enhancedPrompt }],
+          {
+            max_new_tokens: options.max_new_tokens || 200,
+            temperature: options.temperature || 0.3,
+            do_sample: options.do_sample !== false,
+            top_p: options.top_p || 0.95,
+            repetition_penalty: 1.1,
+            return_full_text: false,
+          }
+        );
 
-        const rawText = output[0].generated_text || '';
+        // Extract text from chat completion response
+        const messages = output[0]?.generated_text;
+        const rawText = Array.isArray(messages)
+          ? messages[messages.length - 1]?.content || ''
+          : messages || '';
         const cleanedText = this.cleanGeneratedText(
           rawText,
           enhancedPrompt,

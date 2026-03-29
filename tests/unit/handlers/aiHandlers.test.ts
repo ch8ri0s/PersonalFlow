@@ -140,8 +140,8 @@ describe('AI IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data).toMatchObject({
         textGeneration: {
-          model: 'Xenova/flan-t5-base',
-          parameters: '580M',
+          model: 'onnx-community/gemma-3-1b-it-ONNX',
+          parameters: '1B',
           status: 'loaded',
           description: expect.any(String),
         },
@@ -223,27 +223,33 @@ describe('AI IPC Handlers', () => {
   describe('ai:generateEmbedding Handler', () => {
     it('should generate embedding successfully', async () => {
       const mockEmbedding = new Float32Array([0.1, 0.2, 0.3, 0.4]);
-      mockServices.kgIntelligenceService!.generateEmbedding = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockEmbedding,
-      });
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockEmbedding,
+        });
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
       const result = await handler.handler({ text: 'Test text for embedding' });
 
       expect(result.success).toBe(true);
       expect(result.data).toBeInstanceOf(Float32Array);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith({
         text: 'Test text for embedding',
       });
     });
 
     it('should handle empty text', async () => {
       // Note: Zod validation should prevent this, but test service behavior
-      mockServices.kgIntelligenceService!.generateEmbedding = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Text cannot be empty',
-      });
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Text cannot be empty',
+        });
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
       const result = await handler.handler({ text: '' });
@@ -253,16 +259,20 @@ describe('AI IPC Handlers', () => {
 
     it('should handle long text input', async () => {
       const longText = 'word '.repeat(10000);
-      mockServices.kgIntelligenceService!.generateEmbedding = vi.fn().mockResolvedValue({
-        success: true,
-        data: new Float32Array([0.1, 0.2]),
-      });
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: new Float32Array([0.1, 0.2]),
+        });
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
       const result = await handler.handler({ text: longText });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith({
         text: longText,
       });
     });
@@ -280,16 +290,20 @@ describe('AI IPC Handlers', () => {
 
     it('should handle special characters in text', async () => {
       const specialText = 'Test with émojis 🎉 and symbols @#$%^&*()';
-      mockServices.kgIntelligenceService!.generateEmbedding = vi.fn().mockResolvedValue({
-        success: true,
-        data: new Float32Array([0.1, 0.2]),
-      });
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: new Float32Array([0.1, 0.2]),
+        });
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
       const result = await handler.handler({ text: specialText });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith({
         text: specialText,
       });
     });
@@ -328,7 +342,9 @@ describe('AI IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].type).toBe('Contact');
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith({
         text: 'Contact John Doe at john@example.com',
         html: undefined,
         entity_types: undefined,
@@ -362,7 +378,9 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(1);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith({
         text: undefined,
         html: '<a href="https://acme.com">Acme Corp</a>',
         entity_types: undefined,
@@ -372,10 +390,12 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should filter by entity types', async () => {
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const handler = registeredHandlers.get('ai:extractEntities');
       await handler.handler({
@@ -383,7 +403,9 @@ describe('AI IPC Handlers', () => {
         entityTypes: ['Contact', 'Company'],
       });
 
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith({
         text: 'Some text',
         html: undefined,
         entity_types: ['Contact', 'Company'],
@@ -393,10 +415,12 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should pass custom options', async () => {
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const handler = registeredHandlers.get('ai:extractEntities');
       await handler.handler({
@@ -404,7 +428,9 @@ describe('AI IPC Handlers', () => {
         options: { confidence_threshold: 0.8, max_entities: 10 },
       });
 
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith({
         text: 'Some text',
         html: undefined,
         entity_types: undefined,
@@ -416,10 +442,12 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should handle empty extraction results', async () => {
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const handler = registeredHandlers.get('ai:extractEntities');
       const result = await handler.handler({ text: 'No entities here' });
@@ -453,7 +481,7 @@ describe('AI IPC Handlers', () => {
         data: {
           text: 'Generated response based on the prompt',
           confidence: 0.85,
-          model: 'Xenova/flan-t5-base',
+          model: 'onnx-community/gemma-3-1b-it-ONNX',
         },
       };
 
@@ -468,16 +496,20 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.text).toBeDefined();
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith({
         prompt: 'Write a professional email introduction',
       });
     });
 
     it('should pass generation options', async () => {
-      mockServices.kgIntelligenceService!.generateText = vi.fn().mockResolvedValue({
-        success: true,
-        data: { text: 'Generated text', confidence: 0.9 },
-      });
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { text: 'Generated text', confidence: 0.9 },
+        });
 
       const handler = registeredHandlers.get('ai:generateText');
       await handler.handler({
@@ -485,7 +517,9 @@ describe('AI IPC Handlers', () => {
         options: { max_length: 100, temperature: 0.7 },
       });
 
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith({
         prompt: 'Test prompt',
         max_length: 100,
         temperature: 0.7,
@@ -501,16 +535,20 @@ describe('AI IPC Handlers', () => {
         - Recent activity: Attended tech conference
       `;
 
-      mockServices.kgIntelligenceService!.generateText = vi.fn().mockResolvedValue({
-        success: true,
-        data: { text: 'Analysis complete', confidence: 0.8 },
-      });
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { text: 'Analysis complete', confidence: 0.8 },
+        });
 
       const handler = registeredHandlers.get('ai:generateText');
       const result = await handler.handler({ prompt: complexPrompt });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith({
         prompt: complexPrompt,
       });
     });
@@ -563,27 +601,31 @@ describe('AI IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.is_duplicate).toBe(true);
       expect(result.data.confidence).toBeGreaterThan(0.9);
-      expect(mockServices.kgIntelligenceService!.analyzeDuplicates).toHaveBeenCalledWith(
-        entity1,
-        entity2,
-        'Contact'
-      );
+      expect(
+        mockServices.kgIntelligenceService!.analyzeDuplicates
+      ).toHaveBeenCalledWith(entity1, entity2, 'Contact');
     });
 
     it('should detect non-duplicates', async () => {
       const entity1 = { id: 'e1', name: 'John Doe', email: 'john@example.com' };
-      const entity2 = { id: 'e2', name: 'Jane Smith', email: 'jane@example.com' };
+      const entity2 = {
+        id: 'e2',
+        name: 'Jane Smith',
+        email: 'jane@example.com',
+      };
 
-      mockServices.kgIntelligenceService!.analyzeDuplicates = vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          is_duplicate: false,
-          confidence: 0.1,
-          matching_fields: [],
-          similar_fields: [],
-          recommendation: 'keep_separate',
-        },
-      });
+      mockServices.kgIntelligenceService!.analyzeDuplicates = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            is_duplicate: false,
+            confidence: 0.1,
+            matching_fields: [],
+            similar_fields: [],
+            recommendation: 'keep_separate',
+          },
+        });
 
       const handler = registeredHandlers.get('ai:analyzeDuplicates');
       const result = await handler.handler({ entity1, entity2 });
@@ -596,19 +638,19 @@ describe('AI IPC Handlers', () => {
       const entity1 = { id: 'e1', name: 'Test 1' };
       const entity2 = { id: 'e2', name: 'Test 2' };
 
-      mockServices.kgIntelligenceService!.analyzeDuplicates = vi.fn().mockResolvedValue({
-        success: true,
-        data: { is_duplicate: false, confidence: 0.3 },
-      });
+      mockServices.kgIntelligenceService!.analyzeDuplicates = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { is_duplicate: false, confidence: 0.3 },
+        });
 
       const handler = registeredHandlers.get('ai:analyzeDuplicates');
       await handler.handler({ entity1, entity2 });
 
-      expect(mockServices.kgIntelligenceService!.analyzeDuplicates).toHaveBeenCalledWith(
-        entity1,
-        entity2,
-        undefined
-      );
+      expect(
+        mockServices.kgIntelligenceService!.analyzeDuplicates
+      ).toHaveBeenCalledWith(entity1, entity2, undefined);
     });
 
     it('should throw error when service not available', async () => {
@@ -637,7 +679,9 @@ describe('AI IPC Handlers', () => {
           entity_id: 'entity-123',
           enrichments: {
             company_info: { industry: 'Technology', size: '1000-5000' },
-            social_profiles: { linkedin: 'https://linkedin.com/company/example' },
+            social_profiles: {
+              linkedin: 'https://linkedin.com/company/example',
+            },
           },
           confidence: 0.85,
         },
@@ -655,32 +699,40 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.entity_id).toBe('entity-123');
-      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.enrichEntity
+      ).toHaveBeenCalledWith({
         entity_id: 'entity-123',
         enrichment_type: 'company_info',
       });
     });
 
     it('should work without enrichment type', async () => {
-      mockServices.kgIntelligenceService!.enrichEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: { entity_id: 'entity-123', enrichments: {} },
-      });
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { entity_id: 'entity-123', enrichments: {} },
+        });
 
       const handler = registeredHandlers.get('ai:enrichEntity');
       await handler.handler({ entityId: 'entity-123' });
 
-      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.enrichEntity
+      ).toHaveBeenCalledWith({
         entity_id: 'entity-123',
         enrichment_type: undefined,
       });
     });
 
     it('should handle enrichment failure', async () => {
-      mockServices.kgIntelligenceService!.enrichEntity = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Entity not found',
-      });
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Entity not found',
+        });
 
       const handler = registeredHandlers.get('ai:enrichEntity');
       const result = await handler.handler({ entityId: 'non-existent' });
@@ -732,7 +784,9 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.title).toBe('Example Page');
-      expect(mockServices.kgIntelligenceService!.parseHtmlContent).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.parseHtmlContent
+      ).toHaveBeenCalledWith({
         html: '<html><head><title>Example Page</title></head><body>Content</body></html>',
         url: 'https://example.com',
         parse_type: 'auto',
@@ -740,15 +794,19 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should work without URL', async () => {
-      mockServices.kgIntelligenceService!.parseHtmlContent = vi.fn().mockResolvedValue({
-        success: true,
-        data: { title: 'Page', main_content: 'Content' },
-      });
+      mockServices.kgIntelligenceService!.parseHtmlContent = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { title: 'Page', main_content: 'Content' },
+        });
 
       const handler = registeredHandlers.get('ai:parseHtml');
       await handler.handler({ html: '<html><body>Test</body></html>' });
 
-      expect(mockServices.kgIntelligenceService!.parseHtmlContent).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.parseHtmlContent
+      ).toHaveBeenCalledWith({
         html: '<html><body>Test</body></html>',
         url: undefined,
         parse_type: 'auto',
@@ -756,10 +814,12 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should support custom parse type', async () => {
-      mockServices.kgIntelligenceService!.parseHtmlContent = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgIntelligenceService!.parseHtmlContent = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       const handler = registeredHandlers.get('ai:parseHtml');
       await handler.handler({
@@ -767,7 +827,9 @@ describe('AI IPC Handlers', () => {
         parseType: 'linkedin_profile',
       });
 
-      expect(mockServices.kgIntelligenceService!.parseHtmlContent).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgIntelligenceService!.parseHtmlContent
+      ).toHaveBeenCalledWith({
         html: '<html></html>',
         url: undefined,
         parse_type: 'linkedin_profile',
@@ -791,10 +853,12 @@ describe('AI IPC Handlers', () => {
         </html>
       `;
 
-      mockServices.kgIntelligenceService!.parseHtmlContent = vi.fn().mockResolvedValue({
-        success: true,
-        data: { title: 'Complex Page', main_content: 'Content' },
-      });
+      mockServices.kgIntelligenceService!.parseHtmlContent = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { title: 'Complex Page', main_content: 'Content' },
+        });
 
       const handler = registeredHandlers.get('ai:parseHtml');
       const result = await handler.handler({ html: complexHtml });
@@ -848,15 +912,19 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toMatchObject(mockStats.data);
-      expect(mockServices.kgIntelligenceService!.getProcessingStats).toHaveBeenCalled();
+      expect(
+        mockServices.kgIntelligenceService!.getProcessingStats
+      ).toHaveBeenCalled();
     });
 
     it('should handle empty statistics', async () => {
-      mockServices.kgIntelligenceService!.getProcessingStats = vi.fn().mockResolvedValue({
-        embeddings_generated: 0,
-        entities_extracted: 0,
-        texts_generated: 0,
-      });
+      mockServices.kgIntelligenceService!.getProcessingStats = vi
+        .fn()
+        .mockResolvedValue({
+          embeddings_generated: 0,
+          entities_extracted: 0,
+          texts_generated: 0,
+        });
 
       const handler = registeredHandlers.get('ai:getStats');
       const result = await handler.handler({});
@@ -871,11 +939,15 @@ describe('AI IPC Handlers', () => {
 
       const handler = registeredHandlers.get('ai:getStats');
 
-      await expect(handler.handler({})).rejects.toThrow('Intelligence service not available');
+      await expect(handler.handler({})).rejects.toThrow(
+        'Intelligence service not available'
+      );
     });
 
     it('should not require any parameters', async () => {
-      mockServices.kgIntelligenceService!.getProcessingStats = vi.fn().mockResolvedValue({});
+      mockServices.kgIntelligenceService!.getProcessingStats = vi
+        .fn()
+        .mockResolvedValue({});
 
       const handler = registeredHandlers.get('ai:getStats');
       const result = await handler.handler({});
@@ -898,15 +970,19 @@ describe('AI IPC Handlers', () => {
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
 
-      await expect(handler.handler({ text: 'test' })).rejects.toThrow('Model loading failed');
+      await expect(handler.handler({ text: 'test' })).rejects.toThrow(
+        'Model loading failed'
+      );
     });
 
     it('should handle service returning error ServiceResult', async () => {
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Extraction timeout',
-        code: 'TIMEOUT',
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Extraction timeout',
+          code: 'TIMEOUT',
+        });
 
       const handler = registeredHandlers.get('ai:extractEntities');
       const result = await handler.handler({ text: 'test' });
@@ -923,7 +999,9 @@ describe('AI IPC Handlers', () => {
 
       const handler = registeredHandlers.get('ai:generateText');
 
-      await expect(handler.handler({ prompt: 'test' })).rejects.toThrow('Connection refused');
+      await expect(handler.handler({ prompt: 'test' })).rejects.toThrow(
+        'Connection refused'
+      );
     });
   });
 
@@ -1005,10 +1083,12 @@ describe('AI IPC Handlers', () => {
   describe('Edge Cases', () => {
     it('should handle unicode text in embeddings', async () => {
       const unicodeText = '你好世界 مرحبا بالعالم Hello World';
-      mockServices.kgIntelligenceService!.generateEmbedding = vi.fn().mockResolvedValue({
-        success: true,
-        data: new Float32Array([0.1, 0.2]),
-      });
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: new Float32Array([0.1, 0.2]),
+        });
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
       const result = await handler.handler({ text: unicodeText });
@@ -1017,11 +1097,14 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should handle malformed HTML gracefully', async () => {
-      const malformedHtml = '<html><head><title>Test</head><body>Missing closing tags';
-      mockServices.kgIntelligenceService!.parseHtmlContent = vi.fn().mockResolvedValue({
-        success: true,
-        data: { title: 'Test', main_content: 'Missing closing tags' },
-      });
+      const malformedHtml =
+        '<html><head><title>Test</head><body>Missing closing tags';
+      mockServices.kgIntelligenceService!.parseHtmlContent = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { title: 'Test', main_content: 'Missing closing tags' },
+        });
 
       const handler = registeredHandlers.get('ai:parseHtml');
       const result = await handler.handler({ html: malformedHtml });
@@ -1033,10 +1116,12 @@ describe('AI IPC Handlers', () => {
       const entity1 = { id: 'e1', name: 'Test', properties: null };
       const entity2 = { id: 'e2', name: 'Test', properties: undefined };
 
-      mockServices.kgIntelligenceService!.analyzeDuplicates = vi.fn().mockResolvedValue({
-        success: true,
-        data: { is_duplicate: true, confidence: 0.9 },
-      });
+      mockServices.kgIntelligenceService!.analyzeDuplicates = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { is_duplicate: true, confidence: 0.9 },
+        });
 
       const handler = registeredHandlers.get('ai:analyzeDuplicates');
       const result = await handler.handler({ entity1, entity2 });
@@ -1045,11 +1130,14 @@ describe('AI IPC Handlers', () => {
     });
 
     it('should handle very long prompts', async () => {
-      const veryLongPrompt = 'Analyze this information: ' + 'word '.repeat(5000);
-      mockServices.kgIntelligenceService!.generateText = vi.fn().mockResolvedValue({
-        success: true,
-        data: { text: 'Analysis complete', confidence: 0.8 },
-      });
+      const veryLongPrompt =
+        'Analyze this information: ' + 'word '.repeat(5000);
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { text: 'Analysis complete', confidence: 0.8 },
+        });
 
       const handler = registeredHandlers.get('ai:generateText');
       const result = await handler.handler({ prompt: veryLongPrompt });

@@ -51,14 +51,12 @@ export async function initializeIntelligenceServices(
   const transformersService = new TransformersService(db as any, {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'Xenova/flan-t5-base',
+    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheModels: true,
     modelsPath: path.join(app.getPath('userData'), 'models'),
   });
   await transformersService.initialize();
-  logger.info(
-    'TransformersService initialized with upgraded Flan-T5-base model'
-  );
+  logger.info('TransformersService initialized with Gemma 3 1B IT model');
 
   // Initialize AIProviderManager for provider abstraction
   const aiProviderManager = new AIProviderManager(db as any, {

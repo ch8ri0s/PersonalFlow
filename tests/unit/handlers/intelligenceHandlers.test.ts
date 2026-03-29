@@ -160,7 +160,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Generated text response',
           confidence: 0.95,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it',
         },
       };
 
@@ -187,7 +187,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Customized generated text',
           confidence: 0.92,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it',
         },
       };
 
@@ -222,7 +222,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Response to long prompt',
           confidence: 0.85,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it',
         },
       };
 
@@ -782,7 +782,9 @@ describe('Intelligence IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith({ text: 'Software engineer with 5 years of experience' });
+      ).toHaveBeenCalledWith({
+        text: 'Software engineer with 5 years of experience',
+      });
     });
 
     it('should generate embedding for short text', async () => {

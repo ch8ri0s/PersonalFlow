@@ -5,7 +5,7 @@
  *
  * This worker handles:
  * - Embedding generation via Transformers.js
- * - Entity extraction via Flan-T5
+ * - Entity extraction via Gemma 3 1B IT
  * - Health check responses
  */
 
@@ -101,9 +101,9 @@ async function getTextPipeline(): Promise<any> {
 
   if (!transformersProvider!.textPipeline) {
     transformersProvider!.textPipeline = await transformersProvider!.pipeline(
-      'text2text-generation',
-      'Xenova/flan-t5-base',
-      { dtype: 'q8' }
+      'text-generation',
+      'onnx-community/gemma-3-1b-it-ONNX',
+      { dtype: 'q4' }
     );
   }
 
@@ -193,12 +193,16 @@ Text: ${text.substring(0, 1000)}
 
 Entities:`;
 
-    const output = await pipeline(prompt, {
+    const output = await pipeline([{ role: 'user', content: prompt }], {
       max_new_tokens: 200,
       temperature: 0.1,
+      return_full_text: false,
     });
 
-    const generatedText = output[0]?.generated_text || '';
+    const messages = output[0]?.generated_text;
+    const generatedText = Array.isArray(messages)
+      ? messages[messages.length - 1]?.content || ''
+      : messages || '';
 
     // Try to parse JSON from response
     let entities: any[] = [];
@@ -250,15 +254,21 @@ async function handleInference(request: AIRequest): Promise<AIResponse> {
 
     const pipeline = await getTextPipeline();
 
-    const output = await pipeline(prompt, {
+    const output = await pipeline([{ role: 'user', content: prompt }], {
       max_new_tokens: options?.max_new_tokens || 200,
       temperature: options?.temperature || 0.3,
+      return_full_text: false,
     });
+
+    const messages = output[0]?.generated_text;
+    const result = Array.isArray(messages)
+      ? messages[messages.length - 1]?.content || ''
+      : messages || '';
 
     return {
       id: request.id,
       success: true,
-      result: output[0]?.generated_text || '',
+      result,
     };
   } catch (error) {
     return {

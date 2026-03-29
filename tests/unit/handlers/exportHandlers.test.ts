@@ -4,24 +4,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock electron modules
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn(),
-    removeHandler: vi.fn(),
-  },
-  dialog: {
-    showSaveDialog: vi.fn().mockResolvedValue({
-      canceled: false,
-      filePath: '/tmp/test-export.vcf',
-    }),
-  },
-  BrowserWindow: {
-    getAllWindows: vi.fn().mockReturnValue([{
-      webContents: { send: vi.fn() },
-    }]),
-  },
-}));
+// Use the global electron mock from vitest.setup.base.ts
+// (local vi.mock('electron') creates a separate instance that the factory doesn't see)
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
@@ -78,9 +62,11 @@ describe('Export Handlers', () => {
     registeredHandlers = new Map();
 
     // Capture handlers registered via factory
-    vi.mocked(ipcMain.handle).mockImplementation((channel: string, handler: any) => {
-      registeredHandlers.set(channel, handler);
-    });
+    vi.mocked(ipcMain.handle).mockImplementation(
+      (channel: string, handler: any) => {
+        registeredHandlers.set(channel, handler);
+      }
+    );
 
     factory = new IPCHandlerFactory(userSessionManager as any);
 
@@ -109,7 +95,9 @@ describe('Export Handlers', () => {
         countEntities: vi.fn().mockResolvedValue({ success: true, data: 0 }),
       } as any,
       kgRelationshipService: {
-        getEntityRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        getEntityRelations: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
       } as any,
     } as any;
 

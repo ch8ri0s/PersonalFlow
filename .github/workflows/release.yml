@@ -67,11 +67,11 @@ jobs:
         with:
           name: release-${{ matrix.platform }}
           path: |
-            release/**/*.dmg
-            release/**/*.zip
-            release/**/*.exe
-            release/**/*.blockmap
-            release/**/*.yml
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.blockmap
+            dist/*.yml
           if-no-files-found: warn
           retention-days: 30
 

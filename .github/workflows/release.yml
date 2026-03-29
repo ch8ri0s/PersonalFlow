@@ -39,10 +39,8 @@ jobs:
         include:
           - platform: macOS
             os: macos-latest
-            build-cmd: 'build:mac'
           - platform: Windows
             os: windows-latest
-            build-cmd: 'build:win'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -51,11 +49,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Build
-        run: npm run ${{ matrix.build-cmd }}
+      - name: Build and publish to personalflow-releases
+        run: npm run build:publish
         env:
           CI: true
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GH_TOKEN for electron-builder to publish to personalflow-releases
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
           # macOS code signing
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -63,38 +62,3 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - uses: actions/upload-artifact@v5
-        with:
-          name: release-${{ matrix.platform }}
-          path: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.exe
-            dist/*.blockmap
-            dist/*.yml
-          if-no-files-found: warn
-          retention-days: 30
-
-  publish:
-    name: Attach to Release
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          path: artifacts
-          merge-multiple: true
-      - name: Upload assets to release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          echo "Uploading artifacts for $TAG"
-          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.blockmap" -o -name "*.yml" \) | while read file; do
-            echo "  → $(basename "$file")"
-            gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
-          done
-          echo "✅ All assets uploaded to $TAG"

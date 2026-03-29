@@ -41,7 +41,9 @@ import {
 import InitializationManager from './initialization/InitializationManager';
 
 const isDev =
-  process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+  !app.isPackaged ||
+  process.env.NODE_ENV === 'development' ||
+  process.env.ELECTRON_DEV === 'true';
 
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts

@@ -13,7 +13,10 @@ import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev =
+  !app.isPackaged ||
+  process.env.NODE_ENV === 'development' ||
+  process.env.ELECTRON_DEV === 'true';
 const VITE_DEV_SERVER_URL =
   process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
@@ -99,10 +102,12 @@ function resolvePreloadPath(): string {
     logger.warn(`Dev preload path not found at ${devPath}`);
   }
 
-  // Production environment paths
+  // Production: preload is inside the asar archive
   const prodPath = join(
-    process.resourcesPath,
-    'dist-electron/preload/preload.cjs'
+    app.getAppPath(),
+    'dist-electron',
+    'preload',
+    'preload.cjs'
   );
   if (fs.existsSync(prodPath)) {
     return prodPath;
@@ -111,8 +116,7 @@ function resolvePreloadPath(): string {
 
   // Fallback paths
   const fallbackPaths = [
-    join(projectRoot, 'dist-electron', 'preload', 'preload.cjs'),
-    join(projectRoot, 'dist-electron', 'preload.cjs'),
+    join(process.resourcesPath, 'dist-electron', 'preload', 'preload.cjs'),
     join(__dirname, '..', 'preload', 'preload.cjs'),
     join(__dirname, 'preload.cjs'),
   ];

@@ -50,7 +50,7 @@ describe('Database Export Handler', () => {
       });
 
       // Simulate handler behavior
-      const dbPath = '/tmp/test-personalflow/personalflow.db';
+      const dbPath = '/tmp/test-personalflow/database.db';
       fs.copyFileSync(dbPath, destPath);
 
       expect(fs.copyFileSync).toHaveBeenCalledWith(dbPath, destPath);
@@ -69,7 +69,7 @@ describe('Database Export Handler', () => {
 
     it('should copy WAL file if it exists', async () => {
       const destPath = '/tmp/backup.db';
-      const dbPath = '/tmp/test-personalflow/personalflow.db';
+      const dbPath = '/tmp/test-personalflow/database.db';
 
       vi.mocked(fs.existsSync).mockReturnValue(true);
       vi.mocked(dialog.showSaveDialog).mockResolvedValue({
@@ -84,7 +84,10 @@ describe('Database Export Handler', () => {
       }
 
       expect(fs.copyFileSync).toHaveBeenCalledTimes(2);
-      expect(fs.copyFileSync).toHaveBeenCalledWith(`${dbPath}-wal`, `${destPath}-wal`);
+      expect(fs.copyFileSync).toHaveBeenCalledWith(
+        `${dbPath}-wal`,
+        `${destPath}-wal`
+      );
     });
 
     it('should handle copy errors', () => {

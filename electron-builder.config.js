@@ -5,6 +5,11 @@ const { join } = require('path');
  * Handles different build environments and signing configurations
  */
 
+// Load .env.local for Apple signing/notarization credentials when building locally.
+// In CI, these are injected as environment variables via GitHub secrets.
+// electron-builder reads notarization credentials from process.env at sign time.
+require('dotenv').config({ path: join(__dirname, '.env.local'), override: false });
+
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 

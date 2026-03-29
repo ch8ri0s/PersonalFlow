@@ -6,10 +6,12 @@
  */
 
 import { randomBytes, pbkdf2Sync } from 'crypto';
+import * as fs from 'fs';
 import { logger } from '../../../utils/logger';
-import { SecureStorageService } from '../../SecureStorageService';
+import { secureStorage } from '../../SecureStorageService';
 import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import * as MigrationHelper from './helpers/DatabaseMigrationHelper';
+import { paths } from '../../../electron/appSetup';
 
 export interface EncryptionConfig {
   algorithm?: 'sqlcipher' | 'chacha20' | 'aes256cbc';
@@ -22,13 +24,8 @@ export interface EncryptionConfig {
 
 export class DatabaseEncryptionService {
   private static instance: DatabaseEncryptionService;
-  private secureStorage: SecureStorageService;
   private encryptionKey: Buffer | null = null;
   private isInitialized = false;
-
-  constructor() {
-    this.secureStorage = new SecureStorageService();
-  }
 
   static getInstance(): DatabaseEncryptionService {
     if (!DatabaseEncryptionService.instance) {
@@ -49,12 +46,27 @@ export class DatabaseEncryptionService {
 
     try {
       // Try to get existing key
-      this.encryptionKey = await this.secureStorage.getEncryptionKey();
+      this.encryptionKey = await secureStorage.getEncryptionKey();
 
       if (!this.encryptionKey) {
-        // Generate new key if none exists
+        // Safety check: if an encrypted database already exists, generating a
+        // new key would make it unreadable. Abort instead of silently corrupting.
+        const dbPath = paths.dbPath;
+        if (fs.existsSync(dbPath)) {
+          const isEncrypted = await this.isDatabaseEncrypted(dbPath);
+          if (isEncrypted) {
+            throw new Error(
+              'Encryption key could not be retrieved but an encrypted database ' +
+                `already exists at "${dbPath}". Generating a new key would make ` +
+                'the database unreadable. Restore the encryption key from backup ' +
+                'or set DATABASE_ENCRYPTION=false to disable encryption.'
+            );
+          }
+        }
+
+        // No encrypted database exists — safe to generate a new key
         logger.info('No encryption key found, generating new one');
-        this.encryptionKey = await this.secureStorage.generateEncryptionKey();
+        this.encryptionKey = await secureStorage.generateEncryptionKey();
       }
 
       this.isInitialized = true;
@@ -64,7 +76,9 @@ export class DatabaseEncryptionService {
         'Failed to initialize DatabaseEncryptionService',
         error as Error
       );
-      throw new Error('Failed to initialize database encryption');
+      throw error instanceof Error
+        ? error
+        : new Error('Failed to initialize database encryption');
     }
   }
 
@@ -146,133 +160,70 @@ export class DatabaseEncryptionService {
   }
 
   /**
-   * Migrate an unencrypted database to encrypted format
-   * Creates a new encrypted database and copies all data
+   * Encrypt an unencrypted database in-place using PRAGMA rekey.
+   *
+   * SQLite3MultipleCiphers supports rekey on plaintext databases — it
+   * re-encrypts every page without copying data through JavaScript.
+   * This is atomic, fast, and preserves all schema objects (indexes,
+   * triggers, virtual tables) exactly.
    */
-  async migrateToEncrypted(
-    sourcePath: string,
-    targetPath: string,
+  async encryptInPlace(
+    dbPath: string,
     progressCallback?: (percent: number, message: string) => void
   ): Promise<void> {
-    const DatabaseConstructor = getDatabaseConstructor();
-    const fs = require('fs').promises;
-
-    try {
-      // Validate source database
-      const canMigrate = await this.validateMigrationSource(
-        fs,
-        sourcePath,
-        progressCallback
-      );
-      if (!canMigrate) return;
-
-      // Perform migration
-      await this.executeMigration(
-        DatabaseConstructor,
-        sourcePath,
-        targetPath,
-        progressCallback
-      );
-
-      logger.info('Successfully migrated database to encrypted format');
-    } catch (error) {
-      logger.error(
-        'Failed to migrate database to encrypted format',
-        error as Error
-      );
-      throw error;
+    if (!this.encryptionKey) {
+      throw new Error('Encryption service not initialized');
     }
-  }
 
-  /**
-   * Validate migration source database
-   */
-  private async validateMigrationSource(
-    fs: any,
-    sourcePath: string,
-    progressCallback?: (percent: number, message: string) => void
-  ): Promise<boolean> {
-    progressCallback?.(0, 'Starting database encryption migration');
+    const DatabaseConstructor = getDatabaseConstructor();
 
-    // Check if source database exists
-    await fs.access(sourcePath);
+    progressCallback?.(0, 'Starting database encryption');
 
-    // Check if already encrypted
-    const isEncrypted = await this.isDatabaseEncrypted(sourcePath);
+    // Validate source is actually unencrypted
+    const isEncrypted = await this.isDatabaseEncrypted(dbPath);
     if (isEncrypted) {
       logger.info('Database is already encrypted, skipping migration');
       progressCallback?.(100, 'Database already encrypted');
-      return false;
+      return;
     }
 
-    return true;
-  }
-
-  /**
-   * Execute the database migration
-   */
-  private async executeMigration(
-    DatabaseConstructor: any,
-    sourcePath: string,
-    targetPath: string,
-    progressCallback?: (percent: number, message: string) => void
-  ): Promise<void> {
-    progressCallback?.(10, 'Opening source database');
-
-    // Open databases
-    const sourceDb = new DatabaseConstructor(sourcePath, { readonly: true });
-    const targetDb = this.createEncryptedDatabase(
-      DatabaseConstructor,
-      targetPath
-    );
+    progressCallback?.(10, 'Opening database');
+    const db = new DatabaseConstructor(dbPath);
 
     try {
-      progressCallback?.(20, 'Creating encrypted database');
-      progressCallback?.(30, 'Copying schema and data');
+      progressCallback?.(30, 'Encrypting database pages');
 
-      // Disable FK enforcement during copy — tables may be created in schema
-      // order that violates FK constraints (e.g. ai_suggestion_audit before
-      // ai_suggestions). Re-enabled implicitly when the connection is closed.
-      targetDb.exec('PRAGMA foreign_keys = OFF');
+      // Set cipher before rekey — cipher must be configured first
+      db.exec("PRAGMA cipher = 'aes256cbc'");
 
-      // Copy all database content
-      const tables = MigrationHelper.getAllTables(sourceDb);
-      MigrationHelper.copyTables(sourceDb, targetDb, tables, progressCallback);
+      // rekey on a plaintext database encrypts all pages in-place
+      const keyHex = this.encryptionKey.toString('hex');
+      db.exec(`PRAGMA rekey = "x'${keyHex}'"`);
 
-      progressCallback?.(85, 'Copying virtual tables');
-      MigrationHelper.copyVirtualTables(sourceDb, targetDb);
+      progressCallback?.(90, 'Verifying integrity');
+      const integrityCheck = db.pragma('integrity_check') as Array<{
+        integrity_check: string;
+      }>;
+      if (integrityCheck[0]?.integrity_check !== 'ok') {
+        throw new Error('Integrity check failed after encryption');
+      }
 
-      progressCallback?.(90, 'Copying indexes and triggers');
-      MigrationHelper.copyIndexes(sourceDb, targetDb);
-      MigrationHelper.copyTriggers(sourceDb, targetDb);
-
-      progressCallback?.(95, 'Finalizing migration');
-      MigrationHelper.verifyDatabaseIntegrity(targetDb);
-
-      progressCallback?.(100, 'Database encryption migration completed');
+      progressCallback?.(100, 'Database encryption completed');
+      logger.info('Successfully encrypted database in-place');
     } finally {
-      // Always close databases
-      sourceDb.close();
-      targetDb.close();
+      db.close();
     }
   }
 
   /**
-   * Create an encrypted database with proper configuration
+   * @deprecated Use encryptInPlace instead. Kept for backward compatibility.
    */
-  private createEncryptedDatabase(
-    DatabaseConstructor: any,
-    targetPath: string
-  ): any {
-    const targetDb = new DatabaseConstructor(targetPath);
-
-    // Apply encryption pragmas to target
-    const encryptionPragmas = this.getEncryptionPragmas();
-    for (const pragma of encryptionPragmas) {
-      targetDb.exec(pragma);
-    }
-
-    return targetDb;
+  async migrateToEncrypted(
+    sourcePath: string,
+    _targetPath: string,
+    progressCallback?: (percent: number, message: string) => void
+  ): Promise<void> {
+    await this.encryptInPlace(sourcePath, progressCallback);
   }
 
   /**
@@ -337,7 +288,7 @@ export class DatabaseEncryptionService {
     try {
       // Generate new key if not provided
       if (!newKey) {
-        newKey = await this.secureStorage.rotateEncryptionKey();
+        newKey = await secureStorage.rotateEncryptionKey();
       }
 
       // Open database with current key
@@ -363,7 +314,7 @@ export class DatabaseEncryptionService {
 
       // Update stored key
       this.encryptionKey = newKey;
-      await this.secureStorage.updateEncryptionKey(newKey);
+      await secureStorage.updateEncryptionKey(newKey);
 
       logger.info('Successfully rekeyed database');
     } catch (error) {

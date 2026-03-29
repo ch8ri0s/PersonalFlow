@@ -44,7 +44,7 @@ export function resolveDbPath(cliPath?: string): string {
 
   const defaultDir = join(homedir(), '.personalflow', 'data');
   mkdirSync(defaultDir, { recursive: true });
-  return join(defaultDir, 'personalflow.db');
+  return join(defaultDir, 'database.db');
 }
 
 /**
@@ -52,7 +52,8 @@ export function resolveDbPath(cliPath?: string): string {
  * Priority: PERSONALFLOW_NOTES_DIR env → default location
  */
 export function resolveNotesDir(): string {
-  if (process.env.PERSONALFLOW_NOTES_DIR) return process.env.PERSONALFLOW_NOTES_DIR;
+  if (process.env.PERSONALFLOW_NOTES_DIR)
+    return process.env.PERSONALFLOW_NOTES_DIR;
 
   const defaultDir = join(homedir(), '.personalflow', 'notes');
   mkdirSync(defaultDir, { recursive: true });

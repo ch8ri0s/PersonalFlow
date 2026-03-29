@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
 vi.mock('../../../src/electron/appSetup', () => ({
   paths: {
     encryptionKeyPath: '/tmp/test-personalflow/.encryption.key',
-    dbPath: '/tmp/test-personalflow/personalflow.db',
+    dbPath: '/tmp/test-personalflow/database.db',
     userDataPath: '/tmp/test-personalflow',
   },
 }));

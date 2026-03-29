@@ -229,7 +229,7 @@ export class SecureStorageService {
         decipher.final(),
       ]);
     } catch (error) {
-      logger.debug('Failed to get key from file', error as Error);
+      logger.error('Failed to decrypt encryption key file', error as Error);
       return null;
     }
   }
@@ -275,6 +275,7 @@ export class SecureStorageService {
       } catch {
         // headless mode — app not available
       }
+      const machineId = this.getMachineId();
       const salt = createHash('sha256')
         .update(appName)
         .update(process.platform)
@@ -282,7 +283,7 @@ export class SecureStorageService {
         .digest();
 
       // Use scrypt for key derivation
-      scrypt(this.getMachineId(), salt, 32, (err, key) => {
+      scrypt(machineId, salt, 32, (err, key) => {
         if (err) reject(err);
         else resolve(key);
       });

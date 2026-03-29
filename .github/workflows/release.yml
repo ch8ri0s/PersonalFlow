@@ -56,17 +56,22 @@ jobs:
         env:
           CI: true
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS code signing
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # macOS notarization
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - uses: actions/upload-artifact@v5
         with:
           name: release-${{ matrix.platform }}
           path: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.exe
-            dist/*.blockmap
-            dist/*.yml
+            release/**/*.dmg
+            release/**/*.zip
+            release/**/*.exe
+            release/**/*.blockmap
+            release/**/*.yml
           if-no-files-found: warn
           retention-days: 30
 
@@ -88,7 +93,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           echo "Uploading artifacts for $TAG"
-          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.blockmap" \) | while read file; do
+          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.blockmap" -o -name "*.yml" \) | while read file; do
             echo "  → $(basename "$file")"
             gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
           done

@@ -79,7 +79,7 @@ vi.mock('../../../src/database/sqliteLoader', () => ({
 }));
 
 vi.mock('../../../src/electron/appSetup', () => ({
-  paths: { dbPath: '/mock/data/personalflow.db' },
+  paths: { dbPath: '/mock/data/database.db' },
 }));
 
 vi.mock(
@@ -110,7 +110,7 @@ describe('MainDatabaseService — pre-migration backup', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new MainDatabaseService('/mock/data/personalflow.db');
+    service = new MainDatabaseService('/mock/data/database.db');
   });
 
   afterEach(async () => {
@@ -133,12 +133,12 @@ describe('MainDatabaseService — pre-migration backup', () => {
     await service.initialize();
 
     expect(mockFs.copyFileSync).toHaveBeenCalledWith(
-      '/mock/data/personalflow.db',
-      `/mock/data/personalflow.db.backup-${now}`
+      '/mock/data/database.db',
+      `/mock/data/database.db.backup-${now}`
     );
     expect(mockLogger.info).toHaveBeenCalledWith(
       'Created pre-migration backup',
-      { path: `/mock/data/personalflow.db.backup-${now}` }
+      { path: `/mock/data/database.db.backup-${now}` }
     );
   });
 
@@ -179,20 +179,20 @@ describe('MainDatabaseService — pre-migration backup', () => {
     mockMigrator.up.mockResolvedValueOnce([{ name: '003_add.ts' }]);
 
     mockFs.readdirSync.mockReturnValueOnce([
-      `personalflow.db.backup-${thirtyOneDaysAgo}`,
-      `personalflow.db.backup-${twoDaysAgo}`,
-      'personalflow.db', // unrelated file, should be skipped
+      `database.db.backup-${thirtyOneDaysAgo}`,
+      `database.db.backup-${twoDaysAgo}`,
+      'database.db', // unrelated file, should be skipped
     ]);
 
     await service.initialize();
 
     // Old backup deleted
     expect(mockFs.unlinkSync).toHaveBeenCalledWith(
-      `/mock/data/personalflow.db.backup-${thirtyOneDaysAgo}`
+      `/mock/data/database.db.backup-${thirtyOneDaysAgo}`
     );
     // Recent backup retained
     expect(mockFs.unlinkSync).not.toHaveBeenCalledWith(
-      `/mock/data/personalflow.db.backup-${twoDaysAgo}`
+      `/mock/data/database.db.backup-${twoDaysAgo}`
     );
     // Only one file deleted total
     expect(mockFs.unlinkSync).toHaveBeenCalledTimes(1);

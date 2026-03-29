@@ -33,7 +33,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
   test.beforeAll(async () => {
     const mainPath = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
     const userDataPath = path.join(PROJECT_ROOT, 'electron-data-test');
-    const dbPath = path.join(userDataPath, 'personalflow.db');
+    const dbPath = path.join(userDataPath, 'database.db');
 
     // Open database connection for validation
     db = new Database(dbPath);

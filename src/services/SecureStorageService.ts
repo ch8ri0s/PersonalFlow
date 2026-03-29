@@ -319,16 +319,13 @@ export class SecureStorageService {
    */
   private getMachineId(): string {
     // Combine stable system properties to create a unique ID.
-    // IMPORTANT: Do NOT include os.hostname() — on macOS it changes with
-    // network (DHCP), which would invalidate the encryption key on every
-    // network switch. homedir + userDataPath + platform + arch is stable.
-    const userDataPath = paths.userDataPath;
-    const parts = [
-      process.platform,
-      process.arch,
-      require('os').homedir(),
-      userDataPath,
-    ];
+    // IMPORTANT: Only use values that are identical across ALL execution
+    // contexts (Electron app, MCP server, CLI Node.js, tests).
+    // - Do NOT include os.hostname() — changes with network on macOS.
+    // - Do NOT include paths.userDataPath — differs between Electron
+    //   (~/Library/Application Support/personalflow) and headless
+    //   (~/.personalflow/data), causing key mismatch.
+    const parts = [process.platform, process.arch, require('os').homedir()];
 
     return createHash('sha256').update(parts.join('|')).digest('hex');
   }

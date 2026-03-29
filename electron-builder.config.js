@@ -30,7 +30,7 @@ const config = {
   publish: {
     provider: 'github',
     owner: 'ch8ri0s',
-    repo: 'PersonalFlow'
+    repo: 'personalflow-releases'
   },
 
   // Files to include in the app

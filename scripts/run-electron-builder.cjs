@@ -18,13 +18,17 @@ if (existsSync(envLocalPath)) {
 
 const args = process.argv.slice(2);
 
-// Use .cmd extension on Windows for npm binaries
+// On Windows, .cmd files require shell: true to execute
 const isWindows = process.platform === 'win32';
 const binName = isWindows ? 'electron-builder.cmd' : 'electron-builder';
 const binPath = path.join(__dirname, '..', 'node_modules', '.bin', binName);
 
 try {
-  execFileSync(binPath, args, { stdio: 'inherit', env: process.env });
+  execFileSync(binPath, args, {
+    stdio: 'inherit',
+    env: process.env,
+    shell: isWindows,
+  });
 } catch (error) {
   process.exit(error.status || 1);
 }

@@ -137,9 +137,18 @@ export const VirtualizedContactTable: React.FC<
 
   const selectedCount = selectedContactIds.length;
 
-  // Notify parent when selection changes
+  // Notify parent when selection changes — use ref to avoid looping
+  // when selectedContactIds is a new empty array each render
+  const prevSelectedIdsRef = React.useRef<string[]>([]);
   useEffect(() => {
-    onSelectedIdsChange?.(selectedContactIds);
+    const prev = prevSelectedIdsRef.current;
+    if (
+      selectedContactIds.length !== prev.length ||
+      selectedContactIds.some((id, i) => id !== prev[i])
+    ) {
+      prevSelectedIdsRef.current = selectedContactIds;
+      onSelectedIdsChange?.(selectedContactIds);
+    }
   }, [selectedContactIds, onSelectedIdsChange]);
 
   // Clear selection
@@ -335,16 +344,14 @@ export const VirtualizedContactTable: React.FC<
     onEnhanceContact,
   });
 
-  // Analytics
+  // Analytics — stable filters reference to prevent infinite re-render cascade
+  const appliedFilters = useMemo(() => ({ tags: [], companies: [] }), []);
   const analytics = useContactTableAnalytics({
     contacts,
     currentPage: 1,
     itemsPerPage: contacts.length,
     searchQuery: '',
-    appliedFilters: {
-      tags: [],
-      companies: [],
-    },
+    appliedFilters,
     sortField: '',
     sortDirection: 'asc',
   });

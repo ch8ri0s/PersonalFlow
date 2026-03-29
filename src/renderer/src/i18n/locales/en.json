@@ -1572,7 +1572,8 @@
     "noContactsFound": "No contacts found",
     "confirmDelete": "Are you sure you want to delete this contact?",
     "operationCancelled": "Operation cancelled",
-    "viewAll": "View All"
+    "viewAll": "View All",
+    "noRecentActivity": "No recent activity"
   },
   "tooltips": {
     "dashboard": "Your high-level overview and quick stats",
@@ -2940,5 +2941,33 @@
       "noData": "No enhancement data",
       "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
+  },
+  "hardware": {
+    "settingsTitle": "AI Hardware",
+    "settingsDescription": "Hardware compatibility assessment for local AI inference",
+    "verdict": "Compatibility",
+    "verdictLocalCapable": "Local AI Ready",
+    "verdictOllamaRecommended": "Ollama Recommended",
+    "verdictAiLimited": "Limited",
+    "ram": "RAM",
+    "cpu": "CPU",
+    "gpu": "GPU",
+    "platform": "Platform",
+    "detected": "Detected",
+    "notDetected": "Not detected",
+    "loading": "Checking hardware...",
+    "noProfile": "Hardware assessment has not been run yet.",
+    "runCheck": "Run Hardware Check",
+    "rerunCheck": "Re-run Check",
+    "ollamaRecommendedTitle": "For best AI performance, install Ollama",
+    "ollamaExplanation": "Your hardware works best with Ollama for AI features. Ollama runs models more efficiently using your system's native GPU acceleration.",
+    "downloadOllama": "Download Ollama",
+    "learnMore": "Learn more",
+    "showLess": "Show less",
+    "dismissRecommendation": "Dismiss recommendation",
+    "ollamaStatus": "Ollama",
+    "ollamaRunning": "Running",
+    "ollamaNotDetected": "Not detected",
+    "rerunError": "Hardware check failed. Please try again."
   }
 }

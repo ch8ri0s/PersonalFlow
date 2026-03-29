@@ -318,14 +318,14 @@ export class SecureStorageService {
    * Get a unique machine identifier
    */
   private getMachineId(): string {
-    // Combine various system properties to create a unique ID.
-    // Use paths.userDataPath so that ELECTRON_USER_DATA env var (set in
-    // MCP / headless mode) produces the same ID as the Electron app does.
+    // Combine stable system properties to create a unique ID.
+    // IMPORTANT: Do NOT include os.hostname() — on macOS it changes with
+    // network (DHCP), which would invalidate the encryption key on every
+    // network switch. homedir + userDataPath + platform + arch is stable.
     const userDataPath = paths.userDataPath;
     const parts = [
       process.platform,
       process.arch,
-      require('os').hostname(),
       require('os').homedir(),
       userDataPath,
     ];

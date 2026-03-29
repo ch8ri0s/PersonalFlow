@@ -263,7 +263,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     {tAccessibility('searchOrCreate')}
                   </span>
                   <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
-                    {process.platform === 'darwin' ? (
+                    {navigator.platform?.startsWith('Mac') ? (
                       <>
                         <span className="text-[11px]">&#8984;</span>K
                       </>

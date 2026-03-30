@@ -183,7 +183,7 @@ export interface AIConfig {
 const DEFAULT_CONFIG: AIConfig = {
   primary: {
     provider: 'transformers',
-    model: 'Xenova/flan-t5-base',
+    model: 'onnx-community/gemma-3-1b-it-ONNX',
     maxTokens: 512,
     temperature: 0.3,
     timeout: 30000,
@@ -216,10 +216,10 @@ const DEFAULT_CONFIG: AIConfig = {
   },
   transformers: {
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'Xenova/flan-t5-base',
+    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheModels: true,
     modelsPath: './models',
-    dtype: 'q8',
+    dtype: 'q4',
   },
   prompts: {
     baseDir: './prompts',
@@ -404,7 +404,7 @@ export class AIConfigManager {
       case 'local':
         return 'llama3.2-3b-instruct';
       case 'transformers':
-        return 'Xenova/flan-t5-base';
+        return 'onnx-community/gemma-3-1b-it-ONNX';
       default:
         return 'gpt-4o-mini';
     }

@@ -54,7 +54,7 @@ HF_HUB_DISABLE_TELEMETRY=1
 HF_HUB_OFFLINE=0
 
 # Default Models
-DEFAULT_LOCAL_MODEL=Xenova/distilgpt2
+DEFAULT_LOCAL_MODEL=onnx-community/gemma-3-1b-it-ONNX
 FALLBACK_MODEL=Xenova/all-MiniLM-L6-v2
 
 # Model Loading Options

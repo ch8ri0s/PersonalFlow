@@ -31,6 +31,7 @@
     "setup-ai": "node scripts/setup-ai-models.cjs",
     "setup-enhanced": "node scripts/setup-enhanced-models.cjs",
     "test-lamini": "node scripts/setup-enhanced-models.cjs",
+    "download-gemma": "node scripts/download-gemma-model.cjs",
     "prepare-icon": "node scripts/generate-app-icons.cjs",
     "prepare-icon:dev": "cross-env NODE_ENV=development node scripts/generate-app-icons.cjs",
     "prepare-icon:prod": "cross-env NODE_ENV=production node scripts/generate-app-icons.cjs",

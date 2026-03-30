@@ -30,7 +30,7 @@ export class TransformersProvider implements AIProvider {
     this.transformersService = new TransformersService(db, {
       useLocalModels: true,
       embeddingModel: config?.embeddingModel || 'Xenova/all-MiniLM-L6-v2',
-      textModel: config?.textModel || 'Xenova/flan-t5-base',
+      textModel: config?.textModel || 'onnx-community/gemma-3-1b-it-ONNX',
       cacheModels: true,
       modelsPath: config?.modelsPath || './models',
     });
@@ -75,7 +75,7 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
-   * Extract entities from text using Flan-T5-base LLM
+   * Extract entities from text using Gemma 3 1B IT LLM
    */
   async extractEntities(
     text: string,
@@ -150,7 +150,7 @@ export class TransformersProvider implements AIProvider {
     return {
       name: this.name,
       embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-      textModel: 'Xenova/flan-t5-base',
+      textModel: 'onnx-community/gemma-3-1b-it-ONNX',
       embeddingDimensions: 384,
       available: await this.isAvailable(),
       active: false,
@@ -159,7 +159,7 @@ export class TransformersProvider implements AIProvider {
 
   /**
    * Chat interface is not supported by Transformers.js provider
-   * Flan-T5 is not designed for conversational AI
+   * Use Ollama provider for full conversational AI
    */
   async chat(_messages: Message[]): Promise<string> {
     throw new Error(

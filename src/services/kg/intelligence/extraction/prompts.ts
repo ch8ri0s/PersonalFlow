@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Prompt templates for entity extraction using Flan-T5
+ * Prompt templates for entity extraction using Gemma-3-1B-IT
  *
- * Designed for on-device inference with flan-t5-base model via @huggingface/transformers.
+ * Designed for on-device inference with gemma-3-1b-it-ONNX model via @huggingface/transformers.
  * These prompts are optimized for the model's instruction-following capabilities.
  */
 
 /**
  * Main extraction prompt template
- * Optimized for Flan-T5 model which prefers clear, structured instructions
+ * Optimized for Gemma instruct model which prefers clear, structured instructions
  */
 export const ENTITY_EXTRACTION_PROMPT = `Extract contact and company information from the following text.
 Return a JSON array of entities with this format:
@@ -67,9 +67,9 @@ function getPromptTemplate(context?: string): string {
 
 /**
  * Truncate text to fit within model context window
- * Flan-T5-base has 512 token limit; reserve ~100 tokens for prompt
+ * Gemma 3 1B IT has 32K token context; 8000 chars reserves space for prompt overhead
  */
-function truncateText(text: string, maxLength = 1500): string {
+function truncateText(text: string, maxLength = 8000): string {
   if (text.length <= maxLength) return text;
   return text.substring(0, maxLength) + '...';
 }

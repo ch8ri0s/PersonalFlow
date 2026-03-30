@@ -21,11 +21,11 @@ export function registerAiHandlers(
       // Get model info from IntelligenceService
       const modelInfo = {
         textGeneration: {
-          model: 'Xenova/flan-t5-base',
-          parameters: '580M',
+          model: 'onnx-community/gemma-3-1b-it-ONNX',
+          parameters: '1B',
           status: 'loaded',
           description:
-            'Enhanced Flan-T5 model for text generation and entity extraction',
+            'Gemma 3 1B IT model for text generation and entity extraction',
         },
         embeddings: {
           model: 'Xenova/all-MiniLM-L6-v2',

@@ -310,6 +310,8 @@ export default [
   // Global ignores (replaces .eslintignore)
   {
     ignores: [
+      '.worktrees/',
+      '.worktrees/**/*',
       'figma_export/',
       'figma_export/**/*',
       'figma_make/',

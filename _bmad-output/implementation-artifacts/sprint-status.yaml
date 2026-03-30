@@ -212,13 +212,14 @@ development_status:
   18-1-email-content-extraction-pipeline: ready-for-dev
   epic-18-retrospective: optional
 
-  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (5 stories, gate story + 4 feature stories)
+  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (6 stories, gate story + 5 feature stories)
   epic-23: in-progress
   23-0-hardware-compatibility-gate: review
   23-1-swap-model-references-and-pipeline-type: review
   23-2-optimize-prompts-for-gemma-chat-format: review
   23-3-update-model-cache-for-dev-and-production: review
   23-4-update-tests-and-verify-end-to-end: review
+  23-5-add-canirun-link-to-hardware-profile: ready-for-dev
   epic-23-retrospective: optional
 
   # Epic 24: Premium Feature Licensing (5 stories)

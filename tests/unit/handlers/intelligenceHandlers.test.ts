@@ -160,7 +160,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Generated text response',
           confidence: 0.95,
-          model: 'gemma-3-1b-it',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 
@@ -187,7 +187,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Customized generated text',
           confidence: 0.92,
-          model: 'gemma-3-1b-it',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 
@@ -222,7 +222,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Response to long prompt',
           confidence: 0.85,
-          model: 'gemma-3-1b-it',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 

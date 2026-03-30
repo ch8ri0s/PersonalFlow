@@ -75,7 +75,7 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
-   * Extract entities from text using Gemma 3 1B IT LLM
+   * Extract entities from text using Gemma-3-1B-IT LLM
    */
   async extractEntities(
     text: string,
@@ -159,7 +159,7 @@ export class TransformersProvider implements AIProvider {
 
   /**
    * Chat interface is not supported by Transformers.js provider
-   * Use Ollama provider for full conversational AI
+   * Use Ollama provider for chat features
    */
   async chat(_messages: Message[]): Promise<string> {
     throw new Error(

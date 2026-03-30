@@ -56,7 +56,7 @@ export async function initializeIntelligenceServices(
     modelsPath: path.join(app.getPath('userData'), 'models'),
   });
   await transformersService.initialize();
-  logger.info('TransformersService initialized with Gemma 3 1B IT model');
+  logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
   // Initialize AIProviderManager for provider abstraction
   const aiProviderManager = new AIProviderManager(db as any, {

@@ -8,6 +8,17 @@ import type { Entity } from '../../kg/EntityService.types';
 import type { DuplicationAnalysis } from '../types';
 
 /**
+ * Extract assistant reply from Gemma chat-style pipeline output.
+ * Handles both array-of-messages (chat format) and plain string (legacy) formats.
+ */
+export function extractAssistantReply(output: any[]): string {
+  const generated = output[0]?.generated_text;
+  return Array.isArray(generated)
+    ? (generated.find((m: any) => m.role === 'assistant')?.content ?? '')
+    : (generated ?? '');
+}
+
+/**
  * Calculate cosine similarity between embeddings
  */
 export function cosineSimilarity(

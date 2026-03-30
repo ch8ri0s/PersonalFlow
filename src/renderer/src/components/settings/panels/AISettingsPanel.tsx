@@ -11,6 +11,7 @@ import {
   Settings,
   GitMerge,
 } from 'lucide-react';
+import HardwareProfileCard from './HardwareProfileCard';
 import {
   Button,
   Input,
@@ -309,7 +310,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
   // Local model information (display exact installed model)
   const [localModelId, setLocalModelId] = useState<string>(
-    'Xenova/LaMini-Flan-T5-248M'
+    'onnx-community/gemma-3-1b-it-ONNX'
   );
 
   useEffect(() => {
@@ -354,6 +355,9 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
   return (
     <div className="space-y-6" data-testid={dataTestId || 'ai-settings-panel'}>
+      {/* AI Hardware Profile (Story 23.0) */}
+      <HardwareProfileCard dataTestId={dataTestId} />
+
       <Card
         data-testid={
           dataTestId

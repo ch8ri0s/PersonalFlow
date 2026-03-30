@@ -46,8 +46,8 @@ describe('AI IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 9 AI handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(9);
+    it('should register all 14 AI handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(14);
     });
 
     it('should register ai:getLocalModelInfo handler', () => {

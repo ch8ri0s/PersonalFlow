@@ -5,7 +5,7 @@
  *
  * This worker handles:
  * - Embedding generation via Transformers.js
- * - Entity extraction via Gemma 3 1B IT
+ * - Entity extraction via Gemma-3-1B-IT
  * - Health check responses
  */
 
@@ -13,6 +13,7 @@ import type {
   AIRequest,
   AIResponse,
 } from '../../services/ai/AIProcessManager.types';
+import { extractAssistantReply } from '../../services/ai/helpers/TransformersHelpers';
 
 // Simple logger for worker process (can't use main logger which depends on Electron)
 const workerLogger = {
@@ -183,7 +184,7 @@ async function handleExtraction(request: AIRequest): Promise<AIResponse> {
     }
 
     const types = entityTypes || ['Contact', 'Company'];
-    const pipeline = await getTextPipeline();
+    const pipe = await getTextPipeline();
 
     // Build extraction prompt
     const prompt = `Extract entities from this text. Types: ${types.join(', ')}.
@@ -193,16 +194,16 @@ Text: ${text.substring(0, 1000)}
 
 Entities:`;
 
-    const output = await pipeline([{ role: 'user', content: prompt }], {
+    // Format as chat messages for Gemma instruct model
+    const messages = [{ role: 'user' as const, content: prompt }];
+
+    const output = await pipe(messages, {
       max_new_tokens: 200,
       temperature: 0.1,
       return_full_text: false,
     });
 
-    const messages = output[0]?.generated_text;
-    const generatedText = Array.isArray(messages)
-      ? messages[messages.length - 1]?.content || ''
-      : messages || '';
+    const generatedText = extractAssistantReply(output);
 
     // Try to parse JSON from response
     let entities: any[] = [];
@@ -212,7 +213,6 @@ Entities:`;
         entities = JSON.parse(jsonMatch[0]);
       }
     } catch {
-      // JSON parsing failed, return empty array
       entities = [];
     }
 
@@ -252,23 +252,23 @@ async function handleInference(request: AIRequest): Promise<AIResponse> {
       };
     }
 
-    const pipeline = await getTextPipeline();
+    const pipe = await getTextPipeline();
 
-    const output = await pipeline([{ role: 'user', content: prompt }], {
+    // Format as chat messages for Gemma instruct model
+    const messages = [{ role: 'user' as const, content: prompt }];
+
+    const output = await pipe(messages, {
       max_new_tokens: options?.max_new_tokens || 200,
       temperature: options?.temperature || 0.3,
       return_full_text: false,
     });
 
-    const messages = output[0]?.generated_text;
-    const result = Array.isArray(messages)
-      ? messages[messages.length - 1]?.content || ''
-      : messages || '';
+    const resultText = extractAssistantReply(output);
 
     return {
       id: request.id,
       success: true,
-      result,
+      result: resultText,
     };
   } catch (error) {
     return {

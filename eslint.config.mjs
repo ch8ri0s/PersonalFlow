@@ -161,6 +161,7 @@ export default [eslintJs.configs.recommended, {
   },
 }, {
   ignores: [
+    '.worktrees/**',
     'dist*/**',
     'dist-electron*/**',
     'node_modules/**',

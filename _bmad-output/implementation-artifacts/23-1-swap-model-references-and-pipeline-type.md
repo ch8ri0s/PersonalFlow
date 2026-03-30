@@ -1,6 +1,6 @@
 # Story 23.1: Swap Model References and Pipeline Type
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -20,34 +20,64 @@ so that **the application uses the higher-quality model for all text generation 
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1: Update central AI configuration** (AC: #1, #5)
-  - [ ] 1.1 Update `src/config/ai.config.ts` — change model name at 3 occurrences (~lines 186, 219, 407)
-  - [ ] 1.2 Update parameters from `580M` to `1B`
-  - [ ] 1.3 Update dtype from `q8` to `q4` where referenced
+- [x] **Task 1: Update central AI configuration** (AC: #1, #5)
+  - [x] 1.1 Update `src/config/ai.config.ts` — change model name at 3 occurrences (~lines 186, 219, 407)
+  - [x] 1.2 Update parameters from `580M` to `1B`
+  - [x] 1.3 Update dtype from `q8` to `q4` where referenced
 
-- [ ] **Task 2: Update TransformersService core** (AC: #1, #2, #3, #4)
-  - [ ] 2.1 Update default config model name in `src/services/kg/TransformersService.ts` (~line 60)
-  - [ ] 2.2 Change pipeline type from `text2text-generation` to `text-generation` in `generateText()` (~line 164)
-  - [ ] 2.3 Wrap prompt input in chat message format: `[{role: "user", content: prompt}]`
-  - [ ] 2.4 Update output parsing to extract generated text from chat completion response
-  - [ ] 2.5 Update dtype references from `q8` to `q4`
+- [x] **Task 2: Update TransformersService core** (AC: #1, #2, #3, #4)
+  - [x] 2.1 Update default config model name in `src/services/kg/TransformersService.ts` (~line 60)
+  - [x] 2.2 Change pipeline type from `text2text-generation` to `text-generation` in `generateText()` (~line 164)
+  - [x] 2.3 Wrap prompt input in chat message format: `[{role: "user", content: prompt}]`
+  - [x] 2.4 Update output parsing to extract generated text from chat completion response
+  - [x] 2.5 Update dtype references from `q8` to `q4`
 
-- [ ] **Task 3: Update AI worker** (AC: #1, #2, #3, #4)
-  - [ ] 3.1 Change `getTextPipeline()` pipeline type and model in `src/electron/ai-worker/index.ts` (~lines 97-105)
-  - [ ] 3.2 Update `handleExtraction()` (~line 170) to wrap prompt in chat message format
-  - [ ] 3.3 Update `handleInference()` (~line 233) to wrap prompt in chat message format
-  - [ ] 3.4 Update output parsing in both handlers to extract text from chat-style response
+- [x] **Task 3: Update AI worker** (AC: #1, #2, #3, #4)
+  - [x] 3.1 Change `getTextPipeline()` pipeline type and model in `src/electron/ai-worker/index.ts` (~lines 97-105)
+  - [x] 3.2 Update `handleExtraction()` (~line 170) to wrap prompt in chat message format
+  - [x] 3.3 Update `handleInference()` (~line 233) to wrap prompt in chat message format
+  - [x] 3.4 Update output parsing in both handlers to extract text from chat-style response
 
-- [ ] **Task 4: Update TransformersProvider** (AC: #1)
-  - [ ] 4.1 Update model name references in `src/services/ai/TransformersProvider.ts` (~lines 33, 78, 153, 162)
-  - [ ] 4.2 Update comments mentioning flan-t5
+- [x] **Task 4: Update TransformersProvider** (AC: #1)
+  - [x] 4.1 Update model name references in `src/services/ai/TransformersProvider.ts` (~lines 33, 78, 153, 162)
+  - [x] 4.2 Update comments mentioning flan-t5
 
-- [ ] **Task 5: Update initialization and handlers** (AC: #1, #6)
-  - [ ] 5.1 Update `textModel` in `src/electron/initialization/intelligence-services.ts` (~line 54)
-  - [ ] 5.2 Update hardcoded model info in `src/electron/handlers/migrated/aiHandlers.ts` (~line 24): model name and parameters
+- [x] **Task 5: Update initialization and handlers** (AC: #1, #6)
+  - [x] 5.1 Update `textModel` in `src/electron/initialization/intelligence-services.ts` (~line 54)
+  - [x] 5.2 Update hardcoded model info in `src/electron/handlers/migrated/aiHandlers.ts` (~line 24): model name and parameters
 
-- [ ] **Task 6: Verify TypeScript compilation** (AC: #7)
-  - [ ] 6.1 Run `npm run typecheck` and fix any type errors
+- [x] **Task 6: Verify TypeScript compilation** (AC: #7)
+  - [x] 6.1 Run `npm run typecheck` and fix any type errors
+
+## Dev Agent Record
+
+### Implementation Plan
+
+Source code was already updated to Gemma 3 1B IT in a prior session (story 23.0 gate or parallel work). Remaining work was updating test files that still referenced the old flan-t5 model.
+
+### Completion Notes
+
+- **Source code**: All 6 production files already had correct Gemma references, chat format, and output parsing
+- **Test updates**: Updated 3 test files with stale flan-t5 references:
+  - `TransformersService.test.ts`: pipeline type `text2text-generation` → `text-generation`, model name, chat-style mock output format (8 mock responses updated), describe block renamed
+  - `aiHandlers.test.ts`: model reference `Xenova/flan-t5-base` → `onnx-community/gemma-3-1b-it-ONNX`
+  - `intelligenceHandlers.test.ts`: model reference `flan-t5-base` → `gemma-3-1b-it-ONNX` (3 occurrences)
+- **Verification**: All 153 tests pass (27 TransformersService + 82 aiHandlers + 44 intelligenceHandlers), typecheck clean, zero new lint issues
+- **No remaining flan-t5 references** in src/ or tests/ (only in `.bak` file)
+
+### Debug Log
+
+No issues encountered.
+
+## File List
+
+- `tests/unit/services/kg/TransformersService.test.ts` — Updated pipeline type, model name, describe block name, 8 mock response formats to chat-style
+- `tests/unit/handlers/aiHandlers.test.ts` — Updated model reference from flan-t5 to Gemma
+- `tests/unit/handlers/intelligenceHandlers.test.ts` — Updated 3 model references from flan-t5 to Gemma
+
+## Change Log
+
+- 2026-03-28: Updated test mocks to match Gemma 3 1B IT chat-style pipeline (source code already migrated)
 
 ## Dev Notes
 

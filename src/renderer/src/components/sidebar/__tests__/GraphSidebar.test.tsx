@@ -51,9 +51,14 @@ vi.mock('../../../stores/uiStore', () => ({
   selectGraphMode: (state: any) => state.graphMode,
 }));
 
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+}));
+
 vi.mock('../../../hooks', () => ({
   useTranslation: () => ({
     tGraphMode: (key: string) => `graphMode.${key}`,
+    tNavigation: (key: string) => `navigation.${key}`,
   }),
 }));
 
@@ -88,6 +93,8 @@ vi.mock('../components', () => ({
       P{isDev && <span data-testid={`${fallbackPrefix}-dev-badge`}>DEV</span>}
     </div>
   ),
+  BrandMark: () => <div data-testid="brand-mark">P</div>,
+  BrandLockup: () => <div data-testid="brand-lockup">PersonalFLOW</div>,
   useDarkModeShadow: () =>
     '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)',
 }));
@@ -101,6 +108,7 @@ vi.mock('lucide-react', () => ({
   Globe: (props: any) => <svg data-testid="icon-globe" {...props} />,
   Network: (props: any) => <svg data-testid="icon-network" {...props} />,
   Tag: (props: any) => <svg data-testid="icon-tag" {...props} />,
+  Settings: (props: any) => <svg data-testid="icon-settings" {...props} />,
 }));
 
 // ---------------------------------------------------------------------------
@@ -178,19 +186,9 @@ describe('GraphSidebar', () => {
       expect(edgeSection).toHaveTextContent('graphMode.sidebar.links');
     });
 
-    it('renders the sidebar logo', () => {
+    it('renders the brand mark', () => {
       renderGraphSidebar({ collapsed: true });
-      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
-    });
-
-    it('renders the expand button with proper aria-label', () => {
-      renderGraphSidebar({ collapsed: true });
-      const expandBtn = screen.getByTestId('graph-sidebar-expand-button');
-      expect(expandBtn).toBeInTheDocument();
-      expect(expandBtn).toHaveAttribute(
-        'aria-label',
-        'graphMode.sidebar.expand'
-      );
+      expect(screen.getByTestId('brand-mark')).toBeInTheDocument();
     });
 
     it('renders with updated stats when graphStats change', () => {
@@ -270,33 +268,9 @@ describe('GraphSidebar', () => {
       expect(deg3).toHaveAttribute('data-variant', 'outline');
     });
 
-    it('renders the collapse button with proper aria-label', () => {
+    it('renders the brand lockup', () => {
       renderGraphSidebar();
-      const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
-      expect(collapseBtn).toBeInTheDocument();
-      expect(collapseBtn).toHaveAttribute(
-        'aria-label',
-        'graphMode.sidebar.collapse'
-      );
-    });
-
-    it('renders the sidebar logo', () => {
-      renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
-    });
-
-    it('renders the PersonalFLOW brand name', () => {
-      renderGraphSidebar();
-      expect(screen.getByText(/Personal/)).toBeInTheDocument();
-      expect(screen.getByText('FLOW')).toBeInTheDocument();
-    });
-
-    it('renders the title and subtitle', () => {
-      renderGraphSidebar();
-      expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
-      expect(
-        screen.getByText('graphMode.sidebar.subtitle')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('brand-lockup')).toBeInTheDocument();
     });
 
     it('renders the degree description text for the selected degree', () => {
@@ -432,29 +406,19 @@ describe('GraphSidebar', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 5. Collapse/expand buttons call onCollapse
+  // 5. Settings button
   // -------------------------------------------------------------------------
 
-  describe('collapse and expand interactions', () => {
-    it('calls onCollapse when the collapse button is clicked in expanded state', () => {
-      const onCollapse = vi.fn();
-      renderGraphSidebar({ collapsed: false, onCollapse });
-      fireEvent.click(screen.getByTestId('graph-sidebar-collapse-button'));
-      expect(onCollapse).toHaveBeenCalledTimes(1);
-    });
-
-    it('calls onCollapse when the expand button is clicked in collapsed state', () => {
-      const onCollapse = vi.fn();
-      renderGraphSidebar({ collapsed: true, onCollapse });
-      fireEvent.click(screen.getByTestId('graph-sidebar-expand-button'));
-      expect(onCollapse).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not call other actions when collapse button is clicked', () => {
+  describe('settings button', () => {
+    it('renders settings button in expanded state', () => {
       renderGraphSidebar({ collapsed: false });
-      fireEvent.click(screen.getByTestId('graph-sidebar-collapse-button'));
-      expect(mockSetGraphDegrees).not.toHaveBeenCalled();
-      expect(mockSetGraphViewMode).not.toHaveBeenCalled();
+      expect(screen.getByTestId('graph-sidebar-settings')).toBeInTheDocument();
+    });
+
+    it('renders settings button with navigation label in expanded state', () => {
+      renderGraphSidebar({ collapsed: false });
+      const settingsBtn = screen.getByTestId('graph-sidebar-settings');
+      expect(settingsBtn).toHaveTextContent('navigation.settings');
     });
   });
 

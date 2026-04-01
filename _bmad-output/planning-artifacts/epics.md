@@ -432,11 +432,36 @@ Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, c
 **FRs covered:** FR54, FR62, FR66, FR7 (extends Epic 3, Epic 7, Epic 11, Epic 14 coverage)
 **Stories:** 4
 
+### Epics 19-22: Network Effect Track
+
+These epics are defined in the companion document `_bmad-output/planning-artifacts/epics-network-effect.md`.
+
+- **Epic 19:** Network Identity & Registration
+- **Epic 20:** Contact Discovery
+- **Epic 21:** N+2 Introductions & Permissions
+- **Epic 22:** Introduction Inbox & Network Management
+
 ### Epic 23: Upgrade Local LLM — Gemma 3 1B IT
 
 Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
 **FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
+
+### Epic 24: Premium Feature Licensing
+
+Define the premium feature entitlement model, enforcement points, and packaging rules so open-core and paid capabilities can coexist without implementation drift.
+
+### Epic 25: Expressive Graph Queries
+
+Add richer query composition for graph exploration so users can express deeper relationship questions without dropping to raw technical constructs.
+
+### Epic 26: Instant Graph Navigation
+
+Reduce navigation latency and interaction friction in graph exploration so users can move through the graph fluidly during discovery workflows.
+
+### Epic 27: Smart Graph Visualization
+
+Improve visual graph rendering and contextual signal density so relationship structure becomes easier to interpret at a glance.
 
 ### Epic 28: PostHog Telemetry Integration
 
@@ -456,6 +481,39 @@ Evolve PersonalFLOW's AI infrastructure from a 2-tier fallback (Transformers.js 
 **FRs covered:** FR75, FR76, FR77, FR78
 **Depends on:** Epic 2 (AI infrastructure), Epic 6 (SecureConfigService for API key storage), Epic 7 (Settings UI patterns)
 **Stories:** 5
+
+### Epic 32: MCP Server — AI Agent Access to PersonalFLOW
+
+AI agents can query and update the user's PersonalFLOW contact graph via a standalone MCP server with curated tools, prompts, and plugin-style internal modularity.
+
+### Epic 34: Connector Runtime Foundation and Gmail Extraction
+
+Gmail integration is the first extraction target for the connector-runtime architecture and establishes the governance boundaries for future connectors.
+
+### Epic 35: LinkedIn Connector Extraction
+
+LinkedIn validates host-owned route contribution and OAuth orchestration on top of the connector runtime.
+
+### Epic 36: Apple Contacts Connector Extraction _(Deferred)_
+
+Apple Contacts remains deferred until the narrow connector capability model is proven by Gmail and LinkedIn.
+
+### Epic 37: Outlook 365 Integration Connector
+
+Outlook is the first net-new connector intended to be built directly against the governed connector runtime.
+
+### Epic 38: AI Chat — Conversational Knowledge Graph Assistant
+
+This epic is defined in the companion document `_bmad-output/planning-artifacts/epics-ai-chat.md`.
+
+**User Outcome:** Users can rapidly capture contact encounters via natural language in the right sidebar chat, review a preview card, and confirm changes into the Knowledge Graph.
+
+### Numbering Notes
+
+- Epics 17-18 are currently unassigned.
+- Epics 30-31 are currently unassigned.
+- Epic 33 is currently unassigned.
+- Architecture remediation uses a separate supplemental track in `_bmad-output/planning-artifacts/architecture-remediation-epics.md` and does not reuse the main product epic number series.
 
 ---
 

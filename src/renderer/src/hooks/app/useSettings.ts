@@ -295,6 +295,39 @@ export const useSettings = (
     [saveSettings]
   );
 
+  /**
+   * Update multiple settings in a single save (one IPC call, one toast)
+   */
+  const updateSettings = useCallback(
+    (changes: Partial<Settings>) => {
+      setSettings((prev) => {
+        // Capture previous values for rollback
+        const previousValues: Partial<Settings> = {};
+        for (const key of Object.keys(changes) as (keyof Settings)[]) {
+          (previousValues as any)[key] = prev[key];
+        }
+        // Optimistically update, then save
+        saveSettings(changes).catch(() => {
+          // Rollback on failure
+          setSettings((current) => ({ ...current, ...previousValues }));
+        });
+        return { ...prev, ...changes };
+      });
+
+      // Broadcast pagination changes so tables stay in sync
+      for (const [key, value] of Object.entries(changes)) {
+        if (key === 'contactsPerPage' || key === 'companiesPerPage') {
+          window.dispatchEvent(
+            new CustomEvent('personalflow:page-size-changed', {
+              detail: { key, value },
+            })
+          );
+        }
+      }
+    },
+    [saveSettings]
+  );
+
   // Load settings on mount
   useEffect(() => {
     loadSettings();
@@ -317,6 +350,7 @@ export const useSettings = (
     isSaving,
     saveMessage,
     updateSetting,
+    updateSettings,
     saveSettings,
     saveSettingsImmediate,
     showMessage,

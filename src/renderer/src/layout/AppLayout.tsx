@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, Suspense, lazy } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useTranslation } from '../hooks';
-import { Toaster } from 'react-hot-toast';
 
 // Essential components (loaded synchronously)
 import Sidebar from '../components/sidebar';
@@ -58,7 +57,6 @@ import {
   isCompaniesPage,
   getSidebarVariant,
 } from '../utils/routeMetadata';
-import { getToastConfig } from '../config/toastConfig';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -74,7 +72,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { tAccessibility } = useTranslation();
 
   // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
-  const { isDarkMode, themeMode, setThemeMode } = useTheme();
+  const { themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
@@ -124,9 +122,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Route-based flags (needed before useEffect)
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
-
-  // Toast configuration
-  const toastConfig = getToastConfig(isDarkMode);
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
@@ -337,8 +332,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         />
       </Suspense>
 
-      {/* Toast Notifications */}
-      <Toaster {...toastConfig} />
+      {/* Toast Notifications rendered in App.tsx */}
     </div>
   );
 };

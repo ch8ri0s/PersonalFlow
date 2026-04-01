@@ -16,8 +16,6 @@ import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
-import { Toaster } from 'react-hot-toast';
-import { getToastConfig } from '../config/toastConfig';
 import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 
@@ -42,7 +40,7 @@ const CommandPalette = lazy(() =>
 export const GraphLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isDarkMode, themeMode, setThemeMode } = useTheme();
+  const { themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
@@ -69,8 +67,6 @@ export const GraphLayout: React.FC = () => {
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
   const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
-
-  const toastConfig = getToastConfig(isDarkMode);
 
   const handleViewModeChange = (mode: 'classic' | 'graph') => {
     if (mode === 'graph') {
@@ -169,7 +165,7 @@ export const GraphLayout: React.FC = () => {
         />
       </Suspense>
 
-      <Toaster {...toastConfig} />
+      {/* Toast Notifications rendered in App.tsx */}
     </div>
   );
 };

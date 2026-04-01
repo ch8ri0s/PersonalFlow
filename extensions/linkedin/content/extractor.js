@@ -278,16 +278,31 @@ function splitName(fullName) {
  * Common patterns: "Software Engineer at Acme Corp", "CEO | Acme Corp"
  */
 function parseHeadline(headline) {
-  // Pattern: "Title at Company"
-  const atMatch = headline.match(/^(.+?)\s+at\s+(.+?)$/i);
+  // Pattern: "Title at Company" or "Title @ Company"
+  const atMatch = headline.match(/^(.+?)\s+(?:at|@)\s+(.+?)$/i);
   if (atMatch) {
     return { jobTitle: atMatch[1].trim(), company: atMatch[2].trim() };
   }
 
   // Pattern: "Title | Company" or "Title - Company"
-  const sepMatch = headline.match(/^(.+?)\s*[|–—-]\s*(.+?)$/);
-  if (sepMatch) {
-    return { jobTitle: sepMatch[1].trim(), company: sepMatch[2].trim() };
+  // Only split if there is exactly one separator — multiple separators (e.g.
+  // "Banking Expert | Technical lead | Project manager") means it's a list of
+  // roles, not a "title | company" pattern. Treat the whole thing as job title.
+  const pipeCount = (headline.match(/[|–—]/g) || []).length;
+  if (pipeCount === 1) {
+    const sepMatch = headline.match(/^(.+?)\s*[|–—]\s*(.+?)$/);
+    if (sepMatch) {
+      return { jobTitle: sepMatch[1].trim(), company: sepMatch[2].trim() };
+    }
+  }
+
+  // Pattern: "Title - Company" (dash only, single occurrence)
+  const dashCount = (headline.match(/ - /g) || []).length;
+  if (dashCount === 1) {
+    const dashMatch = headline.match(/^(.+?)\s*-\s*(.+?)$/);
+    if (dashMatch) {
+      return { jobTitle: dashMatch[1].trim(), company: dashMatch[2].trim() };
+    }
   }
 
   // Pattern: "Title, Company"
@@ -313,14 +328,28 @@ function parseHeadline(headline) {
 function extractCurrentExperience() {
   const empty = { jobTitle: '', company: '', companyLogoUrl: '' };
 
-  // Find the experience section anchor
+  // Find the experience section.
+  // LinkedIn renders a hidden <div id="experience"> anchor inside the section,
+  // but its position in the DOM varies. Walk all sections and find the one whose
+  // heading text contains "Experience".
+  let section = null;
   const expAnchor =
     document.querySelector('#experience') ||
     document.querySelector('section.experience-section');
-  if (!expAnchor) return empty;
-
-  // Navigate to the containing <section>
-  const section = expAnchor.closest('section') || expAnchor.parentElement;
+  if (expAnchor) {
+    section = expAnchor.closest('section') || expAnchor.parentElement;
+  }
+  if (!section) {
+    // Fallback: find section whose accessible heading says "Experience"
+    const allSections = document.querySelectorAll('section');
+    for (const s of allSections) {
+      const heading = s.querySelector('h2, h3');
+      if (heading && /^experience$/i.test(heading.textContent.trim())) {
+        section = s;
+        break;
+      }
+    }
+  }
   if (!section) return empty;
 
   // Get the first experience list item

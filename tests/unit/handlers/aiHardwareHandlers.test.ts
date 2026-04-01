@@ -191,10 +191,10 @@ describe('AI Hardware IPC Handlers', () => {
       const result = await handler({});
 
       expect(result.success).toBe(false);
-      expect(result.code).toBe('SERVICE_UNAVAILABLE');
+      expect(result.error).toBe('Settings service not available');
     });
 
-    it('returns PERSIST_FAILED when setSetting throws', async () => {
+    it('returns error when setSetting throws', async () => {
       services.kgSettingsService.setSetting.mockRejectedValue(
         new Error('Database locked')
       );
@@ -203,7 +203,7 @@ describe('AI Hardware IPC Handlers', () => {
       const result = await handler({});
 
       expect(result.success).toBe(false);
-      expect(result.code).toBe('PERSIST_FAILED');
+      expect(result.error).toBe('Failed to save hardware profile');
     });
   });
 

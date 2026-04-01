@@ -49,24 +49,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
  */
 async function handleExtraction(tabId) {
   try {
-    // Inject extractor — runs immediately and stores result on window
+    // Inject Voyager interceptor into MAIN world first so it can wrap
+    // XHR/fetch before LinkedIn's SPA makes any further API calls.
+    // Silently ignored if the interceptor was already injected on this tab.
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content/voyager-interceptor.js'],
+        world: 'MAIN',
+      });
+    } catch {
+      // Injection may fail on restricted pages — extractor DOM fallback handles it
+    }
+
+    // Inject extractor — runs an async IIFE that waits for DOM readiness,
+    // then stores result on window.__personalflow_extraction_result.
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content/extractor.js'],
     });
 
-    // Read the result from the shared ISOLATED world
+    // Poll for the async result (extractor waits for h1 before writing result).
+    // Poll every 200ms for up to 6 seconds total.
     const readResults = await chrome.scripting.executeScript({
       target: { tabId },
       func: () => {
-        const result = window.__personalflow_extraction_result;
-        delete window.__personalflow_extraction_result;
-        return result;
+        return new Promise((resolve) => {
+          const maxWait = 6000;
+          const interval = 200;
+          let elapsed = 0;
+
+          function check() {
+            if (window.__personalflow_extraction_result !== undefined) {
+              const result = window.__personalflow_extraction_result;
+              delete window.__personalflow_extraction_result;
+              resolve(result);
+            } else if (elapsed >= maxWait) {
+              resolve({ type: 'error', data: null, error: 'Extraction timed out' });
+            } else {
+              elapsed += interval;
+              setTimeout(check, interval);
+            }
+          }
+          check();
+        });
       },
     });
 
-    return readResults[0]?.result || { type: 'error', data: null };
+    const result = readResults[0]?.result || { type: 'error', data: null, error: 'No result from extractor' };
+    console.log('[PersonalFLOW] Extraction result:', result.type, result.error || '');
+    return result;
   } catch (error) {
+    console.error('[PersonalFLOW] Extraction failed:', error.message);
     return { type: 'error', data: null, error: error.message };
   }
 }

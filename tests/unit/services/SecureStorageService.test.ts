@@ -18,6 +18,15 @@ vi.mock('electron', () => ({
   },
 }));
 
+// Mock child_process — getMachineId uses execFileSync to read IOPlatformUUID
+vi.mock('child_process', () => ({
+  execFileSync: vi
+    .fn()
+    .mockReturnValue(
+      '  "IOPlatformUUID" = "AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF"\n'
+    ),
+}));
+
 // Mock appSetup paths
 vi.mock('../../../src/electron/appSetup', () => ({
   paths: {
@@ -211,7 +220,7 @@ describe('SecureStorageService', () => {
       const invalidKey = Buffer.alloc(16).toString('base64'); // 16 bytes, not 32
 
       await expect(service.importKey(invalidKey)).rejects.toThrow(
-        'Failed to import encryption key'
+        'Invalid key length. Expected 32 bytes.'
       );
     });
 
@@ -238,9 +247,16 @@ describe('SecureStorageService', () => {
       expect(fs.chmodSync).toHaveBeenCalledWith(expect.any(String), 0o600);
     });
 
-    it('should always use JSON file storage (safeStorage disabled)', async () => {
-      // isSecureStorageAvailable() always returns false
-      expect((service as any).isSecureStorageAvailable()).toBe(false);
+    it('should derive machine ID from hardware UUID', () => {
+      const machineId = service.getMachineId();
+      expect(typeof machineId).toBe('string');
+      expect(machineId.length).toBe(64); // SHA-256 hex
+    });
+
+    it('should cache machine ID after first call', () => {
+      const id1 = service.getMachineId();
+      const id2 = service.getMachineId();
+      expect(id1).toBe(id2);
     });
   });
 });

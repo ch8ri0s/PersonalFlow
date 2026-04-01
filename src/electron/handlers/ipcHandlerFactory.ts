@@ -110,8 +110,10 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
-      async (event: IpcMainInvokeEvent, params: unknown) => {
+      // eslint-disable-next-line max-lines-per-function, sonarjs/cognitive-complexity, complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      async (event: IpcMainInvokeEvent, rawParams: unknown) => {
+        // Normalize undefined/null params to empty object for no-arg handlers
+        const params = rawParams ?? {};
         const startTime = Date.now();
 
         // Create request context with full tracing information

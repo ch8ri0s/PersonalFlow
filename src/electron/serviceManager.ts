@@ -105,16 +105,26 @@ async function applyHardwareProfile(
         const providerPref: 'auto' | 'ollama' | 'transformers' =
           profile.verdict === 'ollama-recommended' ? 'ollama' : 'auto';
 
-        await kgSettingsService.setSetting({
-          key: 'ai_hardware_profile',
-          value: JSON.stringify(profile),
-          category: 'ai',
-        });
-        await kgSettingsService.setSetting({
-          key: 'ai_provider_preference',
-          value: providerPref,
-          category: 'ai',
-        });
+        try {
+          await kgSettingsService.setSetting({
+            key: 'ai_hardware_profile',
+            value: JSON.stringify(profile),
+            category: 'ai',
+          });
+          await kgSettingsService.setSetting({
+            key: 'ai_provider_preference',
+            value: providerPref,
+            category: 'ai',
+          });
+        } catch (persistError) {
+          logger.error('Failed to persist hardware profile on first launch', {
+            error:
+              persistError instanceof Error
+                ? persistError.message
+                : String(persistError),
+          });
+          // Continue — profile was detected, notification can still be sent
+        }
 
         try {
           await aiProviderManager.setActiveProvider(providerPref);
@@ -148,7 +158,7 @@ async function applyHardwareProfile(
         });
       })
       .catch((error) => {
-        logger.warn('First-launch hardware check failed (non-fatal)', {
+        logger.error('First-launch hardware detection failed (non-fatal)', {
           error: error instanceof Error ? error.message : String(error),
         });
       })

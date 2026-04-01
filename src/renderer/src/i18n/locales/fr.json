@@ -2966,6 +2966,10 @@
     "ollamaStatus": "Ollama",
     "ollamaRunning": "En cours d'exécution",
     "ollamaNotDetected": "Non détecté",
-    "rerunError": "La vérification matérielle a échoué. Veuillez réessayer."
+    "rerunError": "La vérification matérielle a échoué. Veuillez réessayer.",
+    "errorServiceUnavailable": "Le service de paramètres n'est pas encore prêt. Veuillez patienter un instant et réessayer.",
+    "errorDetectionFailed": "La détection matérielle a échoué. Votre configuration système n'est peut-être pas supportée.",
+    "errorPersistFailed": "Le matériel a été détecté mais le résultat n'a pas pu être enregistré. Vérifiez l'accès à la base de données.",
+    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer."
   }
 }

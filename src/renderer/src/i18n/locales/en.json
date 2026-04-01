@@ -2968,6 +2968,10 @@
     "ollamaStatus": "Ollama",
     "ollamaRunning": "Running",
     "ollamaNotDetected": "Not detected",
-    "rerunError": "Hardware check failed. Please try again."
+    "rerunError": "Hardware check failed. Please try again.",
+    "errorServiceUnavailable": "Settings service is not ready yet. Please wait a moment and try again.",
+    "errorDetectionFailed": "Hardware detection failed. Your system configuration may not be supported.",
+    "errorPersistFailed": "Hardware was detected but the result could not be saved. Check database access.",
+    "errorRateLimited": "Too many requests. Please wait a minute before trying again."
   }
 }

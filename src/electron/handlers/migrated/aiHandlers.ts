@@ -205,40 +205,66 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute (expensive, runs once)
     handler: async () => {
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
       }
 
-      const hardwareService = new HardwareCompatibilityService({
-        getGpuInfoFn: () => app.getGPUInfo('complete'),
-      });
+      let profile: HardwareProfile;
+      try {
+        const hardwareService = new HardwareCompatibilityService({
+          getGpuInfoFn: () => app.getGPUInfo('complete'),
+        });
+        profile = await hardwareService.assessCompatibility();
+      } catch (error) {
+        logger.error('Hardware detection failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          success: false,
+          error: 'Hardware detection failed',
+          code: 'DETECTION_FAILED',
+        };
+      }
 
-      const profile = await hardwareService.assessCompatibility();
+      try {
+        // Persist profile as Setting entity
+        await services.kgSettingsService.setSetting({
+          key: 'ai_hardware_profile',
+          value: JSON.stringify(profile),
+          category: 'ai',
+          description:
+            'Hardware compatibility assessment for local LLM inference',
+        });
 
-      // Persist profile as Setting entity
-      await services.kgSettingsService.setSetting({
-        key: 'ai_hardware_profile',
-        value: JSON.stringify(profile),
-        category: 'ai',
-        description:
-          'Hardware compatibility assessment for local LLM inference',
-      });
+        // Auto-configure AI provider preference based on verdict
+        // ai-limited also gets 'auto' — the fallback chain (Ollama → Transformers.js)
+        // is the best we can do on constrained hardware; there's no 'disabled' mode.
+        const providerPreference =
+          profile.verdict === 'ollama-recommended' ? 'ollama' : 'auto';
+        await services.kgSettingsService.setSetting({
+          key: 'ai_provider_preference',
+          value: providerPreference,
+          category: 'ai',
+          description: `AI provider preference (auto-set by hardware check: ${profile.verdict})`,
+        });
 
-      // Auto-configure AI provider preference based on verdict
-      // ai-limited also gets 'auto' — the fallback chain (Ollama → Transformers.js)
-      // is the best we can do on constrained hardware; there's no 'disabled' mode.
-      const providerPreference =
-        profile.verdict === 'ollama-recommended' ? 'ollama' : 'auto';
-      await services.kgSettingsService.setSetting({
-        key: 'ai_provider_preference',
-        value: providerPreference,
-        category: 'ai',
-        description: `AI provider preference (auto-set by hardware check: ${profile.verdict})`,
-      });
-
-      logger.info('Hardware profile persisted', {
-        verdict: profile.verdict,
-        provider_preference: providerPreference,
-      });
+        logger.info('Hardware profile persisted', {
+          verdict: profile.verdict,
+          provider_preference: providerPreference,
+        });
+      } catch (error) {
+        logger.error('Failed to persist hardware profile', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          success: false,
+          error: 'Failed to save hardware profile',
+          code: 'PERSIST_FAILED',
+        };
+      }
 
       return {
         success: true,

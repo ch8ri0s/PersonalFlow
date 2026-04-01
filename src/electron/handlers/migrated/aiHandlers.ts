@@ -208,7 +208,6 @@ export function registerAiHandlers(
         return {
           success: false,
           error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -225,7 +224,6 @@ export function registerAiHandlers(
         return {
           success: false,
           error: 'Hardware detection failed',
-          code: 'DETECTION_FAILED',
         };
       }
 
@@ -262,7 +260,6 @@ export function registerAiHandlers(
         return {
           success: false,
           error: 'Failed to save hardware profile',
-          code: 'PERSIST_FAILED',
         };
       }
 

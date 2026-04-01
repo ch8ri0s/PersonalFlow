@@ -49,19 +49,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
  */
 async function handleExtraction(tabId) {
   try {
-    // Inject Voyager interceptor into MAIN world first so it can wrap
-    // XHR/fetch before LinkedIn's SPA makes any further API calls.
-    // Silently ignored if the interceptor was already injected on this tab.
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        files: ['content/voyager-interceptor.js'],
-        world: 'MAIN',
-      });
-    } catch {
-      // Injection may fail on restricted pages — extractor DOM fallback handles it
-    }
-
     // Inject extractor — runs an async IIFE that waits for DOM readiness,
     // then stores result on window.__personalflow_extraction_result.
     await chrome.scripting.executeScript({

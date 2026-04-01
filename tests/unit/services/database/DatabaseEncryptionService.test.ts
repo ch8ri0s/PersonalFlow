@@ -11,7 +11,9 @@ const mockDb = {
   close: vi.fn(),
 };
 
-const mockDatabaseConstructor = vi.fn(() => mockDb);
+const mockDatabaseConstructor = vi.fn(function MockDatabase() {
+  return mockDb;
+});
 
 // Unmock DatabaseEncryptionService (globally mocked in vitest.setup.ts) so we test the real class
 vi.unmock(

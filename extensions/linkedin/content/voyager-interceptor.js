@@ -94,7 +94,7 @@
     try {
       const data = parseVoyagerProfile(responseText);
       if (data) {
-        window.__pf_voyager_data = data;
+        window.__pf_voyager_data = { ...data, profileUrl: url };
         console.log(
           '[PersonalFLOW] Voyager data captured:',
           data.firstName,
@@ -140,7 +140,7 @@
     if (url.includes(VOYAGER_PATTERN) && response.ok) {
       try {
         const clone = response.clone();
-        clone.text().then((text) => handleVoyagerResponse(url, text));
+        clone.text().then((text) => handleVoyagerResponse(url, text)).catch(() => {});
       } catch {
         // Ignore clone errors
       }

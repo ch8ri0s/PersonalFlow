@@ -87,25 +87,41 @@ export class CoreServiceRegistry {
 
     logger.info('CoreServiceRegistry: starting bootstrap…');
 
-    // Phase 1: Infrastructure
-    const infrastructure = await this.initInfrastructure(options);
-    this._infrastructure = infrastructure;
+    try {
+      // Phase 1: Infrastructure
+      const infrastructure = await this.initInfrastructure(options);
+      this._infrastructure = infrastructure;
 
-    // Phase 2: KG Core
-    const kgCore = await this.initKGCore(infrastructure);
-    this._kgCore = kgCore;
+      // Phase 2: KG Core
+      const kgCore = await this.initKGCore(infrastructure);
+      this._kgCore = kgCore;
 
-    // Phase 3 & 4 can run in parallel — they both depend on infra + kgCore but not each other
-    const [userSettings, workflows] = await Promise.all([
-      this.initUserSettings(infrastructure, kgCore),
-      this.initSharedWorkflows(infrastructure, kgCore),
-    ]);
-    this._userSettings = userSettings;
-    this._workflows = workflows;
+      // Phase 3 & 4 can run in parallel — they both depend on infra + kgCore but not each other
+      // skipSharedWorkflows: caller's adapter will construct its own workflow instances,
+      // so we skip building a set that would immediately be discarded (avoids double-init).
+      const workflowsPromise = options.skipSharedWorkflows
+        ? Promise.resolve({} as WorkflowServices)
+        : this.initSharedWorkflows(infrastructure, kgCore);
 
-    logger.info('CoreServiceRegistry: bootstrap complete');
+      const [userSettings, workflows] = await Promise.all([
+        this.initUserSettings(infrastructure, kgCore),
+        workflowsPromise,
+      ]);
+      this._userSettings = userSettings;
+      this._workflows = workflows;
 
-    return { infrastructure, kgCore, workflows, userSettings };
+      logger.info('CoreServiceRegistry: bootstrap complete');
+
+      return { infrastructure, kgCore, workflows, userSettings };
+    } catch (error) {
+      // Clean up any partially-initialised state so the registry can be
+      // re-used (or GC'd cleanly) after a failed bootstrap.
+      logger.error('CoreServiceRegistry: bootstrap failed, cleaning up…', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await this.shutdown();
+      throw error;
+    }
   }
 
   /**
@@ -159,7 +175,13 @@ export class CoreServiceRegistry {
     // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
     // TODO(A1): expose setPragma() on MainDatabaseService to avoid private field access
     if (options.busyTimeout != null) {
-      (db as any).db.pragma(`busy_timeout = ${options.busyTimeout}`);
+      const timeout = Math.floor(Number(options.busyTimeout));
+      if (!Number.isFinite(timeout) || timeout < 0) {
+        throw new Error(
+          `CoreServiceRegistry: invalid busyTimeout value: ${options.busyTimeout}`
+        );
+      }
+      (db as any).db.pragma(`busy_timeout = ${timeout}`);
     }
 
     const transactionManager = new TransactionManager(db as any);

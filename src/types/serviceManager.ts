@@ -10,8 +10,9 @@ import type { ActivityRegistryService } from '../services/kg/orchestration/Activ
 import type { NoteFileService } from '../services/kg/NoteFileService';
 
 /**
- * Interface defining all available services in the application
- * Knowledge Graph-first architecture with 7 core KG services
+ * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
+ * This interface exists for backward compatibility with IPC handlers.
+ * Owner: Epic A1. Exit condition: all handlers accept typed containers (Epic A3).
  */
 export interface Services {
   // Core Infrastructure

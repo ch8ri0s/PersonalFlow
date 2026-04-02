@@ -175,6 +175,7 @@ export default defineConfig({
             'tests/unit/connectors/**/*.{test,spec}.{js,ts}',
             'tests/unit/core/**/*.{test,spec}.{js,ts}',
             'tests/unit/mcp/**/*.{test,spec}.{js,ts}',
+            'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',
             'tests/unit/emailParser.test.ts',

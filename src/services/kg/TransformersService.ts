@@ -10,6 +10,7 @@ import type { DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
 import { entityToSearchableText } from '../../utils/entityTextUtils';
+import { extractAssistantReply } from '../ai/helpers/TransformersHelpers';
 
 export interface TransformersConfig {
   useLocalModels: boolean;
@@ -30,7 +31,6 @@ export interface TextGenerationOptions {
   temperature?: number;
   do_sample?: boolean;
   top_p?: number;
-  return_full_text?: boolean;
   return_json?: boolean;
   json_schema?: any;
 }
@@ -57,7 +57,7 @@ export class TransformersService extends BaseService {
   private readonly config: TransformersConfig = {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'Xenova/flan-t5-base',
+    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheModels: true,
     modelsPath: './models',
   };
@@ -179,10 +179,10 @@ export class TransformersService extends BaseService {
         // Lazily create text generation pipeline
         if (!this.textGenerationPipeline) {
           this.textGenerationPipeline = await this.pipeline(
-            'text2text-generation',
+            'text-generation',
             this.config.textModel,
             {
-              dtype: 'q8',
+              dtype: 'q4',
               revision: 'main',
               cache_dir: this.config.modelsPath,
             }
@@ -194,28 +194,26 @@ export class TransformersService extends BaseService {
           options.return_json
         );
 
-        // Generate text with improved settings for Flan-T5-base
-        const output = await this.textGenerationPipeline(enhancedPrompt, {
+        // Format as chat messages for Gemma instruct model
+        const messages = [{ role: 'user' as const, content: enhancedPrompt }];
+
+        // Generate text with settings tuned for Gemma-3-1B-IT
+        const output = await this.textGenerationPipeline(messages, {
           max_new_tokens: options.max_new_tokens || 200,
           temperature: options.temperature || 0.3,
           do_sample: options.do_sample !== false,
           top_p: options.top_p || 0.95,
           repetition_penalty: 1.1,
-          return_full_text: options.return_full_text || false,
+          return_full_text: false,
         });
 
-        const rawText = output[0].generated_text || '';
-        const cleanedText = this.cleanGeneratedText(
-          rawText,
-          enhancedPrompt,
-          options.return_full_text
-        );
+        const rawText = extractAssistantReply(output);
 
         if (options.return_json) {
-          return await this.extractAndValidateJSON(cleanedText);
+          return await this.extractAndValidateJSON(rawText);
         }
 
-        return cleanedText;
+        return rawText;
       },
       {
         service: this.serviceName,
@@ -231,20 +229,9 @@ export class TransformersService extends BaseService {
     return prompt;
   }
 
-  private cleanGeneratedText(
-    text: string,
-    prompt: string,
-    returnFullText?: boolean
-  ): string {
-    if (!returnFullText && text.startsWith(prompt)) {
-      return text.substring(prompt.length).trim();
-    }
-    return text;
-  }
-
   private async extractAndValidateJSON(text: string): Promise<string> {
     try {
-      const jsonMatch = text.match(/\{.*\}/s);
+      const jsonMatch = text.match(/(\[.*\]|\{.*\})/s);
       if (jsonMatch) {
         JSON.parse(jsonMatch[0]);
         return jsonMatch[0];

@@ -106,7 +106,7 @@ The extension communicates with a local HTTP server in `src/electron/linkedinApi
 
 ### AI/LLM (Local-First)
 
-- Text Generation: `Xenova/flan-t5-base` (580M params)
+- Text Generation: `onnx-community/gemma-3-1b-it-ONNX` (1B params, q4 quantized)
 - Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs)
 - Provider: AIProviderManager with Ollama -> Transformers.js fallback
 

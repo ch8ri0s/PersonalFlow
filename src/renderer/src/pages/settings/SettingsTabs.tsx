@@ -36,7 +36,7 @@ interface SettingsTabsProps {
   onTabChange: (tab: string) => void;
   settings: GeneralSettings & AISettings;
   themeMode: 'light' | 'dark' | 'system';
-  updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
+  updateSettings: (changes: Partial<Settings>) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
   setShowPromptModal: (show: boolean) => void;
@@ -49,7 +49,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   onTabChange,
   settings,
   themeMode,
-  updateSetting,
+  updateSettings,
   setThemeMode,
   showMessage,
   setShowPromptModal,
@@ -97,12 +97,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           <GeneralSettingsPanel
             settings={{ ...settings, theme: themeMode }}
             onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(
-                  key as keyof Settings,
-                  value as Settings[keyof Settings]
-                );
-              });
+              updateSettings(changes as Partial<Settings>);
             }}
             onLanguageChange={async (language) => {
               // Change the i18n language immediately for UI update
@@ -141,12 +136,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           <AISettingsPanel
             settings={settings}
             onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(
-                  key as keyof Settings,
-                  value as Settings[keyof Settings]
-                );
-              });
+              updateSettings(changes as Partial<Settings>);
             }}
             onShowMessage={showMessage}
             onManagePrompts={() => setShowPromptModal(true)}

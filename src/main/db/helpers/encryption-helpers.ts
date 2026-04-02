@@ -7,6 +7,7 @@
 
 import * as fs from 'fs';
 import { logger } from '../../../utils/logger';
+import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import type { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';
 
 /**
@@ -57,8 +58,6 @@ function removeWalFiles(dbPath: string): void {
  * checkpoint (which also removes the WAL file), then closes.
  */
 function checkpointWal(dbPath: string): void {
-  // Dynamic import to avoid pulling in the constructor at module level
-  const { getDatabaseConstructor } = require('../../../database/sqliteLoader');
   const DatabaseConstructor = getDatabaseConstructor();
   const db = new DatabaseConstructor(dbPath);
   try {

@@ -1270,7 +1270,8 @@
     "noContactsFound": "Aucun contact trouvé",
     "confirmDelete": "Êtes-vous sûr de vouloir supprimer ce contact ?",
     "operationCancelled": "Opération annulée",
-    "viewAll": "Voir tout"
+    "viewAll": "Voir tout",
+    "noRecentActivity": "Aucune activité récente"
   },
   "tooltips": {
     "dashboard": "Votre vue d'ensemble et statistiques rapides",
@@ -2938,5 +2939,37 @@
       "noData": "Aucune donnée d'amélioration",
       "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
     }
+  },
+  "hardware": {
+    "settingsTitle": "Matériel IA",
+    "settingsDescription": "Évaluation de compatibilité matérielle pour l'inférence IA locale",
+    "verdict": "Compatibilité",
+    "verdictLocalCapable": "IA locale prête",
+    "verdictOllamaRecommended": "Ollama recommandé",
+    "verdictAiLimited": "Limité",
+    "ram": "RAM",
+    "cpu": "CPU",
+    "gpu": "GPU",
+    "platform": "Plateforme",
+    "detected": "Détecté",
+    "notDetected": "Non détecté",
+    "loading": "Vérification du matériel...",
+    "noProfile": "L'évaluation matérielle n'a pas encore été effectuée.",
+    "runCheck": "Lancer la vérification",
+    "rerunCheck": "Relancer la vérification",
+    "ollamaRecommendedTitle": "Pour de meilleures performances IA, installez Ollama",
+    "ollamaExplanation": "Votre matériel fonctionne mieux avec Ollama pour les fonctionnalités IA. Ollama exécute les modèles plus efficacement en utilisant l'accélération GPU native de votre système.",
+    "downloadOllama": "Télécharger Ollama",
+    "learnMore": "En savoir plus",
+    "showLess": "Réduire",
+    "dismissRecommendation": "Ignorer la recommandation",
+    "ollamaStatus": "Ollama",
+    "ollamaRunning": "En cours d'exécution",
+    "ollamaNotDetected": "Non détecté",
+    "rerunError": "La vérification matérielle a échoué. Veuillez réessayer.",
+    "errorServiceUnavailable": "Le service de paramètres n'est pas encore prêt. Veuillez patienter un instant et réessayer.",
+    "errorDetectionFailed": "La détection matérielle a échoué. Votre configuration système n'est peut-être pas supportée.",
+    "errorPersistFailed": "Le matériel a été détecté mais le résultat n'a pas pu être enregistré. Vérifiez l'accès à la base de données.",
+    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer."
   }
 }

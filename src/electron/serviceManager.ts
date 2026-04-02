@@ -32,6 +32,142 @@ import {
   createServicesObject,
 } from './serviceInitialization';
 
+import type { AIProviderManager } from '../services/ai/AIProviderManager';
+import type { HardwareProfile } from '../services/ai/HardwareCompatibilityService';
+
+/** Module-level lock to prevent concurrent hardware checks (P-4 race condition fix). */
+let hardwareCheckInProgress = false;
+
+/**
+ * Pending hardware recommendation profile to send to the renderer once it's ready.
+ * Solves P-3: IPC event lost if renderer hasn't mounted listeners yet.
+ */
+let pendingHardwareRecommendation: HardwareProfile | null = null;
+
+/** Expose pending recommendation for the IPC handler to poll. */
+export function consumePendingHardwareRecommendation(): HardwareProfile | null {
+  const profile = pendingHardwareRecommendation;
+  pendingHardwareRecommendation = null;
+  return profile;
+}
+
+/**
+ * Apply stored hardware-check AI provider preference and run first-launch check if needed.
+ * (Story 23.0) Extracted to keep initializeAllServices within complexity limits.
+ */
+async function applyHardwareProfile(
+  kgSettingsService: any,
+  aiProviderManager: AIProviderManager
+): Promise<void> {
+  if (!kgSettingsService) {
+    logger.debug('Settings service not available, skipping hardware profile');
+    return;
+  }
+
+  // Read both settings in parallel (no data dependency between them)
+  const [prefResult, hwProfileResult] = await Promise.all([
+    kgSettingsService.getSetting('ai_provider_preference').catch(() => null),
+    kgSettingsService.getSetting('ai_hardware_profile').catch(() => null),
+  ]);
+
+  // Phase 5.5: Apply stored provider preference
+  if (prefResult?.success && prefResult.data) {
+    const pref = prefResult.data as string;
+    if (pref === 'ollama' || pref === 'auto' || pref === 'transformers') {
+      try {
+        await aiProviderManager.setActiveProvider(pref);
+        logger.info(
+          `AI provider preference applied from hardware profile: ${pref}`
+        );
+      } catch (error) {
+        logger.debug('AI provider preference not applied (will use default)', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+
+  // Phase 5.6: First-launch hardware check (background, non-blocking)
+  if (!hwProfileResult?.data) {
+    if (hardwareCheckInProgress) {
+      logger.debug('Hardware check already in progress, skipping');
+      return;
+    }
+    hardwareCheckInProgress = true;
+
+    import('../services/ai/HardwareCompatibilityService')
+      .then(async ({ HardwareCompatibilityService }) => {
+        const hwService = new HardwareCompatibilityService({
+          getGpuInfoFn: () => app.getGPUInfo('complete'),
+        });
+        const profile = await hwService.assessCompatibility();
+
+        const providerPref: 'auto' | 'ollama' | 'transformers' =
+          profile.verdict === 'ollama-recommended' ? 'ollama' : 'auto';
+
+        try {
+          await kgSettingsService.setSetting({
+            key: 'ai_hardware_profile',
+            value: JSON.stringify(profile),
+            category: 'ai',
+          });
+          await kgSettingsService.setSetting({
+            key: 'ai_provider_preference',
+            value: providerPref,
+            category: 'ai',
+          });
+        } catch (persistError) {
+          logger.error('Failed to persist hardware profile on first launch', {
+            error:
+              persistError instanceof Error
+                ? persistError.message
+                : String(persistError),
+          });
+          // Continue — profile was detected, notification can still be sent
+        }
+
+        try {
+          await aiProviderManager.setActiveProvider(providerPref);
+        } catch (providerError) {
+          logger.warn(
+            'Failed to apply AI provider preference from hardware check',
+            {
+              preference: providerPref,
+              error:
+                providerError instanceof Error
+                  ? providerError.message
+                  : String(providerError),
+            }
+          );
+        }
+
+        if (profile.verdict === 'ollama-recommended') {
+          // Try to send immediately; if no window yet, store for polling (P-3 fix)
+          const { BrowserWindow } = await import('electron');
+          const win = BrowserWindow.getAllWindows()[0];
+          if (win && !win.isDestroyed()) {
+            win.webContents.send('ai:hardware-recommendation', profile);
+          } else {
+            pendingHardwareRecommendation = profile;
+          }
+        }
+
+        logger.info('First-launch hardware check complete', {
+          verdict: profile.verdict,
+          ram_gb: profile.total_ram_gb,
+        });
+      })
+      .catch((error) => {
+        logger.error('First-launch hardware detection failed (non-fatal)', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      })
+      .finally(() => {
+        hardwareCheckInProgress = false;
+      });
+  }
+}
+
 // Service instances
 let services: Services | null = null;
 let isInitializing = false;
@@ -143,6 +279,7 @@ async function initializeAllServices(): Promise<Services> {
     kgIntelligenceService,
     repositoryManager,
     aiProcessManager,
+    aiProviderManager,
   } = await initializeIntelligenceServices(db, {
     kgEntityService,
     kgRelationshipService,
@@ -160,6 +297,9 @@ async function initializeAllServices(): Promise<Services> {
     kgEntityService,
     transactionManager
   );
+
+  // Phase 5.5/5.6: Hardware compatibility check (Story 23.0)
+  await applyHardwareProfile(kgSettingsService, aiProviderManager);
 
   // Phase 6: Integration services
   const {

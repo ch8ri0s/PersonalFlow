@@ -1374,6 +1374,13 @@ export const aiParseHtmlSchema = z.object({
 
 export const aiGetStatsSchema = z.object({});
 
+// Hardware compatibility check schemas (Story 23.0)
+export const aiCheckHardwareSchema = z.object({});
+export const aiGetHardwareProfileSchema = z.object({});
+export const aiResetHardwareProfileSchema = z.object({});
+export const aiGetPendingHardwareRecommendationSchema = z.object({});
+export const aiGetOllamaStatusSchema = z.object({});
+
 // ===== SUGGESTION OPERATION SCHEMAS (Story 2.6) =====
 export const suggestionTypeSchema = z.enum([
   'contact',
@@ -2222,6 +2229,11 @@ export const schemas = {
     enrichEntity: aiEnrichEntitySchema,
     parseHtml: aiParseHtmlSchema,
     getStats: aiGetStatsSchema,
+    checkHardware: aiCheckHardwareSchema,
+    getHardwareProfile: aiGetHardwareProfileSchema,
+    resetHardwareProfile: aiResetHardwareProfileSchema,
+    getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
+    getOllamaStatus: aiGetOllamaStatusSchema,
   },
   suggestion: {
     list: suggestionListSchema,

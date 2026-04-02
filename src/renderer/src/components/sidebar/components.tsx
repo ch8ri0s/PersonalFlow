@@ -4,7 +4,7 @@ import symbolSvg from '../../assets/symbol.svg';
 import {
   Users,
   Building2,
-  Network,
+  // Network,
   Settings,
   Copy,
   Lightbulb,
@@ -85,7 +85,7 @@ export const ENTITY_ACCENT_COLORS: Record<NavEntityType, string> = {
 export function buildNavItems(
   tNavigation: (key: string) => string,
   badges?: { duplicates?: number },
-  actions?: { onNetworkClick?: () => void }
+  _actions?: { onNetworkClick?: () => void }
 ): NavItem[] {
   return [
     {
@@ -102,14 +102,15 @@ export function buildNavItems(
       entityType: 'company',
       section: 'views',
     },
-    {
-      path: '/network',
-      label: tNavigation('network'),
-      icon: <Network size={16} />,
-      entityType: 'contact',
-      section: 'views',
-      onClick: actions?.onNetworkClick,
-    },
+    // Network nav item hidden until feature is ready
+    // {
+    //   path: '/network',
+    //   label: tNavigation('network'),
+    //   icon: <Network size={16} />,
+    //   entityType: 'contact',
+    //   section: 'views',
+    //   onClick: actions?.onNetworkClick,
+    // },
     {
       path: '/duplicates',
       label: tNavigation('duplicates'),

@@ -298,6 +298,7 @@ export interface UseSettingsLogicReturn {
   setShowPromptModal: (show: boolean) => void;
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
+  updateSettings: (changes: Partial<Settings>) => void;
   connectIntegration: (service: string) => Promise<void>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -335,6 +336,7 @@ export function useSettingsLogic(
     isSaving,
     saveMessage,
     updateSetting,
+    updateSettings,
     showMessage,
   } = useSettings();
   const { tSettings } = useTranslation();
@@ -502,6 +504,7 @@ export function useSettingsLogic(
     setShowPromptModal,
     setSelectedPromptCategory,
     updateSetting: handleUpdateSetting,
+    updateSettings,
     connectIntegration,
     disconnectIntegration,
     showMessage,

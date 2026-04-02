@@ -458,7 +458,7 @@ export function useUnifiedData<T = any>(
     fetchData,
     servicesReady,
     isStale,
-    query,
+    query: stableQuery,
     realtime,
     refetchInterval,
   });

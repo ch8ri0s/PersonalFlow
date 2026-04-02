@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect } from 'react';
+import { Toaster } from 'react-hot-toast';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';
+import { getToastConfig } from './config/toastConfig';
+import { useTheme } from './hooks/app/useTheme';
 
 // i18n setup
 import './i18n';
@@ -18,6 +21,8 @@ import { AppRoutes } from './layout/AppRoutes';
  */
 const App: React.FC = () => {
   const { deferredAsyncAction } = useStartupOptimization();
+  const { isDarkMode } = useTheme();
+  const toastConfig = getToastConfig(isDarkMode);
 
   // Defer i18n initialization to prevent blocking startup
   useEffect(() => {
@@ -32,6 +37,7 @@ const App: React.FC = () => {
         <AppRoutes />
       </div>
       <GlobalConfirmationModal />
+      <Toaster {...toastConfig} />
     </>
   );
 };

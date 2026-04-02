@@ -12,14 +12,24 @@ stepsCompleted:
     'epic28-posthog-design',
     'epic28-stories',
     'epic28-validated',
+    'epic34-37-plugin-architecture',
   ]
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
   - _bmad-output/planning-artifacts/architecture.md
   - _bmad-output/planning-artifacts/ux-design-specification.md
+  - docs/architecture-decisions/plugin-architecture-analysis.md
 epic30AddedAt: '2026-03-17'
 epic30Summary: 'MCP Server with Plugin Architecture — AI agent access to PersonalFLOW via stdio, 10 tools, 3 prompts, 3 MVP plugins'
+epic34AddedAt: '2026-03-29'
+epic34Summary: 'Plugin Core Infrastructure & Gmail Plugin Extraction — IPluginContext, IConnectorPlugin, PluginRegistry, ESLint boundary, Gmail as first proof'
+epic35AddedAt: '2026-03-29'
+epic35Summary: 'LinkedIn Plugin Extraction — Electron-side service + HTTP server isolated as connector plugin'
+epic36AddedAt: '2026-03-29'
+epic36Summary: 'Apple Contacts Plugin Extraction — DEFERRED to Phase 2, deepest coupling'
+epic37AddedAt: '2026-03-29'
+epic37Summary: 'Outlook 365 Integration Plugin — new plugin from day one, Microsoft Graph API'
 ---
 
 # PersonalFlow - Epic Breakdown
@@ -422,11 +432,36 @@ Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, c
 **FRs covered:** FR54, FR62, FR66, FR7 (extends Epic 3, Epic 7, Epic 11, Epic 14 coverage)
 **Stories:** 4
 
+### Epics 19-22: Network Effect Track
+
+These epics are defined in the companion document `_bmad-output/planning-artifacts/epics-network-effect.md`.
+
+- **Epic 19:** Network Identity & Registration
+- **Epic 20:** Contact Discovery
+- **Epic 21:** N+2 Introductions & Permissions
+- **Epic 22:** Introduction Inbox & Network Management
+
 ### Epic 23: Upgrade Local LLM — Gemma 3 1B IT
 
 Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
 **FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
+
+### Epic 24: Premium Feature Licensing
+
+Define the premium feature entitlement model, enforcement points, and packaging rules so open-core and paid capabilities can coexist without implementation drift.
+
+### Epic 25: Expressive Graph Queries
+
+Add richer query composition for graph exploration so users can express deeper relationship questions without dropping to raw technical constructs.
+
+### Epic 26: Instant Graph Navigation
+
+Reduce navigation latency and interaction friction in graph exploration so users can move through the graph fluidly during discovery workflows.
+
+### Epic 27: Smart Graph Visualization
+
+Improve visual graph rendering and contextual signal density so relationship structure becomes easier to interpret at a glance.
 
 ### Epic 28: PostHog Telemetry Integration
 
@@ -446,6 +481,39 @@ Evolve PersonalFLOW's AI infrastructure from a 2-tier fallback (Transformers.js 
 **FRs covered:** FR75, FR76, FR77, FR78
 **Depends on:** Epic 2 (AI infrastructure), Epic 6 (SecureConfigService for API key storage), Epic 7 (Settings UI patterns)
 **Stories:** 5
+
+### Epic 32: MCP Server — AI Agent Access to PersonalFLOW
+
+AI agents can query and update the user's PersonalFLOW contact graph via a standalone MCP server with curated tools, prompts, and plugin-style internal modularity.
+
+### Epic 34: Connector Runtime Foundation and Gmail Extraction
+
+Gmail integration is the first extraction target for the connector-runtime architecture and establishes the governance boundaries for future connectors.
+
+### Epic 35: LinkedIn Connector Extraction
+
+LinkedIn validates host-owned route contribution and OAuth orchestration on top of the connector runtime.
+
+### Epic 36: Apple Contacts Connector Extraction _(Deferred)_
+
+Apple Contacts remains deferred until the narrow connector capability model is proven by Gmail and LinkedIn.
+
+### Epic 37: Outlook 365 Integration Connector
+
+Outlook is the first net-new connector intended to be built directly against the governed connector runtime.
+
+### Epic 38: AI Chat — Conversational Knowledge Graph Assistant
+
+This epic is defined in the companion document `_bmad-output/planning-artifacts/epics-ai-chat.md`.
+
+**User Outcome:** Users can rapidly capture contact encounters via natural language in the right sidebar chat, review a preview card, and confirm changes into the Knowledge Graph.
+
+### Numbering Notes
+
+- Epics 17-18 are currently unassigned.
+- Epics 30-31 are currently unassigned.
+- Epic 33 is currently unassigned.
+- Architecture remediation uses a separate supplemental track in `_bmad-output/planning-artifacts/architecture-remediation-epics.md` and does not reuse the main product epic number series.
 
 ---
 
@@ -4974,5 +5042,422 @@ So that I understand what data AI agents can access and can revoke access if nee
 - [ ] 6.6: Add audit log entries on MCP enable/disable
 - [ ] 6.7: Write unit tests for `MCPSettingsSection` component (toggle state, i18n keys, aria labels)
 - [ ] 6.8: Verify `npm run typecheck`, `npm run lint`, `npm run test:unit` all pass
+
+---
+
+## Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction
+
+Users see no functional change, but Gmail integration now runs through a plugin system — enabling independent licensing (EUPL core / commercial plugins), enable/disable toggle, and foundation for future agentic workflows (IWorkflowPlugin deferred). This is the architectural foundation for the EUPL open-source release.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P2 (PluginRegistry), FR-P3 (IPluginContext), FR-P4 (dynamic IPC registration), FR-P5 (Gmail extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint pass), NFR-P3 (no direct core imports), NFR-P5 (EUPL-defensible boundary)
+
+### Architecture Decisions (from elicitation sessions)
+
+| Decision                | Resolution                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin types            | `IConnectorPlugin` (data in/out) now; `IWorkflowPlugin` (agentic orchestration) deferred — only `getConnector(name)` on IPluginContext |
+| Plugin boundary         | Interface-only dependency + ESLint rule (`src/plugins/**` cannot import `src/services/**`) + CI enforcement                            |
+| No PluginAPI wrapper    | IPluginContext injects service interfaces directly — no second API to maintain                                                         |
+| `getConnector()` return | `ConnectorResult` with typed availability reasons (`not_installed`, `disabled`, `not_ready`, `error`)                                  |
+| Error isolation         | Try/catch in PluginRegistry lifecycle — plugins can't crash app                                                                        |
+| Plugin settings         | Namespaced via auto-prefixed keys in existing SettingsService (`plugin.{name}.{key}`)                                                  |
+| Enable/disable          | Settings flag checked at boot; hot-toggle deferred to Phase 2                                                                          |
+| Core exclusions         | NetworkStatusService, OfflineQueueService, PostHogService stay in core — not plugins                                                   |
+| MCP Server              | Already a plugin system — used as reference pattern, not in scope                                                                      |
+| `types.ts` purity       | Must export interfaces only, zero implementation imports — CI check enforced                                                           |
+
+### FR Coverage Map (Epic 34)
+
+```
+FR-P1: Epic 34 (Story 34.1) — IConnectorPlugin interface with lifecycle hooks
+FR-P2: Epic 34 (Story 34.1) — PluginRegistry with discovery, error isolation, enable/disable
+FR-P3: Epic 34 (Story 34.1) — IPluginContext with service injection, getConnector(), namespaced settings
+FR-P4: Epic 34 (Story 34.2) — Gmail registers IPC handlers through plugin, not hardcoded imports
+FR-P5: Epic 34 (Story 34.2) — Gmail services, handlers, scan adapters moved to src/plugins/gmail/
+FR-P9: Epic 34 (Story 34.2, 34.3) — EUPL headers on core, commercial headers on plugin files
+```
+
+---
+
+### Story 34.1: Plugin Core Infrastructure
+
+As a developer,
+I want a plugin system with typed interfaces, a registry, and ESLint enforcement,
+So that integrations can be architecturally isolated with defensible licensing boundaries.
+
+**Acceptance Criteria:**
+
+**Given** the plugin core is implemented
+**When** I inspect `src/plugins/core/types.ts`
+**Then** it exports `IConnectorPlugin` interface with `onLoad(context)`, `onUnload()`, `healthCheck()` lifecycle hooks
+**And** it exports `IPluginContext` with typed service interfaces (EntityService, RelationshipService, SearchService, SettingsService, TransactionManager)
+**And** `IPluginContext` includes `getConnector(name): ConnectorResult` for future cross-plugin access
+**And** `IPluginContext` includes `settings.get(key)` / `settings.set(key, value)` with auto-prefixed namespacing
+**And** `ConnectorResult` is typed: `{ available: true, connector } | { available: false, reason: 'not_installed' | 'disabled' | 'not_ready' | 'error' }`
+**And** `types.ts` exports ONLY interfaces — zero implementation imports (verified by CI check)
+
+**Given** the PluginRegistry is implemented
+**When** the app starts
+**Then** it reads `settings.plugins.{name}.enabled` for each registered plugin
+**And** it calls `onLoad(context)` only for enabled plugins
+**And** if a plugin's `onLoad()` throws, the error is caught, logged, the plugin is marked `status: 'error'`, and other plugins continue loading
+**And** disabled plugins are skipped entirely (no `onLoad()` call)
+
+**Given** the ESLint rule is implemented
+**When** any file in `src/plugins/**` (except `src/plugins/core/**`) imports from `src/services/**` or `src/repositories/**`
+**Then** ESLint reports an error
+**And** the `eslint-disable` comment for this specific rule is also flagged as an error
+**And** CI fails on violation
+
+**Given** the initialization is refactored
+**When** `integration-services.ts` loads
+**Then** NetworkStatusService, OfflineQueueService, and PostHogService are constructed directly (not via PluginRegistry — they are core services)
+**And** Gmail, LinkedIn, Apple Contacts are loaded via PluginRegistry (when their epics are complete)
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/plugins/core/types.ts` — `IConnectorPlugin`, `IPluginContext`, `ConnectorResult`, `PluginStatus` interfaces
+- [ ] 1.2: Create `src/plugins/core/PluginRegistry.ts` — register, unregister, lifecycle management with try/catch isolation, enable/disable via settings
+- [ ] 1.3: Add ESLint rule: `no-restricted-imports` for `src/plugins/**` → `src/services/**` and `src/repositories/**`
+- [ ] 1.4: Add ESLint rule: forbid `eslint-disable` on the plugin boundary rule
+- [ ] 1.5: Refactor `src/electron/initialization/integration-services.ts` — separate core services from plugin-loaded services
+- [ ] 1.6: Add CI check: `src/plugins/core/types.ts` has zero implementation imports
+- [ ] 1.7: Write unit tests for PluginRegistry (load, unload, error isolation, disabled plugin skip, getConnector)
+- [ ] 1.8: Write unit tests for IPluginContext namespaced settings
+- [ ] 1.9: Verify `npm run typecheck`, `npm run lint` pass
+
+---
+
+### Story 34.2: Gmail Plugin Extraction
+
+As a developer,
+I want Gmail integration code moved to `src/plugins/gmail/` and loaded via PluginRegistry,
+So that Gmail is the first proven connector plugin with a commercial license boundary.
+
+**Acceptance Criteria:**
+
+**Given** Gmail extraction is complete
+**When** I inspect `src/plugins/gmail/`
+**Then** it contains: `index.ts` (implements `IConnectorPlugin`), services (`GmailService.ts`, `GmailScanService.ts`, `GmailContactExtractor.ts`, `GmailScanHelpers.ts`, `GmailScanSkipCache.ts`, `emailParser.ts`, `gmailApiClient.ts`), scanning adapters (`GmailScanAdapter.ts`), and handlers (`gmailHandlers.ts`, `gmailDataHandlers.ts`, `gmailScanSuggestions.ts`)
+**And** all files have commercial license headers (not EUPL)
+
+**Given** Gmail plugin is loaded
+**When** the app starts with `settings.plugins.gmail.enabled = true`
+**Then** PluginRegistry calls Gmail's `onLoad(context)`
+**And** Gmail registers its IPC handlers (`kg:gmail:*`) via `factory.register()`
+**And** Gmail OAuth flow works end-to-end (connect, scan, disconnect)
+
+**Given** Gmail plugin is disabled
+**When** the app starts with `settings.plugins.gmail.enabled = false`
+**Then** no Gmail IPC handlers are registered
+**And** the renderer receives an error if it tries to call `kg:gmail:*` channels
+**And** the rest of the app functions normally
+
+**Given** Gmail plugin files exist
+**When** ESLint runs
+**Then** zero violations — no direct imports from `src/services/**` or `src/repositories/**`
+**And** all dependencies come through `IPluginContext`
+
+**Given** Gmail extraction is complete
+**When** `npm test` runs
+**Then** all 13,400+ existing tests pass (zero regression)
+**And** Gmail-specific tests pass from their new location
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/plugins/gmail/index.ts` — implements `IConnectorPlugin`, `onLoad()` initializes GmailService + GmailScanService, registers IPC handlers
+- [ ] 2.2: Move `src/services/kg/integrations/Gmail*.ts` (8 files) → `src/plugins/gmail/services/`
+- [ ] 2.3: Move `src/services/kg/integrations/emailParser.ts` → `src/plugins/gmail/services/`
+- [ ] 2.4: Move `src/services/kg/integrations/gmailApiClient.ts` → `src/plugins/gmail/services/`
+- [ ] 2.5: Move `src/services/kg/integrations/scanning/adapters/GmailScanAdapter.ts` → `src/plugins/gmail/scanning/`
+- [ ] 2.6: Move `src/electron/handlers/migrated/gmailHandlers.ts`, `gmailDataHandlers.ts`, `gmailScanSuggestions.ts` → `src/plugins/gmail/handlers/`
+- [ ] 2.7: Update all internal imports within moved files to use relative paths
+- [ ] 2.8: Replace direct service imports with IPluginContext interface references
+- [ ] 2.9: Update `integration-services.ts` to load Gmail via PluginRegistry
+- [ ] 2.10: Update license headers — EUPL on core, commercial on plugin files
+- [ ] 2.11: Update test imports to reference new file locations
+- [ ] 2.12: Verify `npm run typecheck`, `npm run lint`, `npm test` all pass
+
+---
+
+### Story 34.3: End-to-End Validation
+
+As a developer,
+I want comprehensive validation that the plugin system and Gmail extraction work correctly,
+So that I have confidence before extracting more integrations.
+
+**Acceptance Criteria:**
+
+**Given** the plugin system is implemented and Gmail is extracted
+**When** validation runs
+**Then** all 13,400+ tests pass
+**And** `npm run typecheck` passes with zero errors
+**And** `npm run lint` passes with zero warnings
+**And** the app boots successfully and all integration pages load
+
+**Given** Gmail plugin is enabled
+**When** I test the full OAuth flow
+**Then** Connect Gmail → OAuth consent → token stored → scan emails → discover contacts → review suggestions → disconnect — all work
+
+**Given** Gmail plugin is disabled in settings
+**When** the app boots
+**Then** Gmail-related UI shows a disabled state
+**And** no Gmail IPC handlers respond
+**And** the rest of the app is fully functional
+
+**Given** Gmail plugin's `onLoad()` is artificially made to throw
+**When** the app boots
+**Then** the error is logged
+**And** Gmail is marked as `status: 'error'` in PluginRegistry
+**And** all other services and plugins load normally
+**And** the app is fully functional minus Gmail
+
+**Given** the ESLint boundary is tested
+**When** I inspect all files in `src/plugins/gmail/`
+**Then** zero imports from `src/services/**` or `src/repositories/**`
+**And** `src/plugins/core/types.ts` has zero implementation imports
+
+**Tasks:**
+
+- [ ] 3.1: Run full test suite — verify zero regressions
+- [ ] 3.2: Manual test: Gmail OAuth connect/scan/disconnect flow
+- [ ] 3.3: Manual test: disable Gmail plugin in settings, verify app boots without Gmail
+- [ ] 3.4: Test error isolation: mock Gmail onLoad to throw, verify app survives
+- [ ] 3.5: Verify ESLint boundary: no direct core imports in plugin files
+- [ ] 3.6: Verify license headers on all moved files
+
+---
+
+### Story 34.4: IPluginContext Validation Against LinkedIn Requirements
+
+As a developer,
+I want to validate that IPluginContext supports LinkedIn's needs before starting Epic 35,
+So that LinkedIn extraction doesn't require API redesign.
+
+**Acceptance Criteria:**
+
+**Given** IPluginContext is implemented and Gmail is extracted
+**When** I analyze LinkedIn integration code
+**Then** I produce a gap analysis documenting:
+
+- Can LinkedIn's HTTP server (`linkedinApiServer.ts`) be started from `onLoad()`?
+- Does IPluginContext expose enough for LinkedIn's OAuth flow (keychain, OAuthRedirectHandler)?
+- Can LinkedIn register HTTP routes in addition to IPC handlers?
+- Any new IPluginContext methods needed?
+
+**Given** gaps are identified
+**When** the analysis is complete
+**Then** a brief ADR is written to `docs/architecture-decisions/` documenting required IPluginContext changes for LinkedIn
+**And** the ADR is approved before Epic 35 begins
+
+**Tasks:**
+
+- [ ] 4.1: Read LinkedIn integration code: `LinkedInService.ts`, `LinkedInApiHelpers.ts`, `linkedinApiServer.ts`, `linkedinApiHandlers.ts`, `linkedinHandlers.ts`
+- [ ] 4.2: Map each dependency against IPluginContext capabilities
+- [ ] 4.3: Document gaps and propose IPluginContext extensions if needed
+- [ ] 4.4: Write ADR to `docs/architecture-decisions/plugin-api-linkedin-gaps.md`
+
+---
+
+## Epic 35: LinkedIn Plugin Extraction
+
+LinkedIn integration (OAuth, local HTTP server for Chrome extension, enrichment handlers) runs as a connector plugin with clear commercial boundary. Chrome extension files stay in `extensions/linkedin/` — they're already a separate Chrome Web Store artifact. Only Electron-side code moves.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P4 (dynamic IPC + HTTP registration), FR-P6 (LinkedIn extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint pass), NFR-P3 (no direct core imports), NFR-P5 (EUPL-defensible boundary)
+
+**Dependency:** Epic 34 (Plugin Core Infrastructure + IPluginContext validated against LinkedIn in Story 34.4)
+
+---
+
+### Story 35.1: LinkedIn Plugin Extraction
+
+As a developer,
+I want LinkedIn Electron-side integration code moved to `src/plugins/linkedin/` and loaded via PluginRegistry,
+So that LinkedIn is the second proven connector plugin with commercial licensing.
+
+**Acceptance Criteria:**
+
+**Given** LinkedIn extraction is complete
+**When** I inspect `src/plugins/linkedin/`
+**Then** it contains: `index.ts` (implements `IConnectorPlugin`), services (`LinkedInService.ts`, `LinkedInApiHelpers.ts`), server (`linkedinApiServer.ts`, `linkedinApiHandlers.ts`), and handlers (`linkedinHandlers.ts`)
+**And** all files have commercial license headers
+**And** `extensions/linkedin/` is NOT moved — it stays as-is
+
+**Given** LinkedIn plugin is loaded
+**When** the app starts with `settings.plugins.linkedin.enabled = true`
+**Then** PluginRegistry calls LinkedIn's `onLoad(context)`
+**And** LinkedIn registers its IPC handlers (`kg:linkedin:*`)
+**And** LinkedIn starts its local HTTP server for Chrome extension communication
+**And** LinkedIn OAuth flow works end-to-end
+
+**Given** LinkedIn plugin is disabled
+**When** the app starts
+**Then** no LinkedIn IPC handlers are registered
+**And** no HTTP server is started
+**And** Chrome extension health checks fail gracefully (connection refused)
+
+**Given** LinkedIn plugin files exist
+**When** ESLint runs
+**Then** zero violations — all dependencies come through IPluginContext (plus any extensions identified in Story 34.4)
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/plugins/linkedin/index.ts` — implements `IConnectorPlugin`, `onLoad()` initializes LinkedInService + starts HTTP server, registers IPC handlers
+- [ ] 1.2: Move `src/services/kg/integrations/LinkedInService.ts` → `src/plugins/linkedin/services/`
+- [ ] 1.3: Move `src/services/kg/integrations/LinkedInApiHelpers.ts` → `src/plugins/linkedin/services/`
+- [ ] 1.4: Move `src/electron/linkedinApiServer.ts` → `src/plugins/linkedin/server/`
+- [ ] 1.5: Move `src/electron/linkedinApiHandlers.ts` → `src/plugins/linkedin/server/`
+- [ ] 1.6: Move `src/electron/handlers/migrated/linkedinHandlers.ts` → `src/plugins/linkedin/handlers/`
+- [ ] 1.7: Apply IPluginContext extensions from Story 34.4 ADR if needed
+- [ ] 1.8: Update all internal imports, replace direct service imports with IPluginContext
+- [ ] 1.9: Update `integration-services.ts` to load LinkedIn via PluginRegistry
+- [ ] 1.10: Update license headers
+- [ ] 1.11: Update test imports to reference new file locations
+- [ ] 1.12: Verify `npm run typecheck`, `npm run lint`, `npm test` all pass
+
+---
+
+### Story 35.2: LinkedIn Plugin End-to-End Validation
+
+As a developer,
+I want comprehensive validation that LinkedIn plugin extraction works correctly,
+So that I have confidence the plugin pattern scales beyond Gmail.
+
+**Acceptance Criteria:**
+
+**Given** LinkedIn plugin is extracted
+**When** validation runs
+**Then** all tests pass, typecheck passes, lint passes
+
+**Given** LinkedIn plugin is enabled
+**When** I test the full flow
+**Then** OAuth connect → Chrome extension communication via HTTP → contact enrichment → disconnect — all work
+
+**Given** LinkedIn plugin is disabled
+**When** the app boots
+**Then** LinkedIn UI shows disabled state, HTTP server is not started, Chrome extension health check returns connection refused
+
+**Given** both Gmail and LinkedIn plugins are loaded
+**When** the app boots
+**Then** both plugins coexist without conflicts
+**And** each has its own namespaced settings
+**And** disabling one doesn't affect the other
+
+**Tasks:**
+
+- [ ] 2.1: Run full test suite — verify zero regressions
+- [ ] 2.2: Manual test: LinkedIn OAuth + enrichment flow
+- [ ] 2.3: Manual test: Chrome extension communicates with HTTP server
+- [ ] 2.4: Manual test: disable LinkedIn, verify app boots without it
+- [ ] 2.5: Test coexistence: both Gmail and LinkedIn plugins enabled simultaneously
+- [ ] 2.6: Verify ESLint boundary and license headers
+
+---
+
+## Epic 36: Apple Contacts Plugin Extraction _(DEFERRED)_
+
+Apple Contacts bidirectional sync (12 files + 3 repositories + change detection + write-back queue + auto-sync scheduler) isolated as a platform-specific connector plugin, cleanly excludable on non-macOS platforms.
+
+**Status:** DEFERRED to Phase 2 (v0.5.0+)
+
+**Rationale:** Deepest coupling to core KG services (EntityService, RelationshipService, SearchService, TransactionManager, SettingsService, DatabaseService, AppleSyncStateRepository, ChangeQueueRepository, WriteBackQueueRepository). 12+ files make this the hardest extraction. Better to prove the plugin pattern with Gmail (Epic 34) and LinkedIn (Epic 35) first, then tackle this with lessons learned and a mature IPluginContext.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P4 (dynamic IPC registration), FR-P7 (Apple Contacts extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint), NFR-P3 (no direct core imports), NFR-P5 (EUPL boundary)
+
+**Dependency:** Epics 34 + 35 (proven plugin pattern + mature IPluginContext)
+
+**Scope (when un-deferred):**
+
+Files to move to `src/plugins/apple-contacts/`:
+
+- Services: `AppleContactsSyncService.ts`, `AppleContactsWriteBack.ts`, `AppleContactsContactMethodSync.ts`, `AppleContactsFormatConversion.ts`, `AppleContactsCompanyHandler.ts`, `AppleContactsImportSync.ts`, `AppleContactsPerformance.ts`, `AppleContactsAutoSyncScheduler.ts`, `MacContactsChangeDetector.ts`, `MacContactsChangeService.ts`, `ConflictDetectionService.ts`, `WriteBackQueueService.ts`
+- Repositories: `AppleSyncStateRepository.ts`, `ChangeQueueRepository.ts`, `WriteBackQueueRepository.ts`
+- Types: `AppleContactsSyncService.types.ts`
+
+**Key challenge:** Repositories require database access — IPluginContext may need a Tier 3 (platform) extension to support direct DB operations for complex sync plugins. This will be informed by lessons from Epics 34-35.
+
+---
+
+## Epic 37: Outlook 365 Integration Plugin _(NEW)_
+
+Users can connect their Microsoft Outlook 365 account to discover and sync contacts — built as a connector plugin from day one using the established IPluginContext and IConnectorPlugin interfaces. This is the first integration built natively as a plugin, validating that the architecture works for new integrations (not just extractions).
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P8 (Outlook 365 new plugin), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (tests pass), NFR-P2 (typecheck + lint), NFR-P3 (no direct core imports), NFR-P5 (EUPL boundary)
+
+**Dependency:** Epic 34 (Plugin Core Infrastructure)
+
+---
+
+### Story 37.1: Microsoft OAuth Validation
+
+As a developer,
+I want to validate that the existing OAuthRedirectHandler works with Microsoft Identity Platform,
+So that Outlook 365 can authenticate using proven infrastructure.
+
+**Acceptance Criteria:**
+
+**Given** the existing `OAuthRedirectHandler` in `src/electron/oauth/`
+**When** I configure it for Microsoft Identity Platform (MSAL authorization code + PKCE)
+**Then** the OAuth flow completes: redirect → authorization code → token exchange → access token stored in keychain
+**And** the token can be used to call Microsoft Graph API (`/me` endpoint)
+
+**Given** OAuthRedirectHandler needs modifications for Microsoft
+**When** changes are needed
+**Then** they are made in a backward-compatible way (Gmail flow unaffected)
+**And** changes are documented in an ADR
+
+**Given** the OAuth flow completes
+**When** tokens are stored
+**Then** access token and refresh token are in the OS keychain under a Microsoft-specific service name
+**And** token refresh works when access token expires
+
+**Tasks:**
+
+- [ ] 1.1: Register a Microsoft Azure AD app for development (client ID, redirect URI)
+- [ ] 1.2: Test OAuthRedirectHandler with Microsoft OAuth2 endpoints
+- [ ] 1.3: If modifications needed, update OAuthRedirectHandler with backward compatibility
+- [ ] 1.4: Write integration test: Microsoft OAuth token exchange + /me API call
+- [ ] 1.5: Document findings in `docs/architecture-decisions/outlook-oauth-validation.md`
+
+---
+
+### Story 37.2: Outlook Architecture Spike — People API vs Mail API
+
+As a product owner,
+I want to understand whether Outlook 365 should sync contacts directly via People API or discover them from email like Gmail,
+So that we choose the right architecture before building.
+
+**Acceptance Criteria:**
+
+**Given** Microsoft Graph API access is available (from Story 37.1)
+**When** I evaluate the two approaches
+**Then** I produce an ADR comparing:
+
+- **People API**: Direct contact sync (like Apple Contacts) — `GET /me/contacts`, `GET /me/people`
+- **Mail API**: Email-based discovery (like Gmail) — `GET /me/messages`, extract contacts from headers
+- Hybrid: People API for known contacts + Mail for discovering new ones
+
+**Given** the ADR is complete
+**When** the decision is documented
+**Then** it includes: API capabilities, rate limits, data quality, user experience implications, and a recommendation
+**And** Stories 37.3+ can be scoped based on the chosen approach
+
+**Tasks:**
+
+- [ ] 2.1: Explore Microsoft Graph People API — endpoints, data fields, pagination, rate limits
+- [ ] 2.2: Explore Microsoft Graph Mail API — message headers, contact extraction feasibility
+- [ ] 2.3: Compare data quality: People API contacts vs email-extracted contacts
+- [ ] 2.4: Write ADR to `docs/architecture-decisions/outlook-contact-source.md`
+- [ ] 2.5: Scope Stories 37.3+ based on ADR decision
+
+---
+
+### Stories 37.3+: To Be Detailed After Architecture Spike
+
+Stories for Outlook 365 contact sync, company extraction, review flow, and disconnect will be scoped after Story 37.2 resolves the People API vs Mail API decision. The architecture spike determines whether Outlook follows Gmail's scan-discover-suggest pipeline or Apple Contacts' direct sync model.
 
 ---

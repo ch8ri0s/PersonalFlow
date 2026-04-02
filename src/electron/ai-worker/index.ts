@@ -5,7 +5,7 @@
  *
  * This worker handles:
  * - Embedding generation via Transformers.js
- * - Entity extraction via Flan-T5
+ * - Entity extraction via Gemma-3-1B-IT
  * - Health check responses
  */
 
@@ -13,6 +13,7 @@ import type {
   AIRequest,
   AIResponse,
 } from '../../services/ai/AIProcessManager.types';
+import { extractAssistantReply } from '../../services/ai/helpers/TransformersHelpers';
 
 // Simple logger for worker process (can't use main logger which depends on Electron)
 const workerLogger = {
@@ -101,9 +102,9 @@ async function getTextPipeline(): Promise<any> {
 
   if (!transformersProvider!.textPipeline) {
     transformersProvider!.textPipeline = await transformersProvider!.pipeline(
-      'text2text-generation',
-      'Xenova/flan-t5-base',
-      { dtype: 'q8' }
+      'text-generation',
+      'onnx-community/gemma-3-1b-it-ONNX',
+      { dtype: 'q4' }
     );
   }
 
@@ -183,7 +184,7 @@ async function handleExtraction(request: AIRequest): Promise<AIResponse> {
     }
 
     const types = entityTypes || ['Contact', 'Company'];
-    const pipeline = await getTextPipeline();
+    const pipe = await getTextPipeline();
 
     // Build extraction prompt
     const prompt = `Extract entities from this text. Types: ${types.join(', ')}.
@@ -193,12 +194,16 @@ Text: ${text.substring(0, 1000)}
 
 Entities:`;
 
-    const output = await pipeline(prompt, {
+    // Format as chat messages for Gemma instruct model
+    const messages = [{ role: 'user' as const, content: prompt }];
+
+    const output = await pipe(messages, {
       max_new_tokens: 200,
       temperature: 0.1,
+      return_full_text: false,
     });
 
-    const generatedText = output[0]?.generated_text || '';
+    const generatedText = extractAssistantReply(output);
 
     // Try to parse JSON from response
     let entities: any[] = [];
@@ -208,7 +213,6 @@ Entities:`;
         entities = JSON.parse(jsonMatch[0]);
       }
     } catch {
-      // JSON parsing failed, return empty array
       entities = [];
     }
 
@@ -248,17 +252,23 @@ async function handleInference(request: AIRequest): Promise<AIResponse> {
       };
     }
 
-    const pipeline = await getTextPipeline();
+    const pipe = await getTextPipeline();
 
-    const output = await pipeline(prompt, {
+    // Format as chat messages for Gemma instruct model
+    const messages = [{ role: 'user' as const, content: prompt }];
+
+    const output = await pipe(messages, {
       max_new_tokens: options?.max_new_tokens || 200,
       temperature: options?.temperature || 0.3,
+      return_full_text: false,
     });
+
+    const resultText = extractAssistantReply(output);
 
     return {
       id: request.id,
       success: true,
-      result: output[0]?.generated_text || '',
+      result: resultText,
     };
   } catch (error) {
     return {

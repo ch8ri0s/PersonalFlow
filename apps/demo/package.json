@@ -1,0 +1,29 @@
+{
+  "name": "personalflow-demo",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:contact": "remotion render src/index.ts ContactCreation --codec=h264 out/contact-creation.mp4 && remotion render src/index.ts ContactCreation --codec=vp8 out/contact-creation.webm",
+    "render:network": "remotion render src/index.ts NetworkGraph --codec=h264 out/network-graph.mp4 && remotion render src/index.ts NetworkGraph --codec=vp8 out/network-graph.webm",
+    "render:command": "remotion render src/index.ts CommandPalette --codec=h264 out/command-palette.mp4 && remotion render src/index.ts CommandPalette --codec=vp8 out/command-palette.webm",
+    "render:all": "npm run render:contact && npm run render:network && npm run render:command"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@remotion/bundler": "^4.0.443",
+    "@remotion/cli": "^4.0.443",
+    "@remotion/renderer": "^4.0.443",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "remotion": "^4.0.443"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^6.0.2"
+  }
+}

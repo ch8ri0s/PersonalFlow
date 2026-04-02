@@ -184,6 +184,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
       first_seen_at: messageDate,
       last_seen_at: messageDate,
       occurrence_count: 1,
+      from_count: 0,
+      to_count: 0,
       company: companyExtraction
         ? {
             domain: companyExtraction.domain,

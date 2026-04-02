@@ -20,7 +20,6 @@ import {
 } from '../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
-import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Dependencies for SuggestionApprovalService
@@ -335,7 +334,7 @@ export class SuggestionApprovalService extends BaseService {
             suggestionBefore.suggestionType
           );
           if (email) {
-            await this.addToBlocklist(email, userId, suggestionId);
+            await this.addToBlocklist(email, 'user_dismissed', userId);
           }
         }
 
@@ -430,10 +429,29 @@ export class SuggestionApprovalService extends BaseService {
   ): Promise<ServiceResult<BulkOperationResult>> {
     return safeExecute(
       async () => {
+        // Fetch emails before dismissing so we can blocklist them
+        const emailsToBlock: string[] = [];
+        for (const suggestionId of suggestionIds) {
+          const suggestion =
+            await this.suggestionRepo.findByIdAsEntity(suggestionId);
+          if (suggestion) {
+            const email = this.extractEmailFromPayload(
+              suggestion.payload,
+              suggestion.suggestionType
+            );
+            if (email) emailsToBlock.push(email);
+          }
+        }
+
         const count = await this.suggestionRepo.bulkDismiss(
           suggestionIds,
           userId
         );
+
+        // Add all emails to blocklist after dismissal
+        for (const email of emailsToBlock) {
+          await this.addToBlocklist(email, 'user_dismissed', userId);
+        }
 
         return {
           processed: suggestionIds.length,
@@ -593,8 +611,8 @@ export class SuggestionApprovalService extends BaseService {
    */
   async addToBlocklist(
     email: string,
-    userId?: string,
-    suggestionId?: string
+    reason?: string,
+    userId?: string
   ): Promise<void> {
     if (!this.db) {
       logger.warn('Cannot add to blocklist: database not available');
@@ -602,17 +620,15 @@ export class SuggestionApprovalService extends BaseService {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const id = uuidv4();
-    const now = new Date().toISOString();
 
     try {
       this.db.db
         .prepare(
           `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (id, email, dismissed_at, dismissed_by, suggestion_id)
-         VALUES (?, ?, ?, ?, ?)`
+         (email, reason, dismissed_by)
+         VALUES (?, ?, ?)`
         )
-        .run(id, normalizedEmail, now, userId || null, suggestionId || null);
+        .run(normalizedEmail, reason || 'user_dismissed', userId || 'system');
     } catch (error) {
       // Table may not exist yet if migration hasn't run
       logger.warn('Failed to add email to blocklist', {
@@ -660,7 +676,7 @@ export class SuggestionApprovalService extends BaseService {
       const offset = options?.offset ?? 0;
       const rows = this.db.db
         .prepare(
-          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?'
+          'SELECT email FROM dismissed_email_blocklist ORDER BY created_at DESC LIMIT ? OFFSET ?'
         )
         .all(limit, offset) as Array<{ email: string }>;
       return rows.map((r) => r.email);

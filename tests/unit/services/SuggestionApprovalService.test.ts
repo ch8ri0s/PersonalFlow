@@ -42,11 +42,11 @@ function createTestDatabase(): Database.Database {
     );
 
     CREATE TABLE dismissed_email_blocklist (
-      id TEXT PRIMARY KEY,
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL,
-      dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reason TEXT NOT NULL DEFAULT 'user_dismissed',
       dismissed_by TEXT,
-      suggestion_id TEXT
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE UNIQUE INDEX idx_dismissed_email_blocklist_email
@@ -110,9 +110,7 @@ describe('SuggestionApprovalService', () => {
   let db: Database.Database;
   let service: SuggestionApprovalService;
   let mockEntityService: ReturnType<typeof createMockEntityService>;
-  let mockRelationshipService: ReturnType<
-    typeof createMockRelationshipService
-  >;
+  let mockRelationshipService: ReturnType<typeof createMockRelationshipService>;
 
   beforeEach(() => {
     db = createTestDatabase();
@@ -626,7 +624,11 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('should normalize email case in blocklist', async () => {
-      await service.addToBlocklist('John@Example.COM', 'user-1');
+      await service.addToBlocklist(
+        'John@Example.COM',
+        'user_dismissed',
+        'user-1'
+      );
 
       const isBlocked = await service.isEmailBlocked('john@example.com');
       expect(isBlocked).toBe(true);
@@ -638,8 +640,8 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('should return list of blocked emails', async () => {
-      await service.addToBlocklist('a@test.com', 'user-1');
-      await service.addToBlocklist('b@test.com', 'user-1');
+      await service.addToBlocklist('a@test.com', 'user_dismissed', 'user-1');
+      await service.addToBlocklist('b@test.com', 'user_dismissed', 'user-1');
 
       const blocked = await service.getBlockedEmails();
       expect(blocked).toHaveLength(2);
@@ -648,7 +650,11 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('should remove email from blocklist', async () => {
-      await service.addToBlocklist('removeme@test.com', 'user-1');
+      await service.addToBlocklist(
+        'removeme@test.com',
+        'user_dismissed',
+        'user-1'
+      );
 
       const removed = await service.removeFromBlocklist('removeme@test.com');
       expect(removed).toBe(true);
@@ -658,8 +664,8 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('should not add duplicate emails to blocklist', async () => {
-      await service.addToBlocklist('dup@test.com', 'user-1');
-      await service.addToBlocklist('dup@test.com', 'user-2');
+      await service.addToBlocklist('dup@test.com', 'user_dismissed', 'user-1');
+      await service.addToBlocklist('dup@test.com', 'user_dismissed', 'user-2');
 
       const blocked = await service.getBlockedEmails();
       expect(blocked.filter((e) => e === 'dup@test.com')).toHaveLength(1);
@@ -676,6 +682,47 @@ describe('SuggestionApprovalService', () => {
 
       const blocked = await service.getBlockedEmails();
       expect(blocked).toHaveLength(0);
+    });
+
+    // Story 38.1: Blocklist schema fix — reason column
+    it('persists user_dismissed reason when dismissing a contact suggestion', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: { first_name: 'Alice', email: 'alice@example.com' },
+        confidence: 0.8,
+      });
+
+      await service.dismissSuggestion(createResult.data!.id, 'user-123');
+
+      const row = db
+        .prepare(
+          "SELECT reason FROM dismissed_email_blocklist WHERE email = 'alice@example.com'"
+        )
+        .get() as { reason: string } | undefined;
+      expect(row).toBeDefined();
+      expect(row!.reason).toBe('user_dismissed');
+    });
+
+    // Story 38.1: bulkDismiss must also add emails to blocklist
+    it('adds each email to blocklist when bulkDismiss is called', async () => {
+      const results = await Promise.all([
+        service.createSuggestion({
+          suggestionType: 'contact',
+          payload: { first_name: 'Bob', email: 'bob@corp.com' },
+          confidence: 0.8,
+        }),
+        service.createSuggestion({
+          suggestionType: 'contact',
+          payload: { first_name: 'Carol', email: 'carol@corp.com' },
+          confidence: 0.85,
+        }),
+      ]);
+
+      const ids = results.map((r) => r.data!.id);
+      await service.bulkDismiss(ids, 'user-123');
+
+      expect(await service.isEmailBlocked('bob@corp.com')).toBe(true);
+      expect(await service.isEmailBlocked('carol@corp.com')).toBe(true);
     });
   });
 });

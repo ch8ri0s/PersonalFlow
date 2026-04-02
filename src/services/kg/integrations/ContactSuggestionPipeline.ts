@@ -230,10 +230,12 @@ export class ContactSuggestionPipeline {
   ): Promise<void> {
     const enriched = batch
       .map((contact) => {
-        const classification = this.classifier.classify(
-          contact.email,
-          contact.name
-        );
+        const classification = this.classifier.classify(contact.email, {
+          displayName: contact.name,
+          fromCount: contact.from_count,
+          toCount: contact.to_count,
+          occurrenceCount: contact.occurrence_count,
+        });
         if (!classification.should_create_suggestion) {
           counters.noise_filtered++;
           return null;

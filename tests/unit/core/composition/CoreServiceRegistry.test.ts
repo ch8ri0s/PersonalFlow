@@ -307,6 +307,29 @@ describe('CoreServiceRegistry', () => {
     expect(mockDb.db.pragma).not.toHaveBeenCalled();
   });
 
+  it('floors fractional busyTimeout to integer', async () => {
+    await registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: 3.7 });
+    expect(mockDb.db.pragma).toHaveBeenCalledWith('busy_timeout = 3');
+  });
+
+  it('allows busyTimeout of 0', async () => {
+    await registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: 0 });
+    expect(mockDb.db.pragma).toHaveBeenCalledWith('busy_timeout = 0');
+  });
+
+  it.each([
+    ['negative', -1],
+    ['NaN', NaN],
+    ['Infinity', Infinity],
+  ])('throws for invalid busyTimeout: %s', async (_label, value) => {
+    await expect(
+      registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: value })
+    ).rejects.toThrow('invalid busyTimeout');
+    // Validation fires before DB is opened — no cleanup needed, db never initialised
+    expect(mockDb.initialize).not.toHaveBeenCalled();
+    expect(mockDb.close).not.toHaveBeenCalled();
+  });
+
   it('getSharedServices throws before bootstrap', () => {
     expect(() => registry.getSharedServices()).toThrow(
       'CoreServiceRegistry has not been bootstrapped'
@@ -355,6 +378,16 @@ describe('CoreServiceRegistry', () => {
     expect(services.infrastructure.db).toBeDefined();
     expect(services.kgCore.entityService).toBeDefined();
     expect(services.userSettings.settingsService).toBeDefined();
+  });
+
+  it('getSharedServices throws when bootstrapped with skipSharedWorkflows', async () => {
+    await registry.bootstrap({
+      dbPath: '/tmp/test.db',
+      skipSharedWorkflows: true,
+    });
+    expect(() => registry.getSharedServices()).toThrow(
+      'skipSharedWorkflows=true'
+    );
   });
 
   it('cleans up and re-throws when bootstrap fails mid-way', async () => {

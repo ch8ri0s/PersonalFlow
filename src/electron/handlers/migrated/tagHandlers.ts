@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
+import { EntityRepository } from '../../../repositories/EntityRepository';
 
 const tagListSchema = z.object({
   sort_by: z.enum(['usage_count', 'name']).optional(),
@@ -27,7 +28,7 @@ export function registerTagHandlers(
     schema: tagListSchema,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: TagListParams) => {
-      if (!services.db?.db?.prepare) {
+      if (!services.db) {
         return {
           success: false,
           error: 'Database not available',
@@ -35,59 +36,37 @@ export function registerTagHandlers(
       }
 
       try {
-        const limit = params?.limit ?? 50;
-        const sortBy = params?.sort_by === 'name' ? 'e.name' : 'usage_count';
-        const order = params?.order === 'asc' ? 'ASC' : 'DESC';
-
-        const sql = `
-          SELECT e.id, e.type, e.name, e.properties, e.is_current,
-                 e.created_at, e.updated_at,
-                 COUNT(r.id) as usage_count
-          FROM entities e
-          LEFT JOIN relations r ON r.to_entity_id = e.id
-            AND r.relation_type = 'tagged_with' AND r.is_current = 1
-          WHERE e.type = 'Tag' AND e.is_current = 1
-          GROUP BY e.id
-          ORDER BY ${sortBy} ${order}
-          LIMIT ?
-        `;
-
-        const rows = services.db.db.prepare(sql).all(limit) as Array<{
-          id: string;
-          type: string;
-          name: string;
-          properties: string;
-          is_current: number;
-          created_at: string;
-          updated_at: string;
-          usage_count: number;
-        }>;
-
-        const tags = rows.map((row) => {
-          let props = {};
-          try {
-            props =
-              typeof row.properties === 'string'
-                ? JSON.parse(row.properties)
-                : row.properties || {};
-          } catch {
-            // ignore parse errors
-          }
-          return {
-            id: row.id,
-            type: row.type,
-            name: row.name,
-            properties: props,
-            is_current: row.is_current,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-            usage_count: row.usage_count,
-          };
+        const entityRepo = new EntityRepository(services.db);
+        const tags = entityRepo.getTagsWithUsageCount({
+          sortBy: params?.sort_by === 'name' ? 'name' : 'usage_count',
+          order: params?.order === 'asc' ? 'ASC' : 'DESC',
+          limit: params?.limit ?? 50,
         });
+
+        // Properties are already parsed by mapRowToEntity, convert to plain objects for IPC
+        const result = tags.map((tag) => ({
+          id: tag.id,
+          type: tag.type,
+          name: tag.name,
+          properties:
+            typeof tag.properties === 'string'
+              ? JSON.parse(tag.properties)
+              : tag.properties || {},
+          is_current: tag.is_current,
+          created_at:
+            tag.created_at instanceof Date
+              ? tag.created_at.toISOString()
+              : tag.created_at,
+          updated_at:
+            tag.updated_at instanceof Date
+              ? tag.updated_at.toISOString()
+              : tag.updated_at,
+          usage_count: tag.usage_count,
+        }));
 
         return {
           success: true,
-          data: tags,
+          data: result,
         };
       } catch (error) {
         const errorMessage =

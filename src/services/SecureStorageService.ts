@@ -131,11 +131,6 @@ export class SecureStorageService {
     fs.chmodSync(this.keyPath, 0o600);
   }
 
-  /**
-   * Read and decrypt the key file.
-   * Tries the current derivation first, then legacy derivations.
-   * Auto-migrates if a legacy derivation succeeds.
-   */
   private async getKeyFromFile(): Promise<Buffer | null> {
     if (!fs.existsSync(this.keyPath)) {
       return null;
@@ -143,145 +138,49 @@ export class SecureStorageService {
 
     const raw = fs.readFileSync(this.keyPath);
 
-    // Reject binary safeStorage blobs (legacy, pre-MCP)
     if (raw.length === 0 || raw[0] !== 0x7b) {
       logger.error(
-        'Encryption key is in legacy safeStorage binary format. ' +
-          'Set DATABASE_ENCRYPTION=false or restore from backup.'
+        'Encryption key file is not in the expected JSON format. ' +
+          'Delete encryption.key to generate a fresh key (requires database restore from backup).'
       );
       return null;
     }
 
     const data = JSON.parse(raw.toString('utf-8'));
-    const machineKeys = await this.getAllMachineKeys();
+    const machineKey = await this.getMachineKey();
 
-    for (let i = 0; i < machineKeys.length; i++) {
-      try {
-        const decipher = createDecipheriv(
-          'aes-256-gcm',
-          machineKeys[i],
-          Buffer.from(data.iv, 'hex')
-        );
-        decipher.setAuthTag(Buffer.from(data.authTag, 'hex'));
-        const dbKey = Buffer.concat([
-          decipher.update(Buffer.from(data.encrypted, 'hex')),
-          decipher.final(),
-        ]);
-
-        if (i > 0) {
-          logger.info(
-            'Encryption key decrypted with legacy derivation — auto-migrating'
-          );
-          await this.storeKeyInFile(dbKey);
-        }
-
-        return dbKey;
-      } catch {
-        // Try next derivation
-      }
+    try {
+      const decipher = createDecipheriv(
+        'aes-256-gcm',
+        machineKey,
+        Buffer.from(data.iv, 'hex')
+      );
+      decipher.setAuthTag(Buffer.from(data.authTag, 'hex'));
+      return Buffer.concat([
+        decipher.update(Buffer.from(data.encrypted, 'hex')),
+        decipher.final(),
+      ]);
+    } catch {
+      logger.error('Failed to decrypt encryption key file.');
+      return null;
     }
-
-    logger.error('Failed to decrypt encryption key with any known derivation');
-    return null;
   }
 
   // ---------------------------------------------------------------------------
-  // Machine key derivation
+  // Machine key derivation — hardware UUID + fixed salt (single derivation)
   // ---------------------------------------------------------------------------
 
-  /**
-   * Derive the wrapping key from the hardware UUID.
-   * Uses scrypt with a fixed salt so the result is identical across
-   * Electron, MCP server, and plain Node.js on the same machine.
-   */
-  private async getMachineKey(): Promise<Buffer> {
+  private getMachineKey(): Promise<Buffer> {
     const machineId = this.getMachineId();
-    return this.deriveKey(machineId, SCRYPT_SALT);
-  }
-
-  /**
-   * Returns [current key, ...legacy keys] for migration support.
-   */
-  private async getAllMachineKeys(): Promise<Buffer[]> {
-    const keys: Buffer[] = [];
-    const homedir = require('os').homedir();
-
-    // Current: hardware UUID + fixed salt
-    keys.push(await this.getMachineKey());
-
-    // Legacy derivations (for migrating key files written by older code).
-    // Each used a different set of inputs that proved unstable.
-    const legacySalt = this.getLegacySalt();
-
-    // Legacy v3: [platform, arch, homedir] — no hostname, no userDataPath
-    const v3Id = createHash('sha256')
-      .update([process.platform, process.arch, homedir].join('|'))
-      .digest('hex');
-    keys.push(await this.deriveKey(v3Id, legacySalt));
-
-    // Legacy v2: [platform, arch, homedir, userDataPath]
-    const v2Id = createHash('sha256')
-      .update(
-        [process.platform, process.arch, homedir, paths.userDataPath].join('|')
-      )
-      .digest('hex');
-    keys.push(await this.deriveKey(v2Id, legacySalt));
-
-    // Legacy v1: [platform, arch, hostname, homedir, userDataPath]
-    const hostname = require('os').hostname();
-    const v1Id = createHash('sha256')
-      .update(
-        [
-          process.platform,
-          process.arch,
-          hostname,
-          homedir,
-          paths.userDataPath,
-        ].join('|')
-      )
-      .digest('hex');
-    keys.push(await this.deriveKey(v1Id, legacySalt));
-
-    return keys;
-  }
-
-  private deriveKey(input: string, salt: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      const saltBuf = createHash('sha256').update(salt).digest();
-      scrypt(input, saltBuf, 32, (err, key) => {
+      const saltBuf = createHash('sha256').update(SCRYPT_SALT).digest();
+      scrypt(machineId, saltBuf, 32, (err, key) => {
         if (err) reject(err);
         else resolve(key);
       });
     });
   }
 
-  /**
-   * Legacy derivations used app.getName() + platform + arch as salt.
-   * Reproduce that here so we can still decrypt old key files.
-   */
-  private getLegacySalt(): string {
-    let appName = 'personalflow';
-    try {
-      const { app: electronApp } = require('electron');
-      appName = electronApp.getName();
-    } catch {
-      // headless
-    }
-    // Old code did: createHash('sha256').update(appName).update(platform).update(arch).digest()
-    // We reproduce the same bytes by concatenating the same way.
-    return `${appName}${process.platform}${process.arch}`;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Machine ID — hardware UUID (immutable)
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Returns the OS hardware UUID. This value is burned into the machine
-   * and does NOT change across reboots, network changes, or OS updates.
-   *
-   * Cached after first call for performance.
-   */
   getMachineId(): string {
     if (this.cachedMachineId) return this.cachedMachineId;
 
@@ -289,8 +188,6 @@ export class SecureStorageService {
 
     switch (process.platform) {
       case 'darwin': {
-        // IOPlatformUUID — set in firmware, never changes.
-        // Using execFileSync (no shell) to prevent command injection.
         const output = execFileSync(
           'ioreg',
           ['-rd1', '-c', 'IOPlatformExpertDevice'],
@@ -302,7 +199,6 @@ export class SecureStorageService {
         break;
       }
       case 'linux': {
-        // /etc/machine-id — created at OS install, survives reboots
         const idPath = fs.existsSync('/etc/machine-id')
           ? '/etc/machine-id'
           : '/var/lib/dbus/machine-id';
@@ -310,8 +206,6 @@ export class SecureStorageService {
         break;
       }
       case 'win32': {
-        // MachineGuid from registry — set at install, survives reboots.
-        // Using execFileSync (no shell) to prevent command injection.
         const output = execFileSync(
           'reg',
           [
@@ -332,7 +226,6 @@ export class SecureStorageService {
     }
 
     this.cachedMachineId = createHash('sha256').update(hwId).digest('hex');
-    logger.debug('Machine ID derived from hardware UUID');
     return this.cachedMachineId;
   }
 }

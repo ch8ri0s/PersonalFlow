@@ -160,20 +160,20 @@ async function applyHardwareProfile(
 
 // Service instances
 let services: Services | null = null;
-let isInitializing = false;
 let initializationComplete = false;
+/** Stored promise so concurrent callers await the same work — no spin-wait needed. */
+let initializationPromise: Promise<Services> | null = null;
+/** Stored registry instance so shutdown() can delegate to it. */
+let activeRegistry: CoreServiceRegistry | null = null;
 
 /**
- * Check if services are already initialized or initializing
- * Returns services if already available, null otherwise
+ * Check if services are already initialized or initializing.
+ * Returns services if already available, or awaits the in-flight promise.
  */
 async function checkInitializationStatus(): Promise<Services | null> {
-  if (isInitializing) {
+  if (initializationPromise) {
     logger.info('KG services are already initializing, waiting...');
-    while (isInitializing) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return services!;
+    return initializationPromise;
   }
 
   if (initializationComplete && services) {
@@ -239,8 +239,14 @@ async function initializeAllServices(): Promise<Services> {
   logger.info('AI configuration initialized');
 
   // Phase 2-4: Shared services via CoreServiceRegistry
+  // skipSharedWorkflows=true: ElectronAdapter builds its own workflow instances
+  // with AI dependencies wired in — building shared ones would be wasted work.
   const registry = new CoreServiceRegistry();
-  const shared = await registry.bootstrap({ dbPath: paths.dbPath });
+  activeRegistry = registry;
+  const shared = await registry.bootstrap({
+    dbPath: paths.dbPath,
+    skipSharedWorkflows: true,
+  });
 
   // Phase 5-7: Electron-specific services via ElectronAdapter
   const adapter = new ElectronAdapter();
@@ -305,17 +311,21 @@ export async function initializeServices(): Promise<Services> {
     return existingServices;
   }
 
-  isInitializing = true;
+  initializationPromise = initializeAllServices().then(
+    (result) => {
+      services = result;
+      logInitializationSuccess();
+      initializationPromise = null;
+      return result;
+    },
+    (error) => {
+      initializationPromise = null;
+      activeRegistry = null;
+      handleInitializationFailure(error);
+    }
+  );
 
-  try {
-    services = await initializeAllServices();
-    logInitializationSuccess();
-    return services;
-  } catch (error) {
-    handleInitializationFailure(error);
-  } finally {
-    isInitializing = false;
-  }
+  return initializationPromise!;
 }
 
 /**
@@ -445,8 +455,13 @@ export async function shutdownServices(): Promise<void> {
     // Phase 2: Shutdown KG services in reverse dependency order
     await shutdownKgServices(services);
 
-    // Phase 3: Shutdown database
-    await shutdownDatabase(services);
+    // Phase 3: Shutdown database via registry (closes DB + clears registry state)
+    if (activeRegistry) {
+      await activeRegistry.shutdown();
+      activeRegistry = null;
+    } else {
+      await shutdownDatabase(services);
+    }
 
     // Phase 4: Clear state
     services = null;

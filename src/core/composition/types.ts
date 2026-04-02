@@ -221,4 +221,12 @@ export interface McpServices extends SharedServices {
 export interface CoreBootstrapOptions {
   dbPath: string;
   busyTimeout?: number;
+  /**
+   * Skip building shared workflow services during bootstrap.
+   * Use this when the caller's adapter (e.g. ElectronAdapter) will construct
+   * its own workflow instances with additional AI dependencies, making the
+   * shared set redundant. The returned SharedServices.workflows will be an
+   * empty object cast to WorkflowServices — the adapter must overwrite it.
+   */
+  skipSharedWorkflows?: boolean;
 }

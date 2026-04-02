@@ -338,4 +338,44 @@ describe('CoreServiceRegistry', () => {
       'CoreServiceRegistry is already bootstrapped — call shutdown() first'
     );
   });
+
+  it('skipSharedWorkflows returns empty workflows object and skips workflow init', async () => {
+    const services = await registry.bootstrap({
+      dbPath: '/tmp/test.db',
+      skipSharedWorkflows: true,
+    });
+
+    // Workflows container exists but is empty (adapter will replace it)
+    expect(services.workflows).toBeDefined();
+    // No workflow service initialize() calls should have been made
+    expect(mockEntityMergeService.initialize).not.toHaveBeenCalled();
+    expect(mockContactWorkflowService.initialize).not.toHaveBeenCalled();
+    expect(mockDeduplicationService.initialize).not.toHaveBeenCalled();
+    // Other phases still ran
+    expect(services.infrastructure.db).toBeDefined();
+    expect(services.kgCore.entityService).toBeDefined();
+    expect(services.userSettings.settingsService).toBeDefined();
+  });
+
+  it('cleans up and re-throws when bootstrap fails mid-way', async () => {
+    mockInitializeCoreKgServices.mockRejectedValueOnce(
+      new Error('KG init failed')
+    );
+
+    await expect(
+      registry.bootstrap({ dbPath: '/tmp/test.db' })
+    ).rejects.toThrow('KG init failed');
+
+    // DB should have been closed during cleanup
+    expect(mockDb.close).toHaveBeenCalled();
+    // Registry should be usable again after failure
+    mockInitializeCoreKgServices.mockResolvedValueOnce({
+      kgEntityService: mockEntityService,
+      kgRelationshipService: mockRelationshipService,
+      kgSearchService: mockSearchService,
+    });
+    await expect(
+      registry.bootstrap({ dbPath: '/tmp/test.db' })
+    ).resolves.toBeDefined();
+  });
 });

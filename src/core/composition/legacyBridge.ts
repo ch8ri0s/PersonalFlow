@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+/**
+ * @deprecated This bridge exists for backward compatibility only.
+ *   Owner: Epic A1. Exit condition: all handlers accept typed containers (Epic A3).
+ *   Remove this file and src/types/serviceManager.ts when migration is complete.
+ */
+
+import type { Services } from '../../types/serviceManager';
+import type { ElectronServices } from './types';
+
+/**
+ * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
+ * {@link Services} bag so that existing IPC handlers continue to receive the
+ * shape they expect during incremental migration.
+ *
+ * @deprecated Use typed domain containers directly instead. This bridge is
+ *   scheduled for removal once all handlers have been migrated (Epic A3).
+ */
+export function toLegacyServices(electron: ElectronServices): Services {
+  return {
+    // Core Infrastructure
+    db: electron.infrastructure.db as any,
+    opikService: electron.integrations.opikService as any,
+
+    // AI Process Management
+    aiProcessManager: electron.intelligence.aiProcessManager as any,
+
+    // KG Services
+    kgEntityService: electron.kgCore.entityService,
+    kgRelationshipService: electron.kgCore.relationshipService,
+    kgSearchService: electron.kgCore.searchService,
+    kgIntelligenceService: electron.intelligence.intelligenceService as any,
+    kgWorkflowService: electron.workflows.workflowService as any,
+    kgEntityMergeService: electron.workflows.entityMergeService as any,
+    kgContactWorkflowService: electron.workflows.contactWorkflowService as any,
+    kgContactRelationService: electron.workflows.contactRelationService as any,
+    kgDuplicateReviewService: electron.workflows.duplicateReviewService as any,
+    kgDuplicateDetectionService: electron.workflows.deduplicationService as any,
+    contactHydrationService: electron.workflows.contactHydrationService as any,
+    kgSettingsService: electron.userSettings.settingsService as any,
+    kgUserService: electron.userSettings.userService as any,
+
+    // CSV Import
+    csvParserService: electron.csvImport.csvParserService as any,
+    columnMappingService: electron.csvImport.columnMappingService as any,
+    duplicateDetectionService: electron.csvImport
+      .duplicateDetectionService as any,
+    bulkImportService: electron.csvImport.bulkImportService as any,
+    validationService: electron.infrastructure.validationService as any,
+    entityService: electron.kgCore.entityService as any, // backward compat alias
+
+    // Integration
+    appleSyncService: electron.integrations.appleSyncService as any,
+    macContactsChangeService: electron.integrations
+      .macContactsChangeService as any,
+    autoSyncScheduler: electron.integrations.autoSyncScheduler as any,
+    writeBackQueueService: electron.integrations.writeBackQueueService as any,
+    conflictDetectionService: electron.integrations
+      .conflictDetectionService as any,
+    postHogAnalyticsService: electron.integrations.postHogService as any,
+    gmailService: electron.integrations.gmailService as any,
+    gmailScanService: electron.integrations.gmailScanService as any,
+    linkedInService: electron.integrations.linkedinService as any,
+    analyticsService: null, // deprecated
+    connectorAnalytics: electron.connectorAnalytics as any,
+    suggestionRepository: electron.suggestionRepository as any,
+
+    // Navigation & Network
+    navigationTrackingService: electron.integrations
+      .navigationTrackingService as any,
+    networkStatusService: electron.integrations.networkStatusService as any,
+    offlineQueueService: electron.integrations.offlineQueueService as any,
+
+    // Activity & Notes
+    activityRegistryService: electron.activityRegistryService as any,
+    noteFileService: electron.noteFileService as any,
+
+    // Legacy aliases
+    contactService: null,
+    settingsService: electron.userSettings.settingsService as any,
+    userService: electron.userSettings.userService as any,
+  } as Services;
+}

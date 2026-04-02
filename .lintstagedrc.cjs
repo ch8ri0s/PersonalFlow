@@ -5,14 +5,15 @@
  */
 
 module.exports = {
-  // TypeScript files - run ESLint and Prettier
+  // TypeScript files - run ESLint and Prettier (exclude apps/ which have their own tooling)
   '*.{ts,tsx}': async (files) => {
+    const lintFiles = files.filter((f) => !f.includes('/apps/'));
     const filePaths = files.join(' ');
-
-    return [
-      `eslint --fix --max-warnings 0 --no-warn-ignored ${filePaths}`,
-      `prettier --write ${filePaths}`,
-    ];
+    const commands = [`prettier --write ${filePaths}`];
+    if (lintFiles.length > 0) {
+      commands.unshift(`eslint --fix --max-warnings 0 --no-warn-ignored ${lintFiles.join(' ')}`);
+    }
+    return commands;
   },
 
   // JSON, Markdown, YAML files - run Prettier only

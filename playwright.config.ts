@@ -80,7 +80,8 @@ export default defineConfig({
         // Electron-specific configuration
         // electronApplication.launch() configuration is in test files
       },
-      testMatch: /.*\.electron\.(spec|test)\.ts/,
+      testMatch: /.*\.(spec|smoke)\.ts/,
+      testIgnore: ['**/_legacy/**'],
     },
 
     // Uncomment to add web browser testing
@@ -111,8 +112,13 @@ export default defineConfig({
   // globalTeardown: './tests/e2e/global-teardown.ts',
 
   /* Test match patterns */
-  testMatch: ['**/*.electron.spec.ts', '**/*.electron.test.ts'],
+  testMatch: ['**/*.spec.ts', '**/*.smoke.ts'],
 
   /* Test ignore patterns */
-  testIgnore: ['**/node_modules/**', '**/dist/**', '**/dist-electron/**'],
+  testIgnore: [
+    '**/node_modules/**',
+    '**/dist/**',
+    '**/dist-electron/**',
+    '**/_legacy/**',
+  ],
 });

@@ -54,6 +54,7 @@ export const PRELOAD_PREFIXES: readonly string[] = [
   'navigation:',
   'export:',
   'activity:',
+  'metrics:',
 ];
 
 /**

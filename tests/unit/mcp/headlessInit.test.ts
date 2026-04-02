@@ -13,6 +13,9 @@ vi.mock('os', () => ({
 // Hoisted mock objects for assertions
 const mockBootstrapRegistry = vi.hoisted(() => vi.fn());
 const mockBootstrapAdapter = vi.hoisted(() => vi.fn());
+const mockShutdownRegistry = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined)
+);
 
 const fakeMcpServices = vi.hoisted(() => ({
   infrastructure: {
@@ -51,6 +54,7 @@ vi.mock('../../../src/core/composition/CoreServiceRegistry', () => ({
       workflows: fakeMcpServices.workflows,
       userSettings: fakeMcpServices.userSettings,
     });
+    shutdown = mockShutdownRegistry;
   },
 }));
 
@@ -224,6 +228,23 @@ describe('MCP headlessInit', () => {
       expect(mkdirSync).toHaveBeenCalledWith('/custom/dir', {
         recursive: true,
       });
+    });
+
+    it('propagates McpAdapter.bootstrap failure and shuts down registry', async () => {
+      mockBootstrapAdapter.mockRejectedValueOnce(new Error('adapter failure'));
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'adapter failure'
+      );
+      expect(mockShutdownRegistry).toHaveBeenCalled();
+    });
+
+    it('propagates registry bootstrap failure', async () => {
+      mockBootstrapRegistry.mockRejectedValueOnce(
+        new Error('db bootstrap failed')
+      );
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'db bootstrap failed'
+      );
     });
   });
 });

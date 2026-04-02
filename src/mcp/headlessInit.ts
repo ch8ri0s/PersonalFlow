@@ -98,8 +98,14 @@ export async function headlessInit(dbPath?: string): Promise<ServiceContainer> {
   }
 
   // Phase 5: MCP-specific services
-  const adapter = new McpAdapter();
-  const mcpServices = await adapter.bootstrap(shared, notesDir);
-
-  return await toServiceContainer(mcpServices);
+  // If anything after bootstrap() fails, shut down the registry so the DB
+  // connection is closed and the WAL is checkpointed before we throw.
+  try {
+    const adapter = new McpAdapter();
+    const mcpServices = await adapter.bootstrap(shared, notesDir);
+    return await toServiceContainer(mcpServices);
+  } catch (error) {
+    await registry.shutdown();
+    throw error;
+  }
 }

@@ -85,6 +85,16 @@ export class CoreServiceRegistry {
       );
     }
 
+    // Validate busyTimeout early — before opening the DB — so nothing needs cleanup.
+    if (options.busyTimeout != null) {
+      const timeout = Math.floor(Number(options.busyTimeout));
+      if (!Number.isFinite(timeout) || timeout < 0) {
+        throw new Error(
+          `CoreServiceRegistry: invalid busyTimeout value: ${options.busyTimeout}`
+        );
+      }
+    }
+
     logger.info('CoreServiceRegistry: starting bootstrap…');
 
     try {
@@ -136,6 +146,16 @@ export class CoreServiceRegistry {
     ) {
       throw new Error('CoreServiceRegistry has not been bootstrapped');
     }
+    // Guard against the skipSharedWorkflows case where workflows is an empty
+    // object cast to WorkflowServices. Callers that bypass an adapter must not
+    // dereference workflow fields that were never initialised.
+    if (!('entityMergeService' in this._workflows)) {
+      throw new Error(
+        'CoreServiceRegistry was bootstrapped with skipSharedWorkflows=true — ' +
+          'workflows are not available via getSharedServices(). ' +
+          'Use the adapter return value instead.'
+      );
+    }
     return {
       infrastructure: this._infrastructure,
       kgCore: this._kgCore,
@@ -146,11 +166,21 @@ export class CoreServiceRegistry {
 
   /**
    * Gracefully shut down: close the database and null all fields.
+   * Always nulls internal state even if db.close() throws.
    */
   async shutdown(): Promise<void> {
     logger.info('CoreServiceRegistry: shutting down…');
     if (this._infrastructure) {
-      await this._infrastructure.db.close();
+      try {
+        await this._infrastructure.db.close();
+      } catch (error) {
+        logger.error(
+          'CoreServiceRegistry: error closing database during shutdown',
+          {
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      }
     }
     this._infrastructure = null;
     this._kgCore = null;
@@ -173,14 +203,10 @@ export class CoreServiceRegistry {
     await db.initialize();
 
     // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
+    // Validated and floored already in bootstrap() before DB is opened.
     // TODO(A1): expose setPragma() on MainDatabaseService to avoid private field access
     if (options.busyTimeout != null) {
       const timeout = Math.floor(Number(options.busyTimeout));
-      if (!Number.isFinite(timeout) || timeout < 0) {
-        throw new Error(
-          `CoreServiceRegistry: invalid busyTimeout value: ${options.busyTimeout}`
-        );
-      }
       (db as any).db.pragma(`busy_timeout = ${timeout}`);
     }
 

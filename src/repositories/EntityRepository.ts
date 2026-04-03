@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines */
 /**
  * Entity Repository Implementation
  * Handles all database operations for Knowledge Graph entities
@@ -412,6 +413,61 @@ export class EntityRepository
 
       return totalUpdated;
     });
+  }
+
+  /**
+   * Update all embedding-related fields on an entity.
+   * Used by TransformersService which sets model, version, dimensions, and timestamp.
+   */
+  updateEmbeddingFull(
+    id: string,
+    data: {
+      embedding: Buffer;
+      embeddingModel: string;
+      embeddingVersion: string;
+      embeddingDimensions: number;
+    }
+  ): boolean {
+    const sql = `
+      UPDATE entities
+      SET embedding = ?,
+          embedding_model = ?,
+          embedding_version = ?,
+          embedding_generated_at = CURRENT_TIMESTAMP,
+          embedding_dimensions = ?,
+          updated_at = ?
+      WHERE id = ?
+    `;
+    const result = this.executeStatement(sql, [
+      data.embedding,
+      data.embeddingModel,
+      data.embeddingVersion,
+      data.embeddingDimensions,
+      new Date().toISOString(),
+      id,
+    ]);
+    return result.changes > 0;
+  }
+
+  /**
+   * Find entities that have embeddings, returning raw embedding data.
+   * Used by TransformersService.findSimilar() for vector comparison.
+   */
+  findWithEmbeddings(): Array<{
+    id: string;
+    embedding: Buffer;
+    embedding_dimensions: number;
+  }> {
+    const sql = `
+      SELECT id, embedding, embedding_dimensions
+      FROM entities
+      WHERE embedding IS NOT NULL AND is_current = 1
+    `;
+    return this.executeQuery<{
+      id: string;
+      embedding: Buffer;
+      embedding_dimensions: number;
+    }>(sql);
   }
 
   async findWithoutEmbeddings(

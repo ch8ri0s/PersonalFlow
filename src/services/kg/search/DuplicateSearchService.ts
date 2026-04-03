@@ -36,6 +36,9 @@ export interface SearchResult<T = Entity> {
 /**
  * DuplicateSearchService
  * Handles duplicate detection using fuzzy matching and vector similarity
+ *
+ * @deprecated Use DeduplicationService instead. Owner: Epic A3.1.
+ * Exit condition: all callers migrated.
  */
 export class DuplicateSearchService extends BaseService {
   private transformersService?: TransformersService;

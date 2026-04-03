@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * DeduplicationService - Production-ready deduplication API
+ * DeduplicationService — Canonical duplicate detection API.
  *
- * High-level service that wraps the DeduplicationOrchestrator to provide
- * a clean, easy-to-use API for the rest of the application.
+ * This is the production-ready 5-stage pipeline for finding duplicate entities.
+ * All new code should use this service. DuplicateSearchService and
+ * DuplicateDetectionService are deprecated.
  *
  * Features:
  * - Simple findDuplicates() API
@@ -27,6 +28,8 @@
  *   console.log('Found duplicate clusters:', result.data.clusters);
  * }
  * ```
+ *
+ * @see Epic A3.1 — Domain Ownership Decision D1
  */
 
 import { BaseService } from '../../../BaseService';

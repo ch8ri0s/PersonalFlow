@@ -252,6 +252,11 @@ export class EntityMergeService extends BaseService {
     );
   }
 
+  // TODO(A3.1): migrate findMergeCandidates to DeduplicationService.
+  // Currently depends on DuplicateSearchService API (SearchServiceLike.findDuplicates)
+  // which returns flat SearchResult[]. DeduplicationService returns clustered groups —
+  // need an adapter or a flat-result wrapper before migrating.
+
   /** Find entities that are candidates for merging */
   async findMergeCandidates(
     entityId: string,

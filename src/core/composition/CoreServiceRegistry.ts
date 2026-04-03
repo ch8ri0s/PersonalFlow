@@ -204,10 +204,9 @@ export class CoreServiceRegistry {
 
     // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
     // Validated and floored already in bootstrap() before DB is opened.
-    // TODO(A1): expose setPragma() on MainDatabaseService to avoid private field access
     if (options.busyTimeout != null) {
       const timeout = Math.floor(Number(options.busyTimeout));
-      (db as any).db.pragma(`busy_timeout = ${timeout}`);
+      db.setPragma(`busy_timeout = ${timeout}`);
     }
 
     const transactionManager = new TransactionManager(db as any);

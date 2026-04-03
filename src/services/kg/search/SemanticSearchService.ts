@@ -225,7 +225,9 @@ export class SemanticSearchService extends BaseService {
 
   private batchFetchEntities(ids: string[]): Map<string, Entity> {
     const entities = this.entityRepository.batchGetByIds(ids);
-    return new Map(entities.map((entity) => [entity.id, entity]));
+    return new Map(
+      entities.map((entity) => [entity.id, entity as unknown as Entity])
+    );
   }
 
   private batchFetchRelations(
@@ -357,7 +359,7 @@ export class SemanticSearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    return this.entityRepository.findById(entityId);
+    return this.entityRepository.findById(entityId) as unknown as Entity | null;
   }
 
   /**

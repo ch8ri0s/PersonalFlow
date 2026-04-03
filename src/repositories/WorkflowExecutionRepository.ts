@@ -3,7 +3,7 @@
  * Workflow Execution Repository
  *
  * Owns persistence for the workflow_executions table.
- * Extracted from WorkflowService to enforce repository boundary.
+ * Extracted from AIWorkflowService (formerly WorkflowService) to enforce repository boundary.
  *
  * Epic A4.1
  */

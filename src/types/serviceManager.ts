@@ -27,7 +27,7 @@ export interface Services {
   kgRelationshipService: any | null; // RelationshipService - handles all relationships
   kgSearchService: any | null; // SearchService - unified search
   kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
-  kgWorkflowService: any | null; // WorkflowService - business workflows
+  kgWorkflowService: any | null; // AIWorkflowService - AI workflow execution and entity extraction
   kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgContactRelationService: any | null; // ContactRelationService - contact relationship management

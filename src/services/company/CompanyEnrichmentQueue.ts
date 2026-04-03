@@ -7,7 +7,7 @@
  * not standalone company services.
  *
  * For production code, use:
- * - WorkflowService for workflow orchestration
+ * - AIWorkflowService for AI workflow orchestration
  * - BulkImportService for bulk operations
  *
  * DO NOT use this service in production code.
@@ -112,7 +112,7 @@ export class CompanyEnrichmentQueue {
 
   /**
    * Enqueue company extraction job
-   * @deprecated Use WorkflowService instead
+   * @deprecated Use AIWorkflowService instead
    */
   async enqueueCompanyExtraction(
     contactIds: string[],

@@ -36,7 +36,7 @@ import type { SearchService } from '../../services/kg/SearchService.types';
 
 import type { SettingsService } from '../../services/kg/SettingsService';
 import type { UserService } from '../../services/kg/UserService';
-import type { WorkflowService } from '../../services/kg/WorkflowService';
+import type { AIWorkflowService } from '../../services/kg/AIWorkflowService';
 
 import type { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
@@ -109,7 +109,7 @@ export interface KGCoreServices {
  *
  * The existing initializeWorkflowServices() in workflow-services.ts requires
  * IntelligenceService and OpikService (Electron-only). The shared registry builds
- * this common subset; ElectronAdapter creates WorkflowService and merges it in.
+ * this common subset; ElectronAdapter creates AIWorkflowService and merges it in.
  */
 export interface WorkflowServices {
   entityMergeService: EntityMergeService;
@@ -122,10 +122,10 @@ export interface WorkflowServices {
 
 /**
  * Electron-only workflow services: extends base workflows with the AI-backed
- * WorkflowService (requires local LLM / Ollama).
+ * AIWorkflowService (requires local LLM / Ollama).
  */
 export interface ElectronWorkflowServices extends WorkflowServices {
-  workflowService: WorkflowService;
+  workflowService: AIWorkflowService;
 }
 
 // ---------------------------------------------------------------------------

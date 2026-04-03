@@ -438,6 +438,50 @@ export class EntityRepository
     return rows.map((row) => row.type);
   }
 
+  // ──────────────────────────────────────────────────────────────
+  // Service-helper query methods (migrated from raw DB helpers)
+  // ──────────────────────────────────────────────────────────────
+
+  /**
+   * Batch fetch entities by IDs with chunking.
+   * Migrated from EntityBatchFetcher.batchGetEntities.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  batchGetByIds(ids: string[]): Entity[] {
+    if (ids.length === 0) return [];
+
+    const uniqueIds = Array.from(new Set(ids));
+    const chunkSize = 500;
+    const allEntities: Entity[] = [];
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const rows = this.executeQuery<any>(
+        `SELECT * FROM entities WHERE id IN (${placeholders})`,
+        chunk
+      );
+
+      // Application-level filtering for is_current (bug workaround)
+      const activeRows = rows.filter((row) => row.is_current === 1);
+      allEntities.push(...activeRows.map((row) => mapRowToEntity(row)));
+    }
+
+    return allEntities;
+  }
+
+  /**
+   * Check if an entity exists and is active.
+   * Migrated from RelationValidationHelper.verifyEntitiesExist (simplified).
+   */
+  entityExists(id: string): boolean {
+    const sql = 'SELECT 1 FROM entities WHERE id = ? AND is_current = 1';
+    const result = this.executeQueryOne(sql, [id]);
+    return result !== null;
+  }
+
   /**
    * Validate entity data for create or update operations
    * Delegates to ValidationHelper for reduced complexity

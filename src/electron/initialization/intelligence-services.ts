@@ -126,7 +126,10 @@ export async function initializeIntelligenceServices(
     kgSearchService,
     aiProviderManager,
     htmlParserService,
-    structuredOutputValidator
+    structuredOutputValidator,
+    undefined, // suggestionService
+    undefined, // auditLogService
+    entityRepository
   );
   await kgIntelligenceService.initialize();
   logger.info('✓ IntelligenceServiceFacade initialized with AIProviderManager');

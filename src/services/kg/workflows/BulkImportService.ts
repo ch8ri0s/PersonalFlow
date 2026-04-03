@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 /**
  * Bulk Import Service
  * Handles large-scale data import operations with batching, deduplication, and error handling
@@ -51,6 +51,7 @@ export class BulkImportService extends BaseService {
   private csvHelper: BulkImportCSV;
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
+  private validationService: any | null = null;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -76,6 +77,11 @@ export class BulkImportService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     logger.info('BulkImportService initialized');
+  }
+
+  /** Inject ValidationService for contact validation (A3.1 D2) */
+  setValidationService(service: any): void {
+    this.validationService = service;
   }
 
   /** Inject ActivityRegistryService (Story 15.3) */
@@ -246,9 +252,27 @@ export class BulkImportService extends BaseService {
                     }
                   }
 
-                  // TODO(A3.1): Route contact creation through ContactWorkflowService
-                  // to share validation/normalization. Currently bypasses it because
-                  // BulkImport has its own dedup + relation flow that would conflict.
+                  // Contact validation via shared ValidationService (A3.1 D2)
+                  if (
+                    item.entity_type === 'Contact' &&
+                    this.validationService
+                  ) {
+                    try {
+                      const validationResult =
+                        this.validationService.validateContactForm(item.data, {
+                          allowPartialData: true,
+                          skipDeduplication: true,
+                        });
+                      if (!validationResult.isValid) {
+                        result.warnings.push(
+                          `Row ${globalIndex}: validation warnings: ${validationResult.errors.map((e: any) => e.message).join(', ')}`
+                        );
+                      }
+                    } catch {
+                      // Validation failure should not block import
+                    }
+                  }
+
                   const entityResult = await this.entityService.createEntity({
                     type: item.entity_type,
                     data: item.data,

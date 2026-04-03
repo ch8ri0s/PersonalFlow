@@ -1012,6 +1012,50 @@ export class RelationRepository
   }
 
   /**
+   * Batch fetch relations for multiple entity IDs (both directions).
+   * Returns a Map keyed by entity ID with an array of relations for each.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  batchGetRelationsForEntities(entityIds: string[]): Map<string, Relation[]> {
+    const map = new Map<string, Relation[]>();
+    if (entityIds.length === 0) return map;
+
+    const uniqueIds = Array.from(new Set(entityIds));
+    const chunkSize = 499; // Stay under SQLite's 999-param limit (each id appears twice)
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const sql = `
+        SELECT * FROM relations
+        WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
+        ORDER BY created_at DESC
+      `;
+
+      const rows = this.executeQuery<any>(sql, [...chunk, ...chunk]);
+
+      // Application-level filtering for is_current
+      const filtered = rows.filter((row) => row.is_current === 1);
+
+      for (const row of filtered) {
+        const relation = this.mapRowToRelation(row);
+        for (const id of [
+          row.from_entity_id as string,
+          row.to_entity_id as string,
+        ]) {
+          if (!uniqueIds.includes(id)) continue;
+          if (!map.has(id)) map.set(id, []);
+          map.get(id)!.push(relation);
+        }
+      }
+    }
+
+    return map;
+  }
+
+  /**
    * Validate relation data before creation or update
    *
    * Performs comprehensive validation including:

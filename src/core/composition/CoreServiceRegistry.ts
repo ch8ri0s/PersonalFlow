@@ -287,6 +287,10 @@ export class CoreServiceRegistry {
     const mergeHistoryRepo = new MergeHistoryRepository(db as any);
     const snapshotRepo = new ContactSnapshotRepository(db as any);
 
+    // Duplicate management
+    const deduplicationService = new DeduplicationService(db as any);
+    await deduplicationService.initialize();
+
     // EntityMergeService
     const entityMergeService = new EntityMergeService(db as any, {
       entityService,
@@ -295,6 +299,7 @@ export class CoreServiceRegistry {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      deduplicationService,
     });
     await entityMergeService.initialize();
 
@@ -319,10 +324,7 @@ export class CoreServiceRegistry {
     );
     await contactWorkflowService.initialize();
 
-    // Duplicate management
     const duplicateGroupRepo = new DuplicateGroupRepository(db as any);
-    const deduplicationService = new DeduplicationService(db as any);
-    await deduplicationService.initialize();
 
     const contactHydrationService = new ContactHydrationService(db as any);
     await contactHydrationService.initialize();

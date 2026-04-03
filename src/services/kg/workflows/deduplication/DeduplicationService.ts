@@ -361,6 +361,49 @@ export class DeduplicationService extends BaseService {
   }
 
   /**
+   * Find duplicates and return a flat list of candidate entities.
+   * Convenience wrapper for callers that need Entity[] instead of clustered results.
+   * @see findDuplicates for the full pipeline result
+   */
+  async findDuplicatesFlat(
+    entity: Entity,
+    options?: {
+      threshold?: number;
+      entityType?: string;
+      maxCandidates?: number;
+    }
+  ): Promise<ServiceResult<Entity[]>> {
+    const result = await this.findDuplicates({
+      entity,
+      entityType: (options?.entityType || entity.type) as EntityType,
+      threshold: options?.threshold,
+      maxCandidates: options?.maxCandidates,
+    });
+
+    if (!result.success || !result.data?.hasDuplicates) {
+      return { success: true, data: [] };
+    }
+
+    // Flatten all clusters, extract original entities, exclude the input entity
+    const duplicates = result.data.clusters
+      .flatMap((cluster) => cluster.entities)
+      .filter((ne) => ne.id !== entity.id)
+      .map(
+        (ne) =>
+          ne.originalEntity ||
+          ({
+            id: ne.id,
+            type: ne.type,
+            name: ne.normalizedFields?.name || '',
+            properties: ne.normalizedFields,
+          } as Entity)
+      )
+      .filter((e): e is Entity => e != null);
+
+    return { success: true, data: duplicates };
+  }
+
+  /**
    * Find all duplicate clusters in a batch of entities
    *
    * Runs the full deduplication pipeline on all entities and returns

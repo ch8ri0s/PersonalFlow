@@ -31,6 +31,7 @@ const {
     db: { pragma: vi.fn() },
     initialize: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
+    setPragma: vi.fn(),
   };
   const mockRepositoryManager = {
     initialize: vi.fn().mockResolvedValue(undefined),
@@ -118,6 +119,7 @@ vi.mock('../../../../src/main/db/MainDatabaseService', () => ({
     db = mockDb.db;
     initialize = mockDb.initialize;
     close = mockDb.close;
+    setPragma = mockDb.setPragma;
   },
 }));
 
@@ -298,23 +300,23 @@ describe('CoreServiceRegistry', () => {
   it('applies busy_timeout when option is set', async () => {
     await registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: 5000 });
 
-    expect(mockDb.db.pragma).toHaveBeenCalledWith('busy_timeout = 5000');
+    expect(mockDb.setPragma).toHaveBeenCalledWith('busy_timeout = 5000');
   });
 
   it('does not apply busy_timeout when option is not set', async () => {
     await registry.bootstrap({ dbPath: '/tmp/test.db' });
 
-    expect(mockDb.db.pragma).not.toHaveBeenCalled();
+    expect(mockDb.setPragma).not.toHaveBeenCalled();
   });
 
   it('floors fractional busyTimeout to integer', async () => {
     await registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: 3.7 });
-    expect(mockDb.db.pragma).toHaveBeenCalledWith('busy_timeout = 3');
+    expect(mockDb.setPragma).toHaveBeenCalledWith('busy_timeout = 3');
   });
 
   it('allows busyTimeout of 0', async () => {
     await registry.bootstrap({ dbPath: '/tmp/test.db', busyTimeout: 0 });
-    expect(mockDb.db.pragma).toHaveBeenCalledWith('busy_timeout = 0');
+    expect(mockDb.setPragma).toHaveBeenCalledWith('busy_timeout = 0');
   });
 
   it.each([

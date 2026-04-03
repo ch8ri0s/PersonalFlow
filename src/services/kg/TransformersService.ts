@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
+
 /**
  * Transformers.js Service for Local AI Models
  * Provides local embeddings and text generation using @huggingface/transformers
@@ -11,6 +11,7 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
 import { entityToSearchableText } from '../../utils/entityTextUtils';
 import { extractAssistantReply } from '../ai/helpers/TransformersHelpers';
+import { EntityRepository } from '../../repositories/EntityRepository';
 
 export interface TransformersConfig {
   useLocalModels: boolean;
@@ -54,6 +55,7 @@ export class TransformersService extends BaseService {
   private pipeline: any = null;
   private embeddingPipeline: any = null;
   private textGenerationPipeline: any = null;
+  private readonly entityRepo: EntityRepository;
   private readonly config: TransformersConfig = {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
@@ -65,6 +67,7 @@ export class TransformersService extends BaseService {
   constructor(db: DatabaseService, config?: Partial<TransformersConfig>) {
     super('TransformersService', db);
     this.config = { ...this.config, ...config };
+    this.entityRepo = new EntityRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -417,16 +420,7 @@ Extract entities from the user_content section above. Return only a JSON array.`
   ): Promise<ServiceResult<Array<{ entityId: string; similarity: number }>>> {
     return safeExecute(
       async () => {
-        // TODO(A4): migrate to EntityRepository — needs a specialized findWithEmbeddings()
-        // method returning raw buffer columns (embedding, embedding_dimensions) not in Entity type.
-        const stmt = (this.db as any).db.prepare(`
-          SELECT id, embedding, embedding_dimensions
-          FROM entities
-          WHERE embedding IS NOT NULL
-          LIMIT 1000
-        `);
-
-        const entities = stmt.all();
+        const entities = this.entityRepo.findWithEmbeddings();
         const results: Array<{ entityId: string; similarity: number }> = [];
 
         for (const entity of entities) {
@@ -553,31 +547,17 @@ Are the entities in entity_1 and entity_2 the same? Provide your answer.`;
     );
   }
 
-  private async storeEmbedding(
+  private storeEmbedding(
     entityId: string,
     embeddingResult: EmbeddingResult
-  ): Promise<void> {
+  ): void {
     const buffer = Buffer.from(embeddingResult.embedding.buffer);
-
-    // TODO(A4): migrate to EntityRepository once updateEmbedding() covers all fields
-    // (embedding_model, embedding_version, embedding_generated_at, embedding_dimensions).
-    // EntityRepository.updateEmbedding() only sets the embedding blob and updated_at.
-    const stmt = (this.db as any).db.prepare(`
-      UPDATE entities
-      SET embedding = ?,
-          embedding_model = ?,
-          embedding_version = '2.0',
-          embedding_generated_at = CURRENT_TIMESTAMP,
-          embedding_dimensions = ?
-      WHERE id = ?
-    `);
-
-    stmt.run(
-      buffer,
-      embeddingResult.model,
-      embeddingResult.dimensions,
-      entityId
-    );
+    this.entityRepo.updateEmbeddingFull(entityId, {
+      embedding: buffer,
+      embeddingModel: embeddingResult.model,
+      embeddingVersion: '2.0',
+      embeddingDimensions: embeddingResult.dimensions,
+    });
   }
 
   private entityToText(entity: Entity): string {

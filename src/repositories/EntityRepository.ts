@@ -356,6 +356,21 @@ export class EntityRepository
     return rows.map((row) => mapRowToEntity(row));
   }
 
+  /**
+   * Get all versions of an entity ordered by creation date (newest first).
+   * Includes soft-deleted versions — used by EntityServiceFacade.getEntityHistory.
+   */
+  async getEntityHistory(id: string): Promise<Entity[]> {
+    const sql = `
+      SELECT * FROM entities
+      WHERE id = ?
+      ORDER BY created_at DESC
+    `;
+
+    const rows = this.executeQuery<any>(sql, [id]);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
   /** Synchronous embedding update for use within transactions */
   updateEmbeddingSync(id: string, embedding: Buffer): boolean {
     const sql = `

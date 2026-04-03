@@ -417,7 +417,8 @@ Extract entities from the user_content section above. Return only a JSON array.`
   ): Promise<ServiceResult<Array<{ entityId: string; similarity: number }>>> {
     return safeExecute(
       async () => {
-        // Get all entities with embeddings
+        // TODO(A4): migrate to EntityRepository — needs a specialized findWithEmbeddings()
+        // method returning raw buffer columns (embedding, embedding_dimensions) not in Entity type.
         const stmt = (this.db as any).db.prepare(`
           SELECT id, embedding, embedding_dimensions
           FROM entities
@@ -558,6 +559,9 @@ Are the entities in entity_1 and entity_2 the same? Provide your answer.`;
   ): Promise<void> {
     const buffer = Buffer.from(embeddingResult.embedding.buffer);
 
+    // TODO(A4): migrate to EntityRepository once updateEmbedding() covers all fields
+    // (embedding_model, embedding_version, embedding_generated_at, embedding_dimensions).
+    // EntityRepository.updateEmbedding() only sets the embedding blob and updated_at.
     const stmt = (this.db as any).db.prepare(`
       UPDATE entities
       SET embedding = ?,

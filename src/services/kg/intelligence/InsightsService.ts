@@ -409,6 +409,8 @@ export class InsightsService extends BaseService {
       async () => {
         const observationId = crypto.randomUUID();
 
+        // TODO(A4): migrate to ObservationRepository once created — single call
+        // not worth a new repository at this stage.
         const stmt = (this.db as any).db.prepare(`
         INSERT INTO observations (
           id, entity_id, type, category, content, properties,

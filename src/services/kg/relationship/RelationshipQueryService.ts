@@ -3,6 +3,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { RelationRepository } from '../../../repositories/RelationRepository';
 
 // Import types from RelationshipService.types
 import type { RelationType } from '../RelationshipService.types';
@@ -12,8 +13,11 @@ import type { RelationType } from '../RelationshipService.types';
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipQueryService extends BaseService {
+  private relationRepo: RelationRepository;
+
   constructor(db: DatabaseService) {
     super('RelationshipQueryService', db);
+    this.relationRepo = new RelationRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -37,46 +41,7 @@ export class RelationshipQueryService extends BaseService {
   > {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-
-        // Count outgoing relationships by type
-        const outgoingStmt = db.prepare(`
-          SELECT relation_type, COUNT(*) as count
-          FROM relations
-          WHERE from_entity_id = ? AND is_current = 1 AND deleted_at IS NULL
-          GROUP BY relation_type
-        `);
-        const outgoingRows = outgoingStmt.all(entityId) as Array<{
-          relation_type: string;
-          count: number;
-        }>;
-
-        // Count incoming relationships
-        const incomingStmt = db.prepare(`
-          SELECT COUNT(*) as count
-          FROM relations
-          WHERE to_entity_id = ? AND is_current = 1 AND deleted_at IS NULL
-        `);
-        const incomingResult = incomingStmt.get(entityId) as { count: number };
-
-        // Build statistics
-        const byType: Record<string, number> = {};
-        let outgoingCount = 0;
-
-        for (const row of outgoingRows) {
-          byType[row.relation_type] = row.count;
-          outgoingCount += row.count;
-        }
-
-        return {
-          total: outgoingCount + incomingResult.count,
-          byType,
-          incoming: incomingResult.count,
-          outgoing: outgoingCount,
-        };
+        return this.relationRepo.getRelationshipStats(entityId);
       },
       {
         service: this.serviceName,

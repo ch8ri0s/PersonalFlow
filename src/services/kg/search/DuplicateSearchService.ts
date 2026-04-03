@@ -16,6 +16,7 @@ import type { OpikService } from '../integrations/OpikService';
 import { trackSearchOperation } from '../../../utils/metrics';
 import { logService, structuredLogger } from '../../../utils/logging';
 import { StringSimilarityHelper, EntityQueryHelper } from './helpers';
+import { RelationRepository } from '../../../repositories/RelationRepository';
 
 export interface DuplicateSearchOptions {
   entity_type: EntityType;
@@ -42,6 +43,7 @@ export class DuplicateSearchService extends BaseService {
   private opikService?: OpikService;
   private similarityHelper: StringSimilarityHelper;
   private queryHelper: EntityQueryHelper;
+  private relationRepository: RelationRepository;
 
   constructor(
     db: DatabaseService,
@@ -55,6 +57,7 @@ export class DuplicateSearchService extends BaseService {
     this.opikService = opikService;
     this.similarityHelper = new StringSimilarityHelper();
     this.queryHelper = new EntityQueryHelper();
+    this.relationRepository = new RelationRepository(db);
   }
 
   /**
@@ -376,15 +379,10 @@ export class DuplicateSearchService extends BaseService {
 
         // Email entities found - now find the Contact entities that have these emails
         // Search for has_email relations pointing to this Email entity
-        const relationSql = `
-          SELECT * FROM relations
-          WHERE to_entity_id = ?
-            AND relation_type = 'has_email'
-            AND is_current = 1
-        `;
-        const relations = this.db!.db.prepare(relationSql).all(
-          emailEntity.id
-        ) as any[];
+        const relations = this.relationRepository.queryRelations({
+          to_entity_id: emailEntity.id,
+          relation_type: 'has_email',
+        });
         logger.debug('[findDuplicateContacts] Found has_email relations:', {
           count: relations.length,
         });
@@ -438,15 +436,10 @@ export class DuplicateSearchService extends BaseService {
       for (const phoneEntity of phoneEntities) {
         // Phone entities found - now find the Contact entities that have these phones
         // Search for has_phone relations pointing to this Phone entity
-        const relationSql = `
-          SELECT * FROM relations
-          WHERE to_entity_id = ?
-            AND relation_type = 'has_phone'
-            AND is_current = 1
-        `;
-        const relations = this.db!.db.prepare(relationSql).all(
-          phoneEntity.id
-        ) as any[];
+        const relations = this.relationRepository.queryRelations({
+          to_entity_id: phoneEntity.id,
+          relation_type: 'has_phone',
+        });
 
         // For each relation, get the Contact entity
         for (const relation of relations) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityValidator - Validates entities and network traversal parameters
- * Extracted from RelationshipNetworkService to reduce complexity
+ * EntityValidator - Validates entities and network traversal parameters.
+ * Extracted from RelationshipNetworkService to reduce complexity.
  */
 
 /**
@@ -36,9 +36,11 @@ export function validateDepth(maxDepth: number): void {
 }
 
 /**
- * Validates entity exists in database
+ * Validates entity exists in database.
  *
- * @param db - Database instance
+ * Supports both legacy (raw db + prepare) and repository-based usage.
+ *
+ * @param db - Database instance (or EntityRepository — duck-typed via prepare param)
  * @param entityId - Entity ID to check
  * @param prepare - Function to prepare SQL statements
  * @param rowToEntity - Function to convert row to entity

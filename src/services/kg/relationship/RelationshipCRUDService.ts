@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
 import { RelationshipValidator } from '../validation/RelationshipValidator';
 import { RelationshipEventEmitter } from '../events/RelationshipEventEmitter';
+import { RelationRepository } from '../../../repositories/RelationRepository';
+import { EntityRepository } from '../../../repositories/EntityRepository';
 import {
   RelationValidationHelper,
   RelationBuilderHelper,
@@ -38,6 +40,8 @@ export class RelationshipCRUDService extends BaseService {
   private dbHelper: RelationDatabaseHelper;
   private batchHelper: BatchOperationsHelper;
   private queryHelper: QueryOperationsHelper;
+  private relationRepo: RelationRepository;
+  private entityRepo: EntityRepository;
 
   constructor(db: DatabaseService) {
     super('RelationshipCRUDService', db);
@@ -51,6 +55,8 @@ export class RelationshipCRUDService extends BaseService {
     this.dbHelper = new RelationDatabaseHelper();
     this.batchHelper = new BatchOperationsHelper();
     this.queryHelper = new QueryOperationsHelper();
+    this.relationRepo = new RelationRepository(db);
+    this.entityRepo = new EntityRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -146,7 +152,7 @@ export class RelationshipCRUDService extends BaseService {
       async () => {
         await this.validationHelper.validateRelationshipIfEnabled(options);
         this.validationHelper.verifyEntitiesExist(
-          this.db!.db,
+          this.entityRepo,
           options.from,
           options.to
         );
@@ -334,12 +340,8 @@ export class RelationshipCRUDService extends BaseService {
   ): Promise<ServiceResult<Relation[]>> {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
         return this.queryHelper.queryRelations(
-          db,
+          this.relationRepo,
           options,
           this.dbHelper.rowToRelation.bind(this.dbHelper)
         );
@@ -360,12 +362,8 @@ export class RelationshipCRUDService extends BaseService {
   ): Promise<ServiceResult<Relation[]>> {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
         return this.queryHelper.getEntityRelations(
-          db,
+          this.relationRepo,
           entityId,
           direction,
           this.dbHelper.rowToRelation.bind(this.dbHelper)
@@ -388,11 +386,12 @@ export class RelationshipCRUDService extends BaseService {
   ): Promise<ServiceResult<boolean>> {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-        return this.queryHelper.relationExists(db, from, to, type);
+        return this.queryHelper.relationExists(
+          this.relationRepo,
+          from,
+          to,
+          type
+        );
       },
       {
         service: this.serviceName,
@@ -428,7 +427,7 @@ export class RelationshipCRUDService extends BaseService {
           relationTypes,
           (chunk, types) =>
             this.batchHelper.fetchRelationChunk(
-              this.db!.db,
+              this.relationRepo,
               chunk,
               types,
               this.dbHelper.rowToRelation.bind(this.dbHelper)

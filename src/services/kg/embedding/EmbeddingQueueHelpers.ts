@@ -11,20 +11,10 @@ import type { IEntityRepository } from '../../../repositories/interfaces/IEntity
 export async function storeQueuedEmbedding(
   item: QueuedEmbeddingItem,
   embeddingData: { embedding: Float32Array },
-  db: {
-    db: { prepare: (sql: string) => { run: (...args: unknown[]) => void } };
-  },
-  entityRepository?: IEntityRepository
+  entityRepository: IEntityRepository
 ): Promise<void> {
   const buffer = Buffer.from(embeddingData.embedding.buffer as ArrayBuffer);
-  if (entityRepository) {
-    await entityRepository.updateEmbedding(item.entityId, buffer);
-  } else {
-    const stmt = db.db.prepare(
-      `UPDATE entities SET embedding = ?, updated_at = ? WHERE id = ?`
-    );
-    stmt.run(buffer, new Date().toISOString(), item.entityId);
-  }
+  await entityRepository.updateEmbedding(item.entityId, buffer);
 }
 
 export function getNextQueueItem(

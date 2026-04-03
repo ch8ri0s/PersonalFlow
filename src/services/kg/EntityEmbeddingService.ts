@@ -133,8 +133,7 @@ export class EntityEmbeddingService
       await storeEmbeddingBuffer(
         entity,
         embeddingResult.data,
-        this.db,
-        this.entityRepository
+        this.entityRepository!
       );
       logger.info('Embedding generated and stored successfully', {
         entityId: entity.id,
@@ -212,8 +211,7 @@ export class EntityEmbeddingService
         await storeQueuedEmbedding(
           item,
           embeddingResult.data,
-          this.db as any,
-          this.entityRepository
+          this.entityRepository!
         );
         await this.updateEmbeddingStatus(item.entityId, 'ready');
         this.embeddingQueue.delete(item.id);
@@ -430,24 +428,18 @@ export class EntityEmbeddingService
     entityId: string,
     status: 'none' | 'pending' | 'ready' | 'failed'
   ): Promise<void> {
-    if (!this.db) return;
+    if (!this.entityRepository) return;
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.updateEmbeddingStatus(
-      this.db,
-      this.entityRepository,
-      entityId,
-      status
-    );
+    return m.updateEmbeddingStatus(this.entityRepository, entityId, status);
   }
   async trackEmbeddingError(
     entityId: string,
     entityType: EntityType,
     error: Error
   ): Promise<void> {
-    if (!this.db) return;
+    if (!this.entityRepository) return;
     const m = await import('./embedding/EmbeddingMetrics');
     return m.trackEmbeddingError(
-      this.db,
       this.entityRepository,
       entityId,
       entityType,
@@ -460,7 +452,7 @@ export class EntityEmbeddingService
     failureRate: number;
     pendingCount: number;
   }> {
-    if (!this.db)
+    if (!this.entityRepository)
       return {
         totalGenerated: 0,
         totalFailed: 0,
@@ -468,12 +460,12 @@ export class EntityEmbeddingService
         pendingCount: 0,
       };
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.getEmbeddingMetrics(this.db, this.entityRepository);
+    return m.getEmbeddingMetrics(this.entityRepository);
   }
   async getFailedEmbeddings(limit = 100): Promise<Entity[]> {
-    if (!this.db) return [];
+    if (!this.entityRepository) return [];
     const m = await import('./embedding/EmbeddingMetrics');
-    return m.getFailedEmbeddings(this.db, this.entityRepository, limit);
+    return m.getFailedEmbeddings(this.entityRepository, limit);
   }
   async retryFailedEmbeddings(): Promise<{
     attempted: number;

@@ -62,7 +62,7 @@ export class BulkImportDuplication {
           last_name: data.last_name,
           email: data.email,
         },
-      } as Entity;
+      } as unknown as Entity;
 
       const flatResult = await this.deduplicationService.findDuplicatesFlat(
         entity,

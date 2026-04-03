@@ -19,14 +19,18 @@ import type { EntityType } from '../EntityService.types';
 import type { InsightGeneration } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'crypto';
+import { ObservationRepository } from '../../../repositories/ObservationRepository';
 
 export class InsightsService extends BaseService {
+  private readonly observationRepo: ObservationRepository;
+
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
     private searchService: any // Will be injected
   ) {
     super('InsightsService', db);
+    this.observationRepo = new ObservationRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -407,34 +411,22 @@ export class InsightsService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        const observationId = crypto.randomUUID();
-
-        // TODO(A4): migrate to ObservationRepository once created — single call
-        // not worth a new repository at this stage.
-        const stmt = (this.db as any).db.prepare(`
-        INSERT INTO observations (
-          id, entity_id, type, category, content, properties,
-          confidence, source, inference_model, evidence,
-          created_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-        stmt.run(
-          observationId,
-          insight.entity_id,
-          insight.insight_type,
-          'ai_generated',
-          insight.description,
-          JSON.stringify({
+        this.observationRepo.create({
+          id: crypto.randomUUID(),
+          entity_id: insight.entity_id,
+          type: insight.insight_type,
+          category: 'ai_generated',
+          content: insight.description,
+          properties: {
             actionable: insight.actionable,
             recommendations: insight.recommendations,
-          }),
-          insight.confidence,
-          'intelligence_service',
-          'local_analyzer_v1',
-          JSON.stringify(insight.evidence),
-          userId
-        );
+          },
+          confidence: insight.confidence,
+          source: 'intelligence_service',
+          inference_model: 'local_analyzer_v1',
+          evidence: JSON.stringify(insight.evidence),
+          created_by: userId,
+        });
       },
       {
         service: this.serviceName,

@@ -36,6 +36,7 @@ import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
 import { EntityValidationService } from './validation/EntityValidationService';
+import { EntityRepository } from '../../repositories/EntityRepository';
 
 /**
  * EntityServiceFacade
@@ -50,6 +51,8 @@ import { EntityValidationService } from './validation/EntityValidationService';
  */
 
 export class EntityServiceFacade extends BaseService {
+  private entityRepository: EntityRepository;
+
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: DatabaseService,
@@ -61,6 +64,7 @@ export class EntityServiceFacade extends BaseService {
     private entityValidation: EntityValidationService
   ) {
     super('EntityServiceFacade', db);
+    this.entityRepository = new EntityRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -323,38 +327,14 @@ export class EntityServiceFacade extends BaseService {
    * Returns entities ordered by created_at DESC
    */
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
-    const stmt = (this.db as any).db.prepare(`
-      SELECT * FROM entities
-      WHERE id = ?
-      ORDER BY created_at DESC
-    `);
-
-    const rows = stmt.all(id) as any[];
-    const entities = rows.map((row) => this.rowToEntity(row));
-
+    // Cast is safe: the raw rows include all Entity fields (deleted_at etc.) even
+    // though IEntityRepository.Entity does not declare them.
+    const entities = (await this.entityRepository.getEntityHistory(
+      id
+    )) as unknown as Entity[];
     return {
       success: true,
       data: entities,
-    };
-  }
-
-  private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type as EntityType,
-      name: row.name,
-      properties: row.properties ? JSON.parse(row.properties) : null,
-      embedding: row.embedding,
-      confidence: row.confidence || 1.0,
-      source: row.source,
-      is_current: row.is_current,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
     };
   }
 

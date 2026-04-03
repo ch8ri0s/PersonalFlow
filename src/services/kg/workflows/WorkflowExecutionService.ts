@@ -11,6 +11,7 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { TransactionManager } from '../TransactionManager';
+import { WorkflowExecutionRepository } from '../../../repositories/WorkflowExecutionRepository';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
 
@@ -84,6 +85,7 @@ export class WorkflowExecutionService extends BaseService {
   private searchService: any;
   private transactionManager: TransactionManager;
   private runningWorkflows: Map<string, WorkflowExecution> = new Map();
+  private workflowExecutionRepository: WorkflowExecutionRepository;
 
   constructor(
     db: DatabaseService,
@@ -97,6 +99,7 @@ export class WorkflowExecutionService extends BaseService {
     this.relationshipService = relationshipService;
     this.searchService = searchService;
     this.transactionManager = transactionManager;
+    this.workflowExecutionRepository = new WorkflowExecutionRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -469,47 +472,37 @@ export class WorkflowExecutionService extends BaseService {
   }
 
   private async createWorkflowTables(): Promise<void> {
-    (this.db as any).db.exec(`CREATE TABLE IF NOT EXISTS workflow_executions (
-      id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, status TEXT NOT NULL,
-      steps_completed INTEGER DEFAULT 0, total_steps INTEGER NOT NULL, current_step TEXT,
-      started_at DATETIME NOT NULL, completed_at DATETIME, error TEXT, context TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+    this.workflowExecutionRepository.ensureTables();
   }
+
+  /**
+   * Persist execution state via repository.
+   * INSERT OR REPLACE handles both initial inserts and subsequent updates.
+   */
+  private persistWorkflowExecution(execution: WorkflowExecution): void {
+    this.workflowExecutionRepository.store({
+      id: execution.id,
+      workflow_name: execution.workflow_name,
+      status: execution.status,
+      current_step: execution.current_step ?? null,
+      context: execution.context,
+      results: {},
+      error: execution.error ?? null,
+      started_at: execution.started_at,
+      completed_at: execution.completed_at ?? null,
+      user_id: null,
+    });
+  }
+
   private async storeWorkflowExecution(
     execution: WorkflowExecution
   ): Promise<void> {
-    const stmt = (this.db as any).db.prepare(`INSERT INTO workflow_executions (
-      id, workflow_name, status, steps_completed, total_steps,
-      current_step, started_at, completed_at, error, context
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    stmt.run(
-      execution.id,
-      execution.workflow_name,
-      execution.status,
-      execution.steps_completed,
-      execution.total_steps,
-      execution.current_step,
-      execution.started_at.toISOString(),
-      execution.completed_at?.toISOString(),
-      execution.error,
-      JSON.stringify(execution.context)
-    );
+    this.persistWorkflowExecution(execution);
   }
+
   private async updateWorkflowExecution(
     execution: WorkflowExecution
   ): Promise<void> {
-    const stmt = (this.db as any).db.prepare(`UPDATE workflow_executions
-      SET status = ?, steps_completed = ?, current_step = ?,
-          completed_at = ?, error = ?, context = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?`);
-    stmt.run(
-      execution.status,
-      execution.steps_completed,
-      execution.current_step,
-      execution.completed_at?.toISOString(),
-      execution.error,
-      JSON.stringify(execution.context),
-      execution.id
-    );
+    this.persistWorkflowExecution(execution);
   }
 }

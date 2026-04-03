@@ -246,7 +246,9 @@ export class BulkImportService extends BaseService {
                     }
                   }
 
-                  // Create new entity
+                  // TODO(A3.1): Route contact creation through ContactWorkflowService
+                  // to share validation/normalization. Currently bypasses it because
+                  // BulkImport has its own dedup + relation flow that would conflict.
                   const entityResult = await this.entityService.createEntity({
                     type: item.entity_type,
                     data: item.data,

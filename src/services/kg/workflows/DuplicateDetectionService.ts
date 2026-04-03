@@ -4,6 +4,9 @@
  *
  * Handles duplicate detection for CSV import with confidence scoring
  * Feature: 001-csv-bulk-import
+ *
+ * @deprecated Use DeduplicationService instead. Owner: Epic A3.1.
+ * Exit condition: all callers migrated.
  */
 
 import { BaseService } from '../../BaseService';

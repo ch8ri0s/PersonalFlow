@@ -8,6 +8,10 @@ import type { ServiceResult } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
 
+// TODO(A3.1): migrate to DeduplicationService.
+// Currently depends on DuplicateSearchService API (searchService.findDuplicates)
+// which returns flat SearchResult[]. DeduplicationService returns clustered groups —
+// need an adapter or a flat-result wrapper before migrating.
 export class BulkImportDuplication {
   constructor(private searchService: any) {}
 

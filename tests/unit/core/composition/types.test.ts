@@ -31,7 +31,7 @@ import type { RelationshipService } from '../../../../src/services/kg/Relationsh
 import type { SearchService } from '../../../../src/services/kg/SearchService.types';
 import type { SettingsService } from '../../../../src/services/kg/SettingsService';
 import type { UserService } from '../../../../src/services/kg/UserService';
-import type { WorkflowService } from '../../../../src/services/kg/WorkflowService';
+import type { AIWorkflowService } from '../../../../src/services/kg/AIWorkflowService';
 import type { EntityMergeService } from '../../../../src/services/kg/workflows/EntityMergeService';
 import type { ContactWorkflowService } from '../../../../src/services/kg/workflows/ContactWorkflowService';
 import type { ContactRelationService } from '../../../../src/services/kg/workflows/ContactRelationService';
@@ -133,7 +133,7 @@ describe('ElectronWorkflowServices', () => {
   it('extends WorkflowServices and adds workflowService', () => {
     expectTypeOf<
       ElectronWorkflowServices['workflowService']
-    >().toEqualTypeOf<WorkflowService>();
+    >().toEqualTypeOf<AIWorkflowService>();
     // Still has base fields
     expectTypeOf<
       ElectronWorkflowServices['entityMergeService']

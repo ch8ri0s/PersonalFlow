@@ -12,7 +12,7 @@ import type { SearchService } from '../../services/kg/SearchService.types';
 import type { IntelligenceService } from '../../services/kg/IntelligenceService.types';
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 
-import { WorkflowService } from '../../services/kg/WorkflowService';
+import { AIWorkflowService } from '../../services/kg/AIWorkflowService';
 import { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
 import { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
@@ -41,7 +41,7 @@ export async function initializeWorkflowServices(
     opikService: OpikService;
   }
 ): Promise<{
-  kgWorkflowService: WorkflowService;
+  kgWorkflowService: AIWorkflowService;
   kgEntityMergeService: EntityMergeService;
   kgContactWorkflowService: ContactWorkflowService;
   kgContactRelationService: ContactRelationService;
@@ -59,7 +59,7 @@ export async function initializeWorkflowServices(
     opikService,
   } = dependencies;
 
-  const kgWorkflowService = new WorkflowService(
+  const kgWorkflowService = new AIWorkflowService(
     db as any,
     kgEntityService,
     kgRelationshipService,
@@ -67,7 +67,7 @@ export async function initializeWorkflowServices(
     kgIntelligenceService
   );
   await kgWorkflowService.initialize();
-  logger.info('WorkflowService initialized');
+  logger.info('AIWorkflowService initialized');
 
   // Initialize repositories for merge operations
   const mergeHistoryRepo = new MergeHistoryRepository(db as any);

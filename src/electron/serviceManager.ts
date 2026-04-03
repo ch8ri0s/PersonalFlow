@@ -380,7 +380,7 @@ async function shutdownIntegrationServices(services: Services): Promise<void> {
  * Shutdown Knowledge Graph services in reverse dependency order
  */
 async function shutdownKgServices(services: Services): Promise<void> {
-  // WorkflowService depends on Entity, Relationship, Search, Intelligence
+  // AIWorkflowService depends on Entity, Relationship, Search, Intelligence
   if (services.kgWorkflowService) {
     await services.kgWorkflowService.shutdown();
   }

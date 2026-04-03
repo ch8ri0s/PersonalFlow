@@ -801,7 +801,7 @@ export interface Services {
   kgRelationshipService: RelationshipService | null; // RelationshipService - handles all relationships
   kgSearchService: SearchService | null; // SearchService - unified search
   kgIntelligenceService: IntelligenceService | null; // IntelligenceService - AI/ML features
-  kgWorkflowService: BaseService | null; // WorkflowService - business workflows
+  kgWorkflowService: BaseService | null; // AIWorkflowService - AI workflow execution and entity extraction
   kgEntityMergeService: EntityMergeServiceInterface | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: BaseService | null; // ContactWorkflowService - contact-specific workflows
   kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review

@@ -32,13 +32,17 @@ function createMockDbService(): {
 /**
  * Helper: create a mock prepared statement that returns given values.
  */
-function mockStatement(overrides: {
-  run?: ReturnType<typeof vi.fn>;
-  get?: ReturnType<typeof vi.fn>;
-  all?: ReturnType<typeof vi.fn>;
-} = {}) {
+function mockStatement(
+  overrides: {
+    run?: ReturnType<typeof vi.fn>;
+    get?: ReturnType<typeof vi.fn>;
+    all?: ReturnType<typeof vi.fn>;
+  } = {}
+) {
   return {
-    run: overrides.run ?? vi.fn().mockReturnValue({ changes: 0, lastInsertRowid: 0 }),
+    run:
+      overrides.run ??
+      vi.fn().mockReturnValue({ changes: 0, lastInsertRowid: 0 }),
     get: overrides.get ?? vi.fn().mockReturnValue(null),
     all: overrides.all ?? vi.fn().mockReturnValue([]),
     finalize: vi.fn(),
@@ -76,22 +80,11 @@ describe('ConnectorAnalyticsService', () => {
   });
 
   describe('Initialization', () => {
-    it('should create analytics table and indexes', async () => {
+    it('should initialize without creating tables (moved to migration)', async () => {
       await analyticsService.initialize();
 
-      // 4 prepare calls: 1 CREATE TABLE + 3 CREATE INDEX
-      expect(prepareSpy).toHaveBeenCalledTimes(4);
-
-      // First call is CREATE TABLE
-      const firstCall = prepareSpy.mock.calls[0][0] as string;
-      expect(firstCall).toContain('CREATE TABLE IF NOT EXISTS connector_analytics');
-
-      // Remaining calls are CREATE INDEX
-      const indexCalls = prepareSpy.mock.calls.slice(1).map((c: any[]) => c[0] as string);
-      expect(indexCalls).toHaveLength(3);
-      for (const sql of indexCalls) {
-        expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_analytics_');
-      }
+      // Table creation moved to migration 20260403000000 — initialize is now a no-op
+      expect(prepareSpy).not.toHaveBeenCalled();
     });
 
     it('should only initialize once', async () => {
@@ -181,7 +174,10 @@ describe('ConnectorAnalyticsService', () => {
               last_successful_sync: '2025-01-01T11:00:30Z',
             }),
           });
-        } else if (sql.includes('ORDER BY end_time DESC') && !sql.includes('success = 0')) {
+        } else if (
+          sql.includes('ORDER BY end_time DESC') &&
+          !sql.includes('success = 0')
+        ) {
           // Last sync query
           return mockStatement({
             get: vi.fn().mockReturnValue({
@@ -254,10 +250,12 @@ describe('ConnectorAnalyticsService', () => {
         callCount++;
         if (sql.includes('DISTINCT connector_name')) {
           return mockStatement({
-            all: vi.fn().mockReturnValue([
-              { connector_name: 'gmail' },
-              { connector_name: 'linkedin' },
-            ]),
+            all: vi
+              .fn()
+              .mockReturnValue([
+                { connector_name: 'gmail' },
+                { connector_name: 'linkedin' },
+              ]),
           });
         }
         // For getAnalytics queries, return minimal stats
@@ -507,8 +505,12 @@ describe('ConnectorAnalyticsService', () => {
 
       const syncs = await analyticsService.getRecentSyncs('gmail', 3);
 
-      expect(syncs[0].endTime.getTime()).toBeGreaterThan(syncs[1].endTime.getTime());
-      expect(syncs[1].endTime.getTime()).toBeGreaterThan(syncs[2].endTime.getTime());
+      expect(syncs[0].endTime.getTime()).toBeGreaterThan(
+        syncs[1].endTime.getTime()
+      );
+      expect(syncs[1].endTime.getTime()).toBeGreaterThan(
+        syncs[2].endTime.getTime()
+      );
     });
   });
 
@@ -560,7 +562,9 @@ describe('ConnectorAnalyticsService', () => {
         const firstDay = trends[0];
         const lastDay = trends[trends.length - 1];
 
-        expect(lastDay.avgResponseTime).toBeGreaterThan(firstDay.avgResponseTime);
+        expect(lastDay.avgResponseTime).toBeGreaterThan(
+          firstDay.avgResponseTime
+        );
       }
     });
   });

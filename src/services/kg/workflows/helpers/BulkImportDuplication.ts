@@ -7,13 +7,17 @@
 import type { ServiceResult } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
+import type { DeduplicationService } from '../deduplication/DeduplicationService';
 
-// TODO(A3.1): migrate to DeduplicationService.
-// Currently depends on DuplicateSearchService API (searchService.findDuplicates)
-// which returns flat SearchResult[]. DeduplicationService returns clustered groups —
-// need an adapter or a flat-result wrapper before migrating.
 export class BulkImportDuplication {
-  constructor(private searchService: any) {}
+  private deduplicationService?: DeduplicationService;
+
+  constructor(
+    private searchService: any,
+    deduplicationService?: DeduplicationService
+  ) {
+    this.deduplicationService = deduplicationService;
+  }
 
   /**
    * Find duplicate entity for deduplication
@@ -47,7 +51,32 @@ export class BulkImportDuplication {
   private async findDuplicateContact(
     data: Record<string, any>
   ): Promise<ServiceResult<Entity | null>> {
-    // Use findDuplicates from SearchService which searches Contact entities by properties
+    // Prefer DeduplicationService canonical pipeline when available
+    if (this.deduplicationService) {
+      const entity = {
+        id: '',
+        type: 'Contact',
+        name: `${data.first_name || ''} ${data.last_name || ''}`.trim(),
+        properties: {
+          first_name: data.first_name,
+          last_name: data.last_name,
+          email: data.email,
+        },
+      } as Entity;
+
+      const flatResult = await this.deduplicationService.findDuplicatesFlat(
+        entity,
+        { threshold: 0.7, entityType: 'Contact', maxCandidates: 1 }
+      );
+
+      if (flatResult.success && flatResult.data && flatResult.data.length > 0) {
+        return { success: true, data: flatResult.data[0] };
+      }
+
+      return { success: true, data: null };
+    }
+
+    // Fallback: legacy SearchService path
     const duplicateResult = await this.searchService.findDuplicates({
       entity_type: 'Contact',
       properties: {

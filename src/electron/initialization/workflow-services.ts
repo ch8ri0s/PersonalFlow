@@ -73,6 +73,11 @@ export async function initializeWorkflowServices(
   const mergeHistoryRepo = new MergeHistoryRepository(db as any);
   const snapshotRepo = new ContactSnapshotRepository(db as any);
 
+  // Initialize deduplication service early so EntityMergeService can use it
+  const deduplicationService = new DeduplicationService(db as any);
+  await deduplicationService.initialize();
+  logger.info('DeduplicationService initialized');
+
   const kgEntityMergeService = new EntityMergeService(db as any, {
     entityService: kgEntityService,
     relationshipService: kgRelationshipService,
@@ -80,6 +85,7 @@ export async function initializeWorkflowServices(
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    deduplicationService,
   });
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
@@ -109,9 +115,6 @@ export async function initializeWorkflowServices(
 
   // Initialize duplicate management
   const duplicateGroupRepo = new DuplicateGroupRepository(db as any);
-  const deduplicationService = new DeduplicationService(db as any);
-  await deduplicationService.initialize();
-  logger.info('DeduplicationService initialized');
 
   // Initialize ContactHydrationService for batch hydration of contacts with emails/phones
   const contactHydrationService = new ContactHydrationService(db as any);

@@ -93,4 +93,6 @@ export interface EntityMergeServiceDependencies {
   transactionManager: TransactionManager;
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
+  /** Optional DeduplicationService — when provided, findMergeCandidates uses the canonical pipeline */
+  deduplicationService?: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
 }

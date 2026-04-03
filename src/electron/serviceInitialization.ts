@@ -103,6 +103,7 @@ export async function initializeCSVImportServices(
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
+    validationService,
     transactionManager,
   } = dependencies;
 
@@ -124,6 +125,7 @@ export async function initializeCSVImportServices(
     kgSearchService,
     transactionManager
   );
+  bulkImportService.setValidationService(validationService);
 
   await Promise.all([
     csvParserService.initialize(),

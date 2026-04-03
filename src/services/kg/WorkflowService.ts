@@ -9,6 +9,7 @@ import type { Relation } from './RelationshipService.types';
 import { TransactionManager } from './TransactionManager';
 import { ValidationService } from './ValidationService';
 import type { OpikService } from './integrations/OpikService';
+import { WorkflowExecutionRepository } from '../../repositories/WorkflowExecutionRepository';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../utils/logger';
 
@@ -141,6 +142,7 @@ export class WorkflowService extends BaseService {
   private activeExecutions = new Map<string, WorkflowExecution>();
   private transactionManager: TransactionManager;
   private validationService: ValidationService;
+  private workflowRepo: WorkflowExecutionRepository;
 
   // OAuth configuration will be loaded from SecureConfigService
   private oauthConfig: any = null;
@@ -156,6 +158,7 @@ export class WorkflowService extends BaseService {
     super('WorkflowService', db);
     this.transactionManager = new TransactionManager(db);
     this.validationService = new ValidationService();
+    this.workflowRepo = new WorkflowExecutionRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -945,52 +948,19 @@ export class WorkflowService extends BaseService {
   }
 
   private async createWorkflowTables(): Promise<void> {
-    (this.db as any).db.exec(`
-      CREATE TABLE IF NOT EXISTS workflow_executions (
-        id TEXT PRIMARY KEY,
-        workflow_name TEXT NOT NULL,
-        status TEXT NOT NULL,
-        current_step TEXT,
-        context JSON,
-        results JSON,
-        error TEXT,
-        started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        completed_at DATETIME,
-        user_id TEXT
-      )
-    `);
-
-    (this.db as any).db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_workflow_executions_status ON workflow_executions(status)
-    `);
-
-    (this.db as any).db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_workflow_executions_user ON workflow_executions(user_id)
-    `);
+    this.workflowRepo.ensureTables();
   }
 
   private async storeWorkflowExecution(
     execution: WorkflowExecution
   ): Promise<void> {
-    const stmt = (this.db as any).db.prepare(`
-      INSERT OR REPLACE INTO workflow_executions (
-        id, workflow_name, status, current_step, context, results,
-        error, started_at, completed_at, user_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    stmt.run(
-      execution.id,
-      execution.workflow_name,
-      execution.status,
-      execution.current_step,
-      JSON.stringify(execution.context),
-      JSON.stringify(execution.results),
-      execution.error,
-      execution.started_at.toISOString(),
-      execution.completed_at?.toISOString(),
-      execution.user_id
-    );
+    this.workflowRepo.store({
+      ...execution,
+      current_step: execution.current_step ?? null,
+      error: execution.error ?? null,
+      completed_at: execution.completed_at ?? null,
+      user_id: execution.user_id ?? null,
+    });
   }
 
   protected async execute<T>(

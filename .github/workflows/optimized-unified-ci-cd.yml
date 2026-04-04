@@ -1,8 +1,6 @@
 name: CI/CD
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   release:
@@ -168,7 +166,7 @@ jobs:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     needs: [tests, build]
-    if: github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && needs.build.result == 'success'
+    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && needs.build.result == 'success'
     strategy:
       matrix:
         include:

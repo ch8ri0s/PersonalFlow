@@ -83,14 +83,36 @@ function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
   return prefixes.sort();
 }
 
+/**
+ * Extract channels registered directly via ipcMain.handle() in a file.
+ * Matches: ipcMain.handle('channel-name', ...)
+ */
+function extractMainProcessChannels(filePath: string): string[] {
+  const content = readFileSync(filePath, 'utf-8');
+  const channels: string[] = [];
+  const regex = /ipcMain\.handle\(\s*'([^']+)'/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(content)) !== null) {
+    channels.push(match[1]);
+  }
+  return channels;
+}
+
 // ---------------------------------------------------------------------------
 // Paths and extracted data
 // ---------------------------------------------------------------------------
 
 const ROOT = process.cwd();
 const HANDLER_DIR = join(ROOT, 'src/electron/handlers/migrated');
+const MAIN_INDEX_PATH = join(ROOT, 'src/main/index.ts');
 const PRELOAD_PATH = join(ROOT, 'src/main/preload.ts');
-const registeredChannels = extractHandlerChannels(HANDLER_DIR);
+
+// Merge factory-registered channels + main-process channels
+const factoryChannels = extractHandlerChannels(HANDLER_DIR);
+const mainProcessChannels = extractMainProcessChannels(MAIN_INDEX_PATH);
+const registeredChannels = [
+  ...new Set([...factoryChannels, ...mainProcessChannels]),
+].sort();
 
 // ---------------------------------------------------------------------------
 // Tests

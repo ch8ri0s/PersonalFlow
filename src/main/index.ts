@@ -6,7 +6,9 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import dotenv from 'dotenv';
 
-// Load environment variables from .env files
+// Load environment variables from .env files (dev only — .env.local doesn't exist in packaged apps).
+// Note: GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI are injected at build time via Vite `define`
+// in electron.vite.config.js, so this runtime loading is only needed for other env vars.
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
 

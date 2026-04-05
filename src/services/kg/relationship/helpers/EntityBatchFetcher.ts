@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityBatchFetcher - Handles batch fetching of entities to prevent N+1 queries
- * Extracted from RelationshipNetworkService to reduce complexity
+ * EntityBatchFetcher - Handles batch fetching of entities to prevent N+1 queries.
+ * Delegates to EntityRepository for all database access.
  */
 
+import type { EntityRepository } from '../../../../repositories/EntityRepository';
 import type { DatabaseService } from '../../../../types/services';
 
 /**
- * Batch fetches entities by IDs (prevents N+1 queries)
+ * Batch fetches entities by IDs (prevents N+1 queries).
+ * Delegates to EntityRepository.batchGetByIds.
  *
- * Handles better-sqlite3 bug workaround: Filters is_current in application code
- * instead of in WHERE clause, as the bug causes is_current to be ignored.
- *
- * @param db - Database service instance
+ * @param dbOrRepo - DatabaseService (legacy) or EntityRepository
  * @param ids - Array of entity IDs to fetch
- * @param rowToEntity - Function to convert database row to entity
+ * @param rowToEntity - Function to convert database row to entity (legacy, ignored when repo is used)
  * @returns Array of entities (only is_current=1 rows)
  */
 export async function batchGetEntities(
-  db: DatabaseService,
+  dbOrRepo: DatabaseService | EntityRepository,
   ids: string[],
   rowToEntity: (row: any) => any
 ): Promise<any[]> {
@@ -26,6 +25,13 @@ export async function batchGetEntities(
     return [];
   }
 
+  // Check if we got an EntityRepository (has batchGetByIds)
+  if ('batchGetByIds' in dbOrRepo) {
+    return (dbOrRepo as EntityRepository).batchGetByIds(ids);
+  }
+
+  // Legacy path: raw DatabaseService — kept for backward compat during migration
+  const db = dbOrRepo as DatabaseService;
   const dbInstance = db.db;
   if (!dbInstance) {
     throw new Error('Database not initialized');
@@ -37,31 +43,19 @@ export async function batchGetEntities(
 
   for (let i = 0; i < uniqueIds.length; i += chunkSize) {
     const chunk = uniqueIds.slice(i, i + chunkSize);
-    const entities = await fetchChunk(dbInstance, chunk, rowToEntity);
-    allEntities.push(...entities);
+    const placeholders = chunk.map(() => '?').join(',');
+
+    const stmt = dbInstance.prepare(`
+      SELECT * FROM entities
+      WHERE id IN (${placeholders})
+    `);
+
+    const rows = stmt.all(...chunk) as any[];
+
+    // Application-level filtering for is_current (bug workaround)
+    const activeRows = rows.filter((row) => row.is_current === 1);
+    allEntities.push(...activeRows.map((row) => rowToEntity(row)));
   }
 
   return allEntities;
-}
-
-/**
- * Fetches a single chunk of entities
- */
-async function fetchChunk(
-  dbInstance: any,
-  chunk: string[],
-  rowToEntity: (row: any) => any
-): Promise<any[]> {
-  const placeholders = chunk.map(() => '?').join(',');
-
-  const stmt = dbInstance.prepare(`
-    SELECT * FROM entities
-    WHERE id IN (${placeholders})
-  `);
-
-  const rows = stmt.all(...chunk) as any[];
-
-  // Application-level filtering for is_current (bug workaround)
-  const activeRows = rows.filter((row) => row.is_current === 1);
-  return activeRows.map((row) => rowToEntity(row));
 }

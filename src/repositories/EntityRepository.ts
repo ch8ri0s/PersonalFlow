@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines */
 /**
  * Entity Repository Implementation
  * Handles all database operations for Knowledge Graph entities
@@ -356,6 +357,21 @@ export class EntityRepository
     return rows.map((row) => mapRowToEntity(row));
   }
 
+  /**
+   * Get all versions of an entity ordered by creation date (newest first).
+   * Includes soft-deleted versions — used by EntityServiceFacade.getEntityHistory.
+   */
+  async getEntityHistory(id: string): Promise<Entity[]> {
+    const sql = `
+      SELECT * FROM entities
+      WHERE id = ?
+      ORDER BY created_at DESC
+    `;
+
+    const rows = this.executeQuery<any>(sql, [id]);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
   /** Synchronous embedding update for use within transactions */
   updateEmbeddingSync(id: string, embedding: Buffer): boolean {
     const sql = `
@@ -399,6 +415,61 @@ export class EntityRepository
     });
   }
 
+  /**
+   * Update all embedding-related fields on an entity.
+   * Used by TransformersService which sets model, version, dimensions, and timestamp.
+   */
+  updateEmbeddingFull(
+    id: string,
+    data: {
+      embedding: Buffer;
+      embeddingModel: string;
+      embeddingVersion: string;
+      embeddingDimensions: number;
+    }
+  ): boolean {
+    const sql = `
+      UPDATE entities
+      SET embedding = ?,
+          embedding_model = ?,
+          embedding_version = ?,
+          embedding_generated_at = CURRENT_TIMESTAMP,
+          embedding_dimensions = ?,
+          updated_at = ?
+      WHERE id = ?
+    `;
+    const result = this.executeStatement(sql, [
+      data.embedding,
+      data.embeddingModel,
+      data.embeddingVersion,
+      data.embeddingDimensions,
+      new Date().toISOString(),
+      id,
+    ]);
+    return result.changes > 0;
+  }
+
+  /**
+   * Find entities that have embeddings, returning raw embedding data.
+   * Used by TransformersService.findSimilar() for vector comparison.
+   */
+  findWithEmbeddings(): Array<{
+    id: string;
+    embedding: Buffer;
+    embedding_dimensions: number;
+  }> {
+    const sql = `
+      SELECT id, embedding, embedding_dimensions
+      FROM entities
+      WHERE embedding IS NOT NULL AND is_current = 1
+    `;
+    return this.executeQuery<{
+      id: string;
+      embedding: Buffer;
+      embedding_dimensions: number;
+    }>(sql);
+  }
+
   async findWithoutEmbeddings(
     type?: string,
     limit: number = 100
@@ -436,6 +507,50 @@ export class EntityRepository
 
     const rows = this.executeQuery<{ type: string }>(sql);
     return rows.map((row) => row.type);
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Service-helper query methods (migrated from raw DB helpers)
+  // ──────────────────────────────────────────────────────────────
+
+  /**
+   * Batch fetch entities by IDs with chunking.
+   * Migrated from EntityBatchFetcher.batchGetEntities.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  batchGetByIds(ids: string[]): Entity[] {
+    if (ids.length === 0) return [];
+
+    const uniqueIds = Array.from(new Set(ids));
+    const chunkSize = 500;
+    const allEntities: Entity[] = [];
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const rows = this.executeQuery<any>(
+        `SELECT * FROM entities WHERE id IN (${placeholders})`,
+        chunk
+      );
+
+      // Application-level filtering for is_current (bug workaround)
+      const activeRows = rows.filter((row) => row.is_current === 1);
+      allEntities.push(...activeRows.map((row) => mapRowToEntity(row)));
+    }
+
+    return allEntities;
+  }
+
+  /**
+   * Check if an entity exists and is active.
+   * Migrated from RelationValidationHelper.verifyEntitiesExist (simplified).
+   */
+  entityExists(id: string): boolean {
+    const sql = 'SELECT 1 FROM entities WHERE id = ? AND is_current = 1';
+    const result = this.executeQueryOne(sql, [id]);
+    return result !== null;
   }
 
   /**
@@ -501,5 +616,99 @@ export class EntityRepository
       mapRowToEntity.bind(this),
       limit
     );
+  }
+
+  /**
+   * Get tag entities with usage counts (number of active tagged_with relations).
+   * Used by tag:list handler.
+   */
+  getTagsWithUsageCount(options?: {
+    sortBy?: 'usage_count' | 'name';
+    order?: 'ASC' | 'DESC';
+    limit?: number;
+  }): Array<Entity & { usage_count: number }> {
+    const sortBy = options?.sortBy === 'name' ? 'e.name' : 'usage_count';
+    const order = options?.order === 'ASC' ? 'ASC' : 'DESC';
+    const limit = options?.limit ?? 50;
+
+    const sql = `
+      SELECT e.id, e.type, e.name, e.properties, e.is_current,
+             e.created_at, e.updated_at,
+             COUNT(r.id) as usage_count
+      FROM entities e
+      LEFT JOIN relations r ON r.to_entity_id = e.id
+        AND r.relation_type = 'tagged_with' AND r.is_current = 1
+      WHERE e.type = 'Tag' AND e.is_current = 1
+      GROUP BY e.id
+      ORDER BY ${sortBy} ${order}
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<any>(sql, [limit]);
+    return rows.map((row) => ({
+      ...mapRowToEntity(row),
+      usage_count: row.usage_count,
+    }));
+  }
+
+  /**
+   * Get unique tags from Contact/Company entities' properties.tags arrays.
+   * Used by contact:getAvailableTags handler.
+   */
+  getAvailableTags(options?: { search?: string; limit?: number }): string[] {
+    const limit = options?.limit ?? 50;
+    const searchClause = options?.search
+      ? 'AND LOWER(json_each.value) LIKE LOWER(?)'
+      : '';
+    const params: any[] = options?.search
+      ? [`%${options.search}%`, limit]
+      : [limit];
+
+    const sql = `
+      WITH extracted_tags AS (
+        SELECT DISTINCT json_each.value as tag
+        FROM entities,
+             json_each(json_extract(entities.properties, '$.tags'))
+        WHERE entities.type IN ('Contact', 'Company')
+          AND entities.deleted_at IS NULL
+          AND entities.is_current = 1
+          AND json_valid(entities.properties)
+          AND json_type(entities.properties, '$.tags') = 'array'
+          AND json_each.value IS NOT NULL
+          ${searchClause}
+      )
+      SELECT tag FROM extracted_tags
+      ORDER BY tag ASC
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<{ tag: string }>(sql, params);
+    return rows.map((row) => row.tag).filter(Boolean);
+  }
+
+  /**
+   * Count total unique tags from Contact/Company entities.
+   */
+  getAvailableTagCount(search?: string): number {
+    const searchClause = search
+      ? 'AND LOWER(json_each.value) LIKE LOWER(?)'
+      : '';
+    const params = search ? [`%${search}%`] : [];
+
+    const sql = `
+      SELECT COUNT(DISTINCT json_each.value) as total
+      FROM entities,
+           json_each(json_extract(entities.properties, '$.tags'))
+      WHERE entities.type IN ('Contact', 'Company')
+        AND entities.deleted_at IS NULL
+        AND entities.is_current = 1
+        AND json_valid(entities.properties)
+        AND json_type(entities.properties, '$.tags') = 'array'
+        AND json_each.value IS NOT NULL
+        ${searchClause}
+    `;
+
+    const result = this.executeQueryOne<{ total: number }>(sql, params);
+    return result?.total ?? 0;
   }
 }

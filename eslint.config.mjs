@@ -7,7 +7,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import eslintJs from '@eslint/js';
 
-export default [eslintJs.configs.recommended, {
+export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
   // Limit lint target files to TypeScript only to avoid TS parser on JS files
   files: ['**/*.ts', '**/*.tsx'],
   languageOptions: {

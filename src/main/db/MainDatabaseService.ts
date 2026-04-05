@@ -646,6 +646,15 @@ export class MainDatabaseService {
   }
 
   /**
+   * Set a SQLite pragma value.
+   * Exposed to avoid callers reaching into private db handle.
+   */
+  setPragma(pragma: string): void {
+    if (!this._db) throw new Error('Database not initialized');
+    this._db.pragma(pragma);
+  }
+
+  /**
    * Set slow query threshold for performance monitoring
    * @param thresholdMs - Threshold in milliseconds (default: 100ms)
    */

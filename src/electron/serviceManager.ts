@@ -10,27 +10,17 @@ import { app } from 'electron';
 import { logger, logError } from '../utils/logger';
 import { showErrorDialog } from './windowManager';
 import { Services } from '../types/serviceManager';
-import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { paths } from './appSetup';
 
 // Import only types needed for serviceManager
 import type { EntityService } from '../services/kg/EntityService.types';
 import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { initializeAIConfig } from '../config/ai.config';
-import { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
-import { NoteFileService } from '../services/kg/NoteFileService';
 
-// Import phase initialization functions from extracted module
-import {
-  initializeDatabaseAndSupport,
-  initializeCoreKgServices,
-  initializeIntelligenceServices,
-  initializeWorkflowServices,
-  initializeCSVImportServices,
-  initializeUserServices,
-  initializeIntegrationServices,
-  createServicesObject,
-} from './serviceInitialization';
+// Composition root
+import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
+import { ElectronAdapter } from '../core/composition/adapters/ElectronAdapter';
+import { toLegacyServices } from '../core/composition/legacyBridge';
 
 import type { AIProviderManager } from '../services/ai/AIProviderManager';
 import type { HardwareProfile } from '../services/ai/HardwareCompatibilityService';
@@ -170,20 +160,20 @@ async function applyHardwareProfile(
 
 // Service instances
 let services: Services | null = null;
-let isInitializing = false;
 let initializationComplete = false;
+/** Stored promise so concurrent callers await the same work — no spin-wait needed. */
+let initializationPromise: Promise<Services> | null = null;
+/** Stored registry instance so shutdown() can delegate to it. */
+let activeRegistry: CoreServiceRegistry | null = null;
 
 /**
- * Check if services are already initialized or initializing
- * Returns services if already available, null otherwise
+ * Check if services are already initialized or initializing.
+ * Returns services if already available, or awaits the in-flight promise.
  */
 async function checkInitializationStatus(): Promise<Services | null> {
-  if (isInitializing) {
+  if (initializationPromise) {
     logger.info('KG services are already initializing, waiting...');
-    while (isInitializing) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return services!;
+    return initializationPromise;
   }
 
   if (initializationComplete && services) {
@@ -205,20 +195,6 @@ function handleInitializationFailure(error: unknown): never {
   );
   app.quit();
   throw error;
-}
-
-/**
- * Initialize AI configuration and database
- */
-async function initializeAIConfigAndDatabase(): Promise<MainDatabaseService> {
-  initializeAIConfig();
-  logger.info('AI configuration initialized');
-
-  const db = new MainDatabaseService(paths.dbPath);
-  await db.initialize();
-  logger.info('Database initialized', { path: paths.dbPath });
-
-  return db;
 }
 
 /**
@@ -258,167 +234,72 @@ function injectEntityEmbeddingService(
 async function initializeAllServices(): Promise<Services> {
   logger.info('Starting Knowledge Graph service initialization...');
 
-  // Phase 1: AI config and database
-  const db = await initializeAIConfigAndDatabase();
+  // Phase 1: AI config
+  initializeAIConfig();
+  logger.info('AI configuration initialized');
 
-  // Phase 2: Supporting services
-  const {
-    transactionManager,
-    validationService,
-    htmlParserService,
-    structuredOutputValidator,
-  } = await initializeDatabaseAndSupport(db);
-
-  // Phase 3: Core KG services
-  const { kgEntityService, kgRelationshipService, kgSearchService } =
-    await initializeCoreKgServices(db, transactionManager);
-
-  // Phase 4: Intelligence services
-  const {
-    entityEmbeddingService,
-    kgIntelligenceService,
-    repositoryManager,
-    aiProcessManager,
-    aiProviderManager,
-  } = await initializeIntelligenceServices(db, {
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    htmlParserService,
-    structuredOutputValidator,
+  // Phase 2-4: Shared services via CoreServiceRegistry
+  // skipSharedWorkflows=true: ElectronAdapter builds its own workflow instances
+  // with AI dependencies wired in — building shared ones would be wasted work.
+  const registry = new CoreServiceRegistry();
+  activeRegistry = registry;
+  const shared = await registry.bootstrap({
+    dbPath: paths.dbPath,
+    skipSharedWorkflows: true,
   });
 
-  // Phase 4.5: Inject EntityEmbeddingService into EntityService (after initialization)
-  injectEntityEmbeddingService(kgEntityService, entityEmbeddingService);
+  // Phase 5-7: Electron-specific services via ElectronAdapter
+  const adapter = new ElectronAdapter();
+  const electron = await adapter.bootstrap(shared, {
+    notesPath: paths.notesPath,
+  });
 
-  // Phase 5: User services
-  const { kgSettingsService, kgUserService } = await initializeUserServices(
-    db,
-    kgEntityService,
-    transactionManager
+  // Phase 4.5: Inject EntityEmbeddingService (after intelligence init)
+  injectEntityEmbeddingService(
+    electron.kgCore.entityService,
+    electron.intelligence.entityEmbeddingService
   );
 
   // Phase 5.5/5.6: Hardware compatibility check (Story 23.0)
-  await applyHardwareProfile(kgSettingsService, aiProviderManager);
+  await applyHardwareProfile(
+    electron.userSettings.settingsService,
+    electron.intelligence.aiProviderManager
+  );
 
-  // Phase 6: Integration services
-  const {
-    gmailService,
-    gmailScanService,
-    linkedinService,
-    opikService,
-    postHogService,
-    appleSyncService,
-    macContactsChangeService,
-    writeBackQueueService,
-    conflictDetectionService,
-    navigationTrackingService,
-    networkStatusService,
-    offlineQueueService,
-  } = await initializeIntegrationServices(db, {
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    kgSettingsService,
-    transactionManager,
-  });
+  // Phase 7.7: Wire activity registry into workflow services (Story 15.3)
+  (electron.integrations.gmailScanService as any).setActivityRegistry(
+    electron.activityRegistryService
+  );
+  (electron.csvImport.bulkImportService as any).setActivityRegistry(
+    electron.activityRegistryService
+  );
+  (electron.workflows.deduplicationService as any).setActivityRegistry(
+    electron.activityRegistryService
+  );
+  (electron.intelligence.intelligenceService as any).setActivityRegistry(
+    electron.activityRegistryService
+  );
 
-  // Phase 7: Workflow services (after opikService)
-  const {
-    kgWorkflowService,
-    kgEntityMergeService,
-    kgContactWorkflowService,
-    kgContactRelationService,
-    kgDuplicateReviewService,
-    contactHydrationService,
-    deduplicationService,
-  } = await initializeWorkflowServices(db, {
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    kgIntelligenceService,
-    transactionManager,
-    validationService,
-    opikService,
-  });
-
-  // Phase 7.5: CSV Import services
-  const {
-    csvParserService,
-    columnMappingService,
-    duplicateDetectionService,
-    bulkImportService,
-  } = await initializeCSVImportServices(db, {
-    repositoryManager,
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    validationService,
-    transactionManager,
-  });
-
-  // Phase 7.7: Activity Registry (Story 15.1)
-  const activityRegistryService = new ActivityRegistryService({ db: db.db });
-
-  // Story 15.3: Wire activity registry into all workflow services
-  gmailScanService.setActivityRegistry(activityRegistryService);
-  bulkImportService.setActivityRegistry(activityRegistryService);
-  deduplicationService.setActivityRegistry(activityRegistryService);
-  kgIntelligenceService.setActivityRegistry(activityRegistryService);
-
-  // Phase 7.8: Note File Service (Story 17.1) — notes stored as .md files on disk
-  const noteFileService = new NoteFileService(paths.notesPath);
-  logger.info('NoteFileService initialized', { notesDir: paths.notesPath });
-
-  // Wire NoteFileService into ContactWorkflowService for atomic note operations
-  kgContactWorkflowService.setNoteFileService(noteFileService);
+  // Phase 7.8: Wire NoteFileService into ContactWorkflowService
+  (electron.workflows.contactWorkflowService as any).setNoteFileService(
+    electron.noteFileService
+  );
 
   // Check for user-configured notes path override
   const storedNotesPath =
-    await kgSettingsService?.getSetting('storage.notesPath');
+    await electron.userSettings.settingsService?.getSetting(
+      'storage.notesPath'
+    );
   if (storedNotesPath?.success && storedNotesPath.data) {
     const customNotesPath = storedNotesPath.data as string;
-    noteFileService.updateNotesDir(customNotesPath);
+    (electron.noteFileService as any).updateNotesDir(customNotesPath);
     logger.info('NoteFileService path overridden from settings', {
       notesDir: customNotesPath,
     });
   }
 
-  // Phase 8: Create services object
-  return createServicesObject(db, {
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    kgIntelligenceService,
-    kgWorkflowService,
-    kgEntityMergeService,
-    kgContactWorkflowService,
-    kgContactRelationService,
-    kgDuplicateReviewService,
-    contactHydrationService,
-    kgSettingsService,
-    kgUserService,
-    gmailService,
-    gmailScanService,
-    linkedinService,
-    opikService,
-    postHogService,
-    appleSyncService,
-    macContactsChangeService,
-    writeBackQueueService,
-    conflictDetectionService,
-    csvParserService,
-    columnMappingService,
-    duplicateDetectionService,
-    bulkImportService,
-    validationService,
-    aiProcessManager,
-    navigationTrackingService,
-    networkStatusService,
-    offlineQueueService,
-    activityRegistryService,
-    noteFileService,
-  });
+  // Phase 8: Map to legacy Services bag for handler compatibility
+  return toLegacyServices(electron);
 }
 
 /**
@@ -430,17 +311,21 @@ export async function initializeServices(): Promise<Services> {
     return existingServices;
   }
 
-  isInitializing = true;
+  initializationPromise = initializeAllServices().then(
+    (result) => {
+      services = result;
+      logInitializationSuccess();
+      initializationPromise = null;
+      return result;
+    },
+    (error) => {
+      initializationPromise = null;
+      activeRegistry = null;
+      handleInitializationFailure(error);
+    }
+  );
 
-  try {
-    services = await initializeAllServices();
-    logInitializationSuccess();
-    return services;
-  } catch (error) {
-    handleInitializationFailure(error);
-  } finally {
-    isInitializing = false;
-  }
+  return initializationPromise!;
 }
 
 /**
@@ -495,7 +380,7 @@ async function shutdownIntegrationServices(services: Services): Promise<void> {
  * Shutdown Knowledge Graph services in reverse dependency order
  */
 async function shutdownKgServices(services: Services): Promise<void> {
-  // WorkflowService depends on Entity, Relationship, Search, Intelligence
+  // AIWorkflowService depends on Entity, Relationship, Search, Intelligence
   if (services.kgWorkflowService) {
     await services.kgWorkflowService.shutdown();
   }
@@ -570,8 +455,13 @@ export async function shutdownServices(): Promise<void> {
     // Phase 2: Shutdown KG services in reverse dependency order
     await shutdownKgServices(services);
 
-    // Phase 3: Shutdown database
-    await shutdownDatabase(services);
+    // Phase 3: Shutdown database via registry (closes DB + clears registry state)
+    if (activeRegistry) {
+      await activeRegistry.shutdown();
+      activeRegistry = null;
+    } else {
+      await shutdownDatabase(services);
+    }
 
     // Phase 4: Clear state
     services = null;

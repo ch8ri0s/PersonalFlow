@@ -10,8 +10,9 @@ import type { ActivityRegistryService } from '../services/kg/orchestration/Activ
 import type { NoteFileService } from '../services/kg/NoteFileService';
 
 /**
- * Interface defining all available services in the application
- * Knowledge Graph-first architecture with 7 core KG services
+ * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
+ * This interface exists for backward compatibility with IPC handlers.
+ * Owner: Epic A1. Exit condition: all handlers accept typed containers (Epic A3).
  */
 export interface Services {
   // Core Infrastructure
@@ -26,7 +27,7 @@ export interface Services {
   kgRelationshipService: any | null; // RelationshipService - handles all relationships
   kgSearchService: any | null; // SearchService - unified search
   kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
-  kgWorkflowService: any | null; // WorkflowService - business workflows
+  kgWorkflowService: any | null; // AIWorkflowService - AI workflow execution and entity extraction
   kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgContactRelationService: any | null; // ContactRelationService - contact relationship management

@@ -1109,6 +1109,302 @@ describe('RelationRepository', () => {
     });
   });
 
+  describe('queryRelations (migrated helper method)', () => {
+    let contact1Id: string;
+    let contact2Id: string;
+    let email1Id: string;
+    let email2Id: string;
+
+    beforeEach(async () => {
+      contact1Id = createEntity('Contact', 'Alice');
+      contact2Id = createEntity('Contact', 'Bob');
+      email1Id = createEntity('Email', 'alice@example.com');
+      email2Id = createEntity('Email', 'bob@example.com');
+
+      await repository.create({
+        from_entity_id: contact1Id,
+        to_entity_id: email1Id,
+        relation_type: 'has_email',
+      });
+      await repository.create({
+        from_entity_id: contact2Id,
+        to_entity_id: email2Id,
+        relation_type: 'has_email',
+      });
+    });
+
+    it('should query all active relations', () => {
+      const results = repository.queryRelations({});
+      expect(results).toHaveLength(2);
+    });
+
+    it('should filter by from_entity_id', () => {
+      const results = repository.queryRelations({
+        from_entity_id: contact1Id,
+      });
+      expect(results).toHaveLength(1);
+      expect(results[0].from_entity_id).toBe(contact1Id);
+    });
+
+    it('should filter by to_entity_id', () => {
+      const results = repository.queryRelations({
+        to_entity_id: email2Id,
+      });
+      expect(results).toHaveLength(1);
+      expect(results[0].to_entity_id).toBe(email2Id);
+    });
+
+    it('should filter by relation_type', () => {
+      const results = repository.queryRelations({
+        relation_type: 'has_email',
+      });
+      expect(results).toHaveLength(2);
+    });
+
+    it('should respect limit', () => {
+      const results = repository.queryRelations({ limit: 1 });
+      expect(results).toHaveLength(1);
+    });
+
+    it('should exclude soft-deleted relations by default', async () => {
+      const all = repository.queryRelations({});
+      expect(all).toHaveLength(2);
+
+      await repository.softDelete(all[0].id);
+
+      const afterDelete = repository.queryRelations({});
+      expect(afterDelete).toHaveLength(1);
+    });
+
+    it('should include soft-deleted when is_current is false', async () => {
+      const all = repository.queryRelations({});
+      await repository.softDelete(all[0].id);
+
+      const deleted = repository.queryRelations({ is_current: false });
+      expect(deleted).toHaveLength(1);
+      expect(deleted[0].is_current).toBe(false);
+    });
+  });
+
+  describe('getEntityRelationsByDirection (migrated helper method)', () => {
+    let contactId: string;
+    let emailId: string;
+    let companyId: string;
+
+    beforeEach(async () => {
+      contactId = createEntity('Contact', 'Alice');
+      emailId = createEntity('Email', 'alice@test.com');
+      companyId = createEntity('Company', 'Acme');
+
+      // contact -> email (outgoing from contact)
+      await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: emailId,
+        relation_type: 'has_email',
+      });
+      // company -> contact (incoming to contact)
+      await repository.create({
+        from_entity_id: companyId,
+        to_entity_id: contactId,
+        relation_type: 'employs',
+      });
+    });
+
+    it('should get outgoing relations', () => {
+      const results = repository.getEntityRelationsByDirection(
+        contactId,
+        'outgoing'
+      );
+      expect(results).toHaveLength(1);
+      expect(results[0].relation_type).toBe('has_email');
+    });
+
+    it('should get incoming relations', () => {
+      const results = repository.getEntityRelationsByDirection(
+        contactId,
+        'incoming'
+      );
+      expect(results).toHaveLength(1);
+      expect(results[0].relation_type).toBe('employs');
+    });
+
+    it('should get both directions', () => {
+      const results = repository.getEntityRelationsByDirection(
+        contactId,
+        'both'
+      );
+      expect(results).toHaveLength(2);
+    });
+
+    it('should exclude soft-deleted relations', async () => {
+      const all = repository.getEntityRelationsByDirection(contactId, 'both');
+      await repository.softDelete(all[0].id);
+
+      const afterDelete = repository.getEntityRelationsByDirection(
+        contactId,
+        'both'
+      );
+      expect(afterDelete).toHaveLength(1);
+    });
+  });
+
+  describe('relationExists (migrated helper method)', () => {
+    let contactId: string;
+    let emailId: string;
+
+    beforeEach(async () => {
+      contactId = createEntity('Contact', 'Alice');
+      emailId = createEntity('Email', 'alice@test.com');
+
+      await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: emailId,
+        relation_type: 'has_email',
+      });
+    });
+
+    it('should return true for existing active relation', () => {
+      expect(repository.relationExists(contactId, emailId, 'has_email')).toBe(
+        true
+      );
+    });
+
+    it('should return false for non-existent relation', () => {
+      expect(repository.relationExists(contactId, emailId, 'has_phone')).toBe(
+        false
+      );
+    });
+
+    it('should return false for soft-deleted relation', async () => {
+      const rels = repository.getEntityRelationsByDirection(
+        contactId,
+        'outgoing'
+      );
+      await repository.softDelete(rels[0].id);
+
+      expect(repository.relationExists(contactId, emailId, 'has_email')).toBe(
+        false
+      );
+    });
+  });
+
+  describe('fetchRelationChunk (migrated helper method)', () => {
+    let contact1Id: string;
+    let contact2Id: string;
+    let email1Id: string;
+    let email2Id: string;
+    let phoneId: string;
+
+    beforeEach(async () => {
+      contact1Id = createEntity('Contact', 'Alice');
+      contact2Id = createEntity('Contact', 'Bob');
+      email1Id = createEntity('Email', 'alice@test.com');
+      email2Id = createEntity('Email', 'bob@test.com');
+      phoneId = createEntity('Phone', '+1234567890');
+
+      await repository.create({
+        from_entity_id: contact1Id,
+        to_entity_id: email1Id,
+        relation_type: 'has_email',
+      });
+      await repository.create({
+        from_entity_id: contact1Id,
+        to_entity_id: phoneId,
+        relation_type: 'has_phone',
+      });
+      await repository.create({
+        from_entity_id: contact2Id,
+        to_entity_id: email2Id,
+        relation_type: 'has_email',
+      });
+    });
+
+    it('should group relations by from_entity_id', () => {
+      const result = repository.fetchRelationChunk([contact1Id, contact2Id]);
+      expect(result[contact1Id]).toHaveLength(2);
+      expect(result[contact2Id]).toHaveLength(1);
+    });
+
+    it('should filter by relation types', () => {
+      const result = repository.fetchRelationChunk(
+        [contact1Id, contact2Id],
+        ['has_email']
+      );
+      expect(result[contact1Id]).toHaveLength(1);
+      expect(result[contact1Id][0].relation_type).toBe('has_email');
+    });
+
+    it('should return empty arrays for entities with no matching relations', () => {
+      const noRelationId = createEntity('Contact', 'Nobody');
+      const result = repository.fetchRelationChunk([noRelationId]);
+      expect(result[noRelationId]).toEqual([]);
+    });
+
+    it('should return empty object for empty input', () => {
+      const result = repository.fetchRelationChunk([]);
+      expect(result).toEqual({});
+    });
+  });
+
+  describe('getRelationshipStats (migrated helper method)', () => {
+    let contactId: string;
+
+    beforeEach(async () => {
+      contactId = createEntity('Contact', 'Alice');
+      const email1 = createEntity('Email', 'alice@test.com');
+      const email2 = createEntity('Email', 'alice@work.com');
+      const phone = createEntity('Phone', '+1234567890');
+      const company = createEntity('Company', 'Acme');
+
+      // Outgoing: 2 emails + 1 phone = 3
+      await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: email1,
+        relation_type: 'has_email',
+      });
+      await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: email2,
+        relation_type: 'has_email',
+      });
+      await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: phone,
+        relation_type: 'has_phone',
+      });
+      // Incoming: 1 employs
+      await repository.create({
+        from_entity_id: company,
+        to_entity_id: contactId,
+        relation_type: 'employs',
+      });
+    });
+
+    it('should return correct totals', () => {
+      const stats = repository.getRelationshipStats(contactId);
+      expect(stats.total).toBe(4);
+      expect(stats.outgoing).toBe(3);
+      expect(stats.incoming).toBe(1);
+    });
+
+    it('should return correct byType breakdown', () => {
+      const stats = repository.getRelationshipStats(contactId);
+      expect(stats.byType).toEqual({
+        has_email: 2,
+        has_phone: 1,
+      });
+    });
+
+    it('should return zeros for entity with no relations', () => {
+      const lonelyId = createEntity('Contact', 'Lonely');
+      const stats = repository.getRelationshipStats(lonelyId);
+      expect(stats.total).toBe(0);
+      expect(stats.outgoing).toBe(0);
+      expect(stats.incoming).toBe(0);
+      expect(stats.byType).toEqual({});
+    });
+  });
+
   describe('Edge Cases', () => {
     it('should handle special characters in relation properties', async () => {
       const contactId = createEntity('Contact', 'Test');

@@ -8,6 +8,10 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 export default [
+  // Global ignores — directories outside the main TypeScript project
+  {
+    ignores: ['apps/**'],
+  },
   // Base configuration for all files
   {
     files: ['**/*.{ts,tsx,js,jsx}'],
@@ -89,7 +93,7 @@ export default [
       // React rules
       'react/prop-types': 'off',
       'react/jsx-max-depth': ['error', { max: 6 }],
-      'react/jsx-max-props-per-line': ['warn', { maximum: 3 }],
+      'react/jsx-max-props-per-line': 'off', // Prettier controls prop formatting
       'react/function-component-definition': [
         'error',
         {

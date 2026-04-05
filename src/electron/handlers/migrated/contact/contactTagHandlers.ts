@@ -12,6 +12,7 @@ import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
+import { EntityRepository } from '../../../../repositories/EntityRepository';
 
 /**
  * Update tags request params
@@ -175,7 +176,7 @@ export function registerContactTagHandlers(
         limit: params.limit,
       });
 
-      if (!services.db?.db?.prepare) {
+      if (!services.db) {
         return {
           success: false,
           error: 'Database not available',
@@ -183,78 +184,12 @@ export function registerContactTagHandlers(
       }
 
       try {
-        const limit = params.limit || 50;
-
-        // Query unique tags from Contact entities
-        // Tags are stored as JSON array in properties column
-        let sql: string;
-        let sqlParams: any[];
-
-        if (params.search) {
-          // Search for tags matching the search term
-          sql = `
-            WITH extracted_tags AS (
-              SELECT DISTINCT json_each.value as tag
-              FROM entities,
-                   json_each(json_extract(entities.properties, '$.tags'))
-              WHERE entities.type IN ('Contact', 'Company')
-                AND entities.deleted_at IS NULL
-                AND entities.is_current = 1
-                AND json_valid(entities.properties)
-                AND json_type(entities.properties, '$.tags') = 'array'
-                AND json_each.value IS NOT NULL
-                AND LOWER(json_each.value) LIKE LOWER(?)
-            )
-            SELECT tag FROM extracted_tags
-            ORDER BY tag ASC
-            LIMIT ?
-          `;
-          sqlParams = [`%${params.search}%`, limit];
-        } else {
-          // Get all unique tags
-          sql = `
-            WITH extracted_tags AS (
-              SELECT DISTINCT json_each.value as tag
-              FROM entities,
-                   json_each(json_extract(entities.properties, '$.tags'))
-              WHERE entities.type IN ('Contact', 'Company')
-                AND entities.deleted_at IS NULL
-                AND entities.is_current = 1
-                AND json_valid(entities.properties)
-                AND json_type(entities.properties, '$.tags') = 'array'
-                AND json_each.value IS NOT NULL
-            )
-            SELECT tag FROM extracted_tags
-            ORDER BY tag ASC
-            LIMIT ?
-          `;
-          sqlParams = [limit];
-        }
-
-        const stmt = services.db.db.prepare(sql);
-        const rows = stmt.all(...sqlParams) as Array<{ tag: string }>;
-
-        const tags = rows.map((row) => row.tag).filter(Boolean);
-
-        // Get total count (without limit)
-        const countSql = `
-          SELECT COUNT(DISTINCT json_each.value) as total
-          FROM entities,
-               json_each(json_extract(entities.properties, '$.tags'))
-          WHERE entities.type IN ('Contact', 'Company')
-            AND entities.deleted_at IS NULL
-            AND entities.is_current = 1
-            AND json_valid(entities.properties)
-            AND json_type(entities.properties, '$.tags') = 'array'
-            AND json_each.value IS NOT NULL
-            ${params.search ? 'AND LOWER(json_each.value) LIKE LOWER(?)' : ''}
-        `;
-        const countParams = params.search ? [`%${params.search}%`] : [];
-        const countStmt = services.db.db.prepare(countSql);
-        const countResult = countStmt.get(...countParams) as
-          | { total: number }
-          | undefined;
-        const total = countResult?.total || 0;
+        const entityRepo = new EntityRepository(services.db);
+        const tags = entityRepo.getAvailableTags({
+          search: params.search,
+          limit: params.limit || 50,
+        });
+        const total = entityRepo.getAvailableTagCount(params.search);
 
         logger.debug('Available tags fetched', {
           tagCount: tags.length,

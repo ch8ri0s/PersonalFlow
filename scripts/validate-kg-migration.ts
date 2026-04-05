@@ -55,7 +55,7 @@ class KGMigrationValidator {
       /EntityService/g,
       /RelationshipService/g,
       /SearchService/g,
-      /WorkflowService/g,
+      /AIWorkflowService/g,
       /TransactionManager/g,
       /useUnifiedData/g,
       /useContacts/g,

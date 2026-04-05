@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// We need to test resolveDbPath and resolveNotesDir without actually creating files
 // Mock fs and os modules
 vi.mock('fs', () => ({
   mkdirSync: vi.fn(),
@@ -11,69 +10,65 @@ vi.mock('os', () => ({
   homedir: vi.fn().mockReturnValue('/home/testuser'),
 }));
 
-// Use hoisted mock objects so we can assert on them
-const mock_pragma = vi.hoisted(() => vi.fn());
+// Hoisted mock objects for assertions
+const mockBootstrapRegistry = vi.hoisted(() => vi.fn());
+const mockBootstrapAdapter = vi.hoisted(() => vi.fn());
+const mockShutdownRegistry = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined)
+);
 
-// Mock all the service imports to prevent real DB initialization
-// CRITICAL: Use class syntax (not vi.fn().mockImplementation) for constructable mocks
-vi.mock('../../../src/main/db/MainDatabaseService', () => ({
-  MainDatabaseService: class MockMainDatabaseService {
-    initialize = vi.fn().mockResolvedValue(undefined);
-    close = vi.fn().mockResolvedValue(undefined);
-    db = { pragma: mock_pragma };
+const fakeMcpServices = vi.hoisted(() => ({
+  infrastructure: {
+    db: { fake: 'db' },
+    repositoryManager: { fake: 'repoManager' },
+    transactionManager: { fake: 'txManager' },
+    validationService: {},
+    htmlParserService: {},
+    structuredOutputValidator: {},
+  },
+  kgCore: {
+    entityService: { fake: 'entityService' },
+    relationshipService: { fake: 'relationshipService' },
+    searchService: { fake: 'searchService' },
+  },
+  workflows: {
+    entityMergeService: { fake: 'entityMergeService' },
+    contactWorkflowService: { fake: 'contactWorkflowService' },
+    contactRelationService: {},
+    duplicateReviewService: {},
+    contactHydrationService: {},
+    deduplicationService: { fake: 'deduplicationService' },
+  },
+  userSettings: {
+    settingsService: { fake: 'settingsService' },
+    userService: {},
+  },
+  noteFileService: { fake: 'noteFileService' },
+}));
+
+vi.mock('../../../src/core/composition/CoreServiceRegistry', () => ({
+  CoreServiceRegistry: class MockCoreServiceRegistry {
+    bootstrap = mockBootstrapRegistry.mockResolvedValue({
+      infrastructure: fakeMcpServices.infrastructure,
+      kgCore: fakeMcpServices.kgCore,
+      workflows: fakeMcpServices.workflows,
+      userSettings: fakeMcpServices.userSettings,
+    });
+    shutdown = mockShutdownRegistry;
   },
 }));
-vi.mock('../../../src/repositories/RepositoryManager', () => ({
-  RepositoryManager: class MockRepositoryManager {
-    initialize = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('../../../src/core/composition/adapters/McpAdapter', () => ({
+  McpAdapter: class MockMcpAdapter {
+    bootstrap = mockBootstrapAdapter.mockResolvedValue(fakeMcpServices);
   },
 }));
-vi.mock('../../../src/services/kg/TransactionManager', () => ({
-  TransactionManager: class MockTransactionManager {},
-}));
-vi.mock('../../../src/services/kg/ValidationService', () => ({
-  ValidationService: class MockValidationService {},
-}));
-vi.mock('../../../src/services/kg/SettingsService', () => ({
-  SettingsService: class MockSettingsService {
-    initialize = vi.fn().mockResolvedValue(undefined);
-  },
-}));
-vi.mock('../../../src/services/kg/NoteFileService', () => ({
-  NoteFileService: class MockNoteFileService {},
-}));
-vi.mock('../../../src/electron/initialization/core-services', () => ({
-  initializeCoreKgServices: vi.fn().mockResolvedValue({
-    kgEntityService: {},
-    kgRelationshipService: {},
-    kgSearchService: {},
-  }),
-}));
-vi.mock('../../../src/services/kg/workflows/EntityMergeService', () => ({
-  EntityMergeService: class MockEntityMergeService {
-    initialize = vi.fn().mockResolvedValue(undefined);
-  },
-}));
-vi.mock('../../../src/services/kg/workflows/ContactWorkflowService', () => ({
-  ContactWorkflowService: class MockContactWorkflowService {
-    initialize = vi.fn().mockResolvedValue(undefined);
-  },
-}));
-vi.mock('../../../src/services/kg/workflows/ContactRelationService', () => ({
-  ContactRelationService: class MockContactRelationService {
-    initialize = vi.fn().mockResolvedValue(undefined);
-  },
-}));
+
 vi.mock('../../../src/services/kg/workflows/DuplicateDetectionService', () => ({
   DuplicateDetectionService: class MockDuplicateDetectionService {
     initialize = vi.fn().mockResolvedValue(undefined);
+    fake = 'duplicateDetectionService';
   },
-}));
-vi.mock('../../../src/repositories/MergeHistoryRepository', () => ({
-  MergeHistoryRepository: class MockMergeHistoryRepository {},
-}));
-vi.mock('../../../src/repositories/ContactSnapshotRepository', () => ({
-  ContactSnapshotRepository: class MockContactSnapshotRepository {},
 }));
 
 import {
@@ -174,9 +169,58 @@ describe('MCP headlessInit', () => {
       expect(container).toHaveProperty('contactWorkflowService');
     });
 
-    it('sets busy_timeout pragma on the database', async () => {
+    it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {
       await headlessInit('/tmp/test.db');
-      expect(mock_pragma).toHaveBeenCalledWith('busy_timeout = 5000');
+      expect(mockBootstrapRegistry).toHaveBeenCalledWith({
+        dbPath: '/tmp/test.db',
+        busyTimeout: 5000,
+      });
+    });
+
+    it('bootstraps McpAdapter with shared services and notesDir', async () => {
+      await headlessInit('/tmp/test.db');
+      expect(mockBootstrapAdapter).toHaveBeenCalledWith(
+        expect.objectContaining({
+          infrastructure: fakeMcpServices.infrastructure,
+          kgCore: fakeMcpServices.kgCore,
+        }),
+        '/home/testuser/.personalflow/notes'
+      );
+    });
+
+    it('maps McpServices to flat ServiceContainer correctly', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.db).toBe(fakeMcpServices.infrastructure.db);
+      expect(container.repositoryManager).toBe(
+        fakeMcpServices.infrastructure.repositoryManager
+      );
+      expect(container.transactionManager).toBe(
+        fakeMcpServices.infrastructure.transactionManager
+      );
+      expect(container.entityService).toBe(
+        fakeMcpServices.kgCore.entityService
+      );
+      expect(container.relationshipService).toBe(
+        fakeMcpServices.kgCore.relationshipService
+      );
+      expect(container.searchService).toBe(
+        fakeMcpServices.kgCore.searchService
+      );
+      expect(container.settingsService).toBe(
+        fakeMcpServices.userSettings.settingsService
+      );
+      expect(container.noteFileService).toBe(fakeMcpServices.noteFileService);
+      expect(container.duplicateDetectionService).toBeDefined();
+      expect((container.duplicateDetectionService as any).fake).toBe(
+        'duplicateDetectionService'
+      );
+      expect(container.entityMergeService).toBe(
+        fakeMcpServices.workflows.entityMergeService
+      );
+      expect(container.contactWorkflowService).toBe(
+        fakeMcpServices.workflows.contactWorkflowService
+      );
     });
 
     it('creates parent directory for custom db path', async () => {
@@ -184,6 +228,23 @@ describe('MCP headlessInit', () => {
       expect(mkdirSync).toHaveBeenCalledWith('/custom/dir', {
         recursive: true,
       });
+    });
+
+    it('propagates McpAdapter.bootstrap failure and shuts down registry', async () => {
+      mockBootstrapAdapter.mockRejectedValueOnce(new Error('adapter failure'));
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'adapter failure'
+      );
+      expect(mockShutdownRegistry).toHaveBeenCalled();
+    });
+
+    it('propagates registry bootstrap failure', async () => {
+      mockBootstrapRegistry.mockRejectedValueOnce(
+        new Error('db bootstrap failed')
+      );
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'db bootstrap failed'
+      );
     });
   });
 });

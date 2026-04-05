@@ -125,14 +125,7 @@ const config = {
     // Extra resources (non-ASAR) bundled into Contents/Resources
     extraResources: [
       // Bundle the signed ContactsHelper binary at Contents/Resources/ContactsHelper
-      {
-        from: 'native/mac/ContactsHelper/.build/arm64-apple-macosx/release/ContactsHelper',
-        to: 'ContactsHelper'
-      },
-      {
-        from: 'native/mac/ContactsHelper/.build/x86_64-apple-macosx/release/ContactsHelper',
-        to: 'ContactsHelper'
-      },
+      // arm64 build; .build/release/ also contains the same binary
       {
         from: 'native/mac/ContactsHelper/.build/release/ContactsHelper',
         to: 'ContactsHelper'
@@ -155,7 +148,13 @@ const config = {
       '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
-    
+    extraResources: [
+      {
+        from: 'extensions/linkedin',
+        to: 'extensions/linkedin'
+      }
+    ],
+
     // Windows signing (if configured)
     // cscLink/cscKeyPassword can be set via env
     cscKeyPassword: process.env.WINDOWS_CERTIFICATE_PASSWORD
@@ -184,6 +183,12 @@ const config = {
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
+    ],
+    extraResources: [
+      {
+        from: 'extensions/linkedin',
+        to: 'extensions/linkedin'
+      }
     ],
     category: 'Office'
   },

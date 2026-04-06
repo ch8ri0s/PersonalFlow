@@ -779,22 +779,15 @@ export class ContactRelationService extends BaseService {
       );
     };
 
-    try {
-      // Wrap in transaction so closePreviousEmployment is rolled back if createRelation fails
-      if (this.transactionManager) {
-        return await this.transactionManager.withTransaction(
-          executeRelationChange
-        );
-      }
-      return await executeRelationChange();
-    } catch (error) {
-      logger.error('Failed to create works_at relationship', {
-        contactId: contact.id,
-        companyId: company.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
+    // Wrap in transaction so closePreviousEmployment is rolled back if createRelation fails.
+    // Errors are intentionally NOT caught — they must propagate so the outer createContact
+    // transaction can roll back the contact entity if works_at fails.
+    if (this.transactionManager) {
+      return await this.transactionManager.withTransaction(
+        executeRelationChange
+      );
     }
+    return await executeRelationChange();
   }
 
   /**

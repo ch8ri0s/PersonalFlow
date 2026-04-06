@@ -7,6 +7,7 @@
  * Implements human-in-the-loop pattern for AI actions.
  */
 
+import { randomUUID } from 'crypto';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
@@ -334,7 +335,12 @@ export class SuggestionApprovalService extends BaseService {
             suggestionBefore.suggestionType
           );
           if (email) {
-            await this.addToBlocklist(email, 'user_dismissed', userId);
+            await this.addToBlocklist(
+              email,
+              'user_dismissed',
+              userId,
+              suggestionId
+            );
           }
         }
 
@@ -611,8 +617,9 @@ export class SuggestionApprovalService extends BaseService {
    */
   async addToBlocklist(
     email: string,
-    reason?: string,
-    userId?: string
+    _reason?: string,
+    userId?: string,
+    suggestionId?: string
   ): Promise<void> {
     if (!this.db) {
       logger.warn('Cannot add to blocklist: database not available');
@@ -625,10 +632,15 @@ export class SuggestionApprovalService extends BaseService {
       this.db.db
         .prepare(
           `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (email, reason, dismissed_by)
-         VALUES (?, ?, ?)`
+         (id, email, dismissed_by, suggestion_id)
+         VALUES (?, ?, ?, ?)`
         )
-        .run(normalizedEmail, reason || 'user_dismissed', userId || 'system');
+        .run(
+          randomUUID(),
+          normalizedEmail,
+          userId || 'system',
+          suggestionId || null
+        );
     } catch (error) {
       // Table may not exist yet if migration hasn't run
       logger.warn('Failed to add email to blocklist', {
@@ -676,7 +688,7 @@ export class SuggestionApprovalService extends BaseService {
       const offset = options?.offset ?? 0;
       const rows = this.db.db
         .prepare(
-          'SELECT email FROM dismissed_email_blocklist ORDER BY created_at DESC LIMIT ? OFFSET ?'
+          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?'
         )
         .all(limit, offset) as Array<{ email: string }>;
       return rows.map((r) => r.email);

@@ -82,6 +82,14 @@ describe('SecureStorageService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fsState.clear();
+    // Pre-populate machine-id files for Linux CI environments where
+    // getMachineId() falls back to fs.readFileSync('/etc/machine-id').
+    // Test runs on macOS (Darwin) use execFileSync('ioreg') instead.
+    fsState.set('/etc/machine-id', 'test-machine-id-1234567890abcdef\n');
+    fsState.set(
+      '/var/lib/dbus/machine-id',
+      'test-machine-id-1234567890abcdef\n'
+    );
     // Reset singleton
     (SecureStorageService as any).instance = undefined;
     service = new SecureStorageService();

@@ -306,20 +306,21 @@ export class EntityRepository
   }
 
   async softDelete(id: string): Promise<boolean> {
+    const now = new Date().toISOString();
     const sql = `
       UPDATE entities
-      SET is_current = 0, updated_at = ?
+      SET is_current = 0, deleted_at = ?, updated_at = ?
       WHERE id = ? AND is_current = 1
     `;
 
-    const result = this.executeStatement(sql, [new Date().toISOString(), id]);
+    const result = this.executeStatement(sql, [now, now, id]);
     return result.changes > 0;
   }
 
   async restore(id: string): Promise<boolean> {
     const sql = `
       UPDATE entities
-      SET is_current = 1, updated_at = ?
+      SET is_current = 1, deleted_at = NULL, updated_at = ?
       WHERE id = ? AND is_current = 0
     `;
 

@@ -49,6 +49,7 @@ describe('EntityRepository', () => {
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
+        deleted_at DATETIME,
         created_by TEXT DEFAULT '',
         updated_by TEXT DEFAULT ''
       );

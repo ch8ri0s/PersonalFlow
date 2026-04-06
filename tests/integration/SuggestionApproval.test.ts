@@ -97,6 +97,7 @@ function createTestDatabase(): Database.Database {
     CREATE TABLE dismissed_email_blocklist (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'user_dismissed',
       dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
       dismissed_by TEXT,
       suggestion_id TEXT,
@@ -136,33 +137,53 @@ function createMockDatabaseService(db: Database.Database): any {
  */
 function createRealRelationshipService(db: Database.Database) {
   return {
-    createRelation: vi.fn().mockImplementation((options: {
-      from: string; to: string; type: string;
-      properties?: Record<string, unknown>;
-      confidence?: number; source?: string; userId?: string;
-    }) => {
-      const id = uuidv4();
-      const now = new Date().toISOString();
-      const propertiesJson = JSON.stringify(options.properties || {});
+    createRelation: vi
+      .fn()
+      .mockImplementation(
+        (options: {
+          from: string;
+          to: string;
+          type: string;
+          properties?: Record<string, unknown>;
+          confidence?: number;
+          source?: string;
+          userId?: string;
+        }) => {
+          const id = uuidv4();
+          const now = new Date().toISOString();
+          const propertiesJson = JSON.stringify(options.properties || {});
 
-      db.prepare(`
+          db.prepare(
+            `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, confidence, source, is_current, valid_from, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-      `).run(id, options.from, options.to, options.type, propertiesJson, options.confidence || null, options.source || null, now, options.userId || null);
+      `
+          ).run(
+            id,
+            options.from,
+            options.to,
+            options.type,
+            propertiesJson,
+            options.confidence || null,
+            options.source || null,
+            now,
+            options.userId || null
+          );
 
-      return {
-        success: true,
-        data: {
-          id,
-          from_entity_id: options.from,
-          to_entity_id: options.to,
-          relation_type: options.type,
-          properties: options.properties || {},
-          is_current: 1,
-          created_at: now,
-        },
-      };
-    }),
+          return {
+            success: true,
+            data: {
+              id,
+              from_entity_id: options.from,
+              to_entity_id: options.to,
+              relation_type: options.type,
+              properties: options.properties || {},
+              is_current: 1,
+              created_at: now,
+            },
+          };
+        }
+      ),
   };
 }
 
@@ -173,31 +194,37 @@ function createRealRelationshipService(db: Database.Database) {
  */
 function createRealEntityService(db: Database.Database) {
   return {
-    createEntity: vi.fn().mockImplementation((type: string, properties: Record<string, unknown>) => {
-      const id = uuidv4();
-      const now = new Date().toISOString();
-      const propertiesJson = JSON.stringify(properties);
+    createEntity: vi
+      .fn()
+      .mockImplementation(
+        (type: string, properties: Record<string, unknown>) => {
+          const id = uuidv4();
+          const now = new Date().toISOString();
+          const propertiesJson = JSON.stringify(properties);
 
-      db.prepare(`
+          db.prepare(
+            `
         INSERT INTO entities (id, entity_type, properties, is_current, valid_from, created_by, source)
         VALUES (?, ?, ?, 1, ?, 'test-user', 'suggestion_approval')
-      `).run(id, type, propertiesJson, now);
+      `
+          ).run(id, type, propertiesJson, now);
 
-      return {
-        success: true,
-        data: {
-          id,
-          entity_type: type,
-          name: (properties.first_name as string)
-            ? `${properties.first_name} ${properties.last_name || ''}`.trim()
-            : (properties.name as string) || 'Unknown',
-          properties,
-          created_at: now,
-          updated_at: now,
-          is_current: 1,
-        },
-      };
-    }),
+          return {
+            success: true,
+            data: {
+              id,
+              entity_type: type,
+              name: (properties.first_name as string)
+                ? `${properties.first_name} ${properties.last_name || ''}`.trim()
+                : (properties.name as string) || 'Unknown',
+              properties,
+              created_at: now,
+              updated_at: now,
+              is_current: 1,
+            },
+          };
+        }
+      ),
   };
 }
 
@@ -254,15 +281,18 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       expect(suggestionRow.status).toBe('pending');
 
       // 2. Approve the suggestion
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'test-user'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
 
       // 3. Verify the suggestion status changed to 'approved' in the DB
-      const updatedSuggestion = db.prepare(
-        'SELECT * FROM ai_suggestions WHERE id = ?'
-      ).get(suggestionRow.id) as any;
+      const updatedSuggestion = db
+        .prepare('SELECT * FROM ai_suggestions WHERE id = ?')
+        .get(suggestionRow.id) as any;
 
       expect(updatedSuggestion.status).toBe('approved');
       expect(updatedSuggestion.reviewed_by).toBe('test-user');
@@ -270,9 +300,9 @@ describe('SuggestionApproval Integration (Real DB)', () => {
 
       // 4. Verify a Contact entity was created in the entities table
       const createdEntityId = result.data!.entity!.id;
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(createdEntityId) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(createdEntityId) as any;
 
       expect(entityRow).toBeDefined();
       expect(entityRow.entity_type).toBe('Contact');
@@ -286,27 +316,31 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       expect(properties.email).toBe('alice.johnson@example.com');
 
       // 6. Verify an Email entity was created in the entities table
-      const emailEntity = db.prepare(
-        "SELECT * FROM entities WHERE entity_type = 'Email'"
-      ).get() as any;
+      const emailEntity = db
+        .prepare("SELECT * FROM entities WHERE entity_type = 'Email'")
+        .get() as any;
       expect(emailEntity).toBeDefined();
       const emailProps = JSON.parse(emailEntity.properties);
       expect(emailProps.address).toBe('alice.johnson@example.com');
 
       // 7. Verify a has_email relationship was created
-      const emailRelation = db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'has_email'"
-      ).get() as any;
+      const emailRelation = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'has_email'")
+        .get() as any;
       expect(emailRelation).toBeDefined();
       expect(emailRelation.from_entity_id).toBe(createdEntityId);
       expect(emailRelation.to_entity_id).toBe(emailEntity.id);
 
       // 8. Verify an audit entry was created for entity_created
-      const auditRows = db.prepare(
-        'SELECT * FROM ai_suggestion_audit WHERE suggestion_id = ? ORDER BY created_at ASC'
-      ).all(suggestionRow.id) as any[];
+      const auditRows = db
+        .prepare(
+          'SELECT * FROM ai_suggestion_audit WHERE suggestion_id = ? ORDER BY created_at ASC'
+        )
+        .all(suggestionRow.id) as any[];
 
-      const entityCreatedAudit = auditRows.find((a: any) => a.action === 'entity_created');
+      const entityCreatedAudit = auditRows.find(
+        (a: any) => a.action === 'entity_created'
+      );
       expect(entityCreatedAudit).toBeDefined();
       expect(entityCreatedAudit.entity_id).toBe(createdEntityId);
       expect(entityCreatedAudit.user_id).toBe('test-user');
@@ -324,11 +358,14 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'admin');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'admin'
+      );
 
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(result.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.entity!.id) as any;
 
       expect(entityRow.valid_from).toBeTruthy();
       expect(entityRow.valid_to).toBeNull();
@@ -383,7 +420,9 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       const approvedAudit = audits.find((a) => a.action === 'approved');
       expect(approvedAudit!.userId).toBe('approver-42');
 
-      const entityCreatedAudit = audits.find((a) => a.action === 'entity_created');
+      const entityCreatedAudit = audits.find(
+        (a) => a.action === 'entity_created'
+      );
       expect(entityCreatedAudit!.userId).toBe('approver-42');
     });
 
@@ -399,18 +438,23 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       const createdEntityId = result.data!.entity!.id;
 
       const audits = await repo.getAuditHistory(suggestionRow.id);
-      const entityCreatedAudit = audits.find((a) => a.action === 'entity_created');
+      const entityCreatedAudit = audits.find(
+        (a) => a.action === 'entity_created'
+      );
 
       expect(entityCreatedAudit!.entityId).toBe(createdEntityId);
 
       // Verify this entity actually exists in the DB
-      const entityRow = db.prepare(
-        'SELECT id FROM entities WHERE id = ?'
-      ).get(createdEntityId) as any;
+      const entityRow = db
+        .prepare('SELECT id FROM entities WHERE id = ?')
+        .get(createdEntityId) as any;
       expect(entityRow).toBeDefined();
     });
   });
@@ -436,11 +480,14 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
 
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(result.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.entity!.id) as any;
 
       const properties = JSON.parse(entityRow.properties);
       expect(properties.first_name).toBe('Grace');
@@ -469,12 +516,15 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
 
       // Verify the entity was created
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(result.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.entity!.id) as any;
 
       const properties = JSON.parse(entityRow.properties);
 
@@ -497,13 +547,16 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
 
       expect(result.success).toBe(true);
 
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(result.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.entity!.id) as any;
 
       const properties = JSON.parse(entityRow.properties);
       expect(properties.email).toBe('minimal@test.com');
@@ -527,13 +580,16 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
       // Verify Email entity exists
-      const emailEntities = db.prepare(
-        "SELECT * FROM entities WHERE entity_type = 'Email'"
-      ).all() as any[];
+      const emailEntities = db
+        .prepare("SELECT * FROM entities WHERE entity_type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(1);
 
       const emailProps = JSON.parse(emailEntities[0].properties);
@@ -557,21 +613,24 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
       const contactId = result.data!.entity!.id;
 
       // Verify has_email relation
-      const relations = db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'has_email'"
-      ).all() as any[];
+      const relations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'has_email'")
+        .all() as any[];
       expect(relations.length).toBe(1);
       expect(relations[0].from_entity_id).toBe(contactId);
 
-      const emailEntity = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(relations[0].to_entity_id) as any;
+      const emailEntity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(relations[0].to_entity_id) as any;
       expect(emailEntity).toBeDefined();
       expect(emailEntity.entity_type).toBe('Email');
 
@@ -591,19 +650,22 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
       // Should only have the Contact entity, no Email entity
-      const emailEntities = db.prepare(
-        "SELECT * FROM entities WHERE entity_type = 'Email'"
-      ).all() as any[];
+      const emailEntities = db
+        .prepare("SELECT * FROM entities WHERE entity_type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(0);
 
       // No has_email relation
-      const relations = db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'has_email'"
-      ).all() as any[];
+      const relations = db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'has_email'")
+        .all() as any[];
       expect(relations.length).toBe(0);
     });
 
@@ -618,13 +680,16 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
       // No Email entity for company suggestions
-      const emailEntities = db.prepare(
-        "SELECT * FROM entities WHERE entity_type = 'Email'"
-      ).all() as any[];
+      const emailEntities = db
+        .prepare("SELECT * FROM entities WHERE entity_type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(0);
     });
 
@@ -640,12 +705,15 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
-      const emailEntities = db.prepare(
-        "SELECT * FROM entities WHERE entity_type = 'Email'"
-      ).all() as any[];
+      const emailEntities = db
+        .prepare("SELECT * FROM entities WHERE entity_type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(1);
 
       const emailProps = JSON.parse(emailEntities[0].properties);
@@ -659,7 +727,10 @@ describe('SuggestionApproval Integration (Real DB)', () => {
 
   describe('Error Handling', () => {
     it('should reject approval of a non-existent suggestion', async () => {
-      const result = await approvalService.approveSuggestion('non-existent-id', 'user-1');
+      const result = await approvalService.approveSuggestion(
+        'non-existent-id',
+        'user-1'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');
@@ -678,18 +749,26 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       });
 
       // First approval should succeed
-      const firstResult = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const firstResult = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(firstResult.success).toBe(true);
 
       // Second approval should fail
-      const secondResult = await approvalService.approveSuggestion(suggestionRow.id, 'user-2');
+      const secondResult = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-2'
+      );
       expect(secondResult.success).toBe(false);
       expect(secondResult.error).toContain('already processed');
 
       // Verify only one Contact entity was created (plus its Email entity)
-      const contactCount = db.prepare(
-        "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Contact'"
-      ).get() as any;
+      const contactCount = db
+        .prepare(
+          "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Contact'"
+        )
+        .get() as any;
       expect(contactCount.count).toBe(1);
     });
 
@@ -709,14 +788,17 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       await approvalService.dismissSuggestion(suggestionRow.id, 'user-1');
 
       // Attempt to approve dismissed suggestion
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-2');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-2'
+      );
       expect(result.success).toBe(false);
       expect(result.error).toContain('already processed');
 
       // Verify no entity was created
-      const entityCount = db.prepare(
-        'SELECT COUNT(*) as count FROM entities'
-      ).get() as any;
+      const entityCount = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(entityCount.count).toBe(0);
     });
 
@@ -738,22 +820,25 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Failed to create entity');
 
       // Verify no entity was created in the DB
-      const entityCount = db.prepare(
-        'SELECT COUNT(*) as count FROM entities'
-      ).get() as any;
+      const entityCount = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(entityCount.count).toBe(0);
 
       // The suggestion should still be pending (not updated to approved)
       // since the entity creation failed before the status update
-      const suggestion = db.prepare(
-        'SELECT status FROM ai_suggestions WHERE id = ?'
-      ).get(suggestionRow.id) as any;
+      const suggestion = db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestionRow.id) as any;
       expect(suggestion.status).toBe('pending');
     });
   });
@@ -776,18 +861,24 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       });
 
       // Defer the suggestion first
-      const deferResult = await approvalService.deferSuggestion(suggestionRow.id, 'user-1');
+      const deferResult = await approvalService.deferSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(deferResult.success).toBe(true);
       expect(deferResult.data!.status).toBe('deferred');
 
       // Approve the deferred suggestion
-      const approveResult = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const approveResult = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(approveResult.success).toBe(true);
 
       // Verify entity was created in the DB
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(approveResult.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(approveResult.data!.entity!.id) as any;
 
       expect(entityRow).toBeDefined();
       expect(entityRow.entity_type).toBe('Contact');
@@ -832,20 +923,25 @@ describe('SuggestionApproval Integration (Real DB)', () => {
 
       // Approve all three
       for (const suggestion of createdSuggestions) {
-        const result = await approvalService.approveSuggestion(suggestion.id, 'batch-user');
+        const result = await approvalService.approveSuggestion(
+          suggestion.id,
+          'batch-user'
+        );
         expect(result.success).toBe(true);
       }
 
       // Verify 3 entities exist in the DB
-      const entityCount = db.prepare(
-        'SELECT COUNT(*) as count FROM entities WHERE entity_type = ?'
-      ).get('Contact') as any;
+      const entityCount = db
+        .prepare('SELECT COUNT(*) as count FROM entities WHERE entity_type = ?')
+        .get('Contact') as any;
       expect(entityCount.count).toBe(3);
 
       // Verify each entity has unique properties
-      const entities = db.prepare(
-        'SELECT properties FROM entities WHERE entity_type = ? ORDER BY valid_from ASC'
-      ).all('Contact') as any[];
+      const entities = db
+        .prepare(
+          'SELECT properties FROM entities WHERE entity_type = ? ORDER BY valid_from ASC'
+        )
+        .all('Contact') as any[];
 
       const emails = entities.map((e: any) => JSON.parse(e.properties).email);
       expect(emails).toContain('liam@a.com');
@@ -853,9 +949,11 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       expect(emails).toContain('noah@c.com');
 
       // Verify all 3 suggestions are approved
-      const approvedCount = db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'approved'"
-      ).get() as any;
+      const approvedCount = db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'approved'"
+        )
+        .get() as any;
       expect(approvedCount.count).toBe(3);
     });
   });
@@ -877,13 +975,16 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.dismissSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.dismissSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
       expect(result.success).toBe(true);
 
       // Verify suggestion is dismissed in DB
-      const suggestion = db.prepare(
-        'SELECT status FROM ai_suggestions WHERE id = ?'
-      ).get(suggestionRow.id) as any;
+      const suggestion = db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestionRow.id) as any;
       expect(suggestion.status).toBe('dismissed');
 
       // Verify email is in blocklist
@@ -891,9 +992,9 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       expect(blocked).toBe(true);
 
       // Verify no entity was created
-      const entityCount = db.prepare(
-        'SELECT COUNT(*) as count FROM entities'
-      ).get() as any;
+      const entityCount = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(entityCount.count).toBe(0);
     });
 
@@ -915,9 +1016,9 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       expect(entityService.createEntity).not.toHaveBeenCalled();
 
       // No entities in the DB
-      const entityCount = db.prepare(
-        'SELECT COUNT(*) as count FROM entities'
-      ).get() as any;
+      const entityCount = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(entityCount.count).toBe(0);
     });
   });
@@ -939,7 +1040,10 @@ describe('SuggestionApproval Integration (Real DB)', () => {
         sourceContext: 'gmail_scan',
       });
 
-      const result = await approvalService.approveSuggestion(suggestionRow.id, 'user-1');
+      const result = await approvalService.approveSuggestion(
+        suggestionRow.id,
+        'user-1'
+      );
 
       expect(result.success).toBe(true);
 
@@ -954,9 +1058,9 @@ describe('SuggestionApproval Integration (Real DB)', () => {
       );
 
       // Verify the entity exists in the DB
-      const entityRow = db.prepare(
-        'SELECT * FROM entities WHERE id = ?'
-      ).get(result.data!.entity!.id) as any;
+      const entityRow = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.entity!.id) as any;
 
       expect(entityRow).toBeDefined();
       expect(entityRow.entity_type).toBe('Company');
@@ -1008,14 +1112,18 @@ describe('SuggestionApproval Integration (Real DB)', () => {
 
       // Verify exactly 1 Contact entity was created (only the approved one)
       // (plus its Email entity, so 2 total entities)
-      const contactCount = db.prepare(
-        "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Contact'"
-      ).get() as any;
+      const contactCount = db
+        .prepare(
+          "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Contact'"
+        )
+        .get() as any;
       expect(contactCount.count).toBe(1);
 
-      const emailCount = db.prepare(
-        "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Email'"
-      ).get() as any;
+      const emailCount = db
+        .prepare(
+          "SELECT COUNT(*) as count FROM entities WHERE entity_type = 'Email'"
+        )
+        .get() as any;
       expect(emailCount.count).toBe(1);
     });
   });

@@ -298,6 +298,9 @@ describe('Entity IPC Handlers', () => {
         },
       };
 
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
       mockServices.kgEntityService!.updateEntity = vi
         .fn()
         .mockResolvedValue(mockResult);
@@ -317,6 +320,9 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('should handle update of non-existent entity', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Entity not found' });
       mockServices.kgEntityService!.updateEntity = vi
         .fn()
         .mockResolvedValue({ success: false, error: 'Entity not found' });

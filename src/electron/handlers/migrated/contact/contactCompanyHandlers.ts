@@ -70,19 +70,26 @@ export function registerContactCompanyHandlers(
           return { success: false, error: 'Company not found' };
         }
         companyEntity = companyResult.data;
-      } else if (params.companyName) {
-        // Create new company entity
-        const createResult = await services.kgEntityService.createEntity(
-          'Company',
-          { name: params.companyName }
-        );
-        if (!createResult.success || !createResult.data) {
+
+        if (companyResult.data.type !== 'Company') {
           return {
             success: false,
-            error: createResult.error || 'Failed to create company',
+            error: 'Entity is not a Company',
           };
         }
-        companyEntity = createResult.data;
+      } else if (params.companyName) {
+        // Find or create company with deduplication
+        const foundCompany =
+          await services.kgContactRelationService.findOrCreateCompany(
+            params.companyName
+          );
+        if (!foundCompany) {
+          return {
+            success: false,
+            error: 'Failed to find or create company',
+          };
+        }
+        companyEntity = foundCompany;
       }
 
       if (!companyEntity) {

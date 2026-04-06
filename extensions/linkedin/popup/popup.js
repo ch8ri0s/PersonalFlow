@@ -118,7 +118,11 @@ async function init() {
       networkContacts = result.data;
       populateNetworkList(result.data);
       showState('network');
+    } else if (result.type === 'error') {
+      errorMessage.textContent = result.error || 'Failed to extract profile data';
+      showState('error');
     } else {
+      // type === 'unsupported' — not a profile or network page
       showState('notLinkedin');
     }
   } catch (err) {

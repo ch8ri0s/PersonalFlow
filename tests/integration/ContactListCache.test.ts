@@ -216,10 +216,15 @@ async function createKGSchema(database: Database): Promise<void> {
 async function applyContactListCacheMigration(
   database: Database
 ): Promise<void> {
-  // Import and apply the migration
+  // Import and apply the cache table + relation triggers
   const migration =
     await import('../../src/database/migrations/20251008000000-add-contact-list-cache');
   await migration.up(database);
+
+  // Import and apply the entity update/delete cache triggers
+  const entityTriggers =
+    await import('../../src/database/migrations/20260401000000-add-entity-update-cache-triggers');
+  await entityTriggers.up(database);
 }
 
 async function createTestContact(contactData: {
@@ -641,7 +646,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     expect(cacheEntry.primary_email).toBeFalsy();
   });
 
-  test.skip('18. Email entity deletion updates cache (TODO: requires entity update trigger)', async () => {
+  test('18. Email entity deletion updates cache', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -804,7 +809,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     expect(cacheEntry.primary_phone).toBeFalsy();
   });
 
-  test.skip('26. Phone entity deletion updates cache (TODO: requires entity update trigger)', async () => {
+  test('26. Phone entity deletion updates cache', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -890,7 +895,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     expect(cacheEntry.current_position).toBe('Senior Developer');
   });
 
-  test.skip('30. Company deletion clears cache fields (TODO: requires entity update trigger)', async () => {
+  test('30. Company deletion clears cache fields', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -980,7 +985,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     expect(cacheEntry.current_company).toBeFalsy();
   });
 
-  test.skip('34. Company entity name change propagates to cache (TODO: requires entity update trigger)', async () => {
+  test('34. Company entity name change propagates to cache', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1153,7 +1158,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     expect(cacheEntry.tags).toBeFalsy();
   });
 
-  test.skip('42. Tag entity name change propagates (TODO: requires entity update trigger)', async () => {
+  test('42. Tag entity name change propagates', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',

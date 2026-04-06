@@ -5,6 +5,16 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const mockDb = {
+  exec: vi.fn(),
+  pragma: vi.fn(),
+  close: vi.fn(),
+};
+
+const mockDatabaseConstructor = vi.fn(function MockDatabase() {
+  return mockDb;
+});
+
 // Unmock DatabaseEncryptionService (globally mocked in vitest.setup.ts) so we test the real class
 vi.unmock(
   '../../../../src/services/database/security/DatabaseEncryptionService'
@@ -31,6 +41,10 @@ vi.mock('../../../../src/electron/appSetup', () => ({
     dbPath: '/tmp/test-personalflow/database.db',
     userDataPath: '/tmp/test-personalflow',
   },
+}));
+
+vi.mock('../../../../src/database/sqliteLoader', () => ({
+  getDatabaseConstructor: vi.fn(() => mockDatabaseConstructor),
 }));
 
 // Mock fs (used by SecureStorageService for key storage)
@@ -99,6 +113,10 @@ describe('DatabaseEncryptionService', () => {
     // Reset singleton for clean tests
     (DatabaseEncryptionService as any).instance = undefined;
     service = new DatabaseEncryptionService();
+    mockDatabaseConstructor.mockClear();
+    mockDb.exec.mockReset();
+    mockDb.pragma.mockReset();
+    mockDb.close.mockReset();
   });
 
   afterEach(async () => {
@@ -340,6 +358,49 @@ describe('DatabaseEncryptionService', () => {
       expect(() => service.getEncryptionPragmas()).toThrow(
         'Encryption service not initialized'
       );
+    });
+  });
+
+  describe('rekeyDatabase', () => {
+    it('should persist the new key only after a successful rekey', async () => {
+      await service.initialize();
+      mockDb.pragma.mockReturnValue([{ integrity_check: 'ok' }]);
+
+      const nextKey = Buffer.alloc(32, 0xcd);
+      await service.rekeyDatabase(
+        '/tmp/test-personalflow/database.db',
+        nextKey
+      );
+
+      expect(mockDatabaseConstructor).toHaveBeenCalledWith(
+        '/tmp/test-personalflow/database.db'
+      );
+      expect(mockDb.exec).toHaveBeenCalledWith("PRAGMA cipher = 'aes256cbc'");
+      expect(mockDb.pragma).toHaveBeenCalledWith(
+        `rekey = "x'${nextKey.toString('hex')}'"`
+      );
+      expect(mockSecureStorage.updateEncryptionKey).toHaveBeenCalledWith(
+        nextKey
+      );
+      expect(mockDb.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not update secure storage when rekey fails', async () => {
+      await service.initialize();
+      mockDb.pragma.mockImplementation((statement: string) => {
+        if (statement.startsWith('rekey = ')) {
+          throw new Error('rekey failed');
+        }
+        return [{ integrity_check: 'ok' }];
+      });
+
+      await expect(
+        service.rekeyDatabase('/tmp/test-personalflow/database.db')
+      ).rejects.toThrow('rekey failed');
+
+      expect(mockSecureStorage.rotateEncryptionKey).not.toHaveBeenCalled();
+      expect(mockSecureStorage.updateEncryptionKey).not.toHaveBeenCalled();
+      expect(mockDb.close).toHaveBeenCalledTimes(1);
     });
   });
 

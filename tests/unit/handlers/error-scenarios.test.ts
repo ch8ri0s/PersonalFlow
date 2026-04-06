@@ -561,6 +561,10 @@ describe('IPC Handler Error Scenarios', () => {
       let callCount = 0;
 
       services.kgEntityService = {
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: TEST_ENTITY_ID, type: 'Contact', name: 'Test' },
+        }),
         updateEntity: vi.fn().mockImplementation(async () => {
           callCount++;
           if (callCount === 1) {

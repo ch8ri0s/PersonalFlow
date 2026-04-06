@@ -42,12 +42,20 @@ const fsState = new Map<string, string | Buffer>();
 vi.mock('fs', () => {
   const impl = {
     existsSync: vi.fn().mockImplementation((path: string) => fsState.has(path)),
-    readFileSync: vi.fn().mockImplementation((path: string) => {
-      const content = fsState.get(path);
-      if (!content) throw new Error('File not found');
-      // Return Buffer (like real fs.readFileSync without encoding)
-      return Buffer.isBuffer(content) ? content : Buffer.from(content);
-    }),
+    readFileSync: vi
+      .fn()
+      .mockImplementation((path: string, encoding?: string) => {
+        const content = fsState.get(path);
+        if (!content) throw new Error('File not found');
+        // When encoding is specified, return string (matches real fs.readFileSync)
+        if (encoding) {
+          return Buffer.isBuffer(content)
+            ? content.toString(encoding as BufferEncoding)
+            : String(content);
+        }
+        // Otherwise return Buffer
+        return Buffer.isBuffer(content) ? content : Buffer.from(content);
+      }),
     writeFileSync: vi.fn().mockImplementation((path: string, data: any) => {
       fsState.set(path, typeof data === 'string' ? data : data);
     }),

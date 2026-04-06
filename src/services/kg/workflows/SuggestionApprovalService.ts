@@ -617,7 +617,7 @@ export class SuggestionApprovalService extends BaseService {
    */
   async addToBlocklist(
     email: string,
-    _reason?: string,
+    reason?: string,
     userId?: string,
     suggestionId?: string
   ): Promise<void> {
@@ -632,12 +632,13 @@ export class SuggestionApprovalService extends BaseService {
       this.db.db
         .prepare(
           `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (id, email, dismissed_by, suggestion_id)
-         VALUES (?, ?, ?, ?)`
+         (id, email, reason, dismissed_by, suggestion_id)
+         VALUES (?, ?, ?, ?, ?)`
         )
         .run(
           randomUUID(),
           normalizedEmail,
+          reason || 'user_dismissed',
           userId || 'system',
           suggestionId || null
         );

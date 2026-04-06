@@ -775,10 +775,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(emailId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: emailId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(emailId, options.user_id);
                 updateResult.entities_removed.push(emailId);
               }
             }
@@ -843,10 +840,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(phoneId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: phoneId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(phoneId, options.user_id);
                 updateResult.entities_removed.push(phoneId);
               }
             }
@@ -911,10 +905,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(videoId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: videoId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(videoId, options.user_id);
                 updateResult.entities_removed.push(videoId);
               }
             }

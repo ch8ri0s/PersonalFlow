@@ -56,6 +56,10 @@ export interface DiscoveredContact {
   occurrence_count: number;
   /** Company extracted from email domain (Story 5.3) */
   company?: DiscoveredCompany;
+  /** Story 38.3: Number of emails where user received FROM this address */
+  from_count: number;
+  /** Story 38.3: Number of emails where user sent TO this address (To/Cc) */
+  to_count: number;
 }
 
 /** A company extracted from email domain (Story 5.3) */

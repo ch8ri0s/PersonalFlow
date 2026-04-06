@@ -66,3 +66,5 @@ export interface MCPPlugin {
   /** Clean shutdown. */
   shutdown(): Promise<void>;
 }
+
+export type { McpServices } from '../core/composition/types';

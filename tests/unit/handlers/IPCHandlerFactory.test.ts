@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 
 // Mock UserSessionManager
 class MockUserSessionManager {

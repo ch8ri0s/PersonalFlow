@@ -182,6 +182,45 @@ export const entityUpdateSchema = z
     }
   });
 
+/**
+ * Validate update data against type-specific schema.
+ * Used by entity update handler to enforce validation
+ * even when renderer omits the entity type.
+ */
+export function validateUpdateDataByType(
+  type: string,
+  data: Record<string, any>
+): { success: true } | { success: false; error: string } {
+  let schema: z.ZodType<any> | null = null;
+  switch (type) {
+    case 'Contact':
+      schema = contactUpdateDataSchema;
+      break;
+    case 'Email':
+      schema = emailUpdateDataSchema;
+      break;
+    case 'Phone':
+      schema = phoneUpdateDataSchema;
+      break;
+    case 'Company':
+      schema = companyUpdateDataSchema;
+      break;
+    default:
+      return { success: true };
+  }
+
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    return {
+      success: false,
+      error: result.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; '),
+    };
+  }
+  return { success: true };
+}
+
 export const entityDeleteSchema = z.object({
   id: uuidSchema,
 });

@@ -30,6 +30,10 @@
     <key>com.apple.security.app-sandbox</key>
     <false/>
 
+    <!-- Contacts access for Apple Contacts import -->
+    <key>com.apple.security.personal-information.addressbook</key>
+    <true/>
+
     <!-- Camera/microphone (set to false to avoid permissions issues) -->
     <key>com.apple.security.device.camera</key>
     <false/>

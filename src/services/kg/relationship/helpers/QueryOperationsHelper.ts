@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import type { RelationRepository } from '../../../../repositories/RelationRepository';
 import type {
   Relation,
   QueryRelationOptions,
@@ -6,126 +7,46 @@ import type {
 } from '../../RelationshipService.types';
 
 /**
- * Helper class for query operations on relationships
- * Extracted from RelationshipCRUDService to reduce file size
+ * Helper class for query operations on relationships.
+ * Delegates to RelationRepository for all database access.
  */
 export class QueryOperationsHelper {
   /**
    * Query relationships with filters
    */
   async queryRelations(
-    db: any,
+    relationRepo: RelationRepository,
     options: QueryRelationOptions,
-    rowToRelation: (row: any) => Relation
+    _rowToRelation: (row: any) => Relation
   ): Promise<Relation[]> {
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
-    // Solution: Query without is_current filter, then filter in application code
-    let query = 'SELECT * FROM relations WHERE 1=1';
-    const params: any[] = [];
-
-    if (options.from_entity_id) {
-      query += ' AND from_entity_id = ?';
-      params.push(options.from_entity_id);
-    }
-
-    if (options.to_entity_id) {
-      query += ' AND to_entity_id = ?';
-      params.push(options.to_entity_id);
-    }
-
-    if (options.relation_type) {
-      query += ' AND relation_type = ?';
-      params.push(options.relation_type);
-    }
-
-    query += ' ORDER BY created_at DESC';
-
-    if (options.limit) {
-      query += ' LIMIT ?';
-      params.push(options.limit);
-    }
-
-    if (options.offset) {
-      query += ' OFFSET ?';
-      params.push(options.offset);
-    }
-
-    const stmt = db.prepare(query);
-    const rows = stmt.all(...params) as any[];
-
-    // Application-level filtering for is_current
-    const targetIsCurrent =
-      options.is_current !== undefined ? options.is_current : true;
-    const filteredRows = rows.filter(
-      (row) => row.is_current === (targetIsCurrent ? 1 : 0)
-    );
-
-    return filteredRows.map((row) => rowToRelation(row));
+    // Delegate to repository — it handles the is_current workaround internally
+    return relationRepo.queryRelations(options) as unknown as Relation[];
   }
 
   /**
    * Get all relationships for an entity
    */
   async getEntityRelations(
-    db: any,
+    relationRepo: RelationRepository,
     entityId: string,
     direction: 'incoming' | 'outgoing' | 'both',
-    rowToRelation: (row: any) => Relation
+    _rowToRelation: (row: any) => Relation
   ): Promise<Relation[]> {
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
-    // Solution: Query without is_current filter, then filter in application code
-    let query: string;
-    const params: any[] = [];
-
-    if (direction === 'outgoing') {
-      query = 'SELECT * FROM relations WHERE from_entity_id = ?';
-      params.push(entityId);
-    } else if (direction === 'incoming') {
-      query = 'SELECT * FROM relations WHERE to_entity_id = ?';
-      params.push(entityId);
-    } else {
-      query =
-        'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?)';
-      params.push(entityId, entityId);
-    }
-
-    const stmt = db.prepare(query);
-    const rows = stmt.all(...params) as any[];
-
-    // Application-level filtering for is_current
-    const filteredRows = rows.filter((row) => row.is_current === 1);
-
-    return filteredRows.map((row) => rowToRelation(row));
+    return relationRepo.getEntityRelationsByDirection(
+      entityId,
+      direction
+    ) as unknown as Relation[];
   }
 
   /**
    * Check if relationship exists
    */
   async relationExists(
-    db: any,
+    relationRepo: RelationRepository,
     from: string,
     to: string,
-    type: RelationType | string
+    _type: RelationType | string
   ): Promise<boolean> {
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
-    const stmt = db.prepare(`
-      SELECT COUNT(*) as count FROM relations
-      WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
-    `);
-
-    const result = stmt.get(from, to, type) as any;
-
-    // Application-level filtering for is_current
-    if (result.count > 0) {
-      const checkStmt = db.prepare(`
-        SELECT is_current FROM relations
-        WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
-        LIMIT 1
-      `);
-      const row = checkStmt.get(from, to, type) as any;
-      return row && row.is_current === 1;
-    }
-
-    return false;
+    return relationRepo.relationExists(from, to, _type);
   }
 }

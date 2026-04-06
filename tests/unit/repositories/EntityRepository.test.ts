@@ -818,4 +818,90 @@ describe('EntityRepository', () => {
       expect(final?.properties.counter).toBeGreaterThan(0);
     });
   });
+
+  describe('batchGetByIds (migrated helper method)', () => {
+    it('should return empty array for empty input', () => {
+      const result = repository.batchGetByIds([]);
+      expect(result).toEqual([]);
+    });
+
+    it('should fetch multiple entities by IDs', async () => {
+      const e1 = await repository.create({
+        type: 'Contact',
+        name: 'Alice',
+        properties: {},
+      });
+      const e2 = await repository.create({
+        type: 'Contact',
+        name: 'Bob',
+        properties: {},
+      });
+
+      const result = repository.batchGetByIds([e1.id, e2.id]);
+      expect(result).toHaveLength(2);
+      expect(result.map((e) => e.name).sort()).toEqual(['Alice', 'Bob']);
+    });
+
+    it('should deduplicate IDs', async () => {
+      const e1 = await repository.create({
+        type: 'Contact',
+        name: 'Alice',
+        properties: {},
+      });
+
+      const result = repository.batchGetByIds([e1.id, e1.id, e1.id]);
+      expect(result).toHaveLength(1);
+    });
+
+    it('should exclude soft-deleted entities', async () => {
+      const e1 = await repository.create({
+        type: 'Contact',
+        name: 'Deleted',
+        properties: {},
+      });
+      await repository.softDelete(e1.id);
+
+      const result = repository.batchGetByIds([e1.id]);
+      expect(result).toHaveLength(0);
+    });
+
+    it('should skip non-existent IDs without error', async () => {
+      const e1 = await repository.create({
+        type: 'Contact',
+        name: 'Real',
+        properties: {},
+      });
+
+      const result = repository.batchGetByIds([e1.id, 'non-existent-id']);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('Real');
+    });
+  });
+
+  describe('entityExists (migrated helper method)', () => {
+    it('should return true for existing active entity', async () => {
+      const entity = await repository.create({
+        type: 'Contact',
+        name: 'Alice',
+        properties: {},
+      });
+
+      expect(repository.entityExists(entity.id)).toBe(true);
+    });
+
+    it('should return false for non-existent entity', () => {
+      expect(repository.entityExists('non-existent-id')).toBe(false);
+    });
+
+    it('should return false for soft-deleted entity', async () => {
+      const entity = await repository.create({
+        type: 'Contact',
+        name: 'Deleted',
+        properties: {},
+      });
+      await repository.softDelete(entity.id);
+
+      expect(repository.entityExists(entity.id)).toBe(false);
+    });
+  });
 });

@@ -12,11 +12,11 @@
  * Part of the IntelligenceService facade architecture
  */
 
-import { randomUUID } from 'crypto';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
+import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
 import type { EmbeddingOptions } from '../IntelligenceService.types';
 import type { Entity } from '../EntityService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -39,7 +39,8 @@ export class EmbeddingService extends BaseService {
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
-    private aiProvider?: AIProviderManager // AI provider abstraction
+    private aiProvider?: AIProviderManager, // AI provider abstraction
+    private entityRepository?: IEntityRepository
   ) {
     super('EmbeddingService', db);
     this.queue = new EmbeddingQueue();
@@ -95,19 +96,22 @@ export class EmbeddingService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Store embedding directly in database
         const buffer = Buffer.from(embedding.buffer);
-        const stmt = (this.db as any).db.prepare(`
-          UPDATE entities
-          SET embedding = ?,
-              embedding_model = 'local',
-              embedding_version = '1.0',
-              embedding_generated_at = CURRENT_TIMESTAMP,
-              embedding_dimensions = ?,
-              embedding_status = 'ready'
-          WHERE id = ?
-        `);
-        stmt.run(buffer, embedding.length, entity_id);
+        if (this.entityRepository) {
+          await this.entityRepository.updateEmbedding(entity_id, buffer);
+        } else {
+          const stmt = (this.db as any).db.prepare(`
+            UPDATE entities
+            SET embedding = ?,
+                embedding_model = 'local',
+                embedding_version = '1.0',
+                embedding_generated_at = CURRENT_TIMESTAMP,
+                embedding_dimensions = ?,
+                embedding_status = 'ready'
+            WHERE id = ?
+          `);
+          stmt.run(buffer, embedding.length, entity_id);
+        }
       },
       {
         service: this.serviceName,
@@ -287,12 +291,16 @@ export class EmbeddingService extends BaseService {
     entityId: string,
     status: 'none' | 'pending' | 'ready' | 'failed'
   ): Promise<void> {
-    const stmt = (this.db as any).db.prepare(`
-      UPDATE entities
-      SET embedding_status = ?
-      WHERE id = ?
-    `);
-    stmt.run(status, entityId);
+    if (this.entityRepository) {
+      await this.entityRepository.updateEmbeddingStatus(entityId, status);
+    } else {
+      const stmt = (this.db as any).db.prepare(`
+        UPDATE entities
+        SET embedding_status = ?
+        WHERE id = ?
+      `);
+      stmt.run(status, entityId);
+    }
   }
 
   /**
@@ -304,15 +312,22 @@ export class EmbeddingService extends BaseService {
     errorMessage: string
   ): Promise<void> {
     try {
-      const stmt = (this.db as any).db.prepare(`
-        INSERT INTO embeddings_errors (id, entity_id, entity_type, error_message, created_at)
-        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(entity_id) DO UPDATE SET
-          error_message = excluded.error_message,
-          attempt_count = attempt_count + 1,
-          last_attempt_at = CURRENT_TIMESTAMP
-      `);
-      stmt.run(randomUUID(), entityId, entityType, errorMessage);
+      if (this.entityRepository) {
+        await this.entityRepository.trackEmbeddingError(entityId, entityType, {
+          message: errorMessage,
+        });
+      } else {
+        const { randomUUID } = await import('crypto');
+        const stmt = (this.db as any).db.prepare(`
+          INSERT INTO embeddings_errors (id, entity_id, entity_type, error_message, created_at)
+          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(entity_id) DO UPDATE SET
+            error_message = excluded.error_message,
+            attempt_count = attempt_count + 1,
+            last_attempt_at = CURRENT_TIMESTAMP
+        `);
+        stmt.run(randomUUID(), entityId, entityType, errorMessage);
+      }
     } catch {
       // Ignore error recording failures
     }

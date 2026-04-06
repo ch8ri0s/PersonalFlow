@@ -51,6 +51,7 @@ import {
 } from './intelligence';
 import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
 import type { AuditLogService } from './privacy/AuditLogService';
+import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 
 /**
  * Facade for IntelligenceService that delegates to specialized services
@@ -72,12 +73,18 @@ export class IntelligenceServiceFacade extends BaseService {
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
     private validatorService?: StructuredOutputValidator, // Optional validator service
     private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
-    private auditLogService?: AuditLogService
+    private auditLogService?: AuditLogService,
+    private entityRepository?: IEntityRepository
   ) {
     super('IntelligenceService', db);
 
     // Initialize specialized services with AI provider
-    this.embeddingService = new EmbeddingService(db, entityService, aiProvider);
+    this.embeddingService = new EmbeddingService(
+      db,
+      entityService,
+      aiProvider,
+      entityRepository
+    );
 
     this.entityExtractionService = new EntityExtractionService(db, {
       entityService,

@@ -53,70 +53,16 @@ export class ConnectorAnalyticsService {
   constructor(private db: DatabaseServiceType) {}
 
   /**
-   * Initialize analytics tables
+   * Initialize analytics service.
+   * Table creation moved to migration 20260403000000-create-connector-analytics-table.
    */
   async initialize(): Promise<void> {
     if (this.initialized) {
       return;
     }
 
-    try {
-      // Create analytics table
-      this.db
-        .prepare(
-          `
-        CREATE TABLE IF NOT EXISTS connector_analytics (
-          id TEXT PRIMARY KEY,
-          connector_name TEXT NOT NULL,
-          integration_id TEXT NOT NULL,
-          sync_type TEXT NOT NULL CHECK(sync_type IN ('full', 'incremental', 'manual')),
-          start_time DATETIME NOT NULL,
-          end_time DATETIME NOT NULL,
-          success BOOLEAN NOT NULL,
-          item_count INTEGER DEFAULT 0,
-          data_volume INTEGER DEFAULT 0,
-          response_time INTEGER NOT NULL,
-          error TEXT,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-      `
-        )
-        .run();
-
-      // Create indexes
-      this.db
-        .prepare(
-          `
-        CREATE INDEX IF NOT EXISTS idx_analytics_connector
-        ON connector_analytics(connector_name, created_at DESC)
-      `
-        )
-        .run();
-
-      this.db
-        .prepare(
-          `
-        CREATE INDEX IF NOT EXISTS idx_analytics_integration
-        ON connector_analytics(integration_id, created_at DESC)
-      `
-        )
-        .run();
-
-      this.db
-        .prepare(
-          `
-        CREATE INDEX IF NOT EXISTS idx_analytics_success
-        ON connector_analytics(success, created_at DESC)
-      `
-        )
-        .run();
-
-      logger.info('Connector analytics service initialized');
-      this.initialized = true;
-    } catch (error) {
-      logger.error('Failed to initialize analytics service:', error as Error);
-      throw error;
-    }
+    logger.info('Connector analytics service initialized');
+    this.initialized = true;
   }
 
   /**

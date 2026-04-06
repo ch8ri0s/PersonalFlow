@@ -1,8 +1,6 @@
 name: CI/CD
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   release:
@@ -168,7 +166,7 @@ jobs:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     needs: [tests, build]
-    if: github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && needs.build.result == 'success'
+    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && needs.build.result == 'success'
     strategy:
       matrix:
         include:
@@ -193,6 +191,9 @@ jobs:
         env:
           CI: true
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}

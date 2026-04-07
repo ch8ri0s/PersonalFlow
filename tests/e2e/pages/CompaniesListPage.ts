@@ -26,10 +26,32 @@ export class CompaniesListPage extends BasePage {
     return this.page.locator('[data-testid="page-companies-create-button"]');
   }
 
-  /** The companies table. */
+  /**
+   * The companies table container rendered by VirtualizedCompaniesTable.
+   *
+   * Historical note: the `data-testid="page-companies-table"` prop
+   * passed in Companies.tsx:247 is not forwarded to the DOM by
+   * VirtualizedCompaniesTable (the prop is dropped, same pattern as
+   * VirtualizedContactTable). The actual rendered container uses
+   * `virtualized-companies-table-container`.
+   */
   get table(): Locator {
-    return this.page.locator('[data-testid="page-companies-table"]');
+    return this.page.locator(
+      '[data-testid="virtualized-companies-table-container"]'
+    );
   }
+
+  /**
+   * Unlike the contacts table, VirtualizedCompaniesTable DOES render a
+   * single row-level container per company at
+   * `virtualized-companies-table-row-{companyId}`. Use the prefix form
+   * (not anchored) since Playwright's `^=` is enough to distinguish
+   * row-level testids from child-cell testids that start with
+   * `virtualized-companies-table-name-`, `-domain-`, etc.
+   *
+   * Safer anchor: require the row- segment specifically.
+   */
+  private readonly rowTestIdPrefix = 'virtualized-companies-table-row-';
 
   /** Click Create Company button. */
   async clickCreateCompany(): Promise<void> {
@@ -41,9 +63,11 @@ export class CompaniesListPage extends BasePage {
       .waitFor({ timeout: 5000 });
   }
 
-  /** Get a table row by company name. */
+  /** Get a company row by name. */
   getRow(name: string): Locator {
-    return this.table.locator('tr').filter({ hasText: name });
+    return this.page
+      .locator(`[data-testid^="${this.rowTestIdPrefix}"]`)
+      .filter({ hasText: name });
   }
 
   /** Click a company to view details. */
@@ -56,7 +80,9 @@ export class CompaniesListPage extends BasePage {
 
   /** Count visible company rows. */
   async getRowCount(): Promise<number> {
-    return this.table.locator('tbody tr').count();
+    return this.page
+      .locator(`[data-testid^="${this.rowTestIdPrefix}"]`)
+      .count();
   }
 
   /** Assert the page loaded. */

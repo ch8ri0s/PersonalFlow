@@ -248,3 +248,8 @@ native/mac/ContactsHelper/.build/
 ~$*.docx
 ~$*.xlsx
 .superpowers/
+
+# E2E test report artifacts (generated)
+tests/e2e-reports/html/
+tests/e2e-reports/junit.xml
+tests/e2e-reports/results.json

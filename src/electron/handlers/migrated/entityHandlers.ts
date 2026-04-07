@@ -5,7 +5,7 @@
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
-import { schemas } from '../../validation/schemas';
+import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 /**
@@ -211,6 +211,29 @@ export function registerEntityHandlers(
           success: false,
           error: 'Entity service not available',
           code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      // Resolve entity type from DB for authoritative validation
+      const entityResult = await services.kgEntityService.getEntity(params.id);
+      if (!entityResult.success || !entityResult.data) {
+        return {
+          success: false,
+          error: 'Entity not found',
+          code: 'NOT_FOUND',
+        };
+      }
+
+      // Apply type-specific validation
+      const validation = validateUpdateDataByType(
+        entityResult.data.type,
+        params.data
+      );
+      if (!validation.success) {
+        return {
+          success: false,
+          error: `Validation error: ${validation.error}`,
+          code: 'VALIDATION_ERROR',
         };
       }
 

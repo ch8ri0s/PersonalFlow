@@ -49,6 +49,19 @@ export class DatabaseEncryptionService {
       this.encryptionKey = await secureStorage.getEncryptionKey();
 
       if (!this.encryptionKey) {
+        // MCP server mode is read-only and must never create or rotate keys.
+        // If MCP cannot decrypt the existing key file, the only safe action
+        // is to fail-fast — never generate, otherwise an old or buggy MCP
+        // build would silently corrupt the encrypted database.
+        if (process.env.PERSONALFLOW_MCP === '1') {
+          throw new Error(
+            'MCP server cannot decrypt the encryption key file. ' +
+              'MCP is read-only and may not generate a new key. ' +
+              'Run the Electron app once to regenerate the key file ' +
+              'from a stable derivation.'
+          );
+        }
+
         // Safety check: if an encrypted database already exists, generating a
         // new key would make it unreadable. Abort instead of silently corrupting.
         const dbPath = paths.dbPath;
@@ -284,22 +297,23 @@ export class DatabaseEncryptionService {
    */
   async rekeyDatabase(dbPath: string, newKey?: Buffer): Promise<void> {
     const DatabaseConstructor = getDatabaseConstructor();
+    let db: InstanceType<typeof DatabaseConstructor> | null = null;
 
     try {
-      // Generate new key if not provided
-      if (!newKey) {
-        newKey = await secureStorage.rotateEncryptionKey();
-      }
+      // Do not update secure storage until the database rekey succeeds.
+      // Otherwise a failed rekey strands the encrypted database behind a new,
+      // non-matching key on the next startup.
+      const nextKey = newKey ?? randomBytes(32);
 
       // Open database with current key
-      const db = new DatabaseConstructor(dbPath);
+      db = new DatabaseConstructor(dbPath);
       const currentPragmas = this.getEncryptionPragmas();
       for (const pragma of currentPragmas) {
         db.exec(pragma);
       }
 
       // Rekey the database
-      const newKeyHex = newKey.toString('hex');
+      const newKeyHex = nextKey.toString('hex');
       db.pragma(`rekey = "x'${newKeyHex}'"`);
 
       // Verify the rekey operation
@@ -311,15 +325,20 @@ export class DatabaseEncryptionService {
       }
 
       db.close();
+      db = null;
 
       // Update stored key
-      this.encryptionKey = newKey;
-      await secureStorage.updateEncryptionKey(newKey);
+      this.encryptionKey = nextKey;
+      await secureStorage.updateEncryptionKey(nextKey);
 
       logger.info('Successfully rekeyed database');
     } catch (error) {
       logger.error('Failed to rekey database', error as Error);
       throw error;
+    } finally {
+      if (db) {
+        db.close();
+      }
     }
   }
 

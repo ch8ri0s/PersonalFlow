@@ -38,6 +38,7 @@ type ElectronMessagePort = {
 
 // MessagePort for bidirectional communication with main process
 let messagePort: ElectronMessagePort | null = null;
+let keepAliveTimer: NodeJS.Timeout | null = null;
 
 // Lazy-loaded AI providers
 let transformersProvider: {
@@ -307,6 +308,15 @@ async function handleRequest(request: AIRequest): Promise<AIResponse> {
 function setupMessagePort(port: ElectronMessagePort): void {
   messagePort = port;
 
+  // Electron utility processes can exit once the event loop goes idle even if a
+  // MessagePort has listeners attached. Keep a lightweight timer alive so the
+  // worker remains available between requests.
+  if (!keepAliveTimer) {
+    keepAliveTimer = setInterval(() => {
+      // Intentionally empty: this keeps the worker process alive.
+    }, 60_000);
+  }
+
   port.on('message', async (event: { data: AIRequest }) => {
     const request = event.data;
 
@@ -335,6 +345,11 @@ function handleShutdown(): void {
   if (messagePort) {
     messagePort.close();
     messagePort = null;
+  }
+
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
   }
 
   // Clean up Transformers pipelines

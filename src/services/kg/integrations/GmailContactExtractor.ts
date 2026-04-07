@@ -29,20 +29,22 @@ export function extractContactsFromMessage(
 
   for (const header of metadata.headers) {
     if (!contactHeaders.includes(header.name)) continue;
-    processHeaderContacts(header.value, messageDate, ctx);
+    processHeaderContacts(header.value, header.name, messageDate, ctx);
   }
 }
 
 function processHeaderContacts(
   headerValue: string,
+  headerName: string,
   messageDate: string,
   ctx: ContactExtractionContext
 ): void {
+  const isFromHeader = headerName === 'From';
   const parsed = parseEmailHeader(headerValue);
   for (const { email, name } of parsed) {
     const normalized = normalizeEmail(email);
     if (shouldSkipEmail(normalized, ctx)) continue;
-    upsertDiscoveredContact(normalized, name, messageDate, ctx);
+    upsertDiscoveredContact(normalized, name, messageDate, isFromHeader, ctx);
   }
 }
 
@@ -71,11 +73,12 @@ function upsertDiscoveredContact(
   email: string,
   name: string | undefined,
   messageDate: string,
+  isFromHeader: boolean,
   ctx: ContactExtractionContext
 ): void {
   const existing = ctx.discoveredContacts.get(email);
   if (existing) {
-    updateExistingContact(existing, name, messageDate);
+    updateExistingContact(existing, name, messageDate, isFromHeader);
   } else {
     const companyExtraction =
       ctx.companyExtractionService.extractCompanyFromEmail(email);
@@ -85,6 +88,8 @@ function upsertDiscoveredContact(
       first_seen_at: messageDate,
       last_seen_at: messageDate,
       occurrence_count: 1,
+      from_count: isFromHeader ? 1 : 0,
+      to_count: isFromHeader ? 0 : 1,
       company: companyExtraction
         ? {
             domain: companyExtraction.domain,
@@ -99,9 +104,15 @@ function upsertDiscoveredContact(
 function updateExistingContact(
   contact: DiscoveredContact,
   name: string | undefined,
-  messageDate: string
+  messageDate: string,
+  isFromHeader: boolean
 ): void {
   contact.occurrence_count++;
+  if (isFromHeader) {
+    contact.from_count++;
+  } else {
+    contact.to_count++;
+  }
   if (messageDate > contact.last_seen_at) {
     contact.last_seen_at = messageDate;
     if (name && !contact.name) contact.name = name;

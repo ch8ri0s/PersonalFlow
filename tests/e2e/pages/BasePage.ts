@@ -1,97 +1,64 @@
 /**
  * Base Page Object Model
- * Common functionality for all pages in PersonalFlow
+ * Provides common navigation, modal, and assertion helpers.
  */
 import { Page, Locator, expect } from '@playwright/test';
+import { assertNoRawTranslationKeys } from '../helpers/i18n-scanner';
 
 export abstract class BasePage {
-  protected readonly page: Page;
+  constructor(protected readonly page: Page) {}
 
-  constructor(page: Page) {
-    this.page = page;
+  /** Navigate to a route via the sidebar link. */
+  async clickNavLink(route: string): Promise<void> {
+    // Sidebar nav links use pattern: sidebar-{expanded|collapsed}-nav-link-{route}
+    const link = this.page
+      .locator(
+        `[data-testid="sidebar-expanded-nav-link-${route}"], [data-testid="sidebar-collapsed-nav-link-${route}"]`
+      )
+      .first();
+    await link.click();
+    await this.page.waitForURL(`**/#/${route}**`, { timeout: 5000 });
   }
 
-  /**
-   * Wait for the page to be fully loaded
-   */
-  async waitForLoad(timeout: number = 5000): Promise<void> {
-    await this.page.waitForLoadState('domcontentloaded');
-    await this.page.waitForTimeout(500);
+  /** Get the current hash route (e.g. "contacts", "settings"). */
+  getCurrentRoute(): string {
+    const hash = new URL(this.page.url()).hash;
+    return hash.replace(/^#\/?/, '').split('/')[0] || 'dashboard';
   }
 
-  /**
-   * Take a screenshot
-   */
+  /** Dismiss any open modals by pressing Escape. */
+  async dismissModals(): Promise<void> {
+    const dialog = this.page.locator('[role="dialog"]');
+    if ((await dialog.count()) > 0) {
+      await this.page.keyboard.press('Escape');
+      await dialog
+        .first()
+        .waitFor({ state: 'hidden', timeout: 3000 })
+        .catch(() => {});
+    }
+  }
+
+  /** Assert no raw i18n keys are visible on the current page. */
+  async assertNoI18nViolations(): Promise<void> {
+    await assertNoRawTranslationKeys(this.page);
+  }
+
+  /** Wait for loading to complete (no loading indicators visible). */
+  async waitForLoaded(testId: string, timeout = 10_000): Promise<void> {
+    // Wait for the page container to exist
+    await this.page.locator(`[data-testid="${testId}"]`).waitFor({ timeout });
+    // Wait for any loading indicators to disappear
+    const loading = this.page.locator(`[data-testid="${testId}-loading"]`);
+    if ((await loading.count()) > 0) {
+      await loading.waitFor({ state: 'hidden', timeout });
+    }
+  }
+
+  /** Take a quick screenshot for debugging. */
   async screenshot(name: string): Promise<void> {
-    await this.page.screenshot({ path: `tests/e2e/screenshots/${name}.png`, fullPage: true });
-  }
-
-  /**
-   * Wait for an element to be visible
-   */
-  async waitForElement(selector: string, timeout: number = 5000): Promise<void> {
-    await this.page.locator(selector).waitFor({ state: 'visible', timeout });
-  }
-
-  /**
-   * Click an element with retry logic
-   */
-  async clickElement(selector: string, timeout: number = 5000): Promise<void> {
-    const element = this.page.locator(selector).first();
-    await element.waitFor({ state: 'visible', timeout });
-    await element.click();
-  }
-
-  /**
-   * Fill a form field
-   */
-  async fillField(selector: string, value: string): Promise<void> {
-    const element = this.page.locator(selector).first();
-    await element.waitFor({ state: 'visible', timeout: 5000 });
-    await element.clear();
-    await element.fill(value);
-  }
-
-  /**
-   * Get text content from an element
-   */
-  async getText(selector: string): Promise<string> {
-    const element = this.page.locator(selector).first();
-    await element.waitFor({ state: 'visible', timeout: 5000 });
-    return (await element.textContent()) || '';
-  }
-
-  /**
-   * Check if element is visible
-   */
-  async isVisible(selector: string, timeout: number = 5000): Promise<boolean> {
-    try {
-      await this.page.locator(selector).first().waitFor({ state: 'visible', timeout });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Wait for a toast/notification message
-   */
-  async waitForToast(expectedText?: string, timeout: number = 5000): Promise<void> {
-    const toastSelector = '[role="status"], .toast, [data-testid="toast"]';
-    await this.page.locator(toastSelector).waitFor({ state: 'visible', timeout });
-
-    if (expectedText) {
-      await expect(this.page.locator(toastSelector)).toContainText(expectedText);
-    }
-  }
-
-  /**
-   * Dismiss toast/notification
-   */
-  async dismissToast(): Promise<void> {
-    const closeButton = this.page.locator('[role="status"] button, .toast button[aria-label="Close"]');
-    if (await closeButton.isVisible()) {
-      await closeButton.click();
-    }
+    await this.page.screenshot({
+      path: `tests/e2e-reports/screenshots/${name}.png`,
+      fullPage: true,
+    });
   }
 }

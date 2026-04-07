@@ -68,6 +68,7 @@ const AI_SUGGESTIONS_DDL = `
   CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'user_dismissed',
     dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
     dismissed_by TEXT,
     suggestion_id TEXT,
@@ -159,7 +160,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
       expect(result.data!.entity).toBeDefined();
@@ -183,16 +187,25 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Bob',
           last_name: 'Smith',
           email: 'bob@techco.com',
-          company: { company_name: 'TechCo', domain: 'techco.com', confidence: 0.8 },
+          company: {
+            company_name: 'TechCo',
+            domain: 'techco.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       const emailId = result.data!.emailEntity!.id;
 
-      const emailRow = env.db.prepare('SELECT * FROM entities WHERE id = ?').get(emailId) as any;
+      const emailRow = env.db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(emailId) as any;
       const props = JSON.parse(emailRow.properties);
 
       expect(props.address).toBe('bob@techco.com');
@@ -207,19 +220,28 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Carol',
           last_name: 'Davis',
           email: 'carol@corp.com',
-          company: { company_name: 'Corp Inc', domain: 'corp.com', confidence: 0.7 },
+          company: {
+            company_name: 'Corp Inc',
+            domain: 'corp.com',
+            confidence: 0.7,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       const contactId = result.data!.entity!.id;
       const emailId = result.data!.emailEntity!.id;
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'has_email'"
-      ).get(contactId, emailId) as any;
+      const rel = env.db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'has_email'"
+        )
+        .get(contactId, emailId) as any;
 
       expect(rel).toBeDefined();
       const relProps = JSON.parse(rel.properties);
@@ -235,16 +257,25 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Dan',
           last_name: 'Evans',
           email: 'dan@megacorp.io',
-          company: { company_name: 'MegaCorp', domain: 'megacorp.io', confidence: 0.9 },
+          company: {
+            company_name: 'MegaCorp',
+            domain: 'megacorp.io',
+            confidence: 0.9,
+          },
         },
         confidence: 0.88,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       const companyId = result.data!.companyEntity!.id;
 
-      const companyRow = env.db.prepare('SELECT * FROM entities WHERE id = ?').get(companyId) as any;
+      const companyRow = env.db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(companyId) as any;
       const props = JSON.parse(companyRow.properties);
 
       expect(props.name).toBe('MegaCorp');
@@ -258,19 +289,28 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Eve',
           last_name: 'Franklin',
           email: 'eve@startup.io',
-          company: { company_name: 'StartupIO', domain: 'startup.io', confidence: 0.85 },
+          company: {
+            company_name: 'StartupIO',
+            domain: 'startup.io',
+            confidence: 0.85,
+          },
         },
         confidence: 0.9,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       const contactId = result.data!.entity!.id;
       const companyId = result.data!.companyEntity!.id;
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'works_at'"
-      ).get(contactId, companyId) as any;
+      const rel = env.db
+        .prepare(
+          "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'works_at'"
+        )
+        .get(contactId, companyId) as any;
 
       expect(rel).toBeDefined();
       const relProps = JSON.parse(rel.properties);
@@ -314,16 +354,21 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       // Company count stays 1 — no new company created
       expect(getEntityCount(env.db, 'Company')).toBe(1);
 
       // works_at should point to existing company
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1"
-      ).get() as any;
+      const rel = env.db
+        .prepare(
+          "SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1"
+        )
+        .get() as any;
 
       expect(rel).toBeDefined();
       expect(rel.to_entity_id).toBe(existingCompanyId);
@@ -353,12 +398,15 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at'"
-      ).get() as any;
+      const rel = env.db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'works_at'")
+        .get() as any;
 
       expect(rel.confidence).toBeCloseTo(0.97, 2);
     });
@@ -381,7 +429,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
@@ -402,7 +453,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
@@ -424,18 +478,26 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       });
 
       // Defer first
-      const deferResult = await approvalService.deferSuggestion(suggestion.id, 'test-user');
+      const deferResult = await approvalService.deferSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(deferResult.success).toBe(true);
 
       // Approve the deferred suggestion
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data!.entity).toBeDefined();
 
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
 
       // Suggestion status should be 'approved'
-      const row = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get(suggestion.id) as any;
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as any;
       expect(row.status).toBe('approved');
     });
   });
@@ -452,7 +514,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Liam',
           last_name: 'Nash',
           email: 'liam@companyA.com',
-          company: { company_name: 'Company A', domain: 'companyA.com', confidence: 0.8 },
+          company: {
+            company_name: 'Company A',
+            domain: 'companyA.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
@@ -464,7 +530,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Liam',
           last_name: 'Nash',
           email: 'liam@companyB.com',
-          company: { company_name: 'Company B', domain: 'companyB.com', confidence: 0.8 },
+          company: {
+            company_name: 'Company B',
+            domain: 'companyB.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
@@ -512,7 +582,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           sourceContext: TEST_SOURCE,
         });
 
-        const result = await approvalService.approveSuggestion(s.id, 'test-user');
+        const result = await approvalService.approveSuggestion(
+          s.id,
+          'test-user'
+        );
         expect(result.success).toBe(true);
       }
 
@@ -521,9 +594,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(getEntityCount(env.db, 'Contact')).toBe(3);
 
       // 3 works_at relations all pointing to the same company
-      const worksAtRelations = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1"
-      ).all() as any[];
+      const worksAtRelations = env.db
+        .prepare(
+          "SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1"
+        )
+        .all() as any[];
 
       expect(worksAtRelations.length).toBe(3);
       for (const rel of worksAtRelations) {
@@ -550,7 +625,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
@@ -565,17 +643,26 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Ray',
           last_name: 'Scott',
           email: 'ray@camelco.com',
-          company: { companyName: 'CamelCo', domain: 'camelco.com', confidence: 0.8 },
+          company: {
+            companyName: 'CamelCo',
+            domain: 'camelco.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data!.companyEntity).toBeDefined();
 
-      const companyRow = env.db.prepare('SELECT * FROM entities WHERE id = ?').get(result.data!.companyEntity!.id) as any;
+      const companyRow = env.db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.companyEntity!.id) as any;
       const props = JSON.parse(companyRow.properties);
       expect(props.name).toBe('CamelCo');
     });
@@ -593,11 +680,16 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data!.companyEntity).toBeDefined();
 
-      const companyRow = env.db.prepare('SELECT * FROM entities WHERE id = ?').get(result.data!.companyEntity!.id) as any;
+      const companyRow = env.db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.companyEntity!.id) as any;
       const props = JSON.parse(companyRow.properties);
       expect(props.name).toBe('NameCo');
     });
@@ -625,15 +717,18 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       // Should not create a new company
       expect(getEntityCount(env.db, 'Company')).toBe(1);
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at'"
-      ).get() as any;
+      const rel = env.db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'works_at'")
+        .get() as any;
       expect(rel.to_entity_id).toBe(companyId);
     });
 
@@ -649,14 +744,17 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       expect(getEntityCount(env.db, 'Email')).toBe(1);
 
-      const emailEntities = env.db.prepare(
-        "SELECT * FROM entities WHERE type = 'Email'"
-      ).all() as any[];
+      const emailEntities = env.db
+        .prepare("SELECT * FROM entities WHERE type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(1);
       const props = JSON.parse(emailEntities[0].properties);
       expect(props.address).toBe('victor@primary.com');
@@ -674,24 +772,30 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       expect(getEntityCount(env.db, 'Email')).toBe(1);
 
-      const emailEntities = env.db.prepare(
-        "SELECT * FROM entities WHERE type = 'Email'"
-      ).all() as any[];
+      const emailEntities = env.db
+        .prepare("SELECT * FROM entities WHERE type = 'Email'")
+        .all() as any[];
       expect(emailEntities.length).toBe(1);
       const props = JSON.parse(emailEntities[0].properties);
       expect(props.address).toBe('wendy@camel.com');
     });
 
     it('should create Contact only when no relationshipService is provided', async () => {
-      const noRelApprovalService = new SuggestionApprovalService(approvalDbService, {
-        entityService: env.entityService,
-        // no relationshipService
-      });
+      const noRelApprovalService = new SuggestionApprovalService(
+        approvalDbService,
+        {
+          entityService: env.entityService,
+          // no relationshipService
+        }
+      );
 
       const suggestion = await repo.create({
         suggestionType: 'contact',
@@ -699,13 +803,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Yuri',
           last_name: 'Zhang',
           email: 'yuri@norel.com',
-          company: { company_name: 'NoRelCo', domain: 'norel.com', confidence: 0.8 },
+          company: {
+            company_name: 'NoRelCo',
+            domain: 'norel.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await noRelApprovalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await noRelApprovalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       // Only 1 entity (Contact), no Email or Company
@@ -740,12 +851,17 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await failingService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await failingService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(false);
       expect(result.error).toContain('Failed to create entity');
 
       // Suggestion stays pending
-      const row = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get(suggestion.id) as any;
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as any;
       expect(row.status).toBe('pending');
 
       // No entities created (the real env entity service wasn't called)
@@ -786,9 +902,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(getEntityCount(env.db, 'Contact')).toBe(3);
 
       // All should be approved
-      const approvedCount = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'approved'"
-      ).get() as any;
+      const approvedCount = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'approved'"
+        )
+        .get() as any;
       expect(approvedCount.count).toBe(3);
     });
 
@@ -838,7 +956,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.dismissSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.dismissSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       const isBlocked = await approvalService.isEmailBlocked('oscar@spam.com');
@@ -876,11 +997,16 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       });
 
       await approvalService.dismissSuggestion(suggestion.id, 'test-user');
-      expect(await approvalService.isEmailBlocked('removable@test.com')).toBe(true);
+      expect(await approvalService.isEmailBlocked('removable@test.com')).toBe(
+        true
+      );
 
-      const removed = await approvalService.removeFromBlocklist('removable@test.com');
+      const removed =
+        await approvalService.removeFromBlocklist('removable@test.com');
       expect(removed).toBe(true);
-      expect(await approvalService.isEmailBlocked('removable@test.com')).toBe(false);
+      expect(await approvalService.isEmailBlocked('removable@test.com')).toBe(
+        false
+      );
     });
 
     it('should not create blocklist entry when dismissed suggestion has no email', async () => {
@@ -909,7 +1035,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should record created → approved → entity_created audit trail', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Audit', last_name: 'Trail', email: 'audit@trail.com' },
+        payload: {
+          first_name: 'Audit',
+          last_name: 'Trail',
+          email: 'audit@trail.com',
+        },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
@@ -935,7 +1065,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should record created → deferred → approved → entity_created trail', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Deferred', last_name: 'Trail', email: 'deferred@trail.com' },
+        payload: {
+          first_name: 'Deferred',
+          last_name: 'Trail',
+          email: 'deferred@trail.com',
+        },
         confidence: 0.65,
         sourceContext: TEST_SOURCE,
       });
@@ -955,7 +1089,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should record created → dismissed trail', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Dismiss', last_name: 'Trail', email: 'dismiss@trail.com' },
+        payload: {
+          first_name: 'Dismiss',
+          last_name: 'Trail',
+          email: 'dismiss@trail.com',
+        },
         confidence: 0.4,
         sourceContext: TEST_SOURCE,
       });
@@ -973,22 +1111,33 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should link entity_created audit entityId to actual entity in DB', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Link', last_name: 'Audit', email: 'link@audit.com' },
+        payload: {
+          first_name: 'Link',
+          last_name: 'Audit',
+          email: 'link@audit.com',
+        },
         confidence: 0.9,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'link-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'link-user'
+      );
       const createdEntityId = result.data!.entity!.id;
 
       const audits = await repo.getAuditHistory(suggestion.id);
-      const entityCreatedAudit = audits.find((a) => a.action === 'entity_created');
+      const entityCreatedAudit = audits.find(
+        (a) => a.action === 'entity_created'
+      );
 
       expect(entityCreatedAudit).toBeDefined();
       expect(entityCreatedAudit!.entityId).toBe(createdEntityId);
 
       // Cross-reference: entity actually exists in KG
-      const entityRow = env.db.prepare('SELECT id FROM entities WHERE id = ?').get(createdEntityId);
+      const entityRow = env.db
+        .prepare('SELECT id FROM entities WHERE id = ?')
+        .get(createdEntityId);
       expect(entityRow).toBeDefined();
     });
   });
@@ -1001,13 +1150,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not approve an already-approved suggestion', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Guard', last_name: 'A', email: 'guard.a@test.com' },
+        payload: {
+          first_name: 'Guard',
+          last_name: 'A',
+          email: 'guard.a@test.com',
+        },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
       await approvalService.approveSuggestion(suggestion.id, 'user-1');
-      const second = await approvalService.approveSuggestion(suggestion.id, 'user-2');
+      const second = await approvalService.approveSuggestion(
+        suggestion.id,
+        'user-2'
+      );
 
       expect(second.success).toBe(false);
       expect(second.error).toContain('already processed');
@@ -1016,20 +1172,30 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not approve a dismissed suggestion', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Guard', last_name: 'B', email: 'guard.b@test.com' },
+        payload: {
+          first_name: 'Guard',
+          last_name: 'B',
+          email: 'guard.b@test.com',
+        },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
       await approvalService.dismissSuggestion(suggestion.id, 'user-1');
-      const result = await approvalService.approveSuggestion(suggestion.id, 'user-2');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'user-2'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('already processed');
     });
 
     it('should not approve a non-existent suggestion', async () => {
-      const result = await approvalService.approveSuggestion('non-existent-id', 'user-1');
+      const result = await approvalService.approveSuggestion(
+        'non-existent-id',
+        'user-1'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');
@@ -1038,13 +1204,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not defer an already-approved suggestion', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Guard', last_name: 'C', email: 'guard.c@test.com' },
+        payload: {
+          first_name: 'Guard',
+          last_name: 'C',
+          email: 'guard.c@test.com',
+        },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
       await approvalService.approveSuggestion(suggestion.id, 'user-1');
-      const result = await approvalService.deferSuggestion(suggestion.id, 'user-2');
+      const result = await approvalService.deferSuggestion(
+        suggestion.id,
+        'user-2'
+      );
 
       expect(result.success).toBe(false);
     });
@@ -1052,13 +1225,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not dismiss an already-approved suggestion', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Guard', last_name: 'D', email: 'guard.d@test.com' },
+        payload: {
+          first_name: 'Guard',
+          last_name: 'D',
+          email: 'guard.d@test.com',
+        },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
       await approvalService.approveSuggestion(suggestion.id, 'user-1');
-      const result = await approvalService.dismissSuggestion(suggestion.id, 'user-2');
+      const result = await approvalService.dismissSuggestion(
+        suggestion.id,
+        'user-2'
+      );
 
       expect(result.success).toBe(false);
     });
@@ -1091,13 +1271,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Partial',
           last_name: 'EmailFail',
           email: 'partial@emailfail.com',
-          company: { company_name: 'PartialCo', domain: 'partial.com', confidence: 0.8 },
+          company: {
+            company_name: 'PartialCo',
+            domain: 'partial.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await partialService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await partialService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
 
       // Approval succeeds despite email relation failure
       expect(result.success).toBe(true);
@@ -1108,7 +1295,9 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
 
       // Email entity may have been created but relation failed
       // (createEmailRelationship catches and logs warnings)
-      const row = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get(suggestion.id) as any;
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as any;
       expect(row.status).toBe('approved');
     });
 
@@ -1133,13 +1322,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'Partial',
           last_name: 'CompanyFail',
           email: 'partial@companyfail.com',
-          company: { company_name: 'FailCo', domain: 'failco.com', confidence: 0.9 },
+          company: {
+            company_name: 'FailCo',
+            domain: 'failco.com',
+            confidence: 0.9,
+          },
         },
         confidence: 0.85,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await partialService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await partialService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
 
       // Approval succeeds despite company relation failure
       expect(result.success).toBe(true);
@@ -1173,12 +1369,15 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at'"
-      ).get() as any;
+      const rel = env.db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'works_at'")
+        .get() as any;
 
       expect(rel).toBeDefined();
       expect(rel.confidence).toBeCloseTo(0.5, 2);
@@ -1192,18 +1391,25 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
           first_name: 'ZeroConf',
           last_name: 'Test',
           email: 'zeroconf@test.com',
-          company: { company_name: 'ZeroConfCo', domain: 'zeroconf.com', confidence: 0 },
+          company: {
+            company_name: 'ZeroConfCo',
+            domain: 'zeroconf.com',
+            confidence: 0,
+          },
         },
         confidence: 0.8,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
-      const rel = env.db.prepare(
-        "SELECT * FROM relations WHERE relation_type = 'works_at'"
-      ).get() as any;
+      const rel = env.db
+        .prepare("SELECT * FROM relations WHERE relation_type = 'works_at'")
+        .get() as any;
 
       expect(rel).toBeDefined();
       // (company.confidence as number) ?? 0.5 → 0 ?? 0.5 → 0
@@ -1229,11 +1435,16 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data!.companyEntity).toBeDefined();
 
-      const companyRow = env.db.prepare('SELECT * FROM entities WHERE id = ?').get(result.data!.companyEntity!.id) as any;
+      const companyRow = env.db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.companyEntity!.id) as any;
       const props = JSON.parse(companyRow.properties);
 
       expect(props.name).toBe('NoDomainCo');
@@ -1259,7 +1470,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       // Should create a Company entity (mapped from suggestion type)
@@ -1282,7 +1496,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.approveSuggestion(suggestion.id, 'test-user');
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'test-user'
+      );
       expect(result.success).toBe(true);
 
       // Creates an Email entity directly (mapped from suggestion type)
@@ -1310,7 +1527,10 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(result.data).toBeDefined();
       expect(result.data!.suggestionType).toBe('contact');
       expect(result.data!.status).toBe('pending');
-      expect(result.data!.payload).toEqual({ first_name: 'ServiceCreate', last_name: 'Test' });
+      expect(result.data!.payload).toEqual({
+        first_name: 'ServiceCreate',
+        last_name: 'Test',
+      });
     });
 
     it('should create multiple suggestions via service-level createSuggestions', async () => {
@@ -1331,8 +1551,14 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
-      expect(result.data![0].payload).toEqual({ first_name: 'Batch', last_name: 'One' });
-      expect(result.data![1].payload).toEqual({ first_name: 'Batch', last_name: 'Two' });
+      expect(result.data![0].payload).toEqual({
+        first_name: 'Batch',
+        last_name: 'One',
+      });
+      expect(result.data![1].payload).toEqual({
+        first_name: 'Batch',
+        last_name: 'Two',
+      });
     });
   });
 
@@ -1344,26 +1570,39 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should bulk dismiss pending suggestions and verify DB state', async () => {
       const s1 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'BulkD', last_name: 'One', email: 'bd1@test.com' },
+        payload: {
+          first_name: 'BulkD',
+          last_name: 'One',
+          email: 'bd1@test.com',
+        },
         confidence: 0.5,
         sourceContext: TEST_SOURCE,
       });
       const s2 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'BulkD', last_name: 'Two', email: 'bd2@test.com' },
+        payload: {
+          first_name: 'BulkD',
+          last_name: 'Two',
+          email: 'bd2@test.com',
+        },
         confidence: 0.5,
         sourceContext: TEST_SOURCE,
       });
 
-      const result = await approvalService.bulkDismiss([s1.id, s2.id], 'bulk-user');
+      const result = await approvalService.bulkDismiss(
+        [s1.id, s2.id],
+        'bulk-user'
+      );
       expect(result.success).toBe(true);
       expect(result.data!.succeeded).toBe(2);
       expect(result.data!.failed).toBe(0);
 
       // Verify DB state
-      const dismissed = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'dismissed'"
-      ).get() as any;
+      const dismissed = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'dismissed'"
+        )
+        .get() as any;
       expect(dismissed.count).toBe(2);
 
       // No entities should have been created
@@ -1373,7 +1612,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not bulk dismiss already-approved suggestions', async () => {
       const s1 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'BulkDA', last_name: 'Approved', email: 'bda@test.com' },
+        payload: {
+          first_name: 'BulkDA',
+          last_name: 'Approved',
+          email: 'bda@test.com',
+        },
         confidence: 0.8,
         sourceContext: TEST_SOURCE,
       });
@@ -1386,7 +1629,9 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(result.data!.failed).toBe(1);
 
       // Status should remain approved
-      const row = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get(s1.id) as any;
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(s1.id) as any;
       expect(row.status).toBe('approved');
     });
   });
@@ -1415,34 +1660,50 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(deleted).toBe(1);
 
       // source_b still exists
-      const remaining = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'source_b'"
-      ).get() as any;
+      const remaining = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'source_b'"
+        )
+        .get() as any;
       expect(remaining.count).toBe(1);
 
       // source_a gone
-      const cleared = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'source_a'"
-      ).get() as any;
+      const cleared = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'source_a'"
+        )
+        .get() as any;
       expect(cleared.count).toBe(0);
     });
 
     it('should preserve approved/dismissed suggestions when clearing a source', async () => {
       const pending = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Clear', last_name: 'Pending', email: 'pending@clear.com' },
+        payload: {
+          first_name: 'Clear',
+          last_name: 'Pending',
+          email: 'pending@clear.com',
+        },
         confidence: 0.8,
         sourceContext: 'to_clear',
       });
       const approved = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Clear', last_name: 'Approved', email: 'approved@clear.com' },
+        payload: {
+          first_name: 'Clear',
+          last_name: 'Approved',
+          email: 'approved@clear.com',
+        },
         confidence: 0.8,
         sourceContext: 'to_clear',
       });
       const dismissed = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Clear', last_name: 'Dismissed', email: 'dismissed@clear.com' },
+        payload: {
+          first_name: 'Clear',
+          last_name: 'Dismissed',
+          email: 'dismissed@clear.com',
+        },
         confidence: 0.8,
         sourceContext: 'to_clear',
       });
@@ -1454,9 +1715,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(deleted).toBe(1); // Only pending one deleted
 
       // Approved and dismissed still exist
-      const remaining = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'to_clear'"
-      ).get() as any;
+      const remaining = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE source_context = 'to_clear'"
+        )
+        .get() as any;
       expect(remaining.count).toBe(2);
     });
   });
@@ -1469,13 +1732,21 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
     it('should not create duplicate blocklist entries for same email (INSERT OR IGNORE)', async () => {
       const s1 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Dup', last_name: 'One', email: 'dup@blocklist.com' },
+        payload: {
+          first_name: 'Dup',
+          last_name: 'One',
+          email: 'dup@blocklist.com',
+        },
         confidence: 0.4,
         sourceContext: TEST_SOURCE,
       });
       const s2 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Dup', last_name: 'Two', email: 'dup@blocklist.com' },
+        payload: {
+          first_name: 'Dup',
+          last_name: 'Two',
+          email: 'dup@blocklist.com',
+        },
         confidence: 0.4,
         sourceContext: TEST_SOURCE,
       });
@@ -1484,9 +1755,11 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       await approvalService.dismissSuggestion(s2.id, 'test-user');
 
       // Only one blocklist entry despite two dismissals of same email
-      const blocklistCount = env.db.prepare(
-        'SELECT COUNT(*) as count FROM dismissed_email_blocklist WHERE email = ?'
-      ).get('dup@blocklist.com') as any;
+      const blocklistCount = env.db
+        .prepare(
+          'SELECT COUNT(*) as count FROM dismissed_email_blocklist WHERE email = ?'
+        )
+        .get('dup@blocklist.com') as any;
 
       expect(blocklistCount.count).toBe(1);
     });
@@ -1504,10 +1777,14 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       oldDate.setDate(oldDate.getDate() - 40); // 40 days ago
       const oldIso = oldDate.toISOString();
 
-      env.db.prepare(`
+      env.db
+        .prepare(
+          `
         INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
         VALUES (?, 'contact', '{"first_name":"Stale"}', 0.5, 'pending', ?, ?, ?)
-      `).run(id, TEST_SOURCE, oldIso, oldIso);
+      `
+        )
+        .run(id, TEST_SOURCE, oldIso, oldIso);
 
       // Also create a recent pending suggestion
       await repo.create({
@@ -1521,14 +1798,20 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(archived).toBe(1); // Only the old one
 
       // Verify state
-      const staleRow = env.db.prepare('SELECT status, archive_reason FROM ai_suggestions WHERE id = ?').get(id) as any;
+      const staleRow = env.db
+        .prepare(
+          'SELECT status, archive_reason FROM ai_suggestions WHERE id = ?'
+        )
+        .get(id) as any;
       expect(staleRow.status).toBe('archived');
       expect(staleRow.archive_reason).toBe('auto_expired');
 
       // Recent suggestion untouched
-      const pendingCount = env.db.prepare(
-        "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'pending'"
-      ).get() as any;
+      const pendingCount = env.db
+        .prepare(
+          "SELECT COUNT(*) as count FROM ai_suggestions WHERE status = 'pending'"
+        )
+        .get() as any;
       expect(pendingCount.count).toBe(1);
     });
 
@@ -1538,24 +1821,36 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       oldDate.setDate(oldDate.getDate() - 60);
       const oldIso = oldDate.toISOString();
 
-      env.db.prepare(`
+      env.db
+        .prepare(
+          `
         INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
         VALUES (?, 'contact', '{"first_name":"OldApproved"}', 0.8, 'approved', ?, ?, ?)
-      `).run('old-approved', TEST_SOURCE, oldIso, oldIso);
+      `
+        )
+        .run('old-approved', TEST_SOURCE, oldIso, oldIso);
 
-      env.db.prepare(`
+      env.db
+        .prepare(
+          `
         INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
         VALUES (?, 'contact', '{"first_name":"OldDismissed"}', 0.3, 'dismissed', ?, ?, ?)
-      `).run('old-dismissed', TEST_SOURCE, oldIso, oldIso);
+      `
+        )
+        .run('old-dismissed', TEST_SOURCE, oldIso, oldIso);
 
       const archived = await repo.archiveStale(30);
       expect(archived).toBe(0);
 
       // Both still in their original status
-      const approved = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get('old-approved') as any;
+      const approved = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get('old-approved') as any;
       expect(approved.status).toBe('approved');
 
-      const dismissed = env.db.prepare('SELECT status FROM ai_suggestions WHERE id = ?').get('old-dismissed') as any;
+      const dismissed = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get('old-dismissed') as any;
       expect(dismissed.status).toBe('dismissed');
     });
 
@@ -1564,15 +1859,21 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       oldDate.setDate(oldDate.getDate() - 15);
       const oldIso = oldDate.toISOString();
 
-      env.db.prepare(`
+      env.db
+        .prepare(
+          `
         INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
         VALUES (?, 'contact', '{"first_name":"CustomReason"}', 0.5, 'pending', ?, ?, ?)
-      `).run('custom-reason', TEST_SOURCE, oldIso, oldIso);
+      `
+        )
+        .run('custom-reason', TEST_SOURCE, oldIso, oldIso);
 
       const archived = await repo.archiveStale(7, 'source_disconnected');
       expect(archived).toBe(1);
 
-      const row = env.db.prepare('SELECT archive_reason FROM ai_suggestions WHERE id = ?').get('custom-reason') as any;
+      const row = env.db
+        .prepare('SELECT archive_reason FROM ai_suggestions WHERE id = ?')
+        .get('custom-reason') as any;
       expect(row.archive_reason).toBe('source_disconnected');
     });
   });
@@ -1592,13 +1893,21 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       });
       const s2 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Count', last_name: 'Approved', email: 'count@test.com' },
+        payload: {
+          first_name: 'Count',
+          last_name: 'Approved',
+          email: 'count@test.com',
+        },
         confidence: 0.8,
         sourceContext: TEST_SOURCE,
       });
       const s3 = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Count', last_name: 'Dismissed', email: 'dismiss@test.com' },
+        payload: {
+          first_name: 'Count',
+          last_name: 'Dismissed',
+          email: 'dismiss@test.com',
+        },
         confidence: 0.3,
         sourceContext: TEST_SOURCE,
       });

@@ -7,58 +7,11 @@ if [ -n "$CI" ]; then
 fi
 
 # Function to cleanup index.lock
-cleanup_index_lock() {
-  if [ -f ".git/index.lock" ]; then
-    # Check if the lock file is stale (older than 60 seconds)
-    if [ "$(uname)" = "Darwin" ]; then
-      # macOS
-      lock_age=$(($(date +%s) - $(stat -f %m .git/index.lock)))
-    else
-      # Linux
-      lock_age=$(($(date +%s) - $(stat -c %Y .git/index.lock)))
-    fi
-
-    if [ "$lock_age" -gt 60 ]; then
-      echo "🧹 Removing stale index.lock file (${lock_age}s old)..."
-      rm -f .git/index.lock
-    else
-      echo "⚠️  Active index.lock file detected. Waiting for other git operation to complete..."
-      # Wait up to 10 seconds for the lock to be released
-      counter=0
-      while [ -f ".git/index.lock" ] && [ "$counter" -lt 10 ]; do
-        sleep 1
-        counter=$((counter + 1))
-      done
-
-      if [ -f ".git/index.lock" ]; then
-        echo "❌ Git index is locked by another process. Please try again."
-        exit 1
-      fi
-    fi
-  fi
-}
-
-# Function to handle cleanup on exit
-cleanup_on_exit() {
-  EXIT_CODE=$?
-
-  # Always try to clean up index.lock on exit if it exists
-  if [ -f ".git/index.lock" ]; then
-    echo "🧹 Cleaning up index.lock on exit..."
-    rm -f .git/index.lock
-  fi
-
-  # Restore exit code
-  exit $EXIT_CODE
-}
-
-# Set up trap to cleanup on exit (including errors)
-trap cleanup_on_exit EXIT INT TERM
-
 echo "🔍 Running pre-commit checks..."
 
-# Initial cleanup of any stale lock files
-cleanup_index_lock
+# Note: do NOT inspect or remove .git/index.lock here. Git holds that lock for
+# the duration of `git commit`, so any check during the hook will always see it
+# as "active" and removing it would corrupt the in-progress commit.
 
 # Run lint-staged for incremental checks
 # Use --concurrent false to avoid parallel git operations

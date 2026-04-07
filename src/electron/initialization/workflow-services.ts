@@ -95,7 +95,8 @@ export async function initializeWorkflowServices(
     db as any,
     kgEntityService,
     kgRelationshipService,
-    kgSearchService
+    kgSearchService,
+    transactionManager
   );
   await kgContactRelationService.initialize();
   logger.info('ContactRelationService initialized');

@@ -5,6 +5,16 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const intervalHandles: Array<ReturnType<typeof setInterval>> = [];
+const mockParentPortOn = vi.fn();
+
+Object.defineProperty(process, 'parentPort', {
+  configurable: true,
+  value: {
+    on: mockParentPortOn,
+  },
+});
+
 // Mock @huggingface/transformers before importing ai-worker
 const mockEmbeddingPipeline = vi.fn().mockResolvedValue({
   data: new Float32Array(384).fill(0.5),
@@ -49,6 +59,7 @@ describe('AI Worker Message Handlers', () => {
     mockTextPipeline.mockResolvedValue([
       { generated_text: [{ role: 'assistant', content: '[]' }] },
     ]);
+    mockParentPortOn.mockClear();
 
     // Import handlers from ai-worker
     const aiWorkerModule =
@@ -61,6 +72,43 @@ describe('AI Worker Message Handlers', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    for (const handle of intervalHandles.splice(0)) {
+      clearInterval(handle);
+    }
+  });
+
+  describe('worker lifecycle', () => {
+    it('keeps the worker alive after the MessagePort is connected', async () => {
+      const realSetInterval = globalThis.setInterval;
+      const setIntervalSpy = vi
+        .spyOn(globalThis, 'setInterval')
+        .mockImplementation((callback: TimerHandler, delay?: number) => {
+          const handle = realSetInterval(callback as () => void, delay);
+          intervalHandles.push(handle);
+          return handle;
+        });
+
+      const port = {
+        on: vi.fn(),
+        postMessage: vi.fn(),
+        start: vi.fn(),
+        close: vi.fn(),
+      };
+
+      const parentPortHandler = mockParentPortOn.mock.calls[0]?.[1];
+
+      expect(parentPortHandler).toBeTypeOf('function');
+
+      parentPortHandler({
+        data: { type: 'init' },
+        ports: [port],
+      });
+
+      expect(port.start).toHaveBeenCalled();
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60_000);
+
+      setIntervalSpy.mockRestore();
+    });
   });
 
   describe('handleHealthCheck', () => {

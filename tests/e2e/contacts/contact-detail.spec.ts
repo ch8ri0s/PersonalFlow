@@ -96,20 +96,23 @@ test.describe('Contact Detail @regression @contact', () => {
   test('should switch between tabs', async ({ mainWindow }) => {
     const { detailPage } = await createAndNavigateToContact(mainWindow);
 
-    // Click company tab
+    // The tab component uses plain ARIA attributes (aria-selected) on
+    // `<button role="tab">`, not shadcn's `data-state="active"`. The
+    // original assertion for `data-state` has been obsolete for however
+    // long the tab component has been a native ARIA tablist.
     await detailPage.clickTab('company');
-    // The company tab should be selected (aria-selected or data-state)
-    await expect(detailPage.companyTab).toHaveAttribute('data-state', 'active');
+    await expect(detailPage.companyTab).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
 
-    // Click notes tab
     await detailPage.clickTab('notes');
-    await expect(detailPage.notesTab).toHaveAttribute('data-state', 'active');
+    await expect(detailPage.notesTab).toHaveAttribute('aria-selected', 'true');
 
-    // Click back to information tab
     await detailPage.clickTab('information');
     await expect(detailPage.informationTab).toHaveAttribute(
-      'data-state',
-      'active'
+      'aria-selected',
+      'true'
     );
   });
 

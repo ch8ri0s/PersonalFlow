@@ -13,10 +13,14 @@ import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+// E2E tests launch the unpackaged dist-electron build directly. They must
+// load the built dist/index.html from disk, not the Vite dev server, so
+// treat TESTING=true as "not dev" regardless of packaging status.
 const isDev =
-  !app.isPackaged ||
-  process.env.NODE_ENV === 'development' ||
-  process.env.ELECTRON_DEV === 'true';
+  process.env.TESTING !== 'true' &&
+  (!app.isPackaged ||
+    process.env.NODE_ENV === 'development' ||
+    process.env.ELECTRON_DEV === 'true');
 const VITE_DEV_SERVER_URL =
   process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
@@ -102,13 +106,13 @@ function resolvePreloadPath(): string {
     logger.warn(`Dev preload path not found at ${devPath}`);
   }
 
-  // Production: preload is inside the asar archive
-  const prodPath = join(
-    app.getAppPath(),
-    'dist-electron',
-    'preload',
-    'preload.cjs'
-  );
+  // Production: preload is inside the asar archive when packaged.
+  // For E2E tests (TESTING=true), the unpackaged dist lives at the
+  // project root, so app.getAppPath() points the wrong place — fall
+  // back to process.cwd() in that case.
+  const appRoot =
+    process.env.TESTING === 'true' ? process.cwd() : app.getAppPath();
+  const prodPath = join(appRoot, 'dist-electron', 'preload', 'preload.cjs');
   if (fs.existsSync(prodPath)) {
     return prodPath;
   }
@@ -170,7 +174,12 @@ export function createWindow(): BrowserWindow {
       mainWindow.webContents.openDevTools();
     } else {
       // app.getAppPath() resolves inside the asar archive correctly
-      const htmlPath = join(app.getAppPath(), 'dist', 'index.html');
+      // when packaged, but for the unpackaged dist used in E2E tests it
+      // points at dist-electron/main, so dist/ is not a sibling there.
+      // Fall back to process.cwd() (project root) when running tests.
+      const appRoot =
+        process.env.TESTING === 'true' ? process.cwd() : app.getAppPath();
+      const htmlPath = join(appRoot, 'dist', 'index.html');
       logger.info(`Loading production HTML from: ${htmlPath}`);
       mainWindow.loadFile(htmlPath);
     }

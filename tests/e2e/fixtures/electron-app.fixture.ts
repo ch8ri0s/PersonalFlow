@@ -25,12 +25,26 @@ import {
   expect,
 } from '@playwright/test';
 import * as path from 'path';
+import * as fs from 'fs';
+import * as os from 'os';
 import { ConsoleMonitor } from '../helpers/console-monitor';
 import { NetworkMonitor } from '../helpers/network-monitor';
 import { LogCapture } from '../helpers/log-capture';
 
 const PROJECT_ROOT = process.cwd();
 const ELECTRON_MAIN = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
+
+/**
+ * Create an isolated userData directory for a single Electron launch.
+ * Each E2E test run gets its own directory so tests never touch the
+ * user's real PersonalFLOW database or collide with Electron's default
+ * `~/Library/Application Support/Electron/` dir (which is shared with
+ * any other Electron app running on the machine).
+ */
+function createIsolatedUserDataDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'personalflow-e2e-'));
+  return dir;
+}
 
 // ─── Launch helpers ───────────────────────────────────────────────
 
@@ -94,43 +108,76 @@ async function getMainWindow(
 async function waitForAppReady(window: Page, timeout = 20_000): Promise<void> {
   await window.waitForLoadState('domcontentloaded');
 
-  // Wait for sidebar to render (correct data-testid selectors)
+  // Ensure React root is mounted before we check what view it rendered.
+  await window.locator('#root:not(:empty)').waitFor({ timeout });
+}
+
+/**
+ * Wait for the post-onboarding shell (sidebar) to be visible.
+ * Called after bypassOnboarding has navigated past the welcome screen.
+ */
+async function waitForMainShell(window: Page, timeout = 20_000): Promise<void> {
   await window
     .locator(
       '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
     )
     .first()
     .waitFor({ timeout });
-
-  // Ensure React root is not empty
-  await window.locator('#root:not(:empty)').waitFor({ timeout: 5000 });
 }
 
 /**
  * Bypass onboarding if the app is showing the welcome/onboarding screen.
+ *
+ * The renderer uses hash routing, so the welcome screen URL looks like
+ * `file:///.../dist/index.html#/welcome`. We poll the hash because the
+ * app may briefly land on `#/` before redirecting to `#/welcome` for a
+ * fresh user database.
  */
 async function bypassOnboarding(window: Page): Promise<void> {
+  // Give the app a moment to settle on its initial route.
+  await window.waitForTimeout(500);
+
   const url = window.url();
-  if (url.includes('/welcome') || url.includes('/onboarding')) {
-    // Use the IPC exposed on window.kg to mark onboarding complete
-    await window.evaluate(async () => {
-      const kg = (window as any).kg;
-      if (kg?.user?.updateOnboarding) {
-        await kg.user.updateOnboarding(2, true);
-      }
-    });
-    // Navigate to dashboard
-    await window.evaluate(() => {
-      (globalThis as any).location.hash = '#/dashboard';
-    });
-    // Wait for app to settle
-    await window
-      .locator(
-        '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-      )
-      .first()
-      .waitFor({ timeout: 15_000 });
+  const isOnboarding =
+    url.includes('/welcome') ||
+    url.includes('/onboarding') ||
+    // Fresh DB with no user → AppRouter sends '/' to welcome.
+    url.endsWith('#/') ||
+    url.endsWith('index.html');
+
+  if (!isOnboarding) {
+    return;
   }
+
+  // Mark onboarding complete via the IPC bridge exposed on window.kg.
+  // The auto-provisioned `admin` user already exists at this point —
+  // UserService.initializeUserSystem() creates it on first DB init —
+  // so updateOnboarding has a valid current user to mutate.
+  const ipcResult = await window.evaluate(async () => {
+    const kg = (window as unknown as { kg?: any }).kg;
+    if (!kg?.user?.updateOnboarding) {
+      return { ok: false, reason: 'window.kg.user.updateOnboarding missing' };
+    }
+    try {
+      const r = await kg.user.updateOnboarding(2, true);
+      return { ok: true, result: r };
+    } catch (e) {
+      return { ok: false, reason: (e as Error).message };
+    }
+  });
+  if (!ipcResult.ok) {
+    throw new Error(`bypassOnboarding IPC failed: ${ipcResult.reason}`);
+  }
+
+  // The renderer's useOnboarding hook caches status in a module-level
+  // variable that survives across React re-renders. Hard-reload the
+  // window so the cache is cleared and the next fetch picks up the
+  // freshly-updated DB state. This is faster and more reliable than
+  // poking at React internals.
+  await window.reload();
+  await window.waitForLoadState('domcontentloaded');
+  await window.locator('#root:not(:empty)').waitFor({ timeout: 20_000 });
+  await waitForMainShell(window);
 }
 
 /**
@@ -140,10 +187,17 @@ export const electronFixture = {
   async launch(options: LaunchOptions = {}) {
     const { env = {}, timeout = 30_000, disableAI = true, args = [] } = options;
 
+    const userDataDir = createIsolatedUserDataDir();
     const launchEnv: Record<string, string> = {
       ...(process.env as Record<string, string>),
       NODE_ENV: 'test',
       TESTING: 'true',
+      // Isolated per-run userData — no collision with the real app, no
+      // collision with Electron's shared default dir, no stale state.
+      ELECTRON_USER_DATA: userDataDir,
+      // Plaintext DB for E2E — avoids SQLCipher key management and the
+      // "stale key from a previous run" failure mode entirely.
+      DATABASE_ENCRYPTION: 'false',
       ...(disableAI ? { DISABLE_AI_SERVICES: 'true' } : {}),
       ...env,
     };
@@ -174,6 +228,11 @@ export const electronFixture = {
         } catch {
           // already closed
         }
+        try {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        } catch {
+          // best-effort cleanup
+        }
       },
     };
   },
@@ -192,10 +251,13 @@ interface E2EFixtures {
 export const test = base.extend<E2EFixtures>({
   // eslint-disable-next-line no-empty-pattern
   electronApp: async ({}, use) => {
+    const userDataDir = createIsolatedUserDataDir();
     const fixtureEnv: Record<string, string> = {
       ...(process.env as Record<string, string>),
       NODE_ENV: 'test',
       TESTING: 'true',
+      ELECTRON_USER_DATA: userDataDir,
+      DATABASE_ENCRYPTION: 'false',
       DISABLE_AI_SERVICES: 'true',
     };
 
@@ -211,6 +273,11 @@ export const test = base.extend<E2EFixtures>({
       await app.close();
     } catch {
       // already closed
+    }
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    } catch {
+      // best-effort cleanup
     }
   },
 

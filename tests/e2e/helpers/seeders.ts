@@ -194,5 +194,32 @@ export async function seedDuplicates(window: Page): Promise<{
     duplicatePairIds.push([originalId, duplicateId]);
   }
 
+  // Run full duplicate detection so the duplicate_groups table is
+  // populated with the pairs above. Without this step the records
+  // exist but the Duplicates page shows an empty list — that was the
+  // root cause of the pre-seeder "duplicate tests pass with 0 pairs"
+  // coverage lie in duplicate-detection.spec.ts.
+  const detectResult = await window.evaluate(async (): Promise<SeedResult> => {
+    const kg = (window as unknown as { kg?: any }).kg;
+    if (!kg?.duplicate?.findAll) {
+      return {
+        ok: false,
+        reason: 'window.kg.duplicate.findAll missing',
+      };
+    }
+    try {
+      const r = await kg.duplicate.findAll({ entityType: 'Contact' });
+      return { ok: true, value: r };
+    } catch (e) {
+      return { ok: false, reason: (e as Error).message };
+    }
+  });
+
+  if (!detectResult.ok) {
+    throw new Error(
+      `seedDuplicates: duplicate.findAll IPC failed: ${detectResult.reason}`
+    );
+  }
+
   return { contactIds, duplicatePairIds };
 }

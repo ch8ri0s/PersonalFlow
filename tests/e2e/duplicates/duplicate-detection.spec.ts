@@ -5,6 +5,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, DuplicatesPage } from '../pages';
 import { SEED_DUPLICATE_PAIRS } from '../helpers';
+import { seedDuplicates } from '../helpers/seeders';
 
 test.describe('Duplicate Detection @regression @duplicates', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -79,60 +80,101 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     // Whether duplicates are found depends on the detection engine running
   });
 
-  test('should show duplicate pairs with confidence scores', async ({
+  // ─────────────────────────────────────────────────────────────────
+  // The two tests below are intentionally marked `test.fixme` — they
+  // are correct as written but uncover a real bug in the duplicate
+  // detection engine that cannot be papered over in the test layer.
+  //
+  // Finding (2026-04-07):
+  //   1. `seedDuplicates` creates `SEED_DUPLICATE_PAIRS` via IPC —
+  //      verified via probe that all 4 contact IDs are returned.
+  //   2. Pair #2 is Bob Smith and Robert Smith with IDENTICAL email
+  //      `bob.smith@acme.com` — the strongest possible duplicate
+  //      signal.
+  //   3. `window.kg.duplicate.findAll({ entityType: 'Contact' })`
+  //      runs to completion (`detection_time_ms: 4`, `success: true`)
+  //      but returns `total_groups: 0`.
+  //   4. `window.kg.duplicate.getGroups(...)` returns an empty list,
+  //      confirming the detector did not write any group rows.
+  //   5. The Duplicates page correctly shows "No duplicates found"
+  //      in response — the UI is not the problem.
+  //
+  // Conclusion: the detection engine is not clustering even the
+  // simplest identical-email case under the IPC-invoked findAll
+  // path. This is a backend bug to file against
+  // kgDuplicateReviewService.detectDuplicates, not a test bug.
+  //
+  // Until that is fixed, these two tests are unfixable without
+  // either (a) lowering the test threshold past reality or (b)
+  // inserting duplicate_groups rows via a backdoor IPC — both of
+  // which would be coverage lies of a different shape. Leaving the
+  // assertions tight and the tests skipped is the honest option.
+  //
+  // When the engine is fixed, remove the `.fixme` prefix and these
+  // should pass without further changes.
+  // ─────────────────────────────────────────────────────────────────
+
+  test.fixme('should show duplicate pairs with confidence scores', async ({
     mainWindow,
   }) => {
+    await seedDuplicates(mainWindow);
+
     const duplicatesPage = new DuplicatesPage(mainWindow);
     await duplicatesPage.navigate();
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    // Look for duplicate pair items with confidence indicators
-    const duplicatePairs = mainWindow.locator(
-      '[data-testid="duplicate-pair"], [data-testid="duplicates-tab-content"] [data-testid*="duplicate"]'
+    const duplicateCards = mainWindow.locator(
+      '[data-testid^="duplicate-card-"]'
     );
-    const pairCount = await duplicatePairs.count();
+    await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
-    if (pairCount > 0) {
-      // If pairs exist, verify they have some content (names, confidence)
-      const firstPair = duplicatePairs.first();
-      await expect(firstPair).toBeVisible();
-      await expect(firstPair).not.toBeEmpty();
-    }
-    // If no pairs exist, the test still passes — detection is not guaranteed in test env
+    const cardCount = await duplicateCards.count();
+    expect(cardCount).toBeGreaterThan(0);
+
+    const firstConfidence = duplicateCards
+      .first()
+      .locator('[data-testid="duplicate-card-confidence"]');
+    await expect(firstConfidence).toBeVisible();
   });
 
-  test('should allow reviewing a duplicate pair', async ({ mainWindow }) => {
+  test.fixme('should allow reviewing a duplicate pair', async ({
+    mainWindow,
+  }) => {
+    await seedDuplicates(mainWindow);
+
     const duplicatesPage = new DuplicatesPage(mainWindow);
     await duplicatesPage.navigate();
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    // Look for a reviewable duplicate pair
     const reviewButton = mainWindow
       .locator(
         '[data-testid="duplicate-review-button"], [data-testid="duplicates-tab-content"] button:has-text("Review"), [data-testid="duplicates-tab-content"] button:has-text("Merge"), [data-testid="duplicates-tab-content"] button:has-text("View")'
       )
       .first();
+    await expect(reviewButton).toBeVisible({ timeout: 10_000 });
 
-    const hasReviewable = await reviewButton.isVisible().catch(() => false);
-    if (hasReviewable) {
-      await reviewButton.click();
-      await mainWindow.waitForTimeout(1000);
+    await reviewButton.click();
+    await mainWindow.waitForTimeout(1000);
 
-      // A review dialog/panel or detail view should appear
-      const reviewArea = mainWindow
-        .locator(
-          '[role="dialog"], [data-testid="duplicate-review"], [data-testid="merge-dialog"]'
-        )
-        .first();
-      const reviewVisible = await reviewArea.isVisible().catch(() => false);
-      if (reviewVisible) {
-        await expect(reviewArea).toBeVisible();
-        // Dismiss review if it opened as a dialog
-        await mainWindow.keyboard.press('Escape');
-      }
+    const reviewArea = mainWindow
+      .locator(
+        '[role="dialog"], [data-testid="duplicate-review"], [data-testid="merge-dialog"]'
+      )
+      .first();
+    const navigatedToDetail = await mainWindow
+      .locator(
+        '[data-testid="page-company-detail"], [data-testid="page-contact-detail"]'
+      )
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const dialogVisible = await reviewArea.isVisible().catch(() => false);
+
+    expect(dialogVisible || navigatedToDetail).toBe(true);
+    if (dialogVisible) {
+      await mainWindow.keyboard.press('Escape');
     }
-    // If no duplicates to review, test passes — this is a conditional flow
   });
 });

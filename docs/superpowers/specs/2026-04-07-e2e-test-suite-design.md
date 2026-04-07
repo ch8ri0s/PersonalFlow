@@ -370,3 +370,71 @@ Phase 1 is complete when:
 ## Open Questions for User Review
 
 None identified in the design phase. The design was walked through 8 decision points with the user, all answered. This document is the final synthesis.
+
+---
+
+## ⚠️ POST-WRITE WARNING — DO NOT BUILD A PLAN ON THIS SPEC AS-IS
+
+**Added 2026-04-07, after the spec was committed.**
+
+During the recon phase that was supposed to feed the implementation plan,
+a critical assumption baked into this spec was discovered to be wrong:
+
+**`tests/e2e/` already contains a complete, organized E2E suite outside
+`_legacy/`** — including ~9 page objects (`BasePage`, `ContactsListPage`,
+`ContactDetailPage`, `ContactModal`, `CompaniesListPage`, `CompanyDetailPage`,
+`DuplicatesPage`, `SettingsPage`, `SidebarPage`), ~50 spec files organized
+by feature (`contacts/`, `companies/`, `duplicates/`, `settings/`,
+`accessibility/`, `i18n/`, `navigation/`, `search/`, `smoke/`, `visual/`,
+`workflows/`), and a `helpers/seed-data.ts` file that may already implement
+seeding. None of this was known when the brainstorming questions were asked
+and answered.
+
+The spec's premise — "rebuild from scratch, create a new pages/ directory,
+write new specs, delete _legacy/" — describes work for a directory layout
+that already exists. The roster of 25 tests overlaps heavily with files
+already in the repo. Building a plan to "create" these files would
+duplicate or destroy real existing code.
+
+**What is still valid in this spec (independent of the existing-suite issue):**
+
+- The runtime tier model (`@smoke` / `@critical` / `@regression`) is sound
+  and may already be partially implemented (`tests/e2e/smoke/*.smoke.ts`
+  exists).
+- The dual-surface assertion strategy (UI + DB) is sound.
+- The seeding payload shape — `kg:workflow:createContact` accepting
+  `emails`/`phones` arrays in one call — is verified against the real IPC
+  schemas (see `.scratch/2026-04-07-e2e-recon-notes.md` for details).
+- Relation types are **lowercase** (`works_at`, `has_email`), not
+  uppercase as written in the spec body.
+- The fixture isolation work in commit `179fc277` is independent of the
+  test suite design and remains correct.
+- The encryption hardening + release workflow fix in commit `fa51d924` is
+  independent of all of this and remains correct.
+
+**What needs to happen before this spec is used as input to a plan:**
+
+1. Read `tests/e2e/helpers/seed-data.ts` to see whether seeding is already
+   implemented. If it is, the seeding sections of this spec become "audit
+   and align with" rather than "design from scratch."
+2. Read `tests/e2e/pages/BasePage.ts` and at least one existing page object
+   to understand the conventions in use. The page object section of this
+   spec must conform to (or replace) those conventions, not invent
+   parallel ones.
+3. Run `npm run test:e2e -- --list` to see what Playwright actually
+   discovers in the existing files.
+4. Run one existing smoke test against the now-isolated fixture
+   (`179fc277`) to see whether the existing suite passes, fails, or skips.
+   The data point we never got tonight.
+5. Based on the above, **rewrite or retract this spec.** The most likely
+   outcome is a much smaller spec titled "Fix and complete the existing
+   E2E suite" that focuses on the gaps rather than a full rebuild.
+
+**Do not invoke `superpowers:writing-plans` against this spec until the
+above is done.** A plan built on this premise will create files that
+already exist and miss the work that actually needs doing.
+
+The full recon findings — including the existing file inventory, IPC
+seeding shapes, and a prioritized reading list for next session — are at
+`.scratch/2026-04-07-e2e-recon-notes.md` (gitignored, intentionally not
+committed because it's session scratch).

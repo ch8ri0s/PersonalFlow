@@ -18,42 +18,139 @@ so that I can explore my network using natural language instead of navigating fi
 
 4. **Given** the LLM returns a malformed query plan **When** Zod validation fails **Then** the system retries once with a clarified prompt, and if the retry also fails, the user sees "I couldn't understand that query -- try rephrasing."
 
+5. **Given** the LLM generates a `KGQueryPlan` with potentially unsafe content (SQL-like strings, unknown filter keys, oversized search terms) **When** the plan is validated **Then** the strict Zod schema rejects it BEFORE it reaches the executor, AND the executor only accepts whitelisted enum values for `query_type`, `entity_types`, and `filters.relation_type`, AND no LLM-generated string is ever concatenated into a SQL query — all routing goes through `SearchServiceFacade` / `RelationshipServiceFacade` parameterized methods.
+
+6. **Given** the NL query handler is invoked **When** more than 30 requests arrive in a 60-second window from the same session **Then** subsequent requests are rate-limited and the user sees a "slow down" message — matches the rate limit pattern of other intelligence handlers.
+
+7. **Given** an NL query is routed through a cloud provider (Anthropic, OpenAI, or Mistral) **When** the request goes out **Then** it passes through Story 29-2's `PrivacyMiddleware` (sanitization + consent gate + audit log) before any network call — this story does not bypass the middleware.
+
 ## Tasks / Subtasks
 
 - [ ] Task 1: Create `NLQueryService` (AC: #1, #2, #3, #4)
   - [ ] 1.1: Create `src/services/kg/intelligence/NLQueryService.ts` — accepts natural language, calls LLM via `LLMProviderRegistry.selectModel('query')`, returns structured query plan
   - [ ] 1.2: Handle no-provider-available case: return a typed error indicating NL query requires Tier 2+ LLM (AC: #3)
-- [ ] Task 2: Define `KGQueryPlan` Zod schema (AC: #1, #2)
-  - [ ] 2.1: Create `src/services/kg/intelligence/nl-query-types.ts` with Zod schema: `{ query_type: z.enum(['fts','semantic','graph']), search_terms: z.array(z.string()), entity_types: z.array(z.string()), filters: z.object({ relation_type, company_name, date_range, ... }).optional(), sort_by: z.string().optional() }`
-  - [ ] 2.2: Export TypeScript type inferred from Zod schema via `z.infer<typeof KGQueryPlanSchema>`
+- [ ] Task 2: Define **strict** `KGQueryPlan` Zod schema (AC: #1, #2, #5)
+  - [ ] 2.1: Create `src/services/kg/intelligence/nl-query-types.ts` with a HARDENED Zod schema:
+
+    ```typescript
+    const ALLOWED_ENTITY_TYPES = ['Contact', 'Company', 'Note', 'Tag'] as const;
+    const ALLOWED_RELATION_TYPES = [
+      'works_at',
+      'formerly_at',
+      'knows',
+      'reported_to',
+      'member_of',
+      'tagged_with',
+    ] as const;
+    const ALLOWED_SORT_FIELDS = [
+      'relevance',
+      'last_interaction',
+      'name',
+      'created_at',
+    ] as const;
+
+    export const KGQueryPlanSchema = z
+      .object({
+        query_type: z.enum(['fts', 'semantic', 'graph']),
+        search_terms: z
+          .array(
+            z
+              .string()
+              .min(1)
+              .max(100)
+              .regex(/^[\w\s\-'.@àâäéèêëïîôöùûüç]*$/iu)
+          )
+          .max(10),
+        entity_types: z.array(z.enum(ALLOWED_ENTITY_TYPES)).min(1).max(5),
+        filters: z
+          .object({
+            relation_type: z.enum(ALLOWED_RELATION_TYPES).optional(),
+            company_name: z.string().min(1).max(255).optional(),
+            date_range: z
+              .object({
+                start: z.string().datetime(),
+                end: z.string().datetime(),
+              })
+              .optional(),
+            last_interaction_before_days: z
+              .number()
+              .int()
+              .positive()
+              .max(3650)
+              .optional(),
+          })
+          .strict()
+          .optional(),
+        sort_by: z.enum(ALLOWED_SORT_FIELDS).optional(),
+      })
+      .strict();
+    ```
+
+  - [ ] 2.2: Export TypeScript type via `z.infer<typeof KGQueryPlanSchema>`
+  - [ ] 2.3: Export allowed-values constants so the executor can defensively re-check them
+  - [ ] 2.4: Register schema in `src/electron/validation/schemas.ts` for IPC handler validation
+
 - [ ] Task 3: Build prompt template (AC: #1, #2)
   - [ ] 3.1: Build system prompt providing KG schema context: entity types (`Contact`, `Company`), relation types (`works_at`, `formerly_at`, `knows`, `reported_to`), observation categories
   - [ ] 3.2: Include the Zod schema as JSON Schema in the prompt so the LLM knows the expected output format
   - [ ] 3.3: Build the retry prompt for Zod validation failures with the validation error message included (AC: #4)
-- [ ] Task 4: Implement query plan executor (AC: #1, #2)
-  - [ ] 4.1: Create executor that routes `KGQueryPlan` to existing `SearchServiceFacade` methods: `fts` -> `searchEntities()`, `semantic` -> `semanticSearch()`, `graph` -> graph traversal via `RelationshipServiceFacade`
-  - [ ] 4.2: Apply filters from query plan (relation_type, company_name) as post-processing or as parameters to existing search methods
-- [ ] Task 5: Create IPC handler (AC: #1)
+- [ ] Task 4: Implement **safe** query plan executor (AC: #1, #2, #5)
+  - [ ] 4.1: Create `src/services/kg/intelligence/NLQueryExecutor.ts`. Routes `KGQueryPlan` to existing facade methods:
+    - `query_type === 'fts'` → `SearchServiceFacade.fullTextSearch(searchTerms.join(' '), entityTypes)`
+    - `query_type === 'semantic'` → `SearchServiceFacade.semanticSearch(searchTerms.join(' '), entityTypes)`
+    - `query_type === 'graph'` → `RelationshipServiceFacade.traverse(...)` with whitelisted filters only
+  - [ ] 4.2: **NEVER** concatenate any LLM-generated string into a SQL fragment. All values pass through facade methods as parameters; the facades use prepared statements.
+  - [ ] 4.3: Defensive re-check: verify `query_type`, `entity_types`, and `filters.relation_type` against exported allow-lists before calling the facade. If any value fails, return `NL_QUERY_PLAN_INVALID` and log to audit.
+  - [ ] 4.4: Apply post-processing filters (e.g., `last_interaction_before_days`) in-memory on result sets; do NOT push them through SQL when not directly supported.
+  - [ ] 4.5: Inherit `SearchServiceFacade`'s 3-second query timeout — on exceed, surface as `NL_QUERY_TIMEOUT`.
+- [ ] Task 5: Create IPC handler with rate limiting (AC: #1, #6)
   - [ ] 5.1: Add `kg:intelligence:nlQuery` channel to `src/electron/handlers/migrated/intelligenceHandlers.ts`
-  - [ ] 5.2: Handler accepts `{ query: string }`, calls `NLQueryService`, returns `{ results, queryPlan, error? }`
+  - [ ] 5.2: Handler accepts `{ query: string }` (validated `z.string().min(1).max(500)`), calls `NLQueryService`, returns `{ results, queryPlan, error? }`
+  - [ ] 5.3: Apply rate limiting via the existing intelligence handler mechanism — 30 requests / 60 seconds per session. On limit exceeded, return `RATE_LIMITED` with retry-after.
+  - [ ] 5.4: Validate the NL string is non-empty and within length bounds BEFORE calling the LLM.
 - [ ] Task 6: Wire into Command Palette UI (AC: #1, #3)
   - [ ] 6.1: Detect NL input vs. keyword search in `useCommandPaletteLogic.ts` — heuristic: if input is a question (starts with who/what/show/find/which/how many, or ends with ?) route to NL query
   - [ ] 6.2: Add NL query mode indicator in `CommandPalette.tsx` (e.g., sparkle icon when NL mode detected)
   - [ ] 6.3: Display "NL query requires Ollama or cloud AI" message when no provider available (AC: #3)
   - [ ] 6.4: Display retry/rephrase error message for failed query plans (AC: #4)
   - [ ] 6.5: Add i18n keys for all new user-facing strings to `en.json` and `fr.json`
-- [ ] Task 7: Write tests (AC: #1, #2, #3, #4)
+- [ ] Task 7: Write tests (AC: #1, #2, #3, #4, #5, #6, #7)
   - [ ] 7.1: Unit tests for `NLQueryService`: query plan generation, retry logic, no-provider handling
-  - [ ] 7.2: Unit tests for Zod schema validation: valid plans pass, invalid plans rejected
-  - [ ] 7.3: Unit tests for query plan executor: correct routing to SearchServiceFacade methods
+  - [ ] 7.2: Unit tests for Zod schema validation: valid plans pass; invalid plans rejected including: unknown `query_type`, `entity_types` outside allow-list, unknown filter keys (`.strict()`), oversized `search_terms`, SQL injection probes (`' OR '1'='1`, `;DROP TABLE`, `--`), arrays > 10
+  - [ ] 7.3: Unit tests for query plan executor:
+    - Correct routing per `query_type`
+    - Defensive re-check rejects hand-crafted plan bypassing Zod → `NL_QUERY_PLAN_INVALID`
+    - No SQL concatenation (mock facade, assert parameter passing)
+    - 3-second timeout honoured
   - [ ] 7.4: Unit tests for NL detection heuristic in command palette
-  - [ ] 7.5: Integration tests with mocked LLM returning canned query plans (end-to-end: NL string -> query plan -> search results)
+  - [ ] 7.5: Integration tests with mocked LLM returning canned query plans
+  - [ ] 7.6: Rate-limit tests: 31 rapid requests <60s → 31st returns `RATE_LIMITED`
+  - [ ] 7.7: Privacy middleware integration test: cloud provider path goes through 29-2 middleware BEFORE LLM invocation. Mock `consentService.hasConsent` → false → verify LLM never called and user gets `AI_CLOUD_CONSENT_REVOKED`. Test for all three cloud providers (anthropic, openai, mistral).
+  - [ ] 7.8: Input validation: empty NL string → rejected before LLM call; 1000-char NL string → rejected before LLM call
 
 ## Dev Notes
 
 ### Architecture Context
 
-This story depends on Stories 29.1 (LLM Provider Registry) and 29.2 (Privacy Middleware) being complete. The `LLMProviderRegistry` must exist with `selectModel('query')` returning the best available model. If those stories are not yet implemented, stub `LLMProviderRegistry` with a minimal interface.
+This story is **HARD-BLOCKED** by Stories 29-1 and 29-2:
+
+- **29-1 dependency**: `LLMProviderRegistry.selectModel('query')` must return a usable `LanguageModelV2`. 29-1 also installs the `ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai`, `@ai-sdk/mistral`, and `ai-sdk-ollama` packages — without them, this story has no LLM client.
+- **29-2 dependency**: when `selectModel('query')` returns a cloud-tier model, the registry returns it ALREADY WRAPPED with `PrivacyMiddleware` (sanitization + consent gate + audit log). 29-3 does NOT invoke the middleware directly. If 29-2 hasn't landed, cloud providers must be unreachable from this story (registry returns null for cloud, only returns Ollama). Do not bypass the middleware for expediency.
+
+Do not stub these dependencies in production code. Use mocks only at the test boundary.
+
+### Security: LLM Output is Untrusted
+
+Treat every LLM-returned value as **adversarial input**. The user's NL query is also untrusted. Defenses, in order:
+
+1. **Input length cap**: NL string ≤ 500 chars
+2. **Strict Zod schema** with `.strict()`, regex constraints, enum allow-lists
+3. **Defensive re-check** in the executor
+4. **Parameterized facade calls** — no LLM string embedded in SQL
+5. **Rate limiting** at IPC handler (30/60s)
+6. **Audit logging** via the registry's wrapped middleware
+
+Threat model: malicious or compromised LLM attempting SQL injection, prompt-injection escapes, or unauthorized queries. Schema + executor reject all of these by construction.
 
 **LLM invocation pattern** — Use Vercel AI SDK v6 `generateText` with `Output.object()` and Zod schema:
 

@@ -32,6 +32,12 @@ so that **I can opt in to cloud AI features with full control and transparency o
 
 10. **Accessibility** — New consent dialog has `DialogDescription` (even if `sr-only`), All icon-only buttons have `aria-label`, Tab key navigation works across all form fields
 
+11. **Delete in-app SLM to reclaim storage** — Given I have Ollama running OR a cloud provider configured and consented, When I view the AI Providers panel, Then I see the disk footprint of the bundled in-app SLM (Gemma-3-1b-it-ONNX, ~700MB) with a "Delete local model" button, And clicking it shows a confirmation dialog explaining: (a) how much disk space will be reclaimed, (b) that the app will rely exclusively on the selected external provider (Ollama or cloud), (c) that if the external provider becomes unavailable, AI features (extraction, dedup, NL query) will be disabled until the model is re-downloaded or the provider is restored, And on confirm the local model files are deleted from the Transformers.js cache directory, And the in-app SLM status badge changes to "Not installed (deleted)" with a "Re-download" button, And the deletion is recorded in the audit log
+
+12. **Local model deletion is gated** — Given no external provider is available (Ollama not running AND no cloud provider configured+consented), When I view the AI Providers panel, Then the "Delete local model" button is disabled with a tooltip explaining "Configure Ollama or a cloud provider before deleting the local model", And attempting the deletion IPC directly returns an error `LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK`
+
+13. **Re-download local model** — Given the local model has been deleted, When I click "Re-download", Then the model downloads via the existing Transformers.js download flow with a progress indicator, And on completion the status returns to "Installed", And the app can use the in-app SLM again without restart
+
 ## Tasks / Subtasks
 
 - [ ] **Task 1: Create AIProvidersPanel component** (AC: #1, #7, #8, #9, #10)
@@ -80,14 +86,43 @@ so that **I can opt in to cloud AI features with full control and transparency o
   - [ ] 7.3 Add `TabsContent` rendering `AIProvidersPanel`
   - [ ] 7.4 Pass required props (showMessage, settings)
 
-- [ ] **Task 8: Tests** (AC: all)
-  - [ ] 8.1 Unit tests for AIProvidersPanel: renders tier status, API key fields, consent toggle, usage display
-  - [ ] 8.2 Unit tests for consent dialog: shows privacy explanation, saves consent on confirm, revokes on disable
-  - [ ] 8.3 Unit tests for API key masking: displays masked value, show/hide toggle works
-  - [ ] 8.4 Unit tests for connection test flow: loading state, success state, error state
-  - [ ] 8.5 Unit tests for IPC handlers: saveApiKey, hasApiKey, deleteApiKey, testConnection
-  - [ ] 8.6 Unit tests for token usage display: renders counters, reset button zeros values
-  - [ ] 8.7 i18n test: add new translation keys to `tests/setup/i18n-setup.ts`
+- [ ] **Task 8: Local in-app SLM management (delete / re-download)** (AC: #11, #12, #13)
+  - [ ] 8.1 Add IPC handler `kg:ai:getLocalModelInfo` — returns `{ installed: boolean, sizeBytes: number, cachePath: string, modelId: string }` by inspecting the Transformers.js cache directory (typically `<userData>/transformers-cache/onnx-community/gemma-3-1b-it-ONNX/`)
+  - [ ] 8.2 Add IPC handler `kg:ai:deleteLocalModel` — **guard clause**: verify at least one external fallback is available AND usable for text generation:
+    - Ollama reachable (`LLMProviderRegistry.isOllamaAvailable() === true`), OR
+    - A cloud provider API key is stored in SecureConfigService AND `consentService.hasConsent('ai_cloud_anthropic' | 'ai_cloud_openai') === true`
+    - If neither holds, return `{ success: false, code: 'LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK' }` and do NOT delete anything.
+  - [ ] 8.3 Deletion implementation: call `TransformersProvider.shutdown()` first (release model from memory, mark provider `unavailable`), then `fs.rm(cachePath, { recursive: true, force: true })` on the model subdirectory ONLY. Never touch the parent cache root or the `Xenova/all-MiniLM-L6-v2/` embeddings subdirectory. Verify post-delete that `getLocalModelInfo().installed === false`.
+  - [ ] 8.4 Persist setting `ai.localModelDeleted = true` so `intelligence-services.ts` initialization on next startup skips attempting to load the Transformers.js text model. Embeddings (`all-MiniLM-L6-v2`) remain fully functional — they are a separate cache and are NOT deleted.
+  - [ ] 8.5 Emit audit log entry via `AuditLogService` with `event_type: 'ai_local_model_deleted'` and metadata `{ sizeBytesFreed, fallbackTier: 'ollama' | 'anthropic' | 'openai', userConfirmed: true, timestamp }`.
+  - [ ] 8.6 Add IPC handler `kg:ai:redownloadLocalModel` — re-runs the existing Transformers.js download flow; stream progress via `kg:ai:localModelProgress` event (`{ percent, bytesDownloaded, totalBytes }`). On completion, clear `ai.localModelDeleted` and re-enable the provider without requiring app restart.
+  - [ ] 8.7 Renderer: add a dedicated "In-App SLM (Gemma-3-1b)" card in `AIProvidersPanel` showing `{ status, modelId, sizeBytes }` with a human-readable size (reuse existing byte formatter util). Include a **Delete local model** button with `Trash2` icon and a **Re-download** button when `installed === false`.
+  - [ ] 8.8 When guard conditions are not met, disable the Delete button and show a `Tooltip` from i18n key `settings.aiProviders.localModel.deleteDisabledTooltip` ("Configure Ollama or a cloud provider with consent before deleting the local model").
+  - [ ] 8.9 Confirmation dialog uses `AlertDialog` + `AlertDialogDescription` (NOT `sr-only` — this is destructive, description must be visible). Content must include: (a) disk space reclaimed (formatted), (b) active fallback provider name, (c) warning: "If {{fallbackProvider}} becomes unreachable, AI features (entity extraction, deduplication, natural-language query) will be disabled until you restore the provider or re-download the local model.", (d) explicit "Delete local model" confirm button with `variant="destructive"`.
+  - [ ] 8.10 Re-download progress UI: `Progress` component (shadcn/ui), percent + bytes, disable other panel actions while downloading.
+  - [ ] 8.11 Startup degraded-mode handling: in `intelligence-services.ts`, if `ai.localModelDeleted === true` at boot AND no external provider is reachable, initialize in "degraded" state — emit non-blocking warning toast ("AI features unavailable: start Ollama or re-download the local model in Settings → AI Providers") and ensure extraction/dedup/NL-query return `ServiceResult` error with code `AI_TEXT_PROVIDER_UNAVAILABLE` rather than throwing. This is a guarded branch that doesn't violate the "do not touch AIProviderManager" rule — it only affects whether TransformersProvider is registered when the model is absent.
+
+- [ ] **Task 9: Tests** (AC: all)
+  - [ ] 9.1 Unit tests for AIProvidersPanel: renders tier status, API key fields, consent toggle, usage display, local SLM card
+  - [ ] 9.2 Unit tests for consent dialog: shows privacy explanation, saves consent on confirm, revokes on disable
+  - [ ] 9.3 Unit tests for API key masking: displays masked value, show/hide toggle works
+  - [ ] 9.4 Unit tests for connection test flow: loading state, success state, error state
+  - [ ] 9.5 Unit tests for IPC handlers: saveApiKey, hasApiKey, deleteApiKey, testConnection
+  - [ ] 9.6 Unit tests for token usage display: renders counters, reset button zeros values
+  - [ ] 9.7 Unit tests for local model management:
+    - `getLocalModelInfo` returns correct size when cache exists; returns `installed: false` when empty
+    - `deleteLocalModel` returns `LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK` when Ollama unreachable AND no cloud consent
+    - `deleteLocalModel` succeeds when Ollama is reachable (mock `isOllamaAvailable` → true)
+    - `deleteLocalModel` succeeds when cloud provider configured + consented
+    - `deleteLocalModel` leaves the embeddings cache untouched (assert `all-MiniLM-L6-v2` path still exists after delete)
+    - `deleteLocalModel` calls `TransformersProvider.shutdown()` before filesystem removal
+    - `deleteLocalModel` emits audit log entry with correct metadata
+    - `deleteLocalModel` sets `ai.localModelDeleted = true`
+    - `redownloadLocalModel` clears `ai.localModelDeleted` on success
+    - Delete button disabled + tooltip shown when guard fails (component test)
+    - Confirmation dialog blocks action until explicit confirm (component test)
+    - Degraded-mode startup warning renders when `ai.localModelDeleted === true` and no provider reachable
+  - [ ] 9.8 i18n test: add new translation keys (including `localModel.*` namespace) to `tests/setup/i18n-setup.ts`
 
 ## Dev Notes
 
@@ -213,6 +248,47 @@ Key technology choices from research:
 - **`ai-sdk-ollama`** — Ollama provider (by jagreehal, AI SDK v6 compatible)
 - API key validation: minimal API call to verify key validity
 
+### Local In-App SLM Deletion — Rationale & Architecture
+
+The bundled in-app SLM (`onnx-community/gemma-3-1b-it-ONNX`) is ~700MB on disk after first download. Once a user has Ollama running locally (with a larger/better model like `gemma3:4b`) or a cloud provider configured + consented, the bundled 1B model is dead weight. Users must be able to reclaim that space while keeping AI features working via the external provider.
+
+**Critical invariant: NEVER delete the embeddings model.** The embedding pipeline (`Xenova/all-MiniLM-L6-v2`, 384-dim) is used for semantic search, vector dedup, and contact similarity. It lives in the SAME Transformers.js cache root as the text model but under a DIFFERENT subpath:
+
+```
+<userData>/transformers-cache/
+├── onnx-community/gemma-3-1b-it-ONNX/    ← deletable (text generation only)
+│   ├── onnx/model_q4.onnx                ← ~500MB
+│   ├── tokenizer.json
+│   ├── tokenizer_config.json
+│   └── config.json
+└── Xenova/all-MiniLM-L6-v2/              ← MUST NOT BE TOUCHED
+    ├── onnx/model_quantized.onnx         ← ~25MB
+    └── ...
+```
+
+The deletion IPC must target ONLY the `onnx-community/gemma-3-1b-it-ONNX/` subdirectory.
+
+**Fallback gate (core safety rule):** deletion is blocked unless at least one usable text-generation fallback exists at deletion time. "Usable" means:
+
+1. **Ollama**: `LLMProviderRegistry.isOllamaAvailable()` returns true (successful HTTP 200 from `/api/tags`). Installation in PATH is NOT sufficient — the daemon must be running. Runtime check at delete time.
+2. **Cloud (Anthropic)**: API key stored in `SecureConfigService` AND `consentService.hasConsent('ai_cloud_anthropic') === true`.
+3. **Cloud (OpenAI)**: same for OpenAI.
+
+At least ONE must hold. Renderer pre-computes the guard and disables the button + tooltip; the handler re-checks (defence in depth) and returns `LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK` if the precondition lapsed between click and handler execution.
+
+**Graceful degradation on startup:** if `ai.localModelDeleted === true` at app boot and no external provider is reachable (user stopped Ollama, revoked consent, rotated keys), the app MUST NOT crash. `intelligence-services.ts` skips the `TransformersProvider` text-model load path, `AIProviderManager` reports the text provider as unavailable, extraction/dedup/NL-query features return `ServiceResult` error with code `AI_TEXT_PROVIDER_UNAVAILABLE`, and a non-blocking warning toast surfaces from the main process with a link to Settings → AI Providers. Embeddings continue to work normally.
+
+**Interaction with Story 29-1:** 29-1's `LLMProviderRegistry.selectModel(task)` already returns `null` when no provider is available — 29-4 relies on that contract. The registry's `isOllamaAvailable()` method is the source of truth for the deletion guard. No changes to 29-1's API are required.
+
+**Interaction with Story 29-5:** when 29-5's feature flag is on and the local model is deleted, extraction/dedup route exclusively through `LLMProviderRegistry`. If the registry returns null (external provider down), features return an error — no SLM fallback is left. 29-5 must tolerate this gracefully.
+
+**NOT in scope for this story:**
+
+- Partial deletion (keeping tokenizer, dropping weights) — out of scope, delete the whole subdir or nothing
+- Automatic deletion triggered by storage pressure — user-initiated only
+- Deleting the embeddings model — explicitly forbidden
+- Upgrading the bundled model to a different ONNX version — separate concern
+
 ### Token Usage Implementation Note
 
 The Vercel AI SDK returns `usage` field with `{ promptTokens, completionTokens, totalTokens }` from every `generateText` call. The AuditMiddleware from Story 29.2 should increment the usage counters in settings. This story (29.4) only builds the **display UI** — the actual recording happens in Story 29.2's middleware. For now, the counters may show zero if Story 29.2 hasn't been fully wired yet.
@@ -222,8 +298,10 @@ The Vercel AI SDK returns `usage` field with `{ promptTokens, completionTokens, 
 New files to create:
 
 ```
-src/renderer/src/components/settings/panels/AIProvidersPanel.tsx      # Main panel component
-src/electron/handlers/migrated/aiProviderHandlers.ts                   # IPC handlers for API keys + connection test
+src/renderer/src/components/settings/panels/AIProvidersPanel.tsx      # Main panel component (incl. local SLM card)
+src/renderer/src/components/settings/panels/DeleteLocalModelDialog.tsx # Destructive confirmation dialog
+src/electron/handlers/migrated/aiProviderHandlers.ts                   # IPC handlers for API keys + connection test + local model mgmt
+src/services/ai/LocalModelCacheService.ts                              # Disk inspection, safe delete, re-download orchestration
 ```
 
 Modified files:

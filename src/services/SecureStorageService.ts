@@ -28,6 +28,31 @@ import { paths } from '../electron/appSetup';
 // Salt constant — never change this or all existing keys become unreadable.
 const SCRYPT_SALT = 'personalflow-db-key-v1';
 
+/**
+ * MCP server mode is read-only with respect to the encryption key.
+ *
+ * Background: an old MCP build (dist-mcp/services/SecureStorageService.js)
+ * shipped with an unstable hostname-based machine ID derivation. When the
+ * hostname changed (Bonjour name conflicts, network changes), MCP couldn't
+ * decrypt the existing key file, fell through to generateEncryptionKey(),
+ * and silently overwrote it with a brand-new random database key — which
+ * permanently corrupted the encrypted database on disk.
+ *
+ * To make this class of bug impossible going forward, MCP mode now refuses
+ * any write to the key file. Only the Electron main process is allowed to
+ * generate, rotate, update, or delete the encryption key.
+ */
+function assertNotMcpMode(operation: string): void {
+  if (process.env.PERSONALFLOW_MCP === '1') {
+    throw new Error(
+      `MCP server is read-only and cannot ${operation}. ` +
+        'Only the Electron main process may write the encryption key. ' +
+        'If the key file is unreadable, run the Electron app once to ' +
+        'regenerate it from a stable derivation.'
+    );
+  }
+}
+
 export class SecureStorageService {
   private static instance: SecureStorageService;
   private keyPath: string;
@@ -49,6 +74,7 @@ export class SecureStorageService {
   // ---------------------------------------------------------------------------
 
   async generateEncryptionKey(): Promise<Buffer> {
+    assertNotMcpMode('generate an encryption key');
     const key = randomBytes(32);
     await this.storeKeyInFile(key);
     logger.info('Generated new database encryption key');
@@ -65,10 +91,12 @@ export class SecureStorageService {
   }
 
   async updateEncryptionKey(key: Buffer): Promise<void> {
+    assertNotMcpMode('update the encryption key');
     await this.storeKeyInFile(key);
   }
 
   async rotateEncryptionKey(): Promise<Buffer> {
+    assertNotMcpMode('rotate the encryption key');
     const newKey = randomBytes(32);
     await this.storeKeyInFile(newKey);
     logger.info('Rotated database encryption key');
@@ -76,6 +104,7 @@ export class SecureStorageService {
   }
 
   async deleteEncryptionKey(): Promise<boolean> {
+    assertNotMcpMode('delete the encryption key');
     try {
       if (fs.existsSync(this.keyPath)) {
         fs.writeFileSync(this.keyPath, randomBytes(64));
@@ -96,6 +125,7 @@ export class SecureStorageService {
   }
 
   async importKey(base64Key: string): Promise<void> {
+    assertNotMcpMode('import an encryption key');
     const key = Buffer.from(base64Key, 'base64');
     if (key.length !== 32) {
       throw new Error('Invalid key length. Expected 32 bytes.');
@@ -109,6 +139,9 @@ export class SecureStorageService {
   // ---------------------------------------------------------------------------
 
   private async storeKeyInFile(key: Buffer): Promise<void> {
+    // Defense in depth: even if a future caller forgets the public-API guard,
+    // MCP mode must never write the key file.
+    assertNotMcpMode('write the encryption key file');
     const machineKey = await this.getMachineKey();
 
     const iv = randomBytes(16);

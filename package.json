@@ -400,7 +400,8 @@
     "publish": {
       "provider": "github",
       "owner": "ch8ri0s",
-      "repo": "personalflow-releases"
+      "repo": "personalflow-releases",
+      "releaseType": "release"
     },
     "mac": {
       "category": "public.app-category.productivity",

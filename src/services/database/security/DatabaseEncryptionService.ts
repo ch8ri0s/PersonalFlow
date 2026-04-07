@@ -49,6 +49,19 @@ export class DatabaseEncryptionService {
       this.encryptionKey = await secureStorage.getEncryptionKey();
 
       if (!this.encryptionKey) {
+        // MCP server mode is read-only and must never create or rotate keys.
+        // If MCP cannot decrypt the existing key file, the only safe action
+        // is to fail-fast — never generate, otherwise an old or buggy MCP
+        // build would silently corrupt the encrypted database.
+        if (process.env.PERSONALFLOW_MCP === '1') {
+          throw new Error(
+            'MCP server cannot decrypt the encryption key file. ' +
+              'MCP is read-only and may not generate a new key. ' +
+              'Run the Electron app once to regenerate the key file ' +
+              'from a stable derivation.'
+          );
+        }
+
         // Safety check: if an encrypted database already exists, generating a
         // new key would make it unreadable. Abort instead of silently corrupting.
         const dbPath = paths.dbPath;

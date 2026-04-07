@@ -18,26 +18,26 @@ So that text generation tasks can route to the best available provider (Ollama, 
 
 3. **Given** a cloud provider (Anthropic or OpenAI) is registered **When** no API key is configured for that provider **Then** the provider is not added to the registry **And** no cloud-related network requests are made
 
-4. **Given** the registry has multiple available providers **When** `selectModel(task)` is called **Then** it returns the best available model following the priority: user preference > Ollama (if running) > Cloud (if consented) > null (fall back to existing Gemma-3-1B-IT path via `AIProviderManager` + `TransformersProvider`)
+4. **Given** the registry has multiple available providers **When** `selectModel(task)` is called **Then** it returns the best available model following the priority: user preference > Ollama (if running) > Anthropic (if API key + consent) > OpenAI (if API key + consent) > Mistral (if API key + consent) > null (fall back to existing Gemma-3-1B-IT path via `AIProviderManager` + `TransformersProvider`). Each cloud provider requires its own per-provider consent (`ai_cloud_anthropic`, `ai_cloud_openai`, `ai_cloud_mistral`) — there is no single global cloud-consent flag.
 
 ## Tasks / Subtasks
 
 - [ ] Task 1: Add npm dependencies (AC: #1)
-  - [ ] 1.1: `npm install ai@^6 @ai-sdk/anthropic @ai-sdk/openai ai-sdk-ollama`
+  - [ ] 1.1: `npm install ai@^6 @ai-sdk/anthropic @ai-sdk/openai @ai-sdk/mistral ai-sdk-ollama`
   - [ ] 1.2: Verify `npm run typecheck` still passes after adding deps
-  - [ ] 1.3: Verify total bundle size impact is acceptable (~230KB added)
+  - [ ] 1.3: Verify total bundle size impact is acceptable (~260KB added — Mistral adapter adds ~30KB on top of the original ~230KB for anthropic + openai + ollama)
 
 - [ ] Task 2: Create LLM type definitions (AC: #1, #4)
   - [ ] 2.1: Create `src/services/ai/llm-types.ts` with `LLMConfig`, `LLMTier`, task routing types
   - [ ] 2.2: Define `LLMTask` union type: `'query' | 'extraction' | 'dedup' | 'chat'`
-  - [ ] 2.3: Define `LLMConfig` interface with `ollamaUrl`, `anthropicApiKey`, `openaiApiKey`, `cloudConsented`, `preferredTier`
-  - [ ] 2.4: Define `LLMTier` enum: `LOCAL_OLLAMA = 'ollama'`, `CLOUD_ANTHROPIC = 'anthropic'`, `CLOUD_OPENAI = 'openai'`
+  - [ ] 2.3: Define `LLMConfig` interface with `ollamaUrl`, `anthropicApiKey`, `openaiApiKey`, `mistralApiKey`, `preferredTier` (note: per-provider consent is NOT a config field — it lives in `ConsentService` as `Consent` entities and is checked at `selectModel()` time)
+  - [ ] 2.4: Define `LLMTier` enum: `LOCAL_OLLAMA = 'ollama'`, `CLOUD_ANTHROPIC = 'anthropic'`, `CLOUD_OPENAI = 'openai'`, `CLOUD_MISTRAL = 'mistral'`
 
 - [ ] Task 3: Create LLMProviderRegistry (AC: #1, #2, #3, #4)
   - [ ] 3.1: Create `src/services/ai/LLMProviderRegistry.ts`
   - [ ] 3.2: Use `createProviderRegistry` from `ai` package to register available providers
   - [ ] 3.3: Register `ai-sdk-ollama` (Tier 2: local) — always registered, may not be running
-  - [ ] 3.4: Conditionally register `@ai-sdk/anthropic` and `@ai-sdk/openai` (Tier 3: cloud) only when API keys present
+  - [ ] 3.4: Conditionally register `@ai-sdk/anthropic`, `@ai-sdk/openai`, and `@ai-sdk/mistral` (Tier 3: cloud) only when their API keys are present AND their per-provider consent is granted
   - [ ] 3.5: Implement `getModel(modelId: string)` — returns a `LanguageModelV2` from registry
   - [ ] 3.6: Implement `selectModel(task: LLMTask)` — returns best available model ID or null
   - [ ] 3.7: Implement `isOllamaAvailable()` — HTTP health check to `localhost:11434`
@@ -48,7 +48,8 @@ So that text generation tasks can route to the best available provider (Ollama, 
   - [ ] 4.1: Inject `SecureConfigService`, `ConsentService`, and `SettingsService` into `LLMProviderRegistry` constructor (DI; no singleton imports)
   - [ ] 4.2: Read Anthropic API key via `secureConfigService.getIntegrationCredentials('anthropic')` → `access_token`. Treat missing/null as "not configured".
   - [ ] 4.3: Read OpenAI API key via `secureConfigService.getIntegrationCredentials('openai')` → `access_token`. Treat missing/null as "not configured".
-  - [ ] 4.4: Read per-provider cloud consent via `consentService.hasConsent('ai_cloud_anthropic')` and `consentService.hasConsent('ai_cloud_openai')`. A provider is eligible ONLY when BOTH an API key exists AND the matching consent entity is granted. **NOTE**: the `ai_cloud_anthropic` / `ai_cloud_openai` values are added to the `IntegrationType` union by Story 29-2. If 29-2 has not landed, use a temporary type cast with a TODO comment pointing at 29-2.
+  - [ ] 4.3a: Read Mistral API key via `secureConfigService.getIntegrationCredentials('mistral')` → `access_token`. Treat missing/null as "not configured".
+  - [ ] 4.4: Read per-provider cloud consent via `consentService.hasConsent('ai_cloud_anthropic')`, `consentService.hasConsent('ai_cloud_openai')`, and `consentService.hasConsent('ai_cloud_mistral')`. A provider is eligible ONLY when BOTH an API key exists AND the matching consent entity is granted. **NOTE**: the `ai_cloud_anthropic` / `ai_cloud_openai` / `ai_cloud_mistral` values are added to the `IntegrationType` union by Story 29-2. If 29-2 has not landed, use a temporary type cast with a TODO comment pointing at 29-2.
   - [ ] 4.5: Read user tier preference via `settingsService.getSetting('ai.preferredTier')`, default `'auto'`.
   - [ ] 4.6: Read `ai.localModelDeleted` via `settingsService.getSetting('ai.localModelDeleted')`, default `false`. The registry itself does not manage the local model; the flag is relevant for logging and for future stories (29-5).
   - [ ] 4.7: Pass the resolved config to `LLMProviderRegistry` — registry must NEVER store plaintext keys beyond what's needed to construct the AI SDK provider clients.
@@ -62,12 +63,14 @@ So that text generation tasks can route to the best available provider (Ollama, 
   - [ ] 5.4: Export `llmRegistry` from initialization return object for downstream consumers
 
 - [ ] Task 6: Unit tests (AC: #1, #2, #3, #4)
-  - [ ] 6.1: Test registry creation with all providers configured (Ollama reachable + both API keys + both consents granted)
+  - [ ] 6.1: Test registry creation with all providers configured (Ollama reachable + all three cloud API keys + all three cloud consents granted)
   - [ ] 6.2: Test registry creation with no API keys → Ollama only
   - [ ] 6.3: Test registry creation with no providers at all → graceful empty state; `selectModel()` returns `null`
-  - [ ] 6.4: Test `selectModel` priority: user preference > Ollama > Anthropic > OpenAI > null
+  - [ ] 6.4: Test `selectModel` priority: user preference > Ollama > Anthropic > OpenAI > Mistral > null
   - [ ] 6.5: Test `selectModel` skips Anthropic when `consentService.hasConsent('ai_cloud_anthropic')` returns `false` even if API key exists
   - [ ] 6.6: Test `selectModel` skips OpenAI when `consentService.hasConsent('ai_cloud_openai')` returns `false`
+  - [ ] 6.6a: Test `selectModel` skips Mistral when `consentService.hasConsent('ai_cloud_mistral')` returns `false`
+  - [ ] 6.6b: Test `selectModel` returns Mistral when only Mistral is configured + consented (verifies Mistral is a first-class cloud provider, not an afterthought)
   - [ ] 6.7: Test `selectModel` skips ALL cloud providers when `safeStorage.isEncryptionAvailable()` is false
   - [ ] 6.8: Test `isOllamaAvailable` returns `false` when Ollama is not running (mock HTTP fetch rejection / 5xx)
   - [ ] 6.9: Test `isOllamaAvailable` returns `true` when Ollama responds 200 to `/api/tags`
@@ -107,8 +110,9 @@ Current flow (UNCHANGED):
 New flow (ADDITIVE):
   LLMProviderRegistry (Vercel AI SDK)
   ├── ollama → ai-sdk-ollama (Tier 2: local)
-  ├── anthropic → @ai-sdk/anthropic (Tier 3: cloud, if API key)
-  └── openai → @ai-sdk/openai (Tier 3: cloud, if API key)
+  ├── anthropic → @ai-sdk/anthropic (Tier 3: cloud, if API key + consent)
+  ├── openai → @ai-sdk/openai (Tier 3: cloud, if API key + consent)
+  └── mistral → @ai-sdk/mistral (Tier 3: cloud, if API key + consent)
   ↓ consumed by future stories
   Story 29.2 → Privacy middleware
   Story 29.3 → NL→KG query service (first consumer)
@@ -122,6 +126,7 @@ New flow (ADDITIVE):
 import { createProviderRegistry } from 'ai';
 import { anthropic } from '@ai-sdk/anthropic';
 import { openai } from '@ai-sdk/openai';
+import { mistral } from '@ai-sdk/mistral';
 import { createOllama } from 'ai-sdk-ollama';
 
 const providers: Record<string, any> = {};
@@ -129,11 +134,16 @@ providers.ollama = createOllama({
   baseURL: config.ollamaUrl ?? 'http://localhost:11434/api',
 });
 
-if (config.anthropicApiKey) {
+// Cloud providers: registered only when BOTH API key is present AND the
+// matching per-provider consent (Consent entity via ConsentService) is granted.
+if (config.anthropicApiKey && anthropicConsentGranted) {
   providers.anthropic = anthropic;
 }
-if (config.openaiApiKey) {
+if (config.openaiApiKey && openaiConsentGranted) {
   providers.openai = openai;
+}
+if (config.mistralApiKey && mistralConsentGranted) {
+  providers.mistral = mistral;
 }
 
 const registry = createProviderRegistry(providers);
@@ -148,11 +158,13 @@ async selectModel(task: LLMTask): Promise<string | null> {
   if (this.config.preferredTier) { /* check availability, return if ok */ }
   // 2. Ollama (if running locally)
   if (await this.isOllamaAvailable()) return 'ollama:llama3';
-  // 3. Cloud (if consented + API key present)
-  if (this.config.cloudConsented && this.config.anthropicApiKey)
+  // 3. Cloud (each provider: API key present + per-provider consent granted)
+  if (this.config.anthropicApiKey && await this.hasConsent('ai_cloud_anthropic'))
     return 'anthropic:claude-sonnet-4-20250514';
-  if (this.config.cloudConsented && this.config.openaiApiKey)
+  if (this.config.openaiApiKey && await this.hasConsent('ai_cloud_openai'))
     return 'openai:gpt-4o-mini';
+  if (this.config.mistralApiKey && await this.hasConsent('ai_cloud_mistral'))
+    return 'mistral:mistral-large-latest';
   // 4. null → caller falls back to existing Gemma-3-1B-IT path via AIProviderManager
   return null;
 }
@@ -214,7 +226,8 @@ export type IntegrationType =
   | 'mac_contacts'
   | 'linkedin'
   | 'ai_cloud_anthropic' // NEW (added by 29-2)
-  | 'ai_cloud_openai'; // NEW (added by 29-2)
+  | 'ai_cloud_openai' // NEW (added by 29-2)
+  | 'ai_cloud_mistral'; // NEW (added by 29-2)
 
 // Check at registry selectModel() time:
 const anthropicConsent = await consentService.hasConsent('ai_cloud_anthropic');
@@ -227,19 +240,19 @@ if (anthropicConsent.ok && anthropicConsent.value) {
 
 **Non-sensitive preferences** (use `SettingsService.updateSetting()` / `getSetting()`):
 
-- `ai.preferredTier` — `'auto' | 'ollama' | 'anthropic' | 'openai'`, default `'auto'`
+- `ai.preferredTier` — `'auto' | 'ollama' | 'anthropic' | 'openai' | 'mistral'`, default `'auto'`
 - `ai.localModelDeleted` — boolean, default `false` (set by 29-4 after in-app SLM deletion)
 
 These keys don't exist yet. Story 29-4 creates the UI for `preferredTier`. For this story (29-1), read them with safe defaults.
 
 **Summary of storage routing:**
 
-| Data                               | Storage                                    | Why                           |
-| ---------------------------------- | ------------------------------------------ | ----------------------------- |
-| Anthropic / OpenAI API keys        | `SecureConfigService` (safeStorage)        | Secret; OS keystore-backed    |
-| Cloud provider consent (per prov.) | `ConsentService` (KG Consent entity)       | Auditable; per-integration    |
-| User tier preference               | `SettingsService` (`ai.preferredTier`)     | Non-sensitive user preference |
-| Local model deletion flag          | `SettingsService` (`ai.localModelDeleted`) | Non-sensitive app state       |
+| Data                                      | Storage                                    | Why                           |
+| ----------------------------------------- | ------------------------------------------ | ----------------------------- |
+| Anthropic / OpenAI / Mistral API keys     | `SecureConfigService` (safeStorage)        | Secret; OS keystore-backed    |
+| Cloud provider consent (per prov., all 3) | `ConsentService` (KG Consent entity)       | Auditable; per-integration    |
+| User tier preference                      | `SettingsService` (`ai.preferredTier`)     | Non-sensitive user preference |
+| Local model deletion flag                 | `SettingsService` (`ai.localModelDeleted`) | Non-sensitive app state       |
 
 ### Contract with Story 29.4 (Local Model Deletion Guard)
 

@@ -61,21 +61,22 @@ so that **I can opt in to cloud AI features with full control and transparency o
   - [ ] 3.5 Save consent as `ai.cloudConsented` via `kg:settings:update`
 
 - [ ] **Task 4: API key storage via SecureConfigService** (AC: #4)
-  - [ ] 4.1 Create IPC handler `kg:ai:saveApiKey` — accepts `{ provider: 'anthropic' | 'openai', key: string }`, stores via SecureConfigService
-  - [ ] 4.2 Create IPC handler `kg:ai:hasApiKey` — returns `{ anthropic: boolean, openai: boolean }` (never returns the actual key to renderer)
+  - [ ] 4.1 Create IPC handler `kg:ai:saveApiKey` — accepts `{ provider: 'anthropic' | 'openai' | 'mistral', key: string }`, stores via SecureConfigService
+  - [ ] 4.2 Create IPC handler `kg:ai:hasApiKey` — returns `{ anthropic: boolean, openai: boolean, mistral: boolean }` (never returns the actual key to renderer)
   - [ ] 4.3 Create IPC handler `kg:ai:deleteApiKey` — removes stored key
   - [ ] 4.4 Create IPC handler `kg:ai:getMaskedApiKey` — returns masked value `sk-...xxxx` for display only
   - [ ] 4.5 Place handlers in `src/electron/handlers/migrated/aiProviderHandlers.ts` (new file, factory pattern matching existing handlers)
 
 - [ ] **Task 5: Connection testing IPC** (AC: #2, #3)
-  - [ ] 5.1 Create IPC handler `kg:ai:testConnection` — accepts `{ provider: 'anthropic' | 'openai', apiKey: string }`, makes minimal API call
+  - [ ] 5.1 Create IPC handler `kg:ai:testConnection` — accepts `{ provider: 'anthropic' | 'openai' | 'mistral', apiKey: string }`, makes minimal API call
   - [ ] 5.2 For Anthropic: call `anthropic.messages.create` with minimal payload (1 token max), return model name on success
   - [ ] 5.3 For OpenAI: call `openai.models.list` or similar minimal endpoint, return model name on success
+  - [ ] 5.3a For Mistral: call `mistral.models.list` (GET `https://api.mistral.ai/v1/models`) with the API key in the `Authorization` header, return model name on success
   - [ ] 5.4 Return `{ success: boolean, modelName?: string, error?: string }`
   - [ ] 5.5 Add to `src/electron/handlers/migrated/aiProviderHandlers.ts`
 
 - [ ] **Task 6: Token usage tracking and display** (AC: #6)
-  - [ ] 6.1 Add settings keys `ai.usage.anthropic.promptTokens`, `ai.usage.anthropic.completionTokens`, `ai.usage.openai.promptTokens`, `ai.usage.openai.completionTokens` (stored in `kg:settings`)
+  - [ ] 6.1 Add settings keys `ai.usage.anthropic.promptTokens`, `ai.usage.anthropic.completionTokens`, `ai.usage.openai.promptTokens`, `ai.usage.openai.completionTokens`, `ai.usage.mistral.promptTokens`, `ai.usage.mistral.completionTokens` (stored in `kg:settings`)
   - [ ] 6.2 Display usage counters in AIProvidersPanel with provider breakdown
   - [ ] 6.3 Add "Reset Usage" button that zeros all counters
   - [ ] 6.4 Add `ai.usage.resetDate` to track when usage was last reset
@@ -90,11 +91,11 @@ so that **I can opt in to cloud AI features with full control and transparency o
   - [ ] 8.1 Add IPC handler `kg:ai:getLocalModelInfo` — returns `{ installed: boolean, sizeBytes: number, cachePath: string, modelId: string }` by inspecting the Transformers.js cache directory (typically `<userData>/transformers-cache/onnx-community/gemma-3-1b-it-ONNX/`)
   - [ ] 8.2 Add IPC handler `kg:ai:deleteLocalModel` — **guard clause**: verify at least one external fallback is available AND usable for text generation:
     - Ollama reachable (`LLMProviderRegistry.isOllamaAvailable() === true`), OR
-    - A cloud provider API key is stored in SecureConfigService AND `consentService.hasConsent('ai_cloud_anthropic' | 'ai_cloud_openai') === true`
+    - A cloud provider API key is stored in SecureConfigService AND the matching per-provider consent is granted — `consentService.hasConsent('ai_cloud_anthropic')`, `consentService.hasConsent('ai_cloud_openai')`, or `consentService.hasConsent('ai_cloud_mistral')` (key-and-consent must match the same provider)
     - If neither holds, return `{ success: false, code: 'LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK' }` and do NOT delete anything.
   - [ ] 8.3 Deletion implementation: call `TransformersProvider.shutdown()` first (release model from memory, mark provider `unavailable`), then `fs.rm(cachePath, { recursive: true, force: true })` on the model subdirectory ONLY. Never touch the parent cache root or the `Xenova/all-MiniLM-L6-v2/` embeddings subdirectory. Verify post-delete that `getLocalModelInfo().installed === false`.
   - [ ] 8.4 Persist setting `ai.localModelDeleted = true` so `intelligence-services.ts` initialization on next startup skips attempting to load the Transformers.js text model. Embeddings (`all-MiniLM-L6-v2`) remain fully functional — they are a separate cache and are NOT deleted.
-  - [ ] 8.5 Emit audit log entry via `AuditLogService` with `event_type: 'ai_local_model_deleted'` and metadata `{ sizeBytesFreed, fallbackTier: 'ollama' | 'anthropic' | 'openai', userConfirmed: true, timestamp }`.
+  - [ ] 8.5 Emit audit log entry via `AuditLogService` with `event_type: 'ai_local_model_deleted'` and metadata `{ sizeBytesFreed, fallbackTier: 'ollama' | 'anthropic' | 'openai' | 'mistral', userConfirmed: true, timestamp }`.
   - [ ] 8.6 Add IPC handler `kg:ai:redownloadLocalModel` — re-runs the existing Transformers.js download flow; stream progress via `kg:ai:localModelProgress` event (`{ percent, bytesDownloaded, totalBytes }`). On completion, clear `ai.localModelDeleted` and re-enable the provider without requiring app restart.
   - [ ] 8.7 Renderer: add a dedicated "In-App SLM (Gemma-3-1b)" card in `AIProvidersPanel` showing `{ status, modelId, sizeBytes }` with a human-readable size (reuse existing byte formatter util). Include a **Delete local model** button with `Trash2` icon and a **Re-download** button when `installed === false`.
   - [ ] 8.8 When guard conditions are not met, disable the Delete button and show a `Tooltip` from i18n key `settings.aiProviders.localModel.deleteDisabledTooltip` ("Configure Ollama or a cloud provider with consent before deleting the local model").
@@ -168,10 +169,13 @@ The `useSettings` hook maps camelCase frontend keys to dotted backend paths. Add
 aiCloudConsented: 'ai.cloudConsented',
 aiAnthropicConfigured: 'ai.anthropic.configured', // boolean only — key stored in SecureConfigService
 aiOpenaiConfigured: 'ai.openai.configured',        // boolean only
+aiMistralConfigured: 'ai.mistral.configured',      // boolean only
 aiUsageAnthropicPrompt: 'ai.usage.anthropic.promptTokens',
 aiUsageAnthropicCompletion: 'ai.usage.anthropic.completionTokens',
 aiUsageOpenaiPrompt: 'ai.usage.openai.promptTokens',
 aiUsageOpenaiCompletion: 'ai.usage.openai.completionTokens',
+aiUsageMistralPrompt: 'ai.usage.mistral.promptTokens',
+aiUsageMistralCompletion: 'ai.usage.mistral.completionTokens',
 aiUsageResetDate: 'ai.usage.resetDate',
 ```
 
@@ -245,6 +249,7 @@ Key technology choices from research:
 - **Vercel AI SDK v6** (`ai` npm package) — provider registry, `wrapLanguageModel` middleware
 - **`@ai-sdk/anthropic`** — Claude provider
 - **`@ai-sdk/openai`** — OpenAI provider
+- **`@ai-sdk/mistral`** — Mistral provider
 - **`ai-sdk-ollama`** — Ollama provider (by jagreehal, AI SDK v6 compatible)
 - API key validation: minimal API call to verify key validity
 
@@ -272,7 +277,8 @@ The deletion IPC must target ONLY the `onnx-community/gemma-3-1b-it-ONNX/` subdi
 
 1. **Ollama**: `LLMProviderRegistry.isOllamaAvailable()` returns true (successful HTTP 200 from `/api/tags`). Installation in PATH is NOT sufficient — the daemon must be running. Runtime check at delete time.
 2. **Cloud (Anthropic)**: API key stored in `SecureConfigService` AND `consentService.hasConsent('ai_cloud_anthropic') === true`.
-3. **Cloud (OpenAI)**: same for OpenAI.
+3. **Cloud (OpenAI)**: API key stored in `SecureConfigService` AND `consentService.hasConsent('ai_cloud_openai') === true`.
+4. **Cloud (Mistral)**: API key stored in `SecureConfigService` AND `consentService.hasConsent('ai_cloud_mistral') === true`.
 
 At least ONE must hold. Renderer pre-computes the guard and disables the button + tooltip; the handler re-checks (defence in depth) and returns `LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK` if the precondition lapsed between click and handler execution.
 

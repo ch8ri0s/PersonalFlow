@@ -21,7 +21,12 @@ export abstract class BasePage {
       )
       .first();
     await link.click();
-    await this.page.waitForURL(`**/#/${route}**`, { timeout: 5000 });
+    // Hash URL is file://.../index.html#/contacts — the `#` is not
+    // preceded by a path separator, so the glob `**/#/...` never
+    // matches in Playwright's URL matcher. Use a regex.
+    await this.page.waitForURL(new RegExp(`#/${route}(\\b|$)`), {
+      timeout: 5000,
+    });
   }
 
   /** Get the current hash route (e.g. "contacts", "settings"). */

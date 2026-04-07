@@ -28,7 +28,7 @@ test.describe('Routing @regression @navigation', () => {
     await mainWindow.evaluate(() => {
       window.location.hash = '#/contacts';
     });
-    await mainWindow.waitForURL('**/#/contacts**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/contacts(\b|$)/, { timeout: 5000 });
 
     const url = mainWindow.url();
     expect(url).toContain('#/contacts');
@@ -44,7 +44,7 @@ test.describe('Routing @regression @navigation', () => {
     await mainWindow.evaluate(() => {
       window.location.hash = '#/companies';
     });
-    await mainWindow.waitForURL('**/#/companies**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/companies(\b|$)/, { timeout: 5000 });
 
     const url = mainWindow.url();
     expect(url).toContain('#/companies');
@@ -60,7 +60,7 @@ test.describe('Routing @regression @navigation', () => {
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings';
     });
-    await mainWindow.waitForURL('**/#/settings**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/settings(\b|$)/, { timeout: 5000 });
 
     const url = mainWindow.url();
     expect(url).toContain('#/settings');
@@ -99,19 +99,19 @@ test.describe('Routing @regression @navigation', () => {
     await mainWindow.evaluate(() => {
       window.location.hash = '#/contacts';
     });
-    await mainWindow.waitForURL('**/#/contacts**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/contacts(\b|$)/, { timeout: 5000 });
 
     // Navigate to companies
     await mainWindow.evaluate(() => {
       window.location.hash = '#/companies';
     });
-    await mainWindow.waitForURL('**/#/companies**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/companies(\b|$)/, { timeout: 5000 });
 
     // Navigate to settings
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings';
     });
-    await mainWindow.waitForURL('**/#/settings**', { timeout: 5000 });
+    await mainWindow.waitForURL(/#\/settings(\b|$)/, { timeout: 5000 });
 
     // Go back to companies
     await mainWindow.goBack();

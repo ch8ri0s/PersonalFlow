@@ -45,7 +45,10 @@ export class SidebarPage {
       `[data-testid="${prefix}-nav-link-${route}"]`
     );
     await link.click();
-    await this.page.waitForURL(`**/#/${route}**`, { timeout: 5000 });
+    // See BasePage.clickNavLink — glob `**/#/...` can't match hash URLs.
+    await this.page.waitForURL(new RegExp(`#/${route}(\\b|$)`), {
+      timeout: 5000,
+    });
   }
 
   /** Get nav link locator for a route. */

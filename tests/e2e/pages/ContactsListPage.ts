@@ -36,9 +36,19 @@ export class ContactsListPage extends BasePage {
     return this.page.locator('[data-testid="page-contacts-create-button"]');
   }
 
-  /** The contacts table. */
+  /**
+   * The contacts table container rendered by VirtualizedContactTable.
+   *
+   * Historical note: the `data-testid="page-contacts-table"` prop
+   * passed in contacts/index.tsx line 223 is not forwarded to the DOM
+   * by VirtualizedContactTable (the prop is dropped, not rendered).
+   * The actual rendered container uses `virtualized-contact-table` or
+   * `virtualized-contact-table-container`.
+   */
   get table(): Locator {
-    return this.page.locator('[data-testid="page-contacts-table"]');
+    return this.page.locator(
+      '[data-testid="virtualized-contact-table-container"]'
+    );
   }
 
   /** The company filter dropdown. */
@@ -75,15 +85,34 @@ export class ContactsListPage extends BasePage {
     await this.page.waitForTimeout(500);
   }
 
+  /**
+   * VirtualizedContactTable does not wrap rows in a single element with
+   * a row-level testid. Instead, each cell carries its own testid of
+   * the form `virtualized-contact-table-{field}-{contactId}`. The
+   * `name` cell is guaranteed to be rendered for every row, so we use
+   * it as the row-count proxy and as the row-level anchor for text
+   * filtering.
+   *
+   * Historical note: an older `ContactTableRow` component with
+   * `contact-table-row-{id}` testids still exists under
+   * `components/ContactTable/components/`, but it is unused by the
+   * current virtualized table (as of 2026-04-07). Do not chase that
+   * selector.
+   */
+  private readonly rowNameTestIdPrefix = 'virtualized-contact-table-name-';
+
   /** Get a table row by contact name text. */
   getRow(name: string): Locator {
-    return this.table.locator('tr').filter({ hasText: name });
+    return this.page
+      .locator(`[data-testid^="${this.rowNameTestIdPrefix}"]`)
+      .filter({ hasText: name });
   }
 
   /** Count visible contact rows. */
   async getRowCount(): Promise<number> {
-    const rows = this.table.locator('tbody tr');
-    return rows.count();
+    return this.page
+      .locator(`[data-testid^="${this.rowNameTestIdPrefix}"]`)
+      .count();
   }
 
   /** Click a contact to view details. */

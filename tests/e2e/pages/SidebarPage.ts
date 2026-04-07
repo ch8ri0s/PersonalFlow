@@ -36,7 +36,11 @@ export class SidebarPage {
   /** Navigate to a route via sidebar link. */
   async navigateTo(route: string): Promise<void> {
     const isExp = await this.isExpanded();
-    const prefix = isExp ? 'sidebar-expanded' : 'sidebar-collapsed';
+    // Nav link testids live under the `-content` child of the
+    // top-level sidebar container — see Sidebar/index.tsx.
+    const prefix = isExp
+      ? 'sidebar-expanded-content'
+      : 'sidebar-collapsed-content';
     const link = this.page.locator(
       `[data-testid="${prefix}-nav-link-${route}"]`
     );
@@ -48,7 +52,7 @@ export class SidebarPage {
   getNavLink(route: string): Locator {
     return this.page
       .locator(
-        `[data-testid="sidebar-expanded-nav-link-${route}"], [data-testid="sidebar-collapsed-nav-link-${route}"]`
+        `[data-testid="sidebar-expanded-content-nav-link-${route}"], [data-testid="sidebar-collapsed-content-nav-link-${route}"]`
       )
       .first();
   }

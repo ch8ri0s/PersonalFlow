@@ -10,10 +10,14 @@ export abstract class BasePage {
 
   /** Navigate to a route via the sidebar link. */
   async clickNavLink(route: string): Promise<void> {
-    // Sidebar nav links use pattern: sidebar-{expanded|collapsed}-nav-link-{route}
+    // Sidebar nav links use pattern:
+    //   sidebar-{expanded|collapsed}-content-nav-link-{route}
+    // The `-content` segment comes from Sidebar/index.tsx passing
+    // `data-testid={${dataTestId}-expanded-content}` to ExpandedSidebar,
+    // which then cascades the prefix down to every nav item.
     const link = this.page
       .locator(
-        `[data-testid="sidebar-expanded-nav-link-${route}"], [data-testid="sidebar-collapsed-nav-link-${route}"]`
+        `[data-testid="sidebar-expanded-content-nav-link-${route}"], [data-testid="sidebar-collapsed-content-nav-link-${route}"]`
       )
       .first();
     await link.click();

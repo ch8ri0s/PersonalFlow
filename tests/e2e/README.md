@@ -70,7 +70,7 @@ All selectors live in page objects, never in spec files. Every page object exten
 
 ### `BasePage` methods
 
-- `clickNavLink(route)` — sidebar navigation (handles collapsed and expanded states via `[data-testid="sidebar-{expanded|collapsed}-nav-link-{route}"]`)
+- `clickNavLink(route)` — sidebar navigation (handles collapsed and expanded states via `[data-testid="sidebar-{expanded|collapsed}-content-nav-link-{route}"]`)
 - `getCurrentRoute()` — parses the hash router URL
 - `dismissModals()` — presses Escape and waits for any `[role="dialog"]` to hide
 - `waitForLoaded(testId)` — waits for the container to exist and any `{testId}-loading` indicator to disappear

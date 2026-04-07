@@ -1,13 +1,11 @@
-/**
- * Page Object Model Index
- * Central export for all page objects
- */
+// tests/e2e/pages/index.ts
+
 export { BasePage } from './BasePage';
-export { NavigationPage } from './NavigationPage';
-export { ContactsPage, type ContactFormData } from './ContactsPage';
-export { ContactDetailsPage } from './ContactDetailsPage';
-export { CompaniesPage, type CompanyFormData } from './CompaniesPage';
-export { MeetingsPage, type MeetingFormData } from './MeetingsPage';
-export { SearchPage, type SearchFilters } from './SearchPage';
-export { SettingsPage, type SettingsTab } from './SettingsPage';
-export { IntelligencePage } from './IntelligencePage';
+export { SidebarPage } from './SidebarPage';
+export { ContactsListPage } from './ContactsListPage';
+export { ContactDetailPage } from './ContactDetailPage';
+export { CompaniesListPage } from './CompaniesListPage';
+export { CompanyDetailPage } from './CompanyDetailPage';
+export { SettingsPage } from './SettingsPage';
+export type { SettingsTab } from './SettingsPage';
+export { DuplicatesPage } from './DuplicatesPage';

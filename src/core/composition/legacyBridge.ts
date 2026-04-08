@@ -36,7 +36,12 @@ export function toLegacyServices(electron: ElectronServices): Services {
     kgContactWorkflowService: electron.workflows.contactWorkflowService as any,
     kgContactRelationService: electron.workflows.contactRelationService as any,
     kgDuplicateReviewService: electron.workflows.duplicateReviewService as any,
-    kgDuplicateDetectionService: electron.workflows.deduplicationService as any,
+    // Epic A3.1 fix: previously mapped to workflows.deduplicationService,
+    // which has no runFullScan/getDuplicateSuggestions/checkSingleContact
+    // methods — duplicateHandlers calls would silently no-op via optional
+    // chaining. Wire the real DuplicateDetectionService instance.
+    kgDuplicateDetectionService: electron.csvImport
+      .duplicateDetectionService as any,
     contactHydrationService: electron.workflows.contactHydrationService as any,
     kgSettingsService: electron.userSettings.settingsService as any,
     kgUserService: electron.userSettings.userService as any,

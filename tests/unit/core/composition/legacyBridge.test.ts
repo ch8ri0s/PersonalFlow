@@ -171,8 +171,15 @@ describe('toLegacyServices', () => {
       expect(legacy.kgDuplicateReviewService).toBe(mockDuplicateReviewService);
     });
 
-    it('maps kgDuplicateDetectionService (deduplicationService)', () => {
-      expect(legacy.kgDuplicateDetectionService).toBe(mockDeduplicationService);
+    it('maps kgDuplicateDetectionService to the real DuplicateDetectionService instance (Epic A3.1 fix)', () => {
+      // Previously this mapped to mockDeduplicationService, which hid an
+      // API mismatch (runFullScan/getDuplicateSuggestions/checkSingleContact
+      // do not exist on DeduplicationService). The legacy bridge now wires
+      // the kg-prefixed key to electron.csvImport.duplicateDetectionService,
+      // which is a real DuplicateDetectionService instance.
+      expect(legacy.kgDuplicateDetectionService).toBe(
+        mockDuplicateDetectionService
+      );
     });
 
     it('maps contactHydrationService', () => {

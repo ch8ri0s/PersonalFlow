@@ -60,9 +60,28 @@ const PopoverTrigger = React.forwardRef<
   const handleClick = () => {
     setOpen(true);
   };
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      setOpen(true);
+    }
+  };
 
+  // The trigger renders as a <div> so existing consumers can nest
+  // either bare children OR an inner <button> (e.g. AddTagPopover
+  // wraps a <Button>). A real <button> outer would either nest
+  // <button><button>, which is invalid HTML, or force every consumer
+  // to refactor.
+  //
+  // To keep axe's `aria-allowed-attr` rule happy when consumers
+  // attach `aria-haspopup` / `aria-expanded`, we set
+  // `role="button"` + `tabIndex={0}` and a keyboard handler so the
+  // generic <div> behaves like a real button at the a11y layer.
+  // Consumers can still override `role` or `tabIndex` via {...props}.
   return (
     <div
+      role="button"
+      tabIndex={0}
       ref={(node) => {
         if (triggerRef) {
           (triggerRef as React.MutableRefObject<HTMLElement | null>).current =
@@ -75,6 +94,7 @@ const PopoverTrigger = React.forwardRef<
         }
       }}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
       className={cn(className)}
       {...props}
     >

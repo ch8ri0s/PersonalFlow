@@ -106,6 +106,8 @@
     "searchPlaceholder": "Search contacts...",
     "searchContacts": "Search contacts",
     "searchSettings": "Search settings",
+    "selectAllContacts": "Select all contacts",
+    "selectContact": "Select contact {{name}}",
     "companyFilterSelected": "Company filter: {{name}}",
     "noResultsFound": "No results found",
     "noResultsMatchSearch": "No results match your search",

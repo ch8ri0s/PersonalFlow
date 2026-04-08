@@ -80,41 +80,7 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     // Whether duplicates are found depends on the detection engine running
   });
 
-  // ─────────────────────────────────────────────────────────────────
-  // The two tests below are intentionally marked `test.fixme` — they
-  // are correct as written but uncover a real bug in the duplicate
-  // detection engine that cannot be papered over in the test layer.
-  //
-  // Finding (2026-04-07):
-  //   1. `seedDuplicates` creates `SEED_DUPLICATE_PAIRS` via IPC —
-  //      verified via probe that all 4 contact IDs are returned.
-  //   2. Pair #2 is Bob Smith and Robert Smith with IDENTICAL email
-  //      `bob.smith@acme.com` — the strongest possible duplicate
-  //      signal.
-  //   3. `window.kg.duplicate.findAll({ entityType: 'Contact' })`
-  //      runs to completion (`detection_time_ms: 4`, `success: true`)
-  //      but returns `total_groups: 0`.
-  //   4. `window.kg.duplicate.getGroups(...)` returns an empty list,
-  //      confirming the detector did not write any group rows.
-  //   5. The Duplicates page correctly shows "No duplicates found"
-  //      in response — the UI is not the problem.
-  //
-  // Conclusion: the detection engine is not clustering even the
-  // simplest identical-email case under the IPC-invoked findAll
-  // path. This is a backend bug to file against
-  // kgDuplicateReviewService.detectDuplicates, not a test bug.
-  //
-  // Until that is fixed, these two tests are unfixable without
-  // either (a) lowering the test threshold past reality or (b)
-  // inserting duplicate_groups rows via a backdoor IPC — both of
-  // which would be coverage lies of a different shape. Leaving the
-  // assertions tight and the tests skipped is the honest option.
-  //
-  // When the engine is fixed, remove the `.fixme` prefix and these
-  // should pass without further changes.
-  // ─────────────────────────────────────────────────────────────────
-
-  test.fixme('should show duplicate pairs with confidence scores', async ({
+  test('should show duplicate pairs with confidence scores', async ({
     mainWindow,
   }) => {
     await seedDuplicates(mainWindow);
@@ -138,9 +104,7 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     await expect(firstConfidence).toBeVisible();
   });
 
-  test.fixme('should allow reviewing a duplicate pair', async ({
-    mainWindow,
-  }) => {
+  test('should allow reviewing a duplicate pair', async ({ mainWindow }) => {
     await seedDuplicates(mainWindow);
 
     const duplicatesPage = new DuplicatesPage(mainWindow);
@@ -148,33 +112,32 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    const reviewButton = mainWindow
+    // DuplicateGroupCard renders as an <article role="button"> whose
+    // testid is `duplicate-card-{groupId}`. The entire card is the
+    // click target — there is no separate "Review" button element.
+    // The span that visually reads "Review >" is a text affordance
+    // inside the card article.
+    const card = mainWindow.locator('[data-testid^="duplicate-card-"]').first();
+    await expect(card).toBeVisible({ timeout: 10_000 });
+
+    await card.click();
+
+    // Clicking the card navigates to the in-page comparison view.
+    // Duplicates.tsx chooses one of two components based on group
+    // size:
+    //
+    //   memberCount >= 3 → NWayMergeView (data-testid="nway-merge-view")
+    //   memberCount  = 2 → SideBySideComparisonView
+    //                      (data-testid="duplicates-comparison-container")
+    //
+    // Our seeded pairs have exactly 2 members, so expect the
+    // side-by-side view. Match either variant to stay resilient
+    // against future membership changes.
+    const comparisonView = mainWindow
       .locator(
-        '[data-testid="duplicate-review-button"], [data-testid="duplicates-tab-content"] button:has-text("Review"), [data-testid="duplicates-tab-content"] button:has-text("Merge"), [data-testid="duplicates-tab-content"] button:has-text("View")'
+        '[data-testid="duplicates-comparison-container"], [data-testid="nway-merge-view"]'
       )
       .first();
-    await expect(reviewButton).toBeVisible({ timeout: 10_000 });
-
-    await reviewButton.click();
-    await mainWindow.waitForTimeout(1000);
-
-    const reviewArea = mainWindow
-      .locator(
-        '[role="dialog"], [data-testid="duplicate-review"], [data-testid="merge-dialog"]'
-      )
-      .first();
-    const navigatedToDetail = await mainWindow
-      .locator(
-        '[data-testid="page-company-detail"], [data-testid="page-contact-detail"]'
-      )
-      .first()
-      .isVisible()
-      .catch(() => false);
-    const dialogVisible = await reviewArea.isVisible().catch(() => false);
-
-    expect(dialogVisible || navigatedToDetail).toBe(true);
-    if (dialogVisible) {
-      await mainWindow.keyboard.press('Escape');
-    }
+    await expect(comparisonView).toBeVisible({ timeout: 10_000 });
   });
 });

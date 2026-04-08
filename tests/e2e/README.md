@@ -119,6 +119,31 @@ Common issues:
 - **Stuck on welcome screen** → `bypassOnboarding` needs a hard reload after the IPC call; verify the fixture still does this.
 - **All screens blank** → `isDev` gating in `windowManager.ts` must treat `TESTING=true` as non-dev so Electron loads `dist/index.html` instead of the Vite dev server.
 
+## Visual regression baselines
+
+The `visual/` area asserts against PNG baselines in
+`tests/e2e/visual-baselines/`. These files are **not committed** to
+the repository because they are machine-sensitive — macOS version,
+font rendering, and the exact Electron build all affect the output at
+the pixel level, and a baseline taken on one machine can fail on
+another without any real UI regression.
+
+**First run on a new machine:**
+
+```bash
+npx playwright test tests/e2e/visual/ --update-snapshots
+```
+
+This generates the baselines. Re-run without `--update-snapshots` to
+verify the assertions pass a second time (they should). Commit the
+baselines only if the whole team runs the suite on the same OS +
+Electron version; otherwise regenerate locally when needed.
+
+**When the UI intentionally changes:** re-run with
+`--update-snapshots`, review the diff in the HTML report, and if the
+new baselines are correct, decide whether to commit based on the same
+stability caveat.
+
 ## Playwright config highlights
 
 From `playwright.config.ts`:

@@ -40,8 +40,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // which has no runFullScan/getDuplicateSuggestions/checkSingleContact
     // methods — duplicateHandlers calls would silently no-op via optional
     // chaining. Wire the real DuplicateDetectionService instance.
-    kgDuplicateDetectionService: electron.csvImport
-      .duplicateDetectionService as any,
+    kgDuplicateDetectionService: electron.csvImport.duplicateDetectionService,
     contactHydrationService: electron.workflows.contactHydrationService as any,
     kgSettingsService: electron.userSettings.settingsService as any,
     kgUserService: electron.userSettings.userService as any,

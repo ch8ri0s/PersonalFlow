@@ -12,6 +12,7 @@ import type {
   QueryRelationOptions,
   Relation,
 } from '../RelationshipService.types';
+
 type CreateEntityOptions = { userId?: string };
 
 /** Minimal interface for EntityService dependency (avoids circular imports) */

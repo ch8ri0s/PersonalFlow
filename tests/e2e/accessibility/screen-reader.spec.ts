@@ -75,7 +75,15 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
     await settingsPage.navigate();
     await settingsPage.assertLoaded();
 
-    // Check all input/select/textarea elements for associated labels
+    // Check all input/select/textarea elements for associated labels.
+    //
+    // NOTE (2026-04-08): the previous version of this block had an
+    // operator-precedence bug where `A || B || C || id ? label : false`
+    // parsed as `(A || B || C || id) ? label : false`, which meant
+    // `aria-label` alone was NEVER considered sufficient — the test
+    // would flag every field that had an aria-label but no
+    // `<label for>`. This version evaluates each accessibility hook
+    // independently and uses an explicit parenthesised label-for check.
     const unlabeledFields = await mainWindow.evaluate(() => {
       const formElements = Array.from(
         document.querySelectorAll('input, select, textarea')
@@ -91,18 +99,23 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
           continue;
         }
 
-        const hasLabel =
-          element.getAttribute('aria-label') !== null ||
-          element.getAttribute('aria-labelledby') !== null ||
-          element.getAttribute('placeholder') !== null ||
-          element.id
-            ? document.querySelector(`label[for="${element.id}"]`) !== null
-            : false;
-
-        // Also check if the element is inside a label
+        const hasAriaLabel = element.getAttribute('aria-label') !== null;
+        const hasAriaLabelledBy =
+          element.getAttribute('aria-labelledby') !== null;
+        const hasPlaceholder = element.getAttribute('placeholder') !== null;
+        const hasLabelFor =
+          element.id !== '' &&
+          document.querySelector(`label[for="${element.id}"]`) !== null;
         const insideLabel = element.closest('label') !== null;
 
-        if (!hasLabel && !insideLabel) {
+        const hasLabel =
+          hasAriaLabel ||
+          hasAriaLabelledBy ||
+          hasPlaceholder ||
+          hasLabelFor ||
+          insideLabel;
+
+        if (!hasLabel) {
           const testId = element.getAttribute('data-testid') ?? 'unknown';
           const tagName = element.tagName.toLowerCase();
           const type = element.getAttribute('type') ?? '';
@@ -115,14 +128,13 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
       return violations;
     });
 
-    if (unlabeledFields.length > 0) {
-      console.warn(
-        `[a11y] ${unlabeledFields.length} form field(s) missing labels:\n  ${unlabeledFields.join('\n  ')}`
-      );
-    }
-
-    // Soft assertion: some tolerance for fields with implicit labels
-    expect(unlabeledFields.length).toBeLessThan(15);
+    // Every visible form field on the Settings page MUST have an
+    // accessible name. The previous soft threshold of `<15` was a smell
+    // — the test would silently tolerate up to 14 unlabeled fields.
+    expect(
+      unlabeledFields,
+      `Settings page has unlabeled form fields:\n  ${unlabeledFields.join('\n  ')}`
+    ).toEqual([]);
   });
 
   test('should have modal roles and descriptions', async ({ mainWindow }) => {

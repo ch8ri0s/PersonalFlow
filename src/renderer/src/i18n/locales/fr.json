@@ -105,6 +105,7 @@
     "clearSearch": "Effacer la recherche",
     "searchPlaceholder": "Rechercher des contacts...",
     "searchContacts": "Rechercher des contacts",
+    "searchSettings": "Rechercher dans les paramètres",
     "companyFilterSelected": "Filtre entreprise : {{name}}",
     "noResultsFound": "Aucun résultat trouvé",
     "noResultsMatchSearch": "Aucun résultat ne correspond à votre recherche",

@@ -294,7 +294,6 @@ export class CoreServiceRegistry {
     const entityMergeService = new EntityMergeService(db as any, {
       entityService,
       relationshipService,
-      searchService,
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,

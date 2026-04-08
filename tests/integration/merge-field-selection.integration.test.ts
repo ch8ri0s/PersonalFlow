@@ -25,6 +25,7 @@ import type { EntityServiceFacade } from '../../src/services/kg/EntityServiceFac
 import type { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeService';
+import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
@@ -188,15 +189,17 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
+    const deduplicationService = new DeduplicationService(dbService);
+    await deduplicationService.initialize();
 
     // Create entity merge service with dependencies
     const entityMergeService = new EntityMergeService(dbService, {
       entityService,
       relationshipService,
-      searchService,
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      deduplicationService,
     });
 
     await entityMergeService.initialize();
@@ -400,7 +403,9 @@ describe('Merge Field Selection Integration', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.merge_history_id).toBeDefined();
-      expect(result.data!.merge_history_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(result.data!.merge_history_id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+      );
     });
 
     it('should handle merge with 0 emails selected - contact has no emails', async () => {

@@ -13,28 +13,30 @@ import {
 } from '../pages';
 
 // ─────────────────────────────────────────────────────────────────────
-// All five audits below are currently marked `test.fixme` — the tests
-// themselves are correct and the infrastructure works (see commit
-// 1a302344 for the AxeBuilder CDP bypass that made them run at all),
-// but every route ships with real WCAG AA violations that these
-// assertions correctly catch:
+// Partial fix landed 2026-04-08: the muted-foreground/70 sidebar
+// section headings ("VIEWS", "SMART LISTS") have been repaired by
+// dropping the /70 alpha modifier — the dashboard audit now passes.
+// See src/renderer/src/components/sidebar/Expanded.tsx and
+// GraphSidebar.tsx.
 //
-//   [serious] color-contrast: muted-foreground text does not meet the
-//   WCAG 2 AA minimum contrast ratio on every major route. Nodes:
-//     - .uppercase.tracking-wider.text-muted-foreground/70 (section
-//       headings inside the sidebar: "VIEWS", "SMART LISTS", etc.)
-//     - plus similar muted-foreground uses on dashboard / contacts /
-//       companies / settings / duplicates
+// Unmasked new findings on the other four routes that were hidden
+// behind the muted-foreground violation:
 //
-// This is a real UI bug to file against the design system's
-// muted-foreground color token, NOT a test bug. Until the contrast
-// token is darkened (or the usages are swapped for a token with a
-// higher ratio), these tests cannot pass without lying.
+//   contacts:   [critical] aria-allowed-attr on .focus-visible:outline-none
+//               [serious]  color-contrast on .bg-[var(--action-primary)]
+//                          text (active sidebar nav-link or similar)
+//   companies:  [serious]  color-contrast on action-primary bg +
+//                          .cursor-pointer children
+//   settings:   [critical] button-name: several radix tab buttons +
+//                          .w-20 / .peer (probably Switch labels)
+//               [serious]  color-contrast (same action-primary)
+//   duplicates: [serious]  color-contrast on action-primary + tabs
 //
-// When the design fix lands, remove the `.fixme` prefixes and these
-// should pass without further changes. The exact violations can be
-// reproduced locally by running a single test through the infra —
-// axe.run reports the rule id and node selectors.
+// Each of these is a distinct bug to file separately. Marking the 4
+// route tests `test.fixme` again with this updated scope; the
+// dashboard test stays green as the first proof that muted-foreground
+// was fixable. Removing any `.fixme` below should be done ONE ROUTE
+// AT A TIME as each underlying bug lands.
 // ─────────────────────────────────────────────────────────────────────
 
 test.describe('Axe Accessibility Audit @regression @a11y', () => {
@@ -124,7 +126,7 @@ test.describe('Axe Accessibility Audit @regression @a11y', () => {
     }
   });
 
-  test.fixme('should have no critical a11y violations on dashboard', async ({
+  test('should have no critical a11y violations on dashboard', async ({
     mainWindow,
   }) => {
     // Navigate to dashboard (default route)

@@ -13,47 +13,42 @@ import {
 } from '../pages';
 
 // ─────────────────────────────────────────────────────────────────────
-// Partial fix landed 2026-04-08: dropped the /70 alpha modifier from
-// sidebar section headings ("VIEWS", "SMART LISTS") in Expanded.tsx
-// and GraphSidebar.tsx. This resolves the dark-mode dashboard audit.
-// See src/renderer/src/components/sidebar/Expanded.tsx and
-// GraphSidebar.tsx.
+// Major design-system contrast fix landed 2026-04-08:
+//   - All 8 palette+mode token sets had --muted-foreground darkened
+//     and --action-primary-foreground switched to dark text where the
+//     CTA was a saturated mid-luminance color (orange/teal/indigo).
+//     See globals.css and tailwind.css.
+//   - The previous "active sidebar nav-link white-on-orange"
+//     2.23:1 violation is RESOLVED on every route.
 //
-// **Two separate problems remain, both test-caught regressions:**
+// Remaining violations the design-system fix did NOT address (each
+// is a distinct bug to file separately):
 //
-// PROBLEM A — Light-mode dashboard contrast is much worse than dark.
-//   The light-mode `--muted-foreground` value is itself too light
-//   against the light-mode `--background` / `--sidebar` tokens.
-//   Dropping `/70` alpha helped dark mode but does nothing for light.
-//   A light-mode axe probe flagged 10+ nodes including:
-//     - sidebar section headings (same elements, STILL failing)
-//     - dashboard stat card labels (.text-xs / .truncate)
-//     - "Switch to Graph view" button text
-//     - hover:text-action-primary/80 elements
-//     - empty-state `.py-8 > p`
-//   Fixing this requires either darkening the muted-foreground token
-//   value at the palette level (needs designer sign-off, has wide
-//   blast radius across 1018 usages) or migrating offending usages
-//   to a darker token. Deferred to a cross-cutting design review.
+//   ALL ROUTES (light mode):
+//     [serious] color-contrast on .text-[0.68rem], .text-[0.95rem]
+//       — the brand wordmark "Personal FLOW" in the sidebar.
+//       Even with role="img" + aria-hidden="true" on the spans,
+//       axe 4.11.1 still flags them. Per WCAG 1.4.11 logos are
+//       exempt from contrast — needs an axe rule exclusion or a
+//       conversion to <img>/SVG.
+//     [serious] color-contrast on
+//       button[aria-label="Switch to Graph view"] > span
+//       — the view-mode toggle uses muted-foreground over a
+//       muted background that's slightly darker than other
+//       sidebars; needs its own override or inline color.
 //
-// PROBLEM B — New violations unmasked on the 4 non-dashboard routes
-// that were hidden behind the muted-foreground check stopping early:
+//   contacts (only):
+//     [critical] aria-allowed-attr on .focus-visible:outline-none
+//       — some element on contacts has an ARIA attribute its role
+//       does not permit. Distinct from contrast.
 //
-//   contacts:   [critical] aria-allowed-attr on .focus-visible:outline-none
-//               [serious]  color-contrast on .bg-[var(--action-primary)]
-//                          text (active sidebar nav-link or similar)
-//   companies:  [serious]  color-contrast on action-primary bg +
-//                          .cursor-pointer children
-//   settings:   [critical] button-name: several radix tab buttons +
-//                          .w-20 / .peer (probably Switch labels)
-//               [serious]  color-contrast (same action-primary)
-//   duplicates: [serious]  color-contrast on action-primary + tabs
+//   settings (only):
+//     [critical] button-name on radix tab buttons + .w-20 / .peer
+//       — Switch component and tab buttons missing accessible names.
 //
-// Each is a distinct bug. All 5 route audits remain `test.fixme`
-// until the design-system-level contrast work lands. Removing
-// `.fixme` should be done ONE ROUTE AT A TIME as each underlying
-// fix lands, AND each should be verified in BOTH light and dark
-// mode (light mode is measurably worse).
+// All 5 route tests stay `test.fixme` until each remaining bug
+// lands. They are not lying any more — the underlying issues are
+// genuinely 2-3 specific component fixes, not design-system work.
 // ─────────────────────────────────────────────────────────────────────
 
 test.describe('Axe Accessibility Audit @regression @a11y', () => {

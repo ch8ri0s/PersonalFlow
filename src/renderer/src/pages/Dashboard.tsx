@@ -75,7 +75,7 @@ export const Dashboard: React.FC = () => {
               </h3>
               <Link
                 to="/contacts"
-                className="text-xs text-action-primary hover:text-action-primary/80 transition-colors"
+                className="text-xs text-primary hover:text-primary/80 transition-colors underline"
               >
                 {tNavigation('contacts')}
               </Link>

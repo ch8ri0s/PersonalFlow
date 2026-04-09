@@ -33,6 +33,7 @@ export interface EntityServiceLike {
     id: string,
     userId?: string
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
+  getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
 }
 
 /** Minimal interface for RelationshipService dependency */

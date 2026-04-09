@@ -268,9 +268,26 @@ export class EntityMergeService extends BaseService {
 
         const entity = entityResult.data;
 
+        // DeduplicationService only compares against the candidate pool it's
+        // given — load same-type entities so there's something to compare to.
+        const poolResult = await this.entityService.getEntitiesByType(
+          entity.type
+        );
+        if (!poolResult.success || !poolResult.data) {
+          throw new DatabaseError(
+            `Failed to load candidate pool: ${poolResult.error ?? 'unknown'}`,
+            {
+              entityId,
+              entityType: entity.type,
+              operation: 'findMergeCandidates',
+            }
+          );
+        }
+        const candidates = poolResult.data.filter((e) => e.id !== entityId);
+
         const flatResult = await this.deduplicationService.findDuplicatesFlat(
           entity,
-          { threshold }
+          { threshold, candidates }
         );
 
         if (!flatResult.success) {

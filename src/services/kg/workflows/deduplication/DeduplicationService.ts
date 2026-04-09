@@ -371,6 +371,7 @@ export class DeduplicationService extends BaseService {
       threshold?: number;
       entityType?: string;
       maxCandidates?: number;
+      candidates?: Entity[];
     }
   ): Promise<ServiceResult<Entity[]>> {
     const result = await this.findDuplicates({
@@ -378,6 +379,7 @@ export class DeduplicationService extends BaseService {
       entityType: (options?.entityType || entity.type) as EntityType,
       threshold: options?.threshold,
       maxCandidates: options?.maxCandidates,
+      candidates: options?.candidates,
     });
 
     if (!result.success || !result.data?.hasDuplicates) {

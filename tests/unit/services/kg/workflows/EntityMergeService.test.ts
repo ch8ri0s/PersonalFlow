@@ -56,6 +56,10 @@ describe('EntityMergeService', () => {
       updateEntity: vi.fn(),
       deleteEntity: vi.fn(),
       createEntity: vi.fn(),
+      // findMergeCandidates pre-loads a candidate pool via getEntitiesByType
+      // before delegating to DeduplicationService; default to empty pool so
+      // existing tests that don't care still work.
+      getEntitiesByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
     };
 
     // Mock RelationshipService
@@ -747,7 +751,7 @@ describe('EntityMergeService', () => {
       expect(result.data![0].id).toBe('contact-2');
       expect(mockDeduplicationService.findDuplicatesFlat).toHaveBeenCalledWith(
         contact,
-        { threshold: 0.8 }
+        { threshold: 0.8, candidates: [] }
       );
     });
 

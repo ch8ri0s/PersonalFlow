@@ -146,7 +146,7 @@ development_status:
   9-3-bidirectional-sync-with-conflict-resolution: done
   9-4-apple-contacts-import-deduplication: done
   9-5-apple-contacts-connection-ux: done
-  9-6-intra-contact-method-deduplication: review
+  9-6-intra-contact-method-deduplication: done
   9-7-full-sync-capability: done
   epic-9-retrospective: optional
 
@@ -204,7 +204,7 @@ development_status:
 
   # Epic 17: Rich Notes & Backlinks (1 story)
   epic-17: in-progress
-  17-1-rich-notes-with-markdown-and-backlinks: ready-for-dev
+  17-1-rich-notes-with-markdown-and-backlinks: review
   epic-17-retrospective: optional
 
   # Epic 18: Email Content Extraction (1 story)
@@ -218,7 +218,7 @@ development_status:
   23-1-swap-model-references-and-pipeline-type: review
   23-2-optimize-prompts-for-gemma-chat-format: review
   23-3-update-model-cache-for-dev-and-production: review
-  23-4-update-tests-and-verify-end-to-end: review
+  23-4-update-tests-and-verify-end-to-end: in-progress
   23-5-add-canirun-link-to-hardware-profile: ready-for-dev
   epic-23-retrospective: optional
 

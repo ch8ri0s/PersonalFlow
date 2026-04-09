@@ -17,6 +17,7 @@ import { BulkImportCSV, type CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
+import type { ContactRelationService } from './ContactRelationService';
 
 // Re-export types for convenience
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
@@ -52,6 +53,7 @@ export class BulkImportService extends BaseService {
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
   private validationService: any | null = null;
+  private contactRelationService: ContactRelationService | null = null;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -87,6 +89,18 @@ export class BulkImportService extends BaseService {
   /** Inject ActivityRegistryService (Story 15.3) */
   setActivityRegistry(registry: ActivityRegistryService): void {
     this.activityRegistryService = registry;
+  }
+
+  /**
+   * Inject ContactRelationService so bulk-imported Contact entities
+   * get their Email, Phone, and Company relations created — matching
+   * the behavior of ContactWorkflowService.createContact. Without
+   * this, the previous createEntityRelations stub just counted
+   * properties and never wrote any relations, producing contacts
+   * disconnected from the knowledge graph. See Story 10.1 review C2.
+   */
+  setContactRelationService(service: ContactRelationService): void {
+    this.contactRelationService = service;
   }
 
   onProgress(callback: (progress: BulkImportProgress) => void): void {
@@ -425,19 +439,61 @@ export class BulkImportService extends BaseService {
   /**
    * Create relations for an entity (simplified)
    */
+  /**
+   * Create Email / Phone / Company entities and the corresponding
+   * `has_email` / `has_phone` / `works_at` relations for a freshly
+   * bulk-imported Contact. Delegates to
+   * `ContactRelationService.createContactRelations` so the logic
+   * stays consistent with ContactWorkflowService (the single-create
+   * path).
+   *
+   * Prior to Story 10.1 post-review cleanup, this method was a
+   * non-functional stub that counted properties but never wrote any
+   * relations — imported contacts had zero graph edges, silently
+   * violating the Knowledge Graph architecture. See
+   * _bmad-output/implementation-artifacts/10-1-import-contacts-from-csv-REVIEW.md
+   * issue C2.
+   *
+   * If `contactRelationService` has not been injected (e.g. unit
+   * tests that only exercise entity creation), this method falls
+   * back to a no-op `success: true` so existing tests continue to
+   * pass. Production wiring MUST call `setContactRelationService`
+   * during service initialization.
+   */
   private async createEntityRelations(
     entity: Entity,
-    _userId?: string
+    userId?: string
   ): Promise<ServiceResult<number>> {
+    if (entity.type !== 'Contact') {
+      return { success: true, data: 0 };
+    }
+
+    if (!this.contactRelationService) {
+      logger.warn(
+        'BulkImportService.createEntityRelations: contactRelationService not injected — skipping relation creation',
+        { entityId: entity.id }
+      );
+      return { success: true, data: 0 };
+    }
+
     try {
-      let relationsCreated = 0;
-      if (entity.type === 'Contact') {
-        if (entity.properties?.email) relationsCreated++;
-        if (entity.properties?.company) relationsCreated++;
-      }
-      return { success: true, data: relationsCreated };
+      const relations =
+        await this.contactRelationService.createContactRelations(
+          entity,
+          userId
+        );
+      return { success: true, data: relations.length };
     } catch (error) {
-      return { success: false, error: (error as Error).message, data: 0 };
+      logger.error('Failed to create contact relations during bulk import', {
+        entityId: entity.id,
+        operation: 'createEntityRelations',
+        error: (error as Error).message,
+      });
+      return {
+        success: false,
+        error: (error as Error).message,
+        data: 0,
+      };
     }
   }
 

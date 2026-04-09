@@ -69,20 +69,17 @@ export function useExportScope(
   // closure captured at hook instantiation. Story 10.2 P2.
   const hasSelectionRef = useRef(hasSelection);
   const hasFilterRef = useRef(hasFilter);
-  const hasAllRef = useRef(hasAll);
   hasSelectionRef.current = hasSelection;
   hasFilterRef.current = hasFilter;
-  hasAllRef.current = hasAll;
 
   useEffect(() => {
     if (open) {
-      const nextScope: ExportScope = hasSelectionRef.current
-        ? 'selected'
-        : hasFilterRef.current
-          ? 'filtered'
-          : hasAllRef.current
-            ? 'all'
-            : 'all';
+      let nextScope: ExportScope = 'all';
+      if (hasSelectionRef.current) {
+        nextScope = 'selected';
+      } else if (hasFilterRef.current) {
+        nextScope = 'filtered';
+      }
       setScope(nextScope);
       setScopeError(null);
     }

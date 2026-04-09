@@ -1,6 +1,6 @@
 # Story 9.7: Full Sync Capability for Apple Contacts
 
-Status: review
+Status: done
 
 ## Story
 

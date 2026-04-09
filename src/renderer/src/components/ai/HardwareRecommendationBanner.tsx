@@ -15,21 +15,40 @@ export interface HardwareRecommendationBannerProps {
   className?: string;
 }
 
+// Stable ids for aria-controls wiring (component may mount multiple times).
+let bannerInstanceCounter = 0;
+
 export const HardwareRecommendationBanner: React.FC<
   HardwareRecommendationBannerProps
 > = ({ className }) => {
   const { t } = useTranslation();
   const { showRecommendation, dismiss } = useHardwareRecommendation();
   const [expanded, setExpanded] = React.useState(false);
+  // Gate aria-live so screen readers only announce on the FIRST reveal,
+  // not on every remount/navigation.
+  const hasAnnouncedRef = React.useRef(false);
+  const detailsIdRef = React.useRef<string>(
+    `hardware-recommendation-details-${++bannerInstanceCounter}`
+  );
+
+  const wasShown = hasAnnouncedRef.current;
+  if (showRecommendation && !wasShown) {
+    hasAnnouncedRef.current = true;
+  }
 
   if (!showRecommendation) {
     return null;
   }
 
   const handleDownloadOllama = () => {
-    window.kg.invoke('system:openExternal', {
-      url: 'https://ollama.com/download',
-    });
+    void window.kg
+      .invoke('system:openExternal', {
+        url: 'https://ollama.com/download',
+      })
+      .catch((err: unknown) => {
+        // eslint-disable-next-line no-console
+        console.warn('[HardwareRecommendationBanner] openExternal failed', err);
+      });
   };
 
   return (
@@ -41,7 +60,7 @@ export const HardwareRecommendationBanner: React.FC<
         className
       )}
       role="status"
-      aria-live="polite"
+      aria-live={wasShown ? 'off' : 'polite'}
       data-testid="hardware-recommendation-banner"
     >
       <div className="flex items-center justify-between gap-4">
@@ -67,13 +86,17 @@ export const HardwareRecommendationBanner: React.FC<
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
+            aria-controls={detailsIdRef.current}
             className="text-xs underline hover:no-underline px-2 py-1 rounded transition-colors"
             data-testid="hardware-recommendation-learn-more"
           >
             {expanded ? t('hardware.showLess') : t('hardware.learnMore')}
           </button>
           <button
+            type="button"
             onClick={handleDownloadOllama}
             className="px-3 py-1 text-xs font-medium rounded-md bg-warning-600 text-white hover:bg-warning-700 transition-colors"
             data-testid="hardware-recommendation-download"
@@ -81,6 +104,7 @@ export const HardwareRecommendationBanner: React.FC<
             {t('hardware.downloadOllama')}
           </button>
           <button
+            type="button"
             onClick={dismiss}
             className="p-1 rounded-md hover:bg-warning-200 dark:hover:bg-warning-800 transition-colors"
             aria-label={t('hardware.dismissRecommendation')}
@@ -106,6 +130,7 @@ export const HardwareRecommendationBanner: React.FC<
 
       {expanded && (
         <div
+          id={detailsIdRef.current}
           className="text-xs text-warning-600 dark:text-warning-400 pl-8"
           data-testid="hardware-recommendation-details"
         >

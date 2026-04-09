@@ -196,6 +196,59 @@ describe('HardwareCompatibilityService', () => {
         expect(profile.gpu?.is_discrete).toBe(true);
       });
 
+      it('Apple Silicon nominal-8GB (7.7 GB reported) → local-capable', async () => {
+        // Regression: os.totalmem() on a machine with 8 GB physical RAM
+        // typically reports ~7.5–7.9 GB. The gate must tolerate this.
+        setupOsMocks({
+          totalRamGb: 7.7,
+          arch: 'arm64',
+          platform: 'darwin',
+          cpuModel: 'Apple M1',
+        });
+        mockGetGpuInfo.mockResolvedValue(null);
+
+        const profile = await service.assessCompatibility();
+        expect(profile.verdict).toBe('local-capable');
+        expect(profile.is_apple_silicon).toBe(true);
+      });
+
+      it('Intel nominal-8GB (7.8 GB reported) with discrete GPU → local-capable', async () => {
+        setupOsMocks({
+          totalRamGb: 7.8,
+          arch: 'x64',
+          platform: 'win32',
+          cpuModel: 'Intel Core i7',
+        });
+        mockGetGpuInfo.mockResolvedValue(
+          createGpuInfoResponse({
+            driverVendor: 'NVIDIA',
+            glRenderer: 'NVIDIA GeForce RTX 3060',
+          })
+        );
+
+        const profile = await service.assessCompatibility();
+        expect(profile.verdict).toBe('local-capable');
+      });
+
+      it('Intel 16GB with discrete Intel Arc A770 GPU → local-capable', async () => {
+        setupOsMocks({
+          totalRamGb: 16,
+          arch: 'x64',
+          platform: 'win32',
+          cpuModel: 'Intel Core i7-13700K',
+        });
+        mockGetGpuInfo.mockResolvedValue(
+          createGpuInfoResponse({
+            driverVendor: 'Intel',
+            glRenderer: 'Intel(R) Arc(TM) A770 Graphics',
+          })
+        );
+
+        const profile = await service.assessCompatibility();
+        expect(profile.verdict).toBe('local-capable');
+        expect(profile.gpu?.is_discrete).toBe(true);
+      });
+
       it('AMD 8GB with discrete AMD RX GPU → local-capable', async () => {
         setupOsMocks({
           totalRamGb: 8,

@@ -152,7 +152,7 @@ development_status:
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
   epic-10: in-progress
-  10-1-import-contacts-from-csv: ready-for-dev
+  10-1-import-contacts-from-csv: done
   10-2-export-contacts-to-csv: ready-for-dev
   epic-10-retrospective: optional
 

@@ -43,8 +43,12 @@ export const MappingAlerts: React.FC<MappingAlertsProps> = ({
               Mapping Issues
             </p>
             <ul className="text-sm text-muted-foreground mt-1 list-disc list-inside">
-              {validationWarnings.map((warning, i) => (
-                <li key={i}>{warning}</li>
+              {validationWarnings.map((warning) => (
+                // Warning strings are unique in practice — each
+                // describes a distinct mapping issue. Avoids the
+                // project-wide ban on index-based React keys
+                // (CLAUDE.md).
+                <li key={warning}>{warning}</li>
               ))}
             </ul>
           </div>

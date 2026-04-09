@@ -7,7 +7,16 @@
  */
 
 import * as fs from 'fs';
-import * as Papa from 'papaparse';
+// papaparse is a UMD module. Using `import * as Papa from 'papaparse'`
+// causes the bundler to wrap it in a synthetic namespace where the
+// real functions end up on `Papa.default.parse` in ESM-wrapped builds.
+// The default import works consistently across electron-vite's main-
+// process bundle and Node.js CommonJS (where vitest runs the unit
+// tests). Discovered when the end-to-end CSV upload test hit
+// "Papa.parse is not a function" at runtime even though the unit
+// tests passed (they mock Papa entirely and never exercise the real
+// module shape). Story 10.1 post-review discovery.
+import Papa from 'papaparse';
 import chardet from 'chardet';
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
@@ -23,6 +32,7 @@ import {
   readFileSample,
   detectDelimiterFromSample,
   getFileSize,
+  sanitizeCsvRow,
 } from '../../../utils/csvUtils';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as path from 'path';
@@ -129,7 +139,18 @@ export class CSVParserService extends BaseService {
   }
 
   /**
-   * Parse file content with Papa Parse
+   * Parse file content with Papa Parse.
+   *
+   * Story 10.1 post-review W2: every cell is passed through
+   * `sanitizeCsvRow` before being handed back. This neutralizes
+   * CSV formula injection at ingest time — any cell starting with
+   * `=`, `+`, `-`, or `@` gets a leading single quote so it
+   * renders as a literal string if a downstream surface (future
+   * exporter, AI prompt, notification) interprets the value as a
+   * spreadsheet formula. Done here rather than at the export
+   * boundary because (a) it hardens all downstream surfaces at
+   * once and (b) a future exporter that forgets to call
+   * escapeCsvValue would silently reintroduce the vulnerability.
    */
   private parseCsvContent(
     fileContent: string,
@@ -150,7 +171,7 @@ export class CSVParserService extends BaseService {
       );
     }
 
-    return parseResult.data;
+    return parseResult.data.map(sanitizeCsvRow);
   }
 
   /**
@@ -269,8 +290,12 @@ export class CSVParserService extends BaseService {
           );
         }
 
-        const totalRows = parseResult.data.length;
-        const previewRows = parseResult.data.slice(0, maxPreviewRows);
+        // Story 10.1 post-review W2: neutralize CSV formula
+        // injection on every cell at ingest. See parseCsvContent
+        // (private) for the full rationale.
+        const sanitizedData = parseResult.data.map(sanitizeCsvRow);
+        const totalRows = sanitizedData.length;
+        const previewRows = sanitizedData.slice(0, maxPreviewRows);
 
         // Generate session ID
         const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;

@@ -202,6 +202,66 @@ export function escapeCsvValue(value: string): string {
 }
 
 /**
+ * Sanitize a value parsed from an INPUT CSV to neutralize formula
+ * injection attacks. Applied when importing untrusted CSV data into
+ * the Knowledge Graph. Story 10.1 post-review W2 fix.
+ *
+ * PersonalFLOW itself does not render cell values as spreadsheet
+ * formulas, so a malicious `=IMPORTXML(...)` cell in an imported CSV
+ * does not directly exploit our app. The risk is downstream: if a
+ * user later exports their contacts back to CSV (Story 10.2) and
+ * opens the result in Excel/Google Sheets, the formula would fire.
+ *
+ * We fix this at IMPORT time rather than relying only on export-time
+ * escaping because:
+ *   1. Export-time `escapeCsvValue` only applies if the export code
+ *      path remembers to call it — a future exporter that forgets
+ *      the call reintroduces the vulnerability.
+ *   2. The KG also feeds other surfaces (AI prompts, suggestion
+ *      notifications, etc.) that may render unsanitized property
+ *      text. Neutralizing at ingest hardens all of them at once.
+ *
+ * Mitigation strategy: prepend a single quote to any cell that
+ * starts with `=`, `+`, `-`, or `@`. This matches the OWASP CSV
+ * Injection cheatsheet recommendation and is the same strategy
+ * `escapeCsvValue` uses on the output side. The quote is invisible
+ * to most UIs that treat the value as plain text, but spreadsheet
+ * applications interpret it as a literal string marker and skip
+ * formula evaluation.
+ *
+ * Unlike `escapeCsvValue`, this function does NOT strip tab/CR — a
+ * tab inside a parsed cell is legitimate content, not a formula
+ * trigger at the receiving end.
+ *
+ * @param value - Cell value parsed from a CSV
+ * @returns Sanitized value, safe to store in the Knowledge Graph
+ */
+export function sanitizeCsvInput(value: string): string {
+  if (typeof value !== 'string' || value.length === 0) return value;
+  if (/^[=+\-@]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
+
+/**
+ * Apply sanitizeCsvInput to every string value in a parsed CSV row.
+ * Non-string values (null, number, boolean) pass through unchanged.
+ * Returns a new object — does NOT mutate the input.
+ *
+ * Story 10.1 post-review W2 fix.
+ */
+export function sanitizeCsvRow(
+  row: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(row)) {
+    out[key] = sanitizeCsvInput(value);
+  }
+  return out;
+}
+
+/**
  * Validate CSV file constraints
  */
 export interface CSVValidationResult {

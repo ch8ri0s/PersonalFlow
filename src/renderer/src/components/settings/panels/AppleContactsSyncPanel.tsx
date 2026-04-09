@@ -340,10 +340,13 @@ export const AppleContactsSyncPanel: React.FC = () => {
         );
       }
     } catch (err) {
-      setError(
-        (err as Error).message ||
-          t('settings.integrations.macContacts.importFailed')
-      );
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'string'
+            ? err
+            : t('settings.integrations.macContacts.importFailed');
+      setError(message);
     } finally {
       setSyncingAll(false);
     }

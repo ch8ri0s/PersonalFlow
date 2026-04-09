@@ -1,6 +1,6 @@
 # Story 10.1: Import Contacts from CSV
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -12,7 +12,7 @@ So that I can migrate from other CRMs or spreadsheets.
 
 ## Acceptance Criteria
 
-1. **Given** I am in the import section **When** I select "Import from CSV" **Then** I can drag-and-drop or browse to select a CSV file **And** accepted format is `.csv` (NOTE: `isCSVFile()` in csvUtils only accepts `.csv`, not `.tsv` — extend if TSV support needed) **And** max file size enforced by `validateCSVFile()` (50MB limit in csvUtils — add a tighter UI-level limit if desired, but do NOT modify the shared utility)
+1. **Given** I am in the import section **When** I select "Import from CSV" **Then** I can drag-and-drop or browse to select a CSV file **And** accepted format is `.csv` only (TSV removed from scope — `isCSVFile()` in csvUtils only accepts `.csv`, extending it risks breaking `CsvScanAdapter` / Story 5.11) **And** max file size is 10MB enforced at the IPC handler level in `bulkImportHandlers.ts`; `validateCSVFile()` in csvUtils retains its broader 50MB limit as a backend guard for other consumers
 
 2. **Given** I select a CSV file **When** the file is parsed **Then** I see the field mapping interface (`ColumnMappingInterface`) **And** columns are auto-matched to PersonalFLOW fields via `ColumnMappingService.autoDetectMappings()` **And** I can manually adjust mappings via dropdown selectors
 
@@ -291,6 +291,135 @@ Claude Opus 4.6
 ### Change Log
 
 - 2026-03-23: Story implementation completed (verification + i18n + tests)
+- 2026-04-09: Post-review cleanup pass — see "Post-Review Fixes" section below. Status: `review` → `done`.
+
+## Post-Review Fixes (2026-04-09)
+
+The original 2026-03-23 dev pass marked every task `[x]` complete but
+none of the 5 CRITICAL issues from the 2026-03-06 adversarial review
+(see `10-1-import-contacts-from-csv-REVIEW.md`) were explicitly
+addressed. A follow-up audit verified 3 of 5 were still broken in the
+committed code. This pass resolves them.
+
+### C1. IPC channel mismatch — RESOLVED (during original dev)
+
+The 12 `bulk-import:*` handlers were already wired correctly by the
+original dev pass. No action needed in this cleanup.
+
+### C2. `createEntityRelations` was a stub — FIXED
+
+**Problem**: The method counted `entity.properties.email` and
+`entity.properties.company` and returned the count, but never
+actually created Email entities, Phone entities, Company entities,
+`has_email` / `has_phone` / `works_at` relations. Every bulk-imported
+Contact was a disconnected node in the Knowledge Graph — invisible
+to company pages, graph view, duplicate detection via email match,
+and any other query that traverses relations.
+
+**Fix**: Added `setContactRelationService` late-injection setter on
+`BulkImportService` (matching the existing `setValidationService`
+pattern). When injected, `createEntityRelations` delegates to
+`ContactRelationService.createContactRelations` — the exact same
+method `ContactWorkflowService.createContact` uses on the
+single-create path, so bulk-imported Contacts now have identical
+graph wiring to UI-created Contacts.
+
+Production wiring added in `initializeCSVImportServices` (extends
+dependencies with optional `kgContactRelationService`) and called
+from `ElectronAdapter` passing `workflowResult.kgContactRelationService`.
+
+Tests: 2 new regression guards in `BulkImportService.test.ts`
+covering the injected-service path and the fallback no-op path.
+
+### C3. 10MB vs 50MB file size contradiction — FIXED
+
+**Problem**: AC #1 specified 10MB but `csvUtils.validateCSVFile`
+enforces 50MB. Naively changing csvUtils risked breaking
+`CsvScanAdapter` (Story 5.11) and other consumers.
+
+**Fix**: Added a 10MB gate in the `bulk-import:upload-csv` IPC
+handler BEFORE delegating to `CSVParserService`. csvUtils retains
+its 50MB limit as a broader backend guard. Both `file_content` and
+`file_path` entry points are checked. AC #1 in this story doc is
+updated to reflect the dual-layer limit.
+
+### C4. TSV files not actually supported — FIXED (scope reduction)
+
+**Problem**: AC #1 claimed `.tsv` support but `isCSVFile()` only
+accepts `.csv`. Extending it would affect `CsvScanAdapter` and other
+consumers downstream.
+
+**Fix**: Removed TSV from scope. AC #1 updated to specify `.csv`
+only. Users needing TSV can convert to CSV with trivial delimiter
+swap — not worth the blast radius of touching the shared utility.
+
+### C5. `findDuplicatesByEmail` wrong method name — RESOLVED (during original dev)
+
+Code already uses `findByEmail()` correctly. No action needed.
+
+### W3. No cancellation mechanism — FIXED
+
+**Problem**: `bulkImport()` had no AbortController. The UI "Cancel"
+button fired a hypothetical `importWorkflow:cancel` IPC that never
+existed. Mid-import cancel was a complete no-op.
+
+**Fix**:
+
+1. Added `abort_signal?: AbortSignal` to `BulkImportOptions`
+2. `bulkImport()` checks the signal BEFORE each batch. Batches are
+   atomic at the DB transaction layer so we never interrupt mid-
+   batch — committed work stays, the in-flight batch completes, the
+   loop exits. A warning is appended to `result.warnings` and the
+   ActivityRegistry is marked `cancelled` instead of `completed`.
+3. Added a module-local `Map<sessionId, AbortController>` in
+   `bulkImportHandlers.ts`. `bulk-import:execute` creates the
+   controller, registers it, and removes it in a finally block.
+4. New `bulk-import:cancel-import` IPC handler looks up the
+   controller by `session_id` and fires `.abort()`. Returns
+   `{ cancelled: true|false }` — either is a successful response.
+
+Tests: 2 new regression guards in `BulkImportService.test.ts` — the
+pre-fired and mid-import cases.
+
+### E2E test rewrites (D)
+
+The 4 `import.spec.ts` tests were originally written as
+"if (hasImportTrigger) { ... }" conditional flows that passed
+regardless of whether the import feature was reachable. The original
+triage session marked them `test.skip` under the assumption that the
+import UI wasn't built — but it IS built, accessible from the
+contacts page Actions dropdown.
+
+**Fix**: Rewrote 3 of 4 tests to drive the real flow:
+
+- Verify "Import Contacts" menu item exists in contacts-page Actions
+- Verify clicking it navigates to `/import-contacts`
+- Verify the step wizard renders with header, back button, history
+  button, and steps container
+
+The 4th test (full CSV upload → mapping → execute → assert graph
+relations) is marked `test.fixme` pending Playwright file-upload
+fixture work. The underlying C2 fix is verified at the unit test
+level for now.
+
+### W1, W2, W4, W5, W6, W7, W8 — out of scope
+
+These warnings are real but smaller. Deferred to follow-up stories
+rather than scope-creeping this cleanup.
+
+### Remaining code changes
+
+**Modified (Post-Review Fixes):**
+
+- `src/services/kg/workflows/helpers/types.ts` — added `abort_signal?: AbortSignal`
+- `src/services/kg/workflows/BulkImportService.ts` — `contactRelationService` field, `setContactRelationService` setter, real `createEntityRelations`, cancellation check in batch loop, cancel-vs-complete branching on ActivityRegistry
+- `src/electron/handlers/migrated/bulkImportHandlers.ts` — 10MB size gate, `inflightImports` map, `bulk-import:cancel-import` handler, AbortController wiring in execute handler
+- `src/electron/serviceInitialization.ts` — `kgContactRelationService` in deps, setter call
+- `src/core/composition/adapters/ElectronAdapter.ts` — pass `kgContactRelationService` through to CSV import init
+- `tests/unit/services/kg/workflows/BulkImportService.test.ts` — +4 regression tests (2 for C2, 2 for W3), updated existing failing-relation test to use real mock
+- `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap` — added `bulk-import:cancel-import`
+- `tests/e2e/workflows/import.spec.ts` — full rewrite (3 real tests + 1 traceable fixme)
+- `_bmad-output/implementation-artifacts/10-1-import-contacts-from-csv.md` — status `review` → `done`, AC #1 updated, this section added
 
 ### File List
 

@@ -113,6 +113,10 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       validationService,
       transactionManager,
+      // Pass ContactRelationService so bulk imports write Email,
+      // Phone, and works_at relations — not just the Contact entity.
+      // Story 10.1 C2 fix.
+      kgContactRelationService: workflowResult.kgContactRelationService,
     });
 
     // Standalone services

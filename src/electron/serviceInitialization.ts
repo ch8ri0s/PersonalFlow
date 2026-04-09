@@ -91,6 +91,14 @@ export async function initializeCSVImportServices(
     kgSearchService: SearchService;
     validationService: ValidationService;
     transactionManager: TransactionManager;
+    /**
+     * Optional — when provided, BulkImportService delegates relation
+     * creation for imported Contact entities to the existing
+     * ContactRelationService (same path ContactWorkflowService uses).
+     * Without this, bulk-imported contacts are created with no graph
+     * relations. See Story 10.1 post-review C2 fix.
+     */
+    kgContactRelationService?: import('../services/kg/workflows/ContactRelationService').ContactRelationService;
   }
 ): Promise<{
   csvParserService: CSVParserService;
@@ -105,6 +113,7 @@ export async function initializeCSVImportServices(
     kgSearchService,
     validationService,
     transactionManager,
+    kgContactRelationService,
   } = dependencies;
 
   // All 4 CSV import services are independent - initialize in parallel
@@ -126,6 +135,9 @@ export async function initializeCSVImportServices(
     transactionManager
   );
   bulkImportService.setValidationService(validationService);
+  if (kgContactRelationService) {
+    bulkImportService.setContactRelationService(kgContactRelationService);
+  }
 
   await Promise.all([
     csvParserService.initialize(),

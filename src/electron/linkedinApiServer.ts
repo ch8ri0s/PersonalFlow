@@ -14,7 +14,7 @@
 
 import { IncomingMessage, ServerResponse } from 'http';
 import { URL } from 'url';
-import { randomUUID } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { logger } from '../utils/logger';
 
 import type {
@@ -164,7 +164,12 @@ function setCorsHeaders(res: ServerResponse, origin?: string): void {
 
 function validateAuthToken(req: IncomingMessage): boolean {
   const token = req.headers['x-pf-token'];
-  return typeof token === 'string' && token === sessionToken;
+  if (typeof token !== 'string') return false;
+  // Constant-time comparison to prevent timing side-channel attacks (CWE-208).
+  const a = Buffer.from(token);
+  const b = Buffer.from(sessionToken);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 // --- Handler interface ---

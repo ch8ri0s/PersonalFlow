@@ -70,10 +70,14 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
   });
 
   useEffect(() => {
-    // Listen for live IPC events
+    let isMounted = true;
+
+    // Listen for live IPC events. window.kg.on may return undefined if the
+    // channel is not in the preload allowlist — guard the cleanup.
     const unsubscribe = window.kg.on(
       'ai:hardware-recommendation',
       (data: any) => {
+        if (!isMounted) return;
         setProfile(transformBackendProfile(data));
       }
     );
@@ -82,6 +86,7 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
     window.kg
       .invoke('ai:getPendingHardwareRecommendation')
       .then((result: any) => {
+        if (!isMounted) return;
         if (result?.success && result.data) {
           setProfile(transformBackendProfile(result.data));
         }
@@ -91,7 +96,10 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
       });
 
     return () => {
-      unsubscribe();
+      isMounted = false;
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
     };
   }, []);
 

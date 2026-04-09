@@ -84,6 +84,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'app:networkStatusChanged',
   'activity:progress',
   'linkedin:contact-imported',
+  'ai:hardware-recommendation',
 ]);
 
 function isAllowedChannel(channel: string): boolean {

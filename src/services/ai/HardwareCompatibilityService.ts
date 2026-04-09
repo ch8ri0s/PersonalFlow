@@ -42,6 +42,13 @@ export interface HardwareProfile {
 // ===== Constants =====
 
 const RAM_LOCAL_CAPABLE_GB = 8;
+/**
+ * Tolerance for "nominal 8 GB" systems. `os.totalmem()` on a machine with
+ * 8 GB physical RAM typically reports ~7.5–7.9 GB (firmware/iGPU reservation),
+ * so we accept anything ≥ 7.5 GB as meeting the 8 GB class gate to avoid
+ * downgrading real 8 GB machines to `ollama-recommended`.
+ */
+const RAM_LOCAL_CAPABLE_GATE_GB = 7.5;
 const RAM_OLLAMA_MINIMUM_GB = 4;
 const GPU_DETECTION_TIMEOUT_MS = 3000;
 
@@ -61,6 +68,9 @@ const DISCRETE_GPU_PATTERNS = [
   /\bnvidia\b.*\b(geforce|quadro|tesla|rtx|gtx)\b/i,
   /\bamd\b.*\b(radeon rx|radeon pro|radeon vii)\b/i,
   /\bamd\b.*\bnavi\b/i,
+  // Intel Arc discrete GPUs (A380/A580/A750/A770, Pro variants).
+  // Distinct from Intel UHD/Iris iGPUs which are matched by IGPU_PATTERNS.
+  /\bintel\b.*\barc\b.*\b(a\d{3}|pro)\b/i,
 ];
 
 // ===== Service =====
@@ -271,8 +281,9 @@ export class HardwareCompatibilityService {
       };
     }
 
-    // local-capable: ≥8 GB RAM AND (Apple Silicon OR discrete GPU)
-    if (total_ram_gb >= RAM_LOCAL_CAPABLE_GB) {
+    // local-capable: ≥8 GB RAM (tolerant gate at 7.5 GB for nominal-8 GB
+    // machines whose os.totalmem reports ~7.7 GB) AND (Apple Silicon OR discrete GPU)
+    if (total_ram_gb >= RAM_LOCAL_CAPABLE_GATE_GB) {
       if (is_apple_silicon) {
         return {
           verdict: 'local-capable',
@@ -290,7 +301,7 @@ export class HardwareCompatibilityService {
 
     // ollama-recommended: ≥4 GB RAM but fails local-capable test
     const reasons: string[] = [];
-    if (total_ram_gb < RAM_LOCAL_CAPABLE_GB) {
+    if (total_ram_gb < RAM_LOCAL_CAPABLE_GATE_GB) {
       reasons.push(
         `${total_ram_gb} GB RAM (${RAM_LOCAL_CAPABLE_GB} GB recommended for in-process inference)`
       );

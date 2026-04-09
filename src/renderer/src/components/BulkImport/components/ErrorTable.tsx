@@ -46,9 +46,14 @@ export const ErrorTable: React.FC<ErrorTableProps> = ({
             </tr>
           </thead>
           <tbody className="bg-background divide-y divide-border">
-            {errors.slice(0, 50).map((err, index) => (
+            {errors.slice(0, 50).map((err) => (
               <tr
-                key={index}
+                // row_number is unique per CSV row and stable across
+                // re-renders. Avoids the project-wide ban on index-based
+                // React keys (CLAUDE.md). We include the error text in
+                // the key so two distinct errors on the same row (rare
+                // but possible) still render as distinct <tr>s.
+                key={`err-${err.row_number}-${err.error}`}
                 data-testid={`import-execution-complete-error-row-${err.row_number}`}
                 className="bg-background hover:bg-muted/50"
               >

@@ -24,7 +24,7 @@ So that I can migrate from other CRMs or spreadsheets.
 
 6. **Given** import completes **When** I see the summary **Then** I see counts: imported, skipped, duplicates found, errors **And** any errors are listed with row numbers **And** I can download an error report CSV via `bulkImportGenerateErrorReportSchema` IPC channel
 
-7. **Given** a CSV row has invalid data (missing email, malformed data) **When** that row is processed **Then** the row is skipped with an error logged (row number + reason) **And** other valid rows continue to import **And** `ValidationService.validateRequiredFields()` or `validateBatchContacts()` is used (NOT `validateContactData()` — that method does not exist on the backend service)
+7. **Given** a CSV row has invalid data (missing email, malformed data) **When** that row is processed **Then** the row is skipped with an error logged (row number + reason) **And** other valid rows continue to import **And** `ValidationService.validateRequiredFields()` (single row) or `ValidationService.validateBatchContacts()` (whole batch) is used — these are the actual methods on the backend service (there is a frontend-only `validateContactData()` utility in `bulkAddHelpers.ts` which is unrelated).
 
 ## Tasks / Subtasks
 

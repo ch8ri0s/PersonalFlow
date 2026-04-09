@@ -68,9 +68,13 @@ describe('buildExtractionPrompt', () => {
     const longText = 'A'.repeat(9000);
     const prompt = buildExtractionPrompt(longText);
 
-    // Text should be truncated at 8000 chars (Gemma 3 1B IT limit)
+    // Text should be truncated at 8000 chars (Gemma 3 1B IT limit).
+    // Assert on the truncated-text marker ('A' * 8000 + '...') rather than
+    // a bare '...' substring, which would false-positive if the prompt
+    // template ever contained an ellipsis of its own.
     expect(prompt.length).toBeLessThan(longText.length);
-    expect(prompt).toContain('...');
+    expect(prompt).toContain('A'.repeat(8000) + '...');
+    expect(prompt).not.toContain('A'.repeat(8001));
   });
 
   it('should not truncate text under 8000 characters', () => {

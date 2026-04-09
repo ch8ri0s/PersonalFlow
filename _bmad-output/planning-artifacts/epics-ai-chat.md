@@ -102,3 +102,13 @@ NFR-AC8: Query patterns reusable by MCP server for identical KG queries (when FR
 - **Story 38.2**: Event Notes + Tags + Batch Extraction
 - **Story 38.3**: Multi-Turn Conversation + Enrichment
 - **Story 38.4**: Enhanced LLM Modes + NL Queries (optional, depends on Epics 23/29)
+
+#### Tech Debt Inherited from Epic 23 (Gemma prompts)
+
+Surfaced during story 23-2 code review (2026-04-09). These are not blockers for Epic 38, but the first story that actually wires `buildExtractionPrompt` / the Gemma extraction pipeline into the chat flow should address them:
+
+- **TD-38-A — `truncateText` is byte-naive.** `src/services/kg/intelligence/extraction/prompts.ts:72` uses `String.prototype.substring(0, 8000)`, which can split UTF-16 surrogate pairs (emoji) and provides no guarantee on Gemma's actual token budget for CJK or code input. Fix: iterate graphemes (`Array.from(text).slice(...)`) and/or use a tokenizer-based bound before falling back to char count.
+- **TD-38-B — Truncation appends literal `...` inside a JSON-producing prompt.** `prompts.ts:74` does `text.substring(0, maxLength) + '...'`. The ellipsis leaks into the prompt body and can nudge Gemma to echo `...` into the JSON output. Fix: drop the marker, or move it into a comment/metadata line outside the `{input_text}` slot.
+- **TD-38-C — Gemma chat-template formatting not applied at prompt layer.** Gemma-3-1B-IT expects `<start_of_turn>user…<end_of_turn><start_of_turn>model` wrapping. `prompts.ts` emits a plain Flan-T5-style instruction string. Verify whether the downstream model runner applies `apply_chat_template` via the transformers.js pipeline; if not, wrap prompts explicitly before production use. This is the highest-quality-impact item.
+- **TD-38-D — "Prompt Quality Benchmark" tests are tautological.** `tests/unit/services/kg/intelligence/extraction/prompts.test.ts` asserts that prompt constants contain substrings of themselves — zero signal about extraction quality. Rename the `describe` block to "Prompt Template Contract" (honest) and, when Epic 38 lands, add real inference-backed benchmarks gated behind an integration test tier.
+- **TD-38-E — `buildExtractionPrompt` has no production callers yet.** `grep` confirms it's only exercised by tests. Once Epic 38 wires it into the chat pipeline, revisit the 1500→8000 default bump (Story 23-2) with on-device latency + quality measurements on a 1B model.

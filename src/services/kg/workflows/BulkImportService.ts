@@ -332,6 +332,29 @@ export class BulkImportService extends BaseService {
                   result.created.push(entityResult.data);
                   batchEntities.push(entityResult.data);
 
+                  // Story 10.1 W7: write an immutable KG audit-trail
+                  // observation for every imported entity. This is
+                  // how "where did this contact come from?" is
+                  // answered post-import — without it, bulk-imported
+                  // entities are indistinguishable from manually-
+                  // created ones in the graph. Intentionally
+                  // non-fatal: a failed observation must not abort
+                  // the import (the entity is already committed in
+                  // this transaction).
+                  try {
+                    this.recordImportObservation(
+                      entityResult.data.id,
+                      source,
+                      item,
+                      user_id
+                    );
+                  } catch (observationError) {
+                    logger.warn('Failed to record import audit observation', {
+                      entityId: entityResult.data.id,
+                      error: (observationError as Error).message,
+                    });
+                  }
+
                   // Create relations if enabled
                   if (create_relations && item.entity_type === 'Contact') {
                     const relationsResult = await this.createEntityRelations(
@@ -521,6 +544,66 @@ export class BulkImportService extends BaseService {
         data: 0,
       };
     }
+  }
+
+  /**
+   * Story 10.1 W7: record an immutable "imported_from_csv" (or
+   * other-source) observation on an entity that was just created by
+   * bulk import. This is the KG audit trail for imported data.
+   *
+   * Schema (see migration 20251001000000-create-kg-core-tables.ts):
+   *   observations(id, entity_id, observed_at, observer_type,
+   *                observation_type, data, confidence, created_at)
+   *
+   * The `data` JSON captures provenance that cannot be reconstructed
+   * from the entity alone: the import source name, the external_id
+   * (if any) from the source system, and a shallow snapshot of the
+   * raw item payload so duplicate detection / reconciliation can
+   * replay the input later without keeping the original CSV file.
+   *
+   * This method uses a raw INSERT instead of ObservationRepository
+   * because that repository writes against a different (unused)
+   * column set — the canonical working pattern is in
+   * RelationshipEventEmitter.ts, which this mirrors.
+   */
+  private recordImportObservation(
+    entityId: string,
+    source: string,
+    item: BulkImportItem,
+    userId?: string
+  ): void {
+    const now = new Date().toISOString();
+    const uuid = () =>
+      'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+      });
+
+    const data = {
+      source: item.source || source,
+      external_id: item.external_id ?? null,
+      entity_type: item.entity_type,
+      imported_item: item.data,
+    };
+
+    const stmt = (this.db as any).db.prepare(`
+      INSERT INTO observations (
+        id, entity_id, observed_at, observer_type,
+        observation_type, data, confidence, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      uuid(),
+      entityId,
+      now,
+      userId ? 'user' : 'system',
+      'imported_from_csv',
+      JSON.stringify(data),
+      1.0,
+      now
+    );
   }
 
   /** Notify progress callbacks */

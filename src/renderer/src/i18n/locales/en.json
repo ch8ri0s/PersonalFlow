@@ -2572,9 +2572,12 @@
     "successDetail": "Successfully exported {{count}} contact(s) as {{format}}.",
     "errorTitle": "Export Failed",
     "retry": "Retry",
-    "multiValueLabel": "Multi-value Fields",
-    "multiValueSemicolon": "Semicolon-separated (e.g., a@b.com; c@d.com)",
-    "multiValueColumns": "Multiple columns (e.g., Email, Email 2, Email 3)",
+    "overLimitHint": "Reduce your selection to {{max}} contacts or fewer.",
+    "filterLimitationNote": "Note: only the text search is applied — the company filter is not included in the exported set.",
+    "error": {
+      "noContacts": "No contacts to export.",
+      "tooMany": "Cannot export {{count}} contacts. Maximum is {{max}} per export."
+    },
     "category": {
       "basic": "Basic Info",
       "contact": "Contact Details",

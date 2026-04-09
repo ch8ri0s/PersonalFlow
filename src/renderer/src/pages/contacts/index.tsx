@@ -5,6 +5,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import type { ExportScope } from '../../components/export/ExportDialog';
 import { Plus } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
@@ -15,7 +16,10 @@ import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
 import { SearchEmptyState } from '../../components/contacts';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
-import { ExportDialog } from '../../components/export/ExportDialog';
+import {
+  ExportDialog,
+  EXPORT_MAX_CONTACTS,
+} from '../../components/export/ExportDialog';
 import { useContactsLogic } from './useContactsLogic';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
@@ -230,12 +234,53 @@ export const ContactsPage: React.FC = () => {
         <ExportDialog
           open={showExportDialog}
           onOpenChange={setShowExportDialog}
-          contactIds={selectedContactIds}
-          totalContacts={
-            selectedContactIds.length === 0
-              ? contactsLogic.totalContacts
+          initialFormat="csv"
+          selectedContactIds={selectedContactIds}
+          allContactsCount={contactsLogic.totalContacts}
+          filteredContactsCount={
+            searchQuery && searchQuery.length > 0
+              ? (searchResults?.length ?? 0)
               : undefined
           }
+          filteredScopeHint={
+            companyFilter
+              ? t('export.filterLimitationNote', {
+                  defaultValue:
+                    'Note: only the text search is applied — the company filter is not included in the exported set.',
+                })
+              : null
+          }
+          resolveContactIds={async (scope: ExportScope) => {
+            if (scope === 'selected') {
+              return selectedContactIds;
+            }
+            if (scope === 'filtered') {
+              // Current filter = active text search results.
+              // Search results are already loaded in memory.
+              if (searchResults && searchResults.length > 0) {
+                return searchResults.map((r) => r.entity.id);
+              }
+              return [];
+            }
+            // 'all' — fetch all Contact entity IDs from the KG.
+            // Fetch one past the cap so we can detect and reject over-limit
+            // results before they reach the IPC schema validator. Story 10.2 P1.
+            const response = await window.kg.entity.getByType({
+              type: 'Contact',
+              lightweight: true,
+              limit: EXPORT_MAX_CONTACTS + 1,
+            });
+            if (!response?.success) {
+              throw new Error(response?.error || 'Failed to load contact list');
+            }
+            const entities = response.data?.entities ?? [];
+            if (entities.length > EXPORT_MAX_CONTACTS) {
+              throw new Error(
+                `Cannot export ${entities.length}+ contacts. Maximum is ${EXPORT_MAX_CONTACTS} per export.`
+              );
+            }
+            return entities.map((e: { id: string }) => e.id);
+          }}
         />
       )}
     </div>

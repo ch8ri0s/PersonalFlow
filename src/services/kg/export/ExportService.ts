@@ -55,6 +55,13 @@ const BATCH_SIZE = 50;
 /** Maximum contacts to fetch when exporting all */
 const MAX_EXPORT_ALL = 100000;
 
+/**
+ * UTF-8 Byte Order Mark.
+ * Prepended to CSV output so Excel correctly detects UTF-8 encoding.
+ * See Story 10.2 AC #7.
+ */
+const UTF8_BOM = '\uFEFF';
+
 export class ExportService extends DatabaseBaseService {
   constructor(
     db: DatabaseService,
@@ -98,6 +105,12 @@ export class ExportService extends DatabaseBaseService {
       async () => {
         const contacts = await this.fetchContactData(contactIds, onProgress);
 
+        // Reject zero-contact exports so the UI shows a real error instead of
+        // a misleading "Exported 0 contact(s)" success. Story 10.2 P6.
+        if (contacts.length === 0) {
+          throw new Error('No contacts found to export');
+        }
+
         this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const vcardContent = contacts
           .map((c) => this.contactToVCard(c))
@@ -138,6 +151,12 @@ export class ExportService extends DatabaseBaseService {
         }
 
         const contacts = await this.fetchContactData(contactIds, onProgress);
+
+        // Reject zero-contact exports so the UI shows a real error instead of
+        // writing a header-only file with count=0. Story 10.2 P6.
+        if (contacts.length === 0) {
+          throw new Error('No contacts found to export');
+        }
 
         this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const csvContent = this.buildCsvContent(contacts, fields);
@@ -270,8 +289,19 @@ export class ExportService extends DatabaseBaseService {
     const resolveEntities = (
       relationType: string
     ): Array<{ value: string; type: string }> => {
-      return relations
+      // Sort primary values first so they appear at the head of the
+      // semicolon-joined CSV field. Stable sort preserves DB order for ties.
+      // Story 10.2 W1.
+      const matching = relations
         .filter((r) => r.relation_type === relationType)
+        .slice()
+        .sort((a, b) => {
+          const aPrimary = a.properties?.is_primary === true ? 1 : 0;
+          const bPrimary = b.properties?.is_primary === true ? 1 : 0;
+          return bPrimary - aPrimary;
+        });
+
+      return matching
         .map((rel) => {
           const related = entityMap.get(rel.to_entity_id);
           if (!related) return null;
@@ -292,8 +322,17 @@ export class ExportService extends DatabaseBaseService {
       job_title: string;
       is_current: boolean;
     }> => {
+      // Stable sort primaries first so multi-company contacts export the
+      // primary company consistently, matching email/phone/social ordering.
+      // Story 10.2 P8.
       return relations
         .filter((r) => r.relation_type === 'works_at')
+        .slice()
+        .sort((a, b) => {
+          const aPrimary = a.properties?.is_primary === true ? 1 : 0;
+          const bPrimary = b.properties?.is_primary === true ? 1 : 0;
+          return bPrimary - aPrimary;
+        })
         .map((rel) => {
           const related = entityMap.get(rel.to_entity_id);
           if (!related) return null;
@@ -424,7 +463,9 @@ export class ExportService extends DatabaseBaseService {
       lines.push(row.map((v) => escapeCsvValue(v)).join(','));
     }
 
-    return lines.join('\n');
+    // Prepend UTF-8 BOM so Excel recognizes the file as UTF-8 encoded.
+    // Use \r\n line endings for broader spreadsheet compatibility.
+    return UTF8_BOM + lines.join('\r\n');
   }
 
   /**

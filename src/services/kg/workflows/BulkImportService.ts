@@ -129,6 +129,7 @@ export class BulkImportService extends BaseService {
           fail_on_error = false,
           user_id,
           source = 'bulk_import',
+          abort_signal,
         } = options;
 
         // Support both 'data' and 'items' parameter names
@@ -180,9 +181,27 @@ export class BulkImportService extends BaseService {
 
         const totalBatches = Math.ceil(importData.length / batch_size);
         let currentBatch = 0;
+        let cancelled = false;
 
         // Process in batches with transactions
         for (let i = 0; i < importData.length; i += batch_size) {
+          // Story 10.1 W3: check the abort signal BEFORE starting
+          // each batch. Batches are atomic at the DB layer so we
+          // never interrupt mid-batch — the user sees clean partial
+          // completion. The batch currently in-flight is not
+          // affected; only future batches are skipped.
+          if (abort_signal?.aborted) {
+            cancelled = true;
+            logger.info('BulkImportService: cancellation requested', {
+              processed_batches: currentBatch,
+              total_batches: totalBatches,
+              items_committed: result.created.length + result.updated.length,
+            });
+            result.warnings.push(
+              `Import cancelled after ${currentBatch} of ${totalBatches} batches — ${result.created.length + result.updated.length} items committed`
+            );
+            break;
+          }
           const batch = importData.slice(i, i + batch_size);
           currentBatch++;
 
@@ -400,7 +419,7 @@ export class BulkImportService extends BaseService {
           time_ms: result.processing_time_ms,
         });
 
-        // Story 15.3: Complete activity in registry
+        // Story 15.3: Complete (or cancel) activity in registry
         if (this.activityRegistryService && this.activityId) {
           this.activityRegistryService.updateActivity(this.activityId, {
             current_stage: 'Link',
@@ -411,7 +430,14 @@ export class BulkImportService extends BaseService {
               errors: result.errors.length,
             },
           });
-          this.activityRegistryService.completeActivity(this.activityId);
+          if (cancelled) {
+            // Story 10.1 W3: mark the activity as cancelled instead
+            // of completed so the UI can distinguish partial from
+            // full imports.
+            this.activityRegistryService.cancelActivity(this.activityId);
+          } else {
+            this.activityRegistryService.completeActivity(this.activityId);
+          }
           this.activityId = null;
         }
 

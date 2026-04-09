@@ -32,6 +32,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "bookmark:updatePath",
   "bookmark:validatePath",
   "bulk-import:auto-detect-mappings",
+  "bulk-import:cancel-import",
   "bulk-import:configure-mapping",
   "bulk-import:detect-duplicates",
   "bulk-import:execute",

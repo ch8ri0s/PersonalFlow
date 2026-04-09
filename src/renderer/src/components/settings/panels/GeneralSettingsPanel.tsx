@@ -149,6 +149,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: 'dark', label: t('settings.darkMode') },
                 { value: 'system', label: t('settings.systemMode') },
               ]}
+              aria-label={t('settings.theme')}
               data-testid={testId('theme-select')}
             />
           </SettingsRow>
@@ -168,6 +169,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: 'en', label: 'English' },
                 { value: 'fr', label: 'Français' },
               ]}
+              aria-label={t('settings.language')}
               data-testid={testId('language-select')}
             />
           </SettingsRow>
@@ -187,6 +189,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: 'comfortable', label: t('settings.comfortable') },
                 { value: 'compact', label: t('settings.compact') },
               ]}
+              aria-label={t('settings.displayDensity')}
               data-testid={testId('density-select')}
             />
           </SettingsRow>
@@ -209,6 +212,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
                 { value: '100', label: '100' },
               ]}
               className="w-20"
+              aria-label={t('settings.tablePagination')}
               data-testid={testId('pagination-select')}
             />
           </SettingsRow>
@@ -235,6 +239,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
             <Switch
               checked={settings.autoUpdate ?? true}
               onCheckedChange={handleAutoUpdateChange}
+              aria-label={t('settings.updates.autoUpdate')}
               data-testid={testId('auto-update-switch')}
             />
           </SettingsRow>

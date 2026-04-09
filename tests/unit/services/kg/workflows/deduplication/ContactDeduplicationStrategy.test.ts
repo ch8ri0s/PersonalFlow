@@ -299,6 +299,95 @@ describe('ContactDeduplicationStrategy - TDD', () => {
       expect(similarity.overall).toBeGreaterThan(0.3); // Email weight is 35%
     });
 
+    // Regression guard for the "Bob/Robert Smith share
+    // bob.smith@acme.com" bug caught by E2E seedDuplicates. Without
+    // the email-exact-match boost, two contacts with identical email
+    // but a first-name mismatch (Bob vs Robert) scored ~0.79 — below
+    // the 0.85 default threshold — so the duplicate-detection
+    // pipeline never clustered them. See
+    // tests/e2e/duplicates/duplicate-detection.spec.ts and the
+    // "Apply email-exact-match bonus" block in
+    // ContactDeduplicationStrategy.calculateSimilarity.
+    it('should cluster identical-email contacts with nickname/full-name first-name mismatch', () => {
+      const bob: Entity = {
+        id: 'contact-bob',
+        type: 'Contact',
+        name: 'Bob Smith',
+        properties: {
+          first_name: 'Bob',
+          last_name: 'Smith',
+          email: 'bob.smith@acme.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const robert: Entity = {
+        id: 'contact-robert',
+        type: 'Contact',
+        name: 'Robert Smith',
+        properties: {
+          first_name: 'Robert',
+          last_name: 'Smith',
+          email: 'bob.smith@acme.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(bob, robert);
+
+      expect(similarity.fieldScores.email).toBe(1.0);
+      expect(similarity.fieldScores.lastName).toBe(1.0);
+      // With the email-exact-match boost (email match + last-name
+      // corroboration), overall must clear the default 0.85 threshold.
+      expect(similarity.overall).toBeGreaterThanOrEqual(0.85);
+    });
+
+    // Inverse guard: email match alone, with NO corroborating name
+    // signal, must NOT trigger the boost. This protects against
+    // over-clustering unrelated people who happen to share a generic
+    // inbox ("info@acme.com", "support@...", etc.).
+    it('should NOT cluster identical-email contacts with completely different last names', () => {
+      const alice: Entity = {
+        id: 'contact-alice-support',
+        type: 'Contact',
+        name: 'Alice Zhang',
+        properties: {
+          first_name: 'Alice',
+          last_name: 'Zhang',
+          email: 'support@example.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const bob: Entity = {
+        id: 'contact-bob-support',
+        type: 'Contact',
+        name: 'Bob Kowalski',
+        properties: {
+          first_name: 'Bob',
+          last_name: 'Kowalski',
+          email: 'support@example.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(alice, bob);
+
+      expect(similarity.fieldScores.email).toBe(1.0);
+      // Overall should stay below threshold despite email match,
+      // because lastName similarity is low AND fullName similarity
+      // is low (neither corroborating clause holds).
+      expect(similarity.overall).toBeLessThan(0.85);
+    });
+
     it('should detect exact phone match', () => {
       const contact1: Entity = {
         id: 'contact-14',

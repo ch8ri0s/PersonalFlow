@@ -82,25 +82,25 @@ test.describe('Focus Management @regression @a11y', () => {
     await mainWindow.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
 
-    // Focus should return to a meaningful element (ideally the create button)
-    // We verify that focus is not lost entirely (not on body)
-    const focusIsReasonable = await mainWindow.evaluate(() => {
+    // After close, focus MUST be on a meaningful element (not body or
+    // html). ContactModal captures the trigger element at open-time and
+    // restores focus explicitly on close to handle the state-driven
+    // open flow that bypasses Radix's built-in focus-restore path.
+    // See src/renderer/src/components/ContactModal/ContactModal.tsx.
+    const focusState = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
-      // Focus should be on a focusable element, not just the body
-      return (
-        activeElement !== null &&
-        activeElement.tagName !== 'BODY' &&
-        activeElement !== document.documentElement
-      );
+      return {
+        tagName: activeElement?.tagName ?? null,
+        testId: activeElement?.getAttribute('data-testid') ?? null,
+        isBody: activeElement?.tagName === 'BODY',
+        isHtml: activeElement === document.documentElement,
+      };
     });
 
-    // Some implementations may not perfectly restore focus — just verify no focus loss
-    // If focus is on body, that indicates a focus management issue but is not a hard failure
-    if (!focusIsReasonable) {
-      console.warn(
-        '[a11y] Focus was not restored to trigger element after modal close'
-      );
-    }
+    expect(
+      focusState.isBody || focusState.isHtml,
+      `Focus should be restored after modal close, got activeElement=<${focusState.tagName} data-testid="${focusState.testId}">`
+    ).toBe(false);
   });
 
   test('should have visible focus indicators on interactive elements', async ({

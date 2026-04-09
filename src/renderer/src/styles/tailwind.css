@@ -27,7 +27,7 @@
   --color-secondary: #E8EBEF;
   --color-secondary-foreground: #1E3D59;
   --color-muted: #E8EBEF;
-  --color-muted-foreground: #48749E;
+  --color-muted-foreground: #436C93;
   --color-accent: #DEEEFE;
   --color-accent-foreground: #1E3D59;
   --color-destructive: #d4183d;
@@ -39,7 +39,7 @@
 
   /* Action colors (Orange CTA) */
   --color-action-primary: #FA9819;
-  --color-action-primary-foreground: #ffffff;
+  --color-action-primary-foreground: #1E3D59;
   --color-action-secondary: #FEF0DB;
   --color-action-accent: #FFF8EE;
 
@@ -91,7 +91,7 @@
   --color-input-background: #1A2A3D;
   --color-ring: #48749E;
   --color-action-primary: #E88A0F;
-  --color-action-primary-foreground: #ffffff;
+  --color-action-primary-foreground: #0C1420;
   --color-action-secondary: #2A1F0F;
   --color-action-accent: #1F180A;
   --color-sidebar: #111D2E;

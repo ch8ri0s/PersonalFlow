@@ -688,6 +688,35 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
       overall = Math.min(1, overall + boost);
     }
 
+    // Apply email-exact-match bonus.
+    //
+    // Rationale: email addresses are effectively unique identifiers for
+    // a person. Two contacts sharing an identical personal email (e.g.
+    // "Bob Smith" and "Robert Smith" both at `bob.smith@acme.com`) are
+    // almost certainly the same individual, even though the weighted
+    // average of email (0.35) + firstName (0.2 × ~0.2) + lastName (0.2)
+    // only lands at ~0.79 — below the 0.85 default threshold.
+    //
+    // To avoid over-clustering unrelated people sharing a generic
+    // inbox ("info@acme.com", "support@...", "hello@..."), require
+    // some corroborating signal: either lastName similarity ≥ 0.6 or
+    // fullName similarity ≥ 0.5. Real nickname/preferred-name pairs
+    // (Bob/Robert, Bill/William, Alex/Alexander) virtually always
+    // share the last name, so the lastName clause catches them. The
+    // fullName clause catches edge cases like romanization variants
+    // or prefix/suffix differences.
+    //
+    // When both conditions hold, boost the overall score to 0.95 —
+    // safely above the 0.85 threshold with headroom. If the corroborating
+    // signal is absent, leave the score unchanged so generic inboxes
+    // stay below threshold.
+    if (
+      fieldScores.email === 1.0 &&
+      ((fieldScores.lastName ?? 0) >= 0.6 || fullNameScore >= 0.5)
+    ) {
+      overall = Math.max(overall, 0.95);
+    }
+
     return {
       overall,
       fieldScores,

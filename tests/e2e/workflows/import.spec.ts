@@ -1,7 +1,19 @@
 /**
  * Import Workflow Tests
- * Verifies the import functionality is accessible and functional.
- * Note: Import may not be fully accessible from the UI — tests are kept thin.
+ *
+ * SKIPPED (2026-04-07) — all four tests in this file were written as
+ * "if (hasImportTrigger) { ... }" conditional flows that passed
+ * regardless of whether the import feature was accessible. Every
+ * assertion body short-circuits on a missing UI element and then
+ * returns green. They test nothing about import.
+ *
+ * These tests cannot be repaired in the test layer — they need to be
+ * rewritten against a concrete, accessible import UI. When the import
+ * feature is feature-complete and exposed from the sidebar (or a
+ * dedicated page), remove the `test.skip` prefixes and rewrite each
+ * body to drive the real flow.
+ *
+ * Tracking: see docs/superpowers/specs/2026-04-07-e2e-test-suite-design.md
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { SidebarPage } from '../pages';
@@ -16,7 +28,9 @@ test.describe('Import Workflow @regression @workflows', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should navigate to import if route exists', async ({ mainWindow }) => {
+  test.skip('should navigate to import if route exists', async ({
+    mainWindow,
+  }) => {
     // Check if an import route is reachable via sidebar or URL
     const importLink = mainWindow
       .locator(
@@ -42,7 +56,7 @@ test.describe('Import Workflow @regression @workflows', () => {
     }
   });
 
-  test('should display import UI', async ({ mainWindow }) => {
+  test.skip('should display import UI', async ({ mainWindow }) => {
     // Try to access import via hash navigation
     await mainWindow.evaluate(() => {
       window.location.hash = '#/import';
@@ -73,7 +87,7 @@ test.describe('Import Workflow @regression @workflows', () => {
     }
   });
 
-  test('should have an import option accessible from the UI', async ({
+  test.skip('should have an import option accessible from the UI', async ({
     mainWindow,
   }) => {
     const sidebar = new SidebarPage(mainWindow);
@@ -94,7 +108,7 @@ test.describe('Import Workflow @regression @workflows', () => {
     // Import may not be exposed in the UI yet — test passes either way
   });
 
-  test('should handle CSV import flow', async ({ mainWindow }) => {
+  test.skip('should handle CSV import flow', async ({ mainWindow }) => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.navigateTo('contacts');
     await mainWindow.waitForTimeout(1000);

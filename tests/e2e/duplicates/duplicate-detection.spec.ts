@@ -5,6 +5,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, DuplicatesPage } from '../pages';
 import { SEED_DUPLICATE_PAIRS } from '../helpers';
+import { seedDuplicates } from '../helpers/seeders';
 
 test.describe('Duplicate Detection @regression @duplicates', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -82,57 +83,61 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
   test('should show duplicate pairs with confidence scores', async ({
     mainWindow,
   }) => {
+    await seedDuplicates(mainWindow);
+
     const duplicatesPage = new DuplicatesPage(mainWindow);
     await duplicatesPage.navigate();
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    // Look for duplicate pair items with confidence indicators
-    const duplicatePairs = mainWindow.locator(
-      '[data-testid="duplicate-pair"], [data-testid="duplicates-tab-content"] [data-testid*="duplicate"]'
+    const duplicateCards = mainWindow.locator(
+      '[data-testid^="duplicate-card-"]'
     );
-    const pairCount = await duplicatePairs.count();
+    await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
-    if (pairCount > 0) {
-      // If pairs exist, verify they have some content (names, confidence)
-      const firstPair = duplicatePairs.first();
-      await expect(firstPair).toBeVisible();
-      await expect(firstPair).not.toBeEmpty();
-    }
-    // If no pairs exist, the test still passes — detection is not guaranteed in test env
+    const cardCount = await duplicateCards.count();
+    expect(cardCount).toBeGreaterThan(0);
+
+    const firstConfidence = duplicateCards
+      .first()
+      .locator('[data-testid="duplicate-card-confidence"]');
+    await expect(firstConfidence).toBeVisible();
   });
 
   test('should allow reviewing a duplicate pair', async ({ mainWindow }) => {
+    await seedDuplicates(mainWindow);
+
     const duplicatesPage = new DuplicatesPage(mainWindow);
     await duplicatesPage.navigate();
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    // Look for a reviewable duplicate pair
-    const reviewButton = mainWindow
+    // DuplicateGroupCard renders as an <article role="button"> whose
+    // testid is `duplicate-card-{groupId}`. The entire card is the
+    // click target — there is no separate "Review" button element.
+    // The span that visually reads "Review >" is a text affordance
+    // inside the card article.
+    const card = mainWindow.locator('[data-testid^="duplicate-card-"]').first();
+    await expect(card).toBeVisible({ timeout: 10_000 });
+
+    await card.click();
+
+    // Clicking the card navigates to the in-page comparison view.
+    // Duplicates.tsx chooses one of two components based on group
+    // size:
+    //
+    //   memberCount >= 3 → NWayMergeView (data-testid="nway-merge-view")
+    //   memberCount  = 2 → SideBySideComparisonView
+    //                      (data-testid="duplicates-comparison-container")
+    //
+    // Our seeded pairs have exactly 2 members, so expect the
+    // side-by-side view. Match either variant to stay resilient
+    // against future membership changes.
+    const comparisonView = mainWindow
       .locator(
-        '[data-testid="duplicate-review-button"], [data-testid="duplicates-tab-content"] button:has-text("Review"), [data-testid="duplicates-tab-content"] button:has-text("Merge"), [data-testid="duplicates-tab-content"] button:has-text("View")'
+        '[data-testid="duplicates-comparison-container"], [data-testid="nway-merge-view"]'
       )
       .first();
-
-    const hasReviewable = await reviewButton.isVisible().catch(() => false);
-    if (hasReviewable) {
-      await reviewButton.click();
-      await mainWindow.waitForTimeout(1000);
-
-      // A review dialog/panel or detail view should appear
-      const reviewArea = mainWindow
-        .locator(
-          '[role="dialog"], [data-testid="duplicate-review"], [data-testid="merge-dialog"]'
-        )
-        .first();
-      const reviewVisible = await reviewArea.isVisible().catch(() => false);
-      if (reviewVisible) {
-        await expect(reviewArea).toBeVisible();
-        // Dismiss review if it opened as a dialog
-        await mainWindow.keyboard.press('Escape');
-      }
-    }
-    // If no duplicates to review, test passes — this is a conditional flow
+    await expect(comparisonView).toBeVisible({ timeout: 10_000 });
   });
 });

@@ -58,7 +58,7 @@ export const ExpandedSidebar: React.FC<
       >
         {/* Views section */}
         <div className="px-1 pt-2 pb-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-2">
             {tSidebar('sectionViews')}
           </span>
         </div>
@@ -75,7 +75,7 @@ export const ExpandedSidebar: React.FC<
 
         {/* Smart Lists section */}
         <div className="px-1 pt-4 pb-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-2">
             {tSidebar('sectionSmartLists')}
           </span>
         </div>

@@ -42,6 +42,23 @@ so that I get higher accuracy results while keeping the in-app SLM as a reliable
 - **Then** malformed responses are caught and the system falls back to the existing parsing path
 - **And** no error is surfaced to the user for schema validation failures
 
+**AC5: Feature-Flag Gated, Default Off**
+
+- **Given** the new LLM-based extraction/dedup paths are added
+- **When** the user has not opted in
+- **Then** the existing `AIProviderManager` (Gemma-3-1B-IT via `TransformersProvider`) path is used unchanged — zero behavioural change for existing users
+- **And** `ai.useRegistryForExtraction` (default `false`) gates the new extraction path
+- **And** `ai.useRegistryForDedup` (default `false`) gates the new dedup path independently
+- **And** when the local SLM has been deleted (`ai.localModelDeleted === true` from Story 29-4), the registry path becomes the primary path with no SLM fallback — if the registry returns null, operations return clean error `AI_TEXT_PROVIDER_UNAVAILABLE` (no crash)
+
+**AC6: Ownership of Ollama Is Unambiguous**
+
+- **Given** both `AIProviderManager` (with `OllamaProvider`) AND `LLMProviderRegistry` (with `ai-sdk-ollama`) can talk to Ollama
+- **When** an extraction or dedup request runs
+- **Then** the routing rule is deterministic: if `ai.useRegistryForExtraction` (or `*ForDedup`) is `true` AND `LLMProviderRegistry.selectModel(task)` returns a non-null model, the request goes through the registry; otherwise through `AIProviderManager`
+- **And** the two clients NEVER race or duplicate the same request — mutually exclusive per call
+- **And** `AIProviderManager` is NOT modified (per 29-1 rule); the routing decision lives in `EntityExtractionService` / `DuplicationIntelligenceService`
+
 ## Tasks / Subtasks
 
 - [ ] Task 1: Create Zod Schemas for LLM-Structured Output (AC: #1, #4)
@@ -50,20 +67,56 @@ so that I get higher accuracy results while keeping the in-app SLM as a reliable
   - [ ] 1.3: Use liberal `.optional()` and `.default()` on non-critical fields to handle varying LLM output quality across providers
   - [ ] 1.4: Export schemas from `src/services/ai/schemas/index.ts` barrel file
 
-- [ ] Task 2: Update EntityExtractionService with LLM Provider Routing (AC: #1, #2, #4)
-  - [ ] 2.1: Add `LLMProviderRegistry` as optional dependency to `EntityExtractionService` constructor (alongside existing `AIProviderManager`)
-  - [ ] 2.2: Create private method `extractEntitiesViaLLM(text: string, entityTypes: string[])` that calls `LLMProviderRegistry.selectModel('extraction')` and uses `generateText` with `Output.object()` and the entity extraction Zod schema
-  - [ ] 2.3: Build extraction prompt template that includes: input text, entity types to extract, expected output format description, and KG schema context (Contact/Company entity types)
-  - [ ] 2.4: In the main `extractEntities()` method, try `extractEntitiesViaLLM()` first if `LLMProviderRegistry` is available, catch any error and fall back to existing `AIProviderManager.extractEntities()` path
-  - [ ] 2.5: Log provider used (LLM registry vs. SLM fallback) via existing logger for debugging and quality comparison
-  - [ ] 2.6: Map LLM-extracted entities to the existing `ExtractedEntity` interface to preserve downstream compatibility
+- [ ] Task 2: Update EntityExtractionService with feature-flagged LLM routing (AC: #1, #2, #4, #5, #6)
+  - [ ] 2.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies to `EntityExtractionService` constructor (alongside existing `AIProviderManager`). DI only; no singletons.
+  - [ ] 2.2: Create private method `extractEntitiesViaLLM(text: string, entityTypes: string[])` that calls `LLMProviderRegistry.selectModel('extraction')` and uses `generateText` with `Output.object()` and the entity extraction Zod schema. The model returned is already wrapped with `PrivacyMiddleware` (Story 29-2).
+  - [ ] 2.3: Build extraction prompt template: input text, entity types, expected output format, KG schema context
+  - [ ] 2.4: In `extractEntities()`, apply this routing rule:
 
-- [ ] Task 3: Update DuplicationIntelligenceService with LLM Provider Routing (AC: #3, #2, #4)
-  - [ ] 3.1: Add `LLMProviderRegistry` as optional dependency to `DuplicationIntelligenceService` constructor (alongside existing `AIProviderManager`)
-  - [ ] 3.2: Create private method `analyzeDuplicationViaLLM(text1: string, text2: string)` that calls `LLMProviderRegistry.selectModel('dedup')` and uses `generateText` with `Output.object()` and the dedup analysis Zod schema
-  - [ ] 3.3: Build dedup analysis prompt template that includes: both entity text representations, expected output format, and guidance for comparing names, emails, phone numbers, and company associations
-  - [ ] 3.4: In the main dedup analysis path, try `analyzeDuplicationViaLLM()` first if `LLMProviderRegistry` is available, catch any error and fall back to existing `AIProviderManager.analyzeForDuplication()` path
-  - [ ] 3.5: Map LLM-analyzed result to the existing `DuplicationAnalysis` interface (`isDuplicate`, `confidence`, `reasoning`, `method`)
+    ```typescript
+    const useRegistry =
+      (await this.settingsService?.getSetting('ai.useRegistryForExtraction')) ??
+      false;
+    const localDeleted =
+      (await this.settingsService?.getSetting('ai.localModelDeleted')) ?? false;
+    const forceRegistry = localDeleted;
+
+    if ((useRegistry || forceRegistry) && this.llmRegistry) {
+      const model = await this.llmRegistry.selectModel('extraction');
+      if (model) {
+        try {
+          return await this.extractEntitiesViaLLM(text, entityTypes);
+        } catch (err) {
+          this.logger.warn('LLM extraction failed, falling back', { err });
+          if (forceRegistry) {
+            return errorResult(
+              'AI_TEXT_PROVIDER_UNAVAILABLE',
+              'Local model is deleted and the external provider failed.'
+            );
+          }
+          // fall through to SLM
+        }
+      } else if (forceRegistry) {
+        return errorResult(
+          'AI_TEXT_PROVIDER_UNAVAILABLE',
+          'Local model is deleted and no external provider is available.'
+        );
+      }
+    }
+    return await this.aiProvider.extractEntities(text, entityTypes); // existing SLM path
+    ```
+
+  - [ ] 2.5: Log provider used (LLM registry vs SLM fallback) for debugging
+  - [ ] 2.6: Map LLM-extracted entities to existing `ExtractedEntity` interface
+  - [ ] 2.7: NEVER call both paths in the same request (AC #6)
+
+- [ ] Task 3: Update DuplicationIntelligenceService with feature-flagged LLM routing (AC: #3, #2, #4, #5, #6)
+  - [ ] 3.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies
+  - [ ] 3.2: Create private method `analyzeDuplicationViaLLM(text1, text2)` calling `LLMProviderRegistry.selectModel('dedup')` with `generateText` + `Output.object()` + dedup Zod schema. Model is already wrapped with `PrivacyMiddleware`.
+  - [ ] 3.3: Build dedup prompt template
+  - [ ] 3.4: Apply same feature-flag routing as Task 2.4, reading `ai.useRegistryForDedup` instead. Mutually exclusive (AC #6).
+  - [ ] 3.5: Map result to existing `DuplicationAnalysis` interface
+  - [ ] 3.6: When `ai.localModelDeleted === true` AND no external provider available, return `AI_TEXT_PROVIDER_UNAVAILABLE` (no crash)
 
 - [ ] Task 4: Privacy Middleware Enforcement for Dedup (AC: #3)
   - [ ] 4.1: Ensure privacy middleware from Story 29.2 is applied to all models returned by `LLMProviderRegistry` -- PII-containing prompts (entity names, emails) only go to cloud if `ai.cloudConsented` setting is active
@@ -92,15 +145,48 @@ so that I get higher accuracy results while keeping the in-app SLM as a reliable
 
 ## Dev Notes
 
-### Architecture Decision
+### Architecture Decision (Authoritative — Resolves Ownership)
 
-| Aspect              | Decision                                                                                           |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| Integration Pattern | Additive -- `LLMProviderRegistry` is an optional dependency alongside existing `AIProviderManager` |
-| Fallback Strategy   | Try LLM registry first, catch any error, fall back to existing SLM path                            |
-| Schema Validation   | Zod schemas via `generateText` + `Output.object()` (AI SDK 6 pattern)                              |
-| Privacy             | Privacy middleware from Story 29.2 applied to all cloud models                                     |
-| Backward Compat     | All existing tests must pass unchanged -- SLM path is default when no LLM registry                 |
+**Ollama ownership** is the central design question. Current code reality:
+
+- `AIProviderManager` registers `OllamaProvider` in `initialize()` (line 76) and uses it for embeddings, extraction, and dedup
+- `EntityExtractionService.extractLLMEntities()` calls `this.aiProvider.extractEntities()` (line ~259) — `aiProvider` is the injected `AIProviderManager`
+- `DuplicationIntelligenceService.findDuplicatesWithTransformers()` calls `this.aiProvider.generateEmbedding()`
+- Story 29-1 introduces `LLMProviderRegistry` with `ai-sdk-ollama` — a SEPARATE Ollama client targeting the same `localhost:11434`
+- HTTP is stateless, so the clients won't conflict at runtime, but we need a clear ownership rule
+
+**Decision: Option A (split ownership) with feature flag**
+
+| Concern                         | Owner                                                                        | Why                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Embeddings (`all-MiniLM-L6-v2`) | `AIProviderManager` → `TransformersProvider`                                 | On-device, never changing                                        |
+| Default extraction (Gemma-3-1B) | `AIProviderManager` → `TransformersProvider`                                 | Existing prod path, zero regression                              |
+| Default extraction via Ollama   | `AIProviderManager` → `OllamaProvider`                                       | Existing prod path when Ollama configured in `AIProviderManager` |
+| Default dedup                   | `AIProviderManager` → `OllamaProvider` / `TransformersProvider`              | Existing prod path                                               |
+| **Opt-in extraction via LLM**   | `LLMProviderRegistry` → `ai-sdk-ollama` / cloud (Anthropic, OpenAI, Mistral) | NEW, gated by `ai.useRegistryForExtraction`                      |
+| **Opt-in dedup via LLM**        | `LLMProviderRegistry` → `ai-sdk-ollama` / cloud                              | NEW, gated by `ai.useRegistryForDedup`                           |
+| NL→KG query (Story 29-3)        | `LLMProviderRegistry`                                                        | New feature, registry-only                                       |
+
+**Rationale:**
+
+- Minimizes blast radius — extraction/dedup are hot paths; default behavior is unchanged
+- Preserves "DO NOT TOUCH AIProviderManager" rule from 29-1 — routing lives in the services, not in `AIProviderManager`
+- Feature flag default `false` → clean rollout: ship code, validate quality by flipping flags, then change defaults later
+- When local SLM is deleted (Story 29-4 sets `ai.localModelDeleted = true`), the registry path becomes the only viable route. Flags auto-flip to `true` in that case.
+
+**No Ollama duplication at runtime**: in any single call, EITHER the registry path is used OR the `AIProviderManager` path — never both. Mutually exclusive via `if/else` in the service method.
+
+| Aspect              | Decision                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Integration Pattern | Additive — `LLMProviderRegistry` is an optional dependency alongside existing `AIProviderManager`                                                                    |
+| Routing Decision    | Feature-flag gated; default flag = `false` → use existing path                                                                                                       |
+| Fallback Strategy   | When flag on AND registry returns model: try LLM path; on Zod failure or timeout, fall back to SLM (unless `ai.localModelDeleted === true`, then return clean error) |
+| Schema Validation   | Zod schemas via `generateText` + `Output.object()` (AI SDK 6 pattern)                                                                                                |
+| Privacy             | Privacy middleware from 29-2 applied INSIDE `LLMProviderRegistry` automatically — services do NOT call middleware directly                                           |
+| Backward Compat     | All existing tests must pass unchanged                                                                                                                               |
+| Ollama Ownership    | Split: `AIProviderManager` owns legacy/default; `LLMProviderRegistry` owns opt-in; mutually exclusive per call                                                       |
+| Cloud Providers     | Anthropic, OpenAI, Mistral — all via `LLMProviderRegistry`                                                                                                           |
+| Local Model Deleted | When `ai.localModelDeleted === true`, flags auto-on; if registry returns null, return clean error (no crash)                                                         |
 
 ### Dependencies on Previous Stories (MUST be completed first)
 

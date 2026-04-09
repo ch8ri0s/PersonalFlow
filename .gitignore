@@ -253,3 +253,4 @@ native/mac/ContactsHelper/.build/
 tests/e2e-reports/html/
 tests/e2e-reports/junit.xml
 tests/e2e-reports/results.json
+.scratch/

@@ -51,11 +51,22 @@ vi.mock('electron', () => ({
   },
 }));
 
+// Story 10.1 post-review C3: `bulk-import:upload-csv` now calls
+// fs.stat() to enforce a 10MB file size gate when given a file_path.
+// Default to a tiny size so the gate passes for existing tests that
+// don't care about the limit. vi.hoisted is required because vi.mock
+// factories are hoisted above top-level const declarations.
+const { mockStat } = vi.hoisted(() => ({
+  mockStat: vi.fn().mockResolvedValue({ size: 1024 }),
+}));
+
 vi.mock('node:fs/promises', () => ({
   default: {
     readFile: vi.fn(),
+    stat: mockStat,
   },
   readFile: vi.fn(),
+  stat: mockStat,
 }));
 
 vi.mock('node:fs', async () => {
@@ -210,8 +221,9 @@ Alice,Williams,alice@example.com,,Widget Co`;
       );
     });
 
-    it('should register exactly 11 handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(11);
+    it('should register exactly 12 handlers', () => {
+      // 11 original + bulk-import:cancel-import (Story 10.1 W3)
+      expect(factory.register).toHaveBeenCalledTimes(12);
     });
   });
 

@@ -81,33 +81,30 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
       >
         {visibleOptions.map((opt) => (
           <div key={opt.value}>
-            <div
+            <Label
+              htmlFor={`export-scope-${opt.value}`}
               className={cn(
-                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
+                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors font-medium',
                 scope === opt.value
                   ? 'border-primary bg-primary/5'
                   : 'border-border hover:border-primary/50'
               )}
-              onClick={() => onChange(opt.value)}
               data-testid={`export-scope-${opt.value}`}
             >
               <RadioGroupItem
                 value={opt.value}
                 id={`export-scope-${opt.value}`}
               />
-              <Label
-                htmlFor={`export-scope-${opt.value}`}
-                className="cursor-pointer font-medium flex-1"
-              >
+              <span className="flex-1">
                 {t(opt.labelKey, { defaultValue: opt.fallback })}
-              </Label>
+              </span>
               <span
                 className="text-sm text-muted-foreground tabular-nums"
                 data-testid={`export-scope-${opt.value}-count`}
               >
                 {opt.count}
               </span>
-            </div>
+            </Label>
             {opt.value === 'filtered' && filteredHint && (
               <p
                 className="text-xs text-muted-foreground mt-1 ml-3"

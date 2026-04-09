@@ -24,13 +24,11 @@ import {
   SuccessView,
   ErrorView,
 } from './ExportDialogViews';
-import {
-  useExportScope,
-  EXPORT_MAX_CONTACTS,
-  type ExportScope,
-} from './useExportScope';
+import { useExportScope } from './useExportScope';
+import type { ExportScope } from './useExportScope';
+import { EXPORT_MAX_CONTACTS } from './useExportScope';
 
-export { EXPORT_MAX_CONTACTS, type ExportScope };
+export { EXPORT_MAX_CONTACTS, type ExportScope } from './useExportScope';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -71,6 +69,87 @@ export interface ExportDialogProps {
 }
 
 const EMPTY_IDS: string[] = [];
+
+interface DialogBodyState {
+  result: ReturnType<typeof useExport>['result'];
+  error: ReturnType<typeof useExport>['error'];
+  isLoading: boolean;
+  progress: ReturnType<typeof useExport>['progress'];
+  format: ExportFormat;
+  setFormat: (f: ExportFormat) => void;
+  availableFields: ReturnType<typeof useExport>['availableFields'];
+  selectedFields: string[];
+  handleFieldToggle: (k: string) => void;
+  handleSelectAllFields: () => void;
+  scopeCount: number;
+  handleExport: () => void;
+  handleClose: () => void;
+  scope: ExportScope;
+  setScope: (s: ExportScope) => void;
+  hasAll: boolean;
+  hasFilter: boolean;
+  hasSelection: boolean;
+  effectiveAllCount: number | undefined;
+  filteredContactsCount: number | undefined;
+  effectiveSelectedIds: string[];
+  scopeError: string | null;
+  isOverLimit: boolean;
+  isEmpty: boolean;
+  filteredScopeHint?: string | null;
+}
+
+function renderDialogBody(s: DialogBodyState): React.ReactNode {
+  if (s.result) {
+    return (
+      <SuccessView
+        count={s.result.count}
+        path={s.result.path}
+        format={s.format}
+        onClose={s.handleClose}
+      />
+    );
+  }
+  if (s.error) {
+    return (
+      <ErrorView
+        error={s.error}
+        onRetry={s.handleExport}
+        onClose={s.handleClose}
+      />
+    );
+  }
+  if (s.isLoading) return <ProgressView progress={s.progress} />;
+  return (
+    <FormView
+      format={s.format}
+      onFormatChange={s.setFormat}
+      availableFields={s.availableFields}
+      selectedFields={s.selectedFields}
+      onFieldToggle={s.handleFieldToggle}
+      onSelectAllFields={s.handleSelectAllFields}
+      contactCount={s.scopeCount}
+      onExport={s.handleExport}
+      onCancel={s.handleClose}
+      scope={s.scope}
+      onScopeChange={s.setScope}
+      scopeAvailability={{
+        all: s.hasAll,
+        filtered: s.hasFilter,
+        selected: s.hasSelection,
+      }}
+      scopeCounts={{
+        all: s.effectiveAllCount ?? 0,
+        filtered: s.filteredContactsCount ?? 0,
+        selected: s.effectiveSelectedIds.length,
+      }}
+      scopeError={s.scopeError}
+      isOverLimit={s.isOverLimit}
+      isEmpty={s.isEmpty}
+      maxContacts={EXPORT_MAX_CONTACTS}
+      filteredScopeHint={s.filteredScopeHint}
+    />
+  );
+}
 
 export const ExportDialog: React.FC<ExportDialogProps> = ({
   open,
@@ -196,51 +275,33 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        {result ? (
-          <SuccessView
-            count={result.count}
-            path={result.path}
-            format={format}
-            onClose={handleClose}
-          />
-        ) : error ? (
-          <ErrorView
-            error={error}
-            onRetry={handleExport}
-            onClose={handleClose}
-          />
-        ) : isLoading ? (
-          <ProgressView progress={progress} />
-        ) : (
-          <FormView
-            format={format}
-            onFormatChange={setFormat}
-            availableFields={availableFields}
-            selectedFields={selectedFields}
-            onFieldToggle={handleFieldToggle}
-            onSelectAllFields={handleSelectAllFields}
-            contactCount={scopeCount}
-            onExport={handleExport}
-            onCancel={handleClose}
-            scope={scope}
-            onScopeChange={setScope}
-            scopeAvailability={{
-              all: hasAll,
-              filtered: hasFilter,
-              selected: hasSelection,
-            }}
-            scopeCounts={{
-              all: effectiveAllCount ?? 0,
-              filtered: filteredContactsCount ?? 0,
-              selected: effectiveSelectedIds.length,
-            }}
-            scopeError={scopeError}
-            isOverLimit={isOverLimit}
-            isEmpty={isEmpty}
-            maxContacts={EXPORT_MAX_CONTACTS}
-            filteredScopeHint={filteredScopeHint}
-          />
-        )}
+        {renderDialogBody({
+          result,
+          error,
+          isLoading,
+          progress,
+          format,
+          setFormat,
+          availableFields,
+          selectedFields,
+          handleFieldToggle,
+          handleSelectAllFields,
+          scopeCount,
+          handleExport,
+          handleClose,
+          scope,
+          setScope,
+          hasAll,
+          hasFilter,
+          hasSelection,
+          effectiveAllCount,
+          filteredContactsCount,
+          effectiveSelectedIds,
+          scopeError,
+          isOverLimit,
+          isEmpty,
+          filteredScopeHint,
+        })}
       </DialogContent>
     </Dialog>
   );

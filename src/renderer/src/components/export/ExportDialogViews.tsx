@@ -52,6 +52,51 @@ export interface FormViewProps {
   filteredScopeHint?: string | null;
 }
 
+interface FormatOptionProps {
+  value: ExportFormat;
+  currentFormat: ExportFormat;
+  icon: React.ReactNode;
+  labelKey: string;
+  labelFallback: string;
+  descKey: string;
+  descFallback: string;
+}
+
+const FormatOption: React.FC<FormatOptionProps> = ({
+  value,
+  currentFormat,
+  icon,
+  labelKey,
+  labelFallback,
+  descKey,
+  descFallback,
+}) => {
+  const { t } = useTranslation();
+  const id = `format-${value}`;
+  return (
+    <Label
+      htmlFor={id}
+      className={cn(
+        'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
+        currentFormat === value
+          ? 'border-primary bg-primary/5'
+          : 'border-border hover:border-primary/50'
+      )}
+    >
+      <RadioGroupItem value={value} id={id} />
+      {icon}
+      <div>
+        <span className="block font-medium">
+          {t(labelKey, { defaultValue: labelFallback })}
+        </span>
+        <p className="text-sm text-muted-foreground">
+          {t(descKey, { defaultValue: descFallback })}
+        </p>
+      </div>
+    </Label>
+  );
+};
+
 export const FormView: React.FC<FormViewProps> = (props) => {
   const {
     format,
@@ -107,58 +152,24 @@ export const FormView: React.FC<FormViewProps> = (props) => {
             className="space-y-2"
             data-testid="export-format-selector"
           >
-            <div
-              className={cn(
-                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                format === 'vcard'
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border hover:border-primary/50'
-              )}
-              onClick={() => onFormatChange('vcard')}
-            >
-              <RadioGroupItem value="vcard" id="format-vcard" />
-              <FileText className="h-5 w-5" aria-hidden="true" />
-              <div>
-                <Label
-                  htmlFor="format-vcard"
-                  className="cursor-pointer font-medium"
-                >
-                  {t('export.vcard', { defaultValue: 'vCard (.vcf)' })}
-                </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t('export.vcardDesc', {
-                    defaultValue:
-                      'Compatible with Apple Contacts, Outlook, Google Contacts',
-                  })}
-                </p>
-              </div>
-            </div>
-            <div
-              className={cn(
-                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                format === 'csv'
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border hover:border-primary/50'
-              )}
-              onClick={() => onFormatChange('csv')}
-            >
-              <RadioGroupItem value="csv" id="format-csv" />
-              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
-              <div>
-                <Label
-                  htmlFor="format-csv"
-                  className="cursor-pointer font-medium"
-                >
-                  {t('export.csv', { defaultValue: 'CSV (.csv)' })}
-                </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t('export.csvDesc', {
-                    defaultValue:
-                      'Compatible with Excel, Google Sheets, and other tools',
-                  })}
-                </p>
-              </div>
-            </div>
+            <FormatOption
+              value="vcard"
+              currentFormat={format}
+              icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+              labelKey="export.vcard"
+              labelFallback="vCard (.vcf)"
+              descKey="export.vcardDesc"
+              descFallback="Compatible with Apple Contacts, Outlook, Google Contacts"
+            />
+            <FormatOption
+              value="csv"
+              currentFormat={format}
+              icon={<FileSpreadsheet className="h-5 w-5" aria-hidden="true" />}
+              labelKey="export.csv"
+              labelFallback="CSV (.csv)"
+              descKey="export.csvDesc"
+              descFallback="Compatible with Excel, Google Sheets, and other tools"
+            />
           </RadioGroup>
         </div>
 
@@ -197,12 +208,12 @@ export const FormView: React.FC<FormViewProps> = (props) => {
         </Button>
       </DialogFooter>
       {isOverLimit === true && maxContacts !== undefined && (
-        <p className="text-xs text-muted-foreground mt-2" role="status">
+        <output className="text-xs text-muted-foreground mt-2 block">
           {t('export.overLimitHint', {
             max: maxContacts,
             defaultValue: `Reduce your selection to ${maxContacts} contacts or fewer.`,
           })}
-        </p>
+        </output>
       )}
     </>
   );

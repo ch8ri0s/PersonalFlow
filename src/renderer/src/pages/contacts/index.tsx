@@ -127,13 +127,49 @@ export const ContactsPage: React.FC = () => {
   // Determine loading state
   const isLoadingContacts = loading || isSearching;
 
+  const isSearchActive = Boolean(searchQuery && searchQuery.length > 0);
+
   // Determine if we should show the empty search state (AC #4)
   const showSearchEmptyState =
-    searchQuery &&
-    searchQuery.length > 0 &&
+    isSearchActive &&
     hasSearched &&
     !isSearching &&
     displayContacts.length === 0;
+
+  const resolveExportContactIds = useCallback(
+    async (scope: ExportScope): Promise<string[]> => {
+      if (scope === 'selected') return selectedContactIds;
+      if (scope === 'filtered') {
+        // Current filter = active text search results (already in memory).
+        return searchResults?.map((r) => r.entity.id) ?? [];
+      }
+      // 'all' — fetch all Contact entity IDs from the KG. Fetch one past the
+      // cap so we can detect over-limit before the IPC schema validator rejects.
+      const response = await window.kg.entity.getByType({
+        type: 'Contact',
+        lightweight: true,
+        limit: EXPORT_MAX_CONTACTS + 1,
+      });
+      if (!response?.success) {
+        throw new Error(response?.error || 'Failed to load contact list');
+      }
+      const entities = response.data?.entities ?? [];
+      if (entities.length > EXPORT_MAX_CONTACTS) {
+        throw new Error(
+          `Cannot export ${entities.length}+ contacts. Maximum is ${EXPORT_MAX_CONTACTS} per export.`
+        );
+      }
+      return entities.map((e: { id: string }) => e.id);
+    },
+    [selectedContactIds, searchResults]
+  );
+
+  const filteredScopeHint = companyFilter
+    ? t('export.filterLimitationNote', {
+        defaultValue:
+          'Note: only the text search is applied — the company filter is not included in the exported set.',
+      })
+    : null;
 
   if (loading && (!contacts || !contacts.length)) {
     return (
@@ -160,7 +196,7 @@ export const ContactsPage: React.FC = () => {
   return (
     <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
       <PageHeader
-        title={`${tContacts('title')} · ${searchQuery ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
+        title={`${tContacts('title')} · ${isSearchActive ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
         actions={
           <div className="flex items-center gap-4">
             <CompanyFilterDropdown
@@ -214,15 +250,15 @@ export const ContactsPage: React.FC = () => {
               error={localError}
               highlightMap={searchHighlightMap}
               totalContacts={
-                searchQuery ? undefined : contactsLogic.totalContacts
+                isSearchActive ? undefined : contactsLogic.totalContacts
               }
               serverPagination={
-                searchQuery ? undefined : contactsLogic.pagination
+                isSearchActive ? undefined : contactsLogic.pagination
               }
               onServerPaginationChange={
-                searchQuery ? undefined : contactsLogic.setPagination
+                isSearchActive ? undefined : contactsLogic.setPagination
               }
-              onSortChange={searchQuery ? undefined : handleSortChange}
+              onSortChange={isSearchActive ? undefined : handleSortChange}
               onSelectedIdsChange={setSelectedContactIds}
               data-testid="page-contacts-table"
             />
@@ -238,49 +274,10 @@ export const ContactsPage: React.FC = () => {
           selectedContactIds={selectedContactIds}
           allContactsCount={contactsLogic.totalContacts}
           filteredContactsCount={
-            searchQuery && searchQuery.length > 0
-              ? (searchResults?.length ?? 0)
-              : undefined
+            isSearchActive ? (searchResults?.length ?? 0) : undefined
           }
-          filteredScopeHint={
-            companyFilter
-              ? t('export.filterLimitationNote', {
-                  defaultValue:
-                    'Note: only the text search is applied — the company filter is not included in the exported set.',
-                })
-              : null
-          }
-          resolveContactIds={async (scope: ExportScope) => {
-            if (scope === 'selected') {
-              return selectedContactIds;
-            }
-            if (scope === 'filtered') {
-              // Current filter = active text search results.
-              // Search results are already loaded in memory.
-              if (searchResults && searchResults.length > 0) {
-                return searchResults.map((r) => r.entity.id);
-              }
-              return [];
-            }
-            // 'all' — fetch all Contact entity IDs from the KG.
-            // Fetch one past the cap so we can detect and reject over-limit
-            // results before they reach the IPC schema validator. Story 10.2 P1.
-            const response = await window.kg.entity.getByType({
-              type: 'Contact',
-              lightweight: true,
-              limit: EXPORT_MAX_CONTACTS + 1,
-            });
-            if (!response?.success) {
-              throw new Error(response?.error || 'Failed to load contact list');
-            }
-            const entities = response.data?.entities ?? [];
-            if (entities.length > EXPORT_MAX_CONTACTS) {
-              throw new Error(
-                `Cannot export ${entities.length}+ contacts. Maximum is ${EXPORT_MAX_CONTACTS} per export.`
-              );
-            }
-            return entities.map((e: { id: string }) => e.id);
-          }}
+          filteredScopeHint={filteredScopeHint}
+          resolveContactIds={resolveExportContactIds}
         />
       )}
     </div>

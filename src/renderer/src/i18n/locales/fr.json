@@ -2570,9 +2570,12 @@
     "successDetail": "{{count}} contact(s) exporté(s) avec succès au format {{format}}.",
     "errorTitle": "Échec de l'export",
     "retry": "Réessayer",
-    "multiValueLabel": "Champs multi-valeurs",
-    "multiValueSemicolon": "Séparés par des points-virgules (ex. : a@b.com; c@d.com)",
-    "multiValueColumns": "Colonnes multiples (ex. : Email, Email 2, Email 3)",
+    "overLimitHint": "Réduisez votre sélection à {{max}} contacts ou moins.",
+    "filterLimitationNote": "Note : seule la recherche textuelle est appliquée — le filtre par entreprise n'est pas inclus dans l'export.",
+    "error": {
+      "noContacts": "Aucun contact à exporter.",
+      "tooMany": "Impossible d'exporter {{count}} contacts. Maximum {{max}} par export."
+    },
     "category": {
       "basic": "Informations de base",
       "contact": "Coordonnées",

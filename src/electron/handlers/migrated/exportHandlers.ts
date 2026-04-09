@@ -98,7 +98,8 @@ export function registerExportHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
       const exportDir = paths.exportsPath || app.getPath('documents');
-      const defaultPath = `${exportDir}/contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+      // Story 10.2 AC #4 / W5: filename must include "personalflow-" prefix
+      const defaultPath = `${exportDir}/personalflow-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
 
       const dialogResult = (await (dialog.showSaveDialog as any)({
         title: 'Export Contacts as CSV',

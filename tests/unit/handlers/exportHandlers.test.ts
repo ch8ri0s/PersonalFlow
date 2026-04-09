@@ -122,4 +122,33 @@ describe('Export Handlers', () => {
     );
     expect(exportChannels).toHaveLength(3);
   });
+
+  // Story 10.2 AC #4 / W5: default filename must carry the personalflow- prefix.
+  // Bypass the factory wrapper (which adds whitelist + rate-limit checks) and
+  // invoke the raw handler config directly so we can assert the dialog options.
+  it('should use "personalflow-contacts-YYYY-MM-DD.csv" as default export filename', async () => {
+    const { dialog } = await import('electron');
+    const showSaveDialog = vi.mocked(dialog.showSaveDialog);
+    showSaveDialog.mockResolvedValue({
+      canceled: true,
+      filePath: undefined,
+    } as any);
+
+    // Access the internal handler map to bypass the IPC whitelist/validation
+    // wrapper — this is intentional for unit-level testing of handler bodies.
+    const handlerConfig = (factory as any).handlers.get('export:toCsv');
+    expect(handlerConfig).toBeDefined();
+    expect(typeof handlerConfig.handler).toBe('function');
+
+    await handlerConfig.handler({
+      contact_ids: ['11111111-1111-1111-1111-111111111111'],
+      selected_fields: ['first_name'],
+    });
+
+    expect(showSaveDialog).toHaveBeenCalledTimes(1);
+    const dialogArgs = showSaveDialog.mock.calls[0][0] as any;
+    expect(dialogArgs.defaultPath).toMatch(
+      /personalflow-contacts-\d{4}-\d{2}-\d{2}\.csv$/
+    );
+  });
 });

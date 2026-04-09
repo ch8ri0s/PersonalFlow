@@ -3,7 +3,7 @@
  * useExport Hook - Manages contact export state and IPC calls
  * Story 6-7: Export Contact Graph
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 export type ExportFormat = 'vcard' | 'csv';
 
@@ -47,6 +47,16 @@ export function useExport(): UseExportReturn {
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+
+  // Track mounted state so in-flight export promises don't call setters on an
+  // unmounted component (e.g. user closes the dialog mid-export). Story 10.2 P4.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Load available fields on mount
   useEffect(() => {
@@ -95,15 +105,19 @@ export function useExport(): UseExportReturn {
           });
         }
 
+        if (!isMountedRef.current) return;
         if (response.success && response.data) {
           setResult(response.data);
         } else {
           setError(response.error || 'Export failed');
         }
       } catch (err) {
+        if (!isMountedRef.current) return;
         setError(err instanceof Error ? err.message : 'Export failed');
       } finally {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [format, selectedFields]

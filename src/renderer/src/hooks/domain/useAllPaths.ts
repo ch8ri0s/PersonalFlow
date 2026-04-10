@@ -9,6 +9,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
+import { entityDirectClient, searchClient } from '../../ipc/clients';
 import type {
   PathEntity,
   PathRelation,
@@ -89,7 +90,7 @@ const resolveEntities = async (entityIds: string[]): Promise<PathEntity[]> => {
   if (entityIds.length === 0) return [];
 
   try {
-    const result = await window.kg.entity.getBatch({ ids: entityIds });
+    const result = await entityDirectClient.getBatch({ ids: entityIds });
 
     if (!result.success || !result.data) {
       return entityIds.map((id) => ({
@@ -197,12 +198,12 @@ export const useAllPaths = (
       setSelectedPathIndex(0);
 
       try {
-        const result = (await window.kg.search.findAllPaths(
-          fromEntityId,
-          toEntityId,
-          maxDepth,
-          maxPaths
-        )) as FindAllPathsResponse;
+        const result = (await searchClient.findAllPaths({
+          from_entity_id: fromEntityId,
+          to_entity_id: toEntityId,
+          max_depth: maxDepth,
+          max_paths: maxPaths,
+        })) as FindAllPathsResponse;
 
         if (!result.success) {
           setError(result.error || 'Failed to find paths');

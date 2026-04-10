@@ -14,6 +14,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { bookmarkDirectClient } from '../../ipc/clients';
 import { useToast } from '../app/useToast';
 
 import type { SavedPathSummary, SavedPath } from '../../types/domain/savedPath';
@@ -94,7 +95,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
     setError(null);
 
     try {
-      const result = await window.kg.bookmark.getPaths();
+      const result = await bookmarkDirectClient.getPaths();
       if (result.success && result.data) {
         setSavedPaths(result.data);
       } else {
@@ -122,7 +123,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
 
       setIsSaving(true);
       try {
-        const result = await window.kg.bookmark.savePath({
+        const result = await bookmarkDirectClient.savePath({
           path,
           name: options?.name,
           notes: options?.notes,
@@ -168,7 +169,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
   const deletePath = useCallback(
     async (pathId: string): Promise<boolean> => {
       try {
-        const result = await window.kg.bookmark.deletePath({ pathId });
+        const result = await bookmarkDirectClient.deletePath({ pathId });
 
         if (result.success) {
           setSavedPaths((prev) => prev.filter((p) => p.id !== pathId));
@@ -191,7 +192,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
    */
   const validatePath = useCallback(async (pathId: string): Promise<boolean> => {
     try {
-      const result = await window.kg.bookmark.validatePath({ pathId });
+      const result = await bookmarkDirectClient.validatePath({ pathId });
       return result.success && result.data?.isValid === true;
     } catch {
       return false;
@@ -207,7 +208,7 @@ export function useSavedPaths(): UseSavedPathsReturn {
       updates: { name?: string; notes?: string }
     ): Promise<SavedPathResult | null> => {
       try {
-        const result = await window.kg.bookmark.updatePath({
+        const result = await bookmarkDirectClient.updatePath({
           pathId,
           ...updates,
         });

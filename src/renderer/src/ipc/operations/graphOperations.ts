@@ -24,27 +24,25 @@ export interface NavigationDirectOperations {
     entityId: string;
     entityType: 'Contact' | 'Company';
     entityName?: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get recently visited entities */
   getRecent: (params?: {
     limit?: number;
     entityType?: 'Contact' | 'Company';
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any[]>>;
 
   /** Get frequently visited entities */
   getFrequent: (params?: {
     limit?: number;
     entityType?: 'Contact' | 'Company';
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any[]>>;
 
   /** Clear all navigation history */
-  clearHistory: () => Promise<ServiceResult<unknown>>;
+  clearHistory: () => Promise<ServiceResult<any>>;
 
   /** Remove a single entry from navigation history */
-  removeEntry: (params: {
-    entityId: string;
-  }) => Promise<ServiceResult<unknown>>;
+  removeEntry: (params: { entityId: string }) => Promise<ServiceResult<any>>;
 }
 
 // =============================================================================
@@ -61,26 +59,26 @@ export interface BookmarkDirectOperations {
     path: string[];
     name?: string;
     notes?: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get all saved paths */
-  getPaths: () => Promise<ServiceResult<unknown>>;
+  getPaths: () => Promise<ServiceResult<any[]>>;
 
   /** Get a specific saved path */
-  getPath: (params: { pathId: string }) => Promise<ServiceResult<unknown>>;
+  getPath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
 
   /** Delete a saved path */
-  deletePath: (params: { pathId: string }) => Promise<ServiceResult<unknown>>;
+  deletePath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
 
   /** Validate that a saved path's entities still exist */
-  validatePath: (params: { pathId: string }) => Promise<ServiceResult<unknown>>;
+  validatePath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
 
   /** Update a saved path's metadata */
   updatePath: (params: {
     pathId: string;
     name?: string;
     notes?: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 }
 
 // =============================================================================
@@ -98,38 +96,35 @@ export interface RelationDirectOperations {
     to: string;
     type: string;
     properties?: Record<string, unknown>;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get a relation by ID */
-  get: (id: string) => Promise<ServiceResult<unknown>>;
+  get: (id: string) => Promise<ServiceResult<any>>;
 
   /** Delete a relation by ID */
-  delete: (id: string) => Promise<ServiceResult<unknown>>;
+  delete: (id: string) => Promise<ServiceResult<any>>;
 
   /** Find relations from an entity with a specific type */
   findRelations: (params: {
     fromEntityId: string;
     relationType: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Traverse the graph from an entity */
   traverse: (
     entityId: string,
     options?: Record<string, unknown>
-  ) => Promise<ServiceResult<unknown>>;
+  ) => Promise<ServiceResult<any>>;
 
   /** Get the network around an entity up to N degrees */
-  network: (
-    entityId: string,
-    degrees?: number
-  ) => Promise<ServiceResult<unknown>>;
+  network: (entityId: string, degrees?: number) => Promise<ServiceResult<any>>;
 
   /** Query relations with flexible filters */
-  query: (params: {
+  query: (params?: {
     from_entity_id?: string | string[];
     to_entity_id?: string | string[];
     relation_type?: string;
     limit?: number;
     offset?: number;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 }

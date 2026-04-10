@@ -407,38 +407,38 @@ export interface WorkflowContactOperations {
  * Entity operations used by contact hooks (via window.kg.entity.*).
  */
 export interface EntityDirectOperations {
-  get: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+  get: (params: { id: string }) => Promise<ServiceResult<any>>;
   update: (params: {
     id: string;
     updates: Record<string, unknown>;
-  }) => Promise<ServiceResult<unknown>>;
-  delete: (params: { id: string }) => Promise<ServiceResult<unknown>>;
-  getCascadeImpact: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
+  delete: (params: { id: string }) => Promise<ServiceResult<any>>;
+  getCascadeImpact: (params: { id: string }) => Promise<ServiceResult<any>>;
   restore: (params: {
     id: string;
     deletedAt: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
   getByType: (params: {
     type: string;
     lightweight?: boolean;
     limit?: number;
     offset?: number;
-  }) => Promise<ServiceResult<{ entities: unknown[]; total: number }>>;
+  }) => Promise<ServiceResult<{ entities: any[]; total: number }>>;
 
   /** Create a new entity of the specified type */
   create: (params: {
     type: string;
     data: Record<string, unknown>;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get navigation (previous/next) for an entity */
   navigation: (params: {
     currentId: string;
     type?: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get multiple entities by their IDs */
-  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<unknown>>;
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }
 
 /**
@@ -450,7 +450,7 @@ export interface SearchOperations {
     query: string;
     entityTypes?: string[];
     limit?: number;
-  }) => Promise<ServiceResult<unknown[]>>;
+  }) => Promise<ServiceResult<any[]>>;
 
   /** Semantic search across entities */
   semantic: (params: {
@@ -460,14 +460,14 @@ export interface SearchOperations {
     threshold?: number;
     use_embeddings?: boolean;
     include_relations?: boolean;
-  }) => Promise<ServiceResult<unknown[]>>;
+  }) => Promise<ServiceResult<any[]>>;
 
   /** Find shortest path between two entities */
   findPath: (params: {
     from_entity_id: string;
     to_entity_id: string;
     max_depth?: number;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Find all paths between two entities */
   findAllPaths: (params: {
@@ -475,12 +475,12 @@ export interface SearchOperations {
     to_entity_id: string;
     max_depth?: number;
     max_paths?: number;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get connection degree counts for an entity */
   getConnectionDegrees: (params: {
     entity_id: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 
   /** Get connections at a specific degree */
   getConnectionsByDegree: (params: {
@@ -488,7 +488,7 @@ export interface SearchOperations {
     degree: 2 | 3;
     limit?: number;
     offset?: number;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<any>>;
 }
 
 /**

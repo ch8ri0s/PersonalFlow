@@ -119,9 +119,9 @@ export function registerContactCompanyHandlers(
       }
 
       logger.info('Company changed successfully for contact', {
-        contactId: params.contact_id,
-        companyId: companyEntity.id,
-        relationId: relation.id,
+        contact_id: params.contact_id,
+        company_id: companyEntity.id,
+        relation_id: relation.id,
       });
 
       return {

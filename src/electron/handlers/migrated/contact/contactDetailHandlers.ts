@@ -573,7 +573,7 @@ export function registerContactDetailHandlers(
       };
 
       logger.debug('Contact detail fetched successfully', {
-        contactId: params.id,
+        contact_id: params.id,
         emailCount: contact.emails.length,
         phoneCount: contact.phones.length,
         employmentCount: employment.length,
@@ -603,8 +603,8 @@ export function registerContactDetailHandlers(
       is_current?: boolean;
     }) => {
       logger.debug('Updating employment', {
-        contactId: params.contact_id,
-        relationId: params.relation_id,
+        contact_id: params.contact_id,
+        relation_id: params.relation_id,
       });
 
       // Validate required services
@@ -625,8 +625,8 @@ export function registerContactDetailHandlers(
       );
       if (!relationResult.success || !relationResult.data) {
         logger.warn('Employment relation not found', {
-          contactId: params.contact_id,
-          relationId: params.relation_id,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
         });
         return {
           success: false,
@@ -637,9 +637,9 @@ export function registerContactDetailHandlers(
       const relation = relationResult.data;
       if (relation.from_entity_id !== params.contact_id) {
         logger.warn('Attempted to update employment for wrong contact', {
-          contactId: params.contact_id,
-          relationId: params.relation_id,
-          actualFromEntityId: relation.from_entity_id,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
+          actual_from_entity_id: relation.from_entity_id,
         });
         return {
           success: false,
@@ -651,9 +651,9 @@ export function registerContactDetailHandlers(
         logger.warn(
           'Attempted to update non-employment relation as employment',
           {
-            contactId: params.contact_id,
-            relationId: params.relation_id,
-            actualRelationType: relation.relation_type,
+            contact_id: params.contact_id,
+            relation_id: params.relation_id,
+            actual_relation_type: relation.relation_type,
           }
         );
         return {
@@ -677,8 +677,8 @@ export function registerContactDetailHandlers(
 
       if (!result.success) {
         logger.error('Failed to update employment', {
-          contactId: params.contact_id,
-          relationId: params.relation_id,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
           error: result.error,
         });
         return {
@@ -688,8 +688,8 @@ export function registerContactDetailHandlers(
       }
 
       logger.info('Employment updated successfully', {
-        contactId: params.contact_id,
-        relationId: params.relation_id,
+        contact_id: params.contact_id,
+        relation_id: params.relation_id,
       });
 
       return {

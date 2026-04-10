@@ -31,7 +31,7 @@ export function registerContactNotesHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Getting notes for contact', {
-        contactId: params.contact_id,
+        contact_id: params.contact_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
@@ -193,7 +193,7 @@ export function registerContactNotesHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Propagating entity rename to backlinks', {
-        entityId: params.entity_id,
+        entity_id: params.entity_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {

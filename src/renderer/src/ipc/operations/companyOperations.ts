@@ -186,6 +186,48 @@ export interface CompanyOperations {
   createFromSuggestions: (
     suggestions: Array<{ name: string; domain?: string }>
   ) => Promise<ServiceResult<{ created: number; skipped: number }>>;
+
+  /**
+   * Get job progress for a company intelligence job
+   * Channel: company:getJobProgress
+   */
+  getJobProgress: (params: {
+    jobId: string;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Enqueue bulk enrichment job for companies
+   * Channel: company:enqueueBulkEnrichment
+   */
+  enqueueBulkEnrichment: (params: {
+    companyIds: string[];
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
+
+  /**
+   * Enhance a single company with AI
+   * Channel: company:enhanceWithAI
+   */
+  enhanceWithAI: (
+    id: string
+  ) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Enqueue a deduplication scan job
+   * Channel: company:enqueueDeduplicationScan
+   */
+  enqueueDeduplicationScan: (params: {
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
+
+  /**
+   * Enqueue company extraction from contacts
+   * Channel: company:enqueueCompanyExtraction
+   */
+  enqueueCompanyExtraction: (params: {
+    contactIds: string[];
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
 }
 
 /**

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { mergeDirectClient } from '../../ipc/clients';
 import { extractErrorMessage, handleApiResponse } from './utils';
 import type { MergeResult, ExecuteMergeParams } from './types';
 
@@ -23,7 +24,7 @@ export const useMergeExecution = (
       setError(null);
 
       try {
-        const response = await window.kg.merge.execute({
+        const response = await mergeDirectClient.execute({
           primaryEntityId: params.primaryEntityId,
           duplicateEntityIds: params.duplicateEntityIds,
           fieldSelections: params.fieldSelections,
@@ -31,7 +32,7 @@ export const useMergeExecution = (
         });
 
         const { data, error: responseError } = handleApiResponse<MergeResult>(
-          response,
+          response as any,
           'Failed to execute merge'
         );
 

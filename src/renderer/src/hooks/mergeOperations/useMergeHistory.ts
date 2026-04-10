@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { mergeDirectClient } from '../../ipc/clients';
 import {
   extractErrorMessage,
   handleApiResponse,
@@ -34,7 +35,7 @@ export const useMergeHistory = (): UseMergeHistoryReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.merge.getHistory({
+      const response: any = await mergeDirectClient.getHistory({
         entityId: params?.entityId,
         limit: params?.limit ?? 50,
         offset: params?.offset ?? 0,
@@ -75,7 +76,7 @@ export const useMergeHistory = (): UseMergeHistoryReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.merge.getRecent(limit ?? 10);
+      const response: any = await mergeDirectClient.getRecent(limit ?? 10);
 
       const { data, error: responseError } = handleApiResponse(
         response,

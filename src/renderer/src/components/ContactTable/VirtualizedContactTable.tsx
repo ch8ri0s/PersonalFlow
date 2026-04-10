@@ -29,6 +29,7 @@ import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { contactClient } from '../../ipc/clients';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -159,7 +160,7 @@ export const VirtualizedContactTable: React.FC<
   // Fetch available tags when tags dialog opens
   useEffect(() => {
     if (bulkTagsDialogOpen || bulkRemoveTagsDialogOpen) {
-      window.kg.contact
+      contactClient
         .getAvailableTags({ limit: 50 })
         .then((result: { success: boolean; data?: { tags: string[] } }) => {
           if (result?.success && result.data?.tags) {

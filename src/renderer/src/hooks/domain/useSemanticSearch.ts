@@ -13,6 +13,7 @@
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { logger } from '../../utils/logger';
+import { searchClient } from '../../ipc/clients';
 
 /**
  * Entity types supported by semantic search
@@ -151,10 +152,10 @@ export function useSemanticSearch(
         logger.debug('Falling back to text search', { query });
 
         // Use full-text search as fallback
-        const result = await window.kg.search.fullText(
+        const result = await searchClient.fullText({
           query,
-          mergedOptions.entityTypes
-        );
+          entityTypes: mergedOptions.entityTypes,
+        });
 
         const duration = performance.now() - startTime;
         setSearchDurationMs(duration);
@@ -216,7 +217,8 @@ export function useSemanticSearch(
         // Call semantic search IPC
         // Note: use_embeddings and include_relations are not in the schema
         // Backend always uses embeddings when available, relations are not returned
-        const result = await window.kg.search.semantic(query, {
+        const result = await searchClient.semantic({
+          query,
           entity_types: mergedOptions.entityTypes,
           limit: mergedOptions.limit,
           threshold: mergedOptions.threshold,

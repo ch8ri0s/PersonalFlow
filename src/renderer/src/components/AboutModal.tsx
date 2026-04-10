@@ -16,6 +16,7 @@ import {
 } from './ui';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
+import { versionDirectClient, systemClient } from '../ipc/clients';
 
 // Declare fetch for TypeScript
 declare const fetch: typeof globalThis.fetch;
@@ -61,9 +62,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   const loadAppInfo = async () => {
     try {
-      const response = await window.kg.version.getInfo();
+      const response = await versionDirectClient.getInfo();
       // Handler returns { success, data } format
-      const info = response.data || response;
+      const info = (response.data || response) as any;
       const systemInfo: SystemInfo = {
         version: info.current || info.version || 'Unknown',
         isDev: info.isDev || false,
@@ -151,7 +152,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
     try {
       // Check for updates via version check service
-      const versionInfo = await window.kg.version.check();
+      const versionInfo = (await versionDirectClient.check()) as any;
 
       if (versionInfo && versionInfo.updateAvailable) {
         setLatestRelease({
@@ -216,13 +217,12 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   const handleDownloadUpdate = () => {
     if (latestRelease?.html_url) {
-      window.kg.invoke('system:openExternal', latestRelease.html_url);
+      systemClient.openExternal({ url: latestRelease.html_url });
     } else {
       // Fallback to personalflow.ai download page
-      window.kg.invoke(
-        'system:openExternal',
-        `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
-      );
+      systemClient.openExternal({
+        url: `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`,
+      });
     }
   };
 
@@ -400,10 +400,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     variant="ghost"
                     className="justify-start"
                     onClick={() =>
-                      window.kg.invoke(
-                        'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow'
-                      )
+                      systemClient.openExternal({
+                        url: 'https://github.com/ch8ri0s/PersonalFlow',
+                      })
                     }
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
@@ -413,10 +412,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     variant="ghost"
                     className="justify-start"
                     onClick={() =>
-                      window.kg.invoke(
-                        'system:openExternal',
-                        `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
-                      )
+                      systemClient.openExternal({
+                        url: `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`,
+                      })
                     }
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
@@ -426,10 +424,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     variant="ghost"
                     className="justify-start"
                     onClick={() =>
-                      window.kg.invoke(
-                        'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow/issues'
-                      )
+                      systemClient.openExternal({
+                        url: 'https://github.com/ch8ri0s/PersonalFlow/issues',
+                      })
                     }
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />

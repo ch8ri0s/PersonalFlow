@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
+import { bulkImportClient } from '../../../ipc/clients';
 
 interface ColumnMapping {
   csv_column_name: string;
@@ -35,20 +36,18 @@ export const useColumnMapping = ({
     setAutoDetectError(null);
 
     try {
-      const result = await window.kg.invoke(
-        'bulk-import:auto-detect-mappings',
-        {
-          csv_columns: csvColumns,
-        }
-      );
+      const result = await bulkImportClient['auto-detect-mappings']({
+        csvColumns,
+      });
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to auto-detect mappings');
       }
 
-      const mappingsArray = Array.isArray(result.data)
-        ? result.data
-        : result.data?.mappings || [];
+      const resultData = result.data as any;
+      const mappingsArray = Array.isArray(resultData)
+        ? resultData
+        : resultData?.mappings || [];
 
       const detectedMappings: ColumnMapping[] = mappingsArray.map((m: any) => ({
         csv_column_name: m.csv_column_name,

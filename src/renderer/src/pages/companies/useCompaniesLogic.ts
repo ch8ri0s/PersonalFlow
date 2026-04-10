@@ -11,6 +11,7 @@ import { Company } from '../../types';
 import { useCompanies } from '../../hooks';
 import { analyticsService } from '../../services/AnalyticsService';
 import { logger } from '../../utils/logger';
+import { companyClient } from '../../ipc/clients';
 import { useUIStore } from '../../stores/uiStore';
 
 export interface OrphanScanResult {
@@ -87,13 +88,14 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   const scanForOrphans = useCallback(async () => {
     try {
       setIsScanning(true);
-      const result = await window.kg.invoke('company:deleteOrphans', {
+      const result = await companyClient.deleteOrphans({
         dryRun: true,
       });
       if (result.success) {
+        const data = result.data as any;
         setOrphanScan({
-          count: result.data.count,
-          companies: result.data.companies,
+          count: data.count,
+          companies: data.companies,
         });
       } else {
         logger.error('Failed to scan for orphans', { error: result.error });
@@ -110,11 +112,12 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   const deleteOrphans = useCallback(async (): Promise<number> => {
     try {
       setIsDeletingOrphans(true);
-      const result = await window.kg.invoke('company:deleteOrphans', {
+      const result = await companyClient.deleteOrphans({
         dryRun: false,
       });
       if (result.success) {
-        const deleted = result.data.deleted ?? 0;
+        const data = result.data as any;
+        const deleted = data?.deleted ?? 0;
         setOrphanScan(null);
         clearCache();
         await refetch();
@@ -149,21 +152,22 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
       logger.debug('Starting AI company processing from contacts');
 
       // Use unified data service for company processing
-      const result = await window.kg.invoke('company:processAllContacts');
+      const result = await companyClient.processAllContacts();
 
       if (result.success) {
+        const data = result.data as any;
         logger.debug('AI Processing completed', {
-          processed: result.data.processed,
-          companiesCreated: result.data.companiesCreated,
-          employmentsCreated: result.data.employmentsCreated,
+          processed: data.processed,
+          companiesCreated: data.companiesCreated,
+          employmentsCreated: data.employmentsCreated,
         });
 
         // Track completion analytics
         analyticsService.trackEvent('company_ai_processing_completed', {
           source: 'companies_overview',
-          processed: result.data.processed,
-          companiesCreated: result.data.companiesCreated,
-          employmentsCreated: result.data.employmentsCreated,
+          processed: data.processed,
+          companiesCreated: data.companiesCreated,
+          employmentsCreated: data.employmentsCreated,
           success: true,
         });
 
@@ -171,12 +175,9 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
         await refetch();
 
         // Log success message
-        if (
-          result.data.companiesCreated > 0 ||
-          result.data.employmentsCreated > 0
-        ) {
+        if (data.companiesCreated > 0 || data.employmentsCreated > 0) {
           logger.debug('AI processing results', {
-            message: `AI processed ${result.data.processed} contacts, created ${result.data.companiesCreated} companies and ${result.data.employmentsCreated} employment records`,
+            message: `AI processed ${data.processed} contacts, created ${data.companiesCreated} companies and ${data.employmentsCreated} employment records`,
           });
         }
       } else {

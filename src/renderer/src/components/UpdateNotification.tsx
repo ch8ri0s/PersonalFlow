@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
+import { versionDirectClient } from '../ipc/clients';
 import {
   useUpdateNotification,
   type UpdateInfo,
@@ -43,7 +44,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   const handleOpenGitHub = async () => {
     try {
-      await window.kg.version.openReleases();
+      await versionDirectClient.openReleases();
     } catch (error) {
       logger.error(
         'Failed to open releases page:',

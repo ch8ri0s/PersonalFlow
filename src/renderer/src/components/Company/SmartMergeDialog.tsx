@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '../../ui';
 import { logger } from '../../utils/logger';
+import { workflowContactClient } from '../../ipc/clients';
 import { FieldComparison } from './FieldComparison';
 import { MergeOverview } from './MergeOverview';
 import { MergeStrategySelector } from './MergeStrategySelector';
@@ -95,7 +96,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
     try {
       setIsMerging(true);
 
-      const result = await window.kg.workflow.mergeEntities({
+      const result = await workflowContactClient.mergeEntities({
         primaryEntityId: duplicateData.primaryCompany.id,
         duplicateEntityIds: [duplicateData.duplicateCompany.id],
       });

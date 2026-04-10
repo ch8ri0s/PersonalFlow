@@ -15,6 +15,7 @@ import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
 import { useUIStore } from '../../stores/uiStore';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { CommandItem } from './CommandPaletteItems';
+import { searchClient } from '../../ipc/clients';
 
 // Available commands when user types "/"
 export const COMMANDS: CommandItem[] = [
@@ -171,14 +172,16 @@ export const useCommandPaletteLogic = (
       (async () => {
         try {
           // IPC schema for kg:search:semantic uses snake_case param names
-          const res = await window.kg.search.semantic(inputValue.trim(), {
+          const res = await searchClient.semantic({
+            query: inputValue.trim(),
             entity_types: ['Contact', 'Company'],
             limit: 5,
           });
 
           if (!cancelled && res.success && res.data) {
+            const resData = res.data as any;
             const semanticData: ContactSearchResult[] = (
-              Array.isArray(res.data) ? res.data : res.data.results || []
+              Array.isArray(resData) ? resData : resData.results || []
             ).map((item: any) => ({
               entity: {
                 id: item.entity?.id || item.id,

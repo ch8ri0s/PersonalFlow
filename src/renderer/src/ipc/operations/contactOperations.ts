@@ -455,6 +455,20 @@ export interface EntityDirectOperations {
 }
 
 /**
+ * Entity invoke operations (via window.kg.invoke('entity:*')).
+ * These are NOT direct API calls — they use the invoke channel pattern.
+ */
+export interface EntityInvokeOperations {
+  /** Update a note entity */
+  updateNote: (params: {
+    noteId: string;
+    content?: string;
+    title?: string;
+    format?: string;
+  }) => Promise<ServiceResult<any>>;
+}
+
+/**
  * Search operations used by contact hooks.
  * Channel: kg:search:METHOD
  */

@@ -122,7 +122,9 @@ export interface CompanyOperations {
    * Get contacts associated with a company
    * Channel: company:getContacts
    */
-  getContacts: (companyId: string) => Promise<ServiceResult<Contact[]>>;
+  getContacts: (
+    companyIdOrParams: string | { companyId: string; includeFormer?: boolean }
+  ) => Promise<ServiceResult<Contact[]>>;
 
   /**
    * Get notes associated with a company

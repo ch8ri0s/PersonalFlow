@@ -17,6 +17,7 @@ import SettingsSelect from '../components/SettingsSelect';
 import type { ColorPalette } from '../components/PalettePicker';
 import type { DisplayDensity } from '../../../hooks/app/useDisplayDensity';
 import { logger } from '../../../utils/logger';
+import { versionDirectClient } from '../../../ipc/clients';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type { DisplayDensity };
@@ -58,7 +59,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
 
   // Load app version on mount
   useEffect(() => {
-    window.kg.version
+    versionDirectClient
       .getInfo()
       .then((response: any) => {
         const info = response?.data ?? response;
@@ -73,7 +74,7 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
     setIsCheckingUpdate(true);
     setUpdateCheckResult('none');
     try {
-      const result = await window.kg.version.check();
+      const result = (await versionDirectClient.check()) as any;
       const data = result?.data ?? result;
       if (data?.updateAvailable) {
         setUpdateCheckResult('available');

@@ -214,27 +214,35 @@ export interface AnalyticsOperations {
 export interface BulkImportOperations {
   /** Upload a CSV file for bulk import */
   'upload-csv': (params: {
-    filePath: string;
-    options?: Record<string, unknown>;
+    fileContent: string;
+    fileName: string;
+    maxPreviewRows?: number;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Configure column-to-field mapping for an import session */
   'configure-mapping': (params: {
     sessionId: string;
-    mapping: Record<string, unknown>;
+    mappings: unknown[] | Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Validate the import data before execution */
-  validate: (params: { sessionId: string }) => Promise<ServiceResult<unknown>>;
+  validate: (params: {
+    sessionId: string;
+    mappings?: unknown[];
+    checkDuplicates?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
 
   /** Execute the import with optional configuration */
   execute: (params: {
     sessionId: string;
+    mappings?: unknown[];
+    importOptions?: Record<string, unknown>;
     options?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get import history with optional limit */
   'get-history': (params?: {
+    status?: string;
     limit?: number;
   }) => Promise<ServiceResult<unknown>>;
 
@@ -245,13 +253,16 @@ export interface BulkImportOperations {
 
   /** Generate an error report for a completed import */
   'generate-error-report': (params: {
-    sessionId: string;
+    sessionId?: string;
+    validationResult?: unknown;
+    outputPath?: string;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Auto-detect column-to-field mappings from CSV headers */
   'auto-detect-mappings': (params: {
-    sessionId: string;
-    headers: string[];
+    sessionId?: string;
+    headers?: string[];
+    csvColumns?: string[];
   }) => Promise<ServiceResult<unknown>>;
 }
 
@@ -298,7 +309,9 @@ export interface ExportOperations {
 export interface ConnectorOperations {
   /** Get recent sync history for a connector */
   'get-recent-syncs': (params: {
-    connectorId: string;
+    connectorId?: string;
+    name?: string;
+    limit?: number;
   }) => Promise<ServiceResult<unknown>>;
 }
 

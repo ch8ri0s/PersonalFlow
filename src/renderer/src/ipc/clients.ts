@@ -35,6 +35,7 @@ import type {
   ContactBatchOperations,
   WorkflowContactOperations,
   EntityDirectOperations,
+  EntityInvokeOperations,
   SearchOperations,
   SystemOperations,
 } from './operations/contactOperations';
@@ -404,6 +405,17 @@ export const workflowContactClient = createIPCClient<WorkflowContactOperations>(
  * Used for generic entity CRUD (delete, restore, getCascadeImpact, update, getByType).
  */
 export const entityDirectClient = createDirectIPCClient<EntityDirectOperations>(
+  'entity',
+  defaultConfig
+);
+
+/**
+ * Entity Invoke Client
+ *
+ * Handles entity:* channels via invoke pattern.
+ * Used for operations like entity:updateNote that are not in the direct API.
+ */
+export const entityInvokeClient = createIPCClient<EntityInvokeOperations>(
   'entity',
   defaultConfig
 );

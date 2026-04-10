@@ -189,15 +189,6 @@ export interface ContactOperations {
   autoTag: (contactId: string) => Promise<ServiceResult<string[]>>;
 
   /**
-   * Merge duplicate contacts
-   * Channel: contact:mergeDuplicate
-   */
-  mergeDuplicate: (params: {
-    duplicateId: string;
-    customMerge?: Partial<CreateContactInput>;
-  }) => Promise<ServiceResult<Contact>>;
-
-  /**
    * Change company for a contact — closes previous employment
    * Channel: contact:changeCompany
    */

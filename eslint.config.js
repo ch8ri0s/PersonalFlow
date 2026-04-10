@@ -284,7 +284,6 @@ export default [
       'src/renderer/src/components/Drawer/**/*',
       'src/renderer/src/components/EngagementMetrics.tsx',
       'src/renderer/src/components/FeedbackWidget.tsx',
-      'src/renderer/src/components/MergeContactDialog.tsx',
       'src/renderer/src/components/RelationshipGraph/**/*',
       'src/renderer/src/components/ServiceStatusDebug.tsx',
       'src/renderer/src/components/SidePanel/**/*',

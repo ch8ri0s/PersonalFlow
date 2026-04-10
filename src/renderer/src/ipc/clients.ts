@@ -287,6 +287,24 @@ export const settingsDirectClient =
   createDirectIPCClient<SettingsDirectOperations>('settings', settingsConfig);
 
 /**
+ * Relation Direct Client
+ *
+ * Provides direct access to window.kg.relation methods.
+ */
+export const relationDirectClient = createDirectIPCClient<{
+  traverse: (...args: any[]) => Promise<any>;
+}>('relation', defaultConfig);
+
+/**
+ * Search Direct Client
+ *
+ * Provides direct access to window.kg.search methods.
+ */
+export const searchDirectClient = createDirectIPCClient<{
+  companyDashboard: (params: any) => Promise<any>;
+}>('search', defaultConfig);
+
+/**
  * Create a custom IPC client with specific configuration
  *
  * Use this when you need a client with different settings

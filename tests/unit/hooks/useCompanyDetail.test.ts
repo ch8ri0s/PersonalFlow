@@ -582,7 +582,12 @@ describe('useCompanyDetail', () => {
   });
 
   describe('handleDelete', () => {
-    it('should show toast error when called', async () => {
+    it('should delete company and show success toast', async () => {
+      // Setup entity.delete mock
+      (window as any).kg.entity.delete = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
@@ -593,12 +598,38 @@ describe('useCompanyDetail', () => {
         await result.current.handleDelete();
       });
 
-      expect(mockToastApi.error).toHaveBeenCalledWith(
-        'companies.deleteFunctionalityComingSoon'
+      expect((window as any).kg.entity.delete).toHaveBeenCalledWith({
+        id: 'company-1',
+      });
+      expect(mockToastApi.success).toHaveBeenCalledWith(
+        'companies.companyDeleted'
       );
     });
 
+    it('should show error toast on delete failure', async () => {
+      (window as any).kg.entity.delete = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Delete failed',
+      });
+
+      const { result } = renderHook(() => useCompanyDetail('company-1'));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+
+      expect(mockToastApi.error).toHaveBeenCalledWith('Delete failed');
+    });
+
     it('should return a promise', async () => {
+      (window as any).kg.entity.delete = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {

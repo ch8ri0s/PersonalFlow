@@ -398,10 +398,8 @@
     "productName": "PersonalFLOW",
     "icon": "assets/icon.icns",
     "publish": {
-      "provider": "github",
-      "owner": "ch8ri0s",
-      "repo": "personalflow-releases",
-      "releaseType": "release"
+      "provider": "generic",
+      "url": "https://www.personalflow.ai/update"
     },
     "mac": {
       "category": "public.app-category.productivity",

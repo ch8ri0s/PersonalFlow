@@ -69,6 +69,17 @@ import type {
   BookmarkDirectOperations,
   RelationDirectOperations,
 } from './operations/graphOperations';
+import type {
+  VersionDirectOperations,
+  UserDirectOperations,
+  ActivityDirectOperations,
+  PrivacyOperations,
+  AnalyticsOperations,
+  BulkImportOperations,
+  ExportOperations,
+  ConnectorOperations,
+  AppOperations,
+} from './operations/miscOperations';
 
 /**
  * Default configuration for all clients
@@ -494,6 +505,98 @@ export const aiClient = createIPCClient<AIHardwareOperations>(
   'ai',
   defaultConfig
 );
+
+/**
+ * Version Direct Client
+ *
+ * Provides direct access to window.kg.version methods.
+ * Used for update checking, downloading, and installation.
+ */
+export const versionDirectClient =
+  createDirectIPCClient<VersionDirectOperations>('version', defaultConfig);
+
+/**
+ * User Direct Client
+ *
+ * Provides direct access to window.kg.user methods.
+ * Used for user profile, preferences, and onboarding.
+ */
+export const userDirectClient = createDirectIPCClient<UserDirectOperations>(
+  'user',
+  defaultConfig
+);
+
+/**
+ * Activity Direct Client
+ *
+ * Provides direct access to window.kg.activity methods.
+ * Used for background activity tracking and management.
+ */
+export const activityDirectClient =
+  createDirectIPCClient<ActivityDirectOperations>('activity', defaultConfig);
+
+/**
+ * Privacy Client
+ *
+ * Provides type-safe access to privacy operations.
+ * Channel pattern: kg:privacy:${methodName}
+ */
+export const privacyClient = createIPCClient<PrivacyOperations>(
+  'kg:privacy',
+  defaultConfig
+);
+
+/**
+ * Analytics Client
+ *
+ * Provides type-safe access to analytics operations.
+ * Channel pattern: analytics:${methodName}
+ */
+export const analyticsClient = createIPCClient<AnalyticsOperations>(
+  'analytics',
+  defaultConfig
+);
+
+/**
+ * BulkImport Client
+ *
+ * Provides type-safe access to bulk import operations.
+ * Channel pattern: bulk-import:${methodName}
+ */
+export const bulkImportClient = createIPCClient<BulkImportOperations>(
+  'bulk-import',
+  defaultConfig
+);
+
+/**
+ * Export Client
+ *
+ * Provides type-safe access to export operations.
+ * Channel pattern: export:${methodName}
+ */
+export const exportClient = createIPCClient<ExportOperations>(
+  'export',
+  defaultConfig
+);
+
+/**
+ * Connector Client
+ *
+ * Provides type-safe access to connector operations.
+ * Channel pattern: connector:${methodName}
+ */
+export const connectorClient = createIPCClient<ConnectorOperations>(
+  'connector',
+  defaultConfig
+);
+
+/**
+ * App Client
+ *
+ * Provides type-safe access to app-level operations.
+ * Channel pattern: app:${methodName}
+ */
+export const appClient = createIPCClient<AppOperations>('app', defaultConfig);
 
 /**
  * Create a custom IPC client with specific configuration

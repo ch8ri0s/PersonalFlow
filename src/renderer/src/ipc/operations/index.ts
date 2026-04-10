@@ -92,3 +92,16 @@ export type {
   UndoResult,
   CanUndoResult,
 } from './mergeOperations';
+
+// Misc Operations (Architecture Correction Step 4)
+export type {
+  VersionDirectOperations,
+  UserDirectOperations,
+  ActivityDirectOperations,
+  PrivacyOperations,
+  AnalyticsOperations,
+  BulkImportOperations,
+  ExportOperations,
+  ConnectorOperations,
+  AppOperations,
+} from './miscOperations';

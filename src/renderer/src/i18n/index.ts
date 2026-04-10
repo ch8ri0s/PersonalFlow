@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 // Import translation files
 import enTranslations from './locales/en.json';
 import frTranslations from './locales/fr.json';
+import { settingsClient } from '../ipc/clients';
 
 // Available languages
 export const SUPPORTED_LANGUAGES = {
@@ -132,13 +133,13 @@ export const initializeLanguageFromSettings = async () => {
 
     // Then try to load from database settings (may not be ready yet)
     try {
-      const result = await window.kg.invoke('kg:settings:get-all');
+      const result = await settingsClient['get-all']();
       if (result?.success && result.data?.['app.language']) {
-        const language = result.data['app.language'];
+        const language = result.data['app.language'] as string;
         if (Object.keys(SUPPORTED_LANGUAGES).includes(language)) {
           logger.info(
             '[i18n] Initializing language from database settings:',
-            language
+            { language }
           );
           await i18n.changeLanguage(language);
           // Sync to localStorage

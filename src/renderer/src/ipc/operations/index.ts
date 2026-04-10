@@ -52,6 +52,14 @@ export type {
   DuplicateScanResult,
 } from './duplicateOperations';
 
+// Settings Operations (Architecture Correction Step 4.1)
+export type {
+  SettingsOperations,
+  SettingsDirectOperations,
+  DatabaseInfo,
+  EncryptionStatus,
+} from './settingsOperations';
+
 // Merge Operations (Feature: 002-dedup-merge-optimization)
 export type {
   MergeOperations,

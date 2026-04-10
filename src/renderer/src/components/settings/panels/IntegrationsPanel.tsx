@@ -31,6 +31,7 @@ import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtens
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
+import { settingsClient } from '../../../ipc/clients';
 
 /** LinkedIn extension card — sideloading UI instead of OAuth */
 const LinkedInExtensionCard: FC<{
@@ -383,10 +384,10 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       if (serviceId === 'macContacts') {
         try {
           const [importAtResult, dismissedResult] = await Promise.all([
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get( {
               key: 'macContacts.lastImportAt',
             }),
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get( {
               key: 'macContacts.importDismissed',
             }),
           ]);

@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
+import { settingsClient } from '../../ipc/clients';
 
 export interface Settings {
   // General Settings
@@ -171,12 +172,15 @@ export const useSettings = (
   const loadSettings = useCallback(async () => {
     try {
       setIsLoading(true);
-      const result = await window.kg.invoke('kg:settings:get-all');
+      const result = await settingsClient['get-all']();
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);
         logger.debug('Settings loaded:', mappedSettings);
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
+      } else if (!result.success) {
+        logger.error('Failed to load settings:', { error: result.error });
+        showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
       }
     } catch (error) {
       logger.error('Failed to load settings:', error as any);
@@ -205,7 +209,7 @@ export const useSettings = (
           plainSettings[key] = value;
         }
 
-        const result = await window.kg.settings.update(plainSettings);
+        const result = await settingsClient.update(plainSettings);
 
         const isSuccess =
           result &&

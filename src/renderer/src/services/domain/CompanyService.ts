@@ -21,7 +21,12 @@ import type {
   PaginatedResult,
   EntityId,
 } from './types';
-import { companyClient } from '../../ipc/clients';
+import {
+  companyClient,
+  companyEntityClient,
+  relationDirectClient,
+  searchDirectClient,
+} from '../../ipc/clients';
 import { extractErrorMessage, extractItems, extractTotal } from './utils';
 import { logger } from '../../utils/logger';
 
@@ -65,7 +70,8 @@ export const CompanyService = {
    */
   async getById(id: EntityId): Promise<ServiceResult<Company>> {
     try {
-      return await companyClient.getById(id);
+      // Uses entity API — no company:getById handler exists
+      return await companyEntityClient.get({ id });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getById failed', { id, error: message });
@@ -80,7 +86,14 @@ export const CompanyService = {
     params?: ListQueryParams
   ): Promise<ServiceResult<PaginatedResult<Company>>> {
     try {
-      const response = await companyClient.getAll(params);
+      // Uses entity API — no company:getAll handler exists
+      const response = await companyEntityClient.getByType({
+        type: 'Company',
+        filters: params?.filters,
+        sort: params?.sort,
+        limit: params?.limit ?? 50,
+        offset: params?.offset ?? 0,
+      });
 
       if (!response.success) {
         return {
@@ -118,7 +131,15 @@ export const CompanyService = {
     options?: CompanyDashboardOptions
   ): Promise<ServiceResult<CompanyDashboardItem[]>> {
     try {
-      return await companyClient.getDashboard(options);
+      // Uses search API — no company:getDashboard handler exists
+      return await searchDirectClient.companyDashboard({
+        search: options?.search,
+        industry: options?.industry,
+        limit: options?.limit,
+        offset: options?.offset,
+        orderBy: options?.orderBy,
+        orderDirection: options?.orderDirection,
+      });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getDashboard failed', {
@@ -134,8 +155,8 @@ export const CompanyService = {
    */
   async create(data: CreateCompanyInput): Promise<ServiceResult<Company>> {
     try {
-      // companyClient handles camelCase → snake_case transformation automatically
-      return await companyClient.create(data);
+      // Uses entity API (window.kg.entity.create) — no company:create handler exists
+      return await companyEntityClient.create({ type: 'Company', data });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.create failed', { data, error: message });
@@ -151,8 +172,8 @@ export const CompanyService = {
     data: UpdateCompanyInput
   ): Promise<ServiceResult<Company>> {
     try {
-      // companyClient handles camelCase → snake_case transformation automatically
-      return await companyClient.update({ id, data });
+      // Uses entity API (window.kg.entity.update) — no company:update handler exists
+      return await companyEntityClient.update({ id, updates: data });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.update failed', {
@@ -169,7 +190,8 @@ export const CompanyService = {
    */
   async delete(id: EntityId): Promise<ServiceResult<void>> {
     try {
-      return await companyClient.delete(id);
+      // Uses entity API (window.kg.entity.delete) — no company:delete handler exists
+      return await companyEntityClient.delete({ id });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.delete failed', { id, error: message });
@@ -214,7 +236,12 @@ export const CompanyService = {
    */
   async getNotes(companyId: EntityId): Promise<ServiceResult<Note[]>> {
     try {
-      return await companyClient.getNotes(companyId);
+      // Uses relation API — no company:getNotes handler exists
+      return await relationDirectClient.traverse(companyId, {
+        depth: 1,
+        relation_type: 'has_note',
+        direction: 'outgoing',
+      });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getNotes failed', {
@@ -234,7 +261,23 @@ export const CompanyService = {
     title?: string
   ): Promise<ServiceResult<Note>> {
     try {
-      return await companyClient.addNote({ companyId, content, title });
+      // Uses entity + relation direct API — no company:addNote handler exists
+      const noteResult = await (companyEntityClient as any).create({
+        type: 'Note',
+        data: { content, title: title || '', entity_id: companyId },
+      });
+      if (!noteResult.success) {
+        return {
+          success: false,
+          error: noteResult.error || 'Failed to create note',
+        } as ServiceResult<Note>;
+      }
+      await (relationDirectClient as any).create({
+        source_id: companyId,
+        target_id: noteResult.data.id,
+        relation_type: 'has_note',
+      });
+      return noteResult as ServiceResult<Note>;
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.addNote failed', {
@@ -250,7 +293,8 @@ export const CompanyService = {
    */
   async deleteNote(noteId: EntityId): Promise<ServiceResult<void>> {
     try {
-      return await companyClient.deleteNote(noteId);
+      // Uses entity API — no company:deleteNote handler exists
+      return await companyEntityClient.delete({ id: noteId });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.deleteNote failed', {

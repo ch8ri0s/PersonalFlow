@@ -177,9 +177,24 @@ export function useCompanyDetail(
   }, [t, toast]);
 
   const handleDelete = useCallback(async () => {
-    // TODO: Implement delete functionality with confirmation
-    toast.error(t('companies.deleteFunctionalityComingSoon'));
-  }, [t, toast]);
+    if (!companyId) return;
+    try {
+      const result = await window.kg.entity.delete({ id: companyId });
+      if (!result.success) {
+        throw new Error(result.error || t('companies.deleteError'));
+      }
+      toast.success(t('companies.companyDeleted'));
+      // Navigate back to companies list
+      window.location.hash = '#/companies';
+    } catch (err) {
+      const errorObj = err instanceof Error ? err : new Error(String(err));
+      logger.error('Error deleting company', {
+        companyId,
+        error: errorObj.message,
+      });
+      toast.error(errorObj.message);
+    }
+  }, [companyId, t, toast]);
 
   const handleAddContact = useCallback(() => {
     setShowAddContactModal(true);

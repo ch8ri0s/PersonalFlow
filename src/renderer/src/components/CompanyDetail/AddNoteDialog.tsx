@@ -20,6 +20,7 @@ import {
   Label,
 } from '../ui';
 import { useToast } from '../../hooks/app/useToast';
+import { contactClient, entityClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { NoteEditor } from '../Notes/NoteEditor';
 
@@ -83,7 +84,7 @@ interface SubmitEditOptions {
 }
 
 async function submitEditNote(opts: SubmitEditOptions): Promise<void> {
-  const result = await window.kg.invoke('entity:updateNote', {
+  const result = await entityClient.updateNote({
     noteId: opts.editNote.id,
     content: opts.content.trim(),
     title: opts.noteTitle,
@@ -113,7 +114,7 @@ interface SubmitCreateOptions {
 }
 
 async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
-  const result = await window.kg.invoke('contact:addNote', {
+  const result = await contactClient.addNote({
     contactId: opts.entityId,
     content: opts.content.trim(),
     title: opts.noteTitle,
@@ -131,12 +132,13 @@ async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
   opts.onOpenChange(false);
 
   if (opts.onNoteAdded) {
+    const noteData = result.data as any;
     opts.onNoteAdded({
-      id: result.data.id,
-      content: result.data.properties?.content || opts.content.trim(),
-      title: result.data.properties?.title || opts.noteTitle,
+      id: noteData.id,
+      content: noteData.properties?.content || opts.content.trim(),
+      title: noteData.properties?.title || opts.noteTitle,
       format: 'markdown',
-      createdAt: result.data.created_at || new Date().toISOString(),
+      createdAt: noteData.created_at || new Date().toISOString(),
     });
   }
 }

@@ -199,6 +199,25 @@ export interface ContactOperations {
     jobTitle?: string;
   }) => Promise<ServiceResult<{ relationId: string; companyId: string }>>;
 
+  /**
+   * Add a note to a contact or entity
+   * Channel: contact:addNote
+   */
+  addNote: (params: {
+    contactId: string;
+    content: string;
+    title?: string;
+    format?: string;
+  }) => Promise<ServiceResult<{ id: string; content: string; title?: string }>>;
+
+  /**
+   * Delete a note
+   * Channel: contact:deleteNote
+   */
+  deleteNote: (params: {
+    noteId: string;
+  }) => Promise<ServiceResult<void>>;
+
   // =============================================================================
   // Bulk Operations (Story 1.13)
   // =============================================================================

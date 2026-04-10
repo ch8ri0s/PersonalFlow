@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
+import { companyEntityClient, companyClient, relationClient } from '../../ipc/clients';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
 
@@ -73,7 +74,7 @@ export function useCompanyDetail(
       setError(null);
 
       // Load company details using typed API
-      const companyResult = await window.kg.entity.get({ id: companyId });
+      const companyResult = await companyEntityClient.get({ id: companyId });
 
       if (!companyResult.success) {
         throw new Error(
@@ -89,7 +90,7 @@ export function useCompanyDetail(
       setCompany(companyData);
 
       // Load contacts with employment data using dedicated handler
-      const contactsResult = await window.kg.invoke('company:getContacts', {
+      const contactsResult = await companyClient.getContacts({
         companyId,
         includeFormer: true,
       });
@@ -100,7 +101,7 @@ export function useCompanyDetail(
           totalCurrent: current,
           totalFormer: former,
         } = contactsResult.data;
-        setContacts(contactList || []);
+        setContacts((contactList || []) as unknown as ContactWithEmployment[]);
         setTotalCurrent(current || 0);
         setTotalFormer(former || 0);
       } else {
@@ -134,7 +135,8 @@ export function useCompanyDetail(
       setIsLoadingNotes(true);
 
       // Load notes using relationship traversal
-      const relationResult = await window.kg.relation.traverse(companyId, {
+      const relationResult = await relationClient.traverse({
+        entityId: companyId,
         depth: 1,
         relation_type: 'has_note',
         direction: 'outgoing', // Company points to Note

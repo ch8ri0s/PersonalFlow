@@ -51,6 +51,9 @@ import type {
   SettingsOperations,
   SettingsDirectOperations,
 } from './operations/settingsOperations';
+import type { EntityOperations } from './operations/entityOperations';
+import type { RelationOperations } from './operations/relationOperations';
+import type { WorkflowOperations } from './operations/workflowOperations';
 
 /**
  * Default configuration for all clients
@@ -285,6 +288,39 @@ export const settingsClient = createIPCClient<SettingsOperations>(
  */
 export const settingsDirectClient =
   createDirectIPCClient<SettingsDirectOperations>('settings', settingsConfig);
+
+/**
+ * Entity IPC Client
+ *
+ * Provides type-safe access to entity-level operations.
+ * Channel pattern: entity:${methodName}
+ */
+export const entityClient = createIPCClient<EntityOperations>(
+  'entity',
+  defaultConfig
+);
+
+/**
+ * Relation IPC Client
+ *
+ * Provides type-safe access to relation operations.
+ * Channel pattern: kg:relation:${methodName}
+ */
+export const relationClient = createIPCClient<RelationOperations>(
+  'kg:relation',
+  defaultConfig
+);
+
+/**
+ * Workflow IPC Client
+ *
+ * Provides type-safe access to workflow operations.
+ * Channel pattern: kg:workflow:${methodName}
+ */
+export const workflowClient = createIPCClient<WorkflowOperations>(
+  'kg:workflow',
+  defaultConfig
+);
 
 /**
  * Create a custom IPC client with specific configuration

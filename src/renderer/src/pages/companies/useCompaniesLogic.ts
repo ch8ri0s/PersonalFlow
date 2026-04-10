@@ -11,6 +11,7 @@ import { Company } from '../../types';
 import { useCompanies } from '../../hooks';
 import { analyticsService } from '../../services/AnalyticsService';
 import { logger } from '../../utils/logger';
+import { companyClient } from '../../ipc/clients';
 import { useUIStore } from '../../stores/uiStore';
 
 export interface OrphanScanResult {
@@ -87,10 +88,10 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   const scanForOrphans = useCallback(async () => {
     try {
       setIsScanning(true);
-      const result = await window.kg.invoke('company:deleteOrphans', {
+      const result = await companyClient.deleteOrphans({
         dryRun: true,
       });
-      if (result.success) {
+      if (result.success && result.data) {
         setOrphanScan({
           count: result.data.count,
           companies: result.data.companies,
@@ -110,10 +111,10 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   const deleteOrphans = useCallback(async (): Promise<number> => {
     try {
       setIsDeletingOrphans(true);
-      const result = await window.kg.invoke('company:deleteOrphans', {
+      const result = await companyClient.deleteOrphans({
         dryRun: false,
       });
-      if (result.success) {
+      if (result.success && result.data) {
         const deleted = result.data.deleted ?? 0;
         setOrphanScan(null);
         clearCache();
@@ -149,9 +150,9 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
       logger.debug('Starting AI company processing from contacts');
 
       // Use unified data service for company processing
-      const result = await window.kg.invoke('company:processAllContacts');
+      const result = await companyClient.processAllContacts();
 
-      if (result.success) {
+      if (result.success && result.data) {
         logger.debug('AI Processing completed', {
           processed: result.data.processed,
           companiesCreated: result.data.companiesCreated,

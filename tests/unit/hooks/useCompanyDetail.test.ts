@@ -44,9 +44,8 @@ vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
 import { useCompanyDetail } from '../../../src/renderer/src/hooks/domain/useCompanyDetail';
 
 describe('useCompanyDetail', () => {
-  let mockEntityGet: ReturnType<typeof vi.fn>;
-  let mockRelationTraverse: ReturnType<typeof vi.fn>;
   let mockInvoke: ReturnType<typeof vi.fn>;
+  let mockEntityGet: ReturnType<typeof vi.fn>;
 
   // Test data factories
   const createMockCompany = (overrides = {}) => ({
@@ -85,8 +84,10 @@ describe('useCompanyDetail', () => {
     vi.clearAllMocks();
 
     // Setup window.kg mocks
+    // companyEntityClient uses createDirectIPCClient('entity') → window.kg.entity.*
+    // companyClient uses createIPCClient('company') → window.kg.invoke('company:*')
+    // relationClient uses createIPCClient('kg:relation') → window.kg.invoke('kg:relation:*')
     mockEntityGet = vi.fn();
-    mockRelationTraverse = vi.fn();
     mockInvoke = vi.fn();
 
     if (!window.kg) {
@@ -94,9 +95,6 @@ describe('useCompanyDetail', () => {
     }
     (window as any).kg.entity = {
       get: mockEntityGet,
-    };
-    (window as any).kg.relation = {
-      traverse: mockRelationTraverse,
     };
     (window as any).kg.invoke = mockInvoke;
 
@@ -106,24 +104,26 @@ describe('useCompanyDetail', () => {
       data: createMockCompany(),
     });
 
-    // Mock company:getContacts IPC call
-    mockInvoke.mockImplementation((channel: string, params: any) => {
+    // Mock all IPC channels used by useCompanyDetail
+    // Note: createIPCClient transforms keys to snake_case before invoking
+    mockInvoke.mockImplementation((channel: string) => {
       if (channel === 'company:getContacts') {
         return Promise.resolve({
           success: true,
           data: {
             contacts: [],
-            totalCurrent: 0,
-            totalFormer: 0,
+            total_current: 0,
+            total_former: 0,
           },
         });
       }
+      if (channel === 'kg:relation:traverse') {
+        return Promise.resolve({
+          success: true,
+          data: [],
+        });
+      }
       return Promise.resolve({ success: true, data: null });
-    });
-
-    mockRelationTraverse.mockResolvedValue({
-      success: true,
-      data: [],
     });
   });
 
@@ -189,8 +189,14 @@ describe('useCompanyDetail', () => {
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // createDirectIPCClient transforms snake_case keys to camelCase
       await waitFor(() => {
-        expect(result.current.company).toEqual(mockCompany);
+        expect(result.current.company).toMatchObject({
+          id: 'company-1',
+          name: 'Acme Corp',
+          domain: 'acme.com',
+          industry: 'Technology',
+        });
         expect(result.current.isLoading).toBe(false);
       });
     });
@@ -262,7 +268,7 @@ describe('useCompanyDetail', () => {
   });
 
   describe('loading contacts', () => {
-    it('should fetch contacts using relation traverse', async () => {
+    it('should fetch contacts using typed client', async () => {
       mockEntityGet.mockResolvedValue({
         success: true,
         data: createMockCompany(),
@@ -270,10 +276,11 @@ describe('useCompanyDetail', () => {
 
       renderHook(() => useCompanyDetail('company-1'));
 
+      // createIPCClient transforms camelCase to snake_case
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
-          companyId: 'company-1',
-          includeFormer: true,
+          company_id: 'company-1',
+          include_former: true,
         });
       });
     });
@@ -288,17 +295,20 @@ describe('useCompanyDetail', () => {
         }),
       ];
 
-      // Mock company:getContacts to return contacts
+      // Mock company:getContacts — response uses snake_case (transformed to camelCase by client)
       mockInvoke.mockImplementation((channel: string) => {
         if (channel === 'company:getContacts') {
           return Promise.resolve({
             success: true,
             data: {
               contacts: mockContacts,
-              totalCurrent: 2,
-              totalFormer: 0,
+              total_current: 2,
+              total_former: 0,
             },
           });
+        }
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: true, data: [] });
         }
         return Promise.resolve({ success: true, data: null });
       });
@@ -320,6 +330,9 @@ describe('useCompanyDetail', () => {
             error: 'Fetch failed',
           });
         }
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: true, data: [] });
+        }
         return Promise.resolve({ success: true, data: null });
       });
 
@@ -337,6 +350,9 @@ describe('useCompanyDetail', () => {
             success: false,
             error: 'Fetch failed',
           });
+        }
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: true, data: [] });
         }
         return Promise.resolve({ success: true, data: null });
       });
@@ -372,10 +388,13 @@ describe('useCompanyDetail', () => {
             success: true,
             data: {
               contacts: mockContacts,
-              totalCurrent: 1,
-              totalFormer: 1,
+              total_current: 1,
+              total_former: 1,
             },
           });
+        }
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: true, data: [] });
         }
         return Promise.resolve({ success: true, data: null });
       });
@@ -395,8 +414,11 @@ describe('useCompanyDetail', () => {
     it('should fetch notes using relation traverse', async () => {
       renderHook(() => useCompanyDetail('company-1'));
 
+      // relationClient.traverse calls window.kg.invoke('kg:relation:traverse', ...)
+      // with keys transformed to snake_case
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
+        expect(mockInvoke).toHaveBeenCalledWith('kg:relation:traverse', {
+          entity_id: 'company-1',
           depth: 1,
           relation_type: 'has_note',
           direction: 'outgoing',
@@ -410,34 +432,46 @@ describe('useCompanyDetail', () => {
         createMockNote({ id: 'note-2', content: 'Another note' }),
       ];
 
-      // Use mockImplementation to return correct data based on relation_type
-      // since useEffect order is not guaranteed
-      mockRelationTraverse.mockImplementation(
-        (_companyId: string, options: { relation_type: string }) => {
-          if (options.relation_type === 'has_note') {
-            return Promise.resolve({ success: true, data: mockNotes });
-          }
-          return Promise.resolve({ success: true, data: [] });
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: { contacts: [], total_current: 0, total_former: 0 },
+          });
         }
-      );
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: true, data: mockNotes });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // Response keys are transformed from snake_case to camelCase by the client
       await waitFor(() => {
-        expect(result.current.notes).toEqual(mockNotes);
+        expect(result.current.notes).toHaveLength(2);
+        expect(result.current.notes[0]).toMatchObject({ id: 'note-1' });
+        expect(result.current.notes[1]).toMatchObject({ id: 'note-2' });
       });
     });
 
     it('should set isLoadingNotes during notes fetch', async () => {
       let resolveNotes: ((value: any) => void) | undefined;
 
-      mockRelationTraverse
-        .mockResolvedValueOnce({ success: true, data: [] }) // contacts
-        .mockReturnValueOnce(
-          new Promise((resolve) => {
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: { contacts: [], total_current: 0, total_former: 0 },
+          });
+        }
+        if (channel === 'kg:relation:traverse') {
+          return new Promise((resolve) => {
             resolveNotes = resolve;
-          })
-        ); // notes
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
@@ -455,9 +489,18 @@ describe('useCompanyDetail', () => {
     });
 
     it('should set empty notes on notes fetch failure', async () => {
-      mockRelationTraverse
-        .mockResolvedValueOnce({ success: true, data: [] }) // contacts
-        .mockResolvedValueOnce({ success: false, error: 'Failed' }); // notes
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: { contacts: [], total_current: 0, total_former: 0 },
+          });
+        }
+        if (channel === 'kg:relation:traverse') {
+          return Promise.resolve({ success: false, error: 'Failed' });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
@@ -472,9 +515,11 @@ describe('useCompanyDetail', () => {
       // Give time for any async calls
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Should not have called traverse for notes (or anything)
-      // since company loading would fail first
-      expect(mockRelationTraverse).not.toHaveBeenCalled();
+      // Should not have called kg:relation:traverse
+      const traverseCalls = mockInvoke.mock.calls.filter(
+        (c: any[]) => c[0] === 'kg:relation:traverse'
+      );
+      expect(traverseCalls).toHaveLength(0);
     });
   });
 
@@ -513,8 +558,8 @@ describe('useCompanyDetail', () => {
 
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
-          companyId: 'company-1',
-          includeFormer: true,
+          company_id: 'company-1',
+          include_former: true,
         });
       });
     });
@@ -535,7 +580,8 @@ describe('useCompanyDetail', () => {
       });
 
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
+        expect(mockInvoke).toHaveBeenCalledWith('kg:relation:traverse', {
+          entity_id: 'company-1',
           depth: 1,
           relation_type: 'has_note',
           direction: 'outgoing',
@@ -695,8 +741,9 @@ describe('useCompanyDetail', () => {
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // createDirectIPCClient catches null and returns {success: false, error: 'An unknown error occurred'}
       await waitFor(() => {
-        expect(result.current.error?.message).toBe('null');
+        expect(result.current.error?.message).toBe('An unknown error occurred');
       });
     });
 

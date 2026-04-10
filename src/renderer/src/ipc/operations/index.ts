@@ -75,3 +75,12 @@ export type {
   UndoResult,
   CanUndoResult,
 } from './mergeOperations';
+
+// Entity Operations (Architecture Correction Step 4.2)
+export type { EntityOperations } from './entityOperations';
+
+// Relation Operations (Architecture Correction Step 4.2)
+export type { RelationOperations } from './relationOperations';
+
+// Workflow Operations (Architecture Correction Step 4.2)
+export type { WorkflowOperations } from './workflowOperations';

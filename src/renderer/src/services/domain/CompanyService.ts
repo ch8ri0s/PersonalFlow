@@ -183,7 +183,7 @@ export const CompanyService = {
   async search(
     query: string,
     limit?: number
-  ): Promise<ServiceResult<Company[]>> {
+  ): Promise<ServiceResult<{ companies: Company[]; hasMore: boolean; totalCount: number }>> {
     try {
       return await companyClient.search({ query, limit });
     } catch (error) {
@@ -196,9 +196,9 @@ export const CompanyService = {
   /**
    * Get contacts associated with a company
    */
-  async getContacts(companyId: EntityId): Promise<ServiceResult<Contact[]>> {
+  async getContacts(companyId: EntityId): Promise<ServiceResult<{ contacts: Contact[]; totalCurrent: number; totalFormer: number }>> {
     try {
-      return await companyClient.getContacts(companyId);
+      return await companyClient.getContacts({ companyId });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getContacts failed', {

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { useToast } from '../../hooks/app/useToast';
+import { companyClient } from '../../ipc/clients';
 
 interface ExtractedCompany {
   id: string;
@@ -89,9 +90,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
       setIsExtracting(true);
       logger.info('Starting company extraction for review...');
 
-      const response = (await window.kg.invoke(
-        'company:extractCompaniesForReview'
-      )) as any;
+      const response = await companyClient.extractCompaniesForReview() as any;
 
       if (response.success) {
         const { extractedCompanies: companies, summary } = response.data;
@@ -170,10 +169,9 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
         count: companiesToCreate.length,
       });
 
-      const response = (await window.kg.invoke(
-        'company:batchCreateCompanies',
+      const response = await companyClient.batchCreateCompanies(
         companiesToCreate
-      )) as any;
+      ) as any;
 
       if (response.success) {
         const { created, errors, createdCompanies } = response.data;

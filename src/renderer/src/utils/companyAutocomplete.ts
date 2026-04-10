@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from './logger';
+import { companyClient } from '../ipc/clients';
 import type {
   CompanyOption,
   CompanySearchResult,
@@ -17,10 +18,6 @@ export async function searchCompanies(
   limit: number = 10
 ): Promise<CompanySearchResult> {
   try {
-    if (!window.kg) {
-      throw new Error('API not available');
-    }
-
     if (query.trim().length < 2) {
       return {
         companies: [],
@@ -31,16 +28,19 @@ export async function searchCompanies(
 
     logger.debug('Searching companies', { query, limit });
 
-    const result = await window.kg.invoke('company:search', { query, limit });
-    const data = result?.data ?? result;
+    const result = await companyClient.search({ query, limit });
+
+    if (!result.success || !result.data) {
+      return { companies: [], hasMore: false, totalCount: 0 };
+    }
 
     logger.debug('Company search completed', {
       query,
-      resultCount: data.companies?.length ?? 0,
-      hasMore: data.hasMore,
+      resultCount: result.data.companies?.length ?? 0,
+      hasMore: result.data.hasMore,
     });
 
-    return data;
+    return result.data;
   } catch (error) {
     logger.error('Failed to search companies', {
       error: error instanceof Error ? error.message : 'Unknown error',

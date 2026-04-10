@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { companyClient, companyEntityClient, contactEntityClient, duplicateDirectClient } from '../../ipc/clients';
 import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 
 interface Company {
@@ -62,13 +63,7 @@ export const useCompanyIntelligence = () => {
     try {
       setIsLoading(true);
 
-      if (!window.kg) {
-        throw new Error(
-          'Window API not available - app may not be running in Electron context'
-        );
-      }
-
-      const response = await window.kg.entity.getByType({
+      const response = await companyEntityClient.getByType({
         type: 'Company',
       });
 
@@ -95,17 +90,11 @@ export const useCompanyIntelligence = () => {
 
   const loadDuplicates = useCallback(async () => {
     try {
-      if (!window.kg) {
-        throw new Error(
-          'Window API not available - app may not be running in Electron context'
-        );
-      }
-
       setIsDuplicateLoading(true);
       setDuplicateError(null);
 
       // Fetch existing company duplicate groups from the database
-      const response = await window.kg.duplicate.getGroups({
+      const response = await duplicateDirectClient.getGroups({
         filters: {
           entity_type: 'Company',
           status: 'pending',
@@ -115,7 +104,7 @@ export const useCompanyIntelligence = () => {
       });
 
       if (response.success && response.data) {
-        setDuplicates(response.data.groups || []);
+        setDuplicates((response.data as any).groups || []);
       } else {
         setDuplicates([]);
       }
@@ -175,11 +164,10 @@ export const useCompanyIntelligence = () => {
         // Poll for status updates as backup
         const pollInterval = setInterval(async () => {
           try {
-            const statusResponse = await window.kg.invoke(
-              'company:getJobProgress',
+            const statusResponse = await companyClient.getJobProgress(
               { jobId }
             );
-            if (statusResponse.success) {
+            if (statusResponse.success && statusResponse.data) {
               await progressHandler(statusResponse.data);
 
               if (
@@ -213,7 +201,7 @@ export const useCompanyIntelligence = () => {
 
       // Step 1: Get all companies for bulk processing
       logger.info('🏢 Starting comprehensive company intelligence refresh...');
-      const companiesResponse = await window.kg.entity.getByType({
+      const companiesResponse = await companyEntityClient.getByType({
         type: 'Company',
       });
 
@@ -235,18 +223,15 @@ export const useCompanyIntelligence = () => {
       logger.info('🚀 Enqueuing bulk enrichment job...', {
         companyCount: companyIds.length,
       });
-      const jobResponse = await window.kg.invoke(
-        'company:enqueueBulkEnrichment',
-        {
-          companyIds,
-          options: {
-            priority: 3,
-            batchSize: 5,
-            includeDeduplication: true,
-            callbackChannel: 'company-intelligence-progress',
-          },
-        }
-      );
+      const jobResponse = await companyClient.enqueueBulkEnrichment({
+        companyIds,
+        options: {
+          priority: 3,
+          batchSize: 5,
+          includeDeduplication: true,
+          callbackChannel: 'company-intelligence-progress',
+        },
+      });
 
       if (!jobResponse.success) {
         throw new Error(
@@ -254,7 +239,7 @@ export const useCompanyIntelligence = () => {
         );
       }
 
-      const jobId = jobResponse.data;
+      const jobId = jobResponse.data!;
       logger.info('✅ Enrichment job enqueued:', { jobId });
 
       // Step 3: Monitor job progress
@@ -282,13 +267,12 @@ export const useCompanyIntelligence = () => {
     async (company: Company) => {
       try {
         // Use new enhancement service
-        const response = await window.kg.invoke(
-          'company:enhanceWithAI',
+        const response = await companyClient.enhanceWithAI(
           company.id
         );
 
         if (response.success) {
-          logger.info('Company enhanced:', response.data);
+          logger.info('Company enhanced:', response.data as Record<string, any>);
           // Reload companies to get updated data
           await loadCompanies();
         }
@@ -305,16 +289,13 @@ export const useCompanyIntelligence = () => {
       setAnalysisProgress(5);
 
       logger.info('🔍 Starting deduplication scan...');
-      const jobResponse = await window.kg.invoke(
-        'company:enqueueDeduplicationScan',
-        {
-          options: {
-            priority: 4,
-            confidenceThreshold: 0.8,
-            callbackChannel: 'company-intelligence-progress',
-          },
-        }
-      );
+      const jobResponse = await companyClient.enqueueDeduplicationScan({
+        options: {
+          priority: 4,
+          confidenceThreshold: 0.8,
+          callbackChannel: 'company-intelligence-progress',
+        },
+      });
 
       if (!jobResponse.success) {
         throw new Error(
@@ -322,7 +303,7 @@ export const useCompanyIntelligence = () => {
         );
       }
 
-      const jobId = jobResponse.data;
+      const jobId = jobResponse.data!;
       logger.info('✅ Deduplication scan enqueued:', { jobId });
 
       await monitorJobProgress(jobId);
@@ -342,7 +323,7 @@ export const useCompanyIntelligence = () => {
 
       // Get all contact IDs
       logger.info('📧 Starting company extraction from contacts...');
-      const contactsResponse = await window.kg.entity.getByType({
+      const contactsResponse = await contactEntityClient.getByType({
         type: 'Contact',
       });
 
@@ -360,17 +341,14 @@ export const useCompanyIntelligence = () => {
         return;
       }
 
-      const jobResponse = await window.kg.invoke(
-        'company:enqueueCompanyExtraction',
-        {
-          contactIds,
-          options: {
-            priority: 2,
-            batchSize: 10,
-            callbackChannel: 'company-intelligence-progress',
-          },
-        }
-      );
+      const jobResponse = await companyClient.enqueueCompanyExtraction({
+        contactIds,
+        options: {
+          priority: 2,
+          batchSize: 10,
+          callbackChannel: 'company-intelligence-progress',
+        },
+      });
 
       if (!jobResponse.success) {
         throw new Error(
@@ -378,7 +356,7 @@ export const useCompanyIntelligence = () => {
         );
       }
 
-      const jobId = jobResponse.data;
+      const jobId = jobResponse.data!;
       logger.info('✅ Company extraction enqueued:', { jobId });
 
       await monitorJobProgress(jobId);
@@ -393,20 +371,16 @@ export const useCompanyIntelligence = () => {
 
   const scanForCompanyDuplicates = useCallback(async () => {
     try {
-      if (!window.kg) {
-        throw new Error('Window API not available');
-      }
-
       setIsDuplicateLoading(true);
       setDuplicateError(null);
 
-      const response = await window.kg.duplicate.findAll({
+      const response = await duplicateDirectClient.findAll({
         entityType: 'Company',
       });
 
       if (response.success && response.data) {
         // After detection, refresh groups from DB to show all persisted groups
-        const groupsResponse = await window.kg.duplicate.getGroups({
+        const groupsResponse = await duplicateDirectClient.getGroups({
           filters: {
             entity_type: 'Company',
             status: 'pending',
@@ -416,9 +390,9 @@ export const useCompanyIntelligence = () => {
         });
 
         if (groupsResponse.success && groupsResponse.data) {
-          setDuplicates(groupsResponse.data.groups || []);
+          setDuplicates((groupsResponse.data as any).groups || []);
         } else {
-          setDuplicates(response.data.duplicate_groups || []);
+          setDuplicates((response.data as any).duplicate_groups || []);
         }
       } else {
         setDuplicateError(response.error || 'Failed to scan for duplicates');
@@ -436,12 +410,8 @@ export const useCompanyIntelligence = () => {
   const markDuplicateReviewed = useCallback(
     async (groupId: string, decision: 'merge' | 'skip' | 'not_duplicate') => {
       try {
-        if (!window.kg) {
-          throw new Error('Window API not available');
-        }
-
         const action = decision === 'merge' ? 'merge' : 'keep-separate';
-        const response = await window.kg.duplicate.markReviewed(
+        const response = await duplicateDirectClient.markReviewed(
           groupId,
           action
         );
@@ -465,11 +435,7 @@ export const useCompanyIntelligence = () => {
 
   const dismissDuplicate = useCallback(async (groupId: string) => {
     try {
-      if (!window.kg) {
-        throw new Error('Window API not available');
-      }
-
-      const response = await window.kg.duplicate.dismiss(groupId);
+      const response = await duplicateDirectClient.dismiss(groupId);
 
       if (response.success) {
         setDuplicates((prev) => prev.filter((g) => g.id !== groupId));
@@ -486,15 +452,6 @@ export const useCompanyIntelligence = () => {
 
   // Initialize data on mount
   useEffect(() => {
-    // Debug: log available API methods
-    if (window.kg) {
-      logger.info('Knowledge Graph API available');
-    } else {
-      logger.warn(
-        'Knowledge Graph API not available - may not be running in Electron context'
-      );
-    }
-
     loadCompanies();
     loadDuplicates().catch(() => {
       // Silently fail - duplicates feature may not be available

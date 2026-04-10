@@ -52,7 +52,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
       if (updateInfo?.version) {
         window.kg.system(
           'openExternal',
-          `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+          `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
         );
       }
     }

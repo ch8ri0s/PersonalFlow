@@ -215,7 +215,8 @@ export function registerUpdateHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async () => {
       try {
-        const url = 'https://github.com/ch8ri0s/PersonalFlow/releases';
+        const platform = process.platform === 'win32' ? 'windows' : 'mac';
+        const url = `https://www.personalflow.ai/download/${platform}`;
         await shell.openExternal(url);
         return { success: true };
       } catch (error) {

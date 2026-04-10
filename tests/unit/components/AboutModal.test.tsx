@@ -105,9 +105,7 @@ describe('AboutModal', () => {
     it('should not render modal when closed', () => {
       render(<AboutModal open={false} onOpenChange={mockOnOpenChange} />);
 
-      expect(
-        screen.queryByText(/About PersonalFLOW/i)
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/About PersonalFLOW/i)).not.toBeInTheDocument();
     });
 
     it('should load app info on mount', async () => {
@@ -134,7 +132,7 @@ describe('AboutModal', () => {
         latest: '1.1.0',
         releaseDate: '2024-01-15',
         releaseNotes: 'Bug fixes and improvements',
-        downloadUrl: 'https://github.com/ch8ri0s/PersonalFlow/releases',
+        downloadUrl: 'https://www.personalflow.ai/download/mac',
       });
 
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
@@ -178,7 +176,7 @@ describe('AboutModal', () => {
           name: 'Version 1.1.0',
           body: 'Release notes',
           published_at: '2024-01-15',
-          html_url: 'https://github.com/ch8ri0s/PersonalFlow/releases',
+          html_url: 'https://www.personalflow.ai/download/mac',
           assets: [],
         }),
       });
@@ -187,7 +185,7 @@ describe('AboutModal', () => {
 
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
-          'https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest'
+          'https://api.github.com/repos/ch8ri0s/personalflow-releases/releases/latest'
         );
       });
     });
@@ -286,7 +284,7 @@ describe('AboutModal', () => {
       mockVersionCheck.mockResolvedValue({
         updateAvailable: true,
         latest: '1.1.0',
-        downloadUrl: 'https://github.com/ch8ri0s/PersonalFlow/releases/v1.1.0',
+        downloadUrl: 'https://www.personalflow.ai/download/mac',
       });
 
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
@@ -304,7 +302,7 @@ describe('AboutModal', () => {
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith(
           'system:openExternal',
-          expect.stringContaining('github.com')
+          expect.stringContaining('personalflow.ai/download')
         );
       });
     });

@@ -156,7 +156,7 @@ describe('Update IPC Handlers', () => {
 
       expect(result).toEqual({ success: true });
       expect(shell.openExternal).toHaveBeenCalledWith(
-        'https://github.com/ch8ri0s/PersonalFlow/releases'
+        expect.stringContaining('https://www.personalflow.ai/download/')
       );
     });
 

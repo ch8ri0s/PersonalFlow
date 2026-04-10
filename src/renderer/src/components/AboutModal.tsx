@@ -90,7 +90,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   const checkGitHubReleases = useCallback(async () => {
     try {
       const response = await fetch(
-        'https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest'
+        'https://api.github.com/repos/ch8ri0s/personalflow-releases/releases/latest'
       );
       if (response.ok) {
         const release: ReleaseInfo = await response.json();
@@ -161,7 +161,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           published_at: versionInfo.releaseDate || new Date().toISOString(),
           html_url:
             versionInfo.downloadUrl ||
-            `https://github.com/ch8ri0s/PersonalFlow/releases`,
+            `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`,
           assets: [],
         });
         setUpdateStatus('available');
@@ -218,10 +218,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({
     if (latestRelease?.html_url) {
       window.kg.invoke('system:openExternal', latestRelease.html_url);
     } else {
-      // Fallback to GitHub releases page
+      // Fallback to personalflow.ai download page
       window.kg.invoke(
         'system:openExternal',
-        'https://github.com/ch8ri0s/PersonalFlow/releases'
+        `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
       );
     }
   };
@@ -415,7 +415,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     onClick={() =>
                       window.kg.invoke(
                         'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow/releases'
+                        `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
                       )
                     }
                   >

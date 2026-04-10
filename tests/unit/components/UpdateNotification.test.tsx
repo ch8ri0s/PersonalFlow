@@ -398,7 +398,7 @@ describe('UpdateNotification', () => {
       await waitFor(() => {
         expect(mockSystem).toHaveBeenCalledWith(
           'openExternal',
-          expect.stringContaining('github.com')
+          expect.stringContaining('personalflow.ai/download')
         );
       });
     });

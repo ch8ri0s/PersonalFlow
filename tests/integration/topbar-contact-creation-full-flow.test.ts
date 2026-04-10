@@ -132,7 +132,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
       }));
 
     return {
-      streamlinedData: {
+      streamlined_data: {
         first_name: uiData.firstName,
         last_name: uiData.lastName,
         job_title: uiData.jobTitle || '',
@@ -142,10 +142,10 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
         phones: transformedPhones,
         meeting_ids: [],
       },
-      workflowOptions: {
-        skipDuplicateCheck: false,
-        skipCompanyExtraction: false,
-        backgroundMode: false,
+      workflow_options: {
+        skip_duplicate_check: false,
+        skip_company_extraction: false,
+        background_mode: false,
       },
     };
   }
@@ -207,9 +207,9 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       // Step 4: Call ContactWorkflowService (what IPC handler does)
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
-        skip_deduplication: ipcPayload.workflowOptions.skipDuplicateCheck,
+        skip_deduplication: ipcPayload.workflow_options.skip_duplicate_check,
       });
 
       console.log('Service result:', {
@@ -329,7 +329,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       // Create contact
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -399,7 +399,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       // Create contact
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -437,14 +437,14 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
       const ipcPayload = simulateContactModalTransformation(uiData);
 
       // Should only have 1 email and 1 phone after filtering
-      expect(ipcPayload.streamlinedData.emails.length).toBe(1);
-      expect(ipcPayload.streamlinedData.phones.length).toBe(1);
+      expect(ipcPayload.streamlined_data.emails.length).toBe(1);
+      expect(ipcPayload.streamlined_data.phones.length).toBe(1);
 
       const validationResult = validateIPCPayload(ipcPayload);
       expect(validationResult.success).toBe(true);
 
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -468,7 +468,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
   describe('Edge Cases and Error Handling', () => {
     it('should reject payload with missing first_name', async () => {
       const invalidPayload = {
-        streamlinedData: {
+        streamlined_data: {
           // first_name missing!
           last_name: 'Doe',
           emails: [
@@ -482,10 +482,10 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
           phones: [],
           meeting_ids: [],
         },
-        workflowOptions: {
-          skipDuplicateCheck: false,
-          skipCompanyExtraction: false,
-          backgroundMode: false,
+        workflow_options: {
+          skip_duplicate_check: false,
+          skip_company_extraction: false,
+          background_mode: false,
         },
       };
 
@@ -508,7 +508,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
       expect(validationResult.success).toBe(true);
 
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -526,14 +526,14 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
     it('should enforce required fields at validation layer', async () => {
       // Missing last_name
       const invalidPayload = {
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
           // last_name missing
           emails: [],
           phones: [],
           meeting_ids: [],
         },
-        workflowOptions: {},
+        workflow_options: {},
       };
 
       const validationResult = validateIPCPayload(invalidPayload);
@@ -558,7 +558,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
       expect(validationResult.success).toBe(true);
 
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -599,7 +599,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -628,7 +628,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -657,7 +657,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -678,7 +678,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -703,7 +703,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -721,7 +721,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -746,7 +746,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -821,7 +821,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -860,7 +860,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
         const ipcPayload = simulateContactModalTransformation(uiData);
         const result = await contactWorkflowService.createContact({
-          contact_data: ipcPayload.streamlinedData,
+          contact_data: ipcPayload.streamlined_data,
           create_relations: true,
         });
 
@@ -1069,7 +1069,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
         const ipcPayload = simulateContactModalTransformation(uiData);
 
         const result = await contactWorkflowService.createContact({
-          contact_data: ipcPayload.streamlinedData,
+          contact_data: ipcPayload.streamlined_data,
           create_relations: true,
           skip_deduplication: true, // Skip for performance
         });
@@ -1121,7 +1121,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
         const ipcPayload = simulateContactModalTransformation(uiData);
 
         const result = await contactWorkflowService.createContact({
-          contact_data: ipcPayload.streamlinedData,
+          contact_data: ipcPayload.streamlined_data,
           create_relations: true,
           skip_deduplication: true,
         });
@@ -1157,7 +1157,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: false,
       });
 
@@ -1176,7 +1176,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 
@@ -1207,7 +1207,7 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
       const ipcPayload = simulateContactModalTransformation(uiData);
       const result = await contactWorkflowService.createContact({
-        contact_data: ipcPayload.streamlinedData,
+        contact_data: ipcPayload.streamlined_data,
         create_relations: true,
       });
 

@@ -106,7 +106,7 @@ describe('Contact Intelligence IPC Handlers', () => {
         .mockResolvedValue(mockExtractResult);
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data.contact_id).toBe('contact-123');
@@ -142,7 +142,7 @@ describe('Contact Intelligence IPC Handlers', () => {
         .mockResolvedValue(mockExtractResult);
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data.suggested_tags).toEqual([]);
@@ -155,7 +155,7 @@ describe('Contact Intelligence IPC Handlers', () => {
       });
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'non-existent' });
+      const result = await handler.handler({ contact_id: 'non-existent' });
 
       expect(result).toEqual({
         success: false,
@@ -184,7 +184,7 @@ describe('Contact Intelligence IPC Handlers', () => {
         });
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result).toEqual({
         success: false,
@@ -199,7 +199,7 @@ describe('Contact Intelligence IPC Handlers', () => {
       const handler = registeredHandlers.get('contact:autoTag');
 
       await expect(
-        handler.handler({ contactId: 'contact-123' })
+        handler.handler({ contact_id: 'contact-123' })
       ).rejects.toThrow('Intelligence or Entity service not available');
     });
 
@@ -234,7 +234,7 @@ describe('Contact Intelligence IPC Handlers', () => {
         .mockResolvedValue(mockExtractResult);
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.data.suggested_tags.length).toBeLessThanOrEqual(10);
     });
@@ -270,7 +270,7 @@ describe('Contact Intelligence IPC Handlers', () => {
         .mockResolvedValue(mockExtractResult);
 
       const handler = registeredHandlers.get('contact:autoTag');
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.data.suggested_tags).toContain('Developer');
       expect(result.data.suggested_tags).toContain('Python');

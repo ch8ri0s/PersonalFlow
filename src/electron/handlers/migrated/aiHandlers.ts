@@ -98,7 +98,7 @@ export function registerAiHandlers(
       return await services.kgIntelligenceService.extractEntities({
         text: params.text,
         html: params.html,
-        entity_types: params.entityTypes,
+        entity_types: params.entity_types,
         use_llm: true,
         parse_html: !!params.html,
         ...params.options,
@@ -138,7 +138,7 @@ export function registerAiHandlers(
       return await services.kgIntelligenceService.analyzeDuplicates(
         params.entity1,
         params.entity2,
-        params.entityType
+        params.entity_type
       );
     },
   });
@@ -154,8 +154,8 @@ export function registerAiHandlers(
       }
 
       return await services.kgIntelligenceService.enrichEntity({
-        entity_id: params.entityId,
-        enrichment_type: params.enrichmentType,
+        entity_id: params.entity_id,
+        enrichment_type: params.enrichment_type,
       });
     },
   });
@@ -174,7 +174,7 @@ export function registerAiHandlers(
       return await services.kgIntelligenceService.parseHtmlContent({
         html: params.html,
         url: params.url,
-        parse_type: params.parseType || 'auto',
+        parse_type: params.parse_type || 'auto',
       });
     },
   });

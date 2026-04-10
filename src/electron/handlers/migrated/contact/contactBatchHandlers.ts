@@ -192,8 +192,8 @@ export function registerContactBatchHandlers(
 
     handler: async (params: any) => {
       logger.debug('Adding contact method', {
-        contactId: params.contactId,
-        methodType: params.methodType,
+        contact_id: params.contact_id,
+        method_type: params.method_type,
       });
 
       if (!services.kgContactRelationService) {
@@ -203,7 +203,11 @@ export function registerContactBatchHandlers(
         };
       }
 
-      const { contactId, methodType, methodData } = params;
+      const {
+        contact_id: contactId,
+        method_type: methodType,
+        method_data: methodData,
+      } = params;
 
       // Get the contact entity to validate it exists
       if (!services.kgEntityService) {
@@ -230,7 +234,7 @@ export function registerContactBatchHandlers(
           relationResult =
             await services.kgContactRelationService.createEmailEntity(
               methodData,
-              params.userId
+              params.user_id
             );
           if (relationResult) {
             await services.kgContactRelationService.createContactRelation(
@@ -238,7 +242,7 @@ export function registerContactBatchHandlers(
               relationResult.id,
               'has_email',
               { is_primary: methodData.is_primary || false },
-              params.userId
+              params.user_id
             );
           }
           break;
@@ -247,7 +251,7 @@ export function registerContactBatchHandlers(
           relationResult =
             await services.kgContactRelationService.createPhoneEntity(
               methodData,
-              params.userId
+              params.user_id
             );
           if (relationResult) {
             await services.kgContactRelationService.createContactRelation(
@@ -255,7 +259,7 @@ export function registerContactBatchHandlers(
               relationResult.id,
               'has_phone',
               { is_primary: methodData.is_primary || false },
-              params.userId
+              params.user_id
             );
           }
           break;
@@ -264,7 +268,7 @@ export function registerContactBatchHandlers(
           relationResult =
             await services.kgContactRelationService.createVideoAccountEntity(
               methodData,
-              params.userId
+              params.user_id
             );
           if (relationResult) {
             await services.kgContactRelationService.createContactRelation(
@@ -272,7 +276,7 @@ export function registerContactBatchHandlers(
               relationResult.id,
               'has_video_account',
               { is_primary: methodData.is_primary || false },
-              params.userId
+              params.user_id
             );
           }
           break;

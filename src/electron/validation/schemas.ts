@@ -65,12 +65,12 @@ export const entityCreateWithDuplicateCheckSchema = z.object({
   data: z.record(z.string(), z.any()), // Will be validated based on entity type
   options: z
     .object({
-      userId: z.string().optional(),
+      user_id: z.string().optional(),
       confidence: z.number().min(0).max(1).optional(),
       source: z.string().optional(),
-      skipDuplicateCheck: z.boolean().optional(),
-      similarityThreshold: z.number().min(0).max(1).optional(),
-      maxDuplicates: z.number().int().positive().max(20).optional(),
+      skip_duplicate_check: z.boolean().optional(),
+      similarity_threshold: z.number().min(0).max(1).optional(),
+      max_duplicates: z.number().int().positive().max(20).optional(),
     })
     .optional(),
 });
@@ -231,7 +231,7 @@ export const entityGetCascadeImpactSchema = z.object({
 
 export const entityRestoreSchema = z.object({
   id: uuidSchema,
-  deletedAt: z.string(), // ISO timestamp of deletion (for matching cascaded items)
+  deleted_at: z.string(), // ISO timestamp of deletion (for matching cascaded items)
 });
 
 export const entitySearchSchema = z.object({
@@ -251,11 +251,11 @@ export const entityQuerySchema = z.object({
   filters: z.record(z.string(), z.any()).optional(),
   limit: z.number().int().positive().max(1000).optional().default(100),
   offset: z.number().int().nonnegative().optional().default(0),
-  orderBy: z.string().optional(),
+  order_by: z.string().optional(),
 });
 
 export const entityNavigationSchema = z.object({
-  currentId: uuidSchema,
+  current_id: uuidSchema,
   type: entityTypeSchema.optional(),
 });
 
@@ -347,7 +347,7 @@ export const searchByPhoneSchema = z.object({
 
 export const searchFullTextSchema = z.object({
   query: z.string().min(1),
-  entityTypes: z.array(entityTypeSchema).optional(),
+  entity_types: z.array(entityTypeSchema).optional(),
   limit: z.number().int().positive().max(100).optional().default(10),
 });
 
@@ -356,35 +356,35 @@ export const searchCompanyDashboardSchema = z.object({
   industry: z.string().optional(),
   limit: z.number().int().positive().max(1000).optional().default(50),
   offset: z.number().int().nonnegative().optional().default(0),
-  orderBy: z
+  order_by: z
     .enum(['name', 'contact_count', 'created_at'])
     .optional()
     .default('name'),
-  orderDirection: z.enum(['ASC', 'DESC']).optional().default('ASC'),
+  order_direction: z.enum(['ASC', 'DESC']).optional().default('ASC'),
 });
 
 // Story 3-5: Find path between two entities in Knowledge Graph
 export const searchFindPathSchema = z.object({
-  fromEntityId: uuidSchema,
-  toEntityId: uuidSchema,
-  maxDepth: z.number().int().min(1).max(6).optional().default(3),
+  from_entity_id: uuidSchema,
+  to_entity_id: uuidSchema,
+  max_depth: z.number().int().min(1).max(6).optional().default(3),
 });
 
 // Story 3-7: Find all paths between two entities (alternate paths)
 export const searchFindAllPathsSchema = z.object({
-  fromEntityId: uuidSchema,
-  toEntityId: uuidSchema,
-  maxDepth: z.number().int().min(1).max(6).optional().default(6),
-  maxPaths: z.number().int().min(1).max(10).optional().default(5),
+  from_entity_id: uuidSchema,
+  to_entity_id: uuidSchema,
+  max_depth: z.number().int().min(1).max(6).optional().default(6),
+  max_paths: z.number().int().min(1).max(10).optional().default(5),
 });
 
 // Story 3-6: Explore 2nd and 3rd degree connections
 export const searchGetConnectionDegreesSchema = z.object({
-  entityId: uuidSchema,
+  entity_id: uuidSchema,
 });
 
 export const searchGetConnectionsByDegreeSchema = z.object({
-  entityId: uuidSchema,
+  entity_id: uuidSchema,
   degree: z.union([z.literal(2), z.literal(3)]),
   limit: z.number().int().min(1).max(100).optional().default(20),
   offset: z.number().int().min(0).optional().default(0),
@@ -397,7 +397,7 @@ export const workflowCreateContactSchema = z.object({
 });
 
 export const workflowUpdateContactSchema = z.object({
-  contactId: z.string().min(1, 'Contact ID is required'),
+  contact_id: z.string().min(1, 'Contact ID is required'),
   contact_data: z.record(z.string(), z.any()).optional().default({}),
   add_emails: z
     .array(
@@ -499,7 +499,7 @@ export const workflowPreviewMergeSchema = z.object({
 });
 
 export const workflowFindMergeCandidatesSchema = z.object({
-  entityId: z.string().min(1, 'Entity ID is required'),
+  entity_id: z.string().min(1, 'Entity ID is required'),
   threshold: z.number().min(0).max(1).optional().default(0.8),
 });
 
@@ -516,13 +516,13 @@ export const workflowDeduplicateAllSchema = z.object({
 });
 
 export const workflowCheckDuplicatesSchema = z.object({
-  firstName: z.string().optional().default(''),
-  lastName: z.string().optional().default(''),
+  first_name: z.string().optional().default(''),
+  last_name: z.string().optional().default(''),
   emails: z
     .array(
       z.object({
         value: z.string(),
-        isPrimary: z.boolean().optional(),
+        is_primary: z.boolean().optional(),
       })
     )
     .optional()
@@ -531,12 +531,12 @@ export const workflowCheckDuplicatesSchema = z.object({
     .array(
       z.object({
         value: z.string(),
-        isPrimary: z.boolean().optional(),
+        is_primary: z.boolean().optional(),
       })
     )
     .optional()
     .default([]),
-  jobTitle: z.string().optional().default(''),
+  job_title: z.string().optional().default(''),
   company: z.string().optional().default(''),
 });
 
@@ -554,7 +554,7 @@ export const videoPlatformSchema = z.object({
 // Uses preprocess to handle undefined values from frontend
 export const workflowStreamlinedCreateSchema = z
   .object({
-    streamlinedData: z.object({
+    streamlined_data: z.object({
       first_name: z.string().min(1, 'First name is required'),
       last_name: z.string().min(1, 'Last name is required'),
       job_title: z.preprocess(
@@ -617,37 +617,33 @@ export const workflowStreamlinedCreateSchema = z
           .optional()
           .default([])
       ),
-      linkedinUrl: z.preprocess(
-        (val) => (val === undefined ? '' : val),
-        z.string().optional().default('')
-      ),
     }),
-    workflowOptions: z
+    workflow_options: z
       .object({
-        backgroundMode: z.boolean().optional().default(false),
-        skipDuplicateCheck: z.boolean().optional().default(false),
-        skipCompanyExtraction: z.boolean().optional().default(false),
-        showConfirmation: z.boolean().optional().default(false),
-        duplicateThreshold: z.number().optional().default(0.7),
-        autoMergeThreshold: z.number().optional().default(0.9),
-        createMissingCompanies: z.boolean().optional().default(true),
+        background_mode: z.boolean().optional().default(false),
+        skip_duplicate_check: z.boolean().optional().default(false),
+        skip_company_extraction: z.boolean().optional().default(false),
+        show_confirmation: z.boolean().optional().default(false),
+        duplicate_threshold: z.number().optional().default(0.7),
+        auto_merge_threshold: z.number().optional().default(0.9),
+        create_missing_companies: z.boolean().optional().default(true),
       })
       .default({
-        backgroundMode: false,
-        skipDuplicateCheck: false,
-        skipCompanyExtraction: false,
-        showConfirmation: false,
-        duplicateThreshold: 0.7,
-        autoMergeThreshold: 0.9,
-        createMissingCompanies: true,
+        background_mode: false,
+        skip_duplicate_check: false,
+        skip_company_extraction: false,
+        show_confirmation: false,
+        duplicate_threshold: 0.7,
+        auto_merge_threshold: 0.9,
+        create_missing_companies: true,
       }),
-    userId: z.string().optional(),
+    user_id: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     // Combined primary conflict validation for better performance
-    const emails = data.streamlinedData.emails || [];
-    const phones = data.streamlinedData.phones || [];
-    const videos = data.streamlinedData.meeting_ids || [];
+    const emails = data.streamlined_data.emails || [];
+    const phones = data.streamlined_data.phones || [];
+    const videos = data.streamlined_data.meeting_ids || [];
 
     // Check email primary conflicts
     const emailPrimaryCount = emails.filter((e) => e.is_primary).length;
@@ -655,7 +651,7 @@ export const workflowStreamlinedCreateSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Only one email can be marked as primary',
-        path: ['streamlinedData', 'emails'],
+        path: ['streamlined_data', 'emails'],
       });
     }
 
@@ -665,7 +661,7 @@ export const workflowStreamlinedCreateSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Only one phone can be marked as primary',
-        path: ['streamlinedData', 'phones'],
+        path: ['streamlined_data', 'phones'],
       });
     }
 
@@ -677,60 +673,60 @@ export const workflowStreamlinedCreateSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Only one video platform can be marked as primary',
-        path: ['streamlinedData', 'meeting_ids'],
+        path: ['streamlined_data', 'meeting_ids'],
       });
     }
   });
 
 // Contact notes operations
 export const workflowAddNoteSchema = z.object({
-  contactId: z.string().min(1, 'Contact ID is required'),
+  contact_id: z.string().min(1, 'Contact ID is required'),
   content: z.string().min(1, 'Note content is required'),
   title: z.string().optional(),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 export const workflowGetNotesSchema = z.object({
-  contactId: z.string().min(1, 'Contact ID is required'),
+  contact_id: z.string().min(1, 'Contact ID is required'),
 });
 
 export const workflowDeleteNoteSchema = z.object({
-  noteId: z.string().min(1, 'Note ID is required'),
+  note_id: z.string().min(1, 'Note ID is required'),
 });
 
 export const workflowUpdateNoteSchema = z.object({
-  noteId: z.string().min(1, 'Note ID is required'),
+  note_id: z.string().min(1, 'Note ID is required'),
   content: z.string().optional(),
   title: z.string().optional(),
   format: z.enum(['plain', 'markdown']).optional(),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 export const workflowPropagateRenameSchema = z.object({
-  entityId: z.string().min(1, 'Entity ID is required'),
-  oldName: z.string().min(1, 'Old name is required'),
-  newName: z.string().min(1, 'New name is required'),
+  entity_id: z.string().min(1, 'Entity ID is required'),
+  old_name: z.string().min(1, 'Old name is required'),
+  new_name: z.string().min(1, 'New name is required'),
 });
 
 // Contact relationships
 export const workflowGetRelationshipsSchema = z.object({
-  contactId: z.string().min(1, 'Contact ID is required'),
+  contact_id: z.string().min(1, 'Contact ID is required'),
 });
 
 // Batch contact creation
 // Bulk operations schemas
 export const workflowBulkDeleteSchema = z.object({
-  contactIds: z.array(uuidSchema).min(1).max(500),
+  contact_ids: z.array(uuidSchema).min(1).max(500),
 });
 
 export const workflowBulkUpdateTagsSchema = z.object({
-  contactIds: z.array(uuidSchema).min(1).max(500),
+  contact_ids: z.array(uuidSchema).min(1).max(500),
   tags: z.array(z.string().min(1).max(100)),
   operation: z.enum(['add', 'remove', 'set']),
 });
 
 export const workflowBulkExportSchema = z.object({
-  contactIds: z.array(uuidSchema).min(1).max(10000),
+  contact_ids: z.array(uuidSchema).min(1).max(10000),
   format: z.enum(['csv', 'json', 'vcard']).optional().default('csv'),
 });
 
@@ -753,7 +749,7 @@ export const workflowBatchCreateSchema = z.object({
 
 // Contact validation
 export const workflowValidateContactSchema = z.object({
-  contactData: z
+  contact_data: z
     .object({
       first_name: z.string().optional(),
       last_name: z.string().optional(),
@@ -775,9 +771,9 @@ export const workflowExportContactsSchema = z.object({
 
 // Add contact method (email/phone/video)
 export const workflowAddContactMethodSchema = z.object({
-  contactId: z.string().min(1, 'Contact ID is required'),
-  methodType: z.enum(['email', 'phone', 'video']),
-  methodData: z.object({
+  contact_id: z.string().min(1, 'Contact ID is required'),
+  method_type: z.enum(['email', 'phone', 'video']),
+  method_data: z.object({
     address: z.string().optional(), // For email
     number: z.string().optional(), // For phone
     account_id: z.string().optional(), // For video
@@ -785,14 +781,14 @@ export const workflowAddContactMethodSchema = z.object({
     is_primary: z.boolean().optional(),
     type: z.string().optional(),
   }),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 // Check duplicates with decision
 export const workflowCheckDuplicatesWithDecisionSchema = z.object({
-  formData: z.object({
-    firstName: z.string().optional(),
-    lastName: z.string().optional(),
+  form_data: z.object({
+    first_name: z.string().optional(),
+    last_name: z.string().optional(),
     emails: z
       .array(
         z.union([
@@ -816,8 +812,8 @@ export const workflowCheckDuplicatesWithDecisionSchema = z.object({
       )
       .optional(),
   }),
-  skipDuplicateCheck: z.boolean().optional().default(false),
-  backgroundMode: z.boolean().optional().default(false),
+  skip_duplicate_check: z.boolean().optional().default(false),
+  background_mode: z.boolean().optional().default(false),
 });
 
 // ===== SYSTEM OPERATION SCHEMAS =====
@@ -1017,7 +1013,7 @@ export const intelligenceGenerateTextSchema = z.object({
 });
 
 export const intelligenceEnrichEntitySchema = z.object({
-  entityId: z.string().min(1),
+  entity_id: z.string().min(1),
   options: z.record(z.string(), z.any()).optional(),
 });
 
@@ -1385,7 +1381,7 @@ export const aiGenerateEmbeddingSchema = z.object({
 export const aiExtractEntitiesSchema = z.object({
   text: z.string().optional(),
   html: z.string().optional(),
-  entityTypes: z.array(entityTypeSchema).optional(),
+  entity_types: z.array(entityTypeSchema).optional(),
   options: z.record(z.string(), z.any()).optional(),
 });
 
@@ -1397,18 +1393,18 @@ export const aiGenerateTextSchema = z.object({
 export const aiAnalyzeDuplicatesSchema = z.object({
   entity1: z.record(z.string(), z.any()),
   entity2: z.record(z.string(), z.any()),
-  entityType: entityTypeSchema.optional(),
+  entity_type: entityTypeSchema.optional(),
 });
 
 export const aiEnrichEntitySchema = z.object({
-  entityId: z.string().min(1),
-  enrichmentType: z.string().optional(),
+  entity_id: z.string().min(1),
+  enrichment_type: z.string().optional(),
 });
 
 export const aiParseHtmlSchema = z.object({
   html: z.string().min(1),
   url: z.string().url().optional(),
-  parseType: z.string().optional(),
+  parse_type: z.string().optional(),
 });
 
 export const aiGetStatsSchema = z.object({});
@@ -1443,12 +1439,12 @@ export const suggestionListSchema = z.object({
   type: z
     .union([suggestionTypeSchema, z.array(suggestionTypeSchema)])
     .optional(),
-  minConfidence: z.number().min(0).max(1).optional(),
-  maxConfidence: z.number().min(0).max(1).optional(),
+  min_confidence: z.number().min(0).max(1).optional(),
+  max_confidence: z.number().min(0).max(1).optional(),
   limit: z.number().int().positive().max(100).optional(),
   offset: z.number().int().nonnegative().optional(),
-  orderBy: z.enum(['confidence', 'created_at', 'updated_at']).optional(),
-  orderDirection: z.enum(['ASC', 'DESC']).optional(),
+  order_by: z.enum(['confidence', 'created_at', 'updated_at']).optional(),
+  order_direction: z.enum(['ASC', 'DESC']).optional(),
 });
 
 export const suggestionGetSchema = z.object({
@@ -1494,18 +1490,18 @@ export const suggestionUnblockEmailSchema = z.object({
 // ===== CONTACT DETAIL OPERATION SCHEMAS (Feature: 006) =====
 export const contactDetailGetSchema = z.object({
   id: uuidSchema,
-  includeEmployment: z.boolean().optional().default(true),
-  includeNotes: z.boolean().optional().default(false),
-  includeLastInteraction: z.boolean().optional().default(true), // Story 3-4
+  include_employment: z.boolean().optional().default(true),
+  include_notes: z.boolean().optional().default(false),
+  include_last_interaction: z.boolean().optional().default(true), // Story 3-4
 });
 
 // Story 3-4, Task 4: Batch fetch last interactions for contact list
 export const contactBatchLastInteractionsSchema = z.object({
-  contactIds: z.array(uuidSchema).min(1).max(200),
+  contact_ids: z.array(uuidSchema).min(1).max(200),
 });
 
 export const contactTagsUpdateSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
   tags: z.array(z.string().min(1).max(50)),
   operation: z.enum(['set', 'add', 'remove']).default('set'),
 });
@@ -1517,42 +1513,42 @@ export const contactTagsGetAvailableSchema = z.object({
 
 // Story 1.8: Update employment relationship dates and job title
 export const contactUpdateEmploymentSchema = z.object({
-  contactId: uuidSchema,
-  relationId: uuidSchema,
-  jobTitle: z.string().max(200).optional(),
-  startDate: z.string().optional(), // ISO 8601 date string
-  endDate: z.string().optional(), // ISO 8601 date string
-  isCurrent: z.boolean().optional(),
+  contact_id: uuidSchema,
+  relation_id: uuidSchema,
+  job_title: z.string().max(200).optional(),
+  start_date: z.string().optional(), // ISO 8601 date string
+  end_date: z.string().optional(), // ISO 8601 date string
+  is_current: z.boolean().optional(),
 });
 
 // Change company for a contact (closes previous employment)
 export const contactChangeCompanySchema = z
   .object({
-    contactId: uuidSchema,
-    companyId: z.string().min(1).optional(),
-    companyName: z.string().max(200).optional(),
-    jobTitle: z.string().max(200).optional(),
+    contact_id: uuidSchema,
+    company_id: z.string().min(1).optional(),
+    company_name: z.string().max(200).optional(),
+    job_title: z.string().max(200).optional(),
   })
-  .refine((data) => data.companyId || data.companyName, {
-    message: 'Either companyId or companyName is required',
+  .refine((data) => data.company_id || data.company_name, {
+    message: 'Either company_id or company_name is required',
   });
 
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
 export const employmentGetHistorySchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
 });
 
 export const employmentGetCurrentSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
 });
 
 export const employmentGetPastSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
 });
 
 export const employmentGetCompanyEmployeesSchema = z.object({
-  companyId: uuidSchema,
-  currentOnly: z.boolean().optional().default(false),
+  company_id: uuidSchema,
+  current_only: z.boolean().optional().default(false),
 });
 
 export const employmentCreateSchema = z.object({
@@ -1587,12 +1583,12 @@ export const employmentUpdateSchema = z.object({
     achievements: z.string().max(5000).optional(),
     updated_by: z.string().optional(),
   }),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 export const employmentEndSchema = z.object({
   id: uuidSchema,
-  endDate: z.string(), // ISO date
+  end_date: z.string(), // ISO date
 });
 
 export const employmentSetAsCurrentSchema = z.object({
@@ -1604,7 +1600,7 @@ export const employmentDeleteSchema = z.object({
 });
 
 export const employmentGetStatsSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
 });
 
 export const employmentSearchByJobTitleSchema = z.object({
@@ -1622,12 +1618,12 @@ export const interactionTypeSchema = z.enum([
 ]);
 
 export const interactionGetContactHistorySchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
   limit: z.number().int().positive().max(100).optional(),
 });
 
 export const interactionGetCompanyHistorySchema = z.object({
-  companyId: uuidSchema,
+  company_id: uuidSchema,
   limit: z.number().int().positive().max(100).optional(),
 });
 
@@ -1636,24 +1632,24 @@ export const interactionGetRecentSchema = z.object({
 });
 
 export const interactionFindByContactSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
   options: z
     .object({
       type: interactionTypeSchema.optional(),
-      dateFrom: z.string().optional(),
-      dateTo: z.string().optional(),
+      date_from: z.string().optional(),
+      date_to: z.string().optional(),
       limit: z.number().int().positive().max(100).optional(),
     })
     .optional(),
 });
 
 export const interactionFindByCompanySchema = z.object({
-  companyId: uuidSchema,
+  company_id: uuidSchema,
   options: z
     .object({
       type: interactionTypeSchema.optional(),
-      dateFrom: z.string().optional(),
-      dateTo: z.string().optional(),
+      date_from: z.string().optional(),
+      date_to: z.string().optional(),
       limit: z.number().int().positive().max(100).optional(),
     })
     .optional(),
@@ -1663,10 +1659,10 @@ export const interactionFindByTypeSchema = z.object({
   type: interactionTypeSchema,
   options: z
     .object({
-      contactId: uuidSchema.optional(),
-      companyId: uuidSchema.optional(),
-      dateFrom: z.string().optional(),
-      dateTo: z.string().optional(),
+      contact_id: uuidSchema.optional(),
+      company_id: uuidSchema.optional(),
+      date_from: z.string().optional(),
+      date_to: z.string().optional(),
       limit: z.number().int().positive().max(100).optional(),
     })
     .optional(),
@@ -1674,17 +1670,17 @@ export const interactionFindByTypeSchema = z.object({
 
 export const interactionFindUpcomingSchema = z.object({
   limit: z.number().int().positive().max(100).optional().default(10),
-  contactId: uuidSchema.optional(),
-  companyId: uuidSchema.optional(),
+  contact_id: uuidSchema.optional(),
+  company_id: uuidSchema.optional(),
 });
 
 export const interactionFindByDateRangeSchema = z.object({
-  dateFrom: z.string(),
-  dateTo: z.string(),
+  date_from: z.string(),
+  date_to: z.string(),
   options: z
     .object({
-      contactId: uuidSchema.optional(),
-      companyId: uuidSchema.optional(),
+      contact_id: uuidSchema.optional(),
+      company_id: uuidSchema.optional(),
       type: interactionTypeSchema.optional(),
     })
     .optional(),
@@ -1694,8 +1690,8 @@ export const interactionSearchByContentSchema = z.object({
   query: z.string().min(1),
   options: z
     .object({
-      contactId: uuidSchema.optional(),
-      companyId: uuidSchema.optional(),
+      contact_id: uuidSchema.optional(),
+      company_id: uuidSchema.optional(),
       type: interactionTypeSchema.optional(),
       limit: z.number().int().positive().max(100).optional(),
     })
@@ -1714,7 +1710,7 @@ export const interactionCreateSchema = z.object({
   outcome: z.string().max(1000).optional(),
   participants: z.array(uuidSchema).optional(),
   metadata: z.record(z.string(), z.any()).optional(),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 export const interactionUpdateSchema = z.object({
@@ -1728,7 +1724,7 @@ export const interactionUpdateSchema = z.object({
     outcome: z.string().max(1000).optional(),
     metadata: z.record(z.string(), z.any()).optional(),
   }),
-  userId: z.string().optional(),
+  user_id: z.string().optional(),
 });
 
 export const interactionDeleteSchema = z.object({
@@ -1736,48 +1732,48 @@ export const interactionDeleteSchema = z.object({
 });
 
 export const interactionAddParticipantSchema = z.object({
-  interactionId: uuidSchema,
-  participantId: uuidSchema,
+  interaction_id: uuidSchema,
+  participant_id: uuidSchema,
 });
 
 export const interactionRemoveParticipantSchema = z.object({
-  interactionId: uuidSchema,
-  participantId: uuidSchema,
+  interaction_id: uuidSchema,
+  participant_id: uuidSchema,
 });
 
 export const interactionGetContactStatsSchema = z.object({
-  contactId: uuidSchema,
+  contact_id: uuidSchema,
 });
 
 export const interactionGetCompanyStatsSchema = z.object({
-  companyId: uuidSchema,
+  company_id: uuidSchema,
 });
 
 // ===== NAVIGATION OPERATION SCHEMAS (Story 3.8) =====
 export const navigationTrackVisitSchema = z.object({
-  entityId: uuidSchema,
-  entityType: z.enum(['Contact', 'Company']),
-  entityName: z.string().max(500).optional(),
+  entity_id: uuidSchema,
+  entity_type: z.enum(['Contact', 'Company']),
+  entity_name: z.string().max(500).optional(),
 });
 
 export const navigationGetRecentSchema = z
   .object({
     limit: z.number().int().positive().max(100).optional(),
-    entityType: z.enum(['Contact', 'Company']).optional(),
+    entity_type: z.enum(['Contact', 'Company']).optional(),
   })
   .optional();
 
 export const navigationGetFrequentSchema = z
   .object({
     limit: z.number().int().positive().max(50).optional(),
-    entityType: z.enum(['Contact', 'Company']).optional(),
+    entity_type: z.enum(['Contact', 'Company']).optional(),
   })
   .optional();
 
 export const navigationClearHistorySchema = z.object({}).optional();
 
 export const navigationRemoveEntrySchema = z.object({
-  entityId: uuidSchema,
+  entity_id: uuidSchema,
 });
 
 // ===== BOOKMARK OPERATION SCHEMAS (Story 3-9) =====
@@ -1790,19 +1786,19 @@ export const bookmarkSavePathSchema = z.object({
 export const bookmarkGetPathsSchema = z.object({}).optional();
 
 export const bookmarkGetPathSchema = z.object({
-  pathId: uuidSchema,
+  path_id: uuidSchema,
 });
 
 export const bookmarkDeletePathSchema = z.object({
-  pathId: uuidSchema,
+  path_id: uuidSchema,
 });
 
 export const bookmarkValidatePathSchema = z.object({
-  pathId: uuidSchema,
+  path_id: uuidSchema,
 });
 
 export const bookmarkUpdatePathSchema = z.object({
-  pathId: uuidSchema,
+  path_id: uuidSchema,
   name: z.string().max(200).optional(),
   notes: z.string().max(2000).optional(),
 });
@@ -1823,9 +1819,9 @@ export const companySearchSchema = z.object({
 });
 
 export const companyAutoTagContactsSchema = z.object({
-  companyId: z.string().min(1),
-  tagName: z.string().min(1).max(100),
-  tagColor: z
+  company_id: z.string().min(1),
+  tag_name: z.string().min(1).max(100),
+  tag_color: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)
     .optional(),
@@ -1833,30 +1829,30 @@ export const companyAutoTagContactsSchema = z.object({
 
 export const companyBulkEnrichmentSchema = z
   .object({
-    companyIds: z.array(z.string().min(1)).min(1).max(50).optional(),
-    selectedCompanyIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+    company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    selected_company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
   })
   .refine(
     (data) =>
-      (data.companyIds && data.companyIds.length > 0) ||
-      (data.selectedCompanyIds && data.selectedCompanyIds.length > 0),
+      (data.company_ids && data.company_ids.length > 0) ||
+      (data.selected_company_ids && data.selected_company_ids.length > 0),
     {
-      message: 'Either companyIds or selectedCompanyIds must be provided',
+      message: 'Either company_ids or selected_company_ids must be provided',
     }
   );
 
 export const companyGetContactsSchema = z.object({
-  companyId: uuidSchema,
-  includeFormer: z.boolean().optional().default(true),
+  company_id: uuidSchema,
+  include_former: z.boolean().optional().default(true),
 });
 
 export const companyDeleteOrphansSchema = z.object({
-  dryRun: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
 });
 
 // ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
 export const contactAutoTagSchema = z.object({
-  contactId: z.string().min(1),
+  contact_id: z.string().min(1),
 });
 
 export const contactEnhanceSchema = z.object({

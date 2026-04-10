@@ -83,7 +83,7 @@ describe('contactNotesHandlers', () => {
           data: [],
         });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result).toEqual({ success: true, data: [] });
       expect(
@@ -123,7 +123,7 @@ describe('contactNotesHandlers', () => {
           data: mockNotes,
         });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(3);
@@ -151,7 +151,7 @@ describe('contactNotesHandlers', () => {
           error: 'Database error',
         });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result).toEqual({ success: true, data: [] });
     });
@@ -165,7 +165,7 @@ describe('contactNotesHandlers', () => {
       registerContactNotesHandlers(factory, servicesWithoutRelationship as any);
       const newHandler = registeredHandlers.get('contact:getNotes');
 
-      const result = await newHandler.handler({ contactId: 'contact-123' });
+      const result = await newHandler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Required services not available');
@@ -185,10 +185,10 @@ describe('contactNotesHandlers', () => {
       const handler = registeredHandlers.get('contact:addNote');
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'Test note',
         title: 'Title',
-        userId: 'user-1',
+        user_id: 'user-1',
       });
 
       expect(result.success).toBe(true);
@@ -208,7 +208,7 @@ describe('contactNotesHandlers', () => {
       const handler = registeredHandlers.get('contact:addNote');
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'Test note',
         // No title provided
       });
@@ -235,7 +235,7 @@ describe('contactNotesHandlers', () => {
       const handler = registeredHandlers.get('contact:addNote');
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'Test note',
       });
 
@@ -253,7 +253,7 @@ describe('contactNotesHandlers', () => {
       const newHandler = registeredHandlers.get('contact:addNote');
 
       const result = await newHandler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'Test',
       });
 
@@ -278,7 +278,7 @@ describe('contactNotesHandlers', () => {
         success: true,
       });
 
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(true);
       expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
@@ -294,7 +294,7 @@ describe('contactNotesHandlers', () => {
         error: 'Not found',
       });
 
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Not found');
@@ -308,7 +308,7 @@ describe('contactNotesHandlers', () => {
       registerContactNotesHandlers(factory, servicesWithoutEntity as any);
       const newHandler = registeredHandlers.get('contact:deleteNote');
 
-      const result = await newHandler.handler({ noteId: 'note-123' });
+      const result = await newHandler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');

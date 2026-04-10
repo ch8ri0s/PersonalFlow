@@ -31,7 +31,7 @@ export function registerContactNotesHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Getting notes for contact', {
-        contactId: params.contactId,
+        contactId: params.contact_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
@@ -40,7 +40,7 @@ export function registerContactNotesHandlers(
 
       // Get all Note entities related to this contact via has_note relations
       const relations = await services.kgRelationshipService.queryRelations({
-        from_entity_id: params.contactId,
+        from_entity_id: params.contact_id,
         relation_type: 'has_note',
       });
 
@@ -99,7 +99,7 @@ export function registerContactNotesHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Adding note to contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
         hasTitle: !!params.title,
       });
 
@@ -108,11 +108,11 @@ export function registerContactNotesHandlers(
       }
 
       return services.kgContactWorkflowService.addNote({
-        contactId: params.contactId,
+        contactId: params.contact_id,
         content: params.content,
         title: params.title,
         format: params.format,
-        userId: params.userId,
+        userId: params.user_id,
       });
     },
   });
@@ -123,7 +123,7 @@ export function registerContactNotesHandlers(
     schema: schemas.workflow.deleteNote,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
-      logger.debug('Deleting note', { noteId: params.noteId });
+      logger.debug('Deleting note', { note_id: params.note_id });
 
       if (!services.kgEntityService) {
         return { success: false, error: 'Entity service not available' };
@@ -134,7 +134,7 @@ export function registerContactNotesHandlers(
       if (services.noteFileService) {
         try {
           const noteResult = await services.kgEntityService.getEntity(
-            params.noteId
+            params.note_id
           );
           filePath = noteResult?.data?.properties?.file_path;
         } catch {
@@ -144,7 +144,7 @@ export function registerContactNotesHandlers(
 
       // DB-first: soft-delete the KG entity (cascade removes references relations)
       const deleteResult = await services.kgEntityService.deleteEntity(
-        params.noteId
+        params.note_id
       );
 
       // File cleanup: delete .md file after successful DB delete
@@ -153,8 +153,8 @@ export function registerContactNotesHandlers(
           await services.noteFileService.deleteNote(filePath);
         } catch (err) {
           logger.warn('Failed to delete note file after entity soft-delete', {
-            noteId: params.noteId,
-            filePath,
+            note_id: params.note_id,
+            file_path: filePath,
             error: err,
           });
         }
@@ -170,18 +170,18 @@ export function registerContactNotesHandlers(
     schema: schemas.workflow.updateNote,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params: any) => {
-      logger.debug('Updating note', { noteId: params.noteId });
+      logger.debug('Updating note', { note_id: params.note_id });
 
       if (!services.kgContactWorkflowService) {
         return { success: false, error: 'Required services not available' };
       }
 
       return services.kgContactWorkflowService.updateNote({
-        noteId: params.noteId,
+        noteId: params.note_id,
         content: params.content,
         title: params.title,
         format: params.format,
-        userId: params.userId,
+        userId: params.user_id,
       });
     },
   });
@@ -193,14 +193,18 @@ export function registerContactNotesHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params: any) => {
       logger.debug('Propagating entity rename to backlinks', {
-        entityId: params.entityId,
+        entityId: params.entity_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
         return { success: false, error: 'Required services not available' };
       }
 
-      const { entityId, oldName, newName } = params;
+      const {
+        entity_id: entityId,
+        old_name: oldName,
+        new_name: newName,
+      } = params;
       if (oldName === newName) {
         return { success: true, data: { updatedNotes: 0 } };
       }

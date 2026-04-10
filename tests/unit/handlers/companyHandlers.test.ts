@@ -386,9 +386,9 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        tagName,
-        tagColor,
+        company_id: companyId,
+        tag_name: tagName,
+        tag_color: tagColor,
       });
 
       expect(result.success).toBe(true);
@@ -454,8 +454,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        tagName,
+        company_id: companyId,
+        tag_name: tagName,
       });
 
       expect(result.success).toBe(true);
@@ -507,8 +507,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        tagName,
+        company_id: companyId,
+        tag_name: tagName,
       });
 
       expect(result.success).toBe(true);
@@ -544,8 +544,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        tagName,
+        company_id: companyId,
+        tag_name: tagName,
       });
 
       expect(result.success).toBe(true);
@@ -561,8 +561,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId: 'non-existent',
-        tagName: 'Test Tag',
+        company_id: 'non-existent',
+        tag_name: 'Test Tag',
       });
 
       expect(result.success).toBe(false);
@@ -587,8 +587,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
-        companyId: 'company-123',
-        tagName: 'Test Tag',
+        company_id: 'company-123',
+        tag_name: 'Test Tag',
       });
 
       expect(result.success).toBe(false);
@@ -620,8 +620,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       await handlerConfig.handler({
-        companyId: 'company-123',
-        tagName: 'Test Tag',
+        company_id: 'company-123',
+        tag_name: 'Test Tag',
       });
 
       expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith({
@@ -640,8 +640,8 @@ describe('Company IPC Handlers', () => {
 
       await expect(
         handlerConfig.handler({
-          companyId: 'company-123',
-          tagName: 'Test',
+          company_id: 'company-123',
+          tag_name: 'Test',
         })
       ).rejects.toThrow('Required services not available');
     });
@@ -708,7 +708,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(true);
       expect(result.data.total).toBe(2);
@@ -759,7 +759,9 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ selectedCompanyIds });
+      const result = await handlerConfig.handler({
+        selected_company_ids: selectedCompanyIds,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.total).toBe(1);
@@ -767,7 +769,7 @@ describe('Company IPC Handlers', () => {
 
     it('should return error if no companies selected', async () => {
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds: [] });
+      const result = await handlerConfig.handler({ company_ids: [] });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('No companies selected');
@@ -779,7 +781,7 @@ describe('Company IPC Handlers', () => {
         .map((_, i) => `company-${i}`);
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Batch size exceeds maximum of 50');
@@ -812,7 +814,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(true);
       expect(result.data.enriched).toBe(1);
@@ -846,7 +848,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(true);
       expect(result.data.enriched).toBe(0);
@@ -895,7 +897,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      await handlerConfig.handler({ companyIds });
+      await handlerConfig.handler({ company_ids: companyIds });
 
       // Should send progress for each company + final completion
       expect(mockWindow.webContents.send).toHaveBeenCalled();
@@ -934,7 +936,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(true);
 
@@ -976,7 +978,7 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       // Should continue despite extraction failure
       expect(result.success).toBe(true);
@@ -992,7 +994,7 @@ describe('Company IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
 
       await expect(
-        handlerConfig.handler({ companyIds: ['company-1'] })
+        handlerConfig.handler({ company_ids: ['company-1'] })
       ).rejects.toThrow('Required services not available');
     });
 
@@ -1004,7 +1006,7 @@ describe('Company IPC Handlers', () => {
         .mockRejectedValue(new Error('Database connection lost'));
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
-      const result = await handlerConfig.handler({ companyIds });
+      const result = await handlerConfig.handler({ company_ids: companyIds });
 
       expect(result.success).toBe(true);
       expect(result.data.failed).toBe(1);
@@ -1074,8 +1076,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        includeFormer: true,
+        company_id: companyId,
+        include_former: true,
       });
 
       expect(result.success).toBe(true);
@@ -1141,8 +1143,8 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
       const result = await handlerConfig.handler({
-        companyId,
-        includeFormer: false,
+        company_id: companyId,
+        include_former: false,
       });
 
       expect(result.success).toBe(true);
@@ -1167,7 +1169,7 @@ describe('Company IPC Handlers', () => {
         });
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
-      const result = await handlerConfig.handler({ companyId });
+      const result = await handlerConfig.handler({ company_id: companyId });
 
       expect(result.success).toBe(true);
       expect(result.data.contacts).toHaveLength(0);
@@ -1182,7 +1184,9 @@ describe('Company IPC Handlers', () => {
       });
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
-      const result = await handlerConfig.handler({ companyId: 'non-existent' });
+      const result = await handlerConfig.handler({
+        company_id: 'non-existent',
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Company not found');
@@ -1243,7 +1247,7 @@ describe('Company IPC Handlers', () => {
         });
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
-      const result = await handlerConfig.handler({ companyId });
+      const result = await handlerConfig.handler({ company_id: companyId });
 
       expect(result.success).toBe(true);
       // Current employee should be first
@@ -1259,7 +1263,7 @@ describe('Company IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get('company:getContacts');
 
       await expect(
-        handlerConfig.handler({ companyId: 'company-123' })
+        handlerConfig.handler({ company_id: 'company-123' })
       ).rejects.toThrow('Required services not available');
     });
   });

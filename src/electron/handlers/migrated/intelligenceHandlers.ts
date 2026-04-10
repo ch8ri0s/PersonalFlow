@@ -41,7 +41,7 @@ export function registerIntelligenceHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     handler: async (params) => {
       logger.debug('Intelligence: Enriching entity', {
-        entityId: params.entityId,
+        entity_id: params.entity_id,
       });
 
       if (!services.kgIntelligenceService) {
@@ -49,7 +49,7 @@ export function registerIntelligenceHandlers(
       }
 
       return await services.kgIntelligenceService.enrichEntity(
-        params.entityId,
+        params.entity_id,
         params.options
       );
     },
@@ -205,7 +205,7 @@ export function registerIntelligenceHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params) => {
       logger.debug('Intelligence: Enqueueing embedding request', {
-        entityId: params.entity_id,
+        entity_id: params.entity_id,
         priority: params.priority,
       });
 

@@ -13,8 +13,14 @@ import userEvent from '@testing-library/user-event';
 import { EmploymentEditModal } from '../../../../src/renderer/src/components/Employment/EmploymentEditModal';
 import type { EmploymentData } from '../../../../src/renderer/src/components/Employment/EmploymentHistoryCard';
 
-// Mock window.kg.contact.updateEmployment
-const mockUpdateEmployment = vi.fn();
+// Mock IPC client
+const mockContactClient = vi.hoisted(() => ({
+  updateEmployment: vi.fn(),
+}));
+
+vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
+  contactClient: mockContactClient,
+}));
 
 // Mock useToast hook
 vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
@@ -33,16 +39,13 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Setup window.kg mock
+// Setup mock defaults
 beforeEach(() => {
-  mockUpdateEmployment.mockReset();
-  mockUpdateEmployment.mockResolvedValue({ success: true });
-
-  (window as any).kg = {
-    contact: {
-      updateEmployment: mockUpdateEmployment,
-    },
-  };
+  mockContactClient.updateEmployment.mockReset();
+  mockContactClient.updateEmployment.mockResolvedValue({
+    success: true,
+    data: {},
+  });
 });
 
 const mockT = (key: string) => {
@@ -231,7 +234,7 @@ describe('EmploymentEditModal', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(mockUpdateEmployment).toHaveBeenCalledWith({
+        expect(mockContactClient.updateEmployment).toHaveBeenCalledWith({
           contactId: 'contact-789',
           relationId: 'rel-123',
           jobTitle: 'Senior Software Engineer',
@@ -266,7 +269,7 @@ describe('EmploymentEditModal', () => {
 
     it('should show error when save fails', async () => {
       const user = userEvent.setup();
-      mockUpdateEmployment.mockResolvedValue({
+      mockContactClient.updateEmployment.mockResolvedValue({
         success: false,
         error: 'Network error',
       });
@@ -325,7 +328,7 @@ describe('EmploymentEditModal', () => {
       });
 
       // Should not call API
-      expect(mockUpdateEmployment).not.toHaveBeenCalled();
+      expect(mockContactClient.updateEmployment).not.toHaveBeenCalled();
     });
   });
 

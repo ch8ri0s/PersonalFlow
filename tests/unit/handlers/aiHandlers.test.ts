@@ -400,7 +400,7 @@ describe('AI IPC Handlers', () => {
       const handler = registeredHandlers.get('ai:extractEntities');
       await handler.handler({
         text: 'Some text',
-        entityTypes: ['Contact', 'Company'],
+        entity_types: ['Contact', 'Company'],
       });
 
       expect(
@@ -595,7 +595,7 @@ describe('AI IPC Handlers', () => {
       const result = await handler.handler({
         entity1,
         entity2,
-        entityType: 'Contact',
+        entity_type: 'Contact',
       });
 
       expect(result.success).toBe(true);
@@ -693,8 +693,8 @@ describe('AI IPC Handlers', () => {
 
       const handler = registeredHandlers.get('ai:enrichEntity');
       const result = await handler.handler({
-        entityId: 'entity-123',
-        enrichmentType: 'company_info',
+        entity_id: 'entity-123',
+        enrichment_type: 'company_info',
       });
 
       expect(result.success).toBe(true);
@@ -716,7 +716,7 @@ describe('AI IPC Handlers', () => {
         });
 
       const handler = registeredHandlers.get('ai:enrichEntity');
-      await handler.handler({ entityId: 'entity-123' });
+      await handler.handler({ entity_id: 'entity-123' });
 
       expect(
         mockServices.kgIntelligenceService!.enrichEntity
@@ -735,7 +735,7 @@ describe('AI IPC Handlers', () => {
         });
 
       const handler = registeredHandlers.get('ai:enrichEntity');
-      const result = await handler.handler({ entityId: 'non-existent' });
+      const result = await handler.handler({ entity_id: 'non-existent' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity not found');
@@ -747,9 +747,9 @@ describe('AI IPC Handlers', () => {
 
       const handler = registeredHandlers.get('ai:enrichEntity');
 
-      await expect(handler.handler({ entityId: 'entity-123' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      await expect(
+        handler.handler({ entity_id: 'entity-123' })
+      ).rejects.toThrow('Intelligence service not available');
     });
 
     it('should have strict rate limits (20 per minute)', () => {
@@ -824,7 +824,7 @@ describe('AI IPC Handlers', () => {
       const handler = registeredHandlers.get('ai:parseHtml');
       await handler.handler({
         html: '<html></html>',
-        parseType: 'linkedin_profile',
+        parse_type: 'linkedin_profile',
       });
 
       expect(

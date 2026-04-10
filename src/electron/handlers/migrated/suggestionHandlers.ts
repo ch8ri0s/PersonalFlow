@@ -46,12 +46,12 @@ export function registerSuggestionHandlers(
       const options: SuggestionQueryOptions = {
         status: params.status || 'pending',
         suggestionType: params.type,
-        minConfidence: params.minConfidence,
-        maxConfidence: params.maxConfidence,
+        minConfidence: params.min_confidence,
+        maxConfidence: params.max_confidence,
         limit: params.limit || 50,
         offset: params.offset || 0,
-        orderBy: params.orderBy || 'confidence',
-        orderDirection: params.orderDirection || 'DESC',
+        orderBy: params.order_by || 'confidence',
+        orderDirection: params.order_direction || 'DESC',
       };
 
       const result = await service.querySuggestions(options);

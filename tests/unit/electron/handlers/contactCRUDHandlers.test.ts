@@ -56,7 +56,9 @@ describe('contactCRUDHandlers', () => {
         },
       };
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const result = await handler.handler({
         contact_data: {
@@ -67,7 +69,9 @@ describe('contactCRUDHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith({
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith({
         contact_data: {
           first_name: 'John',
           last_name: 'Doe',
@@ -80,16 +84,20 @@ describe('contactCRUDHandlers', () => {
     it('should default create_relations to true when not specified', async () => {
       const handler = registeredHandlers.get('kg:workflow:createContact');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
         contact_data: { first_name: 'John' },
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           create_relations: true,
         })
@@ -99,17 +107,21 @@ describe('contactCRUDHandlers', () => {
     it('should respect create_relations when explicitly set to false', async () => {
       const handler = registeredHandlers.get('kg:workflow:createContact');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
         contact_data: { first_name: 'John' },
         create_relations: false,
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           create_relations: false,
         })
@@ -144,13 +156,15 @@ describe('contactCRUDHandlers', () => {
     it('should update contact with basic data', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'contact-123' },
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'contact-123' },
+        });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         contact_data: {
           first_name: 'Jane',
           last_name: 'Smith',
@@ -158,7 +172,9 @@ describe('contactCRUDHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           contact_data: {
@@ -172,19 +188,23 @@ describe('contactCRUDHandlers', () => {
     it('should handle adding emails', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         add_emails: [
           { address: 'john@example.com', is_primary: true, type: 'work' },
         ],
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           add_emails: [
@@ -197,17 +217,21 @@ describe('contactCRUDHandlers', () => {
     it('should handle removing emails', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         remove_emails: ['email-123'],
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           remove_emails: ['email-123'],
@@ -218,24 +242,24 @@ describe('contactCRUDHandlers', () => {
     it('should handle updating emails', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
-        update_emails: [
-          { id: 'email-123', is_primary: false },
-        ],
+        contact_id: 'contact-123',
+        update_emails: [{ id: 'email-123', is_primary: false }],
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
-          update_emails: [
-            { id: 'email-123', is_primary: false },
-          ],
+          update_emails: [{ id: 'email-123', is_primary: false }],
         })
       );
     });
@@ -243,19 +267,23 @@ describe('contactCRUDHandlers', () => {
     it('should handle adding phones', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         add_phones: [
           { number: '123-456-7890', is_primary: true, type: 'mobile' },
         ],
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           add_phones: [
@@ -268,19 +296,23 @@ describe('contactCRUDHandlers', () => {
     it('should handle video accounts operations', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         add_video_accounts: [{ platform: 'zoom', account_id: 'zoom-123' }],
         remove_video_accounts: ['video-456'],
         update_video_accounts: [{ id: 'video-789', platform: 'teams' }],
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           add_video_accounts: [{ platform: 'zoom', account_id: 'zoom-123' }],
@@ -293,18 +325,22 @@ describe('contactCRUDHandlers', () => {
     it('should pass user_id when provided', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 
-      mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         contact_data: { first_name: 'John' },
         user_id: 'user-1',
       });
 
-      expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
           user_id: 'user-1',
@@ -320,7 +356,7 @@ describe('contactCRUDHandlers', () => {
       const newHandler = registeredHandlers.get('kg:workflow:updateContact');
 
       const result = await newHandler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         contact_data: { first_name: 'John' },
       });
 
@@ -350,25 +386,33 @@ describe('contactCRUDHandlers', () => {
         },
       };
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const result = await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
           last_name: 'Doe',
-          emails: [{ address: 'john@example.com', is_primary: true, type: 'work' }],
-          phones: [{ number: '123-456-7890', is_primary: true, type: 'mobile' }],
+          emails: [
+            { address: 'john@example.com', is_primary: true, type: 'work' },
+          ],
+          phones: [
+            { number: '123-456-7890', is_primary: true, type: 'mobile' },
+          ],
         },
-        workflowOptions: {
-          skipDuplicateCheck: false,
-          backgroundMode: false,
+        workflow_options: {
+          skip_duplicate_check: false,
+          background_mode: false,
         },
       });
 
       expect(result.success).toBe(true);
       expect(result.contactId).toBe('contact-123');
       expect(result.contact).toBeDefined();
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalled();
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalled();
     });
 
     it('should reject oversized payloads (DoS prevention)', async () => {
@@ -378,36 +422,42 @@ describe('contactCRUDHandlers', () => {
       const largeNotes = 'x'.repeat(101 * 1024);
 
       const result = await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
           notes: largeNotes,
         },
-        workflowOptions: {},
+        workflow_options: {},
       });
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('too large');
-      expect(mockServices.kgContactWorkflowService!.createContact).not.toHaveBeenCalled();
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).not.toHaveBeenCalled();
     });
 
     it('should handle skipDuplicateCheck option', async () => {
       const handler = registeredHandlers.get('contact:streamlined:create');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contact: { id: 'contact-123' } },
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact: { id: 'contact-123' } },
+        });
 
       await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
         },
-        workflowOptions: {
-          skipDuplicateCheck: true,
+        workflow_options: {
+          skip_duplicate_check: true,
         },
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           auto_deduplicate: false,
           skip_deduplication: true,
@@ -418,21 +468,25 @@ describe('contactCRUDHandlers', () => {
     it('should handle backgroundMode option', async () => {
       const handler = registeredHandlers.get('contact:streamlined:create');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contact: { id: 'contact-123' } },
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact: { id: 'contact-123' } },
+        });
 
       await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
         },
-        workflowOptions: {
-          backgroundMode: true,
+        workflow_options: {
+          background_mode: true,
         },
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           background_mode: true,
         })
@@ -442,21 +496,25 @@ describe('contactCRUDHandlers', () => {
     it('should handle skipCompanyExtraction option', async () => {
       const handler = registeredHandlers.get('contact:streamlined:create');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contact: { id: 'contact-123' } },
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact: { id: 'contact-123' } },
+        });
 
       await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
         },
-        workflowOptions: {
-          skipCompanyExtraction: true,
+        workflow_options: {
+          skip_company_extraction: true,
         },
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           skip_company_extraction: true,
         })
@@ -477,11 +535,13 @@ describe('contactCRUDHandlers', () => {
         },
       };
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const result = await handler.handler({
-        streamlinedData: { first_name: 'John' },
-        workflowOptions: {},
+        streamlined_data: { first_name: 'John' },
+        workflow_options: {},
       });
 
       expect(result).toEqual({
@@ -498,10 +558,12 @@ describe('contactCRUDHandlers', () => {
     it('should preserve emails and phones in correct format', async () => {
       const handler = registeredHandlers.get('contact:streamlined:create');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contact: { id: 'contact-123' } },
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact: { id: 'contact-123' } },
+        });
 
       const emails = [
         { address: 'john@work.com', is_primary: true, type: 'work' },
@@ -509,19 +571,26 @@ describe('contactCRUDHandlers', () => {
       ];
 
       const phones = [
-        { number: '123-456-7890', is_primary: true, type: 'mobile', country_code: '+1' },
+        {
+          number: '123-456-7890',
+          is_primary: true,
+          type: 'mobile',
+          country_code: '+1',
+        },
       ];
 
       await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
           emails,
           phones,
         },
-        workflowOptions: {},
+        workflow_options: {},
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           contact_data: expect.objectContaining({
             emails,
@@ -534,20 +603,24 @@ describe('contactCRUDHandlers', () => {
     it('should handle empty emails and phones arrays', async () => {
       const handler = registeredHandlers.get('contact:streamlined:create');
 
-      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contact: { id: 'contact-123' } },
-      });
+      mockServices.kgContactWorkflowService!.createContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact: { id: 'contact-123' } },
+        });
 
       await handler.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'John',
           // No emails or phones
         },
-        workflowOptions: {},
+        workflow_options: {},
       });
 
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           contact_data: expect.objectContaining({
             emails: [],

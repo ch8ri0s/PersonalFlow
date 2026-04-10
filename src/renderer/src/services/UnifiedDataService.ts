@@ -117,9 +117,33 @@ class UnifiedDataService {
       workflowOptions: query.data.workflowOptions,
     });
 
+    const rawOptions = query.data.workflowOptions || {};
+    const workflowOptions = {
+      skip_duplicate_check:
+        rawOptions.skip_duplicate_check ??
+        rawOptions.skipDuplicateCheck ??
+        false,
+      skip_company_extraction:
+        rawOptions.skip_company_extraction ??
+        rawOptions.skipCompanyExtraction ??
+        false,
+      background_mode:
+        rawOptions.background_mode ?? rawOptions.backgroundMode ?? false,
+      show_confirmation:
+        rawOptions.show_confirmation ?? rawOptions.showConfirmation ?? false,
+      duplicate_threshold:
+        rawOptions.duplicate_threshold ?? rawOptions.duplicateThreshold ?? 0.7,
+      auto_merge_threshold:
+        rawOptions.auto_merge_threshold ?? rawOptions.autoMergeThreshold ?? 0.9,
+      create_missing_companies:
+        rawOptions.create_missing_companies ??
+        rawOptions.createMissingCompanies ??
+        true,
+    };
+
     const result = await window.kg.invoke('contact:streamlined:create', {
-      streamlinedData: query.data.streamlinedData,
-      workflowOptions: query.data.workflowOptions,
+      streamlined_data: query.data.streamlinedData,
+      workflow_options: workflowOptions,
     });
 
     logger.info('Streamlined workflow result:', result);

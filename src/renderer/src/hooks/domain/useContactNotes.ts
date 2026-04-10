@@ -13,16 +13,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
 import type { ContactNote } from '../../types/domain/contact';
+import { contactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
-
-/**
- * Note response from IPC
- */
-interface NoteResponse {
-  success: boolean;
-  data?: ContactNote | ContactNote[];
-  error?: string;
-}
 
 /**
  * Hook options
@@ -123,9 +115,7 @@ export function useContactNotes(
     setError(null);
 
     try {
-      const result = (await window.kg.invoke('contact:getNotes', {
-        contactId,
-      })) as NoteResponse;
+      const result = await contactClient.getNotes({ contactId });
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to fetch notes');
@@ -173,11 +163,11 @@ export function useContactNotes(
       setIsAddingNote(true);
 
       try {
-        const result = (await window.kg.invoke('contact:addNote', {
+        const result = await contactClient.addNote({
           contactId,
           content,
           title,
-        })) as NoteResponse;
+        });
 
         if (!result.success) {
           throw new Error(result.error || 'Failed to add note');
@@ -213,9 +203,7 @@ export function useContactNotes(
       setIsDeletingNote(true);
 
       try {
-        const result = (await window.kg.invoke('contact:deleteNote', {
-          noteId,
-        })) as NoteResponse;
+        const result = await contactClient.deleteNote({ noteId });
 
         if (!result.success) {
           throw new Error(result.error || 'Failed to delete note');

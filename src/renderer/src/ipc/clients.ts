@@ -30,6 +30,13 @@ import {
 import type {
   ContactOperations,
   ContactEntityOperations,
+  ContactStreamlinedOperations,
+  ContactQuickOperations,
+  ContactBatchOperations,
+  WorkflowContactOperations,
+  EntityDirectOperations,
+  SearchOperations,
+  SystemOperations,
 } from './operations/contactOperations';
 import type {
   CompanyOperations,
@@ -303,6 +310,82 @@ export const relationDirectClient = createDirectIPCClient<{
 export const searchDirectClient = createDirectIPCClient<{
   companyDashboard: (params: any) => Promise<any>;
 }>('search', defaultConfig);
+
+/**
+ * Contact Streamlined Client
+ *
+ * Handles contact:streamlined:* channels (colon-separated).
+ * Channel pattern: contact:streamlined:${methodName}
+ */
+export const contactStreamlinedClient =
+  createIPCClient<ContactStreamlinedOperations>(
+    'contact:streamlined',
+    defaultConfig
+  );
+
+/**
+ * Contact Quick Client
+ *
+ * Handles contact:quick:* channels.
+ */
+export const contactQuickClient = createIPCClient<ContactQuickOperations>(
+  'contact:quick',
+  defaultConfig
+);
+
+/**
+ * Contact Batch Client
+ *
+ * Handles contact:batch:* channels.
+ */
+export const contactBatchClient = createIPCClient<ContactBatchOperations>(
+  'contact:batch',
+  defaultConfig
+);
+
+/**
+ * Workflow Contact Client
+ *
+ * Handles kg:workflow:* channels for contact operations.
+ * Channel pattern: kg:workflow:${methodName}
+ */
+export const workflowContactClient = createIPCClient<WorkflowContactOperations>(
+  'kg:workflow',
+  defaultConfig
+);
+
+/**
+ * Entity Direct Client
+ *
+ * Provides direct access to window.kg.entity methods.
+ * Used for generic entity CRUD (delete, restore, getCascadeImpact, update, getByType).
+ */
+export const entityDirectClient = createDirectIPCClient<EntityDirectOperations>(
+  'entity',
+  defaultConfig
+);
+
+/**
+ * Search Client
+ *
+ * Handles kg:search:* channels.
+ * Channel pattern: kg:search:${methodName}
+ */
+export const searchClient = createIPCClient<SearchOperations>(
+  'kg:search',
+  defaultConfig
+);
+
+/**
+ * System Client
+ *
+ * Handles system:* channels.
+ * Channel pattern: system:${methodName}
+ */
+export const systemClient = createIPCClient<SystemOperations>(
+  'system',
+  defaultConfig
+);
 
 /**
  * Create a custom IPC client with specific configuration

@@ -26,6 +26,7 @@ import { Button } from '../../ui';
 import { Contact } from '../../types';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
+import { entityDirectClient } from '../../ipc/clients';
 
 /**
  * Contacts Page Component
@@ -145,7 +146,7 @@ export const ContactsPage: React.FC = () => {
       }
       // 'all' — fetch all Contact entity IDs from the KG. Fetch one past the
       // cap so we can detect over-limit before the IPC schema validator rejects.
-      const response = await window.kg.entity.getByType({
+      const response = await entityDirectClient.getByType({
         type: 'Contact',
         lightweight: true,
         limit: EXPORT_MAX_CONTACTS + 1,
@@ -153,13 +154,13 @@ export const ContactsPage: React.FC = () => {
       if (!response?.success) {
         throw new Error(response?.error || 'Failed to load contact list');
       }
-      const entities = response.data?.entities ?? [];
+      const entities = (response.data?.entities ?? []) as { id: string }[];
       if (entities.length > EXPORT_MAX_CONTACTS) {
         throw new Error(
           `Cannot export ${entities.length}+ contacts. Maximum is ${EXPORT_MAX_CONTACTS} per export.`
         );
       }
-      return entities.map((e: { id: string }) => e.id);
+      return entities.map((e) => e.id);
     },
     [selectedContactIds, searchResults]
   );

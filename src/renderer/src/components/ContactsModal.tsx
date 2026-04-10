@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { companyClient } from '../ipc/clients';
 import { logger } from '../utils/logger';
 import { LoadingSpinner } from './LoadingSpinner';
 import {
@@ -70,12 +71,9 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      if (window.kg && window.kg.invoke) {
-        const contactsData = await window.kg.invoke(
-          'company:getContactsByCompanyId',
-          companyId
-        );
-        setContacts(contactsData);
+      const result = await companyClient.getContacts(companyId);
+      if (result.success && result.data) {
+        setContacts(result.data as unknown as Contact[]);
       }
     } catch (error) {
       logger.error('Failed to load contacts:', { error });

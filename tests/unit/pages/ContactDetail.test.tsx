@@ -2,7 +2,7 @@
  * ContactDetail Page Tests
  * Tests for the Contact Detail page with Knowledge Graph API integration
  *
- * Uses window.kg.contact.getDetail API which returns contact with employment data
+ * Uses contactClient.getDetail typed IPC client
  */
 
 import React from 'react';
@@ -13,6 +13,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ContactDetail } from '../../../src/renderer/src/pages/ContactDetail';
 import type { Contact } from '../../../src/renderer/src/types/contacts';
 import type { Company } from '../../../src/renderer/src/types/entities';
+
+// Hoisted mock for contactClient
+const { mockContactClientGetDetail } = vi.hoisted(() => ({
+  mockContactClientGetDetail: vi.fn(),
+}));
+
+// Mock ipc/clients — contactClient.getDetail
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  contactClient: {
+    getDetail: mockContactClientGetDetail,
+  },
+}));
 
 // Mock navigate function
 let mockNavigate = vi.fn();
@@ -451,10 +463,9 @@ describe('ContactDetail Page', () => {
       cascadeImpact: null,
     });
 
-    // Setup default window.kg mocks
+    // Setup default window.kg mocks (still needed for non-migrated calls)
     window.kg = {
       contact: {
-        getDetail: vi.fn(),
         updateTags: vi.fn(),
         getAvailableTags: vi.fn(),
       },
@@ -480,7 +491,9 @@ describe('ContactDetail Page', () => {
 
   describe('Loading State', () => {
     it('should render loading skeleton initially', () => {
-      window.kg.contact.getDetail = vi.fn(() => new Promise(() => {}));
+      mockContactClientGetDetail.mockImplementation(
+        () => new Promise(() => {})
+      );
 
       renderContactDetail();
 
@@ -489,17 +502,16 @@ describe('ContactDetail Page', () => {
   });
 
   describe('Data Fetching', () => {
-    it('should fetch contact details using window.kg.contact.getDetail', async () => {
+    it('should fetch contact details using contactClient.getDetail', async () => {
       const mockContact = createMockContact();
-      const mockGetDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
-      window.kg.contact.getDetail = mockGetDetail;
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
 
       renderContactDetail('contact-123');
 
       await waitFor(() => {
-        expect(mockGetDetail).toHaveBeenCalledWith({
+        expect(mockContactClientGetDetail).toHaveBeenCalledWith({
           id: 'contact-123',
           includeEmployment: true,
           includeLastInteraction: true,
@@ -509,9 +521,9 @@ describe('ContactDetail Page', () => {
 
     it('should display contact name after loading', async () => {
       const mockContact = createMockContact();
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
 
       renderContactDetail();
 
@@ -525,11 +537,9 @@ describe('ContactDetail Page', () => {
       const mockCompany = createMockCompany();
       const mockEmployment = createMockEmployment(mockCompany);
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(
-          createGetDetailResponse(mockContact, [mockEmployment])
-        );
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact, [mockEmployment])
+      );
 
       renderContactDetail();
 
@@ -548,9 +558,9 @@ describe('ContactDetail Page', () => {
     it('should handle contact without employment data', async () => {
       const mockContact = createMockContact({ jobTitle: 'Freelancer' });
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact, []));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact, [])
+      );
 
       renderContactDetail();
 
@@ -568,7 +578,7 @@ describe('ContactDetail Page', () => {
 
   describe('Error Handling', () => {
     it('should display error state when contact fetch fails', async () => {
-      window.kg.contact.getDetail = vi.fn().mockResolvedValue({
+      mockContactClientGetDetail.mockResolvedValue({
         success: false,
         error: 'Contact not found',
       });
@@ -581,9 +591,7 @@ describe('ContactDetail Page', () => {
     });
 
     it('should display error state on network error', async () => {
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockRejectedValue(new Error('Network error'));
+      mockContactClientGetDetail.mockRejectedValue(new Error('Network error'));
 
       renderContactDetail();
 
@@ -599,11 +607,9 @@ describe('ContactDetail Page', () => {
       const mockCompany = createMockCompany();
       const mockEmployment = createMockEmployment(mockCompany);
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(
-          createGetDetailResponse(mockContact, [mockEmployment])
-        );
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact, [mockEmployment])
+      );
     });
 
     it('should display three tabs: Information, Company, Notes', async () => {
@@ -662,9 +668,9 @@ describe('ContactDetail Page', () => {
   describe('User Actions', () => {
     beforeEach(() => {
       const mockContact = createMockContact();
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
     });
 
     it('should navigate back when back button is clicked', async () => {
@@ -777,11 +783,9 @@ describe('ContactDetail Page', () => {
       const mockCompany = createMockCompany();
       const mockEmployment = createMockEmployment(mockCompany);
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(
-          createGetDetailResponse(mockContact, [mockEmployment])
-        );
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact, [mockEmployment])
+      );
 
       renderContactDetail();
 
@@ -802,9 +806,9 @@ describe('ContactDetail Page', () => {
     it('should display empty state when no company is associated', async () => {
       const mockContact = createMockContact();
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact, []));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact, [])
+      );
 
       renderContactDetail();
 
@@ -828,9 +832,9 @@ describe('ContactDetail Page', () => {
         tags: ['vip', 'partner', 'lead'],
       });
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
 
       renderContactDetail();
 
@@ -853,9 +857,9 @@ describe('ContactDetail Page', () => {
         tags: [],
       });
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(minimalContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(minimalContact)
+      );
 
       renderContactDetail();
 
@@ -871,9 +875,9 @@ describe('ContactDetail Page', () => {
         lastName: 'Doe',
       });
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
 
       renderContactDetail();
 
@@ -893,9 +897,9 @@ describe('ContactDetail Page', () => {
         emails: [{ email: 'primary@example.com', isPrimary: true }],
       });
 
-      window.kg.contact.getDetail = vi
-        .fn()
-        .mockResolvedValue(createGetDetailResponse(mockContact));
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
 
       renderContactDetail();
 

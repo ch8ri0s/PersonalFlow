@@ -630,7 +630,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:workflow:updateContact', {
-        contactId: TEST_CONTACT_ID,
+        contact_id: TEST_CONTACT_ID,
         contact_data: { first_name: 'Updated' },
       });
 

@@ -129,9 +129,9 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
-        jobTitle: 'Senior Engineer',
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
+        job_title: 'Senior Engineer',
       });
 
       expect(result.success).toBe(true);
@@ -152,9 +152,9 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
-        jobTitle: 'Senior Engineer',
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
+        job_title: 'Senior Engineer',
       });
 
       expect(
@@ -178,8 +178,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(true);
@@ -201,8 +201,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValueOnce({ success: false, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: 'non-existent-id',
+        contact_id: CONTACT_ID,
+        company_id: 'non-existent-id',
       });
 
       expect(result.success).toBe(false);
@@ -218,8 +218,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValueOnce({ success: true, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -258,9 +258,9 @@ describe('contactCompanyHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'New Ventures Ltd',
-        jobTitle: 'Founder',
+        contact_id: CONTACT_ID,
+        company_name: 'New Ventures Ltd',
+        job_title: 'Founder',
       });
 
       expect(result.success).toBe(true);
@@ -293,8 +293,8 @@ describe('contactCompanyHandlers', () => {
         });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Startup Inc',
+        contact_id: CONTACT_ID,
+        company_name: 'Startup Inc',
       });
 
       expect(
@@ -314,8 +314,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Failing Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Failing Corp',
       });
 
       expect(result.success).toBe(false);
@@ -334,8 +334,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Silent Fail Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Silent Fail Corp',
       });
 
       expect(result.success).toBe(false);
@@ -355,8 +355,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Ghost Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Ghost Corp',
       });
 
       expect(result.success).toBe(false);
@@ -376,8 +376,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: false, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -392,8 +392,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: true, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Acme Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Acme Corp',
       });
 
       expect(result.success).toBe(false);
@@ -409,8 +409,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -426,8 +426,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Acme Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Acme Corp',
       });
 
       expect(result.success).toBe(false);
@@ -442,8 +442,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: false, data: null });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(
@@ -469,8 +469,8 @@ describe('contactCompanyHandlers', () => {
       // Zod schema refine() should catch this upstream, but the handler also
       // guards itself defensively.
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        // intentionally omit companyId and companyName
+        contact_id: CONTACT_ID,
+        // intentionally omit company_id and company_name
       } as any);
 
       expect(result.success).toBe(false);
@@ -496,8 +496,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -517,8 +517,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(undefined);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -537,8 +537,8 @@ describe('contactCompanyHandlers', () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -553,8 +553,8 @@ describe('contactCompanyHandlers', () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -568,8 +568,8 @@ describe('contactCompanyHandlers', () => {
       const freshHandler = registeredHandlers.get('contact:changeCompany');
 
       const result = await freshHandler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Whatever Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Whatever Corp',
       });
 
       expect(result.success).toBe(false);
@@ -595,8 +595,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(true);
@@ -636,7 +636,7 @@ describe('contactCompanyHandlers', () => {
           return mockWorksAtRelation;
         });
 
-      await handler.handler({ contactId: CONTACT_ID, companyId: COMPANY_ID });
+      await handler.handler({ contact_id: CONTACT_ID, company_id: COMPANY_ID });
 
       expect(callOrder).toEqual(['contact', 'company', 'createWorksAt']);
     });
@@ -666,8 +666,8 @@ describe('contactCompanyHandlers', () => {
         });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Brand New Co',
+        contact_id: CONTACT_ID,
+        company_name: 'Brand New Co',
       });
 
       // getEntity called only once (for the contact), findOrCreateCompany handles company

@@ -19,14 +19,14 @@ const BATCH_CONCURRENCY = 10;
  * Bulk delete request params
  */
 interface BulkDeleteParams {
-  contactIds: string[];
+  contact_ids: string[];
 }
 
 /**
  * Bulk update tags request params
  */
 interface BulkUpdateTagsParams {
-  contactIds: string[];
+  contact_ids: string[];
   tags: string[];
   operation: 'add' | 'remove' | 'set';
 }
@@ -35,7 +35,7 @@ interface BulkUpdateTagsParams {
  * Bulk export request params
  */
 interface BulkExportParams {
-  contactIds: string[];
+  contact_ids: string[];
   format?: 'csv' | 'json' | 'vcard';
 }
 
@@ -60,7 +60,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (params: BulkDeleteParams) => {
       logger.info('Bulk delete contacts', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
       });
 
       if (!services.kgEntityService) {
@@ -75,7 +75,7 @@ export function registerContactBulkOperationsHandlers(
       const snapshots: Array<{ id: string; data: any }> = [];
 
       // First, capture snapshots for potential undo
-      for (const contactId of params.contactIds) {
+      for (const contactId of params.contact_ids) {
         try {
           const entityResult =
             await services.kgEntityService.getEntity(contactId);
@@ -115,8 +115,8 @@ export function registerContactBulkOperationsHandlers(
       };
 
       // Process in parallel batches with concurrency limit
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(deleteContact));
         results.push(...batchResults);
       }
@@ -125,7 +125,7 @@ export function registerContactBulkOperationsHandlers(
       const failedCount = results.filter((r) => !r.success).length;
 
       logger.info('Bulk delete completed', {
-        total: params.contactIds.length,
+        total: params.contact_ids.length,
         successful: successCount,
         failed: failedCount,
       });
@@ -133,7 +133,7 @@ export function registerContactBulkOperationsHandlers(
       return {
         success: failedCount === 0,
         data: {
-          total: params.contactIds.length,
+          total: params.contact_ids.length,
           successful: successCount,
           failed: failedCount,
           results,
@@ -151,7 +151,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async (params: BulkUpdateTagsParams) => {
       logger.info('Bulk update tags', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
         operation: params.operation,
         tags: params.tags,
       });
@@ -267,8 +267,8 @@ export function registerContactBulkOperationsHandlers(
       // Process in parallel batches with concurrency limit
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(updateContactTags));
         results.push(...batchResults);
       }
@@ -277,7 +277,7 @@ export function registerContactBulkOperationsHandlers(
       const failedCount = results.filter((r) => !r.success).length;
 
       logger.info('Bulk update tags completed', {
-        total: params.contactIds.length,
+        total: params.contact_ids.length,
         successful: successCount,
         failed: failedCount,
       });
@@ -285,7 +285,7 @@ export function registerContactBulkOperationsHandlers(
       return {
         success: failedCount === 0,
         data: {
-          total: params.contactIds.length,
+          total: params.contact_ids.length,
           successful: successCount,
           failed: failedCount,
           results,
@@ -301,7 +301,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (params: BulkExportParams) => {
       logger.info('Bulk export contacts', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
         format: params.format || 'csv',
       });
 
@@ -332,8 +332,8 @@ export function registerContactBulkOperationsHandlers(
 
       // Fetch contacts in parallel batches
       const contacts: any[] = [];
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(fetchContact));
         contacts.push(...batchResults.filter(Boolean));
       }
@@ -438,7 +438,7 @@ export function registerContactBulkOperationsHandlers(
         data: {
           ...exportData,
           exportedCount: contacts.length,
-          requestedCount: params.contactIds.length,
+          requestedCount: params.contact_ids.length,
         },
       };
     },

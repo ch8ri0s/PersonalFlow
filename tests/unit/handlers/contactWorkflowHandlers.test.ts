@@ -193,7 +193,7 @@ describe('Contact Workflow IPC Handlers', () => {
 
         const handler = registeredHandlers.get('kg:workflow:updateContact');
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           contact_data: { first_name: 'Jane' },
           add_emails: [{ address: 'jane@example.com', is_primary: true }],
         });
@@ -228,15 +228,15 @@ describe('Contact Workflow IPC Handlers', () => {
 
         const handler = registeredHandlers.get('contact:streamlined:create');
         const result = await handler.handler({
-          streamlinedData: {
+          streamlined_data: {
             first_name: 'John',
             last_name: 'Doe',
             emails: [{ address: 'john@example.com' }],
             phones: [],
           },
-          workflowOptions: {
-            skipDuplicateCheck: false,
-            backgroundMode: false,
+          workflow_options: {
+            skip_duplicate_check: false,
+            background_mode: false,
           },
         });
 
@@ -247,12 +247,12 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should reject oversized payloads', async () => {
         const handler = registeredHandlers.get('contact:streamlined:create');
         const result = await handler.handler({
-          streamlinedData: {
+          streamlined_data: {
             first_name: 'John',
             last_name: 'Doe',
             notes: 'x'.repeat(150 * 1024), // 150KB
           },
-          workflowOptions: {},
+          workflow_options: {},
         });
 
         expect(result.success).toBe(false);
@@ -288,7 +288,7 @@ describe('Contact Workflow IPC Handlers', () => {
           .mockResolvedValue(mockNotes);
 
         const handler = registeredHandlers.get('contact:getNotes');
-        const result = await handler.handler({ contactId: 'contact-123' });
+        const result = await handler.handler({ contact_id: 'contact-123' });
 
         expect(result.success).toBe(true);
         expect(result.data).toHaveLength(2);
@@ -300,7 +300,7 @@ describe('Contact Workflow IPC Handlers', () => {
           .mockResolvedValue({ success: true, data: [] });
 
         const handler = registeredHandlers.get('contact:getNotes');
-        const result = await handler.handler({ contactId: 'contact-123' });
+        const result = await handler.handler({ contact_id: 'contact-123' });
 
         expect(result).toEqual({ success: true, data: [] });
       });
@@ -310,10 +310,10 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should delegate to kgContactWorkflowService.addNote', async () => {
         const handler = registeredHandlers.get('contact:addNote');
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           content: 'This is a note',
           title: 'My Note',
-          userId: 'user-123',
+          user_id: 'user-123',
         });
 
         expect(result.success).toBe(true);
@@ -337,7 +337,7 @@ describe('Contact Workflow IPC Handlers', () => {
           .mockResolvedValue({ success: true });
 
         const handler = registeredHandlers.get('contact:deleteNote');
-        const result = await handler.handler({ noteId: 'note-123' });
+        const result = await handler.handler({ note_id: 'note-123' });
 
         expect(result).toEqual({ success: true });
         expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
@@ -374,7 +374,7 @@ describe('Contact Workflow IPC Handlers', () => {
           .mockResolvedValue(mockEntities);
 
         const handler = registeredHandlers.get('contact:getRelationships');
-        const result = await handler.handler({ contactId: 'contact-123' });
+        const result = await handler.handler({ contact_id: 'contact-123' });
 
         expect(result.success).toBe(true);
         expect(result.data).toHaveLength(1);
@@ -386,7 +386,7 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should validate valid contact data', async () => {
         const handler = registeredHandlers.get('contact:streamlined:validate');
         const result = await handler.handler({
-          contactData: {
+          contact_data: {
             first_name: 'John',
             last_name: 'Doe',
             email: 'john@example.com',
@@ -401,7 +401,7 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should reject contact without identifiers', async () => {
         const handler = registeredHandlers.get('contact:streamlined:validate');
         const result = await handler.handler({
-          contactData: {},
+          contact_data: {},
         });
 
         expect(result.success).toBe(true);
@@ -414,7 +414,7 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should validate email format', async () => {
         const handler = registeredHandlers.get('contact:streamlined:validate');
         const result = await handler.handler({
-          contactData: {
+          contact_data: {
             first_name: 'John',
             email: 'invalid-email',
           },
@@ -427,7 +427,7 @@ describe('Contact Workflow IPC Handlers', () => {
       it('should validate phone format', async () => {
         const handler = registeredHandlers.get('contact:streamlined:validate');
         const result = await handler.handler({
-          contactData: {
+          contact_data: {
             first_name: 'John',
             phone: 'abc123!@#',
           },
@@ -449,7 +449,7 @@ describe('Contact Workflow IPC Handlers', () => {
           'contact:streamlined:checkDuplicates'
         );
         const result = await handler.handler({
-          contactData: { email: 'john@example.com' },
+          contact_data: { email: 'john@example.com' },
         });
 
         expect(result.success).toBe(true);
@@ -475,7 +475,7 @@ describe('Contact Workflow IPC Handlers', () => {
           'contact:streamlined:checkDuplicates'
         );
         const result = await handler.handler({
-          contactData: {
+          contact_data: {
             first_name: 'Unique',
             last_name: 'Name',
           },
@@ -492,8 +492,8 @@ describe('Contact Workflow IPC Handlers', () => {
           'contact:checkDuplicatesWithDecision'
         );
         const result = await handler.handler({
-          formData: { firstName: 'John' },
-          skipDuplicateCheck: true,
+          form_data: { first_name: 'John' },
+          skip_duplicate_check: true,
         });
 
         expect(result.data.hasDuplicates).toBe(false);
@@ -511,11 +511,11 @@ describe('Contact Workflow IPC Handlers', () => {
           'contact:checkDuplicatesWithDecision'
         );
         const result = await handler.handler({
-          formData: {
+          form_data: {
             emails: [{ address: 'john@example.com' }],
           },
-          skipDuplicateCheck: false,
-          backgroundMode: false,
+          skip_duplicate_check: false,
+          background_mode: false,
         });
 
         expect(result.data.hasDuplicates).toBe(true);
@@ -635,9 +635,9 @@ describe('Contact Workflow IPC Handlers', () => {
 
         const handler = registeredHandlers.get('contact:addContactMethod');
         const result = await handler.handler({
-          contactId: 'contact-123',
-          methodType: 'email',
-          methodData: { address: 'new@example.com', is_primary: true },
+          contact_id: 'contact-123',
+          method_type: 'email',
+          method_data: { address: 'new@example.com', is_primary: true },
         });
 
         expect(result.success).toBe(true);
@@ -660,9 +660,9 @@ describe('Contact Workflow IPC Handlers', () => {
 
         const handler = registeredHandlers.get('contact:addContactMethod');
         const result = await handler.handler({
-          contactId: 'contact-123',
-          methodType: 'phone',
-          methodData: { number: '+1234567890' },
+          contact_id: 'contact-123',
+          method_type: 'phone',
+          method_data: { number: '+1234567890' },
         });
 
         expect(result.success).toBe(true);
@@ -677,9 +677,9 @@ describe('Contact Workflow IPC Handlers', () => {
 
         const handler = registeredHandlers.get('contact:addContactMethod');
         const result = await handler.handler({
-          contactId: 'contact-123',
-          methodType: 'unknown',
-          methodData: {},
+          contact_id: 'contact-123',
+          method_type: 'unknown',
+          method_data: {},
         });
 
         expect(result.success).toBe(false);

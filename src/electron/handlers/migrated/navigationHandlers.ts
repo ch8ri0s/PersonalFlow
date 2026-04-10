@@ -31,9 +31,9 @@ export function registerNavigationHandlers(
         throw new Error('Navigation tracking service not available');
       }
       return await navigationService.trackVisit(
-        params.entityId,
-        params.entityType,
-        params.entityName
+        params.entity_id,
+        params.entity_type,
+        params.entity_name
       );
     },
   });
@@ -51,7 +51,7 @@ export function registerNavigationHandlers(
       }
       return await navigationService.getRecent(
         params?.limit,
-        params?.entityType
+        params?.entity_type
       );
     },
   });
@@ -69,7 +69,7 @@ export function registerNavigationHandlers(
       }
       return await navigationService.getFrequent(
         params?.limit,
-        params?.entityType
+        params?.entity_type
       );
     },
   });
@@ -100,7 +100,7 @@ export function registerNavigationHandlers(
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }
-      return await navigationService.removeEntry(params.entityId);
+      return await navigationService.removeEntry(params.entity_id);
     },
   });
 

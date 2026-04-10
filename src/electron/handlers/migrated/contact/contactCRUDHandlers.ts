@@ -65,7 +65,7 @@ export function registerContactCRUDHandlers(
 
     handler: async (params: UpdateContactParams) => {
       logger.debug('Workflow: Updating contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
         hasContactData: !!params.contact_data,
         addEmailsCount: params.add_emails?.length || 0,
         removeEmailsCount: params.remove_emails?.length || 0,
@@ -91,7 +91,7 @@ export function registerContactCRUDHandlers(
       }
 
       return await services.kgContactWorkflowService.updateContact(
-        params.contactId,
+        params.contact_id,
         {
           contact_data: sanitizedContactData,
           add_emails: params.add_emails,
@@ -117,7 +117,7 @@ export function registerContactCRUDHandlers(
 
     handler: async (params: StreamlinedCreateParams) => {
       logger.debug('Streamlined contact creation', {
-        hasData: !!params.streamlinedData,
+        hasData: !!params.streamlined_data,
       });
 
       if (!services.kgContactWorkflowService) {
@@ -142,7 +142,7 @@ export function registerContactCRUDHandlers(
       // ContactModal already sends data in correct KG format
       // No transformation needed - data arrives as {address, is_primary, type} for emails
       // and {number, is_primary, type, country_code} for phones
-      const streamlined = params.streamlinedData;
+      const streamlined = params.streamlined_data;
 
       logger.debug('Streamlined data received', {
         hasFirstName: !!streamlined.first_name,
@@ -164,7 +164,7 @@ export function registerContactCRUDHandlers(
       // Sanitize input to prevent XSS
       sanitizeStrings(contactData);
 
-      const skipDuplicateCheck = params.workflowOptions.skipDuplicateCheck;
+      const skipDuplicateCheck = params.workflow_options.skip_duplicate_check;
 
       // Phase 1: If duplicate check is enabled, run check_only first
       // to give the user a chance to review before creating
@@ -234,8 +234,9 @@ export function registerContactCRUDHandlers(
         auto_deduplicate: false,
         skip_deduplication: true,
         create_relations: true,
-        skip_company_extraction: params.workflowOptions.skipCompanyExtraction,
-        background_mode: params.workflowOptions.backgroundMode,
+        skip_company_extraction:
+          params.workflow_options.skip_company_extraction,
+        background_mode: params.workflow_options.background_mode,
       };
 
       const result =

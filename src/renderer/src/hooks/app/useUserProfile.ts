@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
+import { userDirectClient } from '../../ipc/clients';
 
 export interface UserProfile {
   name: string;
@@ -21,11 +22,11 @@ let pendingLoad: Promise<UserProfile> | null = null;
 
 function fetchProfile(): Promise<UserProfile> {
   if (pendingLoad) return pendingLoad;
-  pendingLoad = window.kg.user
+  pendingLoad = userDirectClient
     .getCurrent()
-    .then((result: { success: boolean; data?: Record<string, string> }) => {
-      if (result.success && result.data) {
-        const data = result.data;
+    .then((result) => {
+      const data = result.data as Record<string, string> | undefined;
+      if (result.success && data) {
         return {
           name: data.full_name || data.name || data.username || '',
           email: data.email || '',
@@ -37,7 +38,7 @@ function fetchProfile(): Promise<UserProfile> {
     .finally(() => {
       pendingLoad = null;
     });
-  return pendingLoad;
+  return pendingLoad!;
 }
 
 export function useUserProfile() {
@@ -88,7 +89,7 @@ export function useUserProfile() {
         backendData.avatar_path = updates.avatarPath;
 
       // IPC schema expects { data: {...} } wrapper
-      const result = await window.kg.user.update({ data: backendData });
+      const result = await userDirectClient.update({ data: backendData });
       if (result.success) {
         setProfile((prev) => {
           const newProfile = { ...prev, ...updates };

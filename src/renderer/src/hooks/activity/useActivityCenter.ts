@@ -11,6 +11,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '../app/useToast';
 import type { StageTimestamp } from '../../components/activity/ActivityStepList';
 import { useServiceReadiness } from '../app/useServiceReadiness';
+import { activityDirectClient } from '../../ipc/clients';
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
 
@@ -235,8 +236,8 @@ export function useActivityCenter(): UseActivityCenterReturn {
 
     // Fetch initial state from both active and recent
     Promise.all([
-      window.kg.activity.getActive(),
-      window.kg.activity.getRecent({ limit: 10 }),
+      activityDirectClient.getActive(),
+      activityDirectClient.getRecent({ limit: 10 }),
     ])
       .then(([activeResult, recentResult]) => {
         if (!mounted) return;
@@ -245,7 +246,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
         const seen = new Set<string>();
 
         if (activeResult.success && activeResult.data) {
-          for (const raw of activeResult.data) {
+          for (const raw of activeResult.data as any[]) {
             const item = transformSummary(
               raw as unknown as BackendActivitySummary
             );
@@ -257,7 +258,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
         }
 
         if (recentResult.success && recentResult.data) {
-          for (const raw of recentResult.data) {
+          for (const raw of recentResult.data as any[]) {
             const item = transformSummary(
               raw as unknown as BackendActivitySummary
             );
@@ -384,13 +385,13 @@ export function useActivityCenter(): UseActivityCenterReturn {
   }, [ready, flushPending, toast]);
 
   const cancelActivity = useCallback(async (id: string) => {
-    await window.kg.activity.cancel({ activityId: id });
+    await activityDirectClient.cancel({ activityId: id });
   }, []);
 
   const retryActivity = useCallback(
     async (id: string) => {
       try {
-        const result = await window.kg.activity.retry({ activityId: id });
+        const result = await activityDirectClient.retry({ activityId: id });
         if (result.success && result.data) {
           const newItem = transformSummary(
             result.data as unknown as BackendActivitySummary

@@ -318,6 +318,19 @@ export interface ContactOperations {
   getRelationships: (params: {
     contactId: string;
   }) => Promise<ServiceResult<unknown[]>>;
+
+  /**
+   * Check for duplicate contacts before creation
+   * Channel: contact:checkDuplicates
+   */
+  checkDuplicates: (params: Record<string, unknown>) => Promise<
+    ServiceResult<{
+      hasDuplicates: boolean;
+      confidence: number;
+      possibleDuplicates: unknown[];
+      reasoning?: string;
+    }>
+  >;
 }
 
 // =============================================================================

@@ -115,8 +115,8 @@ export interface ActivityDirectOperations {
 export interface PrivacyOperations {
   /** Check if consent has been granted for an integration scope */
   hasConsent: (params: {
-    integration: string;
-    scope: string;
+    integrationType: string;
+    scope?: string;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get all current consent records */
@@ -124,30 +124,26 @@ export interface PrivacyOperations {
 
   /** Grant consent for an integration scope with optional expiry */
   grantConsent: (params: {
-    integration: string;
-    scope: string;
+    integrationType: string;
+    scopes?: string[];
     expires?: string;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Revoke consent for an integration scope */
   revokeConsent: (params: {
-    integration: string;
-    scope: string;
+    integrationType: string;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get the privacy audit log with optional filters */
   getAuditLog: (params: {
-    limit?: number;
-    offset?: number;
-    action?: string;
-    integration?: string;
+    filters?: Record<string, unknown>;
+    pagination?: { limit?: number; offset?: number };
   }) => Promise<ServiceResult<unknown>>;
 
   /** Export the audit log in a specified format and date range */
   exportAuditLog: (params: {
     format?: string;
-    startDate?: string;
-    endDate?: string;
+    dateRange?: Record<string, string>;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get the network allowlist for outbound connections */
@@ -166,7 +162,7 @@ export interface PrivacyOperations {
 
   /** Get the privacy manifest for a specific integration */
   getIntegrationManifest: (params: {
-    integrationId: string;
+    integrationType: string;
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get all integration privacy manifests */

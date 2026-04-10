@@ -8,68 +8,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-/**
- * Hydrate contacts and batch-fetch company counts, then transform
- * a mixed array of entities into frontend-ready camelCase objects.
- */
-async function transformMixedEntities(
-  entities: any[],
-  services: Services
-): Promise<any[]> {
-  // Hydrate Contact entities
-  const contactEntities = entities.filter((e: any) => e.type === 'Contact');
-  const hydratedContacts = new Map<string, any>();
-  if (contactEntities.length > 0 && services.contactHydrationService) {
-    const hydrationResult =
-      await services.contactHydrationService.hydrateContacts(contactEntities, {
-        gracefulFallback: true,
-      });
-    if (hydrationResult.success && hydrationResult.data) {
-      hydrationResult.data.forEach((c: any) => hydratedContacts.set(c.id, c));
-    }
-  }
-
-  if (!services.db) {
-    logger.error('Cannot transform entities: database not initialized');
-    return entities;
-  }
-  const db = services.db;
-
-  const { transformEntityToContact } =
-    await import('../../../services/transformers/entityToContact.js');
-  const { transformEntityToCompany } =
-    await import('../../../services/transformers/entityToCompany.js');
-  const { RelationRepository } =
-    await import('../../../repositories/RelationRepository.js');
-
-  // Batch-fetch company contact counts to avoid N+1
-  const companyIds = entities
-    .filter((e: any) => e.type === 'Company')
-    .map((e: any) => e.id);
-  const relationRepo = new RelationRepository(db);
-  const companyCountsMap = await relationRepo.batchCountRelatedEntities(
-    companyIds,
-    'Contact'
-  );
-
-  return Promise.all(
-    entities.map(async (entity: any) => {
-      if (entity.type === 'Contact') {
-        const hydratedEntity = hydratedContacts.get(entity.id) || entity;
-        return await transformEntityToContact(hydratedEntity, db);
-      }
-      if (entity.type === 'Company') {
-        return await transformEntityToCompany(
-          entity,
-          db,
-          companyCountsMap.get(entity.id) ?? 0
-        );
-      }
-      return entity;
-    })
-  );
-}
-
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -142,56 +80,24 @@ export function registerEntityHandlers(
 
       const result = await services.kgEntityService.getEntity(params.id);
 
-      // Transform Contact entities to include emails/phones
+      // Transform Contact/Company entities to frontend-ready shapes
       if (
         result.success &&
         result.data &&
-        result.data.type === 'Contact' &&
-        services.db
+        services.entityProjectionService
       ) {
-        const db = services.db;
-        // Auto-hydrate contact with emails/phones
-        let entityToTransform = result.data;
-        if (services.contactHydrationService) {
-          const hydrationResult =
-            await services.contactHydrationService.hydrateContact(result.data, {
-              gracefulFallback: true,
-            });
-          if (hydrationResult.success && hydrationResult.data) {
-            entityToTransform = hydrationResult.data;
-          }
+        if (result.data.type === 'Contact') {
+          return {
+            ...result,
+            data: await services.entityProjectionService.projectContact(result.data),
+          };
         }
-
-        const { transformEntityToContact } =
-          await import('../../../services/transformers/entityToContact.js');
-        const transformedContact = await transformEntityToContact(
-          entityToTransform,
-          db
-        );
-        return {
-          ...result,
-          data: transformedContact,
-        };
-      }
-
-      // Transform Company entities to include camelCase properties
-      if (
-        result.success &&
-        result.data &&
-        result.data.type === 'Company' &&
-        services.db
-      ) {
-        const db = services.db;
-        const { transformEntityToCompany } =
-          await import('../../../services/transformers/entityToCompany.js');
-        const transformedCompany = await transformEntityToCompany(
-          result.data,
-          db
-        );
-        return {
-          ...result,
-          data: transformedCompany,
-        };
+        if (result.data.type === 'Company') {
+          return {
+            ...result,
+            data: await services.entityProjectionService.projectCompany(result.data),
+          };
+        }
       }
 
       return result;
@@ -328,11 +234,10 @@ export function registerEntityHandlers(
 
       const result = await services.kgEntityService.searchEntities(params);
 
-      // Transform Contact and Company entities to include proper camelCase
-      if (result.success && result.data?.entities && services.db) {
-        const transformedEntities = await transformMixedEntities(
-          result.data.entities,
-          services
+      // Transform Contact and Company entities to frontend-ready shapes
+      if (result.success && result.data?.entities && services.entityProjectionService) {
+        const transformedEntities = await services.entityProjectionService.projectMixed(
+          result.data.entities
         );
 
         return {
@@ -370,11 +275,10 @@ export function registerEntityHandlers(
         params.ids
       );
 
-      // Transform Contact and Company entities to include proper camelCase
-      if (result.success && result.data && services.db) {
-        const transformedEntities = await transformMixedEntities(
-          result.data,
-          services
+      // Transform Contact and Company entities to frontend-ready shapes
+      if (result.success && result.data && services.entityProjectionService) {
+        const transformedEntities = await services.entityProjectionService.projectMixed(
+          result.data
         );
 
         return {
@@ -405,11 +309,10 @@ export function registerEntityHandlers(
 
       const result = await services.kgEntityService.queryEntities(params);
 
-      // Transform Contact and Company entities to include proper camelCase
-      if (result.success && result.data?.entities && services.db) {
-        const transformedEntities = await transformMixedEntities(
-          result.data.entities,
-          services
+      // Transform Contact and Company entities to frontend-ready shapes
+      if (result.success && result.data?.entities && services.entityProjectionService) {
+        const transformedEntities = await services.entityProjectionService.projectMixed(
+          result.data.entities
         );
 
         return {

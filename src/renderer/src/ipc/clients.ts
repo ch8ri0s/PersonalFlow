@@ -64,6 +64,11 @@ import type {
   AIHardwareOperations,
 } from './operations/intelligenceOperations';
 import type { SuggestionOperations } from './operations/suggestionOperations';
+import type {
+  NavigationDirectOperations,
+  BookmarkDirectOperations,
+  RelationDirectOperations,
+} from './operations/graphOperations';
 
 /**
  * Default configuration for all clients
@@ -303,10 +308,31 @@ export const settingsDirectClient =
  * Relation Direct Client
  *
  * Provides direct access to window.kg.relation methods.
+ * Supports relationship CRUD, graph traversal, and network queries.
  */
-export const relationDirectClient = createDirectIPCClient<{
-  traverse: (...args: any[]) => Promise<any>;
-}>('relation', defaultConfig);
+export const relationDirectClient =
+  createDirectIPCClient<RelationDirectOperations>('relation', defaultConfig);
+
+/**
+ * Navigation Direct Client
+ *
+ * Provides direct access to window.kg.navigation methods.
+ * Tracks entity visits and provides recent/frequent history.
+ */
+export const navigationDirectClient =
+  createDirectIPCClient<NavigationDirectOperations>(
+    'navigation',
+    defaultConfig
+  );
+
+/**
+ * Bookmark Direct Client
+ *
+ * Provides direct access to window.kg.bookmark methods.
+ * Manages saved graph traversal paths.
+ */
+export const bookmarkDirectClient =
+  createDirectIPCClient<BookmarkDirectOperations>('bookmark', defaultConfig);
 
 /**
  * Search Direct Client

@@ -424,6 +424,21 @@ export interface EntityDirectOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<{ entities: unknown[]; total: number }>>;
+
+  /** Create a new entity of the specified type */
+  create: (params: {
+    type: string;
+    data: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get navigation (previous/next) for an entity */
+  navigation: (params: {
+    currentId: string;
+    type?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get multiple entities by their IDs */
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<unknown>>;
 }
 
 /**
@@ -436,6 +451,44 @@ export interface SearchOperations {
     entityTypes?: string[];
     limit?: number;
   }) => Promise<ServiceResult<unknown[]>>;
+
+  /** Semantic search across entities */
+  semantic: (params: {
+    query: string;
+    entity_types?: string[];
+    limit?: number;
+    threshold?: number;
+    use_embeddings?: boolean;
+    include_relations?: boolean;
+  }) => Promise<ServiceResult<unknown[]>>;
+
+  /** Find shortest path between two entities */
+  findPath: (params: {
+    from_entity_id: string;
+    to_entity_id: string;
+    max_depth?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Find all paths between two entities */
+  findAllPaths: (params: {
+    from_entity_id: string;
+    to_entity_id: string;
+    max_depth?: number;
+    max_paths?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get connection degree counts for an entity */
+  getConnectionDegrees: (params: {
+    entity_id: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get connections at a specific degree */
+  getConnectionsByDegree: (params: {
+    entity_id: string;
+    degree: 2 | 3;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<unknown>>;
 }
 
 /**

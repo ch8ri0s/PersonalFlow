@@ -237,11 +237,11 @@ export const CompanyService = {
   async getNotes(companyId: EntityId): Promise<ServiceResult<Note[]>> {
     try {
       // Uses relation API — no company:getNotes handler exists
-      return await relationDirectClient.traverse(companyId, {
+      return (await relationDirectClient.traverse(companyId, {
         depth: 1,
         relation_type: 'has_note',
         direction: 'outgoing',
-      });
+      })) as ServiceResult<Note[]>;
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getNotes failed', {

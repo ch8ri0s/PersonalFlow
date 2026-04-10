@@ -701,7 +701,7 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
         if (channel === 'kg:settings:get')
           return { success: true, data: undefined };
         if (channel === 'kg:settings:update') {
-          throw new Error('Settings update failed');
+          return { success: false, error: 'Settings update failed' };
         }
         return { success: true, data: {} };
       });

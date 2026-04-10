@@ -190,26 +190,26 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const handleWriteBackToggle = async () => {
     const newValue = !writeBackEnabled;
-    try {
-      await settingsClient.update( {
-        key: 'macContacts.writeBackEnabled',
-        value: newValue,
-      });
+    const result = await settingsClient.update({
+      key: 'macContacts.writeBackEnabled',
+      value: newValue,
+    });
+    if (result && typeof result === 'object' && 'success' in result && !result.success) {
+      setError(String((result as any).error || 'Settings update failed'));
+    } else {
       setWriteBackEnabled(newValue);
-    } catch (err) {
-      setError((err as Error).message);
     }
   };
 
   const handlePolicyChange = async (policy: ConflictPolicy) => {
-    try {
-      await settingsClient.update( {
-        key: 'macContacts.conflictResolutionPolicy',
-        value: policy,
-      });
+    const result = await settingsClient.update({
+      key: 'macContacts.conflictResolutionPolicy',
+      value: policy,
+    });
+    if (result && typeof result === 'object' && 'success' in result && !result.success) {
+      setError(String((result as any).error || 'Settings update failed'));
+    } else {
       setConflictPolicy(policy);
-    } catch (err) {
-      setError((err as Error).message);
     }
   };
 

@@ -47,6 +47,10 @@ import type {
   MergeOperations,
   MergeDirectOperations,
 } from './operations/mergeOperations';
+import type {
+  SettingsOperations,
+  SettingsDirectOperations,
+} from './operations/settingsOperations';
 
 /**
  * Default configuration for all clients
@@ -248,6 +252,39 @@ export const mergeDirectClient = createDirectIPCClient<MergeDirectOperations>(
   'merge',
   defaultConfig
 );
+
+/**
+ * Settings IPC Client
+ *
+ * Provides type-safe access to all settings operations.
+ * Channel pattern: kg:settings:${methodName}
+ *
+ * Note: Settings channels use the `kg:settings:` prefix (not just `settings:`)
+ * because they are part of the core KG namespace.
+ */
+/**
+ * Settings client uses NO case transformation because setting keys are
+ * stored verbatim (mix of snake_case and camelCase in production data).
+ * Transforming would corrupt key lookups.
+ */
+const settingsConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
+};
+
+export const settingsClient = createIPCClient<SettingsOperations>(
+  'kg:settings',
+  settingsConfig
+);
+
+/**
+ * Settings Direct Client
+ *
+ * Provides direct access to window.kg.settings methods.
+ */
+export const settingsDirectClient =
+  createDirectIPCClient<SettingsDirectOperations>('settings', settingsConfig);
 
 /**
  * Create a custom IPC client with specific configuration

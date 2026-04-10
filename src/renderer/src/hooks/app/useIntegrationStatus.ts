@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
+import { settingsClient } from '../../ipc/clients';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -101,10 +102,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         try {
           const [importAtResult, statsResult] = await Promise.all([
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get( {
               key: 'macContacts.lastImportAt',
             }),
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get( {
               key: 'macContacts.lastImportStats',
             }),
           ]);
@@ -226,15 +227,15 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           }
           // Clear import-related settings
           await Promise.all([
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update( {
               key: 'macContacts.lastImportAt',
               value: null,
             }),
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update( {
               key: 'macContacts.lastImportStats',
               value: null,
             }),
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update( {
               key: 'macContacts.importDismissed',
               value: false,
             }),

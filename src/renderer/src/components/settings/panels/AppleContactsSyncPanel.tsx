@@ -11,6 +11,7 @@ import { logger } from '../../../utils/logger';
 import { useTranslation } from '../../../hooks';
 import { useToast } from '../../../hooks/app/useToast';
 import { WriteBackSettings } from './WriteBackSettings';
+import { settingsClient } from '../../../ipc/clients';
 
 interface SyncStatus {
   connected: boolean;
@@ -92,7 +93,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadAutoSyncSetting = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('kg:settings:get', {
+      const result = await settingsClient.get( {
         key: 'macContacts.autoSyncEnabled',
       });
       if (result.success && result.data?.value !== undefined) {
@@ -169,14 +170,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadWriteBackSettings = useCallback(async () => {
     try {
-      const enabledResult = await window.kg.invoke('kg:settings:get', {
+      const enabledResult = await settingsClient.get( {
         key: 'macContacts.writeBackEnabled',
       });
       if (enabledResult.success && enabledResult.data !== undefined) {
         setWriteBackEnabled(!!enabledResult.data.value);
       }
 
-      const policyResult = await window.kg.invoke('kg:settings:get', {
+      const policyResult = await settingsClient.get( {
         key: 'macContacts.conflictResolutionPolicy',
       });
       if (policyResult.success && policyResult.data !== undefined) {
@@ -190,7 +191,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const handleWriteBackToggle = async () => {
     const newValue = !writeBackEnabled;
     try {
-      await window.kg.invoke('kg:settings:update', {
+      await settingsClient.update( {
         key: 'macContacts.writeBackEnabled',
         value: newValue,
       });
@@ -202,7 +203,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const handlePolicyChange = async (policy: ConflictPolicy) => {
     try {
-      await window.kg.invoke('kg:settings:update', {
+      await settingsClient.update( {
         key: 'macContacts.conflictResolutionPolicy',
         value: policy,
       });
@@ -287,11 +288,11 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const persistImportStats = useCallback(async (summary: ImportSummary) => {
     const now = new Date().toISOString();
     await Promise.all([
-      window.kg.invoke('kg:settings:update', {
+      settingsClient.update( {
         key: 'macContacts.lastImportAt',
         value: now,
       }),
-      window.kg.invoke('kg:settings:update', {
+      settingsClient.update( {
         key: 'macContacts.lastImportStats',
         value: JSON.stringify({
           created: summary.created,

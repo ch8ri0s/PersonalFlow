@@ -18,6 +18,7 @@ import {
 import { useTranslation } from '../../../hooks';
 import { getInitials } from '../../../utils/getInitials';
 import { logger } from '../../../utils/logger';
+import { settingsClient } from '../../../ipc/clients';
 
 type ModalState = 'preview' | 'importing' | 'complete';
 
@@ -58,7 +59,7 @@ export const AppleContactsWelcomeModal: React.FC<
 
   const handleDismiss = useCallback(async () => {
     try {
-      await window.kg.invoke('kg:settings:update', {
+      await settingsClient.update( {
         key: 'macContacts.importDismissed',
         value: true,
       });
@@ -91,11 +92,11 @@ export const AppleContactsWelcomeModal: React.FC<
         // Save import timestamp and stats
         const now = new Date().toISOString();
         await Promise.all([
-          window.kg.invoke('kg:settings:update', {
+          settingsClient.update( {
             key: 'macContacts.lastImportAt',
             value: now,
           }),
-          window.kg.invoke('kg:settings:update', {
+          settingsClient.update( {
             key: 'macContacts.lastImportStats',
             value: JSON.stringify(stats),
           }),

@@ -28,6 +28,7 @@ import {
   Button,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
+import { settingsClient } from '../../../ipc/clients';
 
 const MCPSettingsSection: FC = () => {
   const { tSettings } = useTranslation();
@@ -45,8 +46,8 @@ const MCPSettingsSection: FC = () => {
     const loadState = async () => {
       try {
         const [settingResult, dbInfoResult] = await Promise.all([
-          window.kg.invoke('kg:settings:get', { key: 'mcp_enabled' }),
-          window.kg.invoke('kg:settings:get-database-info', {}),
+          settingsClient.get( { key: 'mcp_enabled' }),
+          settingsClient['get-database-info'](),
         ]);
 
         if (!isMounted) return;
@@ -56,7 +57,7 @@ const MCPSettingsSection: FC = () => {
           settingResult.data !== null &&
           settingResult.data !== undefined
         ) {
-          setMcpEnabled(settingResult.data === true);
+          setMcpEnabled((settingResult.data as any) === true || (settingResult.data as any)?.value === true);
         }
 
         if (dbInfoResult?.success && dbInfoResult.data?.database_path) {
@@ -81,7 +82,7 @@ const MCPSettingsSection: FC = () => {
       setIsToggling(true);
       setStatusMessage(null);
       try {
-        const result = await window.kg.invoke('kg:settings:update', {
+        const result = await settingsClient.update( {
           key: 'mcp_enabled',
           value: checked,
         });

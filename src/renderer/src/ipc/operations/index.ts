@@ -60,6 +60,16 @@ export type {
   EncryptionStatus,
 } from './settingsOperations';
 
+// Intelligence Operations (Architecture Correction Step 4.4)
+export type {
+  IntelligenceDirectOperations,
+  RelationshipIntelligenceOperations,
+  AIHardwareOperations,
+} from './intelligenceOperations';
+
+// Suggestion Operations (Architecture Correction Step 4.4)
+export type { SuggestionOperations } from './suggestionOperations';
+
 // Merge Operations (Feature: 002-dedup-merge-optimization)
 export type {
   MergeOperations,

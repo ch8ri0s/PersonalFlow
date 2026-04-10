@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Intelligence IPC Operations
+ *
+ * Type definitions for all intelligence, relationship intelligence,
+ * and AI hardware-related IPC operations.
+ * These types ensure compile-time safety for IPC calls.
+ *
+ * Architecture Correction Step 4.4
+ *
+ * Usage with IPC Client Factory:
+ *   import { createDirectIPCClient } from '../createIPCClient';
+ *   import type { IntelligenceDirectOperations } from './intelligenceOperations';
+ *
+ *   const intelligenceClient = createDirectIPCClient<IntelligenceDirectOperations>('intelligence');
+ *   const result = await intelligenceClient.getAIStatus();
+ */
+
+import type { ServiceResult } from '../createIPCClient';
+
+// =============================================================================
+// Intelligence Direct Operations (window.kg.intelligence.*)
+// =============================================================================
+
+/**
+ * Intelligence operations available through direct API (window.kg.intelligence.*).
+ * These provide AI text generation, entity extraction, embedding generation,
+ * and queue management for asynchronous AI tasks.
+ */
+export interface IntelligenceDirectOperations {
+  /**
+   * Generate text using the local AI model
+   * Uses: window.kg.intelligence.generateText
+   */
+  generateText: (
+    prompt: string,
+    options?: Record<string, unknown>
+  ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Enrich an entity with AI-generated data
+   * Uses: window.kg.intelligence.enrichEntity
+   */
+  enrichEntity: (
+    entityId: string,
+    options?: Record<string, unknown>
+  ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Extract entities from text using AI
+   * Uses: window.kg.intelligence.extractEntities
+   */
+  extractEntities: (
+    text: string,
+    options?: Record<string, unknown>
+  ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Generate an embedding vector for text
+   * Uses: window.kg.intelligence.generateEmbedding
+   */
+  generateEmbedding: (text: string) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the status of the entity extraction queue
+   * Uses: window.kg.intelligence.extractionQueueStatus
+   */
+  extractionQueueStatus: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Enqueue a text for entity extraction
+   * Uses: window.kg.intelligence.extractionEnqueue
+   */
+  extractionEnqueue: (params: {
+    text: string;
+    entity_types?: string[];
+    context?: string;
+    priority?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Cancel a pending entity extraction request
+   * Uses: window.kg.intelligence.extractionCancel
+   */
+  extractionCancel: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the result of a completed entity extraction request
+   * Uses: window.kg.intelligence.extractionResult
+   */
+  extractionResult: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the status of the embedding generation queue
+   * Uses: window.kg.intelligence.embeddingQueueStatus
+   */
+  embeddingQueueStatus: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Enqueue an entity for embedding generation
+   * Uses: window.kg.intelligence.embeddingEnqueue
+   */
+  embeddingEnqueue: (params: {
+    entity_id: string;
+    priority?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Cancel a pending embedding generation request
+   * Uses: window.kg.intelligence.embeddingCancel
+   */
+  embeddingCancel: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the result of a completed embedding generation request
+   * Uses: window.kg.intelligence.embeddingResult
+   */
+  embeddingResult: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the current AI model status and availability
+   * Uses: window.kg.intelligence.getAIStatus
+   */
+  getAIStatus: () => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Relationship Intelligence Operations (relationship:* via invoke)
+// =============================================================================
+
+/**
+ * Relationship intelligence operations available through IPC.
+ * Each method corresponds to an IPC channel: relationship:${methodName}
+ *
+ * These provide network health analysis, influence metrics, connection
+ * recommendations, and interaction timeline tracking.
+ */
+export interface RelationshipIntelligenceOperations {
+  /**
+   * Get overall network health metrics
+   * Channel: relationship:getNetworkHealth
+   */
+  getNetworkHealth: (params: {
+    userId?: string;
+    includeSegments?: boolean;
+    includeRecommendations?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get network trends over time
+   * Channel: relationship:getNetworkTrends
+   */
+  getNetworkTrends: (params: {
+    userId?: string;
+    timeframe?: string;
+    granularity?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get the network graph for visualization
+   * Channel: relationship:getNetworkGraph
+   */
+  getNetworkGraph: (params: {
+    contactId?: string;
+    depth?: number;
+    includeCompanies?: boolean;
+    minStrength?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get influence metrics for a specific contact
+   * Channel: relationship:getInfluenceMetrics
+   */
+  getInfluenceMetrics: (contactId: string) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get influence benchmark data for a contact
+   * Channel: relationship:getInfluenceBenchmark
+   */
+  getInfluenceBenchmark: (contactId: string) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get connection recommendations
+   * Channel: relationship:getConnectionRecommendations
+   */
+  getConnectionRecommendations: (params: {
+    contactId?: string;
+    limit?: number;
+    criteria?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get engagement suggestions for maintaining relationships
+   * Channel: relationship:getEngagementSuggestions
+   */
+  getEngagementSuggestions: (params: {
+    limit?: number;
+    urgency?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Update the status of a recommendation
+   * Channel: relationship:updateRecommendationStatus
+   */
+  updateRecommendationStatus: (params: {
+    recommendationId: string;
+    status: string;
+    timestamp?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get interaction timeline for a contact
+   * Channel: relationship:getInteractionTimeline
+   */
+  getInteractionTimeline: (params: {
+    contactId: string;
+    startDate?: string;
+    endDate?: string;
+    interactionTypes?: string[];
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// AI Hardware Operations (ai:* via invoke)
+// =============================================================================
+
+/**
+ * AI hardware operations available through IPC.
+ * Each method corresponds to an IPC channel: ai:${methodName}
+ *
+ * These provide hardware profiling, Ollama status checking,
+ * and local model information for AI capability detection.
+ */
+export interface AIHardwareOperations {
+  /**
+   * Get the current hardware profile for AI capabilities
+   * Channel: ai:getHardwareProfile
+   */
+  getHardwareProfile: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get Ollama service status and availability
+   * Channel: ai:getOllamaStatus
+   */
+  getOllamaStatus: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Reset the cached hardware profile
+   * Channel: ai:resetHardwareProfile
+   */
+  resetHardwareProfile: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Run a hardware capability check
+   * Channel: ai:checkHardware
+   */
+  checkHardware: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get information about locally available AI models
+   * Channel: ai:getLocalModelInfo
+   */
+  getLocalModelInfo: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get any pending hardware recommendation for the user
+   * Channel: ai:getPendingHardwareRecommendation
+   */
+  getPendingHardwareRecommendation: () => Promise<ServiceResult<unknown>>;
+}

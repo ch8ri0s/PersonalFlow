@@ -163,6 +163,14 @@ export interface CompanyOperations {
   ) => Promise<ServiceResult<{ tagged: number }>>;
 
   /**
+   * Delete orphaned companies with no associated contacts
+   * Channel: company:deleteOrphans
+   */
+  deleteOrphans: (params: {
+    dryRun?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
    * Get company extraction suggestions from contact data
    * Channel: company:extractFromContacts
    */

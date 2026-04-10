@@ -384,6 +384,23 @@ export interface WorkflowContactOperations {
     removePhones?: string[];
     updatePhones?: unknown[];
   }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Create a new contact through the workflow service
+   * Channel: kg:workflow:createContact
+   */
+  createContact: (params: {
+    data: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Merge multiple entities into a primary entity
+   * Channel: kg:workflow:mergeEntities
+   */
+  mergeEntities: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+  }) => Promise<ServiceResult<unknown>>;
 }
 
 /**

@@ -58,6 +58,12 @@ import type {
   SettingsOperations,
   SettingsDirectOperations,
 } from './operations/settingsOperations';
+import type {
+  IntelligenceDirectOperations,
+  RelationshipIntelligenceOperations,
+  AIHardwareOperations,
+} from './operations/intelligenceOperations';
+import type { SuggestionOperations } from './operations/suggestionOperations';
 
 /**
  * Default configuration for all clients
@@ -384,6 +390,82 @@ export const searchClient = createIPCClient<SearchOperations>(
  */
 export const systemClient = createIPCClient<SystemOperations>(
   'system',
+  defaultConfig
+);
+
+/**
+ * Intelligence Direct Client
+ *
+ * Provides direct access to window.kg.intelligence methods.
+ * Used for AI text generation, entity extraction, embedding generation,
+ * and queue management for asynchronous AI tasks.
+ *
+ * @example
+ * ```typescript
+ * const status = await intelligenceDirectClient.getAIStatus();
+ * const embedding = await intelligenceDirectClient.generateEmbedding('some text');
+ * ```
+ */
+export const intelligenceDirectClient =
+  createDirectIPCClient<IntelligenceDirectOperations>(
+    'intelligence',
+    defaultConfig
+  );
+
+/**
+ * Relationship Intelligence Client
+ *
+ * Provides type-safe access to relationship intelligence operations.
+ * Channel pattern: relationship:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const health = await relationshipClient.getNetworkHealth({
+ *   includeSegments: true,
+ *   includeRecommendations: true
+ * });
+ * const metrics = await relationshipClient.getInfluenceMetrics('contact-uuid');
+ * ```
+ */
+export const relationshipClient =
+  createIPCClient<RelationshipIntelligenceOperations>(
+    'relationship',
+    defaultConfig
+  );
+
+/**
+ * Suggestion Client
+ *
+ * Provides type-safe access to AI suggestion operations.
+ * Channel pattern: suggestion:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const suggestions = await suggestionClient.list({ status: 'pending', limit: 10 });
+ * await suggestionClient.approve({ id: 'suggestion-uuid' });
+ * await suggestionClient.bulkDismiss({ ids: ['id-1', 'id-2'] });
+ * ```
+ */
+export const suggestionClient = createIPCClient<SuggestionOperations>(
+  'suggestion',
+  defaultConfig
+);
+
+/**
+ * AI Hardware Client
+ *
+ * Provides type-safe access to AI hardware operations.
+ * Channel pattern: ai:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const profile = await aiClient.getHardwareProfile();
+ * const ollamaStatus = await aiClient.getOllamaStatus();
+ * const modelInfo = await aiClient.getLocalModelInfo();
+ * ```
+ */
+export const aiClient = createIPCClient<AIHardwareOperations>(
+  'ai',
   defaultConfig
 );
 

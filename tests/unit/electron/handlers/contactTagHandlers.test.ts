@@ -486,7 +486,7 @@ describe('contactTagHandlers', () => {
         expect(logger.warn).toHaveBeenCalledWith(
           'Failed to sync tagged_with relations',
           expect.objectContaining({
-            contactId: 'contact-123',
+            contact_id: 'contact-123',
             error: 'Relation table locked',
           })
         );

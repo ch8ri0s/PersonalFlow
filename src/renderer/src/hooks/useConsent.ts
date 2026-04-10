@@ -7,6 +7,7 @@
  * Backend returns snake_case; this hook transforms to camelCase for frontend.
  */
 import { useState, useEffect, useCallback } from 'react';
+import { privacyClient } from '../ipc/clients';
 
 export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
 
@@ -57,9 +58,9 @@ export function useConsent(): UseConsentReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:privacy:getConsents');
+      const result = await privacyClient.getConsents();
       if (result?.success && result.data) {
-        setConsents(result.data.map(transformConsent));
+        setConsents((result.data as any[]).map(transformConsent));
       } else {
         setError(result?.error || 'Failed to load consent states');
       }
@@ -79,8 +80,8 @@ export function useConsent(): UseConsentReturn {
   const grantConsent = useCallback(
     async (integrationType: IntegrationType, scopes?: string[]) => {
       try {
-        const result = await window.kg.invoke('kg:privacy:grantConsent', {
-          integration_type: integrationType,
+        const result = await privacyClient.grantConsent({
+          integrationType,
           scopes,
         });
         if (result?.success) {
@@ -101,8 +102,8 @@ export function useConsent(): UseConsentReturn {
   const revokeConsent = useCallback(
     async (integrationType: IntegrationType) => {
       try {
-        const result = await window.kg.invoke('kg:privacy:revokeConsent', {
-          integration_type: integrationType,
+        const result = await privacyClient.revokeConsent({
+          integrationType,
         });
         if (result?.success) {
           await fetchConsents();

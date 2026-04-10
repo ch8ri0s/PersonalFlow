@@ -6,6 +6,7 @@
  * Fetches manifest data from backend (snake_case) and transforms to camelCase.
  */
 import { useState, useEffect, useCallback } from 'react';
+import { privacyClient } from '../../ipc/clients';
 
 /** Frontend (camelCase) representation of a data access field */
 export interface DataAccessFieldFrontend {
@@ -85,14 +86,11 @@ export function useIntegrationManifest(
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke(
-        'kg:privacy:getIntegrationManifest',
-        {
-          integration_type: integrationType,
-        }
-      );
+      const result = await privacyClient.getIntegrationManifest({
+        integrationType,
+      });
       if (result?.success && result.data) {
-        setManifest(transformManifest(result.data));
+        setManifest(transformManifest(result.data as any));
       } else {
         setError(result?.error || 'Failed to load integration manifest');
       }
@@ -126,11 +124,9 @@ export function useIntegrationManifests(): UseIntegrationManifestsReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke(
-        'kg:privacy:getIntegrationManifests'
-      );
+      const result = await privacyClient.getIntegrationManifests();
       if (result?.success && result.data) {
-        setManifests(result.data.map(transformManifest));
+        setManifests((result.data as any[]).map(transformManifest));
       } else {
         setError(result?.error || 'Failed to load integration manifests');
       }

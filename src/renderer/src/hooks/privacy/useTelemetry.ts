@@ -8,6 +8,7 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { privacyClient } from '../../ipc/clients';
 
 /** Frontend telemetry status (camelCase) */
 export interface TelemetryStatus {
@@ -62,11 +63,9 @@ export function useTelemetry() {
       setLoading(true);
       setError(null);
 
-      if (!window.kg) return;
-
-      const result = await window.kg.invoke('kg:privacy:getTelemetryStatus');
+      const result = await privacyClient.getTelemetryStatus();
       if (result?.success && result.data) {
-        setStatus(transformStatus(result.data));
+        setStatus(transformStatus(result.data as any));
       }
     } catch (err) {
       logger.error('Failed to load telemetry status', { error: err });
@@ -78,13 +77,9 @@ export function useTelemetry() {
 
   const fetchDataDescription = useCallback(async () => {
     try {
-      if (!window.kg) return;
-
-      const result = await window.kg.invoke(
-        'kg:privacy:getTelemetryDataDescription'
-      );
+      const result = await privacyClient.getTelemetryDataDescription();
       if (result?.success && result.data) {
-        setDataDescription(result.data);
+        setDataDescription(result.data as TelemetryDataDescription);
       }
     } catch (err) {
       logger.debug('Failed to fetch telemetry data description', {
@@ -98,14 +93,9 @@ export function useTelemetry() {
       try {
         setError(null);
 
-        if (!window.kg) return;
-
-        const result = await window.kg.invoke(
-          'kg:privacy:setTelemetryEnabled',
-          { enabled }
-        );
+        const result = await privacyClient.setTelemetryEnabled({ enabled });
         if (result?.success && result.data) {
-          setStatus(transformStatus(result.data));
+          setStatus(transformStatus(result.data as any));
         } else {
           throw new Error(result?.error || 'telemetry_update_failed');
         }

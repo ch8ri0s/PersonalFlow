@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from './app/useToast';
 import { useTranslation } from './app/useTranslation';
+import { appClient } from '../ipc/clients';
 
 export interface UseNetworkStatusReturn {
   isOnline: boolean;
@@ -24,9 +25,9 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
 
   const fetchStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('app:getNetworkStatus');
+      const result = await appClient.getNetworkStatus();
       if (result?.success && result.data) {
-        setIsOnline(result.data.is_online);
+        setIsOnline((result.data as any).isOnline);
       }
     } catch {
       // If IPC fails, assume online (local app)

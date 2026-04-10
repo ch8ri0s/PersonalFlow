@@ -14,6 +14,7 @@ import {
 import { AlertTriangle, Activity, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 import { getHealthColor } from './utils/healthDashboardHelpers';
 import { HealthScoreCard } from './components/HealthScoreCard';
 import { OverviewTab } from './components/OverviewTab';
@@ -40,11 +41,11 @@ async function fetchHealthMetrics(
 ): Promise<NetworkHealthMetrics> {
   logger.info('Fetching network health metrics', { userId });
 
-  const result = await window.kg.invoke('relationship:getNetworkHealth', {
-    user_id: userId,
-    include_segments: true,
-    include_recommendations: showRecommendations,
-  });
+  const result = (await relationshipClient.getNetworkHealth({
+    userId,
+    includeSegments: true,
+    includeRecommendations: showRecommendations,
+  })) as any;
 
   if (!result.success) {
     throw new Error(result.error || 'Failed to fetch network health data');
@@ -58,11 +59,11 @@ async function fetchTrendsData(
   userId: string | undefined,
   timeframe: string
 ): Promise<NetworkTimeSeriesData[]> {
-  const result = await window.kg.invoke('relationship:getNetworkTrends', {
-    user_id: userId,
+  const result = (await relationshipClient.getNetworkTrends({
+    userId,
     timeframe,
     granularity: getGranularity(timeframe),
-  });
+  })) as any;
 
   return result.success ? result.data.time_series || [] : [];
 }

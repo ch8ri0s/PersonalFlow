@@ -30,6 +30,7 @@ import {
   Separator,
 } from '../../../ui';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../../types/deduplicationConfig';
+import { aiClient } from '../../../ipc/clients';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -317,8 +318,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
     // Attempt to fetch local model info if handler exists; ignore failures
     (async () => {
       try {
-        // @ts-ignore - safe invoke wrapper exists in preload
-        const info = await window.kg.invoke('ai:getLocalModelInfo');
+        const info = (await aiClient.getLocalModelInfo()) as any;
         if (info && info.success && info.data?.modelId) {
           setLocalModelId(info.data.modelId);
         }

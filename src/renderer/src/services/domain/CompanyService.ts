@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 /**
  * Company Service
  *
- * Domain service for company operations. Centralizes all window.kg calls
- * related to companies, providing type-safe methods with consistent error handling.
- *
- * Note: This file exceeds max-lines but is kept as a single cohesive service
- * to maintain the domain service pattern. All company operations are logically grouped.
+ * Domain service for company operations. Delegates to the typed IPC client
+ * for compile-time channel safety and automatic case transformation.
  *
  * Usage:
  *   import { CompanyService } from '@/services/domain';
@@ -25,14 +21,8 @@ import type {
   PaginatedResult,
   EntityId,
 } from './types';
-import {
-  ensureKgApiAvailable,
-  apiUnavailableResult,
-  extractErrorMessage,
-  deepTransformKeysToSnake,
-  extractItems,
-  extractTotal,
-} from './utils';
+import { companyClient } from '../../ipc/clients';
+import { extractErrorMessage, extractItems, extractTotal } from './utils';
 import { logger } from '../../utils/logger';
 
 /**
@@ -74,24 +64,8 @@ export const CompanyService = {
    * Get a company by ID
    */
   async getById(id: EntityId): Promise<ServiceResult<Company>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Company>();
-    }
-
     try {
-      const response = await window.kg.entity.get({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch company',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Company,
-      };
+      return await companyClient.getById(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getById failed', { id, error: message });
@@ -105,18 +79,8 @@ export const CompanyService = {
   async getAll(
     params?: ListQueryParams
   ): Promise<ServiceResult<PaginatedResult<Company>>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<PaginatedResult<Company>>();
-    }
-
     try {
-      const response = await window.kg.entity.getByType({
-        type: 'Company',
-        filters: params?.filters,
-        sort: params?.sort,
-        limit: params?.limit ?? 50,
-        offset: params?.offset ?? 0,
-      });
+      const response = await companyClient.getAll(params);
 
       if (!response.success) {
         return {
@@ -153,51 +117,8 @@ export const CompanyService = {
   async getDashboard(
     options?: CompanyDashboardOptions
   ): Promise<ServiceResult<CompanyDashboardItem[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<CompanyDashboardItem[]>();
-    }
-
     try {
-      const response = await window.kg.search.companyDashboard({
-        search: options?.search,
-        industry: options?.industry,
-        limit: options?.limit,
-        offset: options?.offset,
-        orderBy: options?.orderBy,
-        orderDirection: options?.orderDirection,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch company dashboard',
-        };
-      }
-
-      // Transform snake_case response to camelCase
-      const rawData = response.data || [];
-      const transformedData: CompanyDashboardItem[] = (
-        rawData as unknown[]
-      ).map((item: unknown) => {
-        const raw = item as Record<string, unknown>;
-        return {
-          id: raw.id as string,
-          name: raw.name as string,
-          domain: raw.domain as string | undefined,
-          industry: raw.industry as string | undefined,
-          sector: raw.sector as string | undefined,
-          website: raw.website as string | undefined,
-          location: raw.location as string | undefined,
-          contactCount: (raw.contact_count ?? raw.contactCount ?? 0) as number,
-          createdAt: (raw.created_at ?? raw.createdAt ?? '') as string,
-          updatedAt: (raw.updated_at ?? raw.updatedAt ?? '') as string,
-        };
-      });
-
-      return {
-        success: true,
-        data: transformedData,
-      };
+      return await companyClient.getDashboard(options);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getDashboard failed', {
@@ -212,30 +133,9 @@ export const CompanyService = {
    * Create a new company
    */
   async create(data: CreateCompanyInput): Promise<ServiceResult<Company>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Company>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.create({
-        type: 'Company',
-        data: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to create company',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Company,
-      };
+      // companyClient handles camelCase → snake_case transformation automatically
+      return await companyClient.create(data);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.create failed', { data, error: message });
@@ -250,30 +150,9 @@ export const CompanyService = {
     id: EntityId,
     data: UpdateCompanyInput
   ): Promise<ServiceResult<Company>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Company>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.update({
-        id,
-        updates: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to update company',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Company,
-      };
+      // companyClient handles camelCase → snake_case transformation automatically
+      return await companyClient.update({ id, data });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.update failed', {
@@ -289,21 +168,8 @@ export const CompanyService = {
    * Delete a company (soft delete)
    */
   async delete(id: EntityId): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      const response = await window.kg.entity.delete({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to delete company',
-        };
-      }
-
-      return { success: true };
+      return await companyClient.delete(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.delete failed', { id, error: message });
@@ -318,29 +184,8 @@ export const CompanyService = {
     query: string,
     limit?: number
   ): Promise<ServiceResult<Company[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Company[]>();
-    }
-
     try {
-      const response = await window.kg.search.fullText(query, ['Company']);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Search failed',
-        };
-      }
-
-      let results = response.data as Company[];
-      if (limit && results.length > limit) {
-        results = results.slice(0, limit);
-      }
-
-      return {
-        success: true,
-        data: results,
-      };
+      return await companyClient.search({ query, limit });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.search failed', { query, error: message });
@@ -352,28 +197,8 @@ export const CompanyService = {
    * Get contacts associated with a company
    */
   async getContacts(companyId: EntityId): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      const response = await window.kg.relation.traverse(companyId, {
-        depth: 1,
-        relation_type: 'works_at',
-        direction: 'incoming',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch company contacts',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact[],
-      };
+      return await companyClient.getContacts(companyId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getContacts failed', {
@@ -388,28 +213,8 @@ export const CompanyService = {
    * Get notes associated with a company
    */
   async getNotes(companyId: EntityId): Promise<ServiceResult<Note[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Note[]>();
-    }
-
     try {
-      const response = await window.kg.relation.traverse(companyId, {
-        depth: 1,
-        relation_type: 'has_note',
-        direction: 'outgoing',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch company notes',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Note[],
-      };
+      return await companyClient.getNotes(companyId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getNotes failed', {
@@ -428,42 +233,8 @@ export const CompanyService = {
     content: string,
     title?: string
   ): Promise<ServiceResult<Note>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Note>();
-    }
-
     try {
-      // Create the note entity
-      const noteResult = await window.kg.entity.create({
-        type: 'Note',
-        data: {
-          content,
-          title: title || '',
-          entity_id: companyId,
-          entity_type: 'Company',
-        },
-      });
-
-      if (!noteResult.success) {
-        return {
-          success: false,
-          error: noteResult.error || 'Failed to create note',
-        };
-      }
-
-      const note = noteResult.data as Note;
-
-      // Create the relationship
-      await window.kg.relation.create({
-        from: companyId,
-        to: note.id,
-        type: 'has_note',
-      });
-
-      return {
-        success: true,
-        data: note,
-      };
+      return await companyClient.addNote({ companyId, content, title });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.addNote failed', {
@@ -478,21 +249,8 @@ export const CompanyService = {
    * Delete a note from a company
    */
   async deleteNote(noteId: EntityId): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      const response = await window.kg.entity.delete({ id: noteId });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to delete note',
-        };
-      }
-
-      return { success: true };
+      return await companyClient.deleteNote(noteId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.deleteNote failed', {
@@ -509,27 +267,8 @@ export const CompanyService = {
   async processAllContacts(): Promise<
     ServiceResult<{ processed: number; updated: number }>
   > {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<{ processed: number; updated: number }>();
-    }
-
     try {
-      const response = await window.kg.invoke('company:processAllContacts');
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to process contacts',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          processed: response.data?.processed || response.processed || 0,
-          updated: response.data?.updated || response.updated || 0,
-        },
-      };
+      return await companyClient.processAllContacts();
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.processAllContacts failed', {
@@ -545,28 +284,8 @@ export const CompanyService = {
   async autoTagContacts(
     companyId: EntityId
   ): Promise<ServiceResult<{ tagged: number }>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<{ tagged: number }>();
-    }
-
     try {
-      const response = await window.kg.invoke('company:autoTagContacts', {
-        company_id: companyId,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Auto-tagging failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          tagged: response.data?.tagged || response.tagged || 0,
-        },
-      };
+      return await companyClient.autoTagContacts(companyId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.autoTagContacts failed', {
@@ -588,29 +307,8 @@ export const CompanyService = {
       Array<{ name: string; domain?: string; contactCount: number }>
     >
   > {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<
-        Array<{ name: string; domain?: string; contactCount: number }>
-      >();
-    }
-
     try {
-      const response = await window.kg.invoke('company:extractFromContacts', {
-        check_existing: params.checkExisting ?? true,
-        limit: params.limit ?? 100,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Extraction failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data || [],
-      };
+      return await companyClient.extractFromContacts(params);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.extractFromContacts failed', {
@@ -627,29 +325,8 @@ export const CompanyService = {
   async createFromSuggestions(
     suggestions: Array<{ name: string; domain?: string }>
   ): Promise<ServiceResult<{ created: number; skipped: number }>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<{ created: number; skipped: number }>();
-    }
-
     try {
-      const response = await window.kg.invoke('company:createFromSuggestions', {
-        suggestions,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Creation failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          created: response.data?.created || response.created || 0,
-          skipped: response.data?.skipped || response.skipped || 0,
-        },
-      };
+      return await companyClient.createFromSuggestions(suggestions);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.createFromSuggestions failed', {

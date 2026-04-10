@@ -2,8 +2,8 @@
 /**
  * Contact Service
  *
- * Domain service for contact operations. Centralizes all window.kg calls
- * related to contacts, providing type-safe methods with consistent error handling.
+ * Domain service for contact operations. Delegates to the typed IPC client
+ * for compile-time channel safety and automatic case transformation.
  *
  * Usage:
  *   import { ContactService } from '@/services/domain';
@@ -23,14 +23,8 @@ import type {
   ImportResult,
   EntityId,
 } from './types';
-import {
-  ensureKgApiAvailable,
-  apiUnavailableResult,
-  extractErrorMessage,
-  deepTransformKeysToSnake,
-  extractItems,
-  extractTotal,
-} from './utils';
+import { contactClient } from '../../ipc/clients';
+import { extractErrorMessage, extractItems, extractTotal } from './utils';
 import { logger } from '../../utils/logger';
 
 /**
@@ -44,24 +38,8 @@ export const ContactService = {
    * Get a contact by ID
    */
   async getById(id: EntityId): Promise<ServiceResult<Contact>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact>();
-    }
-
     try {
-      const response = await window.kg.entity.get({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch contact',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact,
-      };
+      return await contactClient.getById(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.getById failed', { id, error: message });
@@ -75,18 +53,8 @@ export const ContactService = {
   async getAll(
     params?: ListQueryParams
   ): Promise<ServiceResult<PaginatedResult<Contact>>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<PaginatedResult<Contact>>();
-    }
-
     try {
-      const response = await window.kg.entity.getByType({
-        type: 'Contact',
-        filters: params?.filters,
-        sort: params?.sort,
-        limit: params?.limit ?? 50,
-        offset: params?.offset ?? 0,
-      });
+      const response = await contactClient.getAll(params);
 
       if (!response.success) {
         return {
@@ -121,30 +89,9 @@ export const ContactService = {
    * Create a new contact
    */
   async create(data: CreateContactInput): Promise<ServiceResult<Contact>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.create({
-        type: 'Contact',
-        data: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to create contact',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact,
-      };
+      // contactClient handles camelCase → snake_case transformation automatically
+      return await contactClient.create(data);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.create failed', { data, error: message });
@@ -159,30 +106,9 @@ export const ContactService = {
     id: EntityId,
     data: UpdateContactInput
   ): Promise<ServiceResult<Contact>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.update({
-        id,
-        updates: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to update contact',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact,
-      };
+      // contactClient handles camelCase → snake_case transformation automatically
+      return await contactClient.update({ id, data });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.update failed', {
@@ -198,21 +124,8 @@ export const ContactService = {
    * Delete a contact (soft delete)
    */
   async delete(id: EntityId): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      const response = await window.kg.entity.delete({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to delete contact',
-        };
-      }
-
-      return { success: true };
+      return await contactClient.delete(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.delete failed', { id, error: message });
@@ -227,29 +140,8 @@ export const ContactService = {
     query: string,
     limit?: number
   ): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      const response = await window.kg.search.fullText(query, ['Contact']);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Search failed',
-        };
-      }
-
-      let results = response.data as Contact[];
-      if (limit && results.length > limit) {
-        results = results.slice(0, limit);
-      }
-
-      return {
-        success: true,
-        data: results,
-      };
+      return await contactClient.search({ query, limit });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.search failed', { query, error: message });
@@ -261,24 +153,8 @@ export const ContactService = {
    * Search contacts by email
    */
   async searchByEmail(email: string): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      const response = await window.kg.search.byEmail(email);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Email search failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact[],
-      };
+      return await contactClient.searchByEmail(email);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.searchByEmail failed', {
@@ -293,24 +169,8 @@ export const ContactService = {
    * Search contacts by phone
    */
   async searchByPhone(phone: string): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      const response = await window.kg.search.byPhone(phone);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Phone search failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact[],
-      };
+      return await contactClient.searchByPhone(phone);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.searchByPhone failed', {
@@ -325,24 +185,8 @@ export const ContactService = {
    * Find duplicate contacts for a given contact
    */
   async findDuplicates(contactId: EntityId): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      const response = await window.kg.search.duplicates(contactId);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Duplicate search failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact[],
-      };
+      return await contactClient.findDuplicates(contactId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.findDuplicates failed', {
@@ -357,32 +201,8 @@ export const ContactService = {
    * Export contacts to file
    */
   async export(options: ExportOptions): Promise<ServiceResult<ExportResult>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<ExportResult>();
-    }
-
     try {
-      const response = await window.kg.invoke('contact:export', {
-        format: options.format,
-        include_relations: options.includeRelations ?? false,
-        contact_ids: options.contactIds,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Export failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          filePath: response.data?.filePath || response.filePath,
-          count: response.data?.count || response.count || 0,
-          format: options.format,
-        },
-      };
+      return await contactClient.export(options);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.export failed', { options, error: message });
@@ -397,31 +217,8 @@ export const ContactService = {
     filePath: string,
     options: ImportOptions
   ): Promise<ServiceResult<ImportResult>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<ImportResult>();
-    }
-
     try {
-      const response = await window.kg.invoke('contact:import', {
-        file_path: filePath,
-        format: options.format,
-        skip_duplicates: options.skipDuplicates ?? true,
-        merge_existing: options.mergeExisting ?? false,
-      });
-
-      if (!response.success) {
-        return { success: false, error: response.error || 'Import failed' };
-      }
-
-      const data = response.data ?? response;
-      return {
-        success: true,
-        data: {
-          imported: data.imported ?? 0,
-          skipped: data.skipped ?? 0,
-          errors: data.errors ?? [],
-        },
-      };
+      return await contactClient.import({ filePath, options });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.import failed', {
@@ -437,29 +234,8 @@ export const ContactService = {
    * Get contacts for a specific company
    */
   async getByCompany(companyId: EntityId): Promise<ServiceResult<Contact[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Contact[]>();
-    }
-
     try {
-      // Use relationship traversal to find contacts that work at this company
-      const response = await window.kg.relation.traverse(companyId, {
-        depth: 1,
-        relation_type: 'works_at',
-        direction: 'incoming',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch company contacts',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Contact[],
-      };
+      return await contactClient.getByCompany(companyId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.getByCompany failed', {
@@ -476,27 +252,8 @@ export const ContactService = {
   async getNavigation(
     contactId: EntityId
   ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<{ previousId?: string; nextId?: string }>();
-    }
-
     try {
-      const response = await window.kg.entity.navigation({
-        currentId: contactId,
-        type: 'Contact',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to get navigation',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data,
-      };
+      return await contactClient.getNavigation(contactId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.getNavigation failed', {
@@ -513,24 +270,8 @@ export const ContactService = {
   async getDeduplicationConfig(): Promise<
     ServiceResult<Record<string, unknown>>
   > {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Record<string, unknown>>();
-    }
-
     try {
-      const response = await window.kg.invoke('contact:getDeduplicationConfig');
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to get deduplication config',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data || response,
-      };
+      return await contactClient.getDeduplicationConfig();
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.getDeduplicationConfig failed', {
@@ -544,26 +285,8 @@ export const ContactService = {
    * Auto-tag a contact based on AI analysis
    */
   async autoTag(contactId: EntityId): Promise<ServiceResult<string[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<string[]>();
-    }
-
     try {
-      const response = await window.kg.invoke('contact:autoTag', {
-        contact_id: contactId,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Auto-tagging failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data?.tags || response.tags || [],
-      };
+      return await contactClient.autoTag(contactId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.autoTag failed', {

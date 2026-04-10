@@ -9,7 +9,7 @@ inputDocuments:
   - .scratch/2026-04-08-adr-observation-sourced-architecture.md
   - _bmad-output/planning-artifacts/architecture.md
 scope: Observation-Sourced Architecture (CRDT-Lite) — contacts merge provenance, audit log, field-strategy registry, and offline rebuild tooling
-epicNumberStart: 34
+epicNumberStart: 39
 ---
 
 # PersonalFlow — Observation-Sourced Architecture (CRDT-Lite) Epic Breakdown
@@ -79,35 +79,35 @@ UX-DR3: Audit log and provenance views MUST visibly distinguish "no recorded his
 
 | FR  | Epic                 | Notes                                                                             |
 | --- | -------------------- | --------------------------------------------------------------------------------- |
-| FR1 | Epic 34              | Persist `fieldSources` / `fieldConfidence` from `GoldenRecordBuilder.build`       |
-| FR2 | Epic 34              | Wire `MergeFieldComparison.tsx` to display source per field                       |
-| FR3 | Epic 35              | Wrap `EntityLifecycleService.update` to emit observations in same txn             |
-| FR4 | Epic 35              | Complete `UPDATE entities SET properties` call-site inventory (prerequisite task) |
-| FR5 | Epic 36              | Define `single` / `multi` / `manual` strategy registry                            |
-| FR6 | Epic 36              | Refactor `GoldenRecordBuilder` to dispatch via registry                           |
-| FR7 | Epic 37              | Build `rebuild-entity-from-observations` admin command                            |
-| FR8 | Epic 37              | Divergence reporting in rebuild command                                           |
-| FR9 | Epic 38 _(deferred)_ | Replay-based undo, gated on Epic 35 having 4 weeks of production data             |
+| FR1 | Epic 39              | Persist `fieldSources` / `fieldConfidence` from `GoldenRecordBuilder.build`       |
+| FR2 | Epic 39              | Wire `MergeFieldComparison.tsx` to display source per field                       |
+| FR3 | Epic 40              | Wrap `EntityLifecycleService.update` to emit observations in same txn             |
+| FR4 | Epic 40              | Complete `UPDATE entities SET properties` call-site inventory (prerequisite task) |
+| FR5 | Epic 41              | Define `single` / `multi` / `manual` strategy registry                            |
+| FR6 | Epic 41              | Refactor `GoldenRecordBuilder` to dispatch via registry                           |
+| FR7 | Epic 42              | Build `rebuild-entity-from-observations` admin command                            |
+| FR8 | Epic 42              | Divergence reporting in rebuild command                                           |
+| FR9 | Epic 43 _(deferred)_ | Replay-based undo, gated on Epic 40 having 4 weeks of production data             |
 
 | NFR  | Epic                 | Notes                                               |
 | ---- | -------------------- | --------------------------------------------------- |
-| NFR1 | Epic 35              | Latency budget set during prerequisite benchmarking |
-| NFR2 | Epic 35              | Transaction atomicity for write wrapper             |
-| NFR3 | Epic 35              | 12-month storage growth bound                       |
+| NFR1 | Epic 40              | Latency budget set during prerequisite benchmarking |
+| NFR2 | Epic 40              | Transaction atomicity for write wrapper             |
+| NFR3 | Epic 40              | 12-month storage growth bound                       |
 | NFR4 | Epics 34, 35, 36, 37 | Incremental shippability — applies to all           |
-| NFR5 | Epic 37              | Rebuild is not on read path                         |
-| NFR6 | Epic 36              | Per-strategy unit-test matrix                       |
-| NFR7 | Epic 35              | Production observability for write latency          |
+| NFR5 | Epic 42              | Rebuild is not on read path                         |
+| NFR6 | Epic 41              | Per-strategy unit-test matrix                       |
+| NFR7 | Epic 40              | Production observability for write latency          |
 
 | UX-DR  | Epic    | Notes                                         |
 | ------ | ------- | --------------------------------------------- |
-| UX-DR1 | Epic 34 | Source badge/tooltip on merged contact fields |
-| UX-DR2 | Epic 34 | "Unknown source" fallback for legacy entities |
-| UX-DR3 | Epic 34 | Honest pre-audit empty-state marker           |
+| UX-DR1 | Epic 39 | Source badge/tooltip on merged contact fields |
+| UX-DR2 | Epic 39 | "Unknown source" fallback for legacy entities |
+| UX-DR3 | Epic 39 | Honest pre-audit empty-state marker           |
 
 ## Epic List
 
-### Epic 34: Visible Provenance on Merged Contacts
+### Epic 39: Visible Provenance on Merged Contacts
 
 **Audience:** User-visible
 **User outcome:** A user looking at a merged contact in PersonalFLOW can see, for every field, which source the value came from and when it was set. They can answer "why does this title say 'Senior Engineer' when LinkedIn says 'Staff'?" without re-running anything. Pre-audit entities are clearly marked so the migration discontinuity doesn't confuse anyone.
@@ -117,42 +117,42 @@ UX-DR3: Audit log and provenance views MUST visibly distinguish "no recorded his
 **NFRs covered:** NFR4
 **UX-DRs covered:** UX-DR1, UX-DR2, UX-DR3
 
-### Epic 35: Universal Audit Log for Contact Changes
+### Epic 40: Universal Audit Log for Contact Changes
 
 **Audience:** Internal capability (operator + future undo / forensics)
-**Operator outcome:** Every change to any contact field — sync, merge, manual edit, or import — leaves a queryable trail in the `observations` table. An operator can answer "what changed on this contact, when, and from which source?" with one query. Internally, this is the substrate for Epic 37 (rebuild tool) and the deferred Epic 38 (replay-based undo).
+**Operator outcome:** Every change to any contact field — sync, merge, manual edit, or import — leaves a queryable trail in the `observations` table. An operator can answer "what changed on this contact, when, and from which source?" with one query. Internally, this is the substrate for Epic 42 (rebuild tool) and the deferred Epic 43 (replay-based undo).
 **Standalone:** Yes. Useful immediately once the wrapper ships, even before Epics 36 and 37 land. Reads from `entities.properties` continue unchanged.
-**Prerequisite task (not a story):** Run `grep -rn "UPDATE entities SET properties" src/` and produce a complete call-site inventory. Story 35.2 (the wrapper) is blocked until this is done.
-**Prerequisite task (not a story):** Benchmark `EntityLifecycleService.update` baseline latency on a 16K+ entity dev DB and set the NFR1 budget number. Story 35.2 is blocked until this is done.
+**Prerequisite task (not a story):** Run `grep -rn "UPDATE entities SET properties" src/` and produce a complete call-site inventory. Story 40.2 (the wrapper) is blocked until this is done.
+**Prerequisite task (not a story):** Benchmark `EntityLifecycleService.update` baseline latency on a 16K+ entity dev DB and set the NFR1 budget number. Story 40.2 is blocked until this is done.
 **Dependencies:** None on other epics in this slice.
 **FRs covered:** FR3, FR4
 **NFRs covered:** NFR1, NFR2, NFR3, NFR4, NFR7
 
-### Epic 36: Field-Strategy Registry Refactor
+### Epic 41: Field-Strategy Registry Refactor
 
 **Audience:** Internal capability (maintainer)
 **Maintainer outcome:** When two sources disagree on a field, the rule that decides who wins is one place in the codebase, named after what it does (`single` / `multi` / `manual`), and unit-tested per strategy. A maintainer changing how `emails` merge does it in one file, not by tracing through 447 lines of `GoldenRecordBuilder`.
 **Standalone:** Yes. Pure refactor of existing logic. Does not require Epics 35 or 37 to ship.
-**Dependencies:** Soft dependency on Epic 37 for end-to-end validation (the rebuild tool exercises every strategy), but Epic 36 can ship and be tested via unit tests alone.
+**Dependencies:** Soft dependency on Epic 42 for end-to-end validation (the rebuild tool exercises every strategy), but Epic 41 can ship and be tested via unit tests alone.
 **FRs covered:** FR5, FR6
 **NFRs covered:** NFR4, NFR6
 
-### Epic 37: Offline Rebuild & Forensics Tool
+### Epic 42: Offline Rebuild & Forensics Tool
 
 **Audience:** Internal capability (operator + maintainer)
-**Operator/maintainer outcome:** Given an entity ID, an offline admin command walks that entity's observation history and produces a rebuilt entity that can be diffed against the live cache. Used for forensics ("did this contact actually get edited last Tuesday?"), dedup re-runs, and recovery from cache corruption. Validates that the strategy registry (Epic 36) is semantically equivalent to the legacy merge code.
-**Standalone:** Yes for forensics on raw observations. Becomes more valuable once Epic 36 ships, but degrades gracefully — without the registry, the rebuild walks observations through inline strategy logic.
-**Dependencies:** Soft dependency on Epic 35 (needs observations to rebuild from). If Epic 35 is partial, Epic 37 rebuilds whatever subset of observations exist.
+**Operator/maintainer outcome:** Given an entity ID, an offline admin command walks that entity's observation history and produces a rebuilt entity that can be diffed against the live cache. Used for forensics ("did this contact actually get edited last Tuesday?"), dedup re-runs, and recovery from cache corruption. Validates that the strategy registry (Epic 41) is semantically equivalent to the legacy merge code.
+**Standalone:** Yes for forensics on raw observations. Becomes more valuable once Epic 41 ships, but degrades gracefully — without the registry, the rebuild walks observations through inline strategy logic.
+**Dependencies:** Soft dependency on Epic 40 (needs observations to rebuild from). If Epic 40 is partial, Epic 42 rebuilds whatever subset of observations exist.
 **FRs covered:** FR7, FR8
 **NFRs covered:** NFR5
 
-### Epic 38: (Deferred) Replay-Based Merge Undo
+### Epic 43: (Deferred) Replay-Based Merge Undo
 
 **Audience:** Internal capability — **DEFERRED**
 **Status:** Placeholder. Not in current scope.
-**Trigger condition to open this epic:** Epic 35 has been in production for ≥ 4 weeks AND no NFR1/NFR2/NFR3 violations have been observed AND a stakeholder has explicitly requested replacing snapshot-based undo.
-**Outcome (when opened):** `ContactSnapshotRepository`-based merge undo is replaced by "ignore the merge's emitted observations and re-materialize the entity through the strategy registry." Removes the dual-undo-system tech debt that exists between Epic 35 shipping and FR9 landing.
-**Why deferred:** The ADR explicitly marks FR9 as optional and gates it on Epics 34–37 being stable. Parking it as Epic 38 with a trigger condition prevents it from being forgotten without committing scope.
+**Trigger condition to open this epic:** Epic 40 has been in production for ≥ 4 weeks AND no NFR1/NFR2/NFR3 violations have been observed AND a stakeholder has explicitly requested replacing snapshot-based undo.
+**Outcome (when opened):** `ContactSnapshotRepository`-based merge undo is replaced by "ignore the merge's emitted observations and re-materialize the entity through the strategy registry." Removes the dual-undo-system tech debt that exists between Epic 40 shipping and FR9 landing.
+**Why deferred:** The ADR explicitly marks FR9 as optional and gates it on Epics 34–37 being stable. Parking it as Epic 43 with a trigger condition prevents it from being forgotten without committing scope.
 **FRs covered:** FR9
 
 ---
@@ -169,17 +169,17 @@ A first-principles re-derivation of the ADR's value (provenance + audit log + be
 
 Two epics, not five:
 
-1. **Epic 34 — Provenance** (unchanged from current proposal). Persist `fieldSources` from `GoldenRecordBuilder`, ship the UI badge. Solves merge-time source attribution.
-2. **Epic 35′ — Audit Trail via SQLite Trigger.** Add a trigger that captures every `entities` UPDATE into `entity_audit_log`. Add a `materializePastEntity(entity_id, at_time)` query function. Replace `ContactSnapshotRepository`-based undo with a query against the log.
+1. **Epic 39 — Provenance** (unchanged from current proposal). Persist `fieldSources` from `GoldenRecordBuilder`, ship the UI badge. Solves merge-time source attribution.
+2. **Epic 40′ — Audit Trail via SQLite Trigger.** Add a trigger that captures every `entities` UPDATE into `entity_audit_log`. Add a `materializePastEntity(entity_id, at_time)` query function. Replace `ContactSnapshotRepository`-based undo with a query against the log.
 
 **Eliminated under the alternative:**
 
 - The grep prerequisite for `UPDATE entities SET properties` (the trigger fires unconditionally; bypass is impossible).
 - The NFR2 transaction-atomicity story (the trigger is atomic with the write by SQLite definition).
 - The NFR1 latency-budget benchmarking _as a gating concern_ (still needs measurement, but against a trigger, not an application transaction stack).
-- Epic 36 (strategy registry refactor) — re-classified as separate work belonging to its own ADR. Not load-bearing for the value the ADR claims.
-- Epic 37 (rebuild tool) — collapses to a ~30-line forensics script against the audit log.
-- Epic 38 (deferred replay undo) — folded into Epic 35′ as the `materializePastEntity` query. Nothing to defer.
+- Epic 41 (strategy registry refactor) — re-classified as separate work belonging to its own ADR. Not load-bearing for the value the ADR claims.
+- Epic 42 (rebuild tool) — collapses to a ~30-line forensics script against the audit log.
+- Epic 43 (deferred replay undo) — folded into Epic 40′ as the `materializePastEntity` query. Nothing to defer.
 
 ### Why this wasn't adopted
 
@@ -197,17 +197,17 @@ The current ADR was already decided and the round-table optimization in step 2 w
 **Against the alternative:**
 
 - SQLite triggers are harder to unit-test than application-level code.
-- A trigger cannot natively know _which sync source_ (Apple / Gmail / LinkedIn / CSV / Manual) initiated a write — only the SQL. Requires a session variable like `current_setting('app.current_source')` set before each transaction, OR acceptance that source attribution lives in Epic 34's provenance column and the audit log captures only "what changed" without "who".
+- A trigger cannot natively know _which sync source_ (Apple / Gmail / LinkedIn / CSV / Manual) initiated a write — only the SQL. Requires a session variable like `current_setting('app.current_source')` set before each transaction, OR acceptance that source attribution lives in Epic 39's provenance column and the audit log captures only "what changed" without "who".
 - Requires amending the existing 2026-04-08 ADR with a revision section.
 - Discards the `observations` table as the substrate, leaving its current limited use (relationship events) in place while introducing a parallel `entity_audit_log` table — two log tables instead of one.
-- Strategy registry refactor (Epic 36) is _worth doing on its own merits_ even if it's not load-bearing for the audit log; treating it as separate work risks it never happening.
+- Strategy registry refactor (Epic 41) is _worth doing on its own merits_ even if it's not load-bearing for the audit log; treating it as separate work risks it never happening.
 
 ### Open questions before this could be adopted
 
 1. Does SQLite's trigger latency on `UPDATE entities` (with a 16K+ row table) fit within an acceptable budget? Needs measurement.
 2. Can the application reliably set a session variable before every transaction so the trigger can capture source attribution? If not, the wrapper approach retains a real advantage at the merge boundary.
 3. Is duplicating the existing `observations` table with a sibling `entity_audit_log` worth the simpler implementation, or does it muddy the data model?
-4. If Epic 36 (strategy registry) is removed from this slice, does it get re-scheduled or quietly dropped? "Separate ADR" must not become "never."
+4. If Epic 41 (strategy registry) is removed from this slice, does it get re-scheduled or quietly dropped? "Separate ADR" must not become "never."
 5. How does this interact with the Calendar MVP, which the original ADR positioned as adopting the same observation pattern? A trigger-based audit trail for contacts and an observation pattern for calendar would diverge the two slices.
 
 ### Decision required
@@ -222,11 +222,11 @@ This section is **non-blocking** for step 3 (story creation) under the default. 
 
 ---
 
-## Epic 34: Visible Provenance on Merged Contacts
+## Epic 39: Visible Provenance on Merged Contacts
 
 A user looking at a merged contact can see, for every field, which source the value came from and when. Pre-audit entities are clearly marked so the migration discontinuity doesn't confuse anyone.
 
-### Story 34.1: Persist Field Provenance from Merge
+### Story 39.1: Persist Field Provenance from Merge
 
 As a PersonalFLOW maintainer,
 I want `GoldenRecordBuilder` to persist the `fieldSources` and `fieldConfidence` it already computes in memory,
@@ -260,7 +260,7 @@ So that every field on a merged contact has a queryable record of where its valu
 
 **Requirements covered:** FR1, NFR4
 
-### Story 34.2: Show Source Badge in Merge Field Comparison UI
+### Story 39.2: Show Source Badge in Merge Field Comparison UI
 
 As a PersonalFLOW user reviewing a merged contact,
 I want to see, for every field, which source the value came from and when it was set,
@@ -294,7 +294,7 @@ So that I can answer "why does this title say X?" without re-running the merge o
 
 **Requirements covered:** FR2, UX-DR1, NFR4
 
-### Story 34.3: Honest Empty State for Pre-Audit Entities
+### Story 39.3: Honest Empty State for Pre-Audit Entities
 
 As a PersonalFLOW user looking at a contact that existed before provenance shipped,
 I want the UI to clearly tell me "no provenance was recorded for this contact" instead of showing a missing badge or an empty pill,
@@ -322,19 +322,19 @@ So that I don't assume something is broken or that the contact has no history.
 
 ---
 
-## Epic 35: Universal Audit Log for Contact Changes
+## Epic 40: Universal Audit Log for Contact Changes
 
 Every change to any contact field — sync, merge, manual edit, or import — leaves a queryable trail in the `observations` table. An operator can answer "what changed on this contact, when, and from which source?" with one query. Unlocks future replay-based undo and dedup re-runs.
 
-### Story 35.1: Call-Site Inventory & Latency Baseline for Entity Writes
+### Story 40.1: Call-Site Inventory & Latency Baseline for Entity Writes
 
 As a PersonalFLOW maintainer planning the observation-emission wrapper,
 I want a complete inventory of every code path that writes to `entities.properties` and a measured baseline latency for `EntityLifecycleService.update` on a real-size DB,
-So that I can correctly scope Story 35.2 and set a defensible NFR1 budget before touching production code.
+So that I can correctly scope Story 40.2 and set a defensible NFR1 budget before touching production code.
 
 **Acceptance Criteria:**
 
-**Given** a clean working directory at the `feature/epic-35-audit-log` branch
+**Given** a clean working directory at the `feature/epic-40-audit-log` branch
 **When** a maintainer runs `rg -n "UPDATE entities SET" src/`, `rg -n "properties\s*=" src/repositories src/services`, and `rg -n "entities\.properties" src/`
 **Then** the union of matches is captured in a new doc at `.scratch/2026-04-XX-entity-write-callsite-inventory.md` with one row per match: `file:line | enclosing function | called-by chain (top 2 levels) | expected to emit observation? (Y/N)`
 
@@ -351,12 +351,12 @@ So that I can correctly scope Story 35.2 and set a defensible NFR1 budget before
 **Then** the budget is written to the inventory doc as `NFR1 budget = <N> ms p95` with a one-sentence rationale (e.g. "2× baseline p95 allows one extra write + transaction overhead without degrading sync throughput")
 
 **Given** the inventory doc and the NFR1 budget
-**When** Story 35.2 is opened
+**When** Story 40.2 is opened
 **Then** it links to this doc and cites the budget number
 
 **Requirements covered:** FR4, NFR1 (budget-setting), NFR7 (baseline)
 
-### Story 35.2: Emit Observations on Entity Property Writes
+### Story 40.2: Emit Observations on Entity Property Writes
 
 As a PersonalFLOW operator,
 I want every change to a contact's properties to leave a row in the `observations` table, in the same transaction as the entity write,
@@ -364,8 +364,8 @@ So that I have a complete audit trail and no write path can silently bypass the 
 
 **Acceptance Criteria:**
 
-**Given** the call-site inventory from Story 35.1 lists all "Y" write paths
-**When** Story 35.2 implementation begins
+**Given** the call-site inventory from Story 40.1 lists all "Y" write paths
+**When** Story 40.2 implementation begins
 **Then** every "Y" call site is rerouted through a new `writeEntityWithAudit(entityId, changes, source, txn)` helper that takes the active transaction as a parameter (no new transactions opened)
 
 **Given** a call to `writeEntityWithAudit` changes N fields on an entity
@@ -380,12 +380,12 @@ So that I have a complete audit trail and no write path can silently bypass the 
 **When** the story's migration is applied
 **Then** the index exists and subsequent `SELECT * FROM observations WHERE entity_id = ? ORDER BY observed_at DESC` queries use it (verifiable via `EXPLAIN QUERY PLAN`)
 
-**Given** the NFR1 budget from Story 35.1
+**Given** the NFR1 budget from Story 40.1
 **When** the wrapper is benchmarked with the same 1,000-call harness
 **Then** the p95 latency is ≤ the budget; if it exceeds, the story is blocked and the maintainer escalates rather than merging
 
 **Given** a fresh-start backfill policy
-**When** Story 35.2 ships
+**When** Story 40.2 ships
 **Then** existing entities have no backfilled observations — the log begins at the migration timestamp (consistent with the ADR's "fresh start" default)
 
 **Given** unit tests for `writeEntityWithAudit`
@@ -394,11 +394,11 @@ So that I have a complete audit trail and no write path can silently bypass the 
 
 **Requirements covered:** FR3, FR4, NFR1, NFR2, NFR4
 
-### Story 35.3: Observability for Entity Write Latency
+### Story 40.3: Observability for Entity Write Latency
 
 As a PersonalFLOW operator running the app in production,
 I want write latency for `EntityLifecycleService.update` to be visible in the existing logging pipeline,
-So that I can verify the NFR1 budget is holding after Story 35.2 ships and spot regressions.
+So that I can verify the NFR1 budget is holding after Story 40.2 ships and spot regressions.
 
 **Acceptance Criteria:**
 
@@ -420,7 +420,7 @@ So that I can verify the NFR1 budget is holding after Story 35.2 ships and spot 
 
 **Requirements covered:** NFR7
 
-### Story 35.4: Observation Storage Growth Guard
+### Story 40.4: Observation Storage Growth Guard
 
 As a PersonalFLOW operator,
 I want the `observations` table size to be measurable and bounded relative to total DB size,
@@ -452,11 +452,11 @@ So that NFR3 (≤ 10% of DB after 12 months) can be verified and the ADR's re-op
 
 ---
 
-## Epic 36: Field-Strategy Registry Refactor
+## Epic 41: Field-Strategy Registry Refactor
 
 When two sources disagree on a field, the rule that decides who wins is one place in the codebase, named after what it does (`single` / `multi` / `manual`), and unit-tested per strategy. A maintainer changing how `emails` merge does it in one file, not by tracing through 447 lines of `GoldenRecordBuilder`.
 
-### Story 36.1: Define Field-Strategy Registry & Three Built-in Strategies
+### Story 41.1: Define Field-Strategy Registry & Three Built-in Strategies
 
 As a PersonalFLOW maintainer,
 I want a field-strategy registry with three built-in strategies (`single`, `multi`, `manual`),
@@ -498,7 +498,7 @@ So that merge logic has a single dispatch point and adding or changing a strateg
 
 **Requirements covered:** FR5, NFR6
 
-### Story 36.2: Refactor GoldenRecordBuilder to Dispatch Through Registry
+### Story 41.2: Refactor GoldenRecordBuilder to Dispatch Through Registry
 
 As a PersonalFLOW maintainer,
 I want `GoldenRecordBuilder.build` to dispatch every per-field merge decision through the `FieldStrategyRegistry`,
@@ -532,7 +532,7 @@ So that the 447-line `GoldenRecordBuilder` becomes a thin orchestrator and chang
 
 **Requirements covered:** FR6, NFR4
 
-### Story 36.3: Lock Down Strategy Behavior with Golden-Master Tests
+### Story 41.3: Lock Down Strategy Behavior with Golden-Master Tests
 
 As a PersonalFLOW maintainer,
 I want a golden-master test suite that captures the current merge behavior as fixtures,
@@ -562,7 +562,7 @@ So that future changes to the strategy registry cannot silently alter merge sema
 
 **Requirements covered:** NFR6
 
-### Story 36.4: Manual-Resolve UI for Conflicting Fields
+### Story 41.4: Manual-Resolve UI for Conflicting Fields
 
 As a PersonalFLOW user merging two contacts where `bio` or `notes` differ in ways the system can't auto-resolve,
 I want to see both candidate values side-by-side and pick one (or edit a combined value),
@@ -576,14 +576,14 @@ So that no free-form text content is ever silently discarded during a merge.
 
 **Given** the user selects a candidate or submits an edited combined value
 **When** they confirm the merge
-**Then** the chosen value is written to the entity and a provenance row is upserted to `entity_field_provenance` with `source = 'manual'` and `set_at = Date.now()` (consistent with Story 34.1)
+**Then** the chosen value is written to the entity and a provenance row is upserted to `entity_field_provenance` with `source = 'manual'` and `set_at = Date.now()` (consistent with Story 39.1)
 
 **Given** the user has not resolved every field in `unresolvedFields`
 **When** they click the confirm button
 **Then** the button is disabled and a clear inline message lists which fields still need resolution (via translation keys)
 
 **Given** the merge is confirmed with manual resolutions
-**When** an observation is emitted for the merge (per Epic 35)
+**When** an observation is emitted for the merge (per Epic 40)
 **Then** the observation for each manually-resolved field carries `source = 'manual'` — not the original source of either candidate
 
 **Given** the UI is keyboard-accessible
@@ -598,16 +598,16 @@ So that no free-form text content is ever silently discarded during a merge.
 **When** the test suite runs
 **Then** there are tests for: (a) rendering with one unresolved field, (b) rendering with multiple unresolved fields, (c) confirm button disabled until all resolved, (d) selecting a candidate writes the correct provenance row, (e) editing a combined value writes `source = 'manual'`, (f) keyboard navigation
 
-**Requirements covered:** FR6 (UI side of the `needs_manual` signal from Story 36.2), UX-DR1 (source badge for manually-resolved fields shows `Manual`)
-**Depends on:** Story 34.1 (provenance persistence) and Story 36.2 (`unresolvedFields` in `MergeResult`). Without either, this story cannot ship.
+**Requirements covered:** FR6 (UI side of the `needs_manual` signal from Story 41.2), UX-DR1 (source badge for manually-resolved fields shows `Manual`)
+**Depends on:** Story 39.1 (provenance persistence) and Story 41.2 (`unresolvedFields` in `MergeResult`). Without either, this story cannot ship.
 
 ---
 
-## Epic 37: Offline Rebuild & Forensics Tool
+## Epic 42: Offline Rebuild & Forensics Tool
 
 Given an entity ID, an offline admin command walks that entity's observation history through the strategy registry and produces a rebuilt entity that can be diffed against the live cache. Used for forensics ("did this contact actually get edited last Tuesday?"), dedup re-runs, and recovery from cache corruption.
 
-### Story 37.1: Build EntityRebuildService with Divergence Report
+### Story 42.1: Build EntityRebuildService with Divergence Report
 
 As a PersonalFLOW maintainer debugging a suspicious contact,
 I want a pure function that takes an entity ID and returns a rebuilt entity plus a divergence report against the live cache,
@@ -617,7 +617,7 @@ So that I can answer "did this contact actually get edited last Tuesday?" and "d
 
 **Given** a new module at `src/services/kg/workflows/rebuild/EntityRebuildService.ts`
 **When** the story ships
-**Then** it exports a class `EntityRebuildService` with a method `rebuild(entityId: string): Promise<RebuildResult>` and no constructor dependencies beyond repositories and the `FieldStrategyRegistry` from Epic 36
+**Then** it exports a class `EntityRebuildService` with a method `rebuild(entityId: string): Promise<RebuildResult>` and no constructor dependencies beyond repositories and the `FieldStrategyRegistry` from Epic 41
 
 **Given** the type `RebuildResult = { entityId: string, rebuiltEntity: Partial<Entity>, liveEntity: Partial<Entity>, divergences: Array<{ field: string, live: unknown, rebuilt: unknown, reason: string }>, observationCount: number, walkedFrom: number, walkedTo: number }`
 **When** `rebuild` returns
@@ -627,7 +627,7 @@ So that I can answer "did this contact actually get edited last Tuesday?" and "d
 **When** `rebuild(entityId)` is called
 **Then** it fetches all observations ordered by `observed_at ASC`, groups them by field, and feeds each field's observation sequence into `FieldStrategyRegistry.resolve(field).merge(candidates)` to produce the rebuilt value
 
-**Given** an entity with no observations (pre-audit entity per Story 34.3)
+**Given** an entity with no observations (pre-audit entity per Story 39.3)
 **When** `rebuild(entityId)` is called
 **Then** `rebuiltEntity` is empty, `observationCount` is 0, and `divergences` contains one row per live field with `reason: 'no_observations_for_field — entity predates audit log'`
 
@@ -639,7 +639,7 @@ So that I can answer "did this contact actually get edited last Tuesday?" and "d
 **When** the call completes
 **Then** it does so in < 500ms on the dev DB (smoke check — forensics tooling, not hot path)
 
-**Given** Story 37.1 ships before Story 37.2
+**Given** Story 42.1 ships before Story 42.2
 **When** a maintainer wants to test the function
 **Then** they can invoke it directly from a unit test without needing IPC or the running Electron app
 
@@ -648,9 +648,9 @@ So that I can answer "did this contact actually get edited last Tuesday?" and "d
 **Then** there are tests for each of: entity with observations matching live cache (zero divergences), entity with observations diverging from live cache (divergences reported per field), entity with no observations (pre-audit case), entity not found (error case), entity with multi-value field observations correctly reconstructing the set, and entity with a `needs_manual` field correctly reporting `strategy_needs_manual`
 
 **Requirements covered:** FR7, FR8, NFR5
-**Depends on:** Story 36.1 (FieldStrategyRegistry must exist)
+**Depends on:** Story 41.1 (FieldStrategyRegistry must exist)
 
-### Story 37.2: Expose Rebuild & Diff via Admin IPC Handler
+### Story 42.2: Expose Rebuild & Diff via Admin IPC Handler
 
 As a PersonalFLOW maintainer running the app in dev mode,
 I want to invoke `EntityRebuildService.rebuild` from DevTools console via an IPC call,
@@ -660,7 +660,7 @@ So that I can diagnose a suspicious contact without writing a one-off script or 
 
 **Given** a new IPC handler file under `src/electron/handlers/migrated/` following the factory pattern
 **When** the handler is registered
-**Then** it exposes channel `kg:system:rebuildEntity` accepting `{ entityId: string }` and returning the full `RebuildResult` shape from Story 37.1
+**Then** it exposes channel `kg:system:rebuildEntity` accepting `{ entityId: string }` and returning the full `RebuildResult` shape from Story 42.1
 
 **Given** the handler exists
 **When** a maintainer calls it from DevTools console as `await window.kg.system.rebuildEntity({ entityId: 'some-id' })`
@@ -683,15 +683,15 @@ So that I can diagnose a suspicious contact without writing a one-off script or 
 **Then** there are tests for each of: valid entity returns RebuildResult, invalid entity returns ServiceResult error, and handler registration (the channel exists and is callable)
 
 **Requirements covered:** FR7, FR8, NFR5
-**Depends on:** Story 37.1
+**Depends on:** Story 42.1
 
 ---
 
-## Epic 38: (Deferred) Replay-Based Merge Undo
+## Epic 43: (Deferred) Replay-Based Merge Undo
 
 **Status:** Deferred placeholder. No stories in this iteration.
 
-**Trigger condition to open this epic:** Epic 35 has been in production for ≥ 4 weeks AND no NFR1/NFR2/NFR3 violations have been observed AND a stakeholder has explicitly requested replacing snapshot-based undo.
+**Trigger condition to open this epic:** Epic 40 has been in production for ≥ 4 weeks AND no NFR1/NFR2/NFR3 violations have been observed AND a stakeholder has explicitly requested replacing snapshot-based undo.
 
 **When opened, the epic will decompose FR9 into stories covering:**
 
@@ -700,6 +700,6 @@ So that I can diagnose a suspicious contact without writing a one-off script or 
 - Deprecation and eventual removal of `ContactSnapshotRepository` and its associated migration-history snapshot column
 - Migration tooling to drain any in-flight snapshot-based undo records before the new path takes over
 
-**Not in scope yet:** Writing those stories. This epic exists in the doc solely to prevent FR9 from being silently forgotten. See the "First-Principles Alternative Considered" section above for a competing proposal that would fold this work into Epic 35 instead of deferring it.
+**Not in scope yet:** Writing those stories. This epic exists in the doc solely to prevent FR9 from being silently forgotten. See the "First-Principles Alternative Considered" section above for a competing proposal that would fold this work into Epic 40 instead of deferring it.
 
 **Requirements covered (when opened):** FR9

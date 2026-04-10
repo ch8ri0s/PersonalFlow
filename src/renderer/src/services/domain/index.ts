@@ -25,9 +25,6 @@ export { ContactService } from './ContactService';
 export { CompanyService } from './CompanyService';
 export { TagService } from './TagService';
 
-// IPC Factory-based Services (for gradual migration)
-export { ContactServiceIPC } from './ContactService.ipc';
-
 // Additional service types
 export type {
   CompanyDashboardItem,

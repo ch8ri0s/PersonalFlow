@@ -11,7 +11,6 @@ export const CONTACT_EVENTS = {
   getById: `${CONTACT_EVENT_PREFIX}:getById`,
   getAll: `${CONTACT_EVENT_PREFIX}:getAll`,
   search: `${CONTACT_EVENT_PREFIX}:search`,
-  mergeDuplicate: `${CONTACT_EVENT_PREFIX}:mergeDuplicate`,
   addTag: `${CONTACT_EVENT_PREFIX}:addTag`,
   removeTag: `${CONTACT_EVENT_PREFIX}:removeTag`,
   getTags: `${CONTACT_EVENT_PREFIX}:getTags`,

@@ -749,7 +749,7 @@ describe('Workflow IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.contactId).toBe('contact-123');
+      expect(result.data.contactId).toBe('contact-123');
       expect(
         mockServices.kgContactWorkflowService!.createContact
       ).toHaveBeenCalled();

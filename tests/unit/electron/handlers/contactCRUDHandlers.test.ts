@@ -408,8 +408,8 @@ describe('contactCRUDHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.contactId).toBe('contact-123');
-      expect(result.contact).toBeDefined();
+      expect(result.data.contactId).toBe('contact-123');
+      expect(result.data.contact).toBeDefined();
       expect(
         mockServices.kgContactWorkflowService!.createContact
       ).toHaveBeenCalled();
@@ -546,12 +546,14 @@ describe('contactCRUDHandlers', () => {
 
       expect(result).toEqual({
         success: true,
-        contactId: 'contact-123',
-        contact: { id: 'contact-123', name: 'John Doe' },
-        wasMerged: true,
-        createdRelations: ['rel-1', 'rel-2'],
-        duplicatesFound: [{ id: 'dup-1' }],
-        warnings: ['Warning message'],
+        data: {
+          contactId: 'contact-123',
+          contact: { id: 'contact-123', name: 'John Doe' },
+          wasMerged: true,
+          createdRelations: ['rel-1', 'rel-2'],
+          duplicatesFound: [{ id: 'dup-1' }],
+          warnings: ['Warning message'],
+        },
       });
     });
 

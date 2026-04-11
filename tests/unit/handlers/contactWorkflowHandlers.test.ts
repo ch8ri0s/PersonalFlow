@@ -241,7 +241,7 @@ describe('Contact Workflow IPC Handlers', () => {
         });
 
         expect(result.success).toBe(true);
-        expect(result.contactId).toBe('contact-123');
+        expect(result.data.contactId).toBe('contact-123');
       });
 
       it('should reject oversized payloads', async () => {

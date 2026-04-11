@@ -5,6 +5,7 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { versionDirectClient } from '../../ipc/clients';
 
 export interface UpdateInfo {
   version: string;
@@ -92,7 +93,7 @@ export function useUpdateNotification() {
     setDownloadProgress(0);
     setErrorMessage(null);
     try {
-      const result = await window.kg.version.download();
+      const result = await versionDirectClient.download();
       if (result && !result.success) {
         setIsDownloading(false);
         logger.error('Failed to download update', { result });
@@ -108,7 +109,7 @@ export function useUpdateNotification() {
   const handleInstall = useCallback(async () => {
     setIsInstalling(true);
     try {
-      const result = await window.kg.version.install();
+      const result = await versionDirectClient.install();
       if (result && !result.success) {
         logger.error('Failed to install update', { result });
         setIsInstalling(false);

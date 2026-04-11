@@ -274,7 +274,10 @@ export const useCompanyIntelligence = () => {
         const response = await companyClient.enhanceWithAI(company.id);
 
         if (response.success) {
-          logger.info('Company enhanced:', response.data);
+          logger.info(
+            'Company enhanced:',
+            response.data as Record<string, any>
+          );
           // Reload companies to get updated data
           await loadCompanies();
         }

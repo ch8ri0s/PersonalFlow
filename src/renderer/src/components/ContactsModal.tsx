@@ -71,7 +71,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      const result = await companyClient.getContacts(companyId);
+      const result = await companyClient.getContacts({ companyId });
       if (result.success && result.data) {
         setContacts(result.data as unknown as Contact[]);
       }

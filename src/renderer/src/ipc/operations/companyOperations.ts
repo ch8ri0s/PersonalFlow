@@ -116,15 +116,28 @@ export interface CompanyOperations {
   search: (params: {
     query: string;
     limit?: number;
-  }) => Promise<ServiceResult<Company[]>>;
+  }) => Promise<
+    ServiceResult<{
+      companies: Company[];
+      hasMore: boolean;
+      totalCount: number;
+    }>
+  >;
 
   /**
    * Get contacts associated with a company
    * Channel: company:getContacts
    */
-  getContacts: (
-    companyIdOrParams: string | { companyId: string; includeFormer?: boolean }
-  ) => Promise<ServiceResult<Contact[]>>;
+  getContacts: (params: {
+    companyId: string;
+    includeFormer?: boolean;
+  }) => Promise<
+    ServiceResult<{
+      contacts: Contact[];
+      totalCurrent: number;
+      totalFormer: number;
+    }>
+  >;
 
   /**
    * Get notes associated with a company
@@ -153,7 +166,12 @@ export interface CompanyOperations {
    * Channel: company:processAllContacts
    */
   processAllContacts: () => Promise<
-    ServiceResult<{ processed: number; updated: number }>
+    ServiceResult<{
+      processed: number;
+      updated: number;
+      companiesCreated: number;
+      employmentsCreated: number;
+    }>
   >;
 
   /**
@@ -163,14 +181,6 @@ export interface CompanyOperations {
   autoTagContacts: (
     companyId: string
   ) => Promise<ServiceResult<{ tagged: number }>>;
-
-  /**
-   * Delete orphaned companies with no associated contacts
-   * Channel: company:deleteOrphans
-   */
-  deleteOrphans: (params: {
-    dryRun?: boolean;
-  }) => Promise<ServiceResult<unknown>>;
 
   /**
    * Get company extraction suggestions from contact data
@@ -190,15 +200,67 @@ export interface CompanyOperations {
   ) => Promise<ServiceResult<{ created: number; skipped: number }>>;
 
   /**
-   * Get job progress for a company intelligence job
-   * Channel: company:getJobProgress
+   * Delete orphan companies (no active relationships)
+   * Channel: company:deleteOrphans
    */
-  getJobProgress: (params: {
-    jobId: string;
-  }) => Promise<ServiceResult<Record<string, unknown>>>;
+  deleteOrphans: (params: {
+    dryRun: boolean;
+  }) => Promise<
+    ServiceResult<{
+      count: number;
+      deleted?: number;
+      companies?: Array<{ id: string; name: string }>;
+    }>
+  >;
 
   /**
-   * Enqueue bulk enrichment job for companies
+   * Start bulk company enrichment
+   * Channel: company:bulkEnrichment
+   */
+  bulkEnrichment: (
+    selectedCompanyIds: string[]
+  ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Extract companies for review
+   * Channel: company:extractCompaniesForReview
+   */
+  extractCompaniesForReview: () => Promise<
+    ServiceResult<{
+      extractedCompanies: Array<{ id: string; name: string; domain?: string }>;
+      summary: Record<string, unknown>;
+    }>
+  >;
+
+  /**
+   * Batch create companies from extraction results
+   * Channel: company:batchCreateCompanies
+   */
+  batchCreateCompanies: (
+    companies: Array<{ id: string; name: string; domain?: string }>
+  ) => Promise<
+    ServiceResult<{
+      created: number;
+      errors: string[];
+      createdCompanies: unknown[];
+    }>
+  >;
+
+  /**
+   * Get progress of an async company job
+   * Channel: company:getJobProgress
+   */
+  getJobProgress: (params: { jobId: string }) => Promise<
+    ServiceResult<{
+      jobId: string;
+      status: string;
+      percentage?: number;
+      errors?: string[];
+    }>
+  >;
+
+  /**
+   * Enqueue bulk enrichment job
    * Channel: company:enqueueBulkEnrichment
    */
   enqueueBulkEnrichment: (params: {
@@ -210,12 +272,10 @@ export interface CompanyOperations {
    * Enhance a single company with AI
    * Channel: company:enhanceWithAI
    */
-  enhanceWithAI: (
-    id: string
-  ) => Promise<ServiceResult<Record<string, unknown>>>;
+  enhanceWithAI: (companyId: string) => Promise<ServiceResult<unknown>>;
 
   /**
-   * Enqueue a deduplication scan job
+   * Enqueue deduplication scan
    * Channel: company:enqueueDeduplicationScan
    */
   enqueueDeduplicationScan: (params: {

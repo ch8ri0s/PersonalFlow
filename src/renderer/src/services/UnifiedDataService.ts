@@ -149,27 +149,20 @@ class UnifiedDataService {
         true,
     };
 
-    // contactStreamlinedClient wraps the response in ServiceResult.
-    // The handler returns { success, contactId, contact, ... } at the top level
-    // (not nested under .data), so we need to handle both shapes.
     const result = await contactStreamlinedClient.create({
       streamlinedData: query.data.streamlinedData,
       workflowOptions: workflowOptions,
     });
 
-    // Extract data: handler puts fields at top level (contactId, contact, etc.)
-    // but transformIPCResponse wraps as { success, data }. If data is undefined,
-    // the raw response fields were at root level — spread them as data.
-    const data = (result.data ?? result) as any;
-
+    const data = result.data as any;
     logger.info('Streamlined workflow result:', data);
 
-    if (result.success) {
+    if (result.success && data) {
       this.clearCache('contact');
       this.notifySubscribers({
         entityType: 'contact',
         operation: 'created',
-        entityId: data?.contactId,
+        entityId: data.contactId,
         data: data,
       });
 
@@ -195,10 +188,9 @@ class UnifiedDataService {
       workflowOptions: query.data.workflowOptions || {},
     });
 
-    // Handler may return data at root level or nested under .data
-    const data = (result.data ?? result) as any;
+    const data = result.data as any;
 
-    if (result.success) {
+    if (result.success && data) {
       this.clearCache('contact');
       if (data?.companyId) {
         this.clearCache('company');

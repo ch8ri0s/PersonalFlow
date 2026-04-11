@@ -213,10 +213,12 @@ export function registerContactCRUDHandlers(
 
           return {
             success: true,
-            requiresConfirmation: true,
-            confirmationData: {
-              duplicates,
-              message: `Found ${duplicates.length} potential duplicate(s)`,
+            data: {
+              requiresConfirmation: true,
+              confirmationData: {
+                duplicates,
+                message: `Found ${duplicates.length} potential duplicate(s)`,
+              },
             },
           };
         }
@@ -246,12 +248,14 @@ export function registerContactCRUDHandlers(
       if (result.success && result.data) {
         return {
           success: true,
-          contactId: result.data.contact?.id,
-          contact: result.data.contact,
-          wasMerged: result.data.was_merged,
-          createdRelations: result.data.created_relations,
-          duplicatesFound: result.data.duplicates_found,
-          warnings: result.data.warnings,
+          data: {
+            contactId: result.data.contact?.id,
+            contact: result.data.contact,
+            wasMerged: result.data.was_merged,
+            createdRelations: result.data.created_relations,
+            duplicatesFound: result.data.duplicates_found,
+            warnings: result.data.warnings,
+          },
         };
       }
 

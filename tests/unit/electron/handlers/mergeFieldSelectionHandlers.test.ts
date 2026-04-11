@@ -326,9 +326,9 @@ describe('mergeFieldSelectionHandlers', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.merged_entity_id).toBe('contact-1');
-      expect(result.merge_history_id).toBe('merge_123');
-      expect(result.deleted_entity_count).toBe(1);
+      expect(result.data.merged_entity_id).toBe('contact-1');
+      expect(result.data.merge_history_id).toBe('merge_123');
+      expect(result.data.deleted_entity_count).toBe(1);
     });
 
     it('should fail validation when first_name is missing', async () => {
@@ -508,8 +508,8 @@ describe('mergeFieldSelectionHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.is_valid).toBe(true);
-      expect(result.errors).toHaveLength(0);
+      expect(result.data.is_valid).toBe(true);
+      expect(result.data.errors).toHaveLength(0);
     });
 
     it('should return is_valid: false with errors when invalid', async () => {
@@ -534,8 +534,8 @@ describe('mergeFieldSelectionHandlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.is_valid).toBe(false);
-      expect(result.errors).toHaveLength(2);
+      expect(result.data.is_valid).toBe(false);
+      expect(result.data.errors).toHaveLength(2);
     });
   });
 });

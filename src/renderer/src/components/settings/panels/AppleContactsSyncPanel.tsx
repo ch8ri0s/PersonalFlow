@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger';
 import { useTranslation } from '../../../hooks';
 import { useToast } from '../../../hooks/app/useToast';
 import { WriteBackSettings } from './WriteBackSettings';
-import { settingsClient } from '../../../ipc/clients';
+import { settingsClient, duplicateDirectClient } from '../../../ipc/clients';
 
 interface SyncStatus {
   connected: boolean;
@@ -93,7 +93,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadAutoSyncSetting = useCallback(async () => {
     try {
-      const result = await settingsClient.get( {
+      const result = await settingsClient.get({
         key: 'macContacts.autoSyncEnabled',
       });
       if (result.success && result.data?.value !== undefined) {
@@ -170,14 +170,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadWriteBackSettings = useCallback(async () => {
     try {
-      const enabledResult = await settingsClient.get( {
+      const enabledResult = await settingsClient.get({
         key: 'macContacts.writeBackEnabled',
       });
       if (enabledResult.success && enabledResult.data !== undefined) {
         setWriteBackEnabled(!!enabledResult.data.value);
       }
 
-      const policyResult = await settingsClient.get( {
+      const policyResult = await settingsClient.get({
         key: 'macContacts.conflictResolutionPolicy',
       });
       if (policyResult.success && policyResult.data !== undefined) {
@@ -194,7 +194,12 @@ export const AppleContactsSyncPanel: React.FC = () => {
       key: 'macContacts.writeBackEnabled',
       value: newValue,
     });
-    if (result && typeof result === 'object' && 'success' in result && !result.success) {
+    if (
+      result &&
+      typeof result === 'object' &&
+      'success' in result &&
+      !result.success
+    ) {
       setError(String((result as any).error || 'Settings update failed'));
     } else {
       setWriteBackEnabled(newValue);
@@ -206,7 +211,12 @@ export const AppleContactsSyncPanel: React.FC = () => {
       key: 'macContacts.conflictResolutionPolicy',
       value: policy,
     });
-    if (result && typeof result === 'object' && 'success' in result && !result.success) {
+    if (
+      result &&
+      typeof result === 'object' &&
+      'success' in result &&
+      !result.success
+    ) {
       setError(String((result as any).error || 'Settings update failed'));
     } else {
       setConflictPolicy(policy);
@@ -288,11 +298,11 @@ export const AppleContactsSyncPanel: React.FC = () => {
   const persistImportStats = useCallback(async (summary: ImportSummary) => {
     const now = new Date().toISOString();
     await Promise.all([
-      settingsClient.update( {
+      settingsClient.update({
         key: 'macContacts.lastImportAt',
         value: now,
       }),
-      settingsClient.update( {
+      settingsClient.update({
         key: 'macContacts.lastImportStats',
         value: JSON.stringify({
           created: summary.created,
@@ -409,11 +419,13 @@ export const AppleContactsSyncPanel: React.FC = () => {
         if (conflictCount(summary.conflicts) > 0) {
           setDetectingDuplicates(true);
           try {
-            const dedupResult = await window.kg.duplicate.findAll({
+            const dedupResult = await duplicateDirectClient.findAll({
               entityType: 'Contact',
             });
             if (dedupResult.success && dedupResult.data) {
-              setDuplicateGroupCount(dedupResult.data.total_groups ?? 0);
+              setDuplicateGroupCount(
+                (dedupResult.data as any).total_groups ?? 0
+              );
             }
           } catch (dedupErr) {
             logger.warn('Post-import dedup detection failed:', {

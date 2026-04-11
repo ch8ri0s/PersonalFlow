@@ -26,6 +26,7 @@ import {
   createIPCClient,
   createDirectIPCClient,
   type IPCClientConfig,
+  type ServiceResult,
 } from './createIPCClient';
 import type {
   ContactOperations,
@@ -324,6 +325,29 @@ export const settingsDirectClient =
  */
 export const relationDirectClient =
   createDirectIPCClient<RelationDirectOperations>('relation', defaultConfig);
+
+/**
+ * KG Relation Invoke Client
+ *
+ * Uses invoke pattern for kg:relation:* channels.
+ * Used for batch operations not available on the direct relation API.
+ */
+export const kgRelationClient = createIPCClient<{
+  getBatch: (params: {
+    entity_ids: string[];
+    relation_types: string[];
+  }) => Promise<ServiceResult<Record<string, unknown[]>>>;
+}>('kg:relation', defaultConfig);
+
+/**
+ * KG Entity Invoke Client
+ *
+ * Uses invoke pattern for kg:entity:* channels.
+ * Used for batch operations via invoke (vs direct API).
+ */
+export const kgEntityClient = createIPCClient<{
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
+}>('kg:entity', defaultConfig);
 
 /**
  * Navigation Direct Client

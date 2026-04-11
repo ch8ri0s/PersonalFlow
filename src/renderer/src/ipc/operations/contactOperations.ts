@@ -331,6 +331,14 @@ export interface ContactOperations {
       reasoning?: string;
     }>
   >;
+
+  /**
+   * Batch fetch last interactions for a list of contacts
+   * Channel: contact:batchLastInteractions
+   */
+  batchLastInteractions: (params: {
+    contactIds: string[];
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
 }
 
 // =============================================================================
@@ -361,6 +369,16 @@ export interface ContactStreamlinedOperations {
       possibleDuplicates: unknown[];
     }>
   >;
+
+  /**
+   * Company confirmation workflow after contact creation
+   * Channel: contact:streamlined:companyConfirmation
+   */
+  companyConfirmation: (params: {
+    contactData: Record<string, unknown>;
+    companyDecision: Record<string, unknown>;
+    workflowOptions?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
 }
 
 /**
@@ -434,6 +452,8 @@ export interface EntityDirectOperations {
   getByType: (params: {
     type: string;
     lightweight?: boolean;
+    filters?: Record<string, any>;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<{ entities: any[]; total: number }>>;

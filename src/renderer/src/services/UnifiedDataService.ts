@@ -7,6 +7,14 @@
  */
 /* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines */
 import { logger } from '../utils/logger';
+import {
+  contactStreamlinedClient,
+  contactClient,
+  entityDirectClient,
+  kgRelationClient,
+  kgEntityClient,
+  searchClient,
+} from '../ipc/clients';
 
 export type EntityType =
   | 'contact'
@@ -141,23 +149,31 @@ class UnifiedDataService {
         true,
     };
 
-    const result = await window.kg.invoke('contact:streamlined:create', {
-      streamlined_data: query.data.streamlinedData,
-      workflow_options: workflowOptions,
+    // contactStreamlinedClient wraps the response in ServiceResult.
+    // The handler returns { success, contactId, contact, ... } at the top level
+    // (not nested under .data), so we need to handle both shapes.
+    const result = await contactStreamlinedClient.create({
+      streamlinedData: query.data.streamlinedData,
+      workflowOptions: workflowOptions,
     });
 
-    logger.info('Streamlined workflow result:', result);
+    // Extract data: handler puts fields at top level (contactId, contact, etc.)
+    // but transformIPCResponse wraps as { success, data }. If data is undefined,
+    // the raw response fields were at root level — spread them as data.
+    const data = (result.data ?? result) as any;
+
+    logger.info('Streamlined workflow result:', data);
 
     if (result.success) {
       this.clearCache('contact');
       this.notifySubscribers({
         entityType: 'contact',
         operation: 'created',
-        entityId: result.contactId,
-        data: result,
+        entityId: data?.contactId,
+        data: data,
       });
 
-      return { success: true, data: result as T };
+      return { success: true, data: data as T };
     }
 
     return {
@@ -173,28 +189,28 @@ class UnifiedDataService {
   private async handleCompanyConfirmation<T>(
     query: UnifiedQuery
   ): Promise<QueryResult<T>> {
-    const result = await window.kg.invoke(
-      'contact:streamlined:companyConfirmation',
-      {
-        contactData: query.data.contactData,
-        companyDecision: query.data.companyDecision,
-        workflowOptions: query.data.workflowOptions || {},
-      }
-    );
+    const result = await contactStreamlinedClient.companyConfirmation({
+      contactData: query.data.contactData,
+      companyDecision: query.data.companyDecision,
+      workflowOptions: query.data.workflowOptions || {},
+    });
+
+    // Handler may return data at root level or nested under .data
+    const data = (result.data ?? result) as any;
 
     if (result.success) {
       this.clearCache('contact');
-      if (result.data.companyId) {
+      if (data?.companyId) {
         this.clearCache('company');
       }
       this.notifySubscribers({
         entityType: 'contact',
         operation: 'created',
-        entityId: result.data.contactId,
-        data: result.data,
+        entityId: data?.contactId,
+        data: data,
       });
 
-      return { success: true, data: result.data as T };
+      return { success: true, data: data as T };
     }
 
     return {
@@ -213,8 +229,8 @@ class UnifiedDataService {
     switch (query.operation) {
       case 'get':
         return query.id
-          ? await window.kg.entity.get({ id: query.id })
-          : await window.kg.entity.getByType({
+          ? await entityDirectClient.get({ id: query.id })
+          : await entityDirectClient.getByType({
               type: entityType,
               filters: query.filters,
               sort: query.sort,
@@ -223,24 +239,25 @@ class UnifiedDataService {
             });
 
       case 'create':
-        return await window.kg.entity.create({
+        return await entityDirectClient.create({
           type: entityType,
           data: query.data,
         });
 
       case 'update':
-        return await window.kg.entity.update({
+        return await entityDirectClient.update({
           id: query.id!,
           updates: query.data,
         });
 
       case 'delete':
-        return await window.kg.entity.delete({ id: query.id! });
+        return await entityDirectClient.delete({ id: query.id! });
 
       case 'search':
-        return await window.kg.search.fullText(query.searchTerm || '', [
-          entityType,
-        ]);
+        return await searchClient.fullText({
+          query: query.searchTerm || '',
+          entityTypes: [entityType],
+        });
 
       default:
         return {
@@ -497,6 +514,7 @@ class UnifiedDataService {
     }
 
     try {
+      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
       await window.kg.invoke('kg:subscribe', {
         entityType,
         subscriberId: this.subscriberId,
@@ -520,6 +538,7 @@ class UnifiedDataService {
     }
 
     try {
+      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
       await window.kg.invoke('kg:unsubscribe', {
         entityType,
         subscriberId: this.subscriberId,
@@ -635,7 +654,7 @@ class UnifiedDataService {
 
     try {
       // BATCH OPERATION: Single call to get all email & phone relationships
-      const relationResult = await window.kg.invoke('kg:relation:getBatch', {
+      const relationResult = await kgRelationClient.getBatch({
         entity_ids: contactIds,
         relation_types: ['has_email', 'has_phone', 'works_at'],
       });
@@ -666,7 +685,7 @@ class UnifiedDataService {
       // Only fetch entities if there are IDs to fetch (schema requires non-empty array)
       if (entityIdsToFetch.size > 0) {
         // BATCH OPERATION: Single call to get all related entities
-        const entitiesResult = await window.kg.invoke('kg:entity:getBatch', {
+        const entitiesResult = await kgEntityClient.getBatch({
           ids: Array.from(entityIdsToFetch),
         });
 
@@ -688,7 +707,7 @@ class UnifiedDataService {
       // Transform contacts with their relationships
       const transformedContacts = entities.map((entity) => {
         const contact = this.entityToContactBase(entity);
-        const relations = relationsByContact[entity.id] || [];
+        const relations = (relationsByContact[entity.id] || []) as any[];
 
         // Process emails
         contact.emails = relations
@@ -762,7 +781,7 @@ class UnifiedDataService {
       // Story 3-4, Task 4: Batch fetch last interactions for contact list
       try {
         const lastInteractionsResult =
-          await window.kg.contact.batchLastInteractions({
+          await contactClient.batchLastInteractions({
             contactIds,
           });
 

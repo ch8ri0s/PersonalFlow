@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { contactClient, companyClient, tagClient } from '../../ipc/clients';
 
 /**
  * Tag recommendation from backend intelligence service
@@ -147,47 +148,47 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
       // Get tag recommendations
       if (context === 'contact' && contactId) {
-        const result = await window.kg.invoke('contact:autoTag', {
+        const result = await (contactClient as any).autoTag({
           contactId,
           exclude_existing: true,
           max_suggestions: maxRecommendations,
         });
 
         if (result.success) {
-          setRecommendations(result.data.suggestions || []);
+          setRecommendations(result.data?.suggestions || []);
         }
       } else if (context === 'company' && companyId) {
-        const result = await window.kg.invoke('company:autoTagContacts', {
+        const result = await (companyClient as any).autoTagContacts({
           companyId,
           return_suggestions: true,
           max_suggestions: maxRecommendations,
         });
 
         if (result.success) {
-          setRecommendations(result.data.tag_suggestions || []);
+          setRecommendations(result.data?.tag_suggestions || []);
         }
       }
 
       // Get tag clusters if enabled
       if (showClusters) {
-        const clusterResult = await window.kg.invoke('tag:getClusters', {
+        const clusterResult = await (tagClient as any).getClusters({
           contact_id: contactId,
           company_id: companyId,
         });
 
         if (clusterResult.success) {
-          setClusters(clusterResult.data.clusters || []);
+          setClusters(clusterResult.data?.clusters || []);
         }
       }
 
       // Get popular tags
-      const popularResult = await window.kg.invoke('tag:list', {
+      const popularResult = (await tagClient.list({
         sort_by: 'usage_count',
         limit: 50,
-      });
+      })) as any;
 
       if (popularResult.success) {
-        setPopularTags(popularResult.data.tags || []);
+        setPopularTags(popularResult.data?.tags || []);
       }
     } catch (err) {
       logger.error('Failed to fetch tag recommendations', { error: err });

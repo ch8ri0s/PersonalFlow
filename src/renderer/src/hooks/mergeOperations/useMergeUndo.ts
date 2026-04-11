@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { mergeDirectClient } from '../../ipc/clients';
 import { extractErrorMessage, handleApiResponse } from './utils';
 import type { UndoResult, CanUndoResult } from './types';
 
@@ -22,10 +23,10 @@ export const useMergeUndo = (): UseMergeUndoReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.undo(mergeId);
+        const response = await mergeDirectClient.undo(mergeId);
 
         const { data, error: responseError } = handleApiResponse<UndoResult>(
-          response,
+          response as any,
           'Failed to undo merge'
         );
 
@@ -62,10 +63,10 @@ export const useMergeUndo = (): UseMergeUndoReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.canUndo(mergeId);
+        const response = await mergeDirectClient.canUndo(mergeId);
 
         const { data, error: responseError } = handleApiResponse<CanUndoResult>(
-          response,
+          response as any,
           'Failed to check undo status'
         );
 

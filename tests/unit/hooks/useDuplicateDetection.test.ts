@@ -7,6 +7,22 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useDuplicateDetection } from '../../../src/renderer/src/hooks/domain/useDuplicateDetection';
 import type { DuplicateGroup } from '../../../src/contracts/dedup/duplicate-detection.contract';
 
+// Mock IPC clients (production code imports duplicateDirectClient from ipc/clients)
+const mockDuplicateApi = vi.hoisted(() => ({
+  findAll: vi.fn(),
+  findForEntity: vi.fn(),
+  getGroups: vi.fn(),
+  getGroup: vi.fn(),
+  createBatch: vi.fn(),
+  getBatchQueue: vi.fn(),
+  markReviewed: vi.fn(),
+  dismiss: vi.fn(),
+}));
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  duplicateDirectClient: mockDuplicateApi,
+}));
+
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -17,30 +33,8 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock window.kg.duplicate API
-const mockDuplicateApi = {
-  findAll: vi.fn(),
-  findForEntity: vi.fn(),
-  getGroups: vi.fn(),
-  getGroup: vi.fn(),
-  createBatch: vi.fn(),
-  getBatchQueue: vi.fn(),
-  markReviewed: vi.fn(),
-  dismiss: vi.fn(),
-};
-
-// Setup window.kg mock - augment existing window from happy-dom
 beforeEach(() => {
-  // happy-dom provides window, we just need to add our kg mock
-  (window as any).kg = {
-    duplicate: mockDuplicateApi,
-  };
-});
-
-afterEach(() => {
   vi.clearAllMocks();
-  // Clean up our mock but don't delete window
-  delete (window as any).kg;
 });
 
 // Sample test data

@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from '../../ui';
 import { logger } from '../../utils/logger';
+import { contactClient } from '../../ipc/clients';
 import { Note } from '../../types/entities';
 import type { NoteData } from './AddNoteDialog';
 
@@ -139,7 +140,7 @@ export const NotesList: React.FC<NotesListProps> = ({
     if (!noteToDelete) return;
 
     try {
-      const result = await window.kg.invoke('contact:deleteNote', {
+      const result = await contactClient.deleteNote({
         noteId: noteToDelete,
       });
       if (!result.success) {

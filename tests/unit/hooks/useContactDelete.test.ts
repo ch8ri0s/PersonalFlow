@@ -11,18 +11,16 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock window.kg
-const mockKg = {
-  entity: {
-    getCascadeImpact: vi.fn(),
-    delete: vi.fn(),
-    restore: vi.fn(),
-  },
-};
+// Mock entityDirectClient
+const mockEntityDirectClient = vi.hoisted(() => ({
+  getCascadeImpact: vi.fn(),
+  delete: vi.fn(),
+  restore: vi.fn(),
+}));
 
-(global as any).window = {
-  kg: mockKg,
-};
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  entityDirectClient: mockEntityDirectClient,
+}));
 
 import {
   useContactDelete,
@@ -59,7 +57,7 @@ describe('useContactDelete', () => {
 
   describe('handleDeleteDialogOpenChange', () => {
     it('should open dialog and fetch cascade impact', async () => {
-      mockKg.entity.getCascadeImpact.mockResolvedValue({
+      mockEntityDirectClient.getCascadeImpact.mockResolvedValue({
         success: true,
         data: { relationCount: 5, observationCount: 10 },
       });
@@ -73,7 +71,7 @@ describe('useContactDelete', () => {
       });
 
       expect(result.current.deleteDialogOpen).toBe(true);
-      expect(mockKg.entity.getCascadeImpact).toHaveBeenCalledWith({
+      expect(mockEntityDirectClient.getCascadeImpact).toHaveBeenCalledWith({
         id: 'test-id',
       });
       expect(result.current.cascadeImpact).toEqual({
@@ -83,7 +81,7 @@ describe('useContactDelete', () => {
     });
 
     it('should close dialog and clear cascade impact', async () => {
-      mockKg.entity.getCascadeImpact.mockResolvedValue({
+      mockEntityDirectClient.getCascadeImpact.mockResolvedValue({
         success: true,
         data: { relationCount: 5, observationCount: 10 },
       });
@@ -117,11 +115,11 @@ describe('useContactDelete', () => {
         await result.current.handleDeleteDialogOpenChange(true);
       });
 
-      expect(mockKg.entity.getCascadeImpact).not.toHaveBeenCalled();
+      expect(mockEntityDirectClient.getCascadeImpact).not.toHaveBeenCalled();
     });
 
     it('should set cascadeImpactError when fetch fails', async () => {
-      mockKg.entity.getCascadeImpact.mockRejectedValue(
+      mockEntityDirectClient.getCascadeImpact.mockRejectedValue(
         new Error('Network error')
       );
 
@@ -139,7 +137,7 @@ describe('useContactDelete', () => {
     });
 
     it('should set cascadeImpactError when API returns unsuccessful response', async () => {
-      mockKg.entity.getCascadeImpact.mockResolvedValue({
+      mockEntityDirectClient.getCascadeImpact.mockResolvedValue({
         success: false,
         error: 'Entity not found',
       });
@@ -157,7 +155,7 @@ describe('useContactDelete', () => {
     });
 
     it('should clear cascadeImpactError when dialog is closed', async () => {
-      mockKg.entity.getCascadeImpact.mockRejectedValue(
+      mockEntityDirectClient.getCascadeImpact.mockRejectedValue(
         new Error('Network error')
       );
 
@@ -182,7 +180,7 @@ describe('useContactDelete', () => {
 
     it('should clear cascadeImpactError when dialog is reopened', async () => {
       // First attempt fails
-      mockKg.entity.getCascadeImpact.mockRejectedValueOnce(
+      mockEntityDirectClient.getCascadeImpact.mockRejectedValueOnce(
         new Error('Network error')
       );
 
@@ -197,7 +195,7 @@ describe('useContactDelete', () => {
       expect(result.current.cascadeImpactError).toBe(true);
 
       // Second attempt succeeds
-      mockKg.entity.getCascadeImpact.mockResolvedValueOnce({
+      mockEntityDirectClient.getCascadeImpact.mockResolvedValueOnce({
         success: true,
         data: { relationCount: 5, observationCount: 10 },
       });
@@ -233,11 +231,11 @@ describe('useContactDelete', () => {
         success: false,
         errorKey: DELETE_ERROR_KEYS.NO_CONTACT_ID,
       });
-      expect(mockKg.entity.delete).not.toHaveBeenCalled();
+      expect(mockEntityDirectClient.delete).not.toHaveBeenCalled();
     });
 
     it('should delete contact and return success result', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
@@ -254,7 +252,9 @@ describe('useContactDelete', () => {
         deleteResult = await result.current.handleDeleteConfirm();
       });
 
-      expect(mockKg.entity.delete).toHaveBeenCalledWith({ id: 'test-id' });
+      expect(mockEntityDirectClient.delete).toHaveBeenCalledWith({
+        id: 'test-id',
+      });
       expect(deleteResult).toEqual({
         success: true,
         deletedAt: '2024-01-01T00:00:00Z',
@@ -265,7 +265,7 @@ describe('useContactDelete', () => {
     });
 
     it('should return error on delete failure', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: false,
         error: 'Delete failed',
       });
@@ -288,7 +288,9 @@ describe('useContactDelete', () => {
     });
 
     it('should return error on delete exception', async () => {
-      mockKg.entity.delete.mockRejectedValue(new Error('Network error'));
+      mockEntityDirectClient.delete.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -342,14 +344,14 @@ describe('useContactDelete', () => {
     });
 
     it('should restore contact when called within undo window', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
           cascadeCounts: { relations: 0, observations: 0 },
         },
       });
-      mockKg.entity.restore.mockResolvedValue({ success: true });
+      mockEntityDirectClient.restore.mockResolvedValue({ success: true });
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -368,7 +370,7 @@ describe('useContactDelete', () => {
         restoreResult = await result.current.handleRestore();
       });
 
-      expect(mockKg.entity.restore).toHaveBeenCalledWith({
+      expect(mockEntityDirectClient.restore).toHaveBeenCalledWith({
         id: 'test-id',
         deletedAt: '2024-01-01T00:00:00Z',
       });
@@ -377,7 +379,7 @@ describe('useContactDelete', () => {
     });
 
     it('should return error if undo is called after window expires', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
@@ -403,7 +405,7 @@ describe('useContactDelete', () => {
         restoreResult = await result.current.handleRestore();
       });
 
-      expect(mockKg.entity.restore).not.toHaveBeenCalled();
+      expect(mockEntityDirectClient.restore).not.toHaveBeenCalled();
       expect(restoreResult).toEqual({
         success: false,
         errorKey: DELETE_ERROR_KEYS.UNDO_EXPIRED,
@@ -411,14 +413,14 @@ describe('useContactDelete', () => {
     });
 
     it('should return error if restore fails', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
           cascadeCounts: { relations: 0, observations: 0 },
         },
       });
-      mockKg.entity.restore.mockResolvedValue({ success: false });
+      mockEntityDirectClient.restore.mockResolvedValue({ success: false });
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -440,14 +442,16 @@ describe('useContactDelete', () => {
     });
 
     it('should return error if restore throws exception', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
           cascadeCounts: { relations: 0, observations: 0 },
         },
       });
-      mockKg.entity.restore.mockRejectedValue(new Error('Network error'));
+      mockEntityDirectClient.restore.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -476,7 +480,7 @@ describe('useContactDelete', () => {
       const deletePromise = new Promise((resolve) => {
         resolveDelete = resolve;
       });
-      mockKg.entity.delete.mockReturnValue(deletePromise);
+      mockEntityDirectClient.delete.mockReturnValue(deletePromise);
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -502,7 +506,9 @@ describe('useContactDelete', () => {
     });
 
     it('should reset isDeleting to false after error', async () => {
-      mockKg.entity.delete.mockRejectedValue(new Error('Network error'));
+      mockEntityDirectClient.delete.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -518,7 +524,7 @@ describe('useContactDelete', () => {
 
   describe('canUndo and undoTimeRemaining', () => {
     it('should set canUndo to true after successful delete', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
@@ -541,7 +547,7 @@ describe('useContactDelete', () => {
     });
 
     it('should reset canUndo to false after undo window expires (via timeout)', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
@@ -570,14 +576,14 @@ describe('useContactDelete', () => {
     });
 
     it('should reset canUndo to false after successful restore', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
           cascadeCounts: { relations: 0, observations: 0 },
         },
       });
-      mockKg.entity.restore.mockResolvedValue({ success: true });
+      mockEntityDirectClient.restore.mockResolvedValue({ success: true });
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
@@ -597,7 +603,7 @@ describe('useContactDelete', () => {
     });
 
     it('should not run countdown interval when enableCountdown is false (default)', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',
@@ -627,7 +633,7 @@ describe('useContactDelete', () => {
     });
 
     it('should update undoTimeRemaining when enableCountdown is true', async () => {
-      mockKg.entity.delete.mockResolvedValue({
+      mockEntityDirectClient.delete.mockResolvedValue({
         success: true,
         data: {
           deletedAt: '2024-01-01T00:00:00Z',

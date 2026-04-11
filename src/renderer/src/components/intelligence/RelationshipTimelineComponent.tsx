@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 
 /**
  * Interaction data from backend intelligence service
@@ -118,15 +119,12 @@ export const RelationshipTimelineComponent: React.FC<
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.kg.invoke(
-        'relationship:getInteractionTimeline',
-        {
-          contactId,
-          startDate,
-          endDate,
-          interactionTypes: selectedTypes,
-        }
-      );
+      const result = (await relationshipClient.getInteractionTimeline({
+        contactId,
+        startDate,
+        endDate,
+        interactionTypes: selectedTypes,
+      })) as any;
 
       if (result.success) {
         setTimelineData(result.data);

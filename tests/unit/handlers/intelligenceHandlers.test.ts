@@ -309,7 +309,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-123',
+        entity_id: 'entity-123',
       });
 
       expect(result).toEqual(mockResult);
@@ -338,7 +338,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-456',
+        entity_id: 'entity-456',
         options: {
           sources: ['linkedin'],
           fetch_profile: true,
@@ -367,7 +367,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'non-existent-id',
+        entity_id: 'non-existent-id',
       });
 
       expect(result.success).toBe(false);
@@ -388,7 +388,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-789',
+        entity_id: 'entity-789',
       });
 
       expect(result.success).toBe(false);
@@ -403,7 +403,7 @@ describe('Intelligence IPC Handlers', () => {
       );
 
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).rejects.toThrow('Intelligence service not available');
     });
 
@@ -978,7 +978,7 @@ describe('Intelligence IPC Handlers', () => {
       );
 
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).rejects.toThrow('External API connection failed');
     });
 
@@ -1121,17 +1121,17 @@ describe('Intelligence IPC Handlers', () => {
       ).not.toThrow();
     });
 
-    it('should validate entityId is required for enrichEntity', () => {
+    it('should validate entity_id is required for enrichEntity', () => {
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:enrichEntity'
       );
       expect(handlerConfig.schema).toBeDefined();
 
-      // Schema should require entityId
+      // Schema should require entity_id
       expect(() => handlerConfig.schema.parse({})).toThrow();
-      expect(() => handlerConfig.schema.parse({ entityId: '' })).toThrow();
+      expect(() => handlerConfig.schema.parse({ entity_id: '' })).toThrow();
       expect(() =>
-        handlerConfig.schema.parse({ entityId: 'entity-123' })
+        handlerConfig.schema.parse({ entity_id: 'entity-123' })
       ).not.toThrow();
     });
 
@@ -1208,7 +1208,7 @@ describe('Intelligence IPC Handlers', () => {
 
       // Should not throw when logging
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).resolves.toEqual(mockResult);
     });
 

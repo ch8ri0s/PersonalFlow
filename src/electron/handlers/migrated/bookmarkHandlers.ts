@@ -77,9 +77,9 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.getPath,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Getting saved path', { pathId: params.pathId });
+      logger.debug('Getting saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.getSavedPath(params.pathId);
+      return await service.getSavedPath(params.path_id);
     },
   });
 
@@ -89,9 +89,9 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.deletePath,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Deleting saved path', { pathId: params.pathId });
+      logger.debug('Deleting saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.deleteSavedPath(params.pathId);
+      return await service.deleteSavedPath(params.path_id);
     },
   });
 
@@ -101,9 +101,9 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.validatePath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Validating saved path', { pathId: params.pathId });
+      logger.debug('Validating saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.validatePath(params.pathId);
+      return await service.validatePath(params.path_id);
     },
   });
 
@@ -113,9 +113,9 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.updatePath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Updating saved path', { pathId: params.pathId });
+      logger.debug('Updating saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.updateSavedPath(params.pathId, {
+      return await service.updateSavedPath(params.path_id, {
         name: params.name,
         notes: params.notes,
       });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { mergeDirectClient } from '../../ipc/clients';
 import { extractErrorMessage } from './utils';
 import type { ContactSnapshot, CreateSnapshotParams } from './types';
 
@@ -27,7 +28,7 @@ export const useMergeSnapshots = (): UseMergeSnapshotsReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.createSnapshot({
+        const response: any = await mergeDirectClient.createSnapshot({
           entityId: params.entityId,
           metadata: params.metadata,
         });
@@ -61,7 +62,7 @@ export const useMergeSnapshots = (): UseMergeSnapshotsReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.merge.getSnapshots(entityId);
+      const response: any = await mergeDirectClient.getSnapshots(entityId);
 
       if (response.success && response.data) {
         const snapshotData = Array.isArray(response.data)
@@ -95,7 +96,8 @@ export const useMergeSnapshots = (): UseMergeSnapshotsReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.restoreFromSnapshot(snapshotId);
+        const response: any =
+          await mergeDirectClient.restoreFromSnapshot(snapshotId);
 
         if (response.success && response.data) {
           logger.info('Restored from snapshot:', {

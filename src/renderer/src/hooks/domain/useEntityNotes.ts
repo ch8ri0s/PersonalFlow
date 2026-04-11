@@ -9,6 +9,7 @@
  * Story 17.1, Task 4.8 / 4.10 (enhanced from original)
  */
 import { useState, useCallback } from 'react';
+import { contactClient, entityInvokeClient } from '../../ipc/clients';
 
 interface Note {
   id: string;
@@ -76,7 +77,7 @@ export const useEntityNotes = ({
     try {
       // Use contact:getNotes handler — handles relation query, batch fetch,
       // and content hydration from disk files in one IPC call
-      const result = await window.kg.invoke('contact:getNotes', {
+      const result = await contactClient.getNotes({
         contactId: entityId,
       });
 
@@ -178,7 +179,7 @@ export const useEntityNotes = ({
 
       setIsUpdatingNote(true);
       try {
-        await window.kg.invoke('entity:updateNote', {
+        await entityInvokeClient.updateNote({
           noteId,
           format: 'markdown',
         });

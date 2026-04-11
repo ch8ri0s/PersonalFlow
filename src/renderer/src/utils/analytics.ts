@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from './logger';
+import { analyticsClient } from '../ipc/clients';
 /**
  * Analytics utility for the renderer process.
  * Thin wrapper over analytics:* IPC channels.
@@ -12,7 +13,7 @@ class Analytics {
    */
   async track(event: string, properties?: Record<string, any>): Promise<void> {
     try {
-      await window.kg.invoke('analytics:track', {
+      await analyticsClient.track({
         event,
         properties: properties || {},
       });
@@ -29,8 +30,8 @@ class Analytics {
     properties?: Record<string, any>
   ): Promise<void> {
     try {
-      await window.kg.invoke('analytics:page', {
-        page: pageName,
+      await analyticsClient.page({
+        name: pageName,
         properties: {
           ...properties,
           url: window.location.pathname,
@@ -48,7 +49,7 @@ class Analytics {
    */
   async flush(): Promise<void> {
     try {
-      await window.kg.invoke('analytics:flush');
+      await analyticsClient.flush();
     } catch (error) {
       logger.debug('Analytics flush failed:', { error });
     }

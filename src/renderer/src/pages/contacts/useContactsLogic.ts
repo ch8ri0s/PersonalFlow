@@ -16,6 +16,7 @@ import { analyticsService } from '../../services/AnalyticsService';
 import { Company } from '../../types/entities';
 import { parseNameFromSearch } from '../../utils/nameParser';
 import { useUIStore } from '../../stores/uiStore';
+import { contactClient } from '../../ipc/clients';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -79,7 +80,7 @@ export interface UseContactsLogicReturn {
 // Helper function for import
 async function importContacts(file: File): Promise<number> {
   const fileContent = await file.text();
-  const response = await window.kg.invoke('contact:import', {
+  const response = await contactClient.import({
     data: fileContent,
     format: file.name.endsWith('.csv') ? 'csv' : 'json',
   });

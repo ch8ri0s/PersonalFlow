@@ -32,6 +32,7 @@ import {
 } from '../components/BulkImport/ImportOptionsPanel';
 import { ImportExecution } from '../components/BulkImport/ImportExecution';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
+import { bulkImportClient } from '../ipc/clients';
 
 type ImportStep =
   | 'upload'
@@ -112,26 +113,28 @@ const ImportContacts: React.FC = () => {
       const fileContent = await file.text();
 
       // Call IPC handler to upload and parse CSV
-      const result = await window.kg.invoke('bulk-import:upload-csv', {
-        file_content: fileContent,
-        file_name: file.name,
-        max_preview_rows: 5,
+      const result = await bulkImportClient['upload-csv']({
+        fileContent,
+        fileName: file.name,
+        maxPreviewRows: 5,
       });
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to upload CSV');
       }
 
-      // Extract CSV columns from preview
-      const previewRows = result.data.parse_result.preview_rows;
+      const data = result.data as any;
+      // bulkImportClient transforms response keys to camelCase
+      const parseResult = data.parseResult || data.parse_result;
+      const previewRows = parseResult.previewRows || parseResult.preview_rows;
       const csvColumns =
         previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
 
       // Set session data
       setSession({
-        sessionId: result.data.session_id,
-        filename: result.data.parse_result.filename,
-        totalRows: result.data.parse_result.total_rows,
+        sessionId: data.sessionId || data.session_id,
+        filename: parseResult.filename,
+        totalRows: parseResult.totalRows ?? parseResult.total_rows,
         csvColumns,
         previewRows,
         filePath: file.name, // Store filename for display
@@ -158,8 +161,8 @@ const ImportContacts: React.FC = () => {
 
     // Save to backend
     try {
-      const result = await window.kg.invoke('bulk-import:configure-mapping', {
-        session_id: session?.sessionId,
+      const result = await bulkImportClient['configure-mapping']({
+        sessionId: session?.sessionId ?? '',
         mappings: configuredMappings,
       });
 
@@ -197,17 +200,17 @@ const ImportContacts: React.FC = () => {
 
     try {
       // Let backend handle full CSV validation with mappings
-      const result = await window.kg.invoke('bulk-import:validate', {
-        session_id: session.sessionId,
+      const result = await bulkImportClient.validate({
+        sessionId: session.sessionId,
         mappings: mappings,
-        check_duplicates: true,
+        checkDuplicates: true,
       });
 
       if (!result.success) {
         throw new Error(result.error || 'Validation failed');
       }
 
-      setValidationResult(result.data);
+      setValidationResult(result.data as ValidationResult);
     } catch (error) {
       logger.error('Validation failed', error as Record<string, any>);
       toast.error(
@@ -222,9 +225,9 @@ const ImportContacts: React.FC = () => {
     if (!validationResult) return;
 
     try {
-      await window.kg.invoke('bulk-import:generate-error-report', {
-        validation_result: validationResult,
-        output_path: `validation-errors-${session?.sessionId}.csv`,
+      await bulkImportClient['generate-error-report']({
+        validationResult: validationResult,
+        outputPath: `validation-errors-${session?.sessionId}.csv`,
       });
 
       toast.success(t('bulkImport.errorReportDownloaded'));

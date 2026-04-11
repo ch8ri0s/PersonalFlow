@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
+import { bulkImportClient } from '../../../ipc/clients';
 
 interface ImportSession {
   id: string;
@@ -22,13 +23,13 @@ export const useImportHistory = () => {
   const loadHistory = async () => {
     setIsLoading(true);
     try {
-      const result = await window.kg.invoke('bulk-import:get-history', {
+      const result = await bulkImportClient['get-history']({
         status: filter === 'all' ? undefined : filter,
         limit: 50,
       });
 
       if (result.success && result.data) {
-        setSessions(result.data.sessions || []);
+        setSessions((result.data as any).sessions || []);
       }
     } catch (error) {
       logger.error(

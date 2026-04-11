@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-09
+last_updated: 2026-04-10
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -298,33 +298,42 @@ development_status:
   epic-25: in-progress
   25-1-performance-baseline-and-benchmark-suite: ready-for-dev
   25-2-ctebuilder-recursive-cte-building-blocks: ready-for-dev
-  25-3-graphquery-fluent-graph-traversal-api: backlog
-  25-4-graphrecipes-drop-in-replacements: backlog
-  25-5-query-instrumentation-and-slow-query-detection: backlog
+  25-3-graphquery-fluent-graph-traversal-api: ready-for-dev
+  25-4-graphrecipes-drop-in-replacements: ready-for-dev
+  25-5-query-instrumentation-and-slow-query-detection: ready-for-dev
   epic-25-retrospective: optional
 
   # Epic 26: Instant Graph Navigation (4 stories)
-  epic-26: backlog
-  26-1-in-memory-adjacency-list-build-and-populate: backlog
-  26-2-multi-hop-traversal-on-in-memory-index: backlog
-  26-3-incremental-index-updates: backlog
-  26-4-integration-with-graphrecipes: backlog
+  epic-26: in-progress
+  26-1-in-memory-adjacency-list-build-and-populate: ready-for-dev
+  26-2-multi-hop-traversal-on-in-memory-index: ready-for-dev
+  26-3-incremental-index-updates: ready-for-dev
+  26-4-integration-with-graphrecipes: ready-for-dev
   epic-26-retrospective: optional
 
+  # Epic 30: Interactive Knowledge Graph (Sigma.js Migration) (5 stories) — on branch feature/epic30-interactive-graph
+  epic-30: in-progress
+  30-1-sigma-foundation-feature-flag-poc: ready-for-dev
+  30-2-expand-collapse-stable-layout: ready-for-dev
+  30-3-node-ux-polish-integration-audit: ready-for-dev
+  30-4-real-sigma-webgl-canvas: review # per git log: "chore(sprint): mark 30-4 as review"
+  30-5-filter-lens-connected-seed: ready-for-dev
+  epic-30-retrospective: optional
+
   # Epic 27: Smart Graph Visualization (4 stories)
-  epic-27: backlog
-  27-1-frontend-performance-baseline: backlog
-  27-2-backend-graph-query-endpoint: backlog
-  27-3-knowledgegraphview-migration-to-backend-query: backlog
-  27-4-entity-centered-graph-optimization: backlog
+  epic-27: in-progress
+  27-1-frontend-performance-baseline: ready-for-dev
+  27-2-backend-graph-query-endpoint: ready-for-dev
+  27-3-knowledgegraphview-migration-to-backend-query: ready-for-dev
+  27-4-entity-centered-graph-optimization: ready-for-dev
   epic-27-retrospective: optional
 
   # Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction (4 stories)
-  epic-34: backlog
-  34-1-plugin-core-infrastructure: backlog
-  34-2-gmail-plugin-extraction: backlog
-  34-3-end-to-end-validation: backlog
-  34-4-iplugincontext-validation-against-linkedin-requirements: backlog
+  epic-34: in-progress
+  34-1-plugin-core-infrastructure: ready-for-dev
+  34-2-gmail-plugin-extraction: ready-for-dev
+  34-3-end-to-end-validation: ready-for-dev
+  34-4-iplugincontext-validation-against-linkedin-requirements: ready-for-dev
   epic-34-retrospective: optional
 
   # Epic 35: LinkedIn Plugin Extraction (2 stories)

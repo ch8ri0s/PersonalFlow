@@ -84,7 +84,7 @@ describe('Entity Notes IPC Handlers', () => {
     it('should delegate to kgContactWorkflowService.updateNote', async () => {
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'Updated content',
       });
 
@@ -112,7 +112,7 @@ describe('Entity Notes IPC Handlers', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'non-existent-note',
+        note_id: 'non-existent-note',
         content: 'New content',
       });
 
@@ -132,7 +132,7 @@ describe('Entity Notes IPC Handlers', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'entity-123',
+        note_id: 'entity-123',
         content: 'New content',
       });
 
@@ -146,7 +146,7 @@ describe('Entity Notes IPC Handlers', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'New content',
       });
 
@@ -157,11 +157,11 @@ describe('Entity Notes IPC Handlers', () => {
     it('should pass all params including userId', async () => {
       const handler = registeredHandlers.get('entity:updateNote');
       await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'Updated content',
         title: 'New Title',
         format: 'markdown',
-        userId: 'user-456',
+        user_id: 'user-456',
       });
 
       expect(
@@ -187,7 +187,7 @@ describe('Entity Notes IPC Handlers', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'Updated content',
       });
 

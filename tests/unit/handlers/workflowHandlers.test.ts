@@ -368,7 +368,7 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:workflow:updateContact');
       const result = await handlerConfig.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         contact_data: { first_name: 'Updated' },
         add_emails: [{ address: 'new@example.com', is_primary: true }],
         remove_phones: ['phone-456'],
@@ -392,7 +392,7 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:workflow:updateContact');
 
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Contact update service is not available');
@@ -516,7 +516,7 @@ describe('Workflow IPC Handlers', () => {
         'kg:workflow:findMergeCandidates'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-123',
+        entity_id: 'entity-123',
         threshold: 0.8,
       });
 
@@ -536,7 +536,7 @@ describe('Workflow IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get(
         'kg:workflow:findMergeCandidates'
       );
-      await handlerConfig.handler({ entityId: 'entity-123' });
+      await handlerConfig.handler({ entity_id: 'entity-123' });
 
       expect(
         mockServices.kgEntityMergeService!.findMergeCandidates
@@ -551,7 +551,7 @@ describe('Workflow IPC Handlers', () => {
       );
 
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).rejects.toThrow('Entity merge service not available');
     });
   });
@@ -675,8 +675,8 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
       const result = await handlerConfig.handler({
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         emails: ['john@example.com'],
       });
 
@@ -699,8 +699,8 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
       const result = await handlerConfig.handler({
-        firstName: 'Unique',
-        lastName: 'Person',
+        first_name: 'Unique',
+        last_name: 'Person',
       });
 
       expect(result.success).toBe(true);
@@ -715,7 +715,7 @@ describe('Workflow IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
 
       await expect(
-        handlerConfig.handler({ firstName: 'Test', lastName: 'User' })
+        handlerConfig.handler({ first_name: 'Test', last_name: 'User' })
       ).rejects.toThrow('Search service not available');
     });
   });
@@ -738,18 +738,18 @@ describe('Workflow IPC Handlers', () => {
         'contact:streamlined:create'
       );
       const result = await handlerConfig.handler({
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'Jane',
           last_name: 'Smith',
           emails: [{ address: 'jane@example.com', is_primary: true }],
         },
-        workflowOptions: {
-          skipDuplicateCheck: false,
+        workflow_options: {
+          skip_duplicate_check: false,
         },
       });
 
       expect(result.success).toBe(true);
-      expect(result.contactId).toBe('contact-123');
+      expect(result.data.contactId).toBe('contact-123');
       expect(
         mockServices.kgContactWorkflowService!.createContact
       ).toHaveBeenCalled();
@@ -757,12 +757,12 @@ describe('Workflow IPC Handlers', () => {
 
     it('should reject payload exceeding size limit', async () => {
       const largeData = {
-        streamlinedData: {
+        streamlined_data: {
           first_name: 'Test',
           last_name: 'User',
           notes: 'x'.repeat(200 * 1024), // 200KB of notes
         },
-        workflowOptions: {},
+        workflow_options: {},
       };
 
       const handlerConfig = registeredHandlers.get(
@@ -783,8 +783,8 @@ describe('Workflow IPC Handlers', () => {
       );
 
       const result = await handlerConfig.handler({
-        streamlinedData: { first_name: 'Test', last_name: 'User' },
-        workflowOptions: {},
+        streamlined_data: { first_name: 'Test', last_name: 'User' },
+        workflow_options: {},
       });
 
       expect(result.success).toBe(false);
@@ -820,7 +820,7 @@ describe('Workflow IPC Handlers', () => {
         .mockResolvedValue(mockNotes);
 
       const handlerConfig = registeredHandlers.get('contact:getNotes');
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(1);
@@ -836,7 +836,7 @@ describe('Workflow IPC Handlers', () => {
         });
 
       const handlerConfig = registeredHandlers.get('contact:getNotes');
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(0);
@@ -847,7 +847,7 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:getNotes');
 
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Required services not available');
@@ -858,7 +858,7 @@ describe('Workflow IPC Handlers', () => {
     it('should delegate to kgContactWorkflowService.addNote', async () => {
       const handlerConfig = registeredHandlers.get('contact:addNote');
       const result = await handlerConfig.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'New note',
         title: 'Test Note',
       });
@@ -889,7 +889,7 @@ describe('Workflow IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get('contact:addNote');
 
       const result = await handlerConfig.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         content: 'Test',
       });
 
@@ -906,7 +906,7 @@ describe('Workflow IPC Handlers', () => {
         .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('contact:deleteNote');
-      const result = await handlerConfig.handler({ noteId: 'note-123' });
+      const result = await handlerConfig.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(true);
       expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
@@ -919,7 +919,7 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:deleteNote');
 
-      const result = await handlerConfig.handler({ noteId: 'note-123' });
+      const result = await handlerConfig.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
@@ -968,7 +968,7 @@ describe('Workflow IPC Handlers', () => {
         .mockResolvedValue(mockEntities);
 
       const handlerConfig = registeredHandlers.get('contact:getRelationships');
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
@@ -985,7 +985,7 @@ describe('Workflow IPC Handlers', () => {
         });
 
       const handlerConfig = registeredHandlers.get('contact:getRelationships');
-      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(0);

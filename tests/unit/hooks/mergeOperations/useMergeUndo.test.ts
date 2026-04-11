@@ -9,6 +9,16 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useMergeUndo } from '../../../../src/renderer/src/hooks/mergeOperations/useMergeUndo';
 
+// Mock IPC clients (production code imports mergeDirectClient from ipc/clients)
+const mockMergeApi = vi.hoisted(() => ({
+  undo: vi.fn(),
+  canUndo: vi.fn(),
+}));
+
+vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
+  mergeDirectClient: mockMergeApi,
+}));
+
 // Mock logger
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -19,17 +29,8 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock window.kg.merge API
-const mockMergeApi = {
-  undo: vi.fn(),
-  canUndo: vi.fn(),
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
-  (window as any).kg = {
-    merge: mockMergeApi,
-  };
 });
 
 describe('useMergeUndo', () => {

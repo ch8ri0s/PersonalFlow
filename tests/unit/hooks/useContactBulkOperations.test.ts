@@ -16,19 +16,17 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock window.kg.contact
-const mockContact = {
+// Mock contactClient from IPC clients
+const mockContactClient = vi.hoisted(() => ({
   bulkDelete: vi.fn(),
+  bulkRestore: vi.fn(),
   bulkUpdateTags: vi.fn(),
   bulkExport: vi.fn(),
-  bulkRestore: vi.fn(),
-};
+}));
 
-(global as any).window = {
-  kg: {
-    contact: mockContact,
-  },
-};
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  contactClient: mockContactClient,
+}));
 
 import {
   useContactBulkOperations,
@@ -71,7 +69,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should delete contacts and return result', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 3,
@@ -106,7 +104,7 @@ describe('useContactBulkOperations', () => {
         deleteResult = await result.current.bulkDelete(['1', '2', '3']);
       });
 
-      expect(mockContact.bulkDelete).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkDelete).toHaveBeenCalledWith({
         contactIds: ['1', '2', '3'],
       });
       expect(deleteResult.successful).toBe(3);
@@ -120,7 +118,7 @@ describe('useContactBulkOperations', () => {
       const deletePromise = new Promise((resolve) => {
         resolveDelete = resolve;
       });
-      mockContact.bulkDelete.mockReturnValue(deletePromise);
+      mockContactClient.bulkDelete.mockReturnValue(deletePromise);
 
       const { result } = renderHook(() => useContactBulkOperations());
 
@@ -143,7 +141,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should return error on delete failure', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: false,
         error: 'Delete failed',
       });
@@ -161,7 +159,9 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should handle exception during delete', async () => {
-      mockContact.bulkDelete.mockRejectedValue(new Error('Network error'));
+      mockContactClient.bulkDelete.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const { result } = renderHook(() => useContactBulkOperations());
 
@@ -190,7 +190,7 @@ describe('useContactBulkOperations', () => {
 
     it('should restore contacts from snapshots', async () => {
       // First delete
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 2,
@@ -213,7 +213,7 @@ describe('useContactBulkOperations', () => {
         },
       });
 
-      mockContact.bulkRestore.mockResolvedValue({
+      mockContactClient.bulkRestore.mockResolvedValue({
         success: true,
         data: {
           total: 2,
@@ -241,7 +241,7 @@ describe('useContactBulkOperations', () => {
         undoResult = await result.current.undoBulkDelete();
       });
 
-      expect(mockContact.bulkRestore).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkRestore).toHaveBeenCalledWith({
         snapshots: [
           {
             id: '1',
@@ -258,7 +258,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should return error if undo window expired', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 1,
@@ -292,11 +292,11 @@ describe('useContactBulkOperations', () => {
       // Since state was cleared by timeout, we get "No delete operation to undo"
       expect(undoResult).toBeNull();
       expect(result.current.error).toBe('No delete operation to undo');
-      expect(mockContact.bulkRestore).not.toHaveBeenCalled();
+      expect(mockContactClient.bulkRestore).not.toHaveBeenCalled();
     });
 
     it('should handle restore failure', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 1,
@@ -307,7 +307,7 @@ describe('useContactBulkOperations', () => {
         },
       });
 
-      mockContact.bulkRestore.mockResolvedValue({
+      mockContactClient.bulkRestore.mockResolvedValue({
         success: false,
         error: 'Restore failed',
       });
@@ -354,7 +354,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should update tags on contacts', async () => {
-      mockContact.bulkUpdateTags.mockResolvedValue({
+      mockContactClient.bulkUpdateTags.mockResolvedValue({
         success: true,
         data: {
           total: 2,
@@ -378,7 +378,7 @@ describe('useContactBulkOperations', () => {
         );
       });
 
-      expect(mockContact.bulkUpdateTags).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkUpdateTags).toHaveBeenCalledWith({
         contactIds: ['1', '2'],
         tags: ['vip', 'important'],
         operation: 'add',
@@ -387,7 +387,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should handle set operation', async () => {
-      mockContact.bulkUpdateTags.mockResolvedValue({
+      mockContactClient.bulkUpdateTags.mockResolvedValue({
         success: true,
         data: { total: 1, successful: 1, failed: 0, results: [] },
       });
@@ -398,7 +398,7 @@ describe('useContactBulkOperations', () => {
         await result.current.bulkUpdateTags(['1'], ['only-tag'], 'set');
       });
 
-      expect(mockContact.bulkUpdateTags).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkUpdateTags).toHaveBeenCalledWith({
         contactIds: ['1'],
         tags: ['only-tag'],
         operation: 'set',
@@ -406,7 +406,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should handle remove operation', async () => {
-      mockContact.bulkUpdateTags.mockResolvedValue({
+      mockContactClient.bulkUpdateTags.mockResolvedValue({
         success: true,
         data: { total: 1, successful: 1, failed: 0, results: [] },
       });
@@ -417,7 +417,7 @@ describe('useContactBulkOperations', () => {
         await result.current.bulkUpdateTags(['1'], ['unwanted-tag'], 'remove');
       });
 
-      expect(mockContact.bulkUpdateTags).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkUpdateTags).toHaveBeenCalledWith({
         contactIds: ['1'],
         tags: ['unwanted-tag'],
         operation: 'remove',
@@ -439,7 +439,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should export contacts in CSV format by default', async () => {
-      mockContact.bulkExport.mockResolvedValue({
+      mockContactClient.bulkExport.mockResolvedValue({
         success: true,
         data: {
           exportedCount: 2,
@@ -460,7 +460,7 @@ describe('useContactBulkOperations', () => {
         exportResult = await result.current.bulkExport(['1', '2']);
       });
 
-      expect(mockContact.bulkExport).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkExport).toHaveBeenCalledWith({
         contactIds: ['1', '2'],
         format: 'csv',
       });
@@ -469,7 +469,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should export contacts in JSON format', async () => {
-      mockContact.bulkExport.mockResolvedValue({
+      mockContactClient.bulkExport.mockResolvedValue({
         success: true,
         data: {
           exportedCount: 1,
@@ -486,7 +486,7 @@ describe('useContactBulkOperations', () => {
         exportResult = await result.current.bulkExport(['1'], 'json');
       });
 
-      expect(mockContact.bulkExport).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkExport).toHaveBeenCalledWith({
         contactIds: ['1'],
         format: 'json',
       });
@@ -494,7 +494,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should export contacts in vCard format', async () => {
-      mockContact.bulkExport.mockResolvedValue({
+      mockContactClient.bulkExport.mockResolvedValue({
         success: true,
         data: {
           exportedCount: 1,
@@ -511,7 +511,7 @@ describe('useContactBulkOperations', () => {
         exportResult = await result.current.bulkExport(['1'], 'vcard');
       });
 
-      expect(mockContact.bulkExport).toHaveBeenCalledWith({
+      expect(mockContactClient.bulkExport).toHaveBeenCalledWith({
         contactIds: ['1'],
         format: 'vcard',
       });
@@ -522,7 +522,7 @@ describe('useContactBulkOperations', () => {
 
   describe('clearError', () => {
     it('should clear error state', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: false,
         error: 'Delete failed',
       });
@@ -545,7 +545,7 @@ describe('useContactBulkOperations', () => {
 
   describe('undo countdown', () => {
     it('should update undoTimeRemaining as time passes', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 1,
@@ -576,7 +576,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should reset canUndo to false when undo window expires', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 1,
@@ -605,7 +605,7 @@ describe('useContactBulkOperations', () => {
     });
 
     it('should clear undo state after successful restore', async () => {
-      mockContact.bulkDelete.mockResolvedValue({
+      mockContactClient.bulkDelete.mockResolvedValue({
         success: true,
         data: {
           total: 1,
@@ -616,7 +616,7 @@ describe('useContactBulkOperations', () => {
         },
       });
 
-      mockContact.bulkRestore.mockResolvedValue({
+      mockContactClient.bulkRestore.mockResolvedValue({
         success: true,
         data: { total: 1, successful: 1, failed: 0, results: [] },
       });

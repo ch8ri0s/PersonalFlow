@@ -26,10 +26,19 @@ import {
   createIPCClient,
   createDirectIPCClient,
   type IPCClientConfig,
+  type ServiceResult,
 } from './createIPCClient';
 import type {
   ContactOperations,
   ContactEntityOperations,
+  ContactStreamlinedOperations,
+  ContactQuickOperations,
+  ContactBatchOperations,
+  WorkflowContactOperations,
+  EntityDirectOperations,
+  EntityInvokeOperations,
+  SearchOperations,
+  SystemOperations,
 } from './operations/contactOperations';
 import type {
   CompanyOperations,
@@ -51,6 +60,28 @@ import type {
   SettingsOperations,
   SettingsDirectOperations,
 } from './operations/settingsOperations';
+import type {
+  IntelligenceDirectOperations,
+  RelationshipIntelligenceOperations,
+  AIHardwareOperations,
+} from './operations/intelligenceOperations';
+import type { SuggestionOperations } from './operations/suggestionOperations';
+import type {
+  NavigationDirectOperations,
+  BookmarkDirectOperations,
+  RelationDirectOperations,
+} from './operations/graphOperations';
+import type {
+  VersionDirectOperations,
+  UserDirectOperations,
+  ActivityDirectOperations,
+  PrivacyOperations,
+  AnalyticsOperations,
+  BulkImportOperations,
+  ExportOperations,
+  ConnectorOperations,
+  AppOperations,
+} from './operations/miscOperations';
 
 /**
  * Default configuration for all clients
@@ -290,10 +321,54 @@ export const settingsDirectClient =
  * Relation Direct Client
  *
  * Provides direct access to window.kg.relation methods.
+ * Supports relationship CRUD, graph traversal, and network queries.
  */
-export const relationDirectClient = createDirectIPCClient<{
-  traverse: (...args: any[]) => Promise<any>;
-}>('relation', defaultConfig);
+export const relationDirectClient =
+  createDirectIPCClient<RelationDirectOperations>('relation', defaultConfig);
+
+/**
+ * KG Relation Invoke Client
+ *
+ * Uses invoke pattern for kg:relation:* channels.
+ * Used for batch operations not available on the direct relation API.
+ */
+export const kgRelationClient = createIPCClient<{
+  getBatch: (params: {
+    entity_ids: string[];
+    relation_types: string[];
+  }) => Promise<ServiceResult<Record<string, unknown[]>>>;
+}>('kg:relation', defaultConfig);
+
+/**
+ * KG Entity Invoke Client
+ *
+ * Uses invoke pattern for kg:entity:* channels.
+ * Used for batch operations via invoke (vs direct API).
+ */
+export const kgEntityClient = createIPCClient<{
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
+}>('kg:entity', defaultConfig);
+
+/**
+ * Navigation Direct Client
+ *
+ * Provides direct access to window.kg.navigation methods.
+ * Tracks entity visits and provides recent/frequent history.
+ */
+export const navigationDirectClient =
+  createDirectIPCClient<NavigationDirectOperations>(
+    'navigation',
+    defaultConfig
+  );
+
+/**
+ * Bookmark Direct Client
+ *
+ * Provides direct access to window.kg.bookmark methods.
+ * Manages saved graph traversal paths.
+ */
+export const bookmarkDirectClient =
+  createDirectIPCClient<BookmarkDirectOperations>('bookmark', defaultConfig);
 
 /**
  * Search Direct Client
@@ -303,6 +378,261 @@ export const relationDirectClient = createDirectIPCClient<{
 export const searchDirectClient = createDirectIPCClient<{
   companyDashboard: (params: any) => Promise<any>;
 }>('search', defaultConfig);
+
+/**
+ * Contact Streamlined Client
+ *
+ * Handles contact:streamlined:* channels (colon-separated).
+ * Channel pattern: contact:streamlined:${methodName}
+ */
+export const contactStreamlinedClient =
+  createIPCClient<ContactStreamlinedOperations>(
+    'contact:streamlined',
+    defaultConfig
+  );
+
+/**
+ * Contact Quick Client
+ *
+ * Handles contact:quick:* channels.
+ */
+export const contactQuickClient = createIPCClient<ContactQuickOperations>(
+  'contact:quick',
+  defaultConfig
+);
+
+/**
+ * Contact Batch Client
+ *
+ * Handles contact:batch:* channels.
+ */
+export const contactBatchClient = createIPCClient<ContactBatchOperations>(
+  'contact:batch',
+  defaultConfig
+);
+
+/**
+ * Workflow Contact Client
+ *
+ * Handles kg:workflow:* channels for contact operations.
+ * Channel pattern: kg:workflow:${methodName}
+ */
+export const workflowContactClient = createIPCClient<WorkflowContactOperations>(
+  'kg:workflow',
+  defaultConfig
+);
+
+/**
+ * Entity Direct Client
+ *
+ * Provides direct access to window.kg.entity methods.
+ * Used for generic entity CRUD (delete, restore, getCascadeImpact, update, getByType).
+ */
+export const entityDirectClient = createDirectIPCClient<EntityDirectOperations>(
+  'entity',
+  defaultConfig
+);
+
+/**
+ * Entity Invoke Client
+ *
+ * Handles entity:* channels via invoke pattern.
+ * Used for operations like entity:updateNote that are not in the direct API.
+ */
+export const entityInvokeClient = createIPCClient<EntityInvokeOperations>(
+  'entity',
+  defaultConfig
+);
+
+/**
+ * Search Client
+ *
+ * Handles kg:search:* channels.
+ * Channel pattern: kg:search:${methodName}
+ */
+export const searchClient = createIPCClient<SearchOperations>(
+  'kg:search',
+  defaultConfig
+);
+
+/**
+ * System Client
+ *
+ * Handles system:* channels.
+ * Channel pattern: system:${methodName}
+ */
+export const systemClient = createIPCClient<SystemOperations>(
+  'system',
+  defaultConfig
+);
+
+/**
+ * Intelligence Direct Client
+ *
+ * Provides direct access to window.kg.intelligence methods.
+ * Used for AI text generation, entity extraction, embedding generation,
+ * and queue management for asynchronous AI tasks.
+ *
+ * @example
+ * ```typescript
+ * const status = await intelligenceDirectClient.getAIStatus();
+ * const embedding = await intelligenceDirectClient.generateEmbedding('some text');
+ * ```
+ */
+export const intelligenceDirectClient =
+  createDirectIPCClient<IntelligenceDirectOperations>(
+    'intelligence',
+    defaultConfig
+  );
+
+/**
+ * Relationship Intelligence Client
+ *
+ * Provides type-safe access to relationship intelligence operations.
+ * Channel pattern: relationship:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const health = await relationshipClient.getNetworkHealth({
+ *   includeSegments: true,
+ *   includeRecommendations: true
+ * });
+ * const metrics = await relationshipClient.getInfluenceMetrics('contact-uuid');
+ * ```
+ */
+export const relationshipClient =
+  createIPCClient<RelationshipIntelligenceOperations>(
+    'relationship',
+    defaultConfig
+  );
+
+/**
+ * Suggestion Client
+ *
+ * Provides type-safe access to AI suggestion operations.
+ * Channel pattern: suggestion:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const suggestions = await suggestionClient.list({ status: 'pending', limit: 10 });
+ * await suggestionClient.approve({ id: 'suggestion-uuid' });
+ * await suggestionClient.bulkDismiss({ ids: ['id-1', 'id-2'] });
+ * ```
+ */
+export const suggestionClient = createIPCClient<SuggestionOperations>(
+  'suggestion',
+  defaultConfig
+);
+
+/**
+ * AI Hardware Client
+ *
+ * Provides type-safe access to AI hardware operations.
+ * Channel pattern: ai:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const profile = await aiClient.getHardwareProfile();
+ * const ollamaStatus = await aiClient.getOllamaStatus();
+ * const modelInfo = await aiClient.getLocalModelInfo();
+ * ```
+ */
+export const aiClient = createIPCClient<AIHardwareOperations>(
+  'ai',
+  defaultConfig
+);
+
+/**
+ * Version Direct Client
+ *
+ * Provides direct access to window.kg.version methods.
+ * Used for update checking, downloading, and installation.
+ */
+export const versionDirectClient =
+  createDirectIPCClient<VersionDirectOperations>('version', defaultConfig);
+
+/**
+ * User Direct Client
+ *
+ * Provides direct access to window.kg.user methods.
+ * Used for user profile, preferences, and onboarding.
+ */
+export const userDirectClient = createDirectIPCClient<UserDirectOperations>(
+  'user',
+  defaultConfig
+);
+
+/**
+ * Activity Direct Client
+ *
+ * Provides direct access to window.kg.activity methods.
+ * Used for background activity tracking and management.
+ */
+export const activityDirectClient =
+  createDirectIPCClient<ActivityDirectOperations>('activity', defaultConfig);
+
+/**
+ * Privacy Client
+ *
+ * Provides type-safe access to privacy operations.
+ * Channel pattern: kg:privacy:${methodName}
+ */
+export const privacyClient = createIPCClient<PrivacyOperations>(
+  'kg:privacy',
+  defaultConfig
+);
+
+/**
+ * Analytics Client
+ *
+ * Provides type-safe access to analytics operations.
+ * Channel pattern: analytics:${methodName}
+ */
+export const analyticsClient = createIPCClient<AnalyticsOperations>(
+  'analytics',
+  defaultConfig
+);
+
+/**
+ * BulkImport Client
+ *
+ * Provides type-safe access to bulk import operations.
+ * Channel pattern: bulk-import:${methodName}
+ */
+export const bulkImportClient = createIPCClient<BulkImportOperations>(
+  'bulk-import',
+  defaultConfig
+);
+
+/**
+ * Export Client
+ *
+ * Provides type-safe access to export operations.
+ * Channel pattern: export:${methodName}
+ */
+export const exportClient = createIPCClient<ExportOperations>(
+  'export',
+  defaultConfig
+);
+
+/**
+ * Connector Client
+ *
+ * Provides type-safe access to connector operations.
+ * Channel pattern: connector:${methodName}
+ */
+export const connectorClient = createIPCClient<ConnectorOperations>(
+  'connector',
+  defaultConfig
+);
+
+/**
+ * App Client
+ *
+ * Provides type-safe access to app-level operations.
+ * Channel pattern: app:${methodName}
+ */
+export const appClient = createIPCClient<AppOperations>('app', defaultConfig);
 
 /**
  * Create a custom IPC client with specific configuration

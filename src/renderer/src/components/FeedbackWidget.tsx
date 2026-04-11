@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
+import { systemClient } from '../ipc/clients';
 
 interface FeedbackWidgetProps {
   className?: string;
@@ -20,7 +21,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
 
     // Use Electron's shell to open external URL
     if (window.kg) {
-      window.kg.invoke('system:openExternal', { url: feedbackUrl });
+      systemClient.openExternal({ url: feedbackUrl });
     } else {
       // Fallback for web version
       window.open(feedbackUrl, '_blank', 'width=800,height=600');

@@ -12,6 +12,7 @@ import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
+import { entityDirectClient, relationDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import {
   transformRelationType,
@@ -47,10 +48,10 @@ async function fetchShowAllGraphData(
 
   const [contactsResult, companiesResult, tagsResult, relationsResult] =
     await Promise.all([
-      window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
-      window.kg.entity.getByType({ type: 'Company', lightweight: true }),
-      window.kg.entity.getByType({ type: 'Tag', lightweight: true }),
-      window.kg.invoke('kg:relation:query', {}),
+      entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
+      entityDirectClient.getByType({ type: 'Company', lightweight: true }),
+      entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
+      relationDirectClient.query({}),
     ]);
 
   const contactEntities =
@@ -475,7 +476,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         setCenterEntityId(targetEntityId);
 
         // Get entity network using relation.network API
-        const networkResult = await window.kg.relation.network(
+        const networkResult = await relationDirectClient.network(
           targetEntityId,
           degrees
         );

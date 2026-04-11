@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { searchClient } from '../../../ipc/clients';
 import { logger } from '../../../utils/logger';
 
 type SearchEntity = { id: string; name: string; type: string };
@@ -8,10 +9,8 @@ export async function performEntitySearch(
   tNetwork: (key: string) => string
 ): Promise<SearchEntity[]> {
   try {
-    if (!window.kg?.searchEntities) return [];
-
-    const res = await window.kg.searchEntities({
-      text: searchQuery,
+    const res = await searchClient.fullText({
+      query: searchQuery,
       limit: 8,
     });
 

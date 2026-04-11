@@ -22,8 +22,6 @@ import type {
   ListQueryParams,
   ExportOptions,
   ExportResult,
-  ImportOptions,
-  ImportResult,
 } from '../../services/domain/types';
 
 // =============================================================================
@@ -151,13 +149,10 @@ export interface ContactOperations {
   export: (options: ExportOptions) => Promise<ServiceResult<ExportResult>>;
 
   /**
-   * Import contacts from file
+   * Import contacts from file or raw data
    * Channel: contact:import
    */
-  import: (params: {
-    filePath: string;
-    options: ImportOptions;
-  }) => Promise<ServiceResult<ImportResult>>;
+  import: (params: any) => Promise<ServiceResult<any>>;
 
   /**
    * Get contacts for a specific company
@@ -199,6 +194,23 @@ export interface ContactOperations {
     jobTitle?: string;
   }) => Promise<ServiceResult<{ relationId: string; companyId: string }>>;
 
+  /**
+   * Add a note to a contact or entity
+   * Channel: contact:addNote
+   */
+  addNote: (params: {
+    contactId: string;
+    content: string;
+    title?: string;
+    format?: string;
+  }) => Promise<ServiceResult<{ id: string; content: string; title?: string }>>;
+
+  /**
+   * Delete a note
+   * Channel: contact:deleteNote
+   */
+  deleteNote: (params: { noteId: string }) => Promise<ServiceResult<void>>;
+
   // =============================================================================
   // Bulk Operations (Story 1.13)
   // =============================================================================
@@ -237,6 +249,302 @@ export interface ContactOperations {
   bulkRestore: (params: {
     snapshots: Array<{ id: string; data: unknown }>;
   }) => Promise<ServiceResult<BulkOperationResult>>;
+
+  // =============================================================================
+  // Detail & Notes Operations (Step 4.3)
+  // =============================================================================
+
+  /**
+   * Get hydrated contact detail with employment and notes
+   * Channel: contact:getDetail
+   */
+  getDetail: (params: {
+    id: string;
+    includeEmployment?: boolean;
+    includeNotes?: boolean;
+    includeLastInteraction?: boolean;
+  }) => Promise<
+    ServiceResult<{
+      contact: Contact;
+      employment: unknown[];
+      notes?: unknown[];
+      lastInteraction?: unknown;
+    }>
+  >;
+
+  /**
+   * Get notes for a contact
+   * Channel: contact:getNotes
+   */
+  getNotes: (params: {
+    contactId: string;
+  }) => Promise<ServiceResult<unknown[]>>;
+
+  /**
+   * Get available tags across all contacts
+   * Channel: contact:getAvailableTags
+   */
+  getAvailableTags: (params: {
+    search?: string;
+    limit?: number;
+  }) => Promise<ServiceResult<{ tags: string[]; total?: number }>>;
+
+  /**
+   * Update tags on a contact
+   * Channel: contact:updateTags
+   */
+  updateTags: (params: {
+    contactId: string;
+    tags: string[];
+    operation: TagOperation;
+  }) => Promise<ServiceResult<{ tags: string[]; contactId?: string }>>;
+
+  /**
+   * Update employment relationship
+   * Channel: contact:updateEmployment
+   */
+  updateEmployment: (params: {
+    contactId: string;
+    relationId: string;
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get contact relationships
+   * Channel: contact:getRelationships
+   */
+  getRelationships: (params: {
+    contactId: string;
+  }) => Promise<ServiceResult<unknown[]>>;
+
+  /**
+   * Check for duplicate contacts before creation
+   * Channel: contact:checkDuplicates
+   */
+  checkDuplicates: (params: Record<string, unknown>) => Promise<
+    ServiceResult<{
+      hasDuplicates: boolean;
+      confidence: number;
+      possibleDuplicates: unknown[];
+      reasoning?: string;
+    }>
+  >;
+
+  /**
+   * Batch fetch last interactions for a list of contacts
+   * Channel: contact:batchLastInteractions
+   */
+  batchLastInteractions: (params: {
+    contactIds: string[];
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
+}
+
+// =============================================================================
+// Streamlined Contact Operations (colon-separated channels)
+// =============================================================================
+
+/**
+ * Streamlined contact operations.
+ * These use channels with colons: contact:streamlined:METHOD
+ * Requires createIPCClient('contact:streamlined')
+ */
+export interface ContactStreamlinedOperations {
+  create: (params: {
+    streamlinedData: Record<string, unknown>;
+    workflowOptions?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  validate: (
+    params: Record<string, unknown>
+  ) => Promise<
+    ServiceResult<{ isValid: boolean; errors: Record<string, string> }>
+  >;
+
+  checkDuplicates: (params: Record<string, unknown>) => Promise<
+    ServiceResult<{
+      hasDuplicates: boolean;
+      confidence: number;
+      possibleDuplicates: unknown[];
+    }>
+  >;
+
+  /**
+   * Company confirmation workflow after contact creation
+   * Channel: contact:streamlined:companyConfirmation
+   */
+  companyConfirmation: (params: {
+    contactData: Record<string, unknown>;
+    companyDecision: Record<string, unknown>;
+    workflowOptions?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Quick contact creation operations.
+ * Channel: contact:quick:METHOD
+ */
+export interface ContactQuickOperations {
+  create: (params: Record<string, unknown>) => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Batch contact operations.
+ * Channel: contact:batch:METHOD
+ */
+export interface ContactBatchOperations {
+  create: (params: {
+    contacts: unknown[];
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Workflow operations used by contact hooks.
+ * Channel: kg:workflow:METHOD
+ */
+export interface WorkflowContactOperations {
+  updateContact: (params: {
+    contactId: string;
+    contactData: Record<string, unknown>;
+    addEmails?: unknown[];
+    removeEmails?: string[];
+    updateEmails?: unknown[];
+    addPhones?: unknown[];
+    removePhones?: string[];
+    updatePhones?: unknown[];
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Create a new contact through the workflow service
+   * Channel: kg:workflow:createContact
+   */
+  createContact: (params: {
+    data: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Merge multiple entities into a primary entity
+   * Channel: kg:workflow:mergeEntities
+   */
+  mergeEntities: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Entity operations used by contact hooks (via window.kg.entity.*).
+ */
+export interface EntityDirectOperations {
+  get: (params: { id: string }) => Promise<ServiceResult<any>>;
+  update: (params: {
+    id: string;
+    updates: Record<string, unknown>;
+  }) => Promise<ServiceResult<any>>;
+  delete: (params: { id: string }) => Promise<ServiceResult<any>>;
+  getCascadeImpact: (params: { id: string }) => Promise<ServiceResult<any>>;
+  restore: (params: {
+    id: string;
+    deletedAt: string;
+  }) => Promise<ServiceResult<any>>;
+  getByType: (params: {
+    type: string;
+    lightweight?: boolean;
+    filters?: Record<string, any>;
+    sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<{ entities: any[]; total: number }>>;
+
+  /** Create a new entity of the specified type */
+  create: (params: {
+    type: string;
+    data: Record<string, unknown>;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get navigation (previous/next) for an entity */
+  navigation: (params: {
+    currentId: string;
+    type?: string;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get multiple entities by their IDs */
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
+}
+
+/**
+ * Entity invoke operations (via window.kg.invoke('entity:*')).
+ * These are NOT direct API calls — they use the invoke channel pattern.
+ */
+export interface EntityInvokeOperations {
+  /** Update a note entity */
+  updateNote: (params: {
+    noteId: string;
+    content?: string;
+    title?: string;
+    format?: string;
+  }) => Promise<ServiceResult<any>>;
+}
+
+/**
+ * Search operations used by contact hooks.
+ * Channel: kg:search:METHOD
+ */
+export interface SearchOperations {
+  fullText: (params: {
+    query: string;
+    entityTypes?: string[];
+    limit?: number;
+  }) => Promise<ServiceResult<any[]>>;
+
+  /** Semantic search across entities */
+  semantic: (params: {
+    query: string;
+    entity_types?: string[];
+    limit?: number;
+    threshold?: number;
+    use_embeddings?: boolean;
+    include_relations?: boolean;
+  }) => Promise<ServiceResult<any[]>>;
+
+  /** Find shortest path between two entities */
+  findPath: (params: {
+    from_entity_id: string;
+    to_entity_id: string;
+    max_depth?: number;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Find all paths between two entities */
+  findAllPaths: (params: {
+    from_entity_id: string;
+    to_entity_id: string;
+    max_depth?: number;
+    max_paths?: number;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get connection degree counts for an entity */
+  getConnectionDegrees: (params: {
+    entity_id: string;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get connections at a specific degree */
+  getConnectionsByDegree: (params: {
+    entity_id: string;
+    degree: 2 | 3;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<any>>;
+}
+
+/**
+ * System operations.
+ * Channel: system:METHOD
+ */
+export interface SystemOperations {
+  openExternal: (params: { url: string }) => Promise<ServiceResult<void>>;
 }
 
 /**

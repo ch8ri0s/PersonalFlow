@@ -4,6 +4,7 @@
  * Story 6-7: Export Contact Graph
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { exportClient } from '../../ipc/clients';
 
 export type ExportFormat = 'vcard' | 'csv';
 
@@ -62,11 +63,12 @@ export function useExport(): UseExportReturn {
   useEffect(() => {
     async function loadFields(): Promise<void> {
       try {
-        const response = await window.kg.invoke('export:getFields', {});
+        const response = await exportClient.getFields({});
         if (response.success && response.data) {
-          setAvailableFields(response.data);
+          const fields = response.data as ExportableField[];
+          setAvailableFields(fields);
           // Select all fields by default
-          setSelectedFields(response.data.map((f: ExportableField) => f.key));
+          setSelectedFields(fields.map((f: ExportableField) => f.key));
         }
       } catch (_err) {
         // Fields will be empty but export can still work for vCard
@@ -95,19 +97,19 @@ export function useExport(): UseExportReturn {
       try {
         let response;
         if (format === 'vcard') {
-          response = await window.kg.invoke('export:toVCard', {
-            contact_ids: contactIds,
+          response = await exportClient.toVCard({
+            contactIds,
           });
         } else {
-          response = await window.kg.invoke('export:toCsv', {
-            contact_ids: contactIds,
-            selected_fields: selectedFields,
+          response = await exportClient.toCsv({
+            contactIds,
+            fields: selectedFields,
           });
         }
 
         if (!isMountedRef.current) return;
         if (response.success && response.data) {
-          setResult(response.data);
+          setResult(response.data as ExportResult);
         } else {
           setError(response.error || 'Export failed');
         }

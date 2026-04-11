@@ -11,16 +11,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useContactTextSearch } from '../../../src/renderer/src/hooks/domain/useContactTextSearch';
 
-// Mock window.kg.invoke
-const mockInvoke = vi.fn();
+// Mock searchClient from IPC clients
+const mockSearchClient = vi.hoisted(() => ({
+  fullText: vi.fn(),
+}));
 
-// Setup window.kg mock
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  searchClient: mockSearchClient,
+}));
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  (window as any).kg = {
-    invoke: mockInvoke,
-  };
-  mockInvoke.mockReset();
+  mockSearchClient.fullText.mockReset();
 });
 
 afterEach(() => {
@@ -40,7 +42,7 @@ describe('useContactTextSearch', () => {
     });
 
     it('should debounce search queries', async () => {
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -59,7 +61,7 @@ describe('useContactTextSearch', () => {
       });
 
       // Before debounce timeout, should not have called API
-      expect(mockInvoke).not.toHaveBeenCalled();
+      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
 
       // Advance timers past debounce delay and flush promises
       await act(async () => {
@@ -68,8 +70,8 @@ describe('useContactTextSearch', () => {
       });
 
       // Should have called API once with final query
-      expect(mockInvoke).toHaveBeenCalledTimes(1);
-      expect(mockInvoke).toHaveBeenCalledWith('kg:search:fullText', {
+      expect(mockSearchClient.fullText).toHaveBeenCalledTimes(1);
+      expect(mockSearchClient.fullText).toHaveBeenCalledWith({
         query: 'Joh',
         entityTypes: ['Contact', 'Company'],
         limit: 50,
@@ -88,7 +90,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockInvoke).not.toHaveBeenCalled();
+      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
       expect(result.current.results).toEqual([]);
     });
 
@@ -106,7 +108,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockInvoke).not.toHaveBeenCalled();
+      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
     });
   });
 
@@ -142,7 +144,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -168,7 +170,7 @@ describe('useContactTextSearch', () => {
       const promise = new Promise((resolve) => {
         resolvePromise = resolve;
       });
-      mockInvoke.mockReturnValue(promise);
+      mockSearchClient.fullText.mockReturnValue(promise);
 
       const { result } = renderHook(() => useContactTextSearch());
 
@@ -212,7 +214,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -254,7 +256,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -277,7 +279,7 @@ describe('useContactTextSearch', () => {
 
   describe('error handling', () => {
     it('should handle API errors gracefully', async () => {
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: false,
         error: 'Search service unavailable',
       });
@@ -299,7 +301,7 @@ describe('useContactTextSearch', () => {
     });
 
     it('should handle network errors', async () => {
-      mockInvoke.mockRejectedValue(new Error('Network error'));
+      mockSearchClient.fullText.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() => useContactTextSearch());
 
@@ -318,7 +320,7 @@ describe('useContactTextSearch', () => {
 
     it('should clear error when new search succeeds', async () => {
       // First search fails
-      mockInvoke.mockResolvedValueOnce({
+      mockSearchClient.fullText.mockResolvedValueOnce({
         success: false,
         error: 'Service error',
       });
@@ -337,7 +339,7 @@ describe('useContactTextSearch', () => {
       expect(result.current.error).toBe('Service error');
 
       // Second search succeeds
-      mockInvoke.mockResolvedValueOnce({
+      mockSearchClient.fullText.mockResolvedValueOnce({
         success: true,
         data: [],
       });
@@ -357,7 +359,7 @@ describe('useContactTextSearch', () => {
 
   describe('clear search', () => {
     it('should clear results when clearSearch is called', async () => {
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: [
           { entity: { id: '1', name: 'Test', properties: {} }, score: 10 },
@@ -388,7 +390,7 @@ describe('useContactTextSearch', () => {
 
   describe('configuration options', () => {
     it('should accept custom debounce delay', async () => {
-      mockInvoke.mockResolvedValue({ success: true, data: [] });
+      mockSearchClient.fullText.mockResolvedValue({ success: true, data: [] });
 
       const { result } = renderHook(() =>
         useContactTextSearch({ debounceMs: 300 })
@@ -403,18 +405,18 @@ describe('useContactTextSearch', () => {
       });
 
       // Should not have called yet with 300ms debounce
-      expect(mockInvoke).not.toHaveBeenCalled();
+      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
 
       await act(async () => {
         vi.advanceTimersByTime(200);
         await vi.runAllTimersAsync();
       });
 
-      expect(mockInvoke).toHaveBeenCalledTimes(1);
+      expect(mockSearchClient.fullText).toHaveBeenCalledTimes(1);
     });
 
     it('should accept custom result limit', async () => {
-      mockInvoke.mockResolvedValue({ success: true, data: [] });
+      mockSearchClient.fullText.mockResolvedValue({ success: true, data: [] });
 
       const { result } = renderHook(() => useContactTextSearch({ limit: 100 }));
 
@@ -427,7 +429,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('kg:search:fullText', {
+      expect(mockSearchClient.fullText).toHaveBeenCalledWith({
         query: 'test',
         entityTypes: ['Contact', 'Company'],
         limit: 100,
@@ -437,7 +439,7 @@ describe('useContactTextSearch', () => {
 
   describe('empty results (AC #4)', () => {
     it('should indicate when no results are found', async () => {
-      mockInvoke.mockResolvedValue({
+      mockSearchClient.fullText.mockResolvedValue({
         success: true,
         data: [],
       });

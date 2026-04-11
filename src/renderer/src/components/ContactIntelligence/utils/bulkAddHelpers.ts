@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { ContactSuggestion } from '../../../../../types/shared/ContactSuggestion';
 import { logger } from '../../../utils/logger';
+import { workflowContactClient } from '../../../ipc/clients';
 
 export interface ContactFormData {
   firstName: string;
@@ -45,7 +46,7 @@ export const initializeContactData = (
 export const createContactFromFormData = async (
   contactData: ContactFormData
 ): Promise<any> => {
-  return await window.kg.workflow.createContact({
+  return await workflowContactClient.createContact({
     data: {
       first_name: contactData.firstName.trim(),
       last_name: contactData.lastName.trim(),

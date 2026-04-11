@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { contactClient, workflowContactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
 import type {
@@ -386,15 +387,15 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           : { add: [], remove: [], update: [] };
 
         // Call the workflow update contact API which properly handles all updates
-        const result = await window.kg.workflow.updateContact({
+        const result = await workflowContactClient.updateContact({
           contactId,
-          contact_data: contactData,
-          add_emails: emailDiff.add.length ? emailDiff.add : undefined,
-          remove_emails: emailDiff.remove.length ? emailDiff.remove : undefined,
-          update_emails: emailDiff.update.length ? emailDiff.update : undefined,
-          add_phones: phoneDiff.add.length ? phoneDiff.add : undefined,
-          remove_phones: phoneDiff.remove.length ? phoneDiff.remove : undefined,
-          update_phones: phoneDiff.update.length ? phoneDiff.update : undefined,
+          contactData,
+          addEmails: emailDiff.add.length ? emailDiff.add : undefined,
+          removeEmails: emailDiff.remove.length ? emailDiff.remove : undefined,
+          updateEmails: emailDiff.update.length ? emailDiff.update : undefined,
+          addPhones: phoneDiff.add.length ? phoneDiff.add : undefined,
+          removePhones: phoneDiff.remove.length ? phoneDiff.remove : undefined,
+          updatePhones: phoneDiff.update.length ? phoneDiff.update : undefined,
         });
 
         if (!result.success) {
@@ -412,7 +413,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
 
         if (companyChanged && formData.companyName?.trim()) {
           try {
-            await window.kg.contact.changeCompany({
+            await contactClient.changeCompany({
               contactId,
               companyId: formData.companyId || undefined,
               companyName: !formData.companyId

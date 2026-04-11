@@ -56,12 +56,14 @@ describe('contactQueryHandlers', () => {
     it('should return empty array when no relations found', async () => {
       const handler = registeredHandlers.get('contact:getRelationships');
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result).toEqual({ success: true, data: [] });
     });
@@ -81,17 +83,21 @@ describe('contactQueryHandlers', () => {
         { id: 'entity-3', type: 'Company' },
       ];
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockRelations,
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockRelations,
+        });
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockEntities,
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockEntities,
+        });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(3);
@@ -99,9 +105,9 @@ describe('contactQueryHandlers', () => {
       expect(result.data[0]).toHaveProperty('entity');
 
       // Verify batch operation was used
-      expect(mockServices.kgEntityService!.getEntitiesByIds).toHaveBeenCalledWith(
-        ['entity-1', 'entity-2', 'entity-3']
-      );
+      expect(
+        mockServices.kgEntityService!.getEntitiesByIds
+      ).toHaveBeenCalledWith(['entity-1', 'entity-2', 'entity-3']);
 
       // Verify individual getEntity was NOT called (N+1 prevention)
       expect(mockServices.kgEntityService!.getEntity).not.toHaveBeenCalled();
@@ -122,17 +128,21 @@ describe('contactQueryHandlers', () => {
         { id: 'entity-2', type: 'Phone' },
       ];
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockRelations,
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockRelations,
+        });
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockEntities,
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockEntities,
+        });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2); // Missing entity filtered out
@@ -141,17 +151,21 @@ describe('contactQueryHandlers', () => {
     it('should handle batch fetch failure gracefully', async () => {
       const handler = registeredHandlers.get('contact:getRelationships');
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [{ to_entity_id: 'entity-1' }],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [{ to_entity_id: 'entity-1' }],
+        });
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Database error',
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Database error',
+        });
 
-      const result = await handler.handler({ contactId: 'contact-123' });
+      const result = await handler.handler({ contact_id: 'contact-123' });
 
       expect(result).toEqual({ success: true, data: [] });
     });
@@ -170,7 +184,7 @@ describe('contactQueryHandlers', () => {
       const handler = registeredHandlers.get('contact:streamlined:validate');
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           first_name: 'John',
           last_name: 'Doe',
           email: 'john@example.com',
@@ -186,7 +200,7 @@ describe('contactQueryHandlers', () => {
       const handler = registeredHandlers.get('contact:streamlined:validate');
 
       const result = await handler.handler({
-        contactData: {},
+        contact_data: {},
       });
 
       expect(result.success).toBe(true);
@@ -200,7 +214,7 @@ describe('contactQueryHandlers', () => {
       const handler = registeredHandlers.get('contact:streamlined:validate');
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           first_name: 'John',
           email: 'invalid-email',
         },
@@ -215,7 +229,7 @@ describe('contactQueryHandlers', () => {
       const handler = registeredHandlers.get('contact:streamlined:validate');
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           first_name: 'John',
           phone: 'abc-def-ghij',
         },
@@ -238,7 +252,7 @@ describe('contactQueryHandlers', () => {
 
       for (const phone of validPhones) {
         const result = await handler.handler({
-          contactData: {
+          contact_data: {
             first_name: 'John',
             phone,
           },
@@ -251,7 +265,9 @@ describe('contactQueryHandlers', () => {
 
   describe('contact:streamlined:checkDuplicates', () => {
     it('should be registered with correct schema and rate limit', () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       expect(handler).toBeDefined();
       expect(handler.schema).toBeDefined();
@@ -259,7 +275,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should find duplicates by email', async () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       const mockDuplicates = [
         { id: 'contact-1', properties: { first_name: 'John' } },
@@ -272,7 +290,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           email: 'john@example.com',
         },
       });
@@ -284,7 +302,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should find duplicates by phone (fallback)', async () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       const mockDuplicates = [{ id: 'contact-1' }];
 
@@ -299,7 +319,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           phone: '123-456-7890',
         },
       });
@@ -310,7 +330,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should find duplicates by name (fallback)', async () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       const mockDuplicates = [{ id: 'contact-1', score: 0.9 }];
 
@@ -330,7 +352,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           first_name: 'John',
           last_name: 'Doe',
         },
@@ -338,11 +360,15 @@ describe('contactQueryHandlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.has_duplicates).toBe(true);
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith('John Doe');
+      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
+        'John Doe'
+      );
     });
 
     it('should filter low-confidence name matches', async () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       const mockResults = [
         { id: 'contact-1', score: 0.9 }, // High confidence
@@ -355,7 +381,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           first_name: 'John',
           last_name: 'Doe',
         },
@@ -367,7 +393,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should return max 5 duplicates', async () => {
-      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+      const handler = registeredHandlers.get(
+        'contact:streamlined:checkDuplicates'
+      );
 
       const mockDuplicates = Array.from({ length: 10 }, (_, i) => ({
         id: `contact-${i}`,
@@ -379,7 +407,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactData: {
+        contact_data: {
           email: 'john@example.com',
         },
       });
@@ -391,7 +419,9 @@ describe('contactQueryHandlers', () => {
 
   describe('contact:checkDuplicatesWithDecision', () => {
     it('should be registered with correct schema and rate limit', () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       expect(handler).toBeDefined();
       expect(handler.schema).toBeDefined();
@@ -399,11 +429,13 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should skip duplicate check when flag is set', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       const result = await handler.handler({
-        skipDuplicateCheck: true,
-        formData: {},
+        skip_duplicate_check: true,
+        form_data: {},
       });
 
       expect(result.success).toBe(true);
@@ -413,7 +445,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should check duplicates by email in parallel', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       const mockDuplicates = [{ id: 'contact-1' }];
 
@@ -423,8 +457,11 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        formData: {
-          emails: [{ address: 'john@example.com' }, { address: 'john@work.com' }],
+        form_data: {
+          emails: [
+            { address: 'john@example.com' },
+            { address: 'john@work.com' },
+          ],
         },
       });
 
@@ -432,11 +469,15 @@ describe('contactQueryHandlers', () => {
       expect(result.data.hasDuplicates).toBe(true);
 
       // Verify parallel execution - both emails should be checked
-      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledTimes(2);
+      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledTimes(
+        2
+      );
     });
 
     it('should check duplicates by phone in parallel', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       const mockDuplicates = [{ id: 'contact-1' }];
 
@@ -451,17 +492,21 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        formData: {
+        form_data: {
           phones: [{ number: '123-456-7890' }, { number: '098-765-4321' }],
         },
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledTimes(2);
+      expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledTimes(
+        2
+      );
     });
 
     it('should recommend merge for high confidence (>=0.9)', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       mockServices.kgSearchService!.findByEmail = vi.fn().mockResolvedValue({
         success: true,
@@ -469,7 +514,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        formData: {
+        form_data: {
           emails: [{ address: 'john@example.com' }],
         },
       });
@@ -479,7 +524,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should recommend merge for phone match (0.9 confidence)', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       mockServices.kgSearchService!.findByEmail = vi.fn().mockResolvedValue({
         success: true,
@@ -492,7 +539,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        formData: {
+        form_data: {
           phones: [{ number: '123-456-7890' }],
         },
       });
@@ -503,7 +550,9 @@ describe('contactQueryHandlers', () => {
     });
 
     it('should remove duplicate entries across search types', async () => {
-      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+      const handler = registeredHandlers.get(
+        'contact:checkDuplicatesWithDecision'
+      );
 
       const sameDuplicate = { id: 'contact-1' };
 
@@ -518,7 +567,7 @@ describe('contactQueryHandlers', () => {
       });
 
       const result = await handler.handler({
-        formData: {
+        form_data: {
           emails: [{ address: 'john@example.com' }],
           phones: [{ number: '123-456-7890' }],
         },

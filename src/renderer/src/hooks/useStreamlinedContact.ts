@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
+import {
+  contactStreamlinedClient,
+  contactQuickClient,
+  contactBatchClient,
+} from '../ipc/clients';
 import { logger } from '../utils/logger';
 
 export interface StreamlinedContactData {
@@ -79,16 +84,17 @@ export function useStreamlinedContact() {
           options,
         });
 
-        const result = await window.kg.invoke('contact:streamlined:create', {
-          streamlinedData: contactData,
-          workflowOptions: options,
+        const result = await contactStreamlinedClient.create({
+          streamlinedData: contactData as unknown as Record<string, unknown>,
+          workflowOptions: options as unknown as Record<string, unknown>,
         });
 
         if (result.success) {
+          const data = result.data as WorkflowResult;
           logger.info('useStreamlinedContact: Contact created successfully', {
-            contactId: result.data.contactId,
+            contactId: data.contactId,
           });
-          return result.data;
+          return data;
         } else {
           throw new Error(result.error || 'Failed to create contact');
         }
@@ -119,19 +125,19 @@ export function useStreamlinedContact() {
           name: `${contactData.firstName} ${contactData.lastName}`,
         });
 
-        const result = await window.kg.invoke(
-          'contact:quick:create',
-          contactData
+        const result = await contactQuickClient.create(
+          contactData as unknown as Record<string, unknown>
         );
 
         if (result.success) {
+          const data = result.data as WorkflowResult;
           logger.info(
             'useStreamlinedContact: Quick contact created successfully',
             {
-              contactId: result.data.contactId,
+              contactId: data.contactId,
             }
           );
-          return result.data;
+          return data;
         } else {
           throw new Error(result.error || 'Failed to quick create contact');
         }
@@ -163,16 +169,17 @@ export function useStreamlinedContact() {
           options,
         });
 
-        const result = await window.kg.invoke('contact:batch:create', {
-          contacts,
-          options,
+        const result = await contactBatchClient.create({
+          contacts: contacts as unknown as unknown[],
+          options: options as unknown as Record<string, unknown>,
         });
 
         if (result.success) {
+          const data = result.data as BatchResult;
           logger.info('useStreamlinedContact: Batch contacts created', {
-            summary: result.data.summary,
+            summary: data.summary,
           });
-          return result.data;
+          return data;
         } else {
           throw new Error(result.error || 'Failed to batch create contacts');
         }
@@ -202,13 +209,15 @@ export function useStreamlinedContact() {
           name: `${contactData.firstName} ${contactData.lastName}`,
         });
 
-        const result = await window.kg.invoke(
-          'contact:streamlined:validate',
-          contactData
+        const result = await contactStreamlinedClient.validate(
+          contactData as unknown as Record<string, unknown>
         );
 
         if (result.success) {
-          return result.data;
+          return result.data as {
+            isValid: boolean;
+            errors: Record<string, string>;
+          };
         } else {
           throw new Error(result.error || 'Validation failed');
         }
@@ -245,13 +254,16 @@ export function useStreamlinedContact() {
           name: `${contactData.firstName} ${contactData.lastName}`,
         });
 
-        const result = await window.kg.invoke(
-          'contact:streamlined:checkDuplicates',
-          contactData
+        const result = await contactStreamlinedClient.checkDuplicates(
+          contactData as unknown as Record<string, unknown>
         );
 
         if (result.success) {
-          return result.data;
+          return result.data as {
+            hasDuplicates: boolean;
+            confidence: number;
+            possibleDuplicates: any[];
+          };
         } else {
           // Don't throw - return no duplicates as fallback
           logger.warn('Duplicate check failed, assuming no duplicates', {

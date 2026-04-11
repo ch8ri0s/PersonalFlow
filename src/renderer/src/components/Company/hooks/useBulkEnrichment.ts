@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
+import { companyClient } from '../../../ipc/clients';
 
 interface BulkEnrichmentProgress {
   total: number;
@@ -112,9 +113,8 @@ export const useBulkEnrichment = (
         errors: [],
       });
 
-      const result = await window.kg.invoke(
-        'company:bulkEnrichment',
-        selectedCompanyIds
+      const result = await companyClient.bulkEnrichment(
+        selectedCompanyIds || []
       );
 
       if (!result.success) {

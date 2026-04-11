@@ -59,8 +59,10 @@ beforeAll(() => {
 describe('AboutModal', () => {
   const mockOnOpenChange = vi.fn();
 
-  // Default mock responses
+  // Default mock responses — must include `success: true` because
+  // versionDirectClient wraps via transformIPCResponse
   const defaultAppInfo = {
+    success: true,
     data: {
       current: '1.0.0',
       version: '1.0.0',
@@ -72,6 +74,7 @@ describe('AboutModal', () => {
   };
 
   const defaultVersionCheck = {
+    success: true,
     current: '1.0.0',
     latest: '1.0.0',
     updateAvailable: false,
@@ -105,9 +108,7 @@ describe('AboutModal', () => {
     it('should not render modal when closed', () => {
       render(<AboutModal open={false} onOpenChange={mockOnOpenChange} />);
 
-      expect(
-        screen.queryByText(/About PersonalFLOW/i)
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/About PersonalFLOW/i)).not.toBeInTheDocument();
     });
 
     it('should load app info on mount', async () => {
@@ -130,11 +131,12 @@ describe('AboutModal', () => {
 
     it('should display update available status', async () => {
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: true,
         latest: '1.1.0',
         releaseDate: '2024-01-15',
         releaseNotes: 'Bug fixes and improvements',
-        downloadUrl: 'https://github.com/ch8ri0s/PersonalFlow/releases',
+        downloadUrl: 'https://www.personalflow.ai/download/mac',
       });
 
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
@@ -152,6 +154,7 @@ describe('AboutModal', () => {
 
     it('should display up-to-date status when no update', async () => {
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: false,
         latest: '1.0.0',
       });
@@ -178,7 +181,7 @@ describe('AboutModal', () => {
           name: 'Version 1.1.0',
           body: 'Release notes',
           published_at: '2024-01-15',
-          html_url: 'https://github.com/ch8ri0s/PersonalFlow/releases',
+          html_url: 'https://www.personalflow.ai/download/mac',
           assets: [],
         }),
       });
@@ -187,7 +190,7 @@ describe('AboutModal', () => {
 
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
-          'https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest'
+          'https://api.github.com/repos/ch8ri0s/personalflow-releases/releases/latest'
         );
       });
     });
@@ -234,6 +237,7 @@ describe('AboutModal', () => {
   describe('System Information Display', () => {
     it('should display system information from app info', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0',
           current: '1.0.0',
@@ -284,9 +288,10 @@ describe('AboutModal', () => {
       const user = userEvent.setup();
 
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: true,
         latest: '1.1.0',
-        downloadUrl: 'https://github.com/ch8ri0s/PersonalFlow/releases/v1.1.0',
+        downloadUrl: 'https://www.personalflow.ai/download/mac',
       });
 
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
@@ -301,10 +306,13 @@ describe('AboutModal', () => {
         screen.getByRole('button', { name: /Download Update/i })
       );
 
+      // systemClient.openExternal calls window.kg.invoke('system:openExternal', ...)
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith(
           'system:openExternal',
-          expect.stringContaining('github.com')
+          expect.objectContaining({
+            url: expect.stringContaining('personalflow.ai/download'),
+          })
         );
       });
     });
@@ -324,6 +332,7 @@ describe('AboutModal', () => {
   describe('Development Mode Behavior', () => {
     it('should show development indicator when in dev mode', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0-dev',
           current: '1.0.0-dev',
@@ -348,6 +357,7 @@ describe('AboutModal', () => {
 
     it('should show up-to-date in dev mode even when version check fails', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0-dev',
           isDev: true,

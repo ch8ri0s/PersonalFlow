@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { aiClient } from '../../ipc/clients';
 
 export interface HardwareProfileData {
   totalRamGb: number;
@@ -83,8 +84,8 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
     );
 
     // Poll for pending recommendation (P-3: event may have fired before mount)
-    window.kg
-      .invoke('ai:getPendingHardwareRecommendation')
+    aiClient
+      .getPendingHardwareRecommendation()
       .then((result: any) => {
         if (!isMounted) return;
         if (result?.success && result.data) {

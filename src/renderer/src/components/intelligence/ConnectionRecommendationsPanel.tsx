@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 
 /**
  * Connection recommendation from backend intelligence service
@@ -142,14 +143,12 @@ export const ConnectionRecommendationsPanel: React.FC<
       logger.info('Fetching connection recommendations', { contactId, limit });
 
       // Get connection recommendations
-      const recommendationsResult = await window.kg.invoke(
-        'relationship:getConnectionRecommendations',
-        {
+      const recommendationsResult =
+        (await relationshipClient.getConnectionRecommendations({
           contactId: contactId || '',
           limit,
           criteria: 'mutual_connections', // Could be made configurable
-        }
-      );
+        })) as any;
 
       if (recommendationsResult.success) {
         setRecommendations(recommendationsResult.data);
@@ -162,13 +161,11 @@ export const ConnectionRecommendationsPanel: React.FC<
 
       // Get engagement suggestions if enabled
       if (showEngagementSuggestions) {
-        const engagementResult = await window.kg.invoke(
-          'relationship:getEngagementSuggestions',
-          {
+        const engagementResult =
+          (await relationshipClient.getEngagementSuggestions({
             limit: limit / 2,
             urgency: 'medium',
-          }
-        );
+          })) as any;
 
         if (engagementResult.success) {
           setEngagementSuggestions(engagementResult.data);
@@ -216,7 +213,7 @@ export const ConnectionRecommendationsPanel: React.FC<
       );
 
       // Call backend to update status (if such an endpoint exists)
-      await window.kg.invoke('relationship:updateRecommendationStatus', {
+      await relationshipClient.updateRecommendationStatus({
         recommendationId,
         status: action,
         timestamp: new Date().toISOString(),

@@ -357,4 +357,41 @@ export interface MergeDirectOperations {
   restoreFromSnapshot: (
     snapshotId: string
   ) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Get merge candidates for a duplicate group (direct API)
+   * Channel: merge:getCandidates
+   */
+  getCandidates: (
+    duplicateGroupId: string
+  ) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Preview merge with field selections (direct API)
+   * Channel: merge:previewWithSelections
+   */
+  previewWithSelections: (params: {
+    duplicateGroupId: string;
+    fieldSelections: Record<string, unknown>;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Execute merge with field selections (direct API)
+   * Channel: merge:executeWithSelections
+   */
+  executeWithSelections: (params: {
+    duplicateGroupId: string;
+    representativeEntityId: string;
+    duplicateEntityIds: string[];
+    fieldSelections: Record<string, unknown>;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
+
+  /**
+   * Validate field selections before merge (direct API)
+   * Channel: merge:validateSelections
+   */
+  validateSelections: (params: {
+    duplicateGroupId: string;
+    fieldSelections: Record<string, unknown>;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
 }

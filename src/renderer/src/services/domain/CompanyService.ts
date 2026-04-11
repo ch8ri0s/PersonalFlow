@@ -205,7 +205,13 @@ export const CompanyService = {
   async search(
     query: string,
     limit?: number
-  ): Promise<ServiceResult<Company[]>> {
+  ): Promise<
+    ServiceResult<{
+      companies: Company[];
+      hasMore: boolean;
+      totalCount: number;
+    }>
+  > {
     try {
       return await companyClient.search({ query, limit });
     } catch (error) {
@@ -218,9 +224,17 @@ export const CompanyService = {
   /**
    * Get contacts associated with a company
    */
-  async getContacts(companyId: EntityId): Promise<ServiceResult<Contact[]>> {
+  async getContacts(
+    companyId: EntityId
+  ): Promise<
+    ServiceResult<{
+      contacts: Contact[];
+      totalCurrent: number;
+      totalFormer: number;
+    }>
+  > {
     try {
-      return await companyClient.getContacts(companyId);
+      return await companyClient.getContacts({ companyId });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getContacts failed', {
@@ -237,11 +251,11 @@ export const CompanyService = {
   async getNotes(companyId: EntityId): Promise<ServiceResult<Note[]>> {
     try {
       // Uses relation API — no company:getNotes handler exists
-      return await relationDirectClient.traverse(companyId, {
+      return (await relationDirectClient.traverse(companyId, {
         depth: 1,
         relation_type: 'has_note',
         direction: 'outgoing',
-      });
+      })) as ServiceResult<Note[]>;
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getNotes failed', {

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 
 /**
  * Influence metrics from backend intelligence service
@@ -117,10 +118,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       logger.info('Fetching influence metrics', { contactId });
 
       // Get influence metrics (this would be a new IPC handler)
-      const influenceResult = await window.kg.invoke(
-        'relationship:getInfluenceMetrics',
+      const influenceResult = (await relationshipClient.getInfluenceMetrics(
         contactId
-      );
+      )) as any;
 
       if (influenceResult.success) {
         setInfluenceData(influenceResult.data);
@@ -132,10 +132,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
 
       // Get benchmark data if requested
       if (showComparison) {
-        const benchmarkResult = await window.kg.invoke(
-          'relationship:getInfluenceBenchmark',
+        const benchmarkResult = (await relationshipClient.getInfluenceBenchmark(
           contactId
-        );
+        )) as any;
 
         if (benchmarkResult.success) {
           setBenchmarkData(benchmarkResult.data);

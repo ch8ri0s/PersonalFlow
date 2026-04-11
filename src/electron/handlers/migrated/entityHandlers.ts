@@ -43,7 +43,7 @@ export function registerEntityHandlers(
     handler: async (params) => {
       logger.debug('Creating entity with duplicate check', {
         type: params.type,
-        skipCheck: params.options?.skipDuplicateCheck,
+        skipCheck: params.options?.skip_duplicate_check,
       });
 
       if (!services.kgEntityService) {
@@ -81,21 +81,21 @@ export function registerEntityHandlers(
       const result = await services.kgEntityService.getEntity(params.id);
 
       // Transform Contact/Company entities to frontend-ready shapes
-      if (
-        result.success &&
-        result.data &&
-        services.entityProjectionService
-      ) {
+      if (result.success && result.data && services.entityProjectionService) {
         if (result.data.type === 'Contact') {
           return {
             ...result,
-            data: await services.entityProjectionService.projectContact(result.data),
+            data: await services.entityProjectionService.projectContact(
+              result.data
+            ),
           };
         }
         if (result.data.type === 'Company') {
           return {
             ...result,
-            data: await services.entityProjectionService.projectCompany(result.data),
+            data: await services.entityProjectionService.projectCompany(
+              result.data
+            ),
           };
         }
       }
@@ -198,7 +198,7 @@ export function registerEntityHandlers(
     handler: async (params) => {
       logger.debug('Restoring entity', {
         id: params.id,
-        deletedAt: params.deletedAt,
+        deleted_at: params.deleted_at,
       });
 
       if (!services.kgEntityService) {
@@ -211,7 +211,7 @@ export function registerEntityHandlers(
 
       return await services.kgEntityService.restoreEntity(
         params.id,
-        params.deletedAt
+        params.deleted_at
       );
     },
   });
@@ -235,10 +235,15 @@ export function registerEntityHandlers(
       const result = await services.kgEntityService.searchEntities(params);
 
       // Transform Contact and Company entities to frontend-ready shapes
-      if (result.success && result.data?.entities && services.entityProjectionService) {
-        const transformedEntities = await services.entityProjectionService.projectMixed(
-          result.data.entities
-        );
+      if (
+        result.success &&
+        result.data?.entities &&
+        services.entityProjectionService
+      ) {
+        const transformedEntities =
+          await services.entityProjectionService.projectMixed(
+            result.data.entities
+          );
 
         return {
           ...result,
@@ -277,9 +282,8 @@ export function registerEntityHandlers(
 
       // Transform Contact and Company entities to frontend-ready shapes
       if (result.success && result.data && services.entityProjectionService) {
-        const transformedEntities = await services.entityProjectionService.projectMixed(
-          result.data
-        );
+        const transformedEntities =
+          await services.entityProjectionService.projectMixed(result.data);
 
         return {
           ...result,
@@ -310,10 +314,15 @@ export function registerEntityHandlers(
       const result = await services.kgEntityService.queryEntities(params);
 
       // Transform Contact and Company entities to frontend-ready shapes
-      if (result.success && result.data?.entities && services.entityProjectionService) {
-        const transformedEntities = await services.entityProjectionService.projectMixed(
-          result.data.entities
-        );
+      if (
+        result.success &&
+        result.data?.entities &&
+        services.entityProjectionService
+      ) {
+        const transformedEntities =
+          await services.entityProjectionService.projectMixed(
+            result.data.entities
+          );
 
         return {
           ...result,
@@ -335,7 +344,7 @@ export function registerEntityHandlers(
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // High limit for navigation
     handler: async (params) => {
       logger.debug('Getting entity navigation', {
-        currentId: params.currentId,
+        current_id: params.current_id,
         type: params.type,
       });
 
@@ -348,7 +357,7 @@ export function registerEntityHandlers(
       }
 
       return await services.kgEntityService.getEntityNavigation(
-        params.currentId,
+        params.current_id,
         params.type as any
       );
     },

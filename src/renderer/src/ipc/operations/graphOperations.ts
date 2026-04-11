@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Graph/Network IPC Operations
+ *
+ * Type definitions for navigation, bookmark, and relation IPC operations.
+ * These types ensure compile-time safety for graph-related IPC calls.
+ *
+ * Architecture Correction Step 4.5
+ */
+
+import type { ServiceResult } from '../createIPCClient';
+
+// =============================================================================
+// Navigation Direct Operations (window.kg.navigation.*)
+// =============================================================================
+
+/**
+ * Navigation operations for tracking entity visits and retrieving history.
+ * Channel: window.kg.navigation.${methodName}
+ */
+export interface NavigationDirectOperations {
+  /** Track a visit to an entity */
+  trackVisit: (params: {
+    entityId: string;
+    entityType: 'Contact' | 'Company';
+    entityName?: string;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get recently visited entities */
+  getRecent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => Promise<ServiceResult<any[]>>;
+
+  /** Get frequently visited entities */
+  getFrequent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => Promise<ServiceResult<any[]>>;
+
+  /** Clear all navigation history */
+  clearHistory: () => Promise<ServiceResult<any>>;
+
+  /** Remove a single entry from navigation history */
+  removeEntry: (params: { entityId: string }) => Promise<ServiceResult<any>>;
+}
+
+// =============================================================================
+// Bookmark Direct Operations (window.kg.bookmark.*)
+// =============================================================================
+
+/**
+ * Bookmark operations for saving and managing graph traversal paths.
+ * Channel: window.kg.bookmark.${methodName}
+ */
+export interface BookmarkDirectOperations {
+  /** Save a graph traversal path */
+  savePath: (params: {
+    path: string[];
+    name?: string;
+    notes?: string;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get all saved paths */
+  getPaths: () => Promise<ServiceResult<any[]>>;
+
+  /** Get a specific saved path */
+  getPath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
+
+  /** Delete a saved path */
+  deletePath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
+
+  /** Validate that a saved path's entities still exist */
+  validatePath: (params: { pathId: string }) => Promise<ServiceResult<any>>;
+
+  /** Update a saved path's metadata */
+  updatePath: (params: {
+    pathId: string;
+    name?: string;
+    notes?: string;
+  }) => Promise<ServiceResult<any>>;
+}
+
+// =============================================================================
+// Relation Direct Operations (window.kg.relation.*)
+// =============================================================================
+
+/**
+ * Relation operations for managing entity relationships and graph traversal.
+ * Channel: window.kg.relation.${methodName}
+ */
+export interface RelationDirectOperations {
+  /** Create a new relation between entities */
+  create: (params: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Get a relation by ID */
+  get: (id: string) => Promise<ServiceResult<any>>;
+
+  /** Delete a relation by ID */
+  delete: (id: string) => Promise<ServiceResult<any>>;
+
+  /** Find relations from an entity with a specific type */
+  findRelations: (params: {
+    fromEntityId: string;
+    relationType: string;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Traverse the graph from an entity */
+  traverse: (
+    entityId: string,
+    options?: Record<string, unknown>
+  ) => Promise<ServiceResult<any>>;
+
+  /** Get the network around an entity up to N degrees */
+  network: (entityId: string, degrees?: number) => Promise<ServiceResult<any>>;
+
+  /** Query relations with flexible filters */
+  query: (params?: {
+    from_entity_id?: string | string[];
+    to_entity_id?: string | string[];
+    relation_type?: string;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<any>>;
+}

@@ -76,11 +76,15 @@ describe('contactBatchHandlers', () => {
       expect(result.data.total).toBe(3);
       expect(result.data.successful).toBe(3);
       expect(result.data.failed).toBe(0);
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledTimes(3);
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledTimes(3);
 
       // Verify each contact was created with correct parameters
       mockContacts.forEach((contactData) => {
-        expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith({
+        expect(
+          mockServices.kgContactWorkflowService!.createContact
+        ).toHaveBeenCalledWith({
           contact_data: contactData,
           create_relations: true,
         });
@@ -97,7 +101,11 @@ describe('contactBatchHandlers', () => {
         .mockResolvedValueOnce({ success: true, data: {} });
 
       const result = await handler.handler({
-        contacts: [{ first_name: 'A' }, { first_name: 'B' }, { first_name: 'C' }],
+        contacts: [
+          { first_name: 'A' },
+          { first_name: 'B' },
+          { first_name: 'C' },
+        ],
       });
 
       expect(result.success).toBe(true);
@@ -116,7 +124,9 @@ describe('contactBatchHandlers', () => {
       expect(result.data.total).toBe(0);
       expect(result.data.successful).toBe(0);
       expect(result.data.failed).toBe(0);
-      expect(mockServices.kgContactWorkflowService!.createContact).not.toHaveBeenCalled();
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).not.toHaveBeenCalled();
     });
 
     it('should return error when service not available', async () => {
@@ -126,7 +136,9 @@ describe('contactBatchHandlers', () => {
       registerContactBatchHandlers(factory, servicesWithout as any);
       const newHandler = registeredHandlers.get('contact:batch:create');
 
-      const result = await newHandler.handler({ contacts: [{ first_name: 'John' }] });
+      const result = await newHandler.handler({
+        contacts: [{ first_name: 'John' }],
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Contact workflow service is not available');
@@ -146,8 +158,16 @@ describe('contactBatchHandlers', () => {
       const handler = registeredHandlers.get('contact:export');
 
       const mockContacts = [
-        { id: 'c1', type: 'Contact', properties: { first_name: 'John', last_name: 'Doe' } },
-        { id: 'c2', type: 'Contact', properties: { first_name: 'Jane', last_name: 'Smith' } },
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { first_name: 'John', last_name: 'Doe' },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: { first_name: 'Jane', last_name: 'Smith' },
+        },
       ];
 
       mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
@@ -220,7 +240,15 @@ describe('contactBatchHandlers', () => {
         'Acme Corp',
         'Engineer',
       ]);
-      expect(result.data.rows[1]).toEqual(['c2', 'Jane', 'Smith', '', '', '', '']);
+      expect(result.data.rows[1]).toEqual([
+        'c2',
+        'Jane',
+        'Smith',
+        '',
+        '',
+        '',
+        '',
+      ]);
     });
 
     it('should respect limit and offset parameters', async () => {
@@ -314,7 +342,9 @@ describe('contactBatchHandlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.total).toBe(2);
-      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledTimes(2);
+      expect(
+        mockServices.kgContactWorkflowService!.createContact
+      ).toHaveBeenCalledTimes(2);
     });
 
     it('should return error when service not available', async () => {
@@ -324,7 +354,9 @@ describe('contactBatchHandlers', () => {
       registerContactBatchHandlers(factory, servicesWithout as any);
       const newHandler = registeredHandlers.get('contact:import');
 
-      const result = await newHandler.handler({ contacts: [{ first_name: 'John' }] });
+      const result = await newHandler.handler({
+        contacts: [{ first_name: 'John' }],
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Contact workflow service is not available');
@@ -360,14 +392,14 @@ describe('contactBatchHandlers', () => {
         .mockResolvedValue({ success: true });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        methodType: 'email',
-        methodData: {
+        contact_id: 'contact-123',
+        method_type: 'email',
+        method_data: {
           address: 'john@example.com',
           is_primary: true,
           type: 'work',
         },
-        userId: 'user-1',
+        user_id: 'user-1',
       });
 
       expect(result.success).toBe(true);
@@ -375,7 +407,9 @@ describe('contactBatchHandlers', () => {
       expect(result.data.method).toEqual(mockEmail);
       expect(result.data.methodType).toBe('email');
 
-      expect(mockServices.kgContactRelationService!.createEmailEntity).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactRelationService!.createEmailEntity
+      ).toHaveBeenCalledWith(
         {
           address: 'john@example.com',
           is_primary: true,
@@ -384,7 +418,9 @@ describe('contactBatchHandlers', () => {
         'user-1'
       );
 
-      expect(mockServices.kgContactRelationService!.createContactRelation).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactRelationService!.createContactRelation
+      ).toHaveBeenCalledWith(
         'contact-123',
         'email-123',
         'has_email',
@@ -413,9 +449,9 @@ describe('contactBatchHandlers', () => {
         .mockResolvedValue({ success: true });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        methodType: 'phone',
-        methodData: {
+        contact_id: 'contact-123',
+        method_type: 'phone',
+        method_data: {
           number: '123-456-7890',
           is_primary: false,
         },
@@ -424,8 +460,12 @@ describe('contactBatchHandlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.methodType).toBe('phone');
 
-      expect(mockServices.kgContactRelationService!.createPhoneEntity).toHaveBeenCalled();
-      expect(mockServices.kgContactRelationService!.createContactRelation).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactRelationService!.createPhoneEntity
+      ).toHaveBeenCalled();
+      expect(
+        mockServices.kgContactRelationService!.createContactRelation
+      ).toHaveBeenCalledWith(
         'contact-123',
         'phone-123',
         'has_phone',
@@ -454,9 +494,9 @@ describe('contactBatchHandlers', () => {
         .mockResolvedValue({ success: true });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        methodType: 'video',
-        methodData: {
+        contact_id: 'contact-123',
+        method_type: 'video',
+        method_data: {
           platform: 'zoom',
           account_id: 'zoom-123',
         },
@@ -465,8 +505,12 @@ describe('contactBatchHandlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.methodType).toBe('video');
 
-      expect(mockServices.kgContactRelationService!.createVideoAccountEntity).toHaveBeenCalled();
-      expect(mockServices.kgContactRelationService!.createContactRelation).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgContactRelationService!.createVideoAccountEntity
+      ).toHaveBeenCalled();
+      expect(
+        mockServices.kgContactRelationService!.createContactRelation
+      ).toHaveBeenCalledWith(
         'contact-123',
         'video-123',
         'has_video_account',
@@ -484,9 +528,9 @@ describe('contactBatchHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        methodType: 'unknown',
-        methodData: {},
+        contact_id: 'contact-123',
+        method_type: 'unknown',
+        method_data: {},
       });
 
       expect(result.success).toBe(false);
@@ -502,9 +546,9 @@ describe('contactBatchHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'nonexistent',
-        methodType: 'email',
-        methodData: { address: 'test@example.com' },
+        contact_id: 'nonexistent',
+        method_type: 'email',
+        method_data: { address: 'test@example.com' },
       });
 
       expect(result.success).toBe(false);
@@ -523,9 +567,9 @@ describe('contactBatchHandlers', () => {
       const newHandler = registeredHandlers.get('contact:addContactMethod');
 
       const result = await newHandler.handler({
-        contactId: 'contact-123',
-        methodType: 'email',
-        methodData: {},
+        contact_id: 'contact-123',
+        method_type: 'email',
+        method_data: {},
       });
 
       expect(result.success).toBe(false);
@@ -544,9 +588,9 @@ describe('contactBatchHandlers', () => {
       const newHandler = registeredHandlers.get('contact:addContactMethod');
 
       const result = await newHandler.handler({
-        contactId: 'contact-123',
-        methodType: 'email',
-        methodData: {},
+        contact_id: 'contact-123',
+        method_type: 'email',
+        method_data: {},
       });
 
       expect(result.success).toBe(false);

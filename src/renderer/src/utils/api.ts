@@ -4,6 +4,7 @@
  * Provides type-safe access to Electron IPC methods exposed via preload script
  */
 import { logger } from './logger';
+import { analyticsClient } from '../ipc/clients';
 
 /**
  * API wrapper for renderer process IPC communication
@@ -48,12 +49,12 @@ export const api = {
     enabled: boolean;
     providerConfigured: boolean;
   }> => {
-    if (typeof window !== 'undefined' && window.kg && window.kg.invoke) {
-      return window.kg.invoke('analytics:getStatus', {});
-    }
-    // Fallback for testing environments
-    logger.warn('API analyticsGetStatus called but window.kg is not available');
-    return Promise.resolve({ enabled: false, providerConfigured: false });
+    return analyticsClient.getStatus({}).then((result: any) => {
+      if (result?.success && result.data) {
+        return result.data;
+      }
+      return { enabled: false, providerConfigured: false };
+    });
   },
 };
 

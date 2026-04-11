@@ -2,6 +2,7 @@
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../../utils/logger';
+import { entityDirectClient, analyticsClient } from '../../../ipc/clients';
 import type {
   UseContactEnhancementReturn,
   PublicProfileData,
@@ -31,7 +32,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      window.kg?.invoke('analytics:track', {
+      analyticsClient.track({
         event: eventName,
         properties: data,
       });
@@ -56,7 +57,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const loadContact = useCallback(async (contactId: string) => {
     try {
-      const result = await window.kg.entity.get({ id: contactId });
+      const result = await entityDirectClient.get({ id: contactId });
       if (result.success) {
         setContact(result.data);
         return result.data;

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
+import { versionDirectClient } from '../ipc/clients';
 import {
   useUpdateNotification,
   type UpdateInfo,
@@ -43,7 +44,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   const handleOpenGitHub = async () => {
     try {
-      await window.kg.version.openReleases();
+      await versionDirectClient.openReleases();
     } catch (error) {
       logger.error(
         'Failed to open releases page:',
@@ -52,7 +53,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
       if (updateInfo?.version) {
         window.kg.system(
           'openExternal',
-          `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+          `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
         );
       }
     }

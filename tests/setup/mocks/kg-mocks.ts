@@ -21,12 +21,10 @@ export function setupKGMocks() {
 
         // Core entity operations
         entity: {
-          create: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-entity-id', type: 'Contact' },
-            }),
+          create: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-entity-id', type: 'Contact' },
+          }),
           get: vi.fn().mockResolvedValue({
             success: true,
             data: {
@@ -37,7 +35,10 @@ export function setupKGMocks() {
           }),
           update: vi
             .fn()
-            .mockResolvedValue({ success: true, data: { id: 'mock-entity-id' } }),
+            .mockResolvedValue({
+              success: true,
+              data: { id: 'mock-entity-id' },
+            }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
           search: vi.fn().mockResolvedValue({ success: true, data: [] }),
           getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -45,12 +46,10 @@ export function setupKGMocks() {
 
         // Relationship operations
         relation: {
-          create: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-relation-id' },
-            }),
+          create: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-relation-id' },
+          }),
           get: vi.fn().mockResolvedValue({
             success: true,
             data: {
@@ -76,18 +75,14 @@ export function setupKGMocks() {
 
         // Workflow operations
         workflow: {
-          createContact: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-contact-id' },
-            }),
-          mergeEntities: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { mergedId: 'mock-merged-id' },
-            }),
+          createContact: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-contact-id' },
+          }),
+          mergeEntities: vi.fn().mockResolvedValue({
+            success: true,
+            data: { mergedId: 'mock-merged-id' },
+          }),
           importData: vi
             .fn()
             .mockResolvedValue({ success: true, data: { imported: 0 } }),
@@ -102,13 +97,13 @@ export function setupKGMocks() {
             .fn()
             .mockResolvedValue({ success: true, data: 'Mock AI response' }),
           enrichEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
-          extractEntities: vi.fn().mockResolvedValue({ success: true, data: [] }),
-          generateEmbedding: vi
+          extractEntities: vi
             .fn()
-            .mockResolvedValue({
-              success: true,
-              data: new Float32Array([0.1, 0.2, 0.3]),
-            }),
+            .mockResolvedValue({ success: true, data: [] }),
+          generateEmbedding: vi.fn().mockResolvedValue({
+            success: true,
+            data: new Float32Array([0.1, 0.2, 0.3]),
+          }),
         },
 
         // Settings as entities in KG
@@ -136,15 +131,18 @@ export function setupKGMocks() {
             .fn()
             .mockResolvedValue({ success: true, data: { id: 'mock-user-id' } }),
           update: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-          getPreferences: vi.fn().mockResolvedValue({ success: true, data: {} }),
+          getPreferences: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: {} }),
           setPreference: vi
             .fn()
             .mockResolvedValue({ success: true, data: undefined }),
         },
 
-        // Version management
+        // Version management — versionDirectClient wraps via transformIPCResponse
         version: {
           getInfo: vi.fn().mockResolvedValue({
+            success: true,
             data: {
               version: '1.0.0',
               isDev: false,
@@ -154,6 +152,7 @@ export function setupKGMocks() {
             },
           }),
           check: vi.fn().mockResolvedValue({
+            success: true,
             updateAvailable: false,
             latest: '1.0.0',
             current: '1.0.0',

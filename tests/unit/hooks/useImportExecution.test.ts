@@ -99,10 +99,19 @@ describe('useImportExecution', () => {
       await result.current.startImport();
     });
 
+    // bulkImportClient transforms response data keys to camelCase
     expect(defaultParams.onImportComplete).toHaveBeenCalledWith(
-      mockResult.data
+      expect.objectContaining({
+        sessionId: 'session-123',
+        totalProcessed: 10,
+        successful: 10,
+        failed: 0,
+      })
     );
-    expect(result.current.result).toEqual(mockResult.data);
+    expect(result.current.result).toMatchObject({
+      sessionId: 'session-123',
+      successful: 10,
+    });
     expect(result.current.isImporting).toBe(false);
   });
 

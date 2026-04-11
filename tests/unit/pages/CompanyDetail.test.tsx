@@ -485,10 +485,11 @@ describe('CompanyDetail Page', () => {
 
       renderCompanyDetail();
 
+      // companyClient transforms keys to snake_case before sending
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
-          companyId: 'company-123',
-          includeFormer: true,
+          company_id: 'company-123',
+          include_former: true,
         });
       });
 

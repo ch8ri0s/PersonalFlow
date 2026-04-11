@@ -49,11 +49,12 @@ export const useColumnMapping = ({
         ? resultData
         : resultData?.mappings || [];
 
+      // bulkImportClient transforms response keys to camelCase
       const detectedMappings: ColumnMapping[] = mappingsArray.map((m: any) => ({
-        csv_column_name: m.csv_column_name,
-        mapped_to_field: m.mapped_to_field,
+        csv_column_name: m.csvColumnName || m.csv_column_name,
+        mapped_to_field: m.mappedToField ?? m.mapped_to_field,
         confidence: m.confidence,
-        sample_values: getSampleValues(m.csv_column_name),
+        sample_values: getSampleValues(m.csvColumnName || m.csv_column_name),
       }));
 
       setMappings(detectedMappings);

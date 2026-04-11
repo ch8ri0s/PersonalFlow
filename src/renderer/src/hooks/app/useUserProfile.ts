@@ -27,10 +27,17 @@ function fetchProfile(): Promise<UserProfile> {
     .then((result) => {
       const data = result.data as Record<string, string> | undefined;
       if (result.success && data) {
+        // userDirectClient transforms response keys to camelCase
         return {
-          name: data.full_name || data.name || data.username || '',
+          name:
+            data.fullName || data.full_name || data.name || data.username || '',
           email: data.email || '',
-          avatarPath: data.avatar_path || data.avatar_url || '',
+          avatarPath:
+            data.avatarPath ||
+            data.avatar_path ||
+            data.avatarUrl ||
+            data.avatar_url ||
+            '',
         };
       }
       return DEFAULT_PROFILE;

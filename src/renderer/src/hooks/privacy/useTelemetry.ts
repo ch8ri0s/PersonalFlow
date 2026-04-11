@@ -31,18 +31,15 @@ export interface TelemetryDataDescription {
   notice: string;
 }
 
-/** Transform backend snake_case status to frontend camelCase */
-function transformStatus(data: {
-  enabled: boolean;
-  opted_in_at: string | null;
-  opted_out_at: string | null;
-  provider_configured?: boolean;
-}): TelemetryStatus {
+/** Transform backend status to frontend camelCase.
+ *  Handles both snake_case (raw) and camelCase (after IPC client transform). */
+function transformStatus(data: Record<string, any>): TelemetryStatus {
   return {
     enabled: data.enabled,
-    optedInAt: data.opted_in_at,
-    optedOutAt: data.opted_out_at,
-    providerConfigured: data.provider_configured ?? false,
+    optedInAt: data.optedInAt ?? data.opted_in_at ?? null,
+    optedOutAt: data.optedOutAt ?? data.opted_out_at ?? null,
+    providerConfigured:
+      data.providerConfigured ?? data.provider_configured ?? false,
   };
 }
 

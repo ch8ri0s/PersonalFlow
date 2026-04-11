@@ -59,8 +59,10 @@ beforeAll(() => {
 describe('AboutModal', () => {
   const mockOnOpenChange = vi.fn();
 
-  // Default mock responses
+  // Default mock responses — must include `success: true` because
+  // versionDirectClient wraps via transformIPCResponse
   const defaultAppInfo = {
+    success: true,
     data: {
       current: '1.0.0',
       version: '1.0.0',
@@ -72,6 +74,7 @@ describe('AboutModal', () => {
   };
 
   const defaultVersionCheck = {
+    success: true,
     current: '1.0.0',
     latest: '1.0.0',
     updateAvailable: false,
@@ -128,6 +131,7 @@ describe('AboutModal', () => {
 
     it('should display update available status', async () => {
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: true,
         latest: '1.1.0',
         releaseDate: '2024-01-15',
@@ -150,6 +154,7 @@ describe('AboutModal', () => {
 
     it('should display up-to-date status when no update', async () => {
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: false,
         latest: '1.0.0',
       });
@@ -232,6 +237,7 @@ describe('AboutModal', () => {
   describe('System Information Display', () => {
     it('should display system information from app info', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0',
           current: '1.0.0',
@@ -282,6 +288,7 @@ describe('AboutModal', () => {
       const user = userEvent.setup();
 
       mockVersionCheck.mockResolvedValue({
+        success: true,
         updateAvailable: true,
         latest: '1.1.0',
         downloadUrl: 'https://www.personalflow.ai/download/mac',
@@ -299,10 +306,13 @@ describe('AboutModal', () => {
         screen.getByRole('button', { name: /Download Update/i })
       );
 
+      // systemClient.openExternal calls window.kg.invoke('system:openExternal', ...)
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith(
           'system:openExternal',
-          expect.stringContaining('personalflow.ai/download')
+          expect.objectContaining({
+            url: expect.stringContaining('personalflow.ai/download'),
+          })
         );
       });
     });
@@ -322,6 +332,7 @@ describe('AboutModal', () => {
   describe('Development Mode Behavior', () => {
     it('should show development indicator when in dev mode', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0-dev',
           current: '1.0.0-dev',
@@ -346,6 +357,7 @@ describe('AboutModal', () => {
 
     it('should show up-to-date in dev mode even when version check fails', async () => {
       mockVersionGetInfo.mockResolvedValue({
+        success: true,
         data: {
           version: '1.0.0-dev',
           isDev: true,

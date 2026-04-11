@@ -109,11 +109,24 @@ function createFailedMergeResponse() {
 
 // --- End inline factories ---
 
-// Pure KG-first: Use window.kg from vitest.setup.ts
-// Analytics tracking mock - properly mock on window.kg
-const mockAnalytics = {
-  track: vi.fn(),
-};
+// Mock IPC clients (production code imports duplicateDirectClient, workflowContactClient, analyticsClient)
+const { mockFindAll, mockMergeEntities, mockTrack } = vi.hoisted(() => ({
+  mockFindAll: vi.fn(),
+  mockMergeEntities: vi.fn(),
+  mockTrack: vi.fn(),
+}));
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  duplicateDirectClient: {
+    findAll: mockFindAll,
+  },
+  workflowContactClient: {
+    mergeEntities: mockMergeEntities,
+  },
+  analyticsClient: {
+    track: mockTrack,
+  },
+}));
 
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
@@ -128,12 +141,6 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 describe('useDuplicateDetection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // Setup window.kg.analytics for tracking
-    if (!window.kg) {
-      (window as any).kg = {};
-    }
-    (window as any).kg.analytics = mockAnalytics;
   });
 
   afterEach(() => {
@@ -144,9 +151,7 @@ describe('useDuplicateDetection', () => {
     it('should call the correct duplicate detection endpoint', async () => {
       const mockApiResponse = createDuplicateApiResponse();
 
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -155,7 +160,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Should call the new duplicate detection endpoint
-      expect(window.kg.duplicate.findAll).toHaveBeenCalledWith({
+      expect(mockFindAll).toHaveBeenCalledWith({
         entityType: 'Contact',
         similarityThreshold: 0.6,
       });
@@ -175,9 +180,7 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should handle service errors gracefully', async () => {
-      window.kg.duplicate = {
-        findAll: vi.fn().mockRejectedValue(new Error('Service unavailable')),
-      };
+      mockFindAll.mockRejectedValue(new Error('Service unavailable'));
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -191,13 +194,9 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should handle invalid response format', async () => {
-      window.kg.duplicate = {
-        findAll: vi
-          .fn()
-          .mockResolvedValue(
-            createFailedDuplicateResponse('Failed to scan for duplicates')
-          ),
-      };
+      mockFindAll.mockResolvedValue(
+        createFailedDuplicateResponse('Failed to scan for duplicates')
+      );
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -215,9 +214,7 @@ describe('useDuplicateDetection', () => {
       const mockApiResponse = createDuplicateApiResponse();
 
       // Setup initial duplicates
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -226,20 +223,17 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock successful merge
-      window.kg.invoke = vi.fn().mockResolvedValue(createMergeResponse());
+      mockMergeEntities.mockResolvedValue(createMergeResponse());
 
       await act(async () => {
         await result.current.mergeDuplicate('dup-1');
       });
 
       // Should call the workflow merge endpoint with proper parameters
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'kg:workflow:mergeEntities',
-        {
-          primaryEntityId: '1',
-          duplicateEntityIds: ['dup-1'],
-        }
-      );
+      expect(mockMergeEntities).toHaveBeenCalledWith({
+        primaryEntityId: '1',
+        duplicateEntityIds: ['dup-1'],
+      });
 
       // Should remove merged duplicate from list
       expect(result.current.duplicates).toHaveLength(0);
@@ -249,9 +243,7 @@ describe('useDuplicateDetection', () => {
       const mockApiResponse = createDuplicateApiResponse();
 
       // Setup initial duplicates
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -260,7 +252,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock merge failure
-      window.kg.invoke = vi.fn().mockResolvedValue(createFailedMergeResponse());
+      mockMergeEntities.mockResolvedValue(createFailedMergeResponse());
 
       await expect(
         act(async () => {
@@ -279,9 +271,7 @@ describe('useDuplicateDetection', () => {
         groups: [createDuplicateGroup({ confidence_score: 0.9 })],
       });
 
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -289,8 +279,7 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'analytics:track',
+      expect(mockTrack).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'duplicate_detection_started',
           properties: expect.objectContaining({
@@ -299,8 +288,7 @@ describe('useDuplicateDetection', () => {
         })
       );
 
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'analytics:track',
+      expect(mockTrack).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'duplicate_detection_completed',
           properties: expect.objectContaining({
@@ -327,9 +315,7 @@ describe('useDuplicateDetection', () => {
         ],
       });
 
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -337,14 +323,13 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      window.kg.invoke = vi.fn().mockResolvedValue(createMergeResponse());
+      mockMergeEntities.mockResolvedValue(createMergeResponse());
 
       await act(async () => {
         await result.current.mergeDuplicate('dup-1');
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'analytics:track',
+      expect(mockTrack).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'duplicate_merge_started',
           properties: expect.objectContaining({
@@ -357,8 +342,7 @@ describe('useDuplicateDetection', () => {
         })
       );
 
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'analytics:track',
+      expect(mockTrack).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'duplicate_merge_completed',
           properties: expect.objectContaining({
@@ -377,9 +361,7 @@ describe('useDuplicateDetection', () => {
         groups: createMultipleDuplicateGroups([0.9, 0.7, 0.5]),
       });
 
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -403,9 +385,7 @@ describe('useDuplicateDetection', () => {
         groups: createMultipleDuplicateGroups([0.9, 0.7, 0.5]),
       });
 
-      window.kg.duplicate = {
-        findAll: vi.fn().mockResolvedValue(mockApiResponse),
-      };
+      mockFindAll.mockResolvedValue(mockApiResponse);
 
       const { result } = renderHook(() => useDuplicateDetection());
 

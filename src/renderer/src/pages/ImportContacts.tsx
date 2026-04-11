@@ -124,16 +124,17 @@ const ImportContacts: React.FC = () => {
       }
 
       const data = result.data as any;
-      // Extract CSV columns from preview
-      const previewRows = data.parse_result.preview_rows;
+      // bulkImportClient transforms response keys to camelCase
+      const parseResult = data.parseResult || data.parse_result;
+      const previewRows = parseResult.previewRows || parseResult.preview_rows;
       const csvColumns =
         previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
 
       // Set session data
       setSession({
-        sessionId: data.session_id,
-        filename: data.parse_result.filename,
-        totalRows: data.parse_result.total_rows,
+        sessionId: data.sessionId || data.session_id,
+        filename: parseResult.filename,
+        totalRows: parseResult.totalRows ?? parseResult.total_rows,
         csvColumns,
         previewRows,
         filePath: file.name, // Store filename for display

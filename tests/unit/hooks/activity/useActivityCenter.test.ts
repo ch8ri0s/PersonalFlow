@@ -40,20 +40,24 @@ describe('useActivityCenter', () => {
     progressCallback = null;
     mockUnsubscribe.mockReset();
 
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [],
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [],
     });
-    (window.kg.activity.onProgress as ReturnType<typeof vi.fn>).mockImplementation(
-      (cb: (event: any) => void) => {
-        progressCallback = cb;
-        return mockUnsubscribe;
-      }
-    );
+    (
+      window.kg.activity.onProgress as ReturnType<typeof vi.fn>
+    ).mockImplementation((cb: (event: any) => void) => {
+      progressCallback = cb;
+      return mockUnsubscribe;
+    });
     (window.kg.activity.cancel as ReturnType<typeof vi.fn>).mockResolvedValue({
       success: true,
       data: { cancelled: true },
@@ -68,13 +72,21 @@ describe('useActivityCenter', () => {
 
   it('fetches active and recent activities on mount', async () => {
     const activeActivity = mockActivity({ id: 'act-1', status: 'running' });
-    const recentActivity = mockActivity({ id: 'act-2', status: 'completed', completedAt: '2026-02-18T09:00:00Z' });
+    const recentActivity = mockActivity({
+      id: 'act-2',
+      status: 'completed',
+      completedAt: '2026-02-18T09:00:00Z',
+    });
 
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [activeActivity],
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [recentActivity],
     });
@@ -93,11 +105,15 @@ describe('useActivityCenter', () => {
   it('deduplicates activities by id', async () => {
     const activity = mockActivity({ id: 'act-1', status: 'running' });
 
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [activity],
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [activity], // Same activity returned in both
     });
@@ -112,15 +128,27 @@ describe('useActivityCenter', () => {
   });
 
   it('sorts active activities first, then recent by completedAt desc', async () => {
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [mockActivity({ id: 'act-active', status: 'running' })],
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [
-        mockActivity({ id: 'act-old', status: 'completed', completedAt: '2026-02-18T08:00:00Z' }),
-        mockActivity({ id: 'act-new', status: 'completed', completedAt: '2026-02-18T09:00:00Z' }),
+        mockActivity({
+          id: 'act-old',
+          status: 'completed',
+          completedAt: '2026-02-18T08:00:00Z',
+        }),
+        mockActivity({
+          id: 'act-new',
+          status: 'completed',
+          completedAt: '2026-02-18T09:00:00Z',
+        }),
       ],
     });
 
@@ -146,9 +174,13 @@ describe('useActivityCenter', () => {
   });
 
   it('updates activity from progress event', async () => {
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
-      data: [mockActivity({ id: 'act-1', status: 'running', itemsProcessed: 100 })],
+      data: [
+        mockActivity({ id: 'act-1', status: 'running', itemsProcessed: 100 }),
+      ],
     });
 
     const { result } = renderHook(() => useActivityCenter());
@@ -179,7 +211,9 @@ describe('useActivityCenter', () => {
   });
 
   it('applies terminal status updates immediately', async () => {
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [mockActivity({ id: 'act-1', status: 'running' })],
     });
@@ -250,15 +284,22 @@ describe('useActivityCenter', () => {
       await result.current.cancelActivity('act-1');
     });
 
-    expect(window.kg.activity.cancel).toHaveBeenCalledWith({ activityId: 'act-1' });
+    // activityDirectClient transforms params to snake_case
+    expect(window.kg.activity.cancel).toHaveBeenCalledWith({
+      activity_id: 'act-1',
+    });
   });
 
   it('handles API failure gracefully', async () => {
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: false,
       error: 'Service unavailable',
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: false,
       error: 'Service unavailable',
     });
@@ -274,14 +315,18 @@ describe('useActivityCenter', () => {
   });
 
   it('computes activeCount and recentActivities correctly', async () => {
-    (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [
         mockActivity({ id: 'a1', status: 'running' }),
         mockActivity({ id: 'a2', status: 'pending' }),
       ],
     });
-    (window.kg.activity.getRecent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       success: true,
       data: [
         mockActivity({ id: 'a3', status: 'completed' }),
@@ -297,7 +342,11 @@ describe('useActivityCenter', () => {
 
     expect(result.current.activeCount).toBe(2);
     expect(result.current.recentActivities).toHaveLength(2);
-    expect(result.current.recentActivities.every((a) => a.status !== 'running' && a.status !== 'pending')).toBe(true);
+    expect(
+      result.current.recentActivities.every(
+        (a) => a.status !== 'running' && a.status !== 'pending'
+      )
+    ).toBe(true);
   });
 
   // Story 15.4: Stage timestamp tracking
@@ -313,9 +362,13 @@ describe('useActivityCenter', () => {
     });
 
     it('records timestamp when completedStages increments', async () => {
-      (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (
+        window.kg.activity.getActive as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
         success: true,
-        data: [mockActivity({ id: 'act-1', status: 'running', completedStages: 0 })],
+        data: [
+          mockActivity({ id: 'act-1', status: 'running', completedStages: 0 }),
+        ],
       });
 
       const { result } = renderHook(() => useActivityCenter());
@@ -349,9 +402,13 @@ describe('useActivityCenter', () => {
     });
 
     it('accumulates timestamps across multiple stage transitions', async () => {
-      (window.kg.activity.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (
+        window.kg.activity.getActive as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
         success: true,
-        data: [mockActivity({ id: 'act-1', status: 'running', completedStages: 0 })],
+        data: [
+          mockActivity({ id: 'act-1', status: 'running', completedStages: 0 }),
+        ],
       });
 
       const { result } = renderHook(() => useActivityCenter());

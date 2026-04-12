@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: EUPL-1.2
-// @ts-nocheck
 import React from 'react';
 import { BarChart3, RefreshCw, Calendar } from 'lucide-react';
 import { Button, Card, CardContent } from '../../../ui';
-import { ReportContextData } from '../../../types/aiContext';
+import type { Report } from '../../../types/aiContext';
 import { useReportInsights } from '../hooks/useReportInsights';
 import { QuickMetricsSection } from './components/QuickMetricsSection';
 import { InsightCard } from './components/InsightCard';
 import { SuggestionCard } from './components/SuggestionCard';
 
+interface ReportContextData {
+  metadata?: {
+    metrics?: {
+      totalContacts?: number;
+      activeCompanies?: number;
+      engagementRate?: number;
+    };
+    dateRange?: {
+      start: Date;
+      end: Date;
+    };
+  };
+}
+
 interface ReportInsightsPanelProps {
   contextData?: ReportContextData;
-  currentReport?: any;
+  currentReport?: Report;
 }
 
 const LoadingSkeleton: React.FC = () => (
@@ -30,7 +43,7 @@ const LoadingSkeleton: React.FC = () => (
   </div>
 );
 
-const CurrentReportCard: React.FC<{ report: any }> = ({ report }) => (
+const CurrentReportCard: React.FC<{ report: Report }> = ({ report }) => (
   <Card>
     <CardContent className="p-3">
       <div className="text-sm">

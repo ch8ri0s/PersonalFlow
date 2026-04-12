@@ -18,6 +18,12 @@ if (existsSync(envLocalPath)) {
 
 const args = process.argv.slice(2);
 
+// Ensure electron-builder uses our .cjs config (not the package.json "build" fallback).
+// package.json has "type": "module", so .js files are ESM — but our config uses CJS.
+if (!args.some(a => a.startsWith('--config') || a.startsWith('-c'))) {
+  args.unshift('--config', 'electron-builder.config.cjs');
+}
+
 // On Windows, .cmd files require shell: true to execute
 const isWindows = process.platform === 'win32';
 const binName = isWindows ? 'electron-builder.cmd' : 'electron-builder';

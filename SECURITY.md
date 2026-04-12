@@ -13,6 +13,7 @@ If you discover a security vulnerability in PersonalFLOW, please report it respo
 
 | Version | Supported |
 | ------- | --------- |
+| 0.6.x   | Yes       |
 | 0.5.x   | Yes       |
 | < 0.5   | No        |
 

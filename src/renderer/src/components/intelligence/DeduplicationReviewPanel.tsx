@@ -6,98 +6,21 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Button,
   Badge,
   Progress,
-  Avatar,
-  AvatarFallback,
   ScrollArea,
 } from '../ui';
-import {
-  Users,
-  AlertTriangle,
-  CheckCircle,
-  Eye,
-  Merge,
-  SkipForward,
-  Info,
-  Zap,
-  Mail,
-  Phone,
-  Building,
-} from 'lucide-react';
+import { Users, CheckCircle, Zap } from 'lucide-react';
+import { DuplicateCard } from './DuplicateCard';
 import { logger } from '../../utils/logger';
+import type {
+  DuplicateContact,
+  NewContactData,
+  MergeDecision,
+} from './DeduplicationReviewPanel.types';
 
-/**
- * Duplicate contact from backend deduplication service
- */
-interface DuplicateContact {
-  id: string;
-  similarity_score: number; // 0-1 scale
-  confidence_level: 'low' | 'medium' | 'high' | 'exact';
-  match_type: 'exact' | 'fuzzy' | 'vector' | 'combined';
-  existing_contact: {
-    id: string;
-    first_name: string;
-    last_name: string;
-    email?: string;
-    phone?: string;
-    company?: string;
-    title?: string;
-    created_at: string;
-    last_updated: string;
-    notes_count?: number;
-    interaction_count?: number;
-  };
-  matching_fields: Array<{
-    field: string;
-    existing_value: string;
-    new_value: string;
-    similarity: number;
-    match_method: 'exact' | 'normalized' | 'phonetic' | 'semantic';
-  }>;
-  suggested_merge_strategy:
-    | 'keep_existing'
-    | 'keep_new'
-    | 'merge_both'
-    | 'manual_review';
-  merge_conflicts?: Array<{
-    field: string;
-    existing_value: string;
-    new_value: string;
-    recommendation: 'keep_existing' | 'keep_new' | 'combine';
-  }>;
-  vector_analysis?: {
-    embedding_similarity: number;
-    semantic_closeness: number;
-    contextual_match: number;
-  };
-}
-
-/**
- * New contact data being added
- */
-interface NewContactData {
-  first_name: string;
-  last_name: string;
-  email?: string;
-  phone?: string;
-  company?: string;
-  title?: string;
-  notes?: string;
-  linkedin_url?: string;
-}
-
-/**
- * Merge decision from user
- */
-interface MergeDecision {
-  action: 'merge' | 'skip' | 'manual_review';
-  keep_existing?: boolean;
-  keep_new?: boolean;
-  merge_fields?: Record<string, 'existing' | 'new' | 'combine'>;
-  notes?: string;
-}
+// Re-export types for backward compatibility
+export type { DuplicateContact, NewContactData, MergeDecision };
 
 interface DeduplicationReviewPanelProps {
   newContactData: NewContactData;
@@ -131,31 +54,6 @@ export const DeduplicationReviewPanel: React.FC<
   const sortedDuplicates = duplicates.sort(
     (a, b) => b.similarity_score - a.similarity_score
   );
-
-  // Get similarity color based on score and confidence
-  const getSimilarityColor = (score: number, confidence: string) => {
-    if (confidence === 'exact') return 'bg-error-100 text-error-700';
-    if (score >= 0.9) return 'bg-error-100 text-error-700';
-    if (score >= 0.7) return 'bg-warning-100 text-warning-800';
-    if (score >= 0.5) return 'bg-info-100 text-info-700';
-    return 'bg-gray-100 text-gray-600';
-  };
-
-  // Get confidence icon
-  const getConfidenceIcon = (confidence: string) => {
-    switch (confidence) {
-      case 'exact':
-        return <AlertTriangle className="h-4 w-4 text-error-600" />;
-      case 'high':
-        return <AlertTriangle className="h-4 w-4 text-warning-600" />;
-      case 'medium':
-        return <Info className="h-4 w-4 text-info-600" />;
-      case 'low':
-        return <Eye className="h-4 w-4 text-gray-600" />;
-      default:
-        return <Info className="h-4 w-4 text-gray-600" />;
-    }
-  };
 
   // Handle merge decision
   const handleDecision = useCallback(
@@ -214,24 +112,15 @@ export const DeduplicationReviewPanel: React.FC<
     [onDecision]
   );
 
-  // Format field value for display
-  const formatFieldValue = (value: string | undefined) => {
-    return value || t('duplicates.review.empty');
-  };
-
-  // Get field icon
-  const getFieldIcon = (field: string) => {
-    switch (field.toLowerCase()) {
-      case 'email':
-        return <Mail className="h-3 w-3" />;
-      case 'phone':
-        return <Phone className="h-3 w-3" />;
-      case 'company':
-        return <Building className="h-3 w-3" />;
-      default:
-        return <Info className="h-3 w-3" />;
-    }
-  };
+  // Toggle expanded state for a duplicate card
+  const handleToggleExpand = useCallback(
+    (duplicateId: string) => {
+      setExpandedDuplicate(
+        expandedDuplicate === duplicateId ? null : duplicateId
+      );
+    },
+    [expandedDuplicate]
+  );
 
   // Auto-resolve low confidence duplicates
   useEffect(() => {
@@ -337,333 +226,19 @@ export const DeduplicationReviewPanel: React.FC<
 
         {/* Duplicates List */}
         <ScrollArea className="h-96 space-y-4">
-          {sortedDuplicates.map((duplicate, index) => {
-            const decision = decisions[duplicate.id];
-            const isExpanded = expandedDuplicate === duplicate.id;
-            const isProcessing = processingId === duplicate.id;
-
-            return (
-              <div
-                key={duplicate.id}
-                className={`border rounded-lg p-4 transition-all ${
-                  decision
-                    ? decision.action === 'merge'
-                      ? 'bg-info-50 border-info-200'
-                      : decision.action === 'skip'
-                        ? 'bg-gray-50 border-gray-200'
-                        : 'bg-warning-50 border-warning-200'
-                    : 'bg-white hover:bg-muted/50'
-                }`}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="text-lg font-bold text-muted-foreground">
-                      #{index + 1}
-                    </div>
-
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback>
-                        {duplicate.existing_contact.first_name?.[0]}
-                        {duplicate.existing_contact.last_name?.[0]}
-                      </AvatarFallback>
-                    </Avatar>
-
-                    <div>
-                      <h4 className="font-medium">
-                        {duplicate.existing_contact.first_name}{' '}
-                        {duplicate.existing_contact.last_name}
-                      </h4>
-                      <p className="text-sm text-muted-foreground">
-                        {duplicate.existing_contact.company &&
-                          `${duplicate.existing_contact.company}`}
-                        {duplicate.existing_contact.company &&
-                          duplicate.existing_contact.title &&
-                          ' • '}
-                        {duplicate.existing_contact.title}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {getConfidenceIcon(duplicate.confidence_level)}
-                    <Badge
-                      className={getSimilarityColor(
-                        duplicate.similarity_score,
-                        duplicate.confidence_level
-                      )}
-                    >
-                      {t('duplicates.review.matchPercent', {
-                        percent: (duplicate.similarity_score * 100).toFixed(0),
-                      })}
-                    </Badge>
-                    {decision && (
-                      <Badge
-                        variant={
-                          decision.action === 'merge'
-                            ? 'default'
-                            : decision.action === 'skip'
-                              ? 'secondary'
-                              : 'outline'
-                        }
-                      >
-                        {decision.action === 'merge'
-                          ? t('duplicates.review.willMerge')
-                          : decision.action === 'skip'
-                            ? t('duplicates.review.skipped')
-                            : t('duplicates.review.manualReview')}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-
-                {/* Match Details */}
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <span className="text-muted-foreground">
-                        {t('duplicates.review.fieldEmail')}:
-                      </span>
-                      <span className="ml-2">
-                        {formatFieldValue(duplicate.existing_contact.email)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">
-                        {t('duplicates.review.fieldPhone')}:
-                      </span>
-                      <span className="ml-2">
-                        {formatFieldValue(duplicate.existing_contact.phone)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">
-                        {t('duplicates.review.fieldCreated')}:
-                      </span>
-                      <span className="ml-2">
-                        {new Date(
-                          duplicate.existing_contact.created_at
-                        ).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">
-                        {t('duplicates.review.fieldInteractions')}:
-                      </span>
-                      <span className="ml-2">
-                        {duplicate.existing_contact.interaction_count || 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Matching Fields Summary */}
-                  <div className="flex gap-2 flex-wrap">
-                    {duplicate.matching_fields.slice(0, 3).map((field) => (
-                      <div
-                        key={field.field}
-                        className="flex items-center gap-1 text-xs bg-muted px-2 py-1 rounded"
-                      >
-                        {getFieldIcon(field.field)}
-                        <span>{field.field}:</span>
-                        <span className="font-medium">
-                          {(field.similarity * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                    ))}
-                    {duplicate.matching_fields.length > 3 && (
-                      <Badge variant="outline" className="text-xs">
-                        +{duplicate.matching_fields.length - 3} more
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Expanded Details */}
-                  {isExpanded && (
-                    <div className="pt-3 border-t space-y-4">
-                      {/* All Matching Fields */}
-                      <div>
-                        <h5 className="font-medium mb-2">
-                          {t('duplicates.review.fieldComparison')}
-                        </h5>
-                        <div className="space-y-2">
-                          {duplicate.matching_fields.map((field) => (
-                            <div
-                              key={field.field}
-                              className="flex items-center justify-between text-sm bg-muted/50 p-2 rounded"
-                            >
-                              <div className="flex items-center gap-2">
-                                {getFieldIcon(field.field)}
-                                <span className="font-medium">
-                                  {field.field}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-4">
-                                <div className="text-right">
-                                  <div className="text-xs text-muted-foreground">
-                                    {t('duplicates.review.existing')}
-                                  </div>
-                                  <div>
-                                    {formatFieldValue(field.existing_value)}
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <div className="text-xs text-muted-foreground">
-                                    {t('duplicates.review.new')}
-                                  </div>
-                                  <div>{formatFieldValue(field.new_value)}</div>
-                                </div>
-                                <Badge variant="outline">
-                                  {(field.similarity * 100).toFixed(0)}%
-                                </Badge>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Vector Analysis */}
-                      {duplicate.vector_analysis && (
-                        <div>
-                          <h5 className="font-medium mb-2">
-                            {t('duplicates.review.aiAnalysis')}
-                          </h5>
-                          <div className="grid grid-cols-3 gap-4">
-                            <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">
-                                {(
-                                  duplicate.vector_analysis
-                                    .embedding_similarity * 100
-                                ).toFixed(0)}
-                                %
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {t('duplicates.review.embeddingSimilarity')}
-                              </div>
-                            </div>
-                            <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">
-                                {(
-                                  duplicate.vector_analysis.semantic_closeness *
-                                  100
-                                ).toFixed(0)}
-                                %
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {t('duplicates.review.semanticCloseness')}
-                              </div>
-                            </div>
-                            <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">
-                                {(
-                                  duplicate.vector_analysis.contextual_match *
-                                  100
-                                ).toFixed(0)}
-                                %
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {t('duplicates.review.contextMatch')}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Merge Conflicts */}
-                      {duplicate.merge_conflicts &&
-                        duplicate.merge_conflicts.length > 0 && (
-                          <div>
-                            <h5 className="font-medium mb-2">
-                              {t('duplicates.review.mergeConflicts')}
-                            </h5>
-                            <div className="space-y-2">
-                              {duplicate.merge_conflicts.map((conflict) => (
-                                <div
-                                  key={conflict.field}
-                                  className="flex items-center justify-between text-sm bg-warning-50 p-2 rounded border border-warning-200"
-                                >
-                                  <div className="font-medium">
-                                    {conflict.field}
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Badge
-                                      variant="outline"
-                                      className="text-xs"
-                                    >
-                                      {t('duplicates.review.recommends')}{' '}
-                                      {conflict.recommendation.replace(
-                                        '_',
-                                        ' '
-                                      )}
-                                    </Badge>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center justify-between pt-3 border-t">
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setExpandedDuplicate(isExpanded ? null : duplicate.id)
-                      }
-                    >
-                      <Eye className="h-4 w-4 mr-1" />
-                      {isExpanded
-                        ? t('duplicates.review.hideDetails')
-                        : t('duplicates.review.viewDetails')}
-                    </Button>
-
-                    {onViewContact && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          onViewContact(duplicate.existing_contact.id)
-                        }
-                      >
-                        {t('duplicates.review.viewContact')}
-                      </Button>
-                    )}
-                  </div>
-
-                  {!decision && (
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleDecision(duplicate, 'skip')}
-                        disabled={isProcessing}
-                      >
-                        <SkipForward className="h-4 w-4 mr-1" />
-                        {t('common.skip')}
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        onClick={() => handleDecision(duplicate, 'merge')}
-                        disabled={isProcessing}
-                      >
-                        {isProcessing ? (
-                          <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-1" />
-                        ) : (
-                          <Merge className="h-4 w-4 mr-1" />
-                        )}
-                        {t('duplicates.review.merge')}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          {sortedDuplicates.map((duplicate, index) => (
+            <DuplicateCard
+              key={duplicate.id}
+              duplicate={duplicate}
+              index={index}
+              decision={decisions[duplicate.id]}
+              isExpanded={expandedDuplicate === duplicate.id}
+              isProcessing={processingId === duplicate.id}
+              onToggleExpand={handleToggleExpand}
+              onDecision={handleDecision}
+              onViewContact={onViewContact}
+            />
+          ))}
         </ScrollArea>
 
         {/* Summary Actions */}

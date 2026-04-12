@@ -22,6 +22,7 @@ import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
 import * as ValidationHelper from './helpers/EntityValidationHelper';
 import { mapRowToEntity } from './helpers/EntityMapperHelper';
 import * as SearchHelper from './helpers/EntitySearchHelper';
+import { filterCurrentRows } from './helpers/CurrentStateFilterHelper';
 
 export class EntityRepository
   extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
@@ -536,8 +537,8 @@ export class EntityRepository
         chunk
       );
 
-      // Application-level filtering for is_current (bug workaround)
-      const activeRows = rows.filter((row) => row.is_current === 1);
+      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+      const activeRows = filterCurrentRows(rows);
       allEntities.push(...activeRows.map((row) => mapRowToEntity(row)));
     }
 

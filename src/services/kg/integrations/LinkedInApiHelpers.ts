@@ -123,7 +123,9 @@ export async function getValidAccessToken(
 
     return { success: true, data: tokens.access_token };
   } catch (error) {
-    logger.error('Get valid access token error:', error as any);
+    logger.error('Get valid access token error:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return {
       success: false,
       error:

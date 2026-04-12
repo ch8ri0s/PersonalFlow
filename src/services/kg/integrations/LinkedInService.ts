@@ -127,7 +127,9 @@ export class LinkedInService {
         data: { auth_url: authUrl, state, integration_id: integration.id },
       };
     } catch (error) {
-      logger.error('LinkedIn OAuth flow start error:', error as any);
+      logger.error('LinkedIn OAuth flow start error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -185,7 +187,9 @@ export class LinkedInService {
         },
       };
     } catch (error) {
-      logger.error('LinkedIn OAuth callback error:', error as any);
+      logger.error('LinkedIn OAuth callback error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'OAuth callback failed',
@@ -215,7 +219,9 @@ export class LinkedInService {
         'LinkedIn access token expired. Please reconnect your account.'
       );
     } catch (error) {
-      logger.error('Token refresh error:', error as any);
+      logger.error('Token refresh error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Token refresh failed',
@@ -246,7 +252,9 @@ export class LinkedInService {
       const data = await response.json();
       return { success: true, data };
     } catch (error) {
-      logger.error('LinkedIn get profile error:', error as any);
+      logger.error('LinkedIn get profile error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Failed to get profile',
@@ -267,7 +275,9 @@ export class LinkedInService {
       );
       return { success: true, data: [] };
     } catch (error) {
-      logger.error('LinkedIn get connections error:', error as any);
+      logger.error('LinkedIn get connections error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -288,7 +298,9 @@ export class LinkedInService {
         integrations.data.entities.length > 0
       );
     } catch (error) {
-      logger.error('LinkedIn connection check error:', error as any);
+      logger.error('LinkedIn connection check error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return false;
     }
   }
@@ -309,7 +321,9 @@ export class LinkedInService {
       await this.revokeConsent();
       return { success: true };
     } catch (error) {
-      logger.error('LinkedIn disconnect error:', error as any);
+      logger.error('LinkedIn disconnect error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:

@@ -377,12 +377,18 @@ export async function fetchUpcomingEvents(
  * Check if an error is a rate limit error
  */
 export function isRateLimitError(error: unknown): boolean {
-  return error instanceof Error && (error as any).status === 429;
+  return (
+    error instanceof Error &&
+    (error as Error & { status?: number }).status === 429
+  );
 }
 
 /**
  * Check if an error is an authentication error (401)
  */
 export function isAuthError(error: unknown): boolean {
-  return error instanceof Error && (error as any).status === 401;
+  return (
+    error instanceof Error &&
+    (error as Error & { status?: number }).status === 401
+  );
 }

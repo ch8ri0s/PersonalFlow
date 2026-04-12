@@ -155,7 +155,9 @@ export function useServiceReadiness() {
           'Services not ready yet (IPC handlers initializing), will retry...'
         );
       } else {
-        logger.error('Failed to check service readiness:', error as any);
+        logger.error('Failed to check service readiness:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
 
       setState((prev) => ({

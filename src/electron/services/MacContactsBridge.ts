@@ -128,7 +128,7 @@ export class MacContactsBridge {
       return null;
     } catch (e) {
       logger.error('MacContactsBridge: error resolving helper path', {
-        error: (e as any)?.message || String(e),
+        error: e instanceof Error ? e.message : String(e),
       });
       return null;
     }
@@ -151,7 +151,7 @@ export class MacContactsBridge {
       );
       this.helper.on('error', (err) => {
         logger.error('ContactsHelper spawn error', {
-          error: (err as any)?.message || String(err),
+          error: err instanceof Error ? err.message : String(err),
           helperPath,
         });
       });

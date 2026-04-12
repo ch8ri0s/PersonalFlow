@@ -180,10 +180,15 @@ export const useSettings = (
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
       } else if (!result.success) {
         logger.error('Failed to load settings:', { error: result.error });
-        showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
+        showMessage(
+          'error',
+          t('settings.loadFailed', 'Failed to load settings')
+        );
       }
     } catch (error) {
-      logger.error('Failed to load settings:', error as any);
+      logger.error('Failed to load settings:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
     } finally {
       setIsLoading(false);
@@ -239,7 +244,9 @@ export const useSettings = (
           throw new Error(errorMessage);
         }
       } catch (error) {
-        logger.error('Failed to save settings:', error as any);
+        logger.error('Failed to save settings:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
 
         if (showToast) {
           toast.error(t('settings.saveFailed', 'Failed to save settings'), {

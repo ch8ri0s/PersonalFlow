@@ -202,10 +202,12 @@ export class GmailService {
           redirectUri,
         });
       } catch (browserError) {
-        logger.error(
-          'Failed to open OAuth URL in browser:',
-          browserError as any
-        );
+        logger.error('Failed to open OAuth URL in browser:', {
+          error:
+            browserError instanceof Error
+              ? browserError.message
+              : String(browserError),
+        });
         throw new Error(
           'Failed to open OAuth URL in browser. Please ensure you have a default browser configured.'
         );
@@ -222,7 +224,9 @@ export class GmailService {
     } catch (error) {
       // Clean up loopback server if it was started before the error
       this.redirectHandler.stopLoopbackServer();
-      logger.error('Gmail OAuth flow start error:', error as any);
+      logger.error('Gmail OAuth flow start error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -400,7 +404,9 @@ export class GmailService {
         data: newTokens,
       };
     } catch (error) {
-      logger.error('Token refresh error:', error as any);
+      logger.error('Token refresh error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Token refresh failed',
@@ -474,7 +480,9 @@ export class GmailService {
         data: data.messages || [],
       };
     } catch (error) {
-      logger.error('Gmail get messages error:', error as any);
+      logger.error('Gmail get messages error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -514,7 +522,9 @@ export class GmailService {
         data: data.connections || [],
       };
     } catch (error) {
-      logger.error('Gmail get contacts error:', error as any);
+      logger.error('Gmail get contacts error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -539,7 +549,9 @@ export class GmailService {
         integrations.data.entities.length > 0
       );
     } catch (error) {
-      logger.error('Gmail connection check error:', error as any);
+      logger.error('Gmail connection check error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return false;
     }
   }
@@ -571,7 +583,9 @@ export class GmailService {
 
       return { success: true };
     } catch (error) {
-      logger.error('Gmail disconnect error:', error as any);
+      logger.error('Gmail disconnect error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:
@@ -1075,7 +1089,9 @@ export class GmailService {
         data: tokens.access_token,
       };
     } catch (error) {
-      logger.error('Get valid access token error:', error as any);
+      logger.error('Get valid access token error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return {
         success: false,
         error:

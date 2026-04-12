@@ -373,7 +373,7 @@ export class TagNormalizationService extends BaseService {
               relationId: relation.id,
               from: relation.from_entity_id,
               to: relation.to_entity_id,
-              error: (createResult as any).error,
+              error: createResult.error,
             }
           );
           continue; // Skip soft-delete — preserve original has_tag relation

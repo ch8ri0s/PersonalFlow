@@ -91,9 +91,6 @@ const config = {
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,
 
-    // Signing flags for better reliability
-    signingHashAlgorithms: ['sha256'],
-
     // Type of signature (required for notarization)
     type: 'distribution',
 

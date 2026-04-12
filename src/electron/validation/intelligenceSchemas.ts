@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Intelligence and AI operation validation schemas.
+ */
+import { z } from 'zod';
+import { entityTypeSchema } from './commonSchemas';
+
+// ===== INTELLIGENCE OPERATION SCHEMAS =====
+export const intelligenceGenerateTextSchema = z.object({
+  prompt: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const intelligenceEnrichEntitySchema = z.object({
+  entity_id: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const intelligenceExtractEntitiesSchema = z.object({
+  text: z.string().optional(),
+  html: z.string().optional(),
+  url: z.string().url().optional(),
+  parse_html: z.boolean().optional().default(false),
+  use_llm: z.boolean().optional().default(true),
+  entity_types: z.array(entityTypeSchema).optional(),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const intelligenceGenerateEmbeddingSchema = z.object({
+  text: z.string().min(1),
+  model: z
+    .enum(['all-MiniLM-L6-v2', 'sentence-transformers'])
+    .optional()
+    .default('all-MiniLM-L6-v2'),
+});
+
+export const intelligenceAnalyzeDuplicatesSchema = z.object({
+  entity1: z.record(z.string(), z.any()),
+  entity2: z.record(z.string(), z.any()),
+  use_llm: z.boolean().optional().default(true),
+});
+
+// Extraction queue status schemas
+export const intelligenceExtractionQueueStatusSchema = z.object({});
+
+export const intelligenceExtractionEnqueueSchema = z.object({
+  text: z.string().min(1),
+  entity_types: z.array(z.string()).optional(),
+  context: z.string().optional(),
+  priority: z.number().optional().default(0),
+});
+
+export const intelligenceExtractionCancelSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+export const intelligenceExtractionResultSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+// Embedding Queue Schemas
+export const intelligenceEmbeddingQueueStatusSchema = z.object({});
+
+export const intelligenceEmbeddingEnqueueSchema = z.object({
+  entity_id: z.string().min(1),
+  priority: z.number().int().min(0).max(100).optional().default(0),
+});
+
+export const intelligenceEmbeddingCancelSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+export const intelligenceEmbeddingResultSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+// AI Provider Status
+export const intelligenceAIStatusSchema = z.object({});
+
+// Embedding Coverage Statistics
+export const intelligenceEmbeddingCoverageSchema = z.object({
+  entity_types: z.array(z.string()).optional(),
+});
+
+// Embedding Backfill
+export const intelligenceEmbeddingBackfillSchema = z.object({
+  entity_types: z.array(z.string()).optional(),
+  batch_size: z.number().int().min(1).max(100).optional(),
+  max_total: z.number().int().min(1).max(1000).optional(),
+  priority: z.number().int().min(-10).max(10).optional(),
+});
+
+// ===== AI OPERATION SCHEMAS =====
+export const aiGetLocalModelInfoSchema = z.object({});
+
+export const aiGetStatusSchema = z.object({});
+
+export const aiGenerateEmbeddingSchema = z.object({
+  text: z.string().min(1),
+});
+
+export const aiExtractEntitiesSchema = z.object({
+  text: z.string().optional(),
+  html: z.string().optional(),
+  entity_types: z.array(entityTypeSchema).optional(),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const aiGenerateTextSchema = z.object({
+  prompt: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const aiAnalyzeDuplicatesSchema = z.object({
+  entity1: z.record(z.string(), z.any()),
+  entity2: z.record(z.string(), z.any()),
+  entity_type: entityTypeSchema.optional(),
+});
+
+export const aiEnrichEntitySchema = z.object({
+  entity_id: z.string().min(1),
+  enrichment_type: z.string().optional(),
+});
+
+export const aiParseHtmlSchema = z.object({
+  html: z.string().min(1),
+  url: z.string().url().optional(),
+  parse_type: z.string().optional(),
+});
+
+export const aiGetStatsSchema = z.object({});
+
+// Hardware compatibility check schemas (Story 23.0)
+export const aiCheckHardwareSchema = z.object({});
+export const aiGetHardwareProfileSchema = z.object({});
+export const aiResetHardwareProfileSchema = z.object({});
+export const aiGetPendingHardwareRecommendationSchema = z.object({});
+export const aiGetOllamaStatusSchema = z.object({});
+
+export const intelligenceSchemas = {
+  generateText: intelligenceGenerateTextSchema,
+  enrichEntity: intelligenceEnrichEntitySchema,
+  extractEntities: intelligenceExtractEntitiesSchema,
+  generateEmbedding: intelligenceGenerateEmbeddingSchema,
+  analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,
+  extractionQueueStatus: intelligenceExtractionQueueStatusSchema,
+  extractionEnqueue: intelligenceExtractionEnqueueSchema,
+  extractionCancel: intelligenceExtractionCancelSchema,
+  extractionResult: intelligenceExtractionResultSchema,
+  embeddingQueueStatus: intelligenceEmbeddingQueueStatusSchema,
+  embeddingEnqueue: intelligenceEmbeddingEnqueueSchema,
+  embeddingCancel: intelligenceEmbeddingCancelSchema,
+  embeddingResult: intelligenceEmbeddingResultSchema,
+  aiStatus: intelligenceAIStatusSchema,
+  embeddingCoverage: intelligenceEmbeddingCoverageSchema,
+  embeddingBackfill: intelligenceEmbeddingBackfillSchema,
+};
+
+export const aiSchemas = {
+  getLocalModelInfo: aiGetLocalModelInfoSchema,
+  getStatus: aiGetStatusSchema,
+  generateEmbedding: aiGenerateEmbeddingSchema,
+  extractEntities: aiExtractEntitiesSchema,
+  generateText: aiGenerateTextSchema,
+  analyzeDuplicates: aiAnalyzeDuplicatesSchema,
+  enrichEntity: aiEnrichEntitySchema,
+  parseHtml: aiParseHtmlSchema,
+  getStats: aiGetStatsSchema,
+  checkHardware: aiCheckHardwareSchema,
+  getHardwareProfile: aiGetHardwareProfileSchema,
+  resetHardwareProfile: aiResetHardwareProfileSchema,
+  getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
+  getOllamaStatus: aiGetOllamaStatusSchema,
+};

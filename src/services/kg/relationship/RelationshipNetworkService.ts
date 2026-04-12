@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 
 // Import types from RelationshipService.types
@@ -42,8 +42,8 @@ export class RelationshipNetworkService extends BaseService {
   private crudService: RelationshipCRUDService;
   private stmtCache: Map<string, any> = new Map();
 
-  constructor(db: DatabaseService) {
-    super('RelationshipNetworkService', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipNetworkService', db as any);
     this.crudService = new RelationshipCRUDService(db);
   }
 

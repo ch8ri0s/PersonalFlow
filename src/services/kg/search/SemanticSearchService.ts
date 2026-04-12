@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
@@ -46,11 +46,11 @@ export class SemanticSearchService extends BaseService {
   private relationRepository: RelationRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     transformersService?: TransformersService,
     vectorRepository?: IVectorRepository
   ) {
-    super('SemanticSearchService', db);
+    super('SemanticSearchService', db as any);
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
     this.entityRepository = new EntityRepository(db);

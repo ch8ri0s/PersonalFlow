@@ -6,7 +6,7 @@
  * Loads pending suggestions from ALL source contexts for cross-source dedup.
  */
 import { logger } from '../../../../utils/logger';
-import type { DatabaseService } from '../../../../types/services';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { EntityService } from '../../EntityService.types';
 import type { AISuggestionRepository } from '../../../../repositories/AISuggestionRepository';
 
@@ -17,14 +17,14 @@ export type SkipReason = 'kg_contact' | 'pending_suggestion' | 'blocklist';
 export interface ScanSkipCacheDeps {
   entityService: EntityService;
   suggestionRepository: AISuggestionRepository | null;
-  dbService: DatabaseService | null;
+  dbService: IDatabaseAccess | null;
 }
 
 export class ScanSkipCache {
   private cache: Map<string, SkipReason> = new Map();
   private entityService: EntityService;
   private suggestionRepository: AISuggestionRepository | null;
-  private dbService: DatabaseService | null;
+  private dbService: IDatabaseAccess | null;
 
   constructor(deps: ScanSkipCacheDeps) {
     this.entityService = deps.entityService;
@@ -61,13 +61,13 @@ export class ScanSkipCache {
    */
   private async loadKgEmails(
     entityService: EntityService,
-    dbService: DatabaseService | null
+    dbService: IDatabaseAccess | null
   ): Promise<void> {
     if (dbService && this.loadKgEmailsViaSql(dbService)) return;
     await this.loadKgEmailsViaEntityService(entityService);
   }
 
-  private loadKgEmailsViaSql(dbService: DatabaseService): boolean {
+  private loadKgEmailsViaSql(dbService: IDatabaseAccess): boolean {
     try {
       const rows = dbService
         .prepare(
@@ -137,7 +137,7 @@ export class ScanSkipCache {
   }
 
   /** Load dismissed email blocklist */
-  private loadBlocklist(dbService: DatabaseService | null): void {
+  private loadBlocklist(dbService: IDatabaseAccess | null): void {
     if (!dbService) return;
     try {
       const rows = dbService

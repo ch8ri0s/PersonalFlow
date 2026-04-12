@@ -4,7 +4,8 @@
  * Keeps the main service file under the max-lines lint limit.
  */
 import { logger } from '../../../utils/logger';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityService } from '../EntityService.types';
 import type { DiscoveredContact, ScanProgress } from './GmailScanService.types';
 
@@ -51,7 +52,7 @@ export function buildCompanySummary(
 
 /** Persist scan history record to gmail_scan_history table (Story 5.6 Task 6). */
 export async function saveScanHistory(
-  dbService: DatabaseService | null,
+  dbService: IDatabaseAccess | null,
   scanProgress: ScanProgress | null,
   discoveredCount: number
 ): Promise<void> {

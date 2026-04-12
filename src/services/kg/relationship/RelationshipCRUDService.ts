@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
@@ -43,8 +43,8 @@ export class RelationshipCRUDService extends BaseService {
   private relationRepo: RelationRepository;
   private entityRepo: EntityRepository;
 
-  constructor(db: DatabaseService) {
-    super('RelationshipCRUDService', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipCRUDService', db as any);
     this.validator = new RelationshipValidator(db);
     this.eventEmitter = new RelationshipEventEmitter();
     this.validationHelper = new RelationValidationHelper(

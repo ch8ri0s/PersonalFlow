@@ -75,6 +75,13 @@ export class ElectronAdapter {
       entityEmbeddingService: intelligenceResult.entityEmbeddingService,
     };
 
+    // Standalone services (created before integrations — Gmail plugin needs them)
+    const activityRegistryService = new ActivityRegistryService(
+      (db as any).db ? { db: (db as any).db } : null
+    );
+    const noteFileService = new NoteFileService(options.notesPath);
+    const suggestionRepository = new AISuggestionRepository(db as any);
+
     // Phase 6: Integrations
     const integrations = await initializeIntegrationServices(db, {
       kgEntityService: entityService,
@@ -82,6 +89,8 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       kgSettingsService: settingsService,
       transactionManager,
+      suggestionRepository,
+      activityRegistryService,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies
@@ -118,13 +127,6 @@ export class ElectronAdapter {
       // Story 10.1 C2 fix.
       kgContactRelationService: workflowResult.kgContactRelationService,
     });
-
-    // Standalone services
-    const activityRegistryService = new ActivityRegistryService(
-      (db as any).db ? { db: (db as any).db } : null
-    );
-    const noteFileService = new NoteFileService(options.notesPath);
-    const suggestionRepository = new AISuggestionRepository(db as any);
 
     return {
       infrastructure,

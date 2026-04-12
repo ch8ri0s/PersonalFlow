@@ -6,7 +6,7 @@
  * Observations are immutable records attached to entities.
  */
 
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
 export interface ObservationCreateData {
   id: string;
@@ -23,9 +23,9 @@ export interface ObservationCreateData {
 }
 
 export class ObservationRepository {
-  private db: DatabaseService;
+  private db: IDatabaseAccess;
 
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     this.db = db;
   }
 

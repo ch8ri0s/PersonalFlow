@@ -7,7 +7,7 @@
 import { app } from 'electron';
 import path from 'path';
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
@@ -24,7 +24,7 @@ import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceService
  * Initialize AI and intelligence services
  */
 export async function initializeIntelligenceServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   dependencies: {
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
@@ -48,7 +48,7 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
   } = dependencies;
 
-  const transformersService = new TransformersService(db as any, {
+  const transformersService = new TransformersService(db, {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
     textModel: 'onnx-community/gemma-3-1b-it-ONNX',
@@ -59,7 +59,7 @@ export async function initializeIntelligenceServices(
   logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
   // Initialize AIProviderManager for provider abstraction
-  const aiProviderManager = new AIProviderManager(db as any, {
+  const aiProviderManager = new AIProviderManager(db, {
     preferredProvider: 'auto',
     enableFallback: true,
   });
@@ -98,7 +98,7 @@ export async function initializeIntelligenceServices(
   logger.info('✓ AIProcessManager initialized (worker spawning in background)');
 
   // Initialize RepositoryManager
-  const repositoryManager = new RepositoryManager(db as any);
+  const repositoryManager = new RepositoryManager(db);
   await repositoryManager.initialize();
   logger.info('RepositoryManager initialized');
 
@@ -107,7 +107,7 @@ export async function initializeIntelligenceServices(
 
   // Initialize EntityEmbeddingService
   const entityEmbeddingService = new EntityEmbeddingService(
-    db as any,
+    db,
     transformersService,
     vectorRepository || undefined,
     entityRepository
@@ -120,7 +120,7 @@ export async function initializeIntelligenceServices(
 
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(
-    db as any,
+    db,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,

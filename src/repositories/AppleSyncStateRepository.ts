@@ -16,7 +16,7 @@
  */
 
 import { z } from 'zod';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import type { SyncState } from '../types/sync';
 import {
@@ -38,7 +38,7 @@ import {
  * Provides clean abstraction layer for testability and maintainability.
  */
 export class AppleSyncStateRepository {
-  constructor(private db: DatabaseService) {}
+  constructor(private db: IDatabaseAccess) {}
 
   /**
    * Find sync state by Apple identifier

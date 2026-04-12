@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GmailService } from './GmailService';
 import type { EntityService } from '../EntityService.types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
@@ -46,7 +47,7 @@ export class GmailScanService {
   private progressCallback: ScanProgressCallback | null = null;
   private userEmail: string | null = null;
   private suggestionRepository: AISuggestionRepository | null = null;
-  private dbService: DatabaseService | null = null;
+  private dbService: IDatabaseAccess | null = null;
   private skipCache = new GmailScanSkipCache();
   private auditLogService: AuditLogService | null = null;
   private activityRegistryService: ActivityRegistryService | null = null;
@@ -61,7 +62,7 @@ export class GmailScanService {
 
   setDuplicateDetectionDeps(opts: {
     suggestionRepository?: AISuggestionRepository;
-    dbService?: DatabaseService;
+    dbService?: IDatabaseAccess;
     auditLogService?: AuditLogService;
   }): void {
     if (opts.suggestionRepository)

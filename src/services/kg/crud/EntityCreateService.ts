@@ -8,7 +8,8 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import type { Entity, EntityType, EntityCreateData } from '../../../types/kg';
@@ -52,11 +53,11 @@ export class EntityCreateService extends BaseServiceDB {
   private duplicateSearchService?: DuplicateSearchService;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private validationService: EntityValidationService,
     private cacheService?: EntityCacheService
   ) {
-    super('EntityCreateService', db);
+    super('EntityCreateService', db as any);
   }
 
   /**

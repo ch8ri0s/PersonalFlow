@@ -10,10 +10,8 @@
  * Storage limits: Max 100 entries to prevent unbounded growth.
  */
 import { DatabaseService } from '../../services/BaseService';
-import type {
-  ServiceResult,
-  DatabaseService as DatabaseServiceType,
-} from '../../types/services';
+import type { ServiceResult } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { logger } from '../../utils/logger';
 
@@ -52,8 +50,8 @@ const DEFAULT_FREQUENT_LIMIT = 50;
 const ALLOWED_ENTITY_TYPES = new Set(['Contact', 'Company']);
 
 export class NavigationTrackingService extends DatabaseService {
-  constructor(db: DatabaseServiceType) {
-    super('NavigationTrackingService', db);
+  constructor(db: IDatabaseAccess) {
+    super('NavigationTrackingService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

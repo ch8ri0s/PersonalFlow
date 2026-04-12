@@ -8,7 +8,8 @@
  * Story 6-4: Manage Consent Per Integration
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -46,11 +47,11 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
 
 export class ConsentService extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade,
     private auditLogService?: AuditLogService
   ) {
-    super('ConsentService', db);
+    super('ConsentService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

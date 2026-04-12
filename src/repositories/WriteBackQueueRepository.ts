@@ -10,7 +10,7 @@
  */
 
 import { z } from 'zod';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 
 /**
@@ -67,7 +67,7 @@ export interface WriteBackQueueStats {
  * Write-Back Queue Repository
  */
 export class WriteBackQueueRepository {
-  constructor(private db: DatabaseService) {}
+  constructor(private db: IDatabaseAccess) {}
 
   /**
    * Add a new entry to the write-back queue

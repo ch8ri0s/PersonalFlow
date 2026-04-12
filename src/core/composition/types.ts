@@ -51,8 +51,6 @@ import type { AIProviderManager } from '../../services/ai/AIProviderManager';
 import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 
-import type { GmailService } from '../../services/kg/integrations/GmailService';
-import type { GmailScanService } from '../../services/kg/integrations/GmailScanService';
 import type { LinkedInService } from '../../services/kg/integrations/LinkedInService';
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 import type { PostHogService } from '../../services/kg/integrations/PostHogService';
@@ -158,8 +156,7 @@ export interface IntelligenceServices {
 
 /** Phase 6: Integrations — Electron-only, depends on KG core + settings. */
 export interface IntegrationServices {
-  gmailService: GmailService;
-  gmailScanService: GmailScanService;
+  // Gmail is now managed by GmailPlugin via PluginRegistry (Story 34.2)
   linkedinService: LinkedInService;
   opikService: OpikService;
   postHogService: PostHogService;

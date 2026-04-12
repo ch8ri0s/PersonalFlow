@@ -14,7 +14,7 @@ import {
   EntityUpdateData,
   EntitySearchOptions,
 } from './interfaces/IEntityRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { SecurityValidator } from '../utils/securityValidation';
 import { ValidationError } from '../utils/errors';
@@ -28,7 +28,7 @@ export class EntityRepository
   extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
   implements IEntityRepository
 {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'entities');
   }
 

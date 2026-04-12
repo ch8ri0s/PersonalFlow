@@ -14,7 +14,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
 import type { InsightGeneration } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -25,11 +25,11 @@ export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private searchService: any // Will be injected
   ) {
-    super('InsightsService', db);
+    super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
   }
 

@@ -6,7 +6,7 @@
  * Configuration values are centralized in src/config/ai.config.ts
  */
 
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from '../kg/EntityService.types';
 import { TransformersProvider } from './TransformersProvider';
 import { OllamaProvider } from './OllamaProvider';
@@ -53,7 +53,7 @@ export class AIProviderManager {
   private lastCheckedAt: Date | null = null;
 
   constructor(
-    private db: DatabaseService,
+    private db: IDatabaseAccess,
     config?: AIProviderManagerConfig
   ) {
     this.config = {

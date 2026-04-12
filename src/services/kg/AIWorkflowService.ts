@@ -10,7 +10,7 @@
 /* eslint-disable max-params, sonarjs/cognitive-complexity */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
 import type { Relation } from './RelationshipService.types';
@@ -78,14 +78,14 @@ export class AIWorkflowService extends BaseService {
   private workflowRepo: WorkflowExecutionRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
     private searchService: any, // Will be injected
     private intelligenceService: any, // Will be injected
     private opikService?: OpikService // Optional tracing
   ) {
-    super('AIWorkflowService', db);
+    super('AIWorkflowService', db as any);
     this.transactionManager = new TransactionManager(db);
     this.validationService = new ValidationService();
     this.workflowRepo = new WorkflowExecutionRepository(db);

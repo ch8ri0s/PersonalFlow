@@ -11,7 +11,7 @@
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityService } from '../EntityService.types';
 import type { RelationshipService } from '../RelationshipService.types';
 import type { SearchService } from '../SearchService.types';
@@ -63,14 +63,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
 
   // eslint-disable-next-line max-params -- Dependency injection pattern requires all services
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: EntityService,
     relationshipService: RelationshipService,
     searchService: SearchService,
     transactionManager: TransactionManager,
     platformChecker?: IPlatformChecker // Optional for dependency injection
   ) {
-    super('AppleContactsSyncService', db);
+    super('AppleContactsSyncService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;

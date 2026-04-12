@@ -64,8 +64,11 @@ export function toLegacyServices(electron: ElectronServices): Services {
     conflictDetectionService: electron.integrations
       .conflictDetectionService as any,
     postHogAnalyticsService: electron.integrations.postHogService as any,
-    gmailService: electron.integrations.gmailService as any,
-    gmailScanService: electron.integrations.gmailScanService as any,
+    // Gmail services are now managed by GmailPlugin (Story 34.2).
+    // Handlers that previously read services.gmailService will get null,
+    // which they already handle gracefully with null-checks.
+    gmailService: null,
+    gmailScanService: null,
     linkedInService: electron.integrations.linkedinService as any,
     analyticsService: null, // deprecated
     connectorAnalytics: electron.connectorAnalytics as any,

@@ -13,7 +13,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { HTMLParserService } from '../HTMLParserService';
 import type { StructuredOutputValidator } from '../StructuredOutputValidator';
@@ -66,8 +66,8 @@ export class EntityExtractionService extends BaseService {
   private readonly suggestionService?: SuggestionApprovalService;
   private readonly extractionQueue: ExtractionQueue;
 
-  constructor(db: DatabaseService, dependencies: ServiceDependencies) {
-    super('EntityExtractionService', db);
+  constructor(db: IDatabaseAccess, dependencies: ServiceDependencies) {
+    super('EntityExtractionService', db as any);
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
     this.aiProvider = dependencies.aiProvider;

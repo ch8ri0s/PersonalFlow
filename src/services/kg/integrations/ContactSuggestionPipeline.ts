@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger';
 import { SuggestionScoringService } from './SuggestionScoringService';
 import { NameParser } from './NameParser';
 import { ContactClassifier } from './ContactClassifier';
-import type { DiscoveredContact } from './GmailScanService.types';
+import type { DiscoveredContact } from './scanning/types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 

@@ -8,7 +8,8 @@
  * Epic A4.1
  */
 
-import type { DatabaseService } from '../types/services';
+import type BetterSqlite3 from 'better-sqlite3';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
 export interface WorkflowExecution {
   id: string;
@@ -24,10 +25,10 @@ export interface WorkflowExecution {
 }
 
 export class WorkflowExecutionRepository {
-  private db: any;
+  private db: BetterSqlite3.Database;
 
-  constructor(dbService: DatabaseService) {
-    this.db = (dbService as any).db;
+  constructor(dbService: IDatabaseAccess) {
+    this.db = dbService.db;
   }
 
   ensureTables(): void {

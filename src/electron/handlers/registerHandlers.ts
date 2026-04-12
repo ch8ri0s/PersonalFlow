@@ -29,7 +29,7 @@ import { registerContactIntelligenceHandlers } from './migrated/contactIntellige
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 import { registerLinkedInHandlers } from './migrated/linkedinHandlers';
-import { registerGmailHandlers } from './migrated/gmailHandlers';
+// Gmail handlers are registered by GmailPlugin via PluginRegistry (Story 34.2)
 import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
@@ -52,7 +52,6 @@ import {
 import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
-import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
 import {
   registerPrivacyHandlers,
   getSharedAuditLogService,
@@ -63,9 +62,7 @@ import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
-import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
-import { GmailScanAdapter } from '../../services/kg/integrations/scanning/adapters/GmailScanAdapter';
-import { ScanSkipCache } from '../../services/kg/integrations/scanning/ScanSkipCache';
+// GmailScanAdapter is now managed by GmailPlugin — no longer imported here
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -181,40 +178,7 @@ function registerIntegrationHandlers(
     registerLinkedInHandlers,
     services
   );
-  registerAndLog('Gmail handlers', factory, registerGmailHandlers, services);
-
-  // Register generic data source handlers for Gmail (Story 5.10)
-  if (services.gmailService && services.kgEntityService) {
-    try {
-      const gmailAdapter = new GmailScanAdapter(
-        services.gmailService,
-        services.kgEntityService
-      );
-      const skipCache = new ScanSkipCache({
-        entityService: services.kgEntityService,
-        suggestionRepository: services.suggestionRepository,
-        dbService: services.db,
-      });
-      const gmailOrchestrator = new DataSourceScanOrchestrator(gmailAdapter, {
-        skipCache,
-      });
-      // Story 15.3: Wire activity registry into orchestrator
-      if (services.activityRegistryService) {
-        gmailOrchestrator.setActivityRegistry(services.activityRegistryService);
-      }
-      const beforeCount = factory.getMetrics().totalHandlers;
-      registerDataSourceHandlers(factory, services, 'gmail', gmailOrchestrator);
-      const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-      logger.info(
-        `  ✓ Data source handlers (gmail): ${handlerCount} channels registered`
-      );
-    } catch (error) {
-      logger.warn(
-        'Failed to register generic data source handlers for gmail:',
-        error as Error
-      );
-    }
-  }
+  // Gmail handlers are registered by GmailPlugin.onLoad() via PluginRegistry (Story 34.2)
 
   registerAndLog(
     'Mac Contact handlers',

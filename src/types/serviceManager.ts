@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { DatabaseService, OpikService } from './services';
+import { OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
+import type { IDatabaseAccess } from './IDatabaseAccess';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 import type { GmailScanService } from '../services/kg/integrations/GmailScanService';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
@@ -18,7 +19,7 @@ import type { PluginRegistry } from '../plugins/core/PluginRegistry';
  */
 export interface Services {
   // Core Infrastructure
-  db: DatabaseService | null;
+  db: IDatabaseAccess | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT

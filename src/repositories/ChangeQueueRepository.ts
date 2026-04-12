@@ -7,11 +7,11 @@
  */
 
 import { logger } from '../utils/logger';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { DetectedChange } from '../types/sync';
 
 export class ChangeQueueRepository {
-  constructor(private db: DatabaseService) {}
+  constructor(private db: IDatabaseAccess) {}
 
   /**
    * Save a detected change to the queue

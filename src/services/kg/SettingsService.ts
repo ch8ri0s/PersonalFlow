@@ -2,7 +2,7 @@
 /* eslint-disable max-lines -- Settings service requires comprehensive settings, preferences, and consent management */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
@@ -98,11 +98,11 @@ export class SettingsService extends BaseService {
   private transactionManager?: any;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     transactionManager?: any // Optional for now to maintain backward compatibility
   ) {
-    super('SettingsService', db);
+    super('SettingsService', db as any);
     this.transactionManager = transactionManager;
   }
 

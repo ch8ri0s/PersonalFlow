@@ -15,7 +15,8 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type {
   Entity,
   EntityType,
@@ -46,13 +47,13 @@ export type { DuplicateCheckCreateResult } from './EntityCreateService';
 
 export class EntityCRUDFacade extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private createService: EntityCreateService,
     private readService: EntityReadService,
     private updateService: EntityUpdateService,
     private lifecycleService: EntityLifecycleService
   ) {
-    super('EntityCRUDFacade', db);
+    super('EntityCRUDFacade', db as any);
   }
 
   protected async initializeService(): Promise<void> {

@@ -14,7 +14,7 @@ import type {
   ScanPage,
   ScanErrorCategory,
 } from '../DataSourceScanAdapter';
-import type { DiscoveredContact } from '../../GmailScanService.types';
+import type { DiscoveredContact } from '../types';
 import type { CompanyExtractionService } from '../../CompanyExtractionService';
 
 /** A single row of pre-parsed CSV data. */

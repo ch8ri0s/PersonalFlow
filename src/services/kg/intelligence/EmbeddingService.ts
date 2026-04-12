@@ -14,7 +14,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
 import type { EmbeddingOptions } from '../IntelligenceService.types';
@@ -37,12 +37,12 @@ export class EmbeddingService extends BaseService {
   private queue: EmbeddingQueue;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private aiProvider?: AIProviderManager, // AI provider abstraction
     private entityRepository?: IEntityRepository
   ) {
-    super('EmbeddingService', db);
+    super('EmbeddingService', db as any);
     this.queue = new EmbeddingQueue();
   }
 

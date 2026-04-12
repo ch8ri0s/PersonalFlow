@@ -374,6 +374,9 @@ async function shutdownIntegrationServices(services: Services): Promise<void> {
   ) {
     await services.opikService.flush();
   }
+  if (services.pluginRegistry) {
+    await services.pluginRegistry.unloadAll();
+  }
 }
 
 /**

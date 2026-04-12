@@ -20,10 +20,17 @@ interface PluginEntry {
  * - Error isolation — one plugin's failure never blocks another
  * - Cross-plugin discovery via getConnector()
  */
+const VALID_PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+
 export class PluginRegistry {
   private plugins = new Map<string, PluginEntry>();
 
   register(plugin: IConnectorPlugin): void {
+    if (!VALID_PLUGIN_NAME.test(plugin.name)) {
+      throw new Error(
+        `Invalid plugin name "${plugin.name}". Names must be lowercase alphanumeric with hyphens (e.g. "gmail", "apple-contacts").`
+      );
+    }
     this.plugins.set(plugin.name, { plugin, status: 'registered' });
   }
 
@@ -105,7 +112,8 @@ export class PluginRegistry {
     }
   }
 
-  clear(): void {
+  async clear(): Promise<void> {
+    await this.unloadAll();
     this.plugins.clear();
   }
 }

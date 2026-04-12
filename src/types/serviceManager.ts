@@ -9,6 +9,7 @@ import type { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
+import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 
 /**
  * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
@@ -66,6 +67,9 @@ export interface Services {
   // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
   networkStatusService: NetworkStatusService | null; // NetworkStatusService - network connectivity detection
   offlineQueueService: OfflineQueueService | null; // OfflineQueueService - queues operations when offline
+
+  // PLUGIN REGISTRY (Story 34.1)
+  pluginRegistry: PluginRegistry | null; // PluginRegistry - architectural plugin isolation
 
   // ACTIVITY REGISTRY SERVICE (Story 15.1)
   activityRegistryService: ActivityRegistryService | null; // ActivityRegistryService - workflow activity tracking

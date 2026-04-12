@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
@@ -37,7 +37,7 @@ import { createPluginContext } from '../../plugins/core/PluginContextFactory';
  * Initialize integration services
  */
 export async function initializeIntegrationServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   dependencies: {
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
@@ -84,7 +84,7 @@ export async function initializeIntegrationServices(
   const opikService = new OpikService(kgEntityService, kgSettingsService);
   const postHogService = new PostHogService();
   const appleSyncService = new AppleContactsSyncService(
-    db as any,
+    db,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -93,8 +93,8 @@ export async function initializeIntegrationServices(
   );
   appleSyncService.setSettingsService(kgSettingsService);
   // Story 9-2: Change detection services
-  const appleSyncStateRepo = new AppleSyncStateRepository(db as any);
-  const changeQueueRepo = new ChangeQueueRepository(db as any);
+  const appleSyncStateRepo = new AppleSyncStateRepository(db);
+  const changeQueueRepo = new ChangeQueueRepository(db);
   const changeDetector = new MacContactsChangeDetector(
     (appleSyncService as any).getMacContactsBridge?.() || {
       getChanges: async () => ({ contacts: [], deletes: [] }),
@@ -118,7 +118,7 @@ export async function initializeIntegrationServices(
   });
 
   // Story 9-3: Write-back and conflict services
-  const writeBackQueueRepo = new WriteBackQueueRepository(db as any);
+  const writeBackQueueRepo = new WriteBackQueueRepository(db);
   const writeBackQueueService = new WriteBackQueueService(
     writeBackQueueRepo,
     appleSyncStateRepo
@@ -128,7 +128,7 @@ export async function initializeIntegrationServices(
     appleSyncStateRepo
   );
 
-  const navigationTrackingService = new NavigationTrackingService(db as any);
+  const navigationTrackingService = new NavigationTrackingService(db);
 
   // --- Core services (NOT plugin candidates — stay here permanently) ---
   const networkStatusService = new NetworkStatusService();
@@ -150,7 +150,7 @@ export async function initializeIntegrationServices(
   await autoSyncScheduler.start();
 
   // Story 34-1: Plugin registry — plugins register here, loadAll() reads
-  // settings.plugins.{name}.enabled to decide which to activate.
+  // plugin.{name}.enabled to decide which to activate.
   // No plugins are registered yet — Gmail/LinkedIn migration is Stories 34.2/35.1.
   const pluginRegistry = new PluginRegistry();
   await pluginRegistry.loadAll((pluginName) =>

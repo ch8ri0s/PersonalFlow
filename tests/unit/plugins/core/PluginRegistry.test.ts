@@ -60,6 +60,37 @@ describe('PluginRegistry', () => {
       registry.register(second);
       expect(registry.getPlugin('gmail')!.plugin).toBe(second);
     });
+
+    it('rejects empty plugin name', () => {
+      const plugin = createMockPlugin('');
+      // Override name since createMockPlugin sets it
+      Object.defineProperty(plugin, 'name', { value: '' });
+      expect(() => registry.register(plugin)).toThrow('Invalid plugin name');
+    });
+
+    it('rejects plugin name containing dots', () => {
+      const plugin = createMockPlugin('a.b');
+      Object.defineProperty(plugin, 'name', { value: 'a.b' });
+      expect(() => registry.register(plugin)).toThrow('Invalid plugin name');
+    });
+
+    it('rejects plugin name containing slashes', () => {
+      const plugin = createMockPlugin('../../admin');
+      Object.defineProperty(plugin, 'name', { value: '../../admin' });
+      expect(() => registry.register(plugin)).toThrow('Invalid plugin name');
+    });
+
+    it('rejects plugin name starting with a number', () => {
+      const plugin = createMockPlugin('3gmail');
+      Object.defineProperty(plugin, 'name', { value: '3gmail' });
+      expect(() => registry.register(plugin)).toThrow('Invalid plugin name');
+    });
+
+    it('accepts hyphenated lowercase names', () => {
+      const plugin = createMockPlugin('apple-contacts');
+      registry.register(plugin);
+      expect(registry.getPlugin('apple-contacts')).toBeDefined();
+    });
   });
 
   describe('getPlugin()', () => {
@@ -330,10 +361,21 @@ describe('PluginRegistry', () => {
   // -----------------------------------------------------------------------
 
   describe('clear()', () => {
-    it('removes all plugins', () => {
+    it('removes all plugins', async () => {
       registry.register(createMockPlugin('gmail'));
       registry.register(createMockPlugin('linkedin'));
-      registry.clear();
+      await registry.clear();
+      expect(registry.listPlugins()).toEqual([]);
+    });
+
+    it('calls onUnload for loaded plugins before clearing', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(true));
+      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
+
+      await registry.clear();
+      expect(plugin.onUnload).toHaveBeenCalled();
       expect(registry.listPlugins()).toEqual([]);
     });
   });

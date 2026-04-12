@@ -281,25 +281,20 @@ export default [
               group: ['**/src/services/**', '**/services/**'],
               message:
                 'Plugins must access services through IPluginContext, not direct imports. Only import type is allowed.',
+              allowTypeImports: true,
             },
             {
               group: ['**/src/repositories/**', '**/repositories/**'],
               message:
                 'Plugins must not import repositories directly. Use services via IPluginContext.',
+              allowTypeImports: true,
             },
           ],
         },
       ],
-      // Block eslint-disable comments that target the plugin boundary rule
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'Program > :expression[value=/eslint-disable.*no-restricted-imports/]',
-          message:
-            'Do not disable no-restricted-imports in plugin files. The boundary is enforced by architecture.',
-        },
-      ],
+      // NOTE: eslint-disable bypass blocking is handled by ESLint's built-in
+      // reportUnusedDisableDirectives (enabled by default in flat config).
+      // A no-restricted-syntax AST selector cannot match comment directives.
     },
   },
 

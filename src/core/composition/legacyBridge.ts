@@ -76,6 +76,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
       .navigationTrackingService as any,
     networkStatusService: electron.integrations.networkStatusService as any,
     offlineQueueService: electron.integrations.offlineQueueService as any,
+    pluginRegistry: electron.integrations.pluginRegistry,
 
     // Activity & Notes
     activityRegistryService: electron.activityRegistryService as any,

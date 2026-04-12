@@ -6,7 +6,7 @@ This file provides guidance to Claude Code when working with PersonalFLOW.
 
 PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure (3 core tables: entities, relations, observations).
 
-**Stack**: Electron 40 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
+**Stack**: Electron 41 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
 
 **Architecture**: 7 service facades + factory-pattern IPC handlers (43 files) + repository pattern
 
@@ -97,6 +97,19 @@ Channels: `kg:entity:*`, `kg:relation:*`, `kg:search:*`, `kg:workflow:*`, `kg:se
 ```
 
 The extension communicates with a local HTTP server in `src/electron/linkedinApiServer.ts` via `/api/linkedin/*` routes. Auth uses a per-session token fetched from `/api/linkedin/auth` (restricted to `chrome-extension://` origins).
+
+### Plugin System
+
+```
+/src/plugins/
+  core/
+    types.ts                    # IConnectorPlugin, IPluginContext, ConnectorResult, PluginStatus
+    PluginRegistry.ts           # Register, lifecycle, error isolation, enable/disable
+    PluginContextFactory.ts     # Builds IPluginContext from ElectronServices
+    index.ts                    # Re-exports
+```
+
+Plugins access core services ONLY through `IPluginContext` — direct imports from `src/services/` or `src/repositories/` are blocked by ESLint (`no-restricted-imports`). `src/plugins/core/` is exempt (it defines the infrastructure). Gmail/LinkedIn migration to plugins is Stories 34.2/35.1.
 
 ### Database
 

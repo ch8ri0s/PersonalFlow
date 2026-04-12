@@ -757,12 +757,12 @@
     "linkedInIntegration": "Intégration LinkedIn",
     "linkedinExtension": {
       "openExtensionFolder": "Ouvrir le dossier de l'extension",
-      "sideloadInstructions": "Chargez l'extension dans votre navigateur via chrome://extensions \u2192 Charger l'extension non empaquetée",
       "extensionDescription": "Capturez des profils LinkedIn en navigant",
       "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
       "extensionConnected": "Extension connectée",
-      "checkConnection": "Vérifier la connexion"
+      "sideloadingGuide": "Guide d'installation de l'extension Chrome"
     },
+    "gmailHelp": "Guide de connexion Gmail",
     "integrations": {
       "macContacts": {
         "title": "Contacts Apple",

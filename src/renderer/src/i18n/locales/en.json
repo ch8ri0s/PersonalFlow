@@ -1059,12 +1059,12 @@
     "linkedInIntegration": "LinkedIn Integration",
     "linkedinExtension": {
       "openExtensionFolder": "Open Extension Folder",
-      "sideloadInstructions": "Load the extension in your browser via chrome://extensions \u2192 Load unpacked",
       "extensionDescription": "Capture LinkedIn profiles while browsing",
       "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
       "extensionConnected": "Extension Connected",
-      "checkConnection": "Check Connection"
+      "sideloadingGuide": "Chrome extension sideloading guide"
     },
+    "gmailHelp": "Gmail connection guide",
     "integrations": {
       "macContacts": {
         "title": "Apple Contacts",

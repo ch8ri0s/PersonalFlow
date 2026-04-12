@@ -60,6 +60,7 @@ const config = {
   // Global ASAR unpacking (for all platforms)
   asarUnpack: [
     '**/*.node',
+    '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
     '**/database/migrations/**/*'
   ],
@@ -140,6 +141,7 @@ const config = {
   win: {
     icon: isDevelopment ? 'assets/icon-dev.ico' : 'assets/icon.ico',
     target: 'nsis',
+    verifyUpdateCodeSignature: true,
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',

@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { aiClient } from '../../ipc/clients';
+import { aiClient, aiEvents } from '../../ipc/clients';
 
 export interface HardwareProfileData {
   totalRamGb: number;
@@ -73,15 +73,10 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
   useEffect(() => {
     let isMounted = true;
 
-    // Listen for live IPC events. window.kg.on may return undefined if the
-    // channel is not in the preload allowlist — guard the cleanup.
-    const unsubscribe = window.kg.on(
-      'ai:hardware-recommendation',
-      (data: any) => {
-        if (!isMounted) return;
-        setProfile(transformBackendProfile(data));
-      }
-    );
+    const unsubscribe = aiEvents.on('hardware-recommendation', (data) => {
+      if (!isMounted) return;
+      setProfile(transformBackendProfile(data));
+    });
 
     // Poll for pending recommendation (P-3: event may have fired before mount)
     aiClient
@@ -98,9 +93,7 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
 
     return () => {
       isMounted = false;
-      if (typeof unsubscribe === 'function') {
-        unsubscribe();
-      }
+      unsubscribe();
     };
   }, []);
 

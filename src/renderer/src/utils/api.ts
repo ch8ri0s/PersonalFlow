@@ -27,6 +27,7 @@ export const api = {
 
   /**
    * Register event listeners
+   * @deprecated Use typed event clients from `@/ipc/clients` instead (e.g. `exportEvents.on(...)`)
    */
   on: (
     channel: string,

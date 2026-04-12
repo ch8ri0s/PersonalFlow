@@ -4,7 +4,8 @@
  * Story 6-7: Export Contact Graph
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { exportClient } from '../../ipc/clients';
+import { exportClient, exportEvents } from '../../ipc/clients';
+import { useIPCEvent } from '../../ipc/hooks/useIPCEvent';
 
 export type ExportFormat = 'vcard' | 'csv';
 
@@ -78,14 +79,9 @@ export function useExport(): UseExportReturn {
   }, []);
 
   // Listen for progress events
-  useEffect(() => {
-    const cleanup = window.kg.on('export:progress', (data: ExportProgress) => {
-      setProgress(data);
-    });
-    return () => {
-      if (cleanup) cleanup();
-    };
-  }, []);
+  useIPCEvent(exportEvents, 'progress', (data) => {
+    setProgress(data);
+  });
 
   const exportContacts = useCallback(
     async (contactIds: string[]) => {

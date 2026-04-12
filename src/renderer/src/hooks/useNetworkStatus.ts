@@ -9,7 +9,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from './app/useToast';
 import { useTranslation } from './app/useTranslation';
-import { appClient } from '../ipc/clients';
+import { appClient, appEvents } from '../ipc/clients';
+import { useIPCEvent } from '../ipc/hooks/useIPCEvent';
 
 export interface UseNetworkStatusReturn {
   isOnline: boolean;
@@ -41,33 +42,22 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
     fetchStatus();
   }, [fetchStatus]);
 
-  useEffect(() => {
-    const unsubscribe = window.kg.on(
-      'app:networkStatusChanged',
-      (data?: { is_online: boolean }) => {
-        if (data) {
-          const newStatus = data.is_online;
-          const wasOffline = wasOfflineRef.current;
+  useIPCEvent(appEvents, 'app:networkStatusChanged', (data) => {
+    if (data) {
+      const newStatus = data.is_online;
+      const wasOffline = wasOfflineRef.current;
 
-          setIsOnline(newStatus);
-          wasOfflineRef.current = !newStatus;
+      setIsOnline(newStatus);
+      wasOfflineRef.current = !newStatus;
 
-          // Show toast when coming back online after being offline (AC #3)
-          if (newStatus && wasOffline) {
-            toast.success(tOffline('syncResuming'), {
-              duration: 3000,
-            });
-          }
-        }
+      // Show toast when coming back online after being offline (AC #3)
+      if (newStatus && wasOffline) {
+        toast.success(tOffline('syncResuming'), {
+          duration: 3000,
+        });
       }
-    );
-
-    return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
-    };
-  }, [tOffline, toast]);
+    }
+  });
 
   return { isOnline, isLoading };
 }

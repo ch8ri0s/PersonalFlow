@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { logger } from '../../utils/logger';
+import { appEvents } from '../../ipc/clients';
 
 interface ServiceReadinessStatus {
   ready: boolean;
@@ -272,16 +273,14 @@ export function useServiceReadiness() {
     checkWithRetry();
 
     // Also listen for the services-ready event as a backup
-    const unsubscribe = window.kg.on('services-ready', handleServicesReady);
+    const unsubscribe = appEvents.on('services-ready', handleServicesReady);
 
     return () => {
       isMounted = false;
       if (retryTimer) {
         clearTimeout(retryTimer);
       }
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      unsubscribe();
     };
   }, [checkServicesReady]);
 

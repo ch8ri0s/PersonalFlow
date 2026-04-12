@@ -77,15 +77,20 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'download-progress',
   'data-changed',
   'linkedin:profileCandidates',
+  'linkedin:progress',
+  'linkedin:debug',
+  'linkedin:contact-imported',
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',
-  'linkedin:contact-imported',
   'ai:hardware-recommendation',
+  'company:bulkEnrichmentProgress',
 ]);
+
+const VALID_EVENT_CHANNEL_PREFIXES = ['datasource:'] as const;
 
 function isAllowedChannel(channel: string): boolean {
   if (!channel || typeof channel !== 'string') return false;
@@ -98,7 +103,11 @@ function isAllowedChannel(channel: string): boolean {
 
 function isValidEventChannel(channel: string): boolean {
   if (!channel || typeof channel !== 'string') return false;
-  return VALID_EVENT_CHANNELS.has(channel);
+  if (VALID_EVENT_CHANNELS.has(channel)) return true;
+  for (const prefix of VALID_EVENT_CHANNEL_PREFIXES) {
+    if (channel.startsWith(prefix)) return true;
+  }
+  return false;
 }
 
 /* eslint-disable no-console */

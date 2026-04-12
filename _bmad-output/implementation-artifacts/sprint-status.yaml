@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-10
+last_updated: 2026-04-11
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -330,7 +330,7 @@ development_status:
 
   # Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction (4 stories)
   epic-34: in-progress
-  34-1-plugin-core-infrastructure: ready-for-dev
+  34-1-plugin-core-infrastructure: review
   34-2-gmail-plugin-extraction: ready-for-dev
   34-3-end-to-end-validation: ready-for-dev
   34-4-iplugincontext-validation-against-linkedin-requirements: ready-for-dev

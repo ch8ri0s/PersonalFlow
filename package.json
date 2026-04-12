@@ -391,7 +391,10 @@
   },
   "overrides": {
     "node-fetch": "3.3.2",
-    "isbinaryfile": "5.0.7"
+    "isbinaryfile": "5.0.7",
+    "@rushstack/node-core-library": {
+      "ajv": ">=8.18.0"
+    }
   },
   "build": {
     "appId": "com.personalflow.crm",

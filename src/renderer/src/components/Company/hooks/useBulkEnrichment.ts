@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
-import { companyClient } from '../../../ipc/clients';
+import { companyClient, companyEvents } from '../../../ipc/clients';
 
 interface BulkEnrichmentProgress {
   total: number;
@@ -41,14 +41,12 @@ const useProgressListener = (
       }
     };
 
-    const unsubscribe = window.kg.on(
-      'company:bulkEnrichmentProgress',
+    const unsubscribe = companyEvents.on(
+      'bulkEnrichmentProgress',
       handleProgress
     );
     return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      unsubscribe();
     };
   }, [
     isOpen,

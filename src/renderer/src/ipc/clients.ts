@@ -28,6 +28,14 @@ import {
   type IPCClientConfig,
   type ServiceResult,
 } from './createIPCClient';
+import { createIPCEventClient } from './createIPCEventClient';
+import type { UpdateEvents } from './events/updateEvents';
+import type { ExportEvents } from './events/exportEvents';
+import type { AppEvents } from './events/appEvents';
+import type { LinkedInEvents } from './events/linkedinEvents';
+import type { CompanyEvents } from './events/companyEvents';
+import type { AIEvents } from './events/aiEvents';
+import type { DatasourceScanEvents } from './events/datasourceEvents';
 import type {
   ContactOperations,
   ContactEntityOperations,
@@ -672,5 +680,51 @@ export function createCustomDirectClient<TOperations extends object>(
   return createDirectIPCClient<TOperations>(apiPath, {
     ...defaultConfig,
     ...config,
+  });
+}
+
+// =============================================================================
+// Event Clients (push events from main process)
+// =============================================================================
+
+/** Update lifecycle events (top-level channels) */
+export const updateEvents = createIPCEventClient<UpdateEvents>();
+
+/** Export progress events (prefix: 'export') */
+export const exportEvents = createIPCEventClient<ExportEvents>({
+  channelPrefix: 'export',
+});
+
+/** App-level events (top-level channels) */
+export const appEvents = createIPCEventClient<AppEvents>();
+
+/** LinkedIn events (prefix: 'linkedin') */
+export const linkedinEvents = createIPCEventClient<LinkedInEvents>({
+  channelPrefix: 'linkedin',
+});
+
+/** Company events (prefix: 'company') */
+export const companyEvents = createIPCEventClient<CompanyEvents>({
+  channelPrefix: 'company',
+});
+
+/** AI events (prefix: 'ai') */
+export const aiEvents = createIPCEventClient<AIEvents>({
+  channelPrefix: 'ai',
+});
+
+/**
+ * Create a datasource scan event client for a specific source.
+ * Dynamic prefix: `datasource:${sourceId}`
+ *
+ * @example
+ * ```typescript
+ * const gmailEvents = createDatasourceEvents('gmail');
+ * gmailEvents.on('scan:progress', (data) => { ... });
+ * ```
+ */
+export function createDatasourceEvents(sourceId: string) {
+  return createIPCEventClient<DatasourceScanEvents>({
+    channelPrefix: `datasource:${sourceId}`,
   });
 }

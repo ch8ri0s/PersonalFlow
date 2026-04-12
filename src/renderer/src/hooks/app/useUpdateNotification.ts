@@ -5,7 +5,7 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
-import { versionDirectClient } from '../../ipc/clients';
+import { versionDirectClient, updateEvents } from '../../ipc/clients';
 
 export interface UpdateInfo {
   version: string;
@@ -40,48 +40,52 @@ export function useUpdateNotification() {
   useEffect(() => {
     const cleanups: Array<() => void> = [];
 
-    const offAvailable = window.kg.on('update-available', (data: any) => {
-      setUpdateInfo({
-        version: data?.version ?? '',
-        releaseNotes: data?.releaseNotes,
-        releaseDate: data?.releaseDate,
-      });
-      setIsVisible(true);
-      setIsReady(false);
-    });
-    cleanups.push(offAvailable);
+    cleanups.push(
+      updateEvents.on('update-available', (data) => {
+        setUpdateInfo({
+          version: data?.version ?? '',
+          releaseNotes: data?.releaseNotes,
+          releaseDate: data?.releaseDate,
+        });
+        setIsVisible(true);
+        setIsReady(false);
+      })
+    );
 
-    const offProgress = window.kg.on('download-progress', (data: any) => {
-      setIsDownloading(true);
-      setDownloadProgress(data?.percent ?? 0);
-      setDownloadSpeed(data?.bytesPerSecond ?? 0);
-    });
-    cleanups.push(offProgress);
+    cleanups.push(
+      updateEvents.on('download-progress', (data) => {
+        setIsDownloading(true);
+        setDownloadProgress(data?.percent ?? 0);
+        setDownloadSpeed(data?.bytesPerSecond ?? 0);
+      })
+    );
 
-    const offDownloaded = window.kg.on('update-downloaded', (data: any) => {
-      setIsDownloading(false);
-      setDownloadProgress(100);
-      setIsReady(true);
-      setIsVisible(true);
-      setErrorMessage(null);
-      if (data?.version) {
-        setUpdateInfo((prev) => ({
-          ...(prev ?? { version: '' }),
-          version: data.version,
-        }));
-      }
-    });
-    cleanups.push(offDownloaded);
+    cleanups.push(
+      updateEvents.on('update-downloaded', (data) => {
+        setIsDownloading(false);
+        setDownloadProgress(100);
+        setIsReady(true);
+        setIsVisible(true);
+        setErrorMessage(null);
+        if (data?.version) {
+          setUpdateInfo((prev) => ({
+            ...(prev ?? { version: '' }),
+            version: data.version,
+          }));
+        }
+      })
+    );
 
-    const offError = window.kg.on('update-error', (data: any) => {
-      setIsDownloading(false);
-      setIsInstalling(false);
-      setErrorMessage(data?.error ?? 'An unknown error occurred');
-      logger.error('Update error received:', {
-        error: data?.error ?? 'unknown',
-      });
-    });
-    cleanups.push(offError);
+    cleanups.push(
+      updateEvents.on('update-error', (data) => {
+        setIsDownloading(false);
+        setIsInstalling(false);
+        setErrorMessage(data?.error ?? 'An unknown error occurred');
+        logger.error('Update error received:', {
+          error: data?.error ?? 'unknown',
+        });
+      })
+    );
 
     return () => {
       cleanups.forEach((cleanup) => cleanup());

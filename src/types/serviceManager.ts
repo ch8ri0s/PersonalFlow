@@ -8,6 +8,7 @@ import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 import type { NoteFileService } from '../services/kg/NoteFileService';
+import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
 
 /**
  * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
@@ -71,6 +72,9 @@ export interface Services {
 
   // NOTE FILE SERVICE (Story 17.1) — notes stored as .md files on disk
   noteFileService: NoteFileService | null;
+
+  // ENTITY PROJECTION SERVICE (Architecture Correction Step 3)
+  entityProjectionService: EntityProjectionService | null;
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

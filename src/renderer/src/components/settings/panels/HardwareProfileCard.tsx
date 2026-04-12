@@ -21,6 +21,7 @@ import {
   type HardwareProfileData,
   transformBackendProfile,
 } from '../../../hooks/ai/useHardwareRecommendation';
+import { aiClient } from '../../../ipc/clients';
 
 interface HardwareProfileCardProps {
   dataTestId?: string;
@@ -61,7 +62,7 @@ const HardwareProfileCard: FC<HardwareProfileCardProps> = ({ dataTestId }) => {
 
   const fetchProfile = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('ai:getHardwareProfile');
+      const result = (await aiClient.getHardwareProfile()) as any;
       if (result?.success && result.data) {
         setProfile(transformBackendProfile(result.data));
       } else {
@@ -76,7 +77,7 @@ const HardwareProfileCard: FC<HardwareProfileCardProps> = ({ dataTestId }) => {
 
   const fetchOllamaStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('ai:getOllamaStatus');
+      const result = (await aiClient.getOllamaStatus()) as any;
       if (result?.success && result.data) {
         setOllamaStatus(result.data);
       }
@@ -94,8 +95,8 @@ const HardwareProfileCard: FC<HardwareProfileCardProps> = ({ dataTestId }) => {
     setRerunning(true);
     setRerunError(null);
     try {
-      await window.kg.invoke('ai:resetHardwareProfile');
-      const checkResult = await window.kg.invoke('ai:checkHardware');
+      await aiClient.resetHardwareProfile();
+      const checkResult = (await aiClient.checkHardware()) as any;
       if (!checkResult?.success) {
         const code = checkResult?.code as string | undefined;
         const errorKey =

@@ -20,7 +20,7 @@ export function registerContactIntelligenceHandlers(
 
     handler: async (params: any) => {
       logger.debug('Intelligence: Auto-tagging contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
       });
 
       if (!services.kgIntelligenceService || !services.kgEntityService) {
@@ -29,7 +29,7 @@ export function registerContactIntelligenceHandlers(
 
       // Get contact entity
       const contactResult = await services.kgEntityService.getEntity(
-        params.contactId
+        params.contact_id
       );
 
       if (!contactResult.success || !contactResult.data) {
@@ -72,7 +72,7 @@ export function registerContactIntelligenceHandlers(
       return {
         success: true,
         data: {
-          contact_id: params.contactId,
+          contact_id: params.contact_id,
           suggested_tags: suggestedTags || [],
           confidence: extractResult.data.confidence || 0.5,
         },

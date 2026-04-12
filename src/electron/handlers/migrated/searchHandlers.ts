@@ -101,7 +101,7 @@ function registerAdvancedSearchHandlers(
       logger.debug('Full-text search', params);
       const result = await services.kgSearchService?.fullTextSearch(
         params.query,
-        params.entityTypes as any
+        params.entity_types as any
       );
       if (!result) {
         throw new Error('Search service not available');
@@ -184,9 +184,9 @@ function registerNetworkHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Finding path between entities', {
-        from: params.fromEntityId,
-        to: params.toEntityId,
-        maxDepth: params.maxDepth,
+        from_entity_id: params.from_entity_id,
+        to_entity_id: params.to_entity_id,
+        max_depth: params.max_depth,
       });
 
       if (!services.kgSearchService) {
@@ -198,9 +198,9 @@ function registerNetworkHandlers(
       }
 
       return await services.kgSearchService.findPath(
-        params.fromEntityId,
-        params.toEntityId,
-        params.maxDepth
+        params.from_entity_id,
+        params.to_entity_id,
+        params.max_depth
       );
     },
   });
@@ -211,7 +211,9 @@ function registerNetworkHandlers(
     schema: schemas.search.getConnectionDegrees,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Getting connection degrees', { entityId: params.entityId });
+      logger.debug('Getting connection degrees', {
+        entity_id: params.entity_id,
+      });
 
       if (!services.kgSearchService) {
         return {
@@ -222,7 +224,7 @@ function registerNetworkHandlers(
       }
 
       return await services.kgSearchService.getConnectionDegrees(
-        params.entityId
+        params.entity_id
       );
     },
   });
@@ -234,7 +236,7 @@ function registerNetworkHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting connections by degree', {
-        entityId: params.entityId,
+        entity_id: params.entity_id,
         degree: params.degree,
         limit: params.limit,
         offset: params.offset,
@@ -249,7 +251,7 @@ function registerNetworkHandlers(
       }
 
       return await services.kgSearchService.getConnectionsByDegree(
-        params.entityId,
+        params.entity_id,
         params.degree,
         { limit: params.limit, offset: params.offset }
       );
@@ -263,10 +265,10 @@ function registerNetworkHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Finding all paths between entities', {
-        fromEntityId: params.fromEntityId,
-        toEntityId: params.toEntityId,
-        maxDepth: params.maxDepth,
-        maxPaths: params.maxPaths,
+        from_entity_id: params.from_entity_id,
+        to_entity_id: params.to_entity_id,
+        max_depth: params.max_depth,
+        max_paths: params.max_paths,
       });
 
       if (!services.kgSearchService) {
@@ -278,10 +280,10 @@ function registerNetworkHandlers(
       }
 
       return await services.kgSearchService.findAllPaths(
-        params.fromEntityId,
-        params.toEntityId,
-        params.maxDepth,
-        params.maxPaths
+        params.from_entity_id,
+        params.to_entity_id,
+        params.max_depth,
+        params.max_paths
       );
     },
   });

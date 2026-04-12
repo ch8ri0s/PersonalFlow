@@ -10,11 +10,23 @@
  * Run with: npm run db:check
  */
 
-// @ts-nocheck
 import fs from 'fs';
 import path from 'path';
 import { logger } from './logger';
-import type { DatabaseService } from '../types/services';
+
+/**
+ * Minimal interface for the legacy database stub used by this utility.
+ * Matches the actual DatabaseService stub in src/services/database.ts.
+ */
+interface RawSqliteDb {
+  exec(sql: string): void;
+}
+
+interface LegacyDatabaseService {
+  initialize(): Promise<void>;
+  shutdown(): Promise<void>;
+  getDb(): RawSqliteDb;
+}
 
 // Define the validation result interface
 interface ValidationResult {
@@ -101,10 +113,13 @@ async function initializeDatabasePath(): Promise<string> {
  * Load database service and validator
  */
 async function loadDatabaseServices(): Promise<{
-  db: DatabaseService;
+  db: LegacyDatabaseService;
   validator: SchemaValidator;
 } | null> {
   try {
+    const userDataPath = app.getPath('userData');
+    const dbPath = path.join(userDataPath, 'database.sqlite');
+
     const databaseModule = await import('../services/database');
     const DatabaseServiceClass = databaseModule.default;
 
@@ -112,10 +127,8 @@ async function loadDatabaseServices(): Promise<{
       throw new Error('DatabaseService class not found in module');
     }
 
-    const db = await DatabaseServiceClass.getInstance();
-    if (!db.isConnected()) {
-      await db.initialize();
-    }
+    const db = await DatabaseServiceClass.getInstance(dbPath);
+    await db.initialize();
 
     const validatorModule = await import('./schemaValidator');
     const ValidatorClass =
@@ -127,8 +140,9 @@ async function loadDatabaseServices(): Promise<{
       );
     }
 
-    const validator = new ValidatorClass(db.getRawDatabase());
-    await db.initialize();
+    // Cast needed: stub uses better-sqlite3 but validator expects
+    // better-sqlite3-multiple-ciphers — both share the same runtime API.
+    const validator = new ValidatorClass(db.getDb() as any);
 
     return { db, validator };
   } catch (error) {
@@ -142,7 +156,7 @@ async function loadDatabaseServices(): Promise<{
  * Validate schema and fix issues if found
  */
 async function validateAndFixSchema(
-  db: DatabaseService,
+  db: LegacyDatabaseService,
   validator: SchemaValidator
 ): Promise<void> {
   logger.info('Validating database schema...');
@@ -238,7 +252,7 @@ function displayDatabaseStatus(dbPath: string): void {
  * Fix schema issues in the database
  */
 async function fixSchemaIssues(
-  db: DatabaseService,
+  db: LegacyDatabaseService,
   validationResult: ValidationResult
 ): Promise<boolean> {
   try {
@@ -274,22 +288,19 @@ function extractTableIssues(validationResult: ValidationResult): string[] {
  * Recreate missing tables
  */
 async function recreateMissingTables(
-  db: DatabaseService,
+  db: LegacyDatabaseService,
   tableIssues: string[]
 ): Promise<void> {
   for (const table of tableIssues) {
     logger.info(`Attempting to fix table: ${table}`);
-    await createTableByName(db, table);
+    createTableByName(db, table);
   }
 }
 
 /**
  * Create table by name using predefined schemas
  */
-async function createTableByName(
-  db: DatabaseService,
-  tableName: string
-): Promise<void> {
+function createTableByName(db: LegacyDatabaseService, tableName: string): void {
   const tableSchemas: Record<string, string> = {
     settings: `
       CREATE TABLE IF NOT EXISTS settings (
@@ -356,7 +367,7 @@ async function createTableByName(
 
   const schema = tableSchemas[tableName];
   if (schema) {
-    await db.dbExec(schema);
+    db.getDb().exec(schema);
   } else {
     logger.warn(`No schema definition available for table: ${tableName}`);
   }

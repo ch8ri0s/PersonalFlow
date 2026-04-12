@@ -68,32 +68,29 @@ function formatServiceHealthStatus([_, status]: [string, any]) {
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error: Error) => {
   try {
-    if (logger && typeof logger.error === 'function') {
-      logger.error('Uncaught Exception:', { error: error.message });
-    } else {
-      logger.error('Uncaught Exception:', { error: error.message });
-    }
-    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
-  } catch (handlerError) {
-    // Fallback to console if error handler itself fails
     logger.error('Uncaught Exception:', { error: error.message });
-    logger.error('Error handler failed:', { error: handlerError });
+    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  } catch {
+    // Fallback to stderr if logger itself fails
+    // eslint-disable-next-line no-console
+    console.error('Uncaught Exception (logger unavailable):', error.message);
   }
 });
 
-process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
-  try {
-    if (logger && typeof logger.error === 'function') {
+process.on(
+  'unhandledRejection',
+  (reason: unknown, _promise: Promise<unknown>) => {
+    try {
       logger.error('Unhandled Promise Rejection:', { reason });
-    } else {
-      logger.error('Unhandled Promise Rejection:', { reason });
+    } catch {
+      // eslint-disable-next-line no-console
+      console.error(
+        'Unhandled Promise Rejection (logger unavailable):',
+        reason
+      );
     }
-  } catch (handlerError) {
-    // Fallback to console if error handler itself fails
-    logger.error('Unhandled Promise Rejection:', { reason });
-    logger.error('Error handler failed:', { error: handlerError });
   }
-});
+);
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;

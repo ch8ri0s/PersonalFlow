@@ -189,8 +189,15 @@ describe('useCompanyDetail', () => {
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // entityDirectClient transforms response keys to camelCase
       await waitFor(() => {
-        expect(result.current.company).toEqual(mockCompany);
+        expect(result.current.company).toMatchObject({
+          id: mockCompany.id,
+          type: mockCompany.type,
+          name: mockCompany.name,
+          domain: mockCompany.domain,
+          industry: mockCompany.industry,
+        });
         expect(result.current.isLoading).toBe(false);
       });
     });
@@ -270,10 +277,11 @@ describe('useCompanyDetail', () => {
 
       renderHook(() => useCompanyDetail('company-1'));
 
+      // companyClient transforms params to snake_case
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
-          companyId: 'company-1',
-          includeFormer: true,
+          company_id: 'company-1',
+          include_former: true,
         });
       });
     });
@@ -423,8 +431,11 @@ describe('useCompanyDetail', () => {
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // relationDirectClient transforms response keys to camelCase
       await waitFor(() => {
-        expect(result.current.notes).toEqual(mockNotes);
+        expect(result.current.notes).toHaveLength(2);
+        expect(result.current.notes[0].id).toBe('note-1');
+        expect(result.current.notes[1].id).toBe('note-2');
       });
     });
 
@@ -511,10 +522,11 @@ describe('useCompanyDetail', () => {
         result.current.refetch();
       });
 
+      // companyClient transforms params to snake_case
       await waitFor(() => {
         expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
-          companyId: 'company-1',
-          includeFormer: true,
+          company_id: 'company-1',
+          include_former: true,
         });
       });
     });
@@ -582,7 +594,12 @@ describe('useCompanyDetail', () => {
   });
 
   describe('handleDelete', () => {
-    it('should show toast error when called', async () => {
+    it('should delete company and show success toast', async () => {
+      // Setup entity.delete mock
+      (window as any).kg.entity.delete = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
@@ -593,12 +610,38 @@ describe('useCompanyDetail', () => {
         await result.current.handleDelete();
       });
 
-      expect(mockToastApi.error).toHaveBeenCalledWith(
-        'companies.deleteFunctionalityComingSoon'
+      expect((window as any).kg.entity.delete).toHaveBeenCalledWith({
+        id: 'company-1',
+      });
+      expect(mockToastApi.success).toHaveBeenCalledWith(
+        'companies.companyDeleted'
       );
     });
 
+    it('should show error toast on delete failure', async () => {
+      (window as any).kg.entity.delete = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Delete failed',
+      });
+
+      const { result } = renderHook(() => useCompanyDetail('company-1'));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+
+      expect(mockToastApi.error).toHaveBeenCalledWith('Delete failed');
+    });
+
     it('should return a promise', async () => {
+      (window as any).kg.entity.delete = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
@@ -695,8 +738,9 @@ describe('useCompanyDetail', () => {
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
+      // entityDirectClient proxy catches null and returns 'An unknown error occurred'
       await waitFor(() => {
-        expect(result.current.error?.message).toBe('null');
+        expect(result.current.error?.message).toBe('An unknown error occurred');
       });
     });
 

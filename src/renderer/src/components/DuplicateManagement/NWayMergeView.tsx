@@ -23,6 +23,7 @@ import { Alert, AlertDescription, AlertTitle } from '../../ui/shadcn/alert';
 import { Separator } from '../../ui/shadcn/separator';
 import { Badge } from '../../ui/shadcn/badge';
 import { ArrowLeft, AlertCircle, Loader2, Users, Merge } from 'lucide-react';
+import { mergeDirectClient } from '../../ipc/clients';
 import { useMergeFieldSelection } from './hooks/useMergeFieldSelection';
 import { LoadingSpinner } from '../LoadingSpinner';
 import {
@@ -90,11 +91,11 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         .filter((c) => c.entity_id !== representativeEntityId)
         .map((c) => c.entity_id);
 
-      const response = await window.kg.merge.executeWithSelections({
-        duplicate_group_id: duplicateGroupId,
-        representative_entity_id: representativeEntityId,
-        duplicate_entity_ids: duplicateEntityIds,
-        field_selections: selections,
+      const response: any = await mergeDirectClient.executeWithSelections({
+        duplicateGroupId,
+        representativeEntityId,
+        duplicateEntityIds,
+        fieldSelections: selections,
       });
 
       if (

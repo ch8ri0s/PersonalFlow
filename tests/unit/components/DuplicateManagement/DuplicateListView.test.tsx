@@ -50,6 +50,23 @@ const createMockDuplicateApi = () => ({
   dismiss: vi.fn(),
 });
 
+// Mock IPC clients (production code imports duplicateDirectClient from ipc/clients)
+// Use vi.hoisted so mock fns are available inside the factory
+const mockDuplicateClientFns = vi.hoisted(() => ({
+  findAll: vi.fn(),
+  findForEntity: vi.fn(),
+  getGroups: vi.fn(),
+  getGroup: vi.fn(),
+  createBatch: vi.fn(),
+  getBatchQueue: vi.fn(),
+  markReviewed: vi.fn(),
+  dismiss: vi.fn(),
+}));
+
+vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
+  duplicateDirectClient: mockDuplicateClientFns,
+}));
+
 // Sample test data
 const createMockGroup = (
   id: string,
@@ -79,10 +96,11 @@ const createMockGroup = (
 });
 
 describe('DuplicateListView Integration Tests', () => {
-  let mockDuplicateApi: ReturnType<typeof createMockDuplicateApi>;
+  // Alias for easier reference in tests (points to the same hoisted mock fns)
+  const mockDuplicateApi = mockDuplicateClientFns;
 
   beforeEach(() => {
-    mockDuplicateApi = createMockDuplicateApi();
+    vi.clearAllMocks();
 
     // Setup default responses
     mockDuplicateApi.getGroups.mockResolvedValue({
@@ -104,17 +122,11 @@ describe('DuplicateListView Integration Tests', () => {
       },
     });
 
-    // Setup window.kg mock
-    (window as any).kg = {
-      duplicate: mockDuplicateApi,
-    };
-
     mockNavigate.mockClear();
   });
 
   afterEach(() => {
     vi.clearAllMocks();
-    delete (window as any).kg;
   });
 
   const renderComponent = (props = {}) => {

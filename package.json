@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
@@ -391,17 +391,18 @@
   },
   "overrides": {
     "node-fetch": "3.3.2",
-    "isbinaryfile": "5.0.7"
+    "isbinaryfile": "5.0.7",
+    "@rushstack/node-core-library": {
+      "ajv": ">=8.18.0"
+    }
   },
   "build": {
     "appId": "com.personalflow.crm",
     "productName": "PersonalFLOW",
     "icon": "assets/icon.icns",
     "publish": {
-      "provider": "github",
-      "owner": "ch8ri0s",
-      "repo": "personalflow-releases",
-      "releaseType": "release"
+      "provider": "generic",
+      "url": "https://www.personalflow.ai/update"
     },
     "mac": {
       "category": "public.app-category.productivity",

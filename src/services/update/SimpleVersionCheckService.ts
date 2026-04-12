@@ -49,12 +49,10 @@ export class SimpleVersionCheckService extends BaseService {
    * Service-specific initialization
    */
   protected async initializeService(): Promise<void> {
-    // Configure autoUpdater for GitHub releases
+    // Configure autoUpdater for generic update server
     autoUpdater.setFeedURL({
-      provider: 'github',
-      owner: 'ch8ri0s',
-      repo: 'PersonalFlow',
-      private: false,
+      provider: 'generic',
+      url: 'https://www.personalflow.ai/update',
     });
 
     // Disable auto-download for privacy-first approach
@@ -190,9 +188,10 @@ export class SimpleVersionCheckService extends BaseService {
   /**
    * Helper: Get download URL from update info
    */
-  private getDownloadUrl(info: any): string {
-    // Construct GitHub release URL
-    return `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${info.version}`;
+  private getDownloadUrl(_info: any): string {
+    // Link to the human-readable download page (platform-aware)
+    const platform = process.platform === 'win32' ? 'windows' : 'mac';
+    return `https://www.personalflow.ai/download/${platform}`;
   }
 
   /**

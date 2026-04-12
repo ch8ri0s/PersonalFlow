@@ -81,7 +81,6 @@ export async function initializeWorkflowServices(
   const kgEntityMergeService = new EntityMergeService(db as any, {
     entityService: kgEntityService,
     relationshipService: kgRelationshipService,
-    searchService: kgSearchService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,

@@ -13,20 +13,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
+import { contactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
-
-/**
- * Tags response from IPC
- */
-interface TagsResponse {
-  success: boolean;
-  data?: {
-    tags: string[];
-    total?: number;
-    contactId?: string;
-  };
-  error?: string;
-}
 
 /**
  * Tag operation type
@@ -119,9 +107,9 @@ export function useContactTags(
     setError(null);
 
     try {
-      const result = (await window.kg.contact.getAvailableTags({
+      const result = await contactClient.getAvailableTags({
         limit: 100,
-      })) as TagsResponse;
+      });
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to fetch available tags');
@@ -150,10 +138,10 @@ export function useContactTags(
    */
   const searchTags = useCallback(async (search: string): Promise<string[]> => {
     try {
-      const result = (await window.kg.contact.getAvailableTags({
+      const result = await contactClient.getAvailableTags({
         search,
         limit: 100,
-      })) as TagsResponse;
+      });
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to search tags');
@@ -174,11 +162,11 @@ export function useContactTags(
       setIsUpdating(true);
 
       try {
-        const result = (await window.kg.contact.updateTags({
+        const result = await contactClient.updateTags({
           contactId,
           tags,
           operation,
-        })) as TagsResponse;
+        });
 
         if (!result.success || !result.data) {
           throw new Error(result.error || 'Failed to update tags');

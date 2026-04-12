@@ -40,9 +40,18 @@ vi.mock('../../src/renderer/src/components/ui/ToastWithProgress', () => ({
   ToastWithProgress: (props: Record<string, unknown>) => props,
 }));
 
-// Mock window.kg.merge IPC
-const mockExecute = vi.fn();
-const mockUndo = vi.fn();
+// Mock IPC clients (production code imports mergeDirectClient from ipc/clients)
+const { mockExecute, mockUndo } = vi.hoisted(() => ({
+  mockExecute: vi.fn(),
+  mockUndo: vi.fn(),
+}));
+
+vi.mock('../../src/renderer/src/ipc/clients', () => ({
+  mergeDirectClient: {
+    execute: mockExecute,
+    undo: mockUndo,
+  },
+}));
 
 // Mock logger
 vi.mock('../../src/renderer/src/utils/logger', () => ({
@@ -74,18 +83,6 @@ vi.mock('react-i18next', () => ({
 describe('Integration: Merge-Undo-Notification Flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // Setup window.kg.merge mock
-    (window as any).kg = {
-      merge: {
-        execute: mockExecute,
-        undo: mockUndo,
-      },
-    };
-  });
-
-  afterEach(() => {
-    delete (window as any).kg;
   });
 
   it('should execute merge → show success notification → execute undo → show undo success', async () => {

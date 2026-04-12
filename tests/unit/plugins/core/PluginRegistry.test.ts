@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { PluginRegistry } from '../../../../src/plugins/core/PluginRegistry';
+import type {
+  IConnectorPlugin,
+  IPluginContext,
+  PluginSettingsAccessor,
+} from '../../../../src/plugins/core/types';
+
+function createMockPlugin(name: string): IConnectorPlugin {
+  return {
+    name,
+    onLoad: vi.fn().mockResolvedValue(undefined),
+    onUnload: vi.fn().mockResolvedValue(undefined),
+    healthCheck: vi.fn().mockResolvedValue({ ok: true }),
+  };
+}
+
+function createMockContext(enabledValue: unknown = true): IPluginContext {
+  const settings: PluginSettingsAccessor = {
+    get: vi.fn().mockResolvedValue(enabledValue),
+    set: vi.fn().mockResolvedValue(undefined),
+  };
+  return {
+    entityService: {} as IPluginContext['entityService'],
+    relationshipService: {} as IPluginContext['relationshipService'],
+    searchService: {} as IPluginContext['searchService'],
+    transactionManager: {} as IPluginContext['transactionManager'],
+    settings,
+    getConnector: vi.fn(),
+  };
+}
+
+describe('PluginRegistry', () => {
+  let registry: PluginRegistry;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    registry = new PluginRegistry();
+  });
+
+  // -----------------------------------------------------------------------
+  // register / getPlugin / listPlugins
+  // -----------------------------------------------------------------------
+
+  describe('register()', () => {
+    it('stores a plugin with status registered', () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      const entry = registry.getPlugin('gmail');
+      expect(entry).toBeDefined();
+      expect(entry!.status).toBe('registered');
+      expect(entry!.plugin).toBe(plugin);
+    });
+
+    it('overwrites an existing plugin with the same name', () => {
+      const first = createMockPlugin('gmail');
+      const second = createMockPlugin('gmail');
+      registry.register(first);
+      registry.register(second);
+      expect(registry.getPlugin('gmail')!.plugin).toBe(second);
+    });
+  });
+
+  describe('getPlugin()', () => {
+    it('returns undefined for unknown plugin', () => {
+      expect(registry.getPlugin('nonexistent')).toBeUndefined();
+    });
+  });
+
+  describe('listPlugins()', () => {
+    it('returns all registered plugins with their status', () => {
+      registry.register(createMockPlugin('gmail'));
+      registry.register(createMockPlugin('linkedin'));
+      const list = registry.listPlugins();
+      expect(list).toEqual([
+        { name: 'gmail', status: 'registered' },
+        { name: 'linkedin', status: 'registered' },
+      ]);
+    });
+
+    it('returns empty array when no plugins registered', () => {
+      expect(registry.listPlugins()).toEqual([]);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // loadAll
+  // -----------------------------------------------------------------------
+
+  describe('loadAll()', () => {
+    it('calls onLoad for enabled plugin', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      const context = createMockContext(true);
+      await registry.loadAll(() => context);
+      expect(plugin.onLoad).toHaveBeenCalledWith(context);
+      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
+    });
+
+    it('skips disabled plugin (setting is null)', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(null));
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+    });
+
+    it('skips disabled plugin (setting is false)', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(false));
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+    });
+
+    it('skips disabled plugin (setting is "false" string)', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext('false'));
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+    });
+
+    it('isolates errors — one plugin failure does not block others', async () => {
+      const failing = createMockPlugin('failing');
+      (failing.onLoad as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('boom')
+      );
+      const healthy = createMockPlugin('healthy');
+      registry.register(failing);
+      registry.register(healthy);
+
+      const context = createMockContext(true);
+      await registry.loadAll(() => context);
+
+      expect(registry.getPlugin('failing')!.status).toBe('error');
+      expect(registry.getPlugin('healthy')!.status).toBe('loaded');
+      expect(healthy.onLoad).toHaveBeenCalled();
+    });
+
+    it('isolates errors — settings.get() failure marks error, not disabled', async () => {
+      const plugin = createMockPlugin('gmail');
+      const healthy = createMockPlugin('healthy');
+      registry.register(plugin);
+      registry.register(healthy);
+
+      const brokenCtx = createMockContext(true);
+      (brokenCtx.settings.get as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('DB connection lost')
+      );
+
+      await registry.loadAll((name) =>
+        name === 'gmail' ? brokenCtx : createMockContext(true)
+      );
+
+      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('healthy')!.status).toBe('loaded');
+    });
+
+    it('isolates errors — contextFactory failure marks error, does not abort', async () => {
+      const plugin = createMockPlugin('gmail');
+      const healthy = createMockPlugin('healthy');
+      registry.register(plugin);
+      registry.register(healthy);
+
+      const factory = vi.fn((name: string) => {
+        if (name === 'gmail') throw new Error('factory boom');
+        return createMockContext(true);
+      });
+
+      await registry.loadAll(factory);
+
+      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('healthy')!.status).toBe('loaded');
+    });
+
+    it('passes per-plugin context from factory', async () => {
+      const gmail = createMockPlugin('gmail');
+      const linkedin = createMockPlugin('linkedin');
+      registry.register(gmail);
+      registry.register(linkedin);
+
+      const gmailCtx = createMockContext(true);
+      const linkedinCtx = createMockContext(true);
+      const factory = vi.fn((name: string) =>
+        name === 'gmail' ? gmailCtx : linkedinCtx
+      );
+
+      await registry.loadAll(factory);
+
+      expect(factory).toHaveBeenCalledWith('gmail');
+      expect(factory).toHaveBeenCalledWith('linkedin');
+      expect(gmail.onLoad).toHaveBeenCalledWith(gmailCtx);
+      expect(linkedin.onLoad).toHaveBeenCalledWith(linkedinCtx);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // unloadAll
+  // -----------------------------------------------------------------------
+
+  describe('unloadAll()', () => {
+    it('calls onUnload in reverse insertion order', async () => {
+      const callOrder: string[] = [];
+      const gmail = createMockPlugin('gmail');
+      (gmail.onUnload as ReturnType<typeof vi.fn>).mockImplementation(
+        async () => {
+          callOrder.push('gmail');
+        }
+      );
+      const linkedin = createMockPlugin('linkedin');
+      (linkedin.onUnload as ReturnType<typeof vi.fn>).mockImplementation(
+        async () => {
+          callOrder.push('linkedin');
+        }
+      );
+
+      registry.register(gmail);
+      registry.register(linkedin);
+      await registry.loadAll(() => createMockContext(true));
+      await registry.unloadAll();
+
+      expect(callOrder).toEqual(['linkedin', 'gmail']);
+    });
+
+    it('sets status to unloaded', async () => {
+      registry.register(createMockPlugin('gmail'));
+      await registry.loadAll(() => createMockContext(true));
+      await registry.unloadAll();
+      expect(registry.getPlugin('gmail')!.status).toBe('unloaded');
+    });
+
+    it('only unloads plugins that were loaded', async () => {
+      const loaded = createMockPlugin('loaded');
+      const disabled = createMockPlugin('disabled');
+      registry.register(loaded);
+      registry.register(disabled);
+
+      await registry.loadAll((name) =>
+        name === 'loaded' ? createMockContext(true) : createMockContext(null)
+      );
+      await registry.unloadAll();
+
+      expect(loaded.onUnload).toHaveBeenCalled();
+      expect(disabled.onUnload).not.toHaveBeenCalled();
+    });
+
+    it('error in one onUnload does not block others', async () => {
+      const first = createMockPlugin('first');
+      const second = createMockPlugin('second');
+      (second.onUnload as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('unload error')
+      );
+
+      registry.register(first);
+      registry.register(second);
+      await registry.loadAll(() => createMockContext(true));
+
+      // Should not throw
+      await registry.unloadAll();
+
+      expect(first.onUnload).toHaveBeenCalled();
+      expect(second.onUnload).toHaveBeenCalled();
+    });
+
+    it('marks plugin as error when onUnload throws', async () => {
+      const plugin = createMockPlugin('gmail');
+      (plugin.onUnload as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('unload error')
+      );
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(true));
+      await registry.unloadAll();
+      expect(registry.getPlugin('gmail')!.status).toBe('error');
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // getConnector
+  // -----------------------------------------------------------------------
+
+  describe('getConnector()', () => {
+    it('returns available: true for loaded plugin', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(true));
+
+      const result = registry.getConnector('gmail');
+      expect(result).toEqual({ available: true, connector: plugin });
+    });
+
+    it('returns not_installed for unknown plugin', () => {
+      const result = registry.getConnector('unknown');
+      expect(result).toEqual({
+        available: false,
+        reason: 'not_installed',
+      });
+    });
+
+    it('returns disabled for disabled plugin', async () => {
+      registry.register(createMockPlugin('gmail'));
+      await registry.loadAll(() => createMockContext(null));
+
+      const result = registry.getConnector('gmail');
+      expect(result).toEqual({ available: false, reason: 'disabled' });
+    });
+
+    it('returns error for errored plugin', async () => {
+      const plugin = createMockPlugin('gmail');
+      (plugin.onLoad as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('fail')
+      );
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(true));
+
+      const result = registry.getConnector('gmail');
+      expect(result).toEqual({ available: false, reason: 'error' });
+    });
+
+    it('returns not_ready for registered but not yet loaded plugin', () => {
+      registry.register(createMockPlugin('gmail'));
+      const result = registry.getConnector('gmail');
+      expect(result).toEqual({ available: false, reason: 'not_ready' });
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // clear
+  // -----------------------------------------------------------------------
+
+  describe('clear()', () => {
+    it('removes all plugins', () => {
+      registry.register(createMockPlugin('gmail'));
+      registry.register(createMockPlugin('linkedin'));
+      registry.clear();
+      expect(registry.listPlugins()).toEqual([]);
+    });
+  });
+});

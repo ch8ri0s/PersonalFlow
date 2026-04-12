@@ -7,10 +7,6 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import {
-  startOAuthCallbackServer,
-  stopOAuthCallbackServer,
-} from '../../oauthCallbackServer';
 import { getMainWindow } from '../../windowManager';
 import {
   registerGmailScanHandlers,
@@ -149,20 +145,10 @@ export function registerGmailHandlers(
         };
       }
 
-      // Start OAuth callback server (dynamic port assignment)
-      const mainWindow = getMainWindow();
-      if (mainWindow) {
-        startOAuthCallbackServer(mainWindow);
-        logger.info(
-          'OAuth callback server started (dynamic port via OAuthRedirectHandler)'
-        );
-      } else {
-        logger.warn(
-          'Main window not available, OAuth callback server not started'
-        );
-      }
-
       // Start OAuth flow through Gmail service
+      // OAuthRedirectHandler starts its own loopback server on a dynamic port.
+      // The shared oauthCallbackServer (port 8080, for LinkedIn extension) is
+      // started at boot in main/index.ts — do NOT start/stop it here.
       const oauthResult = await gmailService.startOAuthFlow();
 
       if (oauthResult.success) {
@@ -180,9 +166,6 @@ export function registerGmailHandlers(
         };
       }
 
-      // If OAuth start failed, stop the callback server
-      stopOAuthCallbackServer();
-
       return {
         success: false,
         error: oauthResult.error || 'Failed to start OAuth flow',
@@ -199,8 +182,6 @@ export function registerGmailHandlers(
       const gmailService = services.gmailService;
 
       if (!gmailService || !gmailService.handleCallback) {
-        // Stop OAuth callback server even on error
-        stopOAuthCallbackServer();
         return {
           success: false,
           error: 'Gmail service not available',
@@ -212,10 +193,6 @@ export function registerGmailHandlers(
         params.code,
         params.state
       );
-
-      // Stop OAuth callback server after completion (success or failure)
-      stopOAuthCallbackServer();
-      logger.info('OAuth callback server stopped');
 
       if (result.success) {
         logger.info('Gmail OAuth completed successfully', {

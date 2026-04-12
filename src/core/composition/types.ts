@@ -74,6 +74,7 @@ import type { NoteFileService } from '../../services/kg/NoteFileService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { ConnectorAnalyticsService } from '../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
+import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
 
 // ---------------------------------------------------------------------------
 // Phase 1: Infrastructure layer
@@ -170,6 +171,7 @@ export interface IntegrationServices {
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
   autoSyncScheduler: AppleContactsAutoSyncScheduler;
+  pluginRegistry: PluginRegistry;
 }
 
 // ---------------------------------------------------------------------------

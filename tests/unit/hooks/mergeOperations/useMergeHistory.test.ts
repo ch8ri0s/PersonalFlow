@@ -9,6 +9,16 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useMergeHistory } from '../../../../src/renderer/src/hooks/mergeOperations/useMergeHistory';
 
+// Mock IPC clients (production code imports mergeDirectClient from ipc/clients)
+const mockMergeApi = vi.hoisted(() => ({
+  getHistory: vi.fn(),
+  getRecent: vi.fn(),
+}));
+
+vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
+  mergeDirectClient: mockMergeApi,
+}));
+
 // Mock logger
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -36,17 +46,8 @@ const baseMergeHistory = {
   duplicate_group_id: null,
 };
 
-// Mock window.kg.merge API
-const mockMergeApi = {
-  getHistory: vi.fn(),
-  getRecent: vi.fn(),
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
-  (window as any).kg = {
-    merge: mockMergeApi,
-  };
 });
 
 describe('useMergeHistory', () => {

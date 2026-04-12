@@ -2,7 +2,18 @@
 
 **Date**: 2026-04-03
 **Epic**: Architecture Epic A3
-**Status**: Approved
+**Status**: Complete (closed out 2026-04-08)
+
+## Implementation Status (2026-04-08)
+
+| Decision | Status | Notes |
+|---|---|---|
+| **D1** Deprecate duplicate services | ✅ Done — `@deprecated` markers on `DuplicateSearchService` and `DuplicateDetectionService` shipped prior to 2026-04-08. Legacy `searchService.findDuplicates` fallback in `EntityMergeService.findMergeCandidates` removed; `DeduplicationService` is now a required dependency. `DuplicateDetectionService` and `DuplicateScanService` remain wired to `duplicateHandlers` (full-scan / suggestions / single-contact-check paths) per spec instruction "do NOT delete yet". Separately, a latent `legacyBridge.ts` mismapping of `kgDuplicateDetectionService` → `deduplicationService` was discovered and fixed. |
+| **D2** Route BulkImportService through ContactWorkflowService | ✅ Done — implemented via shared `ValidationService.validateContactForm()` extraction inline, **not** by routing through `ContactWorkflowService.createContact()`. See implementation note under D2 below. |
+| **D3** Rename WorkflowService → AIWorkflowService | ✅ Done — file renamed, removed methods documented in header, no residual imports of `kg/WorkflowService`. |
+| **D4** Move runtime DDL to migrations | ✅ Done — `embeddings_errors` in `20251104000000-add-embedding-status.ts`, `connector_analytics` in `20260403000000-create-connector-analytics-table.ts`, zero `CREATE TABLE` in service code. |
+
+Implementation plan for the D1 close-out work: `docs/superpowers/plans/2026-04-08-epic-a3-d1-dedup-fallback-removal.md`
 
 ## Decisions
 
@@ -29,6 +40,8 @@
 - **BulkImportService** should route contact creation through ContactWorkflowService's validation path
 
 **Migration**: Update BulkImportService to use ContactWorkflowService for contact entities. EntityServiceFacade remains unchanged for generic entity CRUD.
+
+**Implementation note (2026-04-08):** D2 was satisfied by extracting the shared `ValidationService.validateContactForm()` call into `BulkImportService` inline (see the `item.entity_type === 'Contact'` branch around `BulkImportService.ts:260`), rather than routing bulk contact creation through `ContactWorkflowService.createContact()`. This avoids per-row Opik tracing and the per-contact transaction wrapper that `ContactWorkflowService` would impose on the bulk path. The functional goal — "one validation path for contact creation" — is met because both services call the same `ValidationService.validateContactForm()`. Deduplication for bulk contacts is handled by `BulkImportDuplication.findDuplicate()` prior to the validation+create block.
 
 ### D3: WorkflowService → AIWorkflowService
 

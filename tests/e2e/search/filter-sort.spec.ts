@@ -4,11 +4,15 @@
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage } from '../pages';
+import { seedMinimal } from '../helpers/seeders';
 
 test.describe('Filter & Sort @regression @search', () => {
   let contactsPage: ContactsListPage;
 
   test.beforeEach(async ({ mainWindow }) => {
+    // See global-search.spec.ts — without seeded data the filter
+    // and sort assertions degrade to "still >= 0 rows" no-ops.
+    await seedMinimal(mainWindow);
     contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();

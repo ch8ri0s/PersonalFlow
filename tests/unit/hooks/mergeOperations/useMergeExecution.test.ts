@@ -9,8 +9,14 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useMergeExecution } from '../../../../src/renderer/src/hooks/mergeOperations/useMergeExecution';
 import type { ServiceResult } from '../../../../src/ipc/createIPCClient';
 
-// Mock window.kg.merge
-const mockExecute = vi.fn();
+// Mock IPC clients (production code imports mergeDirectClient from ipc/clients)
+const mockExecute = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
+  mergeDirectClient: {
+    execute: mockExecute,
+  },
+}));
 
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -24,17 +30,6 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 describe('useMergeExecution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // Setup window.kg.merge mock (don't replace entire window — it destroys the happy-dom document)
-    (window as any).kg = {
-      merge: {
-        execute: mockExecute,
-      },
-    };
-  });
-
-  afterEach(() => {
-    delete (window as any).kg;
   });
 
   it('should have correct initial state', () => {
@@ -107,7 +102,9 @@ describe('useMergeExecution', () => {
     });
 
     expect(mergeResult).toBeNull();
-    expect(result.current.error).toBe('Cannot merge entities of different types');
+    expect(result.current.error).toBe(
+      'Cannot merge entities of different types'
+    );
     expect(result.current.isLoading).toBe(false);
   });
 

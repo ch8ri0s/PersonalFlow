@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import { useServiceReadiness } from '../app/useServiceReadiness';
+import { duplicateDirectClient } from '../../ipc/clients';
 
 interface UseDuplicateCountReturn {
   count: number;
@@ -18,7 +19,7 @@ export const useDuplicateCount = (): UseDuplicateCountReturn => {
     if (!ready) return;
     setIsLoading(true);
     try {
-      const response = await window.kg.duplicate.getGroups({
+      const response: any = await duplicateDirectClient.getGroups({
         filters: { status: 'pending' },
         pagination: { limit: 1, offset: 0 },
         include_members: false,

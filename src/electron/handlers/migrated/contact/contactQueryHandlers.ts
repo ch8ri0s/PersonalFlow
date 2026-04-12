@@ -178,7 +178,7 @@ export function registerContactQueryHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: any) => {
       logger.debug('Getting relationships for contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
@@ -190,7 +190,7 @@ export function registerContactQueryHandlers(
 
       // Get all relations for this contact using queryRelations
       const relations = await services.kgRelationshipService.queryRelations({
-        from_entity_id: params.contactId,
+        from_entity_id: params.contact_id,
       });
 
       if (!relations.success || !relations.data) {
@@ -239,7 +239,7 @@ export function registerContactQueryHandlers(
 
       // Basic validation logic
       const errors: string[] = [];
-      const data = params.contactData || params;
+      const data = params.contact_data || params;
 
       // Require at least one identifier
       if (!data.first_name && !data.last_name && !data.email && !data.phone) {
@@ -285,7 +285,7 @@ export function registerContactQueryHandlers(
         };
       }
 
-      const data = params.contactData || params;
+      const data = params.contact_data || params;
       const duplicates: any[] = [];
 
       // Search by email if provided
@@ -342,9 +342,9 @@ export function registerContactQueryHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: any) => {
       logger.debug('Check duplicates with decision', {
-        hasFormData: !!params.formData,
-        skipDuplicateCheck: params.skipDuplicateCheck,
-        backgroundMode: params.backgroundMode,
+        hasFormData: !!params.form_data,
+        skipDuplicateCheck: params.skip_duplicate_check,
+        backgroundMode: params.background_mode,
       });
 
       if (!services.kgSearchService) {
@@ -355,7 +355,7 @@ export function registerContactQueryHandlers(
       }
 
       // If skip duplicate check is enabled, return immediately
-      if (params.skipDuplicateCheck) {
+      if (params.skip_duplicate_check) {
         return {
           success: true,
           data: {
@@ -367,7 +367,7 @@ export function registerContactQueryHandlers(
         };
       }
 
-      const formData = params.formData;
+      const formData = params.form_data;
       const allDuplicates: any[] = [];
       let highestConfidence = 0;
 
@@ -399,8 +399,8 @@ export function registerContactQueryHandlers(
       // Search by name using helper
       const nameDupes = await findDuplicatesByName(
         services.kgSearchService,
-        formData.firstName,
-        formData.lastName,
+        formData.first_name,
+        formData.last_name,
         highestConfidence
       );
       // Avoid adding same duplicate twice
@@ -417,7 +417,7 @@ export function registerContactQueryHandlers(
       // Determine recommended action using helper
       const decision = determineRecommendedAction(
         highestConfidence,
-        params.backgroundMode
+        params.background_mode
       );
 
       return {

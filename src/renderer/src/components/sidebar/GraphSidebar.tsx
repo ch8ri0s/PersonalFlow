@@ -76,7 +76,7 @@ const ViewModeSelector: React.FC<{
   tGraphMode: (key: string) => string;
 }> = ({ graphViewMode, setGraphViewMode, tGraphMode }) => (
   <div>
-    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
+    <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.viewMode')}
     </label>
     <div className="space-y-1.5">
@@ -157,7 +157,7 @@ const DegreeSelector: React.FC<{
 
   return (
     <div>
-      <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
+      <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
         {tGraphMode('sidebar.degreeLabel')}
       </label>
       <div className="flex gap-1">
@@ -187,7 +187,7 @@ const NetworkStatsCard: React.FC<{
   tGraphMode: (key: string) => string;
 }> = ({ graphStats, tGraphMode }) => (
   <div>
-    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
+    <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.networkStats')}
     </label>
     <div className="grid grid-cols-2 gap-2">

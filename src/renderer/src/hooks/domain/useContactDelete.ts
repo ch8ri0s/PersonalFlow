@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { entityDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 export interface CascadeImpact {
@@ -165,9 +166,11 @@ export function useContactDelete({
     setCascadeImpactError(false);
 
     try {
-      const result = await window.kg.entity.getCascadeImpact({ id: contactId });
+      const result = await entityDirectClient.getCascadeImpact({
+        id: contactId,
+      });
       if (result?.success && result.data) {
-        setCascadeImpact(result.data);
+        setCascadeImpact(result.data as CascadeImpact);
       } else {
         setCascadeImpactError(true);
       }
@@ -203,7 +206,7 @@ export function useContactDelete({
     setIsDeleting(true);
 
     try {
-      const result = await window.kg.entity.delete({ id: contactId });
+      const result = await entityDirectClient.delete({ id: contactId });
 
       if (!result?.success || !result.data) {
         logger.error('Delete operation failed:', {
@@ -218,7 +221,10 @@ export function useContactDelete({
         };
       }
 
-      const { deletedAt, cascadeCounts } = result.data;
+      const { deletedAt, cascadeCounts } = result.data as {
+        deletedAt: string;
+        cascadeCounts: CascadeCounts;
+      };
 
       // Store deletion state for undo
       deleteStateRef.current = { deletedAt, startTime: Date.now() };
@@ -301,7 +307,7 @@ export function useContactDelete({
     }
 
     try {
-      const restoreResult = await window.kg.entity.restore({
+      const restoreResult = await entityDirectClient.restore({
         id: contactId,
         deletedAt: state.deletedAt,
       });

@@ -5,6 +5,7 @@ import {
   UnifiedContactFormData,
 } from '../types/UnifiedContactModal';
 import { logger } from './logger';
+import { contactClient } from '../ipc/clients';
 
 /**
  * Utility functions for contact duplicate detection
@@ -18,10 +19,6 @@ export async function checkForDuplicates(
   formData: UnifiedContactFormData
 ): Promise<DuplicateCheckResult> {
   try {
-    if (!window.kg) {
-      throw new Error('API not available');
-    }
-
     // Prepare contact data for duplicate check
     const contactData = {
       firstName: formData.firstName?.trim() || '',
@@ -70,20 +67,19 @@ export async function checkForDuplicates(
 
     logger.info('Checking for duplicate contacts', { contactData });
 
-    const response = await window.kg.invoke(
-      'contact:checkDuplicates',
-      contactData
-    );
+    const response = await contactClient.checkDuplicates(contactData);
 
     // Handle the ServiceResult structure from IPC
-    const result = response.success
-      ? response.data
-      : {
-          hasDuplicates: false,
-          confidence: 0,
-          possibleDuplicates: [],
-          reasoning: response.error || 'Duplicate check failed',
-        };
+    const result = (
+      response.success && response.data
+        ? response.data
+        : {
+            hasDuplicates: false,
+            confidence: 0,
+            possibleDuplicates: [],
+            reasoning: response.error || 'Duplicate check failed',
+          }
+    ) as DuplicateCheckResult;
 
     logger.info('Duplicate check completed', {
       hasDuplicates: result.hasDuplicates,

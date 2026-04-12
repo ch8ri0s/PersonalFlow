@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
+import { userDirectClient } from '../../ipc/clients';
 
 export interface OnboardingState {
   isCompleted: boolean;
@@ -55,11 +56,12 @@ export function useOnboarding() {
       return;
     }
     try {
-      const result = await window.kg.user.getOnboarding();
+      const result = await userDirectClient.getOnboarding();
       if (result.success && result.data) {
+        const data = result.data as { completed: boolean; step: number };
         cachedStatus = {
-          isCompleted: result.data.completed,
-          currentStep: result.data.step,
+          isCompleted: data.completed,
+          currentStep: data.step,
         };
         setState({ ...cachedStatus, loading: false });
       } else {
@@ -78,7 +80,7 @@ export function useOnboarding() {
 
   const completeOnboarding = useCallback(async () => {
     try {
-      const result = await window.kg.user.updateOnboarding(
+      const result = await userDirectClient.updateOnboarding(
         state.currentStep,
         true
       );
@@ -93,7 +95,7 @@ export function useOnboarding() {
 
   const updateStep = useCallback(async (step: number) => {
     try {
-      const result = await window.kg.user.updateOnboarding(step, false);
+      const result = await userDirectClient.updateOnboarding(step, false);
       if (result.success) {
         cachedStatus = { isCompleted: state.isCompleted, currentStep: step };
         notifyListeners();

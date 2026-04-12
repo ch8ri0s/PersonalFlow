@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { logger } from '../../utils/logger';
+import { entityDirectClient } from '../../ipc/clients';
 
 export interface ContextualDrawerProps {
   entityId: string | null;
@@ -33,7 +34,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
         let result;
 
         // Fetch data based on entity type using current IPC API
-        result = await window.kg.entity.get({ id: entityId });
+        result = await entityDirectClient.get({ id: entityId });
 
         if (result.success) {
           setEntity(result.data);

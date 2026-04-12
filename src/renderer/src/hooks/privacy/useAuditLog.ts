@@ -7,6 +7,7 @@
  * Fetches data from backend (snake_case) and transforms to camelCase.
  */
 import { useState, useEffect, useCallback } from 'react';
+import { privacyClient } from '../../ipc/clients';
 
 /** Audit event types (camelCase frontend) */
 export type AuditEventType =
@@ -99,7 +100,7 @@ export function useAuditLog(): UseAuditLogReturn {
       if (filters.dateFrom) backendFilters.date_from = filters.dateFrom;
       if (filters.dateTo) backendFilters.date_to = filters.dateTo;
 
-      const result = await window.kg.invoke('kg:privacy:getAuditLog', {
+      const result = await privacyClient.getAuditLog({
         filters:
           Object.keys(backendFilters).length > 0 ? backendFilters : undefined,
         pagination: {
@@ -109,8 +110,9 @@ export function useAuditLog(): UseAuditLogReturn {
       });
 
       if (result?.success && result.data) {
-        setEntries(result.data.entries.map(transformEntry));
-        setTotal(result.data.total);
+        const data = result.data as { entries: any[]; total: number };
+        setEntries(data.entries.map(transformEntry));
+        setTotal(data.total);
       } else {
         setError(result?.error || 'Failed to load audit log');
       }
@@ -137,13 +139,13 @@ export function useAuditLog(): UseAuditLogReturn {
         if (filters.dateFrom) dateRange.from = filters.dateFrom;
         if (filters.dateTo) dateRange.to = filters.dateTo;
 
-        const result = await window.kg.invoke('kg:privacy:exportAuditLog', {
+        const result = await privacyClient.exportAuditLog({
           format,
-          date_range: Object.keys(dateRange).length > 0 ? dateRange : undefined,
+          dateRange: Object.keys(dateRange).length > 0 ? dateRange : undefined,
         });
 
         if (result?.success && result.data) {
-          return result.data;
+          return result.data as string;
         }
         return null;
       } catch {

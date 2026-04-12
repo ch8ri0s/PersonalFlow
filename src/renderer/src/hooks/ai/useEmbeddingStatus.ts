@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { intelligenceDirectClient } from '../../ipc/clients';
 
 /**
  * Queue status from the embedding service
@@ -72,7 +73,8 @@ export function useEmbeddingStatus(): UseEmbeddingStatusReturn {
    */
   const fetchStatus = useCallback(async () => {
     try {
-      const result = await window.kg.intelligence.embeddingQueueStatus();
+      const result =
+        (await intelligenceDirectClient.embeddingQueueStatus()) as any;
 
       if (result.success && result.data) {
         setStatus(result.data);
@@ -92,10 +94,10 @@ export function useEmbeddingStatus(): UseEmbeddingStatusReturn {
    */
   const enqueue = useCallback(
     async (entityId: string, priority = 0): Promise<string> => {
-      const result = await window.kg.intelligence.embeddingEnqueue({
+      const result = (await intelligenceDirectClient.embeddingEnqueue({
         entity_id: entityId,
         priority,
-      });
+      })) as any;
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to enqueue embedding');
@@ -114,9 +116,9 @@ export function useEmbeddingStatus(): UseEmbeddingStatusReturn {
    */
   const cancel = useCallback(
     async (requestId: string): Promise<boolean> => {
-      const result = await window.kg.intelligence.embeddingCancel({
+      const result = (await intelligenceDirectClient.embeddingCancel({
         request_id: requestId,
-      });
+      })) as any;
 
       if (!result.success || result.data === undefined) {
         throw new Error(result.error || 'Failed to cancel embedding');
@@ -135,9 +137,9 @@ export function useEmbeddingStatus(): UseEmbeddingStatusReturn {
    */
   const getResult = useCallback(
     async (requestId: string): Promise<EmbeddingResult> => {
-      const result = await window.kg.intelligence.embeddingResult({
+      const result = (await intelligenceDirectClient.embeddingResult({
         request_id: requestId,
-      });
+      })) as any;
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to get embedding result');

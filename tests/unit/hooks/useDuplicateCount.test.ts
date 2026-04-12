@@ -11,6 +11,15 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useDuplicateCount } from '../../../src/renderer/src/hooks/domain/useDuplicateCount';
 
+// Mock IPC clients (production code imports duplicateDirectClient from ipc/clients)
+const mockGetGroups = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  duplicateDirectClient: {
+    getGroups: mockGetGroups,
+  },
+}));
+
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -35,21 +44,8 @@ vi.mock('../../../src/renderer/src/hooks/app/useServiceReadiness', () => ({
 }));
 
 describe('useDuplicateCount', () => {
-  let mockGetGroups: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
-    mockGetGroups = vi.fn();
-
-    (window as any).kg = {
-      duplicate: {
-        getGroups: mockGetGroups,
-      },
-    };
-  });
-
-  afterEach(() => {
     vi.clearAllMocks();
-    delete (window as any).kg;
   });
 
   it('should return 0 count initially while loading', () => {

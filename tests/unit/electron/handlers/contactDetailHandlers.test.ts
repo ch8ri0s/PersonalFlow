@@ -146,8 +146,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeNotes: false,
+        include_employment: true,
+        include_notes: false,
       });
 
       expect(result.success).toBe(true);
@@ -193,8 +193,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeNotes: false,
+        include_employment: true,
+        include_notes: false,
       });
 
       expect(result.success).toBe(true);
@@ -243,8 +243,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeNotes: true,
+        include_employment: true,
+        include_notes: true,
       });
 
       expect(result.success).toBe(true);
@@ -398,7 +398,7 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
+        include_employment: true,
       });
 
       expect(result.success).toBe(true);
@@ -490,8 +490,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeLastInteraction: true,
+        include_employment: true,
+        include_last_interaction: true,
       });
 
       expect(result.success).toBe(true);
@@ -556,8 +556,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeLastInteraction: true,
+        include_employment: true,
+        include_last_interaction: true,
       });
 
       expect(result.success).toBe(true);
@@ -595,8 +595,8 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeEmployment: true,
-        includeLastInteraction: true,
+        include_employment: true,
+        include_last_interaction: true,
       });
 
       expect(result.success).toBe(true);
@@ -660,7 +660,7 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeLastInteraction: true,
+        include_last_interaction: true,
       });
 
       expect(result.success).toBe(true);
@@ -720,7 +720,7 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeLastInteraction: true,
+        include_last_interaction: true,
       });
 
       expect(result.success).toBe(true);
@@ -755,7 +755,7 @@ describe('contactDetailHandlers', () => {
 
       const result = await handler.handler({
         id: 'contact-123',
-        includeLastInteraction: false,
+        include_last_interaction: false,
       });
 
       expect(result.success).toBe(true);
@@ -799,9 +799,9 @@ describe('contactDetailHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        relationId: 'rel-789',
-        jobTitle: 'Lead Engineer',
+        contact_id: 'contact-123',
+        relation_id: 'rel-789',
+        job_title: 'Lead Engineer',
       });
 
       expect(result.success).toBe(true);
@@ -834,9 +834,9 @@ describe('contactDetailHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: 'contact-123', // Trying to update as if it belongs to this contact
-        relationId: 'rel-789',
-        jobTitle: 'Hacked Title',
+        contact_id: 'contact-123', // Trying to update as if it belongs to this contact
+        relation_id: 'rel-789',
+        job_title: 'Hacked Title',
       });
 
       expect(result.success).toBe(false);
@@ -864,9 +864,9 @@ describe('contactDetailHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        relationId: 'rel-789',
-        jobTitle: 'Hacked Title',
+        contact_id: 'contact-123',
+        relation_id: 'rel-789',
+        job_title: 'Hacked Title',
       });
 
       expect(result.success).toBe(false);
@@ -888,9 +888,9 @@ describe('contactDetailHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        relationId: 'non-existent',
-        jobTitle: 'Title',
+        contact_id: 'contact-123',
+        relation_id: 'non-existent',
+        job_title: 'Title',
       });
 
       expect(result.success).toBe(false);
@@ -904,9 +904,9 @@ describe('contactDetailHandlers', () => {
       const handler = registeredHandlers.get('contact:updateEmployment');
 
       const result = await handler.handler({
-        contactId: 'contact-123',
-        relationId: 'rel-789',
-        jobTitle: 'Title',
+        contact_id: 'contact-123',
+        relation_id: 'rel-789',
+        job_title: 'Title',
       });
 
       expect(result.success).toBe(false);
@@ -931,12 +931,12 @@ describe('contactDetailHandlers', () => {
         });
 
       await handler.handler({
-        contactId: 'contact-123',
-        relationId: 'rel-789',
-        jobTitle: 'VP Engineering',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31',
-        isCurrent: false,
+        contact_id: 'contact-123',
+        relation_id: 'rel-789',
+        job_title: 'VP Engineering',
+        start_date: '2024-01-01',
+        end_date: '2024-12-31',
+        is_current: false,
       });
 
       expect(

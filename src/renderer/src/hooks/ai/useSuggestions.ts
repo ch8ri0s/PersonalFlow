@@ -10,6 +10,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useToast } from '../app/useToast';
 import { useTranslation } from '../app/useTranslation';
 import { dataService } from '../../services/UnifiedDataService';
+import { suggestionClient } from '../../ipc/clients';
 
 /**
  * Suggestion types that can be extracted by AI
@@ -161,7 +162,7 @@ export function useSuggestions(
       }
 
       try {
-        const result = await window.kg.invoke('suggestion:list', opts);
+        const result = (await suggestionClient.list(opts as any)) as any;
 
         if (result.success && result.data) {
           setSuggestions(result.data);
@@ -186,7 +187,7 @@ export function useSuggestions(
    */
   const fetchCounts = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('suggestion:counts', {});
+      const result = (await suggestionClient.counts({})) as any;
 
       if (result.success && result.data) {
         setCounts(result.data);
@@ -204,7 +205,7 @@ export function useSuggestions(
       const ts = tSuggestionsRef.current;
       const toast = toastRef.current;
       try {
-        const result = await window.kg.invoke('suggestion:approve', { id });
+        const result = (await suggestionClient.approve({ id })) as any;
 
         if (result.success && result.data) {
           // Remove from local list
@@ -257,7 +258,7 @@ export function useSuggestions(
       const ts = tSuggestionsRef.current;
       const toast = toastRef.current;
       try {
-        const result = await window.kg.invoke('suggestion:dismiss', { id });
+        const result = (await suggestionClient.dismiss({ id })) as any;
 
         if (result.success && result.data) {
           // Remove from local list
@@ -295,7 +296,7 @@ export function useSuggestions(
       const ts = tSuggestionsRef.current;
       const toast = toastRef.current;
       try {
-        const result = await window.kg.invoke('suggestion:defer', { id });
+        const result = (await suggestionClient.defer({ id })) as any;
 
         if (result.success && result.data) {
           // Update in local list
@@ -341,9 +342,9 @@ export function useSuggestions(
       const toast = toastRef.current;
 
       try {
-        const result = await window.kg.invoke('suggestion:bulkApprove', {
+        const result = (await suggestionClient.bulkApprove({
           ids,
-        });
+        })) as any;
 
         if (result.success && result.data) {
           // Remove approved from local list
@@ -400,9 +401,9 @@ export function useSuggestions(
       const toast = toastRef.current;
 
       try {
-        const result = await window.kg.invoke('suggestion:bulkDismiss', {
+        const result = (await suggestionClient.bulkDismiss({
           ids,
-        });
+        })) as any;
 
         if (result.success && result.data) {
           // Remove dismissed from local list

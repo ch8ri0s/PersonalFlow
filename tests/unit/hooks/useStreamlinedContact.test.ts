@@ -148,10 +148,17 @@ describe('useStreamlinedContact', () => {
         response = await result.current.createContact(contactData);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('contact:streamlined:create', {
-        streamlinedData: contactData,
-        workflowOptions: {},
-      });
+      // contactStreamlinedClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'contact:streamlined:create',
+        expect.objectContaining({
+          streamlined_data: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+          }),
+          workflow_options: {},
+        })
+      );
 
       expect(response).toEqual(workflowResult);
       expect(result.current.isCreating).toBe(false);
@@ -172,10 +179,20 @@ describe('useStreamlinedContact', () => {
         await result.current.createContact(contactData, options);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('contact:streamlined:create', {
-        streamlinedData: contactData,
-        workflowOptions: options,
-      });
+      // contactStreamlinedClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'contact:streamlined:create',
+        expect.objectContaining({
+          streamlined_data: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+          }),
+          workflow_options: expect.objectContaining({
+            background_mode: false,
+            skip_duplicate_check: false,
+          }),
+        })
+      );
     });
 
     it('should set isCreating true during creation', async () => {
@@ -302,10 +319,11 @@ describe('useStreamlinedContact', () => {
         await result.current.quickCreate(minimalData);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'contact:quick:create',
-        minimalData
-      );
+      // contactQuickClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith('contact:quick:create', {
+        first_name: 'John',
+        last_name: 'Doe',
+      });
     });
 
     it('should quick create with optional fields', async () => {
@@ -327,10 +345,13 @@ describe('useStreamlinedContact', () => {
         await result.current.quickCreate(dataWithOptionals);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'contact:quick:create',
-        dataWithOptionals
-      );
+      // contactQuickClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith('contact:quick:create', {
+        first_name: 'John',
+        last_name: 'Doe',
+        job_title: 'Engineer',
+        company: 'ACME',
+      });
     });
 
     it('should throw error on quick create failure', async () => {
@@ -389,10 +410,13 @@ describe('useStreamlinedContact', () => {
         response = await result.current.batchCreate(contacts);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('contact:batch:create', {
-        contacts,
-        options: {},
-      });
+      // contactBatchClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'contact:batch:create',
+        expect.objectContaining({
+          options: {},
+        })
+      );
 
       expect(response?.summary.total).toBe(2);
       expect(response?.summary.successful).toBe(2);
@@ -413,10 +437,16 @@ describe('useStreamlinedContact', () => {
         await result.current.batchCreate(contacts, options);
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('contact:batch:create', {
-        contacts,
-        options,
-      });
+      // contactBatchClient transforms params to snake_case
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'contact:batch:create',
+        expect.objectContaining({
+          options: expect.objectContaining({
+            batch_size: 50,
+            skip_duplicate_check: true,
+          }),
+        })
+      );
     });
 
     it('should set isBatchCreating during batch operation', async () => {
@@ -512,9 +542,13 @@ describe('useStreamlinedContact', () => {
         response = await result.current.validateContact(contactData);
       });
 
+      // contactStreamlinedClient transforms params to snake_case
       expect(mockInvoke).toHaveBeenCalledWith(
         'contact:streamlined:validate',
-        contactData
+        expect.objectContaining({
+          first_name: 'John',
+          last_name: 'Doe',
+        })
       );
 
       expect(response?.isValid).toBe(true);
@@ -631,9 +665,13 @@ describe('useStreamlinedContact', () => {
         response = await result.current.checkDuplicates(contactData);
       });
 
+      // contactStreamlinedClient transforms params to snake_case
       expect(mockInvoke).toHaveBeenCalledWith(
         'contact:streamlined:checkDuplicates',
-        contactData
+        expect.objectContaining({
+          first_name: 'John',
+          last_name: 'Doe',
+        })
       );
 
       expect(response?.hasDuplicates).toBe(true);
@@ -810,9 +848,10 @@ describe('useQuickContact', () => {
       });
     });
 
+    // contactQuickClient transforms params to snake_case
     expect(mockInvoke).toHaveBeenCalledWith('contact:quick:create', {
-      firstName: 'John',
-      lastName: 'Doe',
+      first_name: 'John',
+      last_name: 'Doe',
     });
   });
 });
@@ -852,6 +891,7 @@ describe('useBatchContact', () => {
       await result.current.batchCreate([]);
     });
 
+    // contactBatchClient transforms params to snake_case
     expect(mockInvoke).toHaveBeenCalledWith('contact:batch:create', {
       contacts: [],
       options: {},

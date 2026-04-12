@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 /**
  * Entity Merge Service
  * Handles entity merging operations with different strategies and relation management
@@ -29,7 +28,6 @@ import type {
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
-  SearchServiceLike,
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
@@ -40,7 +38,6 @@ import type { DeduplicationService } from './deduplication/DeduplicationService'
 export type {
   EntityServiceLike,
   RelationshipServiceLike,
-  SearchServiceLike,
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
@@ -49,8 +46,7 @@ export type {
 export class EntityMergeService extends BaseService {
   private entityService: EntityServiceLike;
   private relationshipService: RelationshipServiceLike;
-  private searchService: SearchServiceLike;
-  private deduplicationService: DeduplicationService | undefined;
+  private deduplicationService: DeduplicationService;
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;
@@ -66,7 +62,6 @@ export class EntityMergeService extends BaseService {
     super('EntityMergeService', db);
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
-    this.searchService = dependencies.searchService;
     this.deduplicationService = dependencies.deduplicationService;
     this.transactionManager = dependencies.transactionManager;
     this.mergeHistoryRepo = dependencies.mergeHistoryRepo;
@@ -273,55 +268,41 @@ export class EntityMergeService extends BaseService {
 
         const entity = entityResult.data;
 
-        // Prefer DeduplicationService canonical pipeline when available
-        if (this.deduplicationService) {
-          const flatResult = await this.deduplicationService.findDuplicatesFlat(
-            entity,
-            {
-              threshold,
-            }
-          );
-
-          if (!flatResult.success) {
-            throw new DatabaseError(
-              `Failed to find duplicates: ${flatResult.error}`,
-              {
-                entityId,
-                entityType: entity.type,
-                operation: 'findMergeCandidates',
-                error: flatResult.error,
-              }
-            );
-          }
-
-          return (flatResult.data || []).filter(
-            (e: Entity) => e.id !== entityId
-          );
-        }
-
-        // Fallback: legacy SearchServiceLike path
-        const duplicatesResult = await this.searchService.findDuplicates({
-          entity_type: entity.type,
-          properties: entity.properties ?? {},
-          similarity_threshold: threshold,
-          max_results: 10,
-        });
-
-        if (!duplicatesResult.success) {
+        // DeduplicationService only compares against the candidate pool it's
+        // given — load same-type entities so there's something to compare to.
+        const poolResult = await this.entityService.getEntitiesByType(
+          entity.type
+        );
+        if (!poolResult.success || !poolResult.data) {
           throw new DatabaseError(
-            `Failed to find duplicates: ${duplicatesResult.error}`,
+            `Failed to load candidate pool: ${poolResult.error ?? 'unknown'}`,
             {
               entityId,
               entityType: entity.type,
               operation: 'findMergeCandidates',
-              error: duplicatesResult.error,
+            }
+          );
+        }
+        const candidates = poolResult.data.filter((e) => e.id !== entityId);
+
+        const flatResult = await this.deduplicationService.findDuplicatesFlat(
+          entity,
+          { threshold, candidates }
+        );
+
+        if (!flatResult.success) {
+          throw new DatabaseError(
+            `Failed to find duplicates: ${flatResult.error}`,
+            {
+              entityId,
+              entityType: entity.type,
+              operation: 'findMergeCandidates',
+              error: flatResult.error,
             }
           );
         }
 
-        return (duplicatesResult.data || [])
-          .map((result: { entity: Entity }) => result.entity)
-          .filter((e: Entity) => e.id !== entityId);
+        return (flatResult.data || []).filter((e: Entity) => e.id !== entityId);
       },
       { service: this.serviceName, operation: 'findMergeCandidates' }
     );

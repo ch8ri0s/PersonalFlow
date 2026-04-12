@@ -6,6 +6,7 @@ import {
   CheckCircle,
   ChevronRight,
   AlertTriangle,
+  HelpCircle,
 } from 'lucide-react';
 import {
   Button,
@@ -31,15 +32,15 @@ import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtens
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
+import { settingsClient } from '../../../ipc/clients';
 
-/** LinkedIn extension card — sideloading UI instead of OAuth */
+/** LinkedIn extension card — sideloading UI with help link */
 const LinkedInExtensionCard: FC<{
   service: IntegrationService;
 }> = ({ service }) => {
   const { tSettings } = useTranslation();
   const { icon: Icon, name } = service;
-  const { isServerReady, startPolling, isPolling } =
-    useLinkedInExtensionStatus();
+  const { isServerReady } = useLinkedInExtensionStatus();
 
   const handleOpenExtensionFolder = useCallback(async () => {
     try {
@@ -48,10 +49,6 @@ const LinkedInExtensionCard: FC<{
       // Best-effort — user can navigate manually
     }
   }, []);
-
-  const handleCheckConnection = useCallback(() => {
-    startPolling();
-  }, [startPolling]);
 
   return (
     <div
@@ -66,15 +63,12 @@ const LinkedInExtensionCard: FC<{
             {tSettings('linkedinExtension.extensionDescription')}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            {tSettings('linkedinExtension.sideloadInstructions')}
-          </p>
-          <p className="text-xs text-muted-foreground">
             {tSettings('linkedinExtension.browserCompat')}
           </p>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {isServerReady ? (
+        {isServerReady && (
           <Badge
             className="btn-action"
             data-testid="linkedin-extension-connected-badge"
@@ -82,37 +76,32 @@ const LinkedInExtensionCard: FC<{
             <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
             {tSettings('linkedinExtension.extensionConnected')}
           </Badge>
-        ) : (
-          <>
-            <Button
-              onClick={handleOpenExtensionFolder}
-              variant="outline"
-              size="sm"
-              className="border-action text-action hover:bg-action-accent"
-              aria-label={tSettings('linkedinExtension.openExtensionFolder')}
-              data-testid="linkedin-open-extension-folder"
-            >
-              <FolderOpen className="h-4 w-4 mr-2" aria-hidden="true" />
-              {tSettings('linkedinExtension.openExtensionFolder')}
-            </Button>
-            <Button
-              onClick={handleCheckConnection}
-              variant="ghost"
-              size="sm"
-              disabled={isPolling}
-              aria-label={tSettings('linkedinExtension.checkConnection')}
-              data-testid="linkedin-check-connection"
-            >
-              {isPolling ? (
-                <Loader2
-                  className="h-4 w-4 animate-spin mr-2"
-                  aria-hidden="true"
-                />
-              ) : null}
-              {tSettings('linkedinExtension.checkConnection')}
-            </Button>
-          </>
         )}
+        <Button
+          onClick={handleOpenExtensionFolder}
+          variant="outline"
+          size="sm"
+          className="border-action text-action hover:bg-action-accent"
+          aria-label={tSettings('linkedinExtension.openExtensionFolder')}
+          data-testid="linkedin-open-extension-folder"
+        >
+          <FolderOpen className="h-4 w-4 mr-2" aria-hidden="true" />
+          {tSettings('linkedinExtension.openExtensionFolder')}
+        </Button>
+        <Button
+          onClick={() =>
+            window.open(
+              'https://www.personalflow.ai/alpha/help/chrome-extension',
+              '_blank'
+            )
+          }
+          variant="ghost"
+          size="icon"
+          aria-label={tSettings('linkedinExtension.sideloadingGuide')}
+          data-testid="linkedin-help-link"
+        >
+          <HelpCircle className="h-4 w-4" aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
@@ -318,6 +307,22 @@ const IntegrationCard: FC<{
             tSettings('connect')
           )}
         </Button>
+        {id === 'gmail' && (
+          <Button
+            onClick={() =>
+              window.open(
+                'https://www.personalflow.ai/alpha/help/gmail-connection',
+                '_blank'
+              )
+            }
+            variant="ghost"
+            size="icon"
+            aria-label={tSettings('gmailHelp')}
+            data-testid="gmail-help-link"
+          >
+            <HelpCircle className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -383,10 +388,10 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       if (serviceId === 'macContacts') {
         try {
           const [importAtResult, dismissedResult] = await Promise.all([
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get({
               key: 'macContacts.lastImportAt',
             }),
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get({
               key: 'macContacts.importDismissed',
             }),
           ]);

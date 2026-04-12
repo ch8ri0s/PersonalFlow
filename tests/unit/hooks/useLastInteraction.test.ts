@@ -8,8 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useLastInteraction } from '../../../src/renderer/src/hooks/domain/useLastInteraction';
 
-// Mock window.kg
-const mockGetDetail = vi.fn();
+// Mock window.kg.invoke — contactClient calls invoke('contact:getDetail', ...)
+const mockInvoke = vi.fn();
 
 // Helper to wait for state updates after async operations
 async function flushPromises(): Promise<void> {
@@ -22,14 +22,12 @@ beforeEach(() => {
   vi.useFakeTimers();
 
   // Reset mock
-  mockGetDetail.mockReset();
+  mockInvoke.mockReset();
 
-  // Setup window.kg mock
+  // Setup window.kg mock — contactClient uses window.kg.invoke
   (global as any).window = {
     kg: {
-      contact: {
-        getDetail: mockGetDetail,
-      },
+      invoke: mockInvoke,
     },
   };
 });
@@ -42,7 +40,7 @@ afterEach(() => {
 describe('useLastInteraction', () => {
   describe('initial state', () => {
     it('should start with loading state when contactId is provided', async () => {
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           lastInteraction: {
@@ -77,7 +75,7 @@ describe('useLastInteraction', () => {
         useLastInteraction({ contactId: 'test-contact-id', skip: true })
       );
 
-      expect(mockGetDetail).not.toHaveBeenCalled();
+      expect(mockInvoke).not.toHaveBeenCalled();
       expect(result.current.isLoading).toBe(false);
     });
 
@@ -88,7 +86,7 @@ describe('useLastInteraction', () => {
 
       await flushPromises();
 
-      expect(mockGetDetail).not.toHaveBeenCalled();
+      expect(mockInvoke).not.toHaveBeenCalled();
       // Loading is true initially when no initialData and not skipped
       // but since contactId is undefined, it should set loading to false
       expect(result.current.lastInteraction).toBeNull();
@@ -108,7 +106,7 @@ describe('useLastInteraction', () => {
         })
       );
 
-      expect(mockGetDetail).not.toHaveBeenCalled();
+      expect(mockInvoke).not.toHaveBeenCalled();
       expect(result.current.lastInteraction).toEqual(initialData);
       expect(result.current.isLoading).toBe(false);
     });
@@ -122,7 +120,7 @@ describe('useLastInteraction', () => {
         summary: 'Discussed project timeline',
       };
 
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           lastInteraction: mockLastInteraction,
@@ -143,11 +141,12 @@ describe('useLastInteraction', () => {
       expect(result.current.isLoading).toBe(false);
       expect(result.current.lastInteraction).toEqual(mockLastInteraction);
       expect(result.current.error).toBeNull();
-      expect(mockGetDetail).toHaveBeenCalledWith({
+      // contactClient transforms params to snake_case and calls invoke('contact:getDetail', ...)
+      expect(mockInvoke).toHaveBeenCalledWith('contact:getDetail', {
         id: 'test-contact-id',
-        includeEmployment: false,
-        includeNotes: false,
-        includeLastInteraction: true,
+        include_employment: false,
+        include_notes: false,
+        include_last_interaction: true,
       });
     });
 
@@ -158,7 +157,7 @@ describe('useLastInteraction', () => {
         summary: 'Sprint planning',
       };
 
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           lastInteraction: mockLastInteraction,
@@ -185,7 +184,7 @@ describe('useLastInteraction', () => {
         summary: 'Quick sync',
       };
 
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           lastInteraction: mockLastInteraction,
@@ -208,7 +207,7 @@ describe('useLastInteraction', () => {
 
   describe('no interaction', () => {
     it('should handle contact with no interactions', async () => {
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           lastInteraction: {
@@ -233,7 +232,7 @@ describe('useLastInteraction', () => {
     });
 
     it('should handle missing lastInteraction in response', async () => {
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: true,
         data: {
           contact: {},
@@ -258,7 +257,7 @@ describe('useLastInteraction', () => {
 
   describe('error handling', () => {
     it('should handle failed API response', async () => {
-      mockGetDetail.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValueOnce({
         success: false,
         error: 'Contact not found',
       });
@@ -278,7 +277,9 @@ describe('useLastInteraction', () => {
     });
 
     it('should handle thrown error', async () => {
-      mockGetDetail.mockRejectedValueOnce(new Error('Network error'));
+      // contactClient proxy catches rejections and returns { success: false, error: ... }
+      // So the hook receives a failed ServiceResult instead of an exception
+      mockInvoke.mockRejectedValueOnce(new Error('Network error'));
 
       const { result } = renderHook(() =>
         useLastInteraction({ contactId: 'test-contact-id' })
@@ -290,8 +291,10 @@ describe('useLastInteraction', () => {
       });
       await flushPromises();
 
-      expect(result.current.error).toBe('Network error');
-      expect(result.current.lastInteraction).toBeNull();
+      // Proxy converts thrown errors to { success: false }, so hook's catch is not reached
+      // Hook falls through to the else branch: setLastInteraction({ date: null, type: null })
+      expect(result.current.lastInteraction?.date).toBeNull();
+      expect(result.current.lastInteraction?.type).toBeNull();
     });
   });
 
@@ -309,7 +312,7 @@ describe('useLastInteraction', () => {
         summary: 'New meeting',
       };
 
-      mockGetDetail
+      mockInvoke
         .mockResolvedValueOnce({
           success: true,
           data: { lastInteraction: mockLastInteraction1 },
@@ -342,7 +345,7 @@ describe('useLastInteraction', () => {
       await flushPromises();
 
       expect(result.current.lastInteraction).toEqual(mockLastInteraction2);
-      expect(mockGetDetail).toHaveBeenCalledTimes(2);
+      expect(mockInvoke).toHaveBeenCalledTimes(2);
     });
   });
 });

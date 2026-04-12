@@ -30,6 +30,8 @@ import { PlatformChecker } from '../../utils/PlatformChecker';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
 import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
+import { PluginRegistry } from '../../plugins/core/PluginRegistry';
+import { createPluginContext } from '../../plugins/core/PluginContextFactory';
 
 /**
  * Initialize integration services
@@ -57,6 +59,7 @@ export async function initializeIntegrationServices(
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
   autoSyncScheduler: AppleContactsAutoSyncScheduler;
+  pluginRegistry: PluginRegistry;
 }> {
   const {
     kgEntityService,
@@ -66,7 +69,9 @@ export async function initializeIntegrationServices(
     transactionManager,
   } = dependencies;
 
-  // All integration services are independent - initialize in parallel
+  // --- Future plugin candidates (Stories 34.2, 35.1) ---
+  // Gmail, LinkedIn, Apple Contacts will migrate to PluginRegistry plugins.
+  // For now they remain directly constructed here.
   const gmailService = new GmailService(kgEntityService, kgSettingsService);
   const gmailScanService = new GmailScanService(
     gmailService as any,
@@ -125,7 +130,7 @@ export async function initializeIntegrationServices(
 
   const navigationTrackingService = new NavigationTrackingService(db as any);
 
-  // Story 6-8: Network status and offline queue services
+  // --- Core services (NOT plugin candidates — stay here permanently) ---
   const networkStatusService = new NetworkStatusService();
   const offlineQueueService = new OfflineQueueService(networkStatusService);
 
@@ -144,8 +149,26 @@ export async function initializeIntegrationServices(
   // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
   await autoSyncScheduler.start();
 
+  // Story 34-1: Plugin registry — plugins register here, loadAll() reads
+  // settings.plugins.{name}.enabled to decide which to activate.
+  // No plugins are registered yet — Gmail/LinkedIn migration is Stories 34.2/35.1.
+  const pluginRegistry = new PluginRegistry();
+  await pluginRegistry.loadAll((pluginName) =>
+    createPluginContext(
+      pluginName,
+      {
+        entityService: kgEntityService,
+        relationshipService: kgRelationshipService,
+        searchService: kgSearchService,
+        settingsService: kgSettingsService,
+        transactionManager,
+      },
+      pluginRegistry
+    )
+  );
+
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue'
+    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
@@ -162,5 +185,6 @@ export async function initializeIntegrationServices(
     networkStatusService,
     offlineQueueService,
     autoSyncScheduler,
+    pluginRegistry,
   };
 }

@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { aiClient, aiEvents } from '../../ipc/clients';
 
 export interface HardwareProfileData {
   totalRamGb: number;
@@ -70,18 +71,18 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
   });
 
   useEffect(() => {
-    // Listen for live IPC events
-    const unsubscribe = window.kg.on(
-      'ai:hardware-recommendation',
-      (data: any) => {
-        setProfile(transformBackendProfile(data));
-      }
-    );
+    let isMounted = true;
+
+    const unsubscribe = aiEvents.on('hardware-recommendation', (data) => {
+      if (!isMounted) return;
+      setProfile(transformBackendProfile(data));
+    });
 
     // Poll for pending recommendation (P-3: event may have fired before mount)
-    window.kg
-      .invoke('ai:getPendingHardwareRecommendation')
+    aiClient
+      .getPendingHardwareRecommendation()
       .then((result: any) => {
+        if (!isMounted) return;
         if (result?.success && result.data) {
           setProfile(transformBackendProfile(result.data));
         }
@@ -91,6 +92,7 @@ export function useHardwareRecommendation(): UseHardwareRecommendationResult {
       });
 
     return () => {
+      isMounted = false;
       unsubscribe();
     };
   }, []);

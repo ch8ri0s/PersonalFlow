@@ -37,13 +37,25 @@ describe('navigationHandlers', () => {
       getRecent: vi.fn().mockResolvedValue({
         success: true,
         data: [
-          { entityId: 'contact-1', entityType: 'Contact', entityName: 'John', visitCount: 5, lastVisited: '2024-01-01' },
+          {
+            entityId: 'contact-1',
+            entityType: 'Contact',
+            entityName: 'John',
+            visitCount: 5,
+            lastVisited: '2024-01-01',
+          },
         ],
       }),
       getFrequent: vi.fn().mockResolvedValue({
         success: true,
         data: [
-          { entityId: 'company-1', entityType: 'Company', entityName: 'Acme', visitCount: 20, lastVisited: '2024-01-01' },
+          {
+            entityId: 'company-1',
+            entityType: 'Company',
+            entityName: 'Acme',
+            visitCount: 20,
+            lastVisited: '2024-01-01',
+          },
         ],
       }),
       clearHistory: vi.fn().mockResolvedValue({ success: true }),
@@ -72,9 +84,9 @@ describe('navigationHandlers', () => {
     it('should call navigation service trackVisit', async () => {
       const handler = registeredHandlers.get('navigation:trackVisit');
       const params = {
-        entityId: 'contact-1',
-        entityType: 'Contact',
-        entityName: 'John Doe',
+        entity_id: 'contact-1',
+        entity_type: 'Contact',
+        entity_name: 'John Doe',
       };
 
       await handler.handler(params);
@@ -88,15 +100,23 @@ describe('navigationHandlers', () => {
 
     it('should throw error if service not available', async () => {
       const handler = registeredHandlers.get('navigation:trackVisit');
-      const servicesWithoutNav = { ...mockServices, navigationTrackingService: null };
+      const servicesWithoutNav = {
+        ...mockServices,
+        navigationTrackingService: null,
+      };
 
       // Re-register with null service
       registeredHandlers.clear();
       registerNavigationHandlers(mockFactory, servicesWithoutNav as any);
-      const handlerWithoutService = registeredHandlers.get('navigation:trackVisit');
+      const handlerWithoutService = registeredHandlers.get(
+        'navigation:trackVisit'
+      );
 
       await expect(
-        handlerWithoutService.handler({ entityId: 'test', entityType: 'Contact' })
+        handlerWithoutService.handler({
+          entity_id: 'test',
+          entity_type: 'Contact',
+        })
       ).rejects.toThrow('Navigation tracking service not available');
     });
   });
@@ -104,11 +124,14 @@ describe('navigationHandlers', () => {
   describe('getRecent handler', () => {
     it('should call navigation service getRecent with params', async () => {
       const handler = registeredHandlers.get('navigation:getRecent');
-      const params = { limit: 10, entityType: 'Contact' };
+      const params = { limit: 10, entity_type: 'Contact' };
 
       const result = await handler.handler(params);
 
-      expect(mockNavigationService.getRecent).toHaveBeenCalledWith(10, 'Contact');
+      expect(mockNavigationService.getRecent).toHaveBeenCalledWith(
+        10,
+        'Contact'
+      );
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(1);
     });
@@ -118,18 +141,24 @@ describe('navigationHandlers', () => {
 
       await handler.handler(undefined);
 
-      expect(mockNavigationService.getRecent).toHaveBeenCalledWith(undefined, undefined);
+      expect(mockNavigationService.getRecent).toHaveBeenCalledWith(
+        undefined,
+        undefined
+      );
     });
   });
 
   describe('getFrequent handler', () => {
     it('should call navigation service getFrequent with params', async () => {
       const handler = registeredHandlers.get('navigation:getFrequent');
-      const params = { limit: 5, entityType: 'Company' };
+      const params = { limit: 5, entity_type: 'Company' };
 
       const result = await handler.handler(params);
 
-      expect(mockNavigationService.getFrequent).toHaveBeenCalledWith(5, 'Company');
+      expect(mockNavigationService.getFrequent).toHaveBeenCalledWith(
+        5,
+        'Company'
+      );
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(1);
     });
@@ -149,11 +178,13 @@ describe('navigationHandlers', () => {
   describe('removeEntry handler', () => {
     it('should call navigation service removeEntry', async () => {
       const handler = registeredHandlers.get('navigation:removeEntry');
-      const params = { entityId: 'contact-1' };
+      const params = { entity_id: 'contact-1' };
 
       const result = await handler.handler(params);
 
-      expect(mockNavigationService.removeEntry).toHaveBeenCalledWith('contact-1');
+      expect(mockNavigationService.removeEntry).toHaveBeenCalledWith(
+        'contact-1'
+      );
       expect(result.success).toBe(true);
     });
   });

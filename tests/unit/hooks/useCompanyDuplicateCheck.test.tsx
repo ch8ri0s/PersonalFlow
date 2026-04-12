@@ -63,7 +63,7 @@ describe('useCompanyDuplicateCheck', () => {
     it('should search when name is 2+ characters', async () => {
       mockSearch.mockResolvedValue({
         success: true,
-        data: [],
+        data: { companies: [], hasMore: false, totalCount: 0 },
       });
 
       const { result } = renderHook(() => useCompanyDuplicateCheck());
@@ -80,7 +80,7 @@ describe('useCompanyDuplicateCheck', () => {
     it('should debounce search calls', async () => {
       mockSearch.mockResolvedValue({
         success: true,
-        data: [],
+        data: { companies: [], hasMore: false, totalCount: 0 },
       });
 
       const { result } = renderHook(() => useCompanyDuplicateCheck());
@@ -101,10 +101,14 @@ describe('useCompanyDuplicateCheck', () => {
     it('should mark exact matches correctly', async () => {
       mockSearch.mockResolvedValue({
         success: true,
-        data: [
-          { id: '1', name: 'Acme Corp' },
-          { id: '2', name: 'acme corp' }, // Exact match (case insensitive)
-        ],
+        data: {
+          companies: [
+            { id: '1', name: 'Acme Corp' },
+            { id: '2', name: 'acme corp' }, // Exact match (case insensitive)
+          ],
+          hasMore: false,
+          totalCount: 2,
+        },
       });
 
       const { result } = renderHook(() => useCompanyDuplicateCheck());
@@ -127,7 +131,7 @@ describe('useCompanyDuplicateCheck', () => {
     it('should not re-check the same name', async () => {
       mockSearch.mockResolvedValue({
         success: true,
-        data: [],
+        data: { companies: [], hasMore: false, totalCount: 0 },
       });
 
       const { result } = renderHook(() => useCompanyDuplicateCheck());
@@ -188,7 +192,11 @@ describe('useCompanyDuplicateCheck', () => {
     it('should clear duplicates and selected existing', async () => {
       mockSearch.mockResolvedValue({
         success: true,
-        data: [{ id: '1', name: 'Acme Corp' }],
+        data: {
+          companies: [{ id: '1', name: 'Acme Corp' }],
+          hasMore: false,
+          totalCount: 1,
+        },
       });
 
       const { result } = renderHook(() => useCompanyDuplicateCheck());

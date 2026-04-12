@@ -3,7 +3,9 @@
  * useExport Hook - Manages contact export state and IPC calls
  * Story 6-7: Export Contact Graph
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { exportClient, exportEvents } from '../../ipc/clients';
+import { useIPCEvent } from '../../ipc/hooks/useIPCEvent';
 
 export type ExportFormat = 'vcard' | 'csv';
 
@@ -48,15 +50,26 @@ export function useExport(): UseExportReturn {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
 
+  // Track mounted state so in-flight export promises don't call setters on an
+  // unmounted component (e.g. user closes the dialog mid-export). Story 10.2 P4.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Load available fields on mount
   useEffect(() => {
     async function loadFields(): Promise<void> {
       try {
-        const response = await window.kg.invoke('export:getFields', {});
+        const response = await exportClient.getFields({});
         if (response.success && response.data) {
-          setAvailableFields(response.data);
+          const fields = response.data as ExportableField[];
+          setAvailableFields(fields);
           // Select all fields by default
-          setSelectedFields(response.data.map((f: ExportableField) => f.key));
+          setSelectedFields(fields.map((f: ExportableField) => f.key));
         }
       } catch (_err) {
         // Fields will be empty but export can still work for vCard
@@ -66,14 +79,9 @@ export function useExport(): UseExportReturn {
   }, []);
 
   // Listen for progress events
-  useEffect(() => {
-    const cleanup = window.kg.on('export:progress', (data: ExportProgress) => {
-      setProgress(data);
-    });
-    return () => {
-      if (cleanup) cleanup();
-    };
-  }, []);
+  useIPCEvent(exportEvents, 'progress', (data) => {
+    setProgress(data);
+  });
 
   const exportContacts = useCallback(
     async (contactIds: string[]) => {
@@ -85,25 +93,29 @@ export function useExport(): UseExportReturn {
       try {
         let response;
         if (format === 'vcard') {
-          response = await window.kg.invoke('export:toVCard', {
-            contact_ids: contactIds,
+          response = await exportClient.toVCard({
+            contactIds,
           });
         } else {
-          response = await window.kg.invoke('export:toCsv', {
-            contact_ids: contactIds,
-            selected_fields: selectedFields,
+          response = await exportClient.toCsv({
+            contactIds,
+            fields: selectedFields,
           });
         }
 
+        if (!isMountedRef.current) return;
         if (response.success && response.data) {
-          setResult(response.data);
+          setResult(response.data as ExportResult);
         } else {
           setError(response.error || 'Export failed');
         }
       } catch (err) {
+        if (!isMountedRef.current) return;
         setError(err instanceof Error ? err.message : 'Export failed');
       } finally {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [format, selectedFields]

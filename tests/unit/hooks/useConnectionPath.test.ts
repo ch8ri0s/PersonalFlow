@@ -13,22 +13,20 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useConnectionPath } from '../../../src/renderer/src/hooks/domain/useConnectionPath';
 
-// Mock window.kg.search.findPath
+// Mock IPC clients
 const mockFindPath = vi.fn();
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  searchClient: {
+    findPath: (...args: unknown[]) => mockFindPath(...args),
+  },
+}));
+
+import { useConnectionPath } from '../../../src/renderer/src/hooks/domain/useConnectionPath';
 
 beforeEach(() => {
   vi.clearAllMocks();
-
-  // Setup window.kg mock
-  (globalThis as any).window = {
-    kg: {
-      search: {
-        findPath: mockFindPath,
-      },
-    },
-  };
 });
 
 describe('useConnectionPath', () => {
@@ -78,7 +76,9 @@ describe('useConnectionPath', () => {
       expect(result.current.result?.degreeOfSeparation).toBe(1);
 
       // Check camelCase transformation
-      expect(result.current.result?.relations[0].fromEntityId).toBe('contact-1');
+      expect(result.current.result?.relations[0].fromEntityId).toBe(
+        'contact-1'
+      );
       expect(result.current.result?.relations[0].relationType).toBe('works_at');
 
       expect(result.current.isSearching).toBe(false);
@@ -173,7 +173,9 @@ describe('useConnectionPath', () => {
 
       // Assert
       expect(mockFindPath).not.toHaveBeenCalled();
-      expect(result.current.error).toBe('Both source and target entities are required');
+      expect(result.current.error).toBe(
+        'Both source and target entities are required'
+      );
     });
 
     it('should handle API error', async () => {

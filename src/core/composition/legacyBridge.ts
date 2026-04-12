@@ -8,6 +8,7 @@
 
 import type { Services } from '../../types/serviceManager';
 import type { ElectronServices } from './types';
+import { EntityProjectionService } from '../../services/kg/EntityProjectionService';
 
 /**
  * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
@@ -36,7 +37,11 @@ export function toLegacyServices(electron: ElectronServices): Services {
     kgContactWorkflowService: electron.workflows.contactWorkflowService as any,
     kgContactRelationService: electron.workflows.contactRelationService as any,
     kgDuplicateReviewService: electron.workflows.duplicateReviewService as any,
-    kgDuplicateDetectionService: electron.workflows.deduplicationService as any,
+    // Epic A3.1 fix: previously mapped to workflows.deduplicationService,
+    // which has no runFullScan/getDuplicateSuggestions/checkSingleContact
+    // methods — duplicateHandlers calls would silently no-op via optional
+    // chaining. Wire the real DuplicateDetectionService instance.
+    kgDuplicateDetectionService: electron.csvImport.duplicateDetectionService,
     contactHydrationService: electron.workflows.contactHydrationService as any,
     kgSettingsService: electron.userSettings.settingsService as any,
     kgUserService: electron.userSettings.userService as any,
@@ -75,6 +80,12 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // Activity & Notes
     activityRegistryService: electron.activityRegistryService as any,
     noteFileService: electron.noteFileService as any,
+
+    // Entity Projection (Architecture Correction Step 3)
+    entityProjectionService: new EntityProjectionService(
+      electron.infrastructure.db as any,
+      electron.workflows.contactHydrationService as any
+    ),
 
     // Legacy aliases
     contactService: null,

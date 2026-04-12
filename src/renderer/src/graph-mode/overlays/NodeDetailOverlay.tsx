@@ -23,6 +23,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
+import { entityDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface EntityData {
@@ -131,7 +132,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     const fetchEntity = async () => {
       setLoading(true);
       try {
-        const result = await window.kg.entity.get({ id: entityId });
+        const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
         }

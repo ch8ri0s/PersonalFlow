@@ -24,26 +24,37 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Mock TagNormalizationService as a class whose normalizeEntityTags we control
-const mockNormalizeEntityTags = vi.fn().mockResolvedValue({ tags_created: 0, relations_created: 0 });
+const mockNormalizeEntityTags = vi
+  .fn()
+  .mockResolvedValue({ tags_created: 0, relations_created: 0 });
 
-vi.mock('../../../../src/services/kg/workflows/TagNormalizationService', () => ({
-  TagNormalizationService: class MockTagNormalizationService {
-    normalizeEntityTags = mockNormalizeEntityTags;
-    constructor() {
-      // no-op — avoids BaseService super() side effects
-    }
-  },
-}));
+vi.mock(
+  '../../../../src/services/kg/workflows/TagNormalizationService',
+  () => ({
+    TagNormalizationService: class MockTagNormalizationService {
+      normalizeEntityTags = mockNormalizeEntityTags;
+      constructor() {
+        // no-op — avoids BaseService super() side effects
+      }
+    },
+  })
+);
 
 // Keep sanitizeTagList real so existing tests keep working, but import through
 // the mock layer so we can spy on calls via vi.mocked().
-vi.mock('../../../../src/services/kg/utils/tagUtils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../../src/services/kg/utils/tagUtils')>();
-  return {
-    ...actual,
-    sanitizeTagList: vi.fn(actual.sanitizeTagList),
-  };
-});
+vi.mock(
+  '../../../../src/services/kg/utils/tagUtils',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../../src/services/kg/utils/tagUtils')
+      >();
+    return {
+      ...actual,
+      sanitizeTagList: vi.fn(actual.sanitizeTagList),
+    };
+  }
+);
 
 // Import the mocked logger for assertions
 import { logger } from '../../../../src/utils/logger';
@@ -129,11 +140,14 @@ describe('contactTagHandlers', () => {
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: ['new-tag'] } },
+        data: {
+          ...mockContactEntity,
+          properties: { ...mockContactEntity.properties, tags: ['new-tag'] },
+        },
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['new-tag'],
         operation: 'set',
       });
@@ -159,7 +173,7 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['new-tag', 'another-tag'],
         operation: 'add',
       });
@@ -169,7 +183,12 @@ describe('contactTagHandlers', () => {
       expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
         'contact-123',
         expect.objectContaining({
-          tags: expect.arrayContaining(['existing-tag', 'client', 'new-tag', 'another-tag']),
+          tags: expect.arrayContaining([
+            'existing-tag',
+            'client',
+            'new-tag',
+            'another-tag',
+          ]),
         })
       );
     });
@@ -188,7 +207,7 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['existing-tag'],
         operation: 'remove',
       });
@@ -215,7 +234,7 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['EXISTING-TAG'], // Different case
         operation: 'remove',
       });
@@ -241,13 +260,14 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['existing-tag', 'new-tag', 'new-tag'], // Duplicate
         operation: 'add',
       });
 
       expect(result.success).toBe(true);
-      const updateCall = mockServices.kgEntityService!.updateEntity.mock.calls[0];
+      const updateCall =
+        mockServices.kgEntityService!.updateEntity.mock.calls[0];
       const tagsArg = updateCall[1].tags;
       // Should not have duplicates
       expect(new Set(tagsArg).size).toBe(tagsArg.length);
@@ -262,7 +282,7 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'non-existent',
+        contact_id: 'non-existent',
         tags: ['tag'],
         operation: 'add',
       });
@@ -280,13 +300,15 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['tag'],
         operation: 'add',
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity is not a taggable type (Contact or Company)');
+      expect(result.error).toBe(
+        'Entity is not a taggable type (Contact or Company)'
+      );
     });
 
     it('should accept Company entities for tagging', async () => {
@@ -294,7 +316,11 @@ describe('contactTagHandlers', () => {
 
       mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { ...mockContactEntity, type: 'Company', properties: { tags: [] } },
+        data: {
+          ...mockContactEntity,
+          type: 'Company',
+          properties: { tags: [] },
+        },
       });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
@@ -303,7 +329,7 @@ describe('contactTagHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['enterprise'],
         operation: 'add',
       });
@@ -321,7 +347,7 @@ describe('contactTagHandlers', () => {
       const newHandler = registeredHandlers.get('contact:updateTags');
 
       const result = await newHandler.handler({
-        contactId: 'contact-123',
+        contact_id: 'contact-123',
         tags: ['tag'],
         operation: 'add',
       });
@@ -340,14 +366,19 @@ describe('contactTagHandlers', () => {
       function setupSuccessfulUpdate() {
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({
-            success: true,
-            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: ['new-tag'] } },
-          });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({
+          success: true,
+          data: {
+            ...mockContactEntity,
+            properties: { ...mockContactEntity.properties, tags: ['new-tag'] },
+          },
+        });
 
         return handler;
       }
@@ -356,7 +387,7 @@ describe('contactTagHandlers', () => {
         const handler = setupSuccessfulUpdate();
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -378,7 +409,7 @@ describe('contactTagHandlers', () => {
         const handler = setupSuccessfulUpdate();
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['extra-tag'],
           operation: 'add',
         });
@@ -391,7 +422,7 @@ describe('contactTagHandlers', () => {
         const handler = setupSuccessfulUpdate();
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['existing-tag'],
           operation: 'remove',
         });
@@ -402,10 +433,13 @@ describe('contactTagHandlers', () => {
 
       it('should return success with correct data even when dual-write succeeds', async () => {
         const handler = setupSuccessfulUpdate();
-        mockNormalizeEntityTags.mockResolvedValue({ tags_created: 1, relations_created: 2 });
+        mockNormalizeEntityTags.mockResolvedValue({
+          tags_created: 1,
+          relations_created: 2,
+        });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -419,10 +453,12 @@ describe('contactTagHandlers', () => {
 
       it('should still succeed when TagNormalizationService throws an error', async () => {
         const handler = setupSuccessfulUpdate();
-        mockNormalizeEntityTags.mockRejectedValue(new Error('DB connection lost'));
+        mockNormalizeEntityTags.mockRejectedValue(
+          new Error('DB connection lost')
+        );
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -437,10 +473,12 @@ describe('contactTagHandlers', () => {
 
       it('should log a warning when TagNormalizationService throws', async () => {
         const handler = setupSuccessfulUpdate();
-        mockNormalizeEntityTags.mockRejectedValue(new Error('Relation table locked'));
+        mockNormalizeEntityTags.mockRejectedValue(
+          new Error('Relation table locked')
+        );
 
         await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -448,7 +486,7 @@ describe('contactTagHandlers', () => {
         expect(logger.warn).toHaveBeenCalledWith(
           'Failed to sync tagged_with relations',
           expect.objectContaining({
-            contactId: 'contact-123',
+            contact_id: 'contact-123',
             error: 'Relation table locked',
           })
         );
@@ -456,10 +494,13 @@ describe('contactTagHandlers', () => {
 
       it('should not log a warning when TagNormalizationService succeeds', async () => {
         const handler = setupSuccessfulUpdate();
-        mockNormalizeEntityTags.mockResolvedValue({ tags_created: 0, relations_created: 0 });
+        mockNormalizeEntityTags.mockResolvedValue({
+          tags_created: 0,
+          relations_created: 0,
+        });
 
         await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -473,13 +514,15 @@ describe('contactTagHandlers', () => {
         registerContactTagHandlers(factory, mockServices as Services);
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -495,13 +538,15 @@ describe('contactTagHandlers', () => {
         registerContactTagHandlers(factory, mockServices as Services);
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['new-tag'],
           operation: 'set',
         });
@@ -517,13 +562,15 @@ describe('contactTagHandlers', () => {
       it('should call sanitizeTagList on input tags', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['  spaced  ', '', '  '],
           operation: 'set',
         });
@@ -535,20 +582,24 @@ describe('contactTagHandlers', () => {
       it('should trim whitespace from tags before storage', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['  trimme  ', '  padded  '],
           operation: 'set',
         });
 
         expect(result.success).toBe(true);
         // The tags stored via updateEntity should be trimmed
-        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const updateCall = (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mock.calls[0];
         const storedTags: string[] = updateCall[1].tags;
         for (const tag of storedTags) {
           expect(tag).toBe(tag.trim());
@@ -558,22 +609,29 @@ describe('contactTagHandlers', () => {
       it('should filter out empty and whitespace-only tags', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({
-            success: true,
-            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: [] } },
-          });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({
+          success: true,
+          data: {
+            ...mockContactEntity,
+            properties: { ...mockContactEntity.properties, tags: [] },
+          },
+        });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['valid', '', '   ', 'also-valid'],
           operation: 'set',
         });
 
         expect(result.success).toBe(true);
-        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const updateCall = (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mock.calls[0];
         const storedTags: string[] = updateCall[1].tags;
         expect(storedTags).toEqual(['valid', 'also-valid']);
       });
@@ -581,22 +639,29 @@ describe('contactTagHandlers', () => {
       it('should handle all-empty input tags gracefully', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
-        (mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({
-            success: true,
-            data: { ...mockContactEntity, properties: { ...mockContactEntity.properties, tags: [] } },
-          });
-        (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>)
-          .mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({
+          success: true,
+          data: {
+            ...mockContactEntity,
+            properties: { ...mockContactEntity.properties, tags: [] },
+          },
+        });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
 
         const result = await handler.handler({
-          contactId: 'contact-123',
+          contact_id: 'contact-123',
           tags: ['', '   ', '  '],
           operation: 'set',
         });
 
         expect(result.success).toBe(true);
-        const updateCall = (mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>).mock.calls[0];
+        const updateCall = (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mock.calls[0];
         const storedTags: string[] = updateCall[1].tags;
         expect(storedTags).toEqual([]);
       });
@@ -615,13 +680,16 @@ describe('contactTagHandlers', () => {
     it('should return all unique tags', async () => {
       const handler = registeredHandlers.get('contact:getAvailableTags');
 
-      const mockPrepare = vi.fn()
+      const mockPrepare = vi
+        .fn()
         .mockReturnValueOnce({
-          all: vi.fn().mockReturnValue([
-            { tag: 'client' },
-            { tag: 'important' },
-            { tag: 'prospect' },
-          ]),
+          all: vi
+            .fn()
+            .mockReturnValue([
+              { tag: 'client' },
+              { tag: 'important' },
+              { tag: 'prospect' },
+            ]),
         })
         .mockReturnValueOnce({
           get: vi.fn().mockReturnValue({ total: 3 }),
@@ -639,7 +707,8 @@ describe('contactTagHandlers', () => {
     it('should filter tags by search term', async () => {
       const handler = registeredHandlers.get('contact:getAvailableTags');
 
-      const mockPrepare = vi.fn()
+      const mockPrepare = vi
+        .fn()
         .mockReturnValueOnce({
           all: vi.fn().mockReturnValue([{ tag: 'client' }]),
         })
@@ -661,7 +730,8 @@ describe('contactTagHandlers', () => {
     it('should respect limit parameter', async () => {
       const handler = registeredHandlers.get('contact:getAvailableTags');
 
-      const mockPrepare = vi.fn()
+      const mockPrepare = vi
+        .fn()
         .mockReturnValueOnce({
           all: vi.fn().mockReturnValue([{ tag: 'tag1' }, { tag: 'tag2' }]),
         })
@@ -710,14 +780,17 @@ describe('contactTagHandlers', () => {
     it('should filter out null/empty tags', async () => {
       const handler = registeredHandlers.get('contact:getAvailableTags');
 
-      const mockPrepare = vi.fn()
+      const mockPrepare = vi
+        .fn()
         .mockReturnValueOnce({
-          all: vi.fn().mockReturnValue([
-            { tag: 'client' },
-            { tag: '' },
-            { tag: null },
-            { tag: 'important' },
-          ]),
+          all: vi
+            .fn()
+            .mockReturnValue([
+              { tag: 'client' },
+              { tag: '' },
+              { tag: null },
+              { tag: 'important' },
+            ]),
         })
         .mockReturnValueOnce({
           get: vi.fn().mockReturnValue({ total: 2 }),

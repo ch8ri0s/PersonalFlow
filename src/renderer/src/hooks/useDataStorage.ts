@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
+import { settingsClient } from '../ipc/clients';
 
 export interface DatabaseInfo {
   databasePath: string;
@@ -40,7 +41,7 @@ export function useDataStorage(): UseDataStorageReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:get-database-info');
+      const result = await settingsClient['get-database-info']();
       if (result?.success && result.data) {
         setDatabaseInfo(formatCamelCase(result.data));
       } else {
@@ -60,7 +61,7 @@ export function useDataStorage(): UseDataStorageReturn {
   const showInFolder = useCallback(async () => {
     setActionError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:show-database-folder');
+      const result = await settingsClient['show-database-folder']();
       if (result && !result.success) {
         setActionError(result.error || 'Failed to open folder');
       }

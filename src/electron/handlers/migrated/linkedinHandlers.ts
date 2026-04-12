@@ -450,7 +450,14 @@ export function registerLinkedInHandlers(
     schema: schemas.linkedIn.openExtensionFolder,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
-      await shell.openPath(getLinkedInExtensionPath());
+      const extensionPath = getLinkedInExtensionPath();
+      const error = await shell.openPath(extensionPath);
+      if (error) {
+        logger.error(
+          `Failed to open extension folder: ${error} (path: ${extensionPath})`
+        );
+        return { success: false, error: `Could not open folder: ${error}` };
+      }
       return { success: true, data: true };
     },
   });

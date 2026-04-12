@@ -357,7 +357,9 @@ describe('ExportService', () => {
 
       const content = vi.mocked(fs.promises.writeFile).mock
         .calls[0][1] as string;
-      const headerLine = content.split('\n')[0];
+      // Strip the UTF-8 BOM (10.2 AC #7) and split on CRLF since CSV
+      // output uses \r\n line endings per RFC 4180.
+      const headerLine = content.replace(/^\uFEFF/, '').split('\r\n')[0];
       expect(headerLine).toBe('First Name,Last Name,Email');
     });
 
@@ -670,7 +672,9 @@ describe('ExportService', () => {
   });
 
   describe('error handling', () => {
-    it('should skip non-existent contacts', async () => {
+    // Story 10.2 P6: empty exports are rejected rather than silently
+    // producing a zero-row file, so the UI can show a real error state.
+    it('should reject export when contactIds resolve to zero contacts', async () => {
       mockEntityService.batchGet.mockResolvedValue({ success: true, data: [] });
 
       const result = await exportService.exportToVCard(
@@ -678,11 +682,11 @@ describe('ExportService', () => {
         '/tmp/export.vcf'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.count).toBe(0);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No contacts found to export');
     });
 
-    it('should skip non-Contact entities', async () => {
+    it('should reject export when batch returns only non-Contact entities', async () => {
       mockEntityService.batchGet.mockResolvedValue({
         success: true,
         data: [{ ...contact1, type: 'Company' }],
@@ -693,11 +697,11 @@ describe('ExportService', () => {
         '/tmp/export.vcf'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.count).toBe(0);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No contacts found to export');
     });
 
-    it('should handle entity service failure gracefully', async () => {
+    it('should reject export when entity service fails', async () => {
       mockEntityService.batchGet.mockResolvedValue({
         success: false,
         error: 'DB error',
@@ -708,8 +712,8 @@ describe('ExportService', () => {
         '/tmp/export.vcf'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.count).toBe(0);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No contacts found to export');
     });
 
     it('should handle relationship service failure gracefully', async () => {

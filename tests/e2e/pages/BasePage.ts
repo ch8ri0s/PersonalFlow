@@ -10,14 +10,23 @@ export abstract class BasePage {
 
   /** Navigate to a route via the sidebar link. */
   async clickNavLink(route: string): Promise<void> {
-    // Sidebar nav links use pattern: sidebar-{expanded|collapsed}-nav-link-{route}
+    // Sidebar nav links use pattern:
+    //   sidebar-{expanded|collapsed}-content-nav-link-{route}
+    // The `-content` segment comes from Sidebar/index.tsx passing
+    // `data-testid={${dataTestId}-expanded-content}` to ExpandedSidebar,
+    // which then cascades the prefix down to every nav item.
     const link = this.page
       .locator(
-        `[data-testid="sidebar-expanded-nav-link-${route}"], [data-testid="sidebar-collapsed-nav-link-${route}"]`
+        `[data-testid="sidebar-expanded-content-nav-link-${route}"], [data-testid="sidebar-collapsed-content-nav-link-${route}"]`
       )
       .first();
     await link.click();
-    await this.page.waitForURL(`**/#/${route}**`, { timeout: 5000 });
+    // Hash URL is file://.../index.html#/contacts — the `#` is not
+    // preceded by a path separator, so the glob `**/#/...` never
+    // matches in Playwright's URL matcher. Use a regex.
+    await this.page.waitForURL(new RegExp(`#/${route}(\\b|$)`), {
+      timeout: 5000,
+    });
   }
 
   /** Get the current hash route (e.g. "contacts", "settings"). */

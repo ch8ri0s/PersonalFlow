@@ -18,7 +18,7 @@ import { EntityRepository } from '../../../../repositories/EntityRepository';
  * Update tags request params
  */
 interface UpdateTagsParams {
-  contactId: string;
+  contact_id: string;
   tags: string[];
   operation: 'set' | 'add' | 'remove';
 }
@@ -45,7 +45,7 @@ export function registerContactTagHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params: UpdateTagsParams) => {
       logger.debug('Updating contact tags', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
         operation: params.operation,
         tagCount: params.tags.length,
       });
@@ -59,7 +59,7 @@ export function registerContactTagHandlers(
 
       // 1. Fetch current contact
       const contactResult = await services.kgEntityService.getEntity(
-        params.contactId
+        params.contact_id
       );
 
       if (!contactResult.success || !contactResult.data) {
@@ -117,7 +117,7 @@ export function registerContactTagHandlers(
 
       // 4. Update properties.tags on contact entity (backward compatibility)
       const updateResult = await services.kgEntityService.updateEntity(
-        params.contactId,
+        params.contact_id,
         {
           tags: newTags,
         }
@@ -138,18 +138,18 @@ export function registerContactTagHandlers(
             services.kgEntityService,
             services.kgRelationshipService
           );
-          await tagNormService.normalizeEntityTags(params.contactId);
+          await tagNormService.normalizeEntityTags(params.contact_id);
         } catch (error) {
           // Log but don't fail — properties.tags is already updated
           logger.warn('Failed to sync tagged_with relations', {
-            contactId: params.contactId,
+            contact_id: params.contact_id,
             error: (error as Error).message,
           });
         }
       }
 
       logger.debug('Contact tags updated successfully', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
         previousTagCount: currentTags.length,
         newTagCount: newTags.length,
         operation: params.operation,
@@ -158,7 +158,7 @@ export function registerContactTagHandlers(
       return {
         success: true,
         data: {
-          contactId: params.contactId,
+          contactId: params.contact_id,
           tags: newTags,
         },
       };

@@ -18,6 +18,7 @@ import {
 import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 
 /**
  * Network graph data from backend intelligence service
@@ -125,12 +126,12 @@ export const RelationshipMapComponent: React.FC<
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.kg.invoke('relationship:getNetworkGraph', {
+      const result = (await relationshipClient.getNetworkGraph({
         contactId,
         depth,
         includeCompanies,
         minStrength,
-      });
+      })) as any;
 
       if (result.success) {
         setNetworkData(result.data);

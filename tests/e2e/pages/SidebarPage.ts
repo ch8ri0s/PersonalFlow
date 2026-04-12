@@ -36,19 +36,26 @@ export class SidebarPage {
   /** Navigate to a route via sidebar link. */
   async navigateTo(route: string): Promise<void> {
     const isExp = await this.isExpanded();
-    const prefix = isExp ? 'sidebar-expanded' : 'sidebar-collapsed';
+    // Nav link testids live under the `-content` child of the
+    // top-level sidebar container — see Sidebar/index.tsx.
+    const prefix = isExp
+      ? 'sidebar-expanded-content'
+      : 'sidebar-collapsed-content';
     const link = this.page.locator(
       `[data-testid="${prefix}-nav-link-${route}"]`
     );
     await link.click();
-    await this.page.waitForURL(`**/#/${route}**`, { timeout: 5000 });
+    // See BasePage.clickNavLink — glob `**/#/...` can't match hash URLs.
+    await this.page.waitForURL(new RegExp(`#/${route}(\\b|$)`), {
+      timeout: 5000,
+    });
   }
 
   /** Get nav link locator for a route. */
   getNavLink(route: string): Locator {
     return this.page
       .locator(
-        `[data-testid="sidebar-expanded-nav-link-${route}"], [data-testid="sidebar-collapsed-nav-link-${route}"]`
+        `[data-testid="sidebar-expanded-content-nav-link-${route}"], [data-testid="sidebar-collapsed-content-nav-link-${route}"]`
       )
       .first();
   }

@@ -23,6 +23,7 @@ import type {
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
 import { updatePromptInCategory } from './helpers/promptHelpers';
+import { settingsClient } from '../../ipc/clients';
 
 export interface SettingsTab {
   id: string;
@@ -438,7 +439,7 @@ export function useSettingsLogic(
       try {
         // Save to settings via IPC
         const settingsKey = `ai_prompts_${category}_${key}`;
-        const result = await window.kg.invoke('kg:settings:update', {
+        const result = await settingsClient.update( {
           [settingsKey]: template,
         });
 
@@ -463,7 +464,7 @@ export function useSettingsLogic(
   const handleResetPrompts = useCallback(async () => {
     try {
       // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await window.kg.invoke('kg:settings:update', {
+      const result = await settingsClient.update( {
         ai_prompts_reset: true,
       });
 

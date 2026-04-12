@@ -36,6 +36,7 @@ import CompanyIntelligencePanel from './panels/CompanyIntelligencePanel';
 // ContactEnhancementPanel removed
 import { logger } from '../../utils/logger';
 import { createAIContext } from '../../types/aiContext';
+import { settingsDirectClient } from '../../ipc/clients';
 
 interface GmailConnectionStatus {
   connected: boolean;
@@ -560,9 +561,9 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   React.useEffect(() => {
     const loadPanelWidth = async () => {
       try {
-        const result = await window.kg.settings.get('aiAssistantPanelWidth');
+        const result = await settingsDirectClient.get('aiAssistantPanelWidth');
         if (result?.success && result.data?.value) {
-          const width = parseInt(result.data.value, 10);
+          const width = parseInt(String(result.data.value), 10);
           if (!isNaN(width) && width >= 320 && width <= 600) {
             setPanelWidth(width);
           }
@@ -582,7 +583,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   // Save panel width to settings
   const savePanelWidth = async (width: number) => {
     try {
-      await window.kg.settings.set('aiAssistantPanelWidth', width.toString());
+      await settingsDirectClient.set('aiAssistantPanelWidth', width.toString());
     } catch (error) {
       logger.warn('Failed to save AI panel width to settings:', {
         error: String(error),

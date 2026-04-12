@@ -105,6 +105,9 @@
     "clearSearch": "Clear search",
     "searchPlaceholder": "Search contacts...",
     "searchContacts": "Search contacts",
+    "searchSettings": "Search settings",
+    "selectAllContacts": "Select all contacts",
+    "selectContact": "Select contact {{name}}",
     "companyFilterSelected": "Company filter: {{name}}",
     "noResultsFound": "No results found",
     "noResultsMatchSearch": "No results match your search",
@@ -1056,12 +1059,12 @@
     "linkedInIntegration": "LinkedIn Integration",
     "linkedinExtension": {
       "openExtensionFolder": "Open Extension Folder",
-      "sideloadInstructions": "Load the extension in your browser via chrome://extensions \u2192 Load unpacked",
       "extensionDescription": "Capture LinkedIn profiles while browsing",
       "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
       "extensionConnected": "Extension Connected",
-      "checkConnection": "Check Connection"
+      "sideloadingGuide": "Chrome extension sideloading guide"
     },
+    "gmailHelp": "Gmail connection guide",
     "integrations": {
       "macContacts": {
         "title": "Apple Contacts",
@@ -2569,9 +2572,12 @@
     "successDetail": "Successfully exported {{count}} contact(s) as {{format}}.",
     "errorTitle": "Export Failed",
     "retry": "Retry",
-    "multiValueLabel": "Multi-value Fields",
-    "multiValueSemicolon": "Semicolon-separated (e.g., a@b.com; c@d.com)",
-    "multiValueColumns": "Multiple columns (e.g., Email, Email 2, Email 3)",
+    "overLimitHint": "Reduce your selection to {{max}} contacts or fewer.",
+    "filterLimitationNote": "Note: only the text search is applied — the company filter is not included in the exported set.",
+    "error": {
+      "noContacts": "No contacts to export.",
+      "tooMany": "Cannot export {{count}} contacts. Maximum is {{max}} per export."
+    },
     "category": {
       "basic": "Basic Info",
       "contact": "Contact Details",

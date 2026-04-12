@@ -4,11 +4,17 @@
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage } from '../pages';
+import { seedMinimal } from '../helpers/seeders';
 
 test.describe('Global Search @regression @search', () => {
   let contactsPage: ContactsListPage;
 
   test.beforeEach(async ({ mainWindow }) => {
+    // Seed the 10-contact / 3-company minimal dataset via real IPC
+    // BEFORE navigating, so the contacts page renders with data.
+    // Without this the list is empty and "search" assertions reduce
+    // to empty-state checks — a coverage lie.
+    await seedMinimal(mainWindow);
     contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
@@ -27,23 +33,22 @@ test.describe('Global Search @regression @search', () => {
     await expect(contactsPage.searchInput).toBeVisible();
   });
 
-  test('should search and show results', async ({ mainWindow }) => {
+  test('should search and show results', async () => {
+    // With seedMinimal() loaded in beforeEach, all 10 seed contacts
+    // should be rendered. If this number changes, either the seeder
+    // changed or the contacts page is silently dropping rows.
     const initialRowCount = await contactsPage.getRowCount();
+    expect(initialRowCount).toBe(10);
 
-    // Search for a name that likely exists in seeded data
+    // SEED_CONTACTS has exactly one "Alice" (Alice Johnson) so
+    // filtering by 'Alice' must return exactly 1 row.
     await contactsPage.search('Alice');
-
-    // After search, results should be filtered (fewer or same rows)
     const filteredRowCount = await contactsPage.getRowCount();
+    expect(filteredRowCount).toBe(1);
 
-    // If there are results, at least one row should contain the search term
-    if (filteredRowCount > 0) {
-      const matchingRow = contactsPage.getRow('Alice');
-      await expect(matchingRow).toBeVisible();
-    }
-
-    // The row count should be less than or equal to the initial count
-    expect(filteredRowCount).toBeLessThanOrEqual(initialRowCount);
+    // The row must be the one containing Alice.
+    const matchingRow = contactsPage.getRow('Alice');
+    await expect(matchingRow).toBeVisible();
   });
 
   test('should clear search', async () => {

@@ -58,7 +58,9 @@ describe('Merge Field Selection IPC Handlers', () => {
           meeting_options: [],
         }),
         generateAutoSelections: vi.fn().mockReturnValue({}),
-        validateSelections: vi.fn().mockReturnValue({ is_valid: true, errors: [] }),
+        validateSelections: vi
+          .fn()
+          .mockReturnValue({ is_valid: true, errors: [] }),
         buildPreview: vi.fn().mockReturnValue({}),
       } as any,
     };
@@ -77,9 +79,10 @@ describe('Merge Field Selection IPC Handlers', () => {
 
     it('should register merge:get-candidates handler', () => {
       expect(registeredHandlers.has('merge:get-candidates')).toBe(true);
-      expect(
-        registeredHandlers.get('merge:get-candidates').rateLimit
-      ).toEqual({ maxRequests: 100, windowMs: 60000 });
+      expect(registeredHandlers.get('merge:get-candidates').rateLimit).toEqual({
+        maxRequests: 100,
+        windowMs: 60000,
+      });
     });
 
     it('should register merge:execute-with-selections handler', () => {
@@ -245,7 +248,7 @@ describe('Merge Field Selection IPC Handlers', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.merged_entity_id).toBe('merged-1');
+      expect(result.data.merged_entity_id).toBe('merged-1');
     });
 
     it('should handle merge errors', async () => {
@@ -300,12 +303,10 @@ describe('Merge Field Selection IPC Handlers', () => {
       mockDependencies.duplicateGroupRepo.getMembers = vi
         .fn()
         .mockResolvedValue([{ entity_id: 'e-1' }]);
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'e-1', properties: {} },
-        });
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'e-1', properties: {} },
+      });
       mockServices.kgRelationshipService!.getEntityRelations = vi
         .fn()
         .mockResolvedValue({ success: true, data: [] });
@@ -355,8 +356,8 @@ describe('Merge Field Selection IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.is_valid).toBe(true);
-      expect(result.errors).toEqual([]);
+      expect(result.data.is_valid).toBe(true);
+      expect(result.data.errors).toEqual([]);
     });
 
     it('should return validation errors', async () => {
@@ -373,8 +374,8 @@ describe('Merge Field Selection IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.is_valid).toBe(false);
-      expect(result.errors).toHaveLength(1);
+      expect(result.data.is_valid).toBe(false);
+      expect(result.data.errors).toHaveLength(1);
     });
 
     it('should handle unexpected errors', async () => {
@@ -390,7 +391,6 @@ describe('Merge Field Selection IPC Handlers', () => {
       });
 
       expect(result.success).toBe(false);
-      expect(result.is_valid).toBe(false);
     });
   });
 

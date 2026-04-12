@@ -197,25 +197,16 @@ export class UserSessionManager {
   }
 
   /**
-   * Load stored userId from electron-store or similar
-   * For now, returns undefined (can be enhanced later)
+   * Load stored userId — single-user app, no persistent storage needed.
    */
   private async loadStoredUserId(): Promise<string | undefined> {
-    // TODO: Implement persistent storage using electron-store
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // return store.get('userId');
     return undefined;
   }
 
   /**
-   * Store userId for future sessions
+   * Store userId for future sessions (no-op for single-user app).
    */
   private async storeUserId(userId: string): Promise<void> {
-    // TODO: Implement persistent storage using electron-store
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // store.set('userId', userId);
     logger.debug('UserId stored for future sessions', { userId });
   }
 
@@ -226,12 +217,6 @@ export class UserSessionManager {
     this.currentUserId = undefined;
     this.currentUsername = undefined;
     this.initialized = false;
-
-    // TODO: Clear stored userId
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // store.delete('userId');
-
     logger.info('User session cleared');
   }
 

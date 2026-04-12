@@ -334,9 +334,38 @@ describe('AppleContactsSyncPanel — Full Sync (Story 9-7)', () => {
         key: 'macContacts.lastImportAt',
         value: expect.any(String),
       });
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
-        key: 'macContacts.lastImportStats',
-        value: expect.any(String),
+      // Assert lastImportAt is a valid ISO timestamp
+      const invokeMock = window.kg.invoke as ReturnType<typeof vi.fn>;
+      const lastImportAtCall = invokeMock.mock.calls.find(
+        (call) =>
+          call[0] === 'kg:settings:update' &&
+          call[1]?.key === 'macContacts.lastImportAt'
+      );
+      expect(lastImportAtCall).toBeDefined();
+      expect(
+        Number.isNaN(Date.parse(lastImportAtCall![1].value as string))
+      ).toBe(false);
+
+      // Assert lastImportStats payload shape — guards against field renames
+      const lastImportStatsCall = invokeMock.mock.calls.find(
+        (call) =>
+          call[0] === 'kg:settings:update' &&
+          call[1]?.key === 'macContacts.lastImportStats'
+      );
+      expect(lastImportStatsCall).toBeDefined();
+      const statsPayload = JSON.parse(
+        lastImportStatsCall![1].value as string
+      ) as {
+        created: number;
+        updated: number;
+        conflicts: number;
+        errors: number;
+      };
+      expect(statsPayload).toEqual({
+        created: 2,
+        updated: 3,
+        conflicts: 0,
+        errors: 0,
       });
     });
   });

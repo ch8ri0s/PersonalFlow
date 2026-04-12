@@ -3,18 +3,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { useMergeOperations } from '../../../src/renderer/src/hooks/mergeOperations/useMergeOperations';
 
-// Mock logger
-vi.mock('../../../src/renderer/src/utils/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn(),
-    debug: vi.fn(),
-  },
-}));
-
-// Mock window.kg.merge API
-const mockMergeApi = {
+// Mock IPC clients (all sub-hooks import mergeDirectClient from ipc/clients)
+const mockMergeApi = vi.hoisted(() => ({
   preview: vi.fn(),
   execute: vi.fn(),
   validate: vi.fn(),
@@ -25,14 +15,21 @@ const mockMergeApi = {
   createSnapshot: vi.fn(),
   getSnapshots: vi.fn(),
   restoreFromSnapshot: vi.fn(),
-};
+}));
 
-Object.defineProperty(window, 'kg', {
-  value: {
-    merge: mockMergeApi,
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  mergeDirectClient: mockMergeApi,
+}));
+
+// Mock logger
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
   },
-  writable: true,
-});
+}));
 
 describe('useMergeOperations', () => {
   beforeEach(() => {

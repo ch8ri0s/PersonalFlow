@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { bulkImportClient } from '../../../ipc/clients';
 
 interface ImportProgress {
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
@@ -29,20 +30,18 @@ export const useImportProgress = (
 
     const interval = setInterval(async () => {
       try {
-        const progressResult = await window.kg.invoke(
-          'bulk-import:get-progress',
-          {
-            session_id: sessionId,
-          }
-        );
+        const progressResult = await bulkImportClient['get-progress']({
+          sessionId,
+        });
 
         if (progressResult.success && progressResult.data) {
-          setProgress(progressResult.data);
+          const progressData = progressResult.data as ImportProgress;
+          setProgress(progressData);
 
           // Check if completed
           if (
-            progressResult.data.status === 'completed' ||
-            progressResult.data.status === 'failed'
+            progressData.status === 'completed' ||
+            progressData.status === 'failed'
           ) {
             clearInterval(interval);
             try {

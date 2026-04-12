@@ -194,6 +194,7 @@ export default [
       'src/electron/**/*.ts',
       'src/services/**/*.ts',
       'src/repositories/**/*.ts',
+      'src/plugins/**/*.ts',
       'src/utils/**/*.ts',
       'src/database/**/*.ts',
       'src/scripts/**/*.ts',
@@ -256,6 +257,52 @@ export default [
     },
   },
 
+  // Plugin boundary enforcement — plugins must not import core services directly
+  // src/plugins/core/** is exempt (it defines the plugin infrastructure)
+  {
+    files: ['src/plugins/**/*.{ts,tsx}'],
+    ignores: ['src/plugins/core/**/*.{ts,tsx}'],
+    rules: {
+      // Merge base no-restricted-imports patterns with plugin boundary patterns
+      // (flat config replaces — not merges — same rule key, so we must include both)
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              group: ['**/src/services/**', '**/services/**'],
+              message:
+                'Plugins must access services through IPluginContext, not direct imports. Only import type is allowed.',
+            },
+            {
+              group: ['**/src/repositories/**', '**/repositories/**'],
+              message:
+                'Plugins must not import repositories directly. Use services via IPluginContext.',
+            },
+          ],
+        },
+      ],
+      // Block eslint-disable comments that target the plugin boundary rule
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Program > :expression[value=/eslint-disable.*no-restricted-imports/]',
+          message:
+            'Do not disable no-restricted-imports in plugin files. The boundary is enforced by architecture.',
+        },
+      ],
+    },
+  },
+
   // Relaxed rules for test files and scripts
   {
     files: ['src/scripts/**/*', 'src/database/seeds/**/*'],
@@ -284,7 +331,6 @@ export default [
       'src/renderer/src/components/Drawer/**/*',
       'src/renderer/src/components/EngagementMetrics.tsx',
       'src/renderer/src/components/FeedbackWidget.tsx',
-      'src/renderer/src/components/MergeContactDialog.tsx',
       'src/renderer/src/components/RelationshipGraph/**/*',
       'src/renderer/src/components/ServiceStatusDebug.tsx',
       'src/renderer/src/components/SidePanel/**/*',

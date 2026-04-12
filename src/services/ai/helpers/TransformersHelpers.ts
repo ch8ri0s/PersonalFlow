@@ -9,13 +9,49 @@ import type { DuplicationAnalysis } from '../types';
 
 /**
  * Extract assistant reply from Gemma chat-style pipeline output.
- * Handles both array-of-messages (chat format) and plain string (legacy) formats.
+ *
+ * Handles every shape Transformers.js may return:
+ *   - undefined / null / empty array              -> ''
+ *   - [{ generated_text: 'string' }]              -> 'string' (legacy/plain)
+ *   - [{ generated_text: [{role, content}, ...] }] -> last assistant message content
+ *   - [{ generated_text: { role, content } }]     -> single-message object form
+ *
+ * Prefers the last assistant message when multiple are present (the model's
+ * final reply), falling back to the last message of any role, then to ''.
+ * Never returns undefined, never string-coerces an object to '[object Object]'.
  */
-export function extractAssistantReply(output: any[]): string {
-  const generated = output[0]?.generated_text;
-  return Array.isArray(generated)
-    ? (generated.find((m: any) => m.role === 'assistant')?.content ?? '')
-    : (generated ?? '');
+export function extractAssistantReply(output: unknown): string {
+  if (!Array.isArray(output) || output.length === 0) return '';
+
+  const first = output[0] as { generated_text?: unknown } | undefined;
+  const generated = first?.generated_text;
+
+  if (generated == null) return '';
+
+  // Plain string (legacy / non-chat pipelines)
+  if (typeof generated === 'string') return generated;
+
+  // Array of chat messages
+  if (Array.isArray(generated)) {
+    if (generated.length === 0) return '';
+    const assistantMessages = generated.filter(
+      (m: { role?: unknown }) => m?.role === 'assistant'
+    );
+    const chosen =
+      assistantMessages.length > 0
+        ? assistantMessages[assistantMessages.length - 1]
+        : generated[generated.length - 1];
+    const content = (chosen as { content?: unknown })?.content;
+    return typeof content === 'string' ? content : '';
+  }
+
+  // Single message object { role, content }
+  if (typeof generated === 'object') {
+    const content = (generated as { content?: unknown }).content;
+    return typeof content === 'string' ? content : '';
+  }
+
+  return '';
 }
 
 /**

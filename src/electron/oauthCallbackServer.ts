@@ -90,7 +90,28 @@ export function startOAuthCallbackServer(
     }
 
     server = createServer((req: IncomingMessage, res: ServerResponse) => {
-      const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
+      // DNS-rebinding protection (CWE-350): reject requests whose Host header
+      // does not match one of the loopback identifiers for our assigned port.
+      // Without this check, a browser tab pointed at an attacker-controlled
+      // domain that rebinds to 127.0.0.1 would be treated as same-origin by
+      // the browser and could reach this local-only server.
+      const rawHost = String(req.headers.host || '').toLowerCase();
+      const allowedHosts = new Set([
+        `127.0.0.1:${assignedPort}`,
+        `[::1]:${assignedPort}`,
+        `localhost:${assignedPort}`,
+      ]);
+      if (!allowedHosts.has(rawHost)) {
+        logger.warn('Rejected request with unexpected Host header', {
+          host: rawHost,
+          path: req.url,
+        });
+        res.writeHead(421, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Misdirected request' }));
+        return;
+      }
+
+      const url = new URL(req.url || '', `http://127.0.0.1:${assignedPort}`);
 
       // Route LinkedIn API requests (GET, POST, OPTIONS)
       if (url.pathname.startsWith('/api/linkedin/')) {

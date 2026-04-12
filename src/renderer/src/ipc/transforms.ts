@@ -10,7 +10,7 @@
  * Transform camelCase string to snake_case
  */
 export const camelToSnake = (str: string): string => {
-  return str.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  return str.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 };
 
 /**
@@ -38,7 +38,9 @@ export const deepTransformKeysToSnake = <T>(input: T): T => {
  * Transform snake_case string to camelCase
  */
 export const snakeToCamel = (str: string): string => {
-  return str.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+  return str.replaceAll(/_([a-z])/g, (_, letter: string) =>
+    letter.toUpperCase()
+  );
 };
 
 /**

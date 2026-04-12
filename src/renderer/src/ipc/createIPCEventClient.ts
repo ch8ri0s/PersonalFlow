@@ -67,13 +67,13 @@ export interface IPCEventClientConfig {
 }
 
 /**
- * Check if window.kg event API is available
+ * Check if the KG event API is available
  */
 const isEventApiAvailable = (): boolean => {
   return (
-    typeof window !== 'undefined' &&
-    window.kg !== undefined &&
-    typeof window.kg.on === 'function'
+    typeof globalThis.window !== 'undefined' &&
+    globalThis.window.kg !== undefined &&
+    typeof globalThis.window.kg.on === 'function'
   );
 };
 
@@ -133,7 +133,7 @@ export function createIPCEventClient<TEvents extends IPCEventMap>(
             callback(deepTransformKeysToCamel(data) as TEvents[K])
         : (data: unknown) => callback(data as TEvents[K]);
 
-      return window.kg.on(channel, wrappedCallback);
+      return globalThis.window.kg.on(channel, wrappedCallback);
     },
 
     off<K extends keyof TEvents & string>(
@@ -143,7 +143,7 @@ export function createIPCEventClient<TEvents extends IPCEventMap>(
       if (!isEventApiAvailable()) return;
 
       const channel = buildChannel(channelPrefix, event);
-      window.kg.off(channel, callback as (arg?: unknown) => void);
+      globalThis.window.kg.off(channel, callback as (arg?: unknown) => void);
     },
 
     removeAllListeners<K extends keyof TEvents & string>(event?: K): void {
@@ -151,9 +151,9 @@ export function createIPCEventClient<TEvents extends IPCEventMap>(
 
       if (event) {
         const channel = buildChannel(channelPrefix, event);
-        window.kg.removeAllListeners(channel);
+        globalThis.window.kg.removeAllListeners(channel);
       } else {
-        window.kg.removeAllListeners();
+        globalThis.window.kg.removeAllListeners();
       }
     },
   };

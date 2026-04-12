@@ -38,9 +38,7 @@ export function useUpdateNotification() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const cleanups: Array<() => void> = [];
-
-    cleanups.push(
+    const cleanups = [
       updateEvents.on('update-available', (data) => {
         setUpdateInfo({
           version: data?.version ?? '',
@@ -49,18 +47,12 @@ export function useUpdateNotification() {
         });
         setIsVisible(true);
         setIsReady(false);
-      })
-    );
-
-    cleanups.push(
+      }),
       updateEvents.on('download-progress', (data) => {
         setIsDownloading(true);
         setDownloadProgress(data?.percent ?? 0);
         setDownloadSpeed(data?.bytesPerSecond ?? 0);
-      })
-    );
-
-    cleanups.push(
+      }),
       updateEvents.on('update-downloaded', (data) => {
         setIsDownloading(false);
         setDownloadProgress(100);
@@ -73,10 +65,7 @@ export function useUpdateNotification() {
             version: data.version,
           }));
         }
-      })
-    );
-
-    cleanups.push(
+      }),
       updateEvents.on('update-error', (data) => {
         setIsDownloading(false);
         setIsInstalling(false);
@@ -84,8 +73,8 @@ export function useUpdateNotification() {
         logger.error('Update error received:', {
           error: data?.error ?? 'unknown',
         });
-      })
-    );
+      }),
+    ];
 
     return () => {
       cleanups.forEach((cleanup) => cleanup());

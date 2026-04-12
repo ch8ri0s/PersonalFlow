@@ -22,9 +22,7 @@ export function useLinkedInEventListeners({
   useEffect(() => {
     if (!open) return;
 
-    const cleanups: Array<() => void> = [];
-
-    cleanups.push(
+    const cleanups = [
       linkedinEvents.on('progress', (progress) => {
         logger.info('LinkedIn progress update:', progress);
 
@@ -38,22 +36,16 @@ export function useLinkedInEventListeners({
             timestamp: Date.now(),
           });
         }
-      })
-    );
-
-    cleanups.push(
+      }),
       linkedinEvents.on('debug', (info) => {
         logger.info('LinkedIn debug info:', info);
         onDebugInfo(info);
-      })
-    );
-
-    cleanups.push(
+      }),
       linkedinEvents.on('profileCandidates', (candidates) => {
         logger.info('Profile candidates received:', candidates);
         onProfileCandidates(candidates as unknown as ProfileCandidate[]);
-      })
-    );
+      }),
+    ];
 
     return () => {
       cleanups.forEach((cleanup) => cleanup());

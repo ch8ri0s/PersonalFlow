@@ -220,6 +220,8 @@ export class GmailService {
         },
       };
     } catch (error) {
+      // Clean up loopback server if it was started before the error
+      this.redirectHandler.stopLoopbackServer();
       logger.error('Gmail OAuth flow start error:', error as any);
       return {
         success: false,

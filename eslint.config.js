@@ -194,6 +194,7 @@ export default [
       'src/electron/**/*.ts',
       'src/services/**/*.ts',
       'src/repositories/**/*.ts',
+      'src/plugins/**/*.ts',
       'src/utils/**/*.ts',
       'src/database/**/*.ts',
       'src/scripts/**/*.ts',
@@ -253,6 +254,52 @@ export default [
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 40 }],
       'sonarjs/cognitive-complexity': ['error', 40],
+    },
+  },
+
+  // Plugin boundary enforcement — plugins must not import core services directly
+  // src/plugins/core/** is exempt (it defines the plugin infrastructure)
+  {
+    files: ['src/plugins/**/*.{ts,tsx}'],
+    ignores: ['src/plugins/core/**/*.{ts,tsx}'],
+    rules: {
+      // Merge base no-restricted-imports patterns with plugin boundary patterns
+      // (flat config replaces — not merges — same rule key, so we must include both)
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              group: ['**/src/services/**', '**/services/**'],
+              message:
+                'Plugins must access services through IPluginContext, not direct imports. Only import type is allowed.',
+            },
+            {
+              group: ['**/src/repositories/**', '**/repositories/**'],
+              message:
+                'Plugins must not import repositories directly. Use services via IPluginContext.',
+            },
+          ],
+        },
+      ],
+      // Block eslint-disable comments that target the plugin boundary rule
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Program > :expression[value=/eslint-disable.*no-restricted-imports/]',
+          message:
+            'Do not disable no-restricted-imports in plugin files. The boundary is enforced by architecture.',
+        },
+      ],
     },
   },
 

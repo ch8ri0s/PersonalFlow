@@ -69,6 +69,8 @@ export class CoreServiceRegistry {
   private _kgCore: KGCoreServices | null = null;
   private _workflows: WorkflowServices | null = null;
   private _userSettings: UserSettingsServices | null = null;
+  /** Whether we own the DB instance (and should close it on shutdown). */
+  private _dbOwned = true;
 
   // ---------------------------------------------------------------------------
   // Public API
@@ -170,7 +172,7 @@ export class CoreServiceRegistry {
    */
   async shutdown(): Promise<void> {
     logger.info('CoreServiceRegistry: shutting down…');
-    if (this._infrastructure) {
+    if (this._infrastructure && this._dbOwned) {
       try {
         await this._infrastructure.db.close();
       } catch (error) {
@@ -199,8 +201,17 @@ export class CoreServiceRegistry {
   private async initInfrastructure(
     options: CoreBootstrapOptions
   ): Promise<InfrastructureServices> {
-    const db = new MainDatabaseService(options.dbPath);
-    await db.initialize();
+    let db: MainDatabaseService;
+    if (options.db) {
+      // Reuse pre-initialized DB from caller (e.g. InitializationManager)
+      db = options.db;
+      this._dbOwned = false;
+      logger.info('CoreServiceRegistry: reusing existing DB instance');
+    } else {
+      db = new MainDatabaseService(options.dbPath);
+      await db.initialize();
+      this._dbOwned = true;
+    }
 
     // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
     // Validated and floored already in bootstrap() before DB is opened.

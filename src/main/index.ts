@@ -135,12 +135,16 @@ function setupDevelopmentDockIcon(): void {
 }
 
 /**
- * Handle InitializationManager phased initialization
+ * Handle InitializationManager critical-only phase (DB + SecureConfig).
+ * Deferred phases (Gmail token check, optional services) run concurrently
+ * with serviceManager initialization for faster startup.
  */
-async function handleInitializationManager(): Promise<boolean> {
-  logger.info('🔐 Running phased initialization with InitializationManager...');
+async function handleCriticalInitialization(): Promise<boolean> {
+  logger.info(
+    '🔐 Running critical initialization with InitializationManager...'
+  );
   const initManager = InitializationManager.getInstance();
-  const initResult = await initManager.initialize();
+  const initResult = await initManager.initializeCriticalOnly();
 
   if (!initResult.success) {
     logger.error(
@@ -218,19 +222,78 @@ function notifyRendererServicesReady(mainWindow: BrowserWindow): void {
 }
 
 /**
+ * Register a lightweight onboarding handler using InitializationManager's DB.
+ * Unblocks the renderer immediately (it needs kg:user:getOnboarding to exit
+ * the loading spinner) instead of waiting for full service + handler init.
+ *
+ * This handler is replaced by the factory-registered version once full
+ * service initialization completes.
+ *
+ * @see UserService.getOnboardingStatus() for the canonical logic this mirrors
+ */
+function registerEarlyOnboardingHandler(): void {
+  const initManager = InitializationManager.getInstance();
+  const db = initManager.getDatabase();
+  if (!db) return;
+
+  ipcMain.handle('kg:user:getOnboarding', async () => {
+    try {
+      const row = db.db
+        .prepare(
+          `
+        SELECT json_extract(properties, '$.onboarding_completed') as completed,
+               json_extract(properties, '$.onboarding_step') as step
+        FROM entities
+        WHERE type = 'User'
+          AND json_extract(properties, '$.username') = 'admin'
+          AND is_current = 1
+        LIMIT 1
+      `
+        )
+        .get() as
+        | { completed: number | boolean | null; step: number | null }
+        | undefined;
+
+      const completed = row?.completed === 1 || row?.completed === true;
+      const step = typeof row?.step === 'number' ? row.step : 0;
+
+      return { success: true, data: { completed, step } };
+    } catch {
+      return { success: true, data: { completed: false, step: 0 } };
+    }
+  });
+  logger.info('Early onboarding handler registered (pre-service-init)');
+}
+
+/**
  * Initialize services and IPC handlers
  */
 async function initializeServicesAndHandlers(
   mainWindow: BrowserWindow
 ): Promise<boolean> {
   try {
-    // Phase 1: InitializationManager
-    const initManagerSuccess = await handleInitializationManager();
+    // Phase 1: Critical initialization only (DB + SecureConfig)
+    const initManagerSuccess = await handleCriticalInitialization();
     if (!initManagerSuccess) {
       return false;
     }
 
-    // Phase 2: Legacy service manager (backward compatibility)
+    // Phase 1.5: Register critical onboarding handler early so the renderer
+    // can exit the loading spinner without waiting for full service init
+    registerEarlyOnboardingHandler();
+
+    // Phase 2: Run deferred init (Gmail tokens, optional) concurrently
+    // with service manager — neither depends on the other
+    const initManager = InitializationManager.getInstance();
+    const deferredInitPromise = initManager
+      .initializeDeferredServices()
+      .catch((error) => {
+        logger.warn('Deferred initialization failed (non-critical):', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+    // Phase 3: Legacy service manager
     const servicesInitialized = await initializeServices();
     if (!servicesInitialized) {
       logger.warn('initializeServices returned false.');
@@ -312,6 +375,9 @@ async function initializeServicesAndHandlers(
 
     // Phase 5: Log platform-specific status (non-blocking — don't delay handler registration)
     void logAppleContactsStatus(services!);
+
+    // Ensure deferred initialization completes before we finish
+    await deferredInitPromise;
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where

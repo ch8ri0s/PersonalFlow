@@ -43,7 +43,7 @@ export class RelationshipNetworkService extends BaseService {
   private stmtCache: Map<string, any> = new Map();
 
   constructor(db: IDatabaseAccess) {
-    super('RelationshipNetworkService', db as any);
+    super('RelationshipNetworkService', db);
     this.crudService = new RelationshipCRUDService(db);
   }
 

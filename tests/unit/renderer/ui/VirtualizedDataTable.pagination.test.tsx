@@ -277,7 +277,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Verify settings were loaded from backend
       await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', []);
+        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
       });
 
       // With 100 rows and page size 50 → 2 pages → TopPaginationBar shown (select element)
@@ -571,7 +571,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Verify it loaded the correct setting
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', []);
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
     });
   });
 
@@ -666,7 +666,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Should have called get-all to read settings
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', []);
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
     });
   });
 });

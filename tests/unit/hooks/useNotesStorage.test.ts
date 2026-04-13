@@ -52,7 +52,7 @@ describe('useNotesStorage', () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.notesInfo).toEqual({ notesPath: mockNotesPath });
     expect(result.current.error).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:get-notes-path', []);
+    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:get-notes-path', {});
   });
 
   it('should set error when fetch fails', async () => {
@@ -107,7 +107,10 @@ describe('useNotesStorage', () => {
 
     expect(result.current.notesInfo?.notesPath).toBe(newPath);
     expect(result.current.actionError).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:change-notes-path', []);
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'kg:settings:change-notes-path',
+      {}
+    );
   });
 
   it('should not set actionError when user cancels folder picker', async () => {
@@ -192,7 +195,10 @@ describe('useNotesStorage', () => {
       await result.current.showInFolder();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:show-notes-folder', []);
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'kg:settings:show-notes-folder',
+      {}
+    );
     expect(result.current.actionError).toBeNull();
   });
 

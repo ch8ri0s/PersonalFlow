@@ -151,10 +151,9 @@ describe('useTelemetry', () => {
         await new Promise((r) => setTimeout(r, 0));
       });
 
-      // privacyClient passes empty array when no params
       expect(mockInvoke).toHaveBeenCalledWith(
         'kg:privacy:getTelemetryStatus',
-        []
+        {}
       );
     });
 
@@ -215,10 +214,9 @@ describe('useTelemetry', () => {
         await new Promise((r) => setTimeout(r, 0));
       });
 
-      // privacyClient passes empty array when no params
       expect(mockInvoke).toHaveBeenCalledWith(
         'kg:privacy:getTelemetryDataDescription',
-        []
+        {}
       );
       expect(result.current.dataDescription).not.toBeNull();
     });

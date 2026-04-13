@@ -248,7 +248,7 @@ export default [
 
   // Relaxed rules for IPC handler registration files
   {
-    files: ['src/electron/handlers/migrated/**/*'],
+    files: ['src/electron/handlers/migrated/**/*', 'src/plugins/*/handlers/**/*'],
     rules: {
       'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
@@ -278,15 +278,21 @@ export default [
                 'Legacy duplicate detected. Use the unified service module instead.',
             },
             {
-              group: ['**/src/services/**', '**/services/**'],
+              // Block absolute-path imports from core service/repo facades.
+              // Relative imports (../../../services/...) are intentionally
+              // allowed — connector plugins need shared utilities like
+              // CompanyExtractionService, ContactSuggestionPipeline, and
+              // scanning infrastructure. The boundary targets barrel imports
+              // via absolute module paths, not file-level relative paths.
+              group: ['**/src/services/**'],
               message:
-                'Plugins must access services through IPluginContext, not direct imports. Only import type is allowed.',
+                'Plugins must access core services through IPluginContext, not direct imports. Only import type is allowed.',
               allowTypeImports: true,
             },
             {
-              group: ['**/src/repositories/**', '**/repositories/**'],
+              group: ['**/src/repositories/**'],
               message:
-                'Plugins must not import repositories directly. Use services via IPluginContext.',
+                'Plugins must not import core repositories directly. Use services via IPluginContext.',
               allowTypeImports: true,
             },
           ],

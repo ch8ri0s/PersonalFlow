@@ -159,6 +159,23 @@ export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
       version: 'detect',
     },
   },
+},
+// Plugin boundary enforcement — plugins may only access core services through IPluginContext.
+// src/plugins/core/** is exempt (it defines the plugin infrastructure).
+{
+  files: ['src/plugins/**/*.ts', 'src/plugins/**/*.tsx'],
+  ignores: ['src/plugins/core/**'],
+  rules: {
+    'no-restricted-imports': ['error',
+      {
+        patterns: [
+          { group: ['**/src/services/**'], message: 'Plugins must access services through IPluginContext, not direct imports.' },
+          { group: ['**/src/repositories/**'], message: 'Plugins must access repositories through IPluginContext, not direct imports.' },
+          { group: ['**/utils/keychain*'], message: 'Plugins must use ctx.secureStorage instead of importing keychain directly.' },
+        ],
+      },
+    ],
+  },
 }, {
   ignores: [
     '.worktrees/**',

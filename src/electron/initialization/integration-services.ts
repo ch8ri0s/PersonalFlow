@@ -37,6 +37,7 @@ import { getSharedAuditLogService } from '../../electron/handlers/migrated/priva
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { ElectronConnectorContext } from '../../plugins/core/ElectronConnectorContext';
+import keychain from '../../utils/keychain';
 
 /**
  * Initialize integration services
@@ -188,6 +189,7 @@ export async function initializeIntegrationServices(
       activityRegistryService,
       db: db as any,
       connectorRegistry,
+      secureStorage: keychain,
     };
     return electronContext;
   });

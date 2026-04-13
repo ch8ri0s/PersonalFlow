@@ -8,6 +8,7 @@ import { BaseDataConnector } from '../../services/kg/integrations/connectors/Bas
 import { GmailService } from './services/GmailService';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
+import type { SecureStorage } from '../core/ElectronConnectorContext';
 import type { ServiceResult } from '../../types/services';
 import type {
   ConnectorMetadata,
@@ -51,9 +52,17 @@ export class GmailConnector extends BaseDataConnector {
     icon: 'gmail',
   };
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
+  constructor(
+    entityService: EntityService,
+    settingsService: SettingsService,
+    secureStorage: SecureStorage
+  ) {
     super();
-    this.gmailService = new GmailService(entityService, settingsService);
+    this.gmailService = new GmailService(
+      entityService,
+      settingsService,
+      secureStorage
+    );
   }
 
   /**

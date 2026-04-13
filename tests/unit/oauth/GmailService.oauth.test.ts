@@ -15,8 +15,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
-import keychain from '../../../src/utils/keychain';
-import { safeStorage, shell } from 'electron';
+import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
+import { shell } from 'electron';
 
 // Mock dependencies
 vi.mock('electron', () => ({
@@ -27,14 +27,6 @@ vi.mock('electron', () => ({
     isEncryptionAvailable: vi.fn().mockReturnValue(true),
     encryptString: vi.fn((str) => Buffer.from(str)),
     decryptString: vi.fn((buf) => buf.toString()),
-  },
-}));
-
-vi.mock('../../../src/utils/keychain', () => ({
-  default: {
-    setPassword: vi.fn().mockResolvedValue(undefined),
-    getPassword: vi.fn().mockResolvedValue(null),
-    deletePassword: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -58,6 +50,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
   let gmailService: GmailService;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
+  let mockSecureStorage: SecureStorage;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,7 +74,17 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       deleteSetting: vi.fn().mockResolvedValue({ success: true }),
     } as unknown as SettingsService;
 
-    gmailService = new GmailService(mockEntityService, mockSettingsService);
+    mockSecureStorage = {
+      setPassword: vi.fn().mockResolvedValue(undefined),
+      getPassword: vi.fn().mockResolvedValue(null),
+      deletePassword: vi.fn().mockResolvedValue(true),
+    };
+
+    gmailService = new GmailService(
+      mockEntityService,
+      mockSettingsService,
+      mockSecureStorage
+    );
   });
 
   afterEach(() => {
@@ -140,7 +143,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Code verifier stored in keychain
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state,
         codeVerifier
@@ -176,11 +179,13 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Keychain contains code_verifier
-      (keychain.getPassword as any).mockResolvedValueOnce(codeVerifier);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        codeVerifier
+      );
 
       const stateData = await (gmailService as any).retrieveOAuthState(state);
 
-      expect(keychain.getPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state
       );
@@ -191,7 +196,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       await gmailService.initialize();
 
       // Simulate keychain failure
-      (keychain.setPassword as any).mockRejectedValueOnce(
+      (mockSecureStorage.setPassword as any).mockRejectedValueOnce(
         new Error('Keychain access denied')
       );
 
@@ -400,7 +405,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Mock keychain containing code_verifier
-      (keychain.getPassword as any).mockResolvedValueOnce('verifier');
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce('verifier');
 
       // Mock token exchange
       (global.fetch as any)
@@ -429,7 +434,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         `oauth_state_${state}`
       );
       // Should delete from keychain
-      expect(keychain.deletePassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.deletePassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state
       );
@@ -461,7 +466,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
       await (gmailService as any).storeTokens(integrationId, tokens);
 
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId,
         expect.stringContaining('access_token')
@@ -477,7 +482,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_in: 3600,
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -485,7 +490,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         integrationId
       );
 
-      expect(keychain.getPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId
       );
@@ -493,7 +498,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should handle missing tokens in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const tokens = await (gmailService as any).getTokensFromKeychain(
         'int-123'
@@ -503,7 +508,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should handle corrupted token data gracefully', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce('invalid-json{');
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        'invalid-json{'
+      );
 
       const tokens = await (gmailService as any).getTokensFromKeychain(
         'int-123'
@@ -517,7 +524,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
       await gmailService.disconnect(integrationId);
 
-      expect(keychain.deletePassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.deletePassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId
       );
@@ -528,7 +535,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should refresh tokens without client_secret', async () => {
       const integrationId = 'int-123';
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'old_access',
           refresh_token: 'refresh_token',
@@ -569,7 +576,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Mock keychain returning tokens
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'old',
           refresh_token: 'refresh',
@@ -592,7 +599,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should handle missing refresh_token', async () => {
       const integrationId = 'int-123';
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'access',
           token_type: 'Bearer',
@@ -672,7 +679,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_at: new Date(Date.now() - 10000), // Expired 10 seconds ago
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredToken)
       );
 
@@ -690,7 +697,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // Expires in 10 minutes
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(validToken)
       );
 

@@ -49,7 +49,8 @@ export class GmailPlugin implements IConnectorPlugin {
     // These use `import type` only — value imports go through context.
     this._gmailService = new GmailService(
       ctx.entityService as any,
-      ctx.settingsService
+      ctx.settingsService,
+      ctx.secureStorage
     );
     await this._gmailService.initialize();
 
@@ -75,7 +76,8 @@ export class GmailPlugin implements IConnectorPlugin {
     // Register GmailConnector on the ConnectorRegistry (IDataConnector layer)
     const connector = new GmailConnector(
       ctx.entityService as any,
-      ctx.settingsService
+      ctx.settingsService,
+      ctx.secureStorage
     );
     ctx.connectorRegistry.register(connector);
 
@@ -134,6 +136,8 @@ export class GmailPlugin implements IConnectorPlugin {
       for (const channel of this.registeredChannels) {
         this.context.ipcFactory.unregister(channel);
       }
+      // Deregister connector from ConnectorRegistry
+      this.context.connectorRegistry.unregister(this.name);
     }
 
     // Clear progress callbacks before releasing the service

@@ -19,6 +19,22 @@ import type { ConnectorRegistry } from '../../services/kg/integrations/connector
 import type { SettingsService } from '../../services/kg/SettingsService';
 
 /**
+ * OS-level secure credential storage (macOS Keychain, Windows DPAPI, Linux Secret Service).
+ *
+ * Plugins MUST use this interface instead of importing `src/utils/keychain`
+ * directly — the ESLint plugin boundary blocks that import.
+ */
+export interface SecureStorage {
+  getPassword(service: string, account: string): Promise<string | null>;
+  setPassword(
+    service: string,
+    account: string,
+    password: string
+  ): Promise<void>;
+  deletePassword(service: string, account: string): Promise<boolean>;
+}
+
+/**
  * Extended context passed to Electron connector plugins.
  *
  * Plugins that integrate tightly with Electron (IPC, OS keychains, audit
@@ -39,4 +55,6 @@ export interface ElectronConnectorContext extends IPluginContext {
   readonly db: IDatabaseAccess | null;
   /** Connector registry — plugins register their IDataConnector here. */
   readonly connectorRegistry: ConnectorRegistry;
+  /** OS keychain — secure credential storage for OAuth tokens and secrets. */
+  readonly secureStorage: SecureStorage;
 }

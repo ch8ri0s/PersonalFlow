@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GmailConnector } from '../../../src/plugins/gmail/GmailConnector';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
+import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
 
 // Use vi.hoisted so the mock instance is available in the hoisted vi.mock factory
 const { mockGmailServiceInstance } = vi.hoisted(() => {
@@ -44,6 +45,12 @@ const mockSettingsService = {
   updateSetting: vi.fn(),
 } as unknown as SettingsService;
 
+const mockSecureStorage: SecureStorage = {
+  setPassword: vi.fn().mockResolvedValue(undefined),
+  getPassword: vi.fn().mockResolvedValue(null),
+  deletePassword: vi.fn().mockResolvedValue(true),
+};
+
 describe('GmailConnector', () => {
   let connector: GmailConnector;
 
@@ -51,7 +58,11 @@ describe('GmailConnector', () => {
     vi.clearAllMocks();
     // Re-set default mock return values after clearAllMocks
     mockGmailServiceInstance.initialize.mockResolvedValue(undefined);
-    connector = new GmailConnector(mockEntityService, mockSettingsService);
+    connector = new GmailConnector(
+      mockEntityService,
+      mockSettingsService,
+      mockSecureStorage
+    );
   });
 
   describe('metadata', () => {

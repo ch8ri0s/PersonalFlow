@@ -149,6 +149,7 @@ const prepareIPCArguments = (
     ? args.map((arg) => deepTransformKeysToSnake(arg))
     : args;
 
+  if (transformedArgs.length === 0) return {};
   return transformedArgs.length === 1 ? transformedArgs[0] : transformedArgs;
 };
 

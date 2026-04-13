@@ -43,7 +43,6 @@ import { registerMergeHandlers } from './migrated/mergeHandlers';
 import { registerContactDetailHandlers } from './migrated/contact/contactDetailHandlers';
 import { registerContactCompanyHandlers } from './migrated/contact/contactCompanyHandlers';
 import { registerContactTagHandlers } from './migrated/contact/contactTagHandlers';
-import { registerContactNotesHandlers } from './migrated/contact/contactNotesHandlers';
 import { registerContactBulkOperationsHandlers } from './migrated/contact/contactBulkOperationsHandlers';
 import {
   registerMergeFieldSelectionHandlers,
@@ -243,12 +242,6 @@ function registerIntegrationHandlers(
     'Contact tag handlers',
     factory,
     registerContactTagHandlers,
-    services
-  );
-  registerAndLog(
-    'Contact notes handlers',
-    factory,
-    registerContactNotesHandlers,
     services
   );
   registerAndLog(

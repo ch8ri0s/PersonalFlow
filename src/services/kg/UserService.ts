@@ -2,7 +2,7 @@
 /* eslint-disable max-lines */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
@@ -127,11 +127,11 @@ export class UserService extends BaseService {
   private activeSessions = new Map<string, SessionEntity>();
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private settingsService: any // Will be injected
   ) {
-    super('UserService', db);
+    super('UserService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

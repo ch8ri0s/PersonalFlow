@@ -209,9 +209,9 @@ export class CoreServiceRegistry {
       db.setPragma(`busy_timeout = ${timeout}`);
     }
 
-    const transactionManager = new TransactionManager(db as any);
+    const transactionManager = new TransactionManager(db);
     const validationService = new ValidationService();
-    const repositoryManager = new RepositoryManager(db as any);
+    const repositoryManager = new RepositoryManager(db);
     await repositoryManager.initialize();
 
     // HTMLParser and StructuredOutputValidator have no cross-deps — init in parallel
@@ -256,14 +256,14 @@ export class CoreServiceRegistry {
     kgCore: KGCoreServices
   ): Promise<UserSettingsServices> {
     const settingsService = new SettingsService(
-      infra.db as any,
+      infra.db,
       kgCore.entityService,
       infra.transactionManager
     );
     await settingsService.initialize();
 
     const userService = new UserService(
-      infra.db as any,
+      infra.db,
       kgCore.entityService,
       settingsService
     );
@@ -283,15 +283,15 @@ export class CoreServiceRegistry {
     const { entityService, relationshipService, searchService } = kgCore;
 
     // Repositories
-    const mergeHistoryRepo = new MergeHistoryRepository(db as any);
-    const snapshotRepo = new ContactSnapshotRepository(db as any);
+    const mergeHistoryRepo = new MergeHistoryRepository(db);
+    const snapshotRepo = new ContactSnapshotRepository(db);
 
     // Duplicate management
-    const deduplicationService = new DeduplicationService(db as any);
+    const deduplicationService = new DeduplicationService(db);
     await deduplicationService.initialize();
 
     // EntityMergeService
-    const entityMergeService = new EntityMergeService(db as any, {
+    const entityMergeService = new EntityMergeService(db, {
       entityService,
       relationshipService,
       transactionManager,
@@ -303,7 +303,7 @@ export class CoreServiceRegistry {
 
     // ContactRelationService
     const contactRelationService = new ContactRelationService(
-      db as any,
+      db,
       entityService,
       relationshipService,
       searchService
@@ -312,7 +312,7 @@ export class CoreServiceRegistry {
 
     // ContactWorkflowService
     const contactWorkflowService = new ContactWorkflowService(
-      db as any,
+      db,
       entityService,
       relationshipService,
       searchService,
@@ -322,9 +322,9 @@ export class CoreServiceRegistry {
     );
     await contactWorkflowService.initialize();
 
-    const duplicateGroupRepo = new DuplicateGroupRepository(db as any);
+    const duplicateGroupRepo = new DuplicateGroupRepository(db);
 
-    const contactHydrationService = new ContactHydrationService(db as any);
+    const contactHydrationService = new ContactHydrationService(db);
     await contactHydrationService.initialize();
 
     const duplicateReviewService = new DuplicateReviewService(

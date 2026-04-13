@@ -9,7 +9,6 @@ import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { connectorRegistry } from '../services/kg/integrations/connectors/ConnectorRegistry';
-import { GmailConnector } from '../services/kg/integrations/connectors/GmailConnector';
 import { LinkedInConnector } from '../services/kg/integrations/connectors/LinkedInConnector';
 import { AppleContactsConnector } from '../services/kg/integrations/connectors/AppleContactsConnector';
 import { logger } from '../utils/logger';
@@ -32,10 +31,8 @@ export async function initializeConnectors(
   logger.info('🔌 Initializing data connectors...');
 
   try {
-    // Register Gmail connector
-    const gmailConnector = new GmailConnector(entityService, settingsService);
-    connectorRegistry.register(gmailConnector);
-    logger.info(`  ✓ Registered: ${gmailConnector.metadata.displayName}`);
+    // Gmail connector is registered by the Gmail plugin (Story 34.2).
+    // connectorInit.ts handles LinkedIn, Apple Contacts, and external connectors only.
 
     // Register LinkedIn connector
     const linkedInConnector = new LinkedInConnector(

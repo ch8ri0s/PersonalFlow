@@ -313,8 +313,8 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      // Verify IPC call (analytics now goes through analyticsService, not window.kg.invoke)
-      expect(mockInvoke).toHaveBeenCalledWith('company:processAllContacts');
+      // Verify IPC call (IPC client proxy passes empty array for zero-arg calls)
+      expect(mockInvoke).toHaveBeenCalledWith('company:processAllContacts', []);
       expect(mockInvoke).toHaveBeenCalledTimes(1);
 
       // Verify refetch was called
@@ -521,10 +521,11 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      // Verify error was logged
+      // IPC client proxy catches the rejection and returns ServiceResult with error.
+      // The hook then throws new Error(result.error), so logger receives an Error object.
       expect(logger.error).toHaveBeenCalledWith(
         'AI company processing error:',
-        errorMessage
+        expect.any(Error)
       );
 
       // Verify processing state returned to false

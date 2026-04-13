@@ -129,12 +129,13 @@ describe('PluginRegistry', () => {
       expect(registry.getPlugin('gmail')!.status).toBe('loaded');
     });
 
-    it('skips disabled plugin (setting is null)', async () => {
+    it('loads plugin when setting is null (default-enabled)', async () => {
       const plugin = createMockPlugin('gmail');
       registry.register(plugin);
-      await registry.loadAll(() => createMockContext(null));
-      expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      const context = createMockContext(null);
+      await registry.loadAll(() => context);
+      expect(plugin.onLoad).toHaveBeenCalledWith(context);
+      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
     });
 
     it('skips disabled plugin (setting is false)', async () => {
@@ -149,6 +150,14 @@ describe('PluginRegistry', () => {
       const plugin = createMockPlugin('gmail');
       registry.register(plugin);
       await registry.loadAll(() => createMockContext('false'));
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+    });
+
+    it('skips disabled plugin (setting is "0" string)', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext('0'));
       expect(plugin.onLoad).not.toHaveBeenCalled();
       expect(registry.getPlugin('gmail')!.status).toBe('disabled');
     });
@@ -269,7 +278,7 @@ describe('PluginRegistry', () => {
       registry.register(disabled);
 
       await registry.loadAll((name) =>
-        name === 'loaded' ? createMockContext(true) : createMockContext(null)
+        name === 'loaded' ? createMockContext(true) : createMockContext(false)
       );
       await registry.unloadAll();
 
@@ -331,7 +340,7 @@ describe('PluginRegistry', () => {
 
     it('returns disabled for disabled plugin', async () => {
       registry.register(createMockPlugin('gmail'));
-      await registry.loadAll(() => createMockContext(null));
+      await registry.loadAll(() => createMockContext(false));
 
       const result = registry.getConnector('gmail');
       expect(result).toEqual({ available: false, reason: 'disabled' });
@@ -377,6 +386,87 @@ describe('PluginRegistry', () => {
       await registry.clear();
       expect(plugin.onUnload).toHaveBeenCalled();
       expect(registry.listPlugins()).toEqual([]);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // AC verification — Story 34.3
+  // -----------------------------------------------------------------------
+
+  describe('AC3: disabled plugin produces no connector access', () => {
+    it('getConnector returns disabled for explicitly disabled plugin', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext(false));
+
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+
+      const result = registry.getConnector('gmail');
+      expect(result.available).toBe(false);
+      expect(result).toEqual({ available: false, reason: 'disabled' });
+    });
+
+    it('disabled plugin does not appear in loaded plugins list', async () => {
+      const gmail = createMockPlugin('gmail');
+      const linkedin = createMockPlugin('linkedin');
+      registry.register(gmail);
+      registry.register(linkedin);
+
+      await registry.loadAll((name) =>
+        name === 'gmail' ? createMockContext(false) : createMockContext(true)
+      );
+
+      const loaded = registry
+        .listPlugins()
+        .filter((p) => p.status === 'loaded');
+      expect(loaded).toEqual([{ name: 'linkedin', status: 'loaded' }]);
+    });
+  });
+
+  describe('AC4: error isolation — onLoad crash does not affect others', () => {
+    it('crashing plugin gets error status, healthy plugins stay loaded', async () => {
+      const crashing = createMockPlugin('gmail');
+      (crashing.onLoad as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('Test: Gmail plugin crash')
+      );
+      const healthy1 = createMockPlugin('linkedin');
+      const healthy2 = createMockPlugin('apple-contacts');
+
+      registry.register(crashing);
+      registry.register(healthy1);
+      registry.register(healthy2);
+
+      await registry.loadAll(() => createMockContext(true));
+
+      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('linkedin')!.status).toBe('loaded');
+      expect(registry.getPlugin('apple-contacts')!.status).toBe('loaded');
+
+      // getConnector reflects the error state
+      expect(registry.getConnector('gmail')).toEqual({
+        available: false,
+        reason: 'error',
+      });
+      expect(registry.getConnector('linkedin').available).toBe(true);
+    });
+
+    it('error plugin is skipped during unloadAll', async () => {
+      const crashing = createMockPlugin('gmail');
+      (crashing.onLoad as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('boom')
+      );
+      const healthy = createMockPlugin('linkedin');
+
+      registry.register(crashing);
+      registry.register(healthy);
+      await registry.loadAll(() => createMockContext(true));
+
+      await registry.unloadAll();
+
+      // onUnload not called for errored plugin (never fully loaded)
+      expect(crashing.onUnload).not.toHaveBeenCalled();
+      expect(healthy.onUnload).toHaveBeenCalled();
     });
   });
 });

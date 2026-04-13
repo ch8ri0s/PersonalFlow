@@ -9,7 +9,8 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type {
   ContactListOptions,
@@ -19,8 +20,8 @@ import type {
 } from '../../../types/kg';
 
 export class ContactListService extends BaseServiceDB {
-  constructor(db: DatabaseService) {
-    super('ContactListService', db);
+  constructor(db: IDatabaseAccess) {
+    super('ContactListService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

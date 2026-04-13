@@ -15,7 +15,7 @@
  * @module DuplicateGroupRepository
  */
 
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { BaseRepository } from './BaseRepository';
 
@@ -106,7 +106,7 @@ export class DuplicateGroupRepository extends BaseRepository<
   CreateDuplicateGroupData,
   UpdateDuplicateGroupData
 > {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'duplicate_groups');
   }
 

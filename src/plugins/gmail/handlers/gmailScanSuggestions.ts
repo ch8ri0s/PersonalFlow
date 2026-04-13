@@ -1,16 +1,16 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Gmail scan handlers and suggestion creation logic, extracted from gmailHandlers.ts
  * to keep the main handler registration function within the max-lines lint limit.
  *
  * Story 5.7: Enhanced with smart scoring, name parsing, and contact classification.
  */
-import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
-import { schemas } from '../../validation/schemas';
+import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
-import { getMainWindow } from '../../windowManager';
-import type { ScanProgress } from '../../../services/kg/integrations/GmailScanService.types';
+import { getMainWindow } from '../../../electron/windowManager';
+import type { ScanProgress } from '../services/GmailScanService.types';
 import {
   ContactSuggestionPipeline,
   type SuggestionCreationResult,

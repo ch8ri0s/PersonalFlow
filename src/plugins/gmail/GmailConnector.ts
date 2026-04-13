@@ -1,14 +1,15 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Gmail Data Connector
  * Implements the data connector interface for Gmail integration
  */
 
-import { BaseDataConnector } from './BaseDataConnector';
-import { GmailService } from '../GmailService';
-import type { EntityService } from '../../EntityService.types';
-import type { SettingsService } from '../../SettingsService';
-import type { ServiceResult } from '../../../../types/services';
+import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
+import { GmailService } from './services/GmailService';
+import type { EntityService } from '../../services/kg/EntityService.types';
+import type { SettingsService } from '../../services/kg/SettingsService';
+import type { SecureStorage } from '../core/ElectronConnectorContext';
+import type { ServiceResult } from '../../types/services';
 import type {
   ConnectorMetadata,
   AuthState,
@@ -17,7 +18,7 @@ import type {
   ContactData,
   InteractionData,
   RateLimitInfo,
-} from './types';
+} from '../../services/kg/integrations/connectors/types';
 
 /**
  * GmailConnector wraps GmailService with the connector interface
@@ -51,9 +52,17 @@ export class GmailConnector extends BaseDataConnector {
     icon: 'gmail',
   };
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
+  constructor(
+    entityService: EntityService,
+    settingsService: SettingsService,
+    secureStorage: SecureStorage
+  ) {
     super();
-    this.gmailService = new GmailService(entityService, settingsService);
+    this.gmailService = new GmailService(
+      entityService,
+      settingsService,
+      secureStorage
+    );
   }
 
   /**

@@ -40,7 +40,7 @@ import {
   RelationSearchOptions,
   EntityWithRelations,
 } from './interfaces/IRelationRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { validateRelationData } from './helpers/RelationValidationHelper';
 import { validateBothEntitiesExist } from './helpers/RelationEntityHelper';
@@ -63,7 +63,7 @@ export class RelationRepository
   extends BaseRepository<Relation, RelationCreateData, RelationUpdateData>
   implements IRelationRepository
 {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'relations');
   }
 

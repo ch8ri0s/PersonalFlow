@@ -1,6 +1,6 @@
 # Story 34.4: IPluginContext Validation Against LinkedIn Requirements
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -20,34 +20,34 @@ So that LinkedIn extraction doesn't require API redesign.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Inventory LinkedIn's service dependencies (AC: #1)
-  - [ ] 1.1: Read `LinkedInService.ts` — document all imports from `src/services/**`, `src/electron/**`, `src/repositories/**`
-  - [ ] 1.2: Read `LinkedInApiHelpers.ts` — document keychain usage, token management
-  - [ ] 1.3: Read `linkedinHandlers.ts` — document IPC channel registrations and service dependencies
-  - [ ] 1.4: Read `linkedinApiServer.ts` — document HTTP route registrations and authentication
-  - [ ] 1.5: Read `linkedinApiHandlers.ts` — document handler logic and service callbacks
-  - [ ] 1.6: Read `oauthCallbackServer.ts` — document how LinkedIn routes are integrated into the shared OAuth server
-  - [ ] 1.7: Read `linkedinDeepLinkHandler.ts` — document deep link URL parsing
-  - [ ] 1.8: Read `OAuthRedirectHandler.ts` — document LinkedIn-specific registration
-  - [ ] 1.9: Read `LinkedInConnector.ts` — document IDataConnector wrapping
+- [x] Task 1: Inventory LinkedIn's service dependencies (AC: #1)
+  - [x] 1.1: Read `LinkedInService.ts` — document all imports from `src/services/**`, `src/electron/**`, `src/repositories/**`
+  - [x] 1.2: Read `LinkedInApiHelpers.ts` — document keychain usage, token management
+  - [x] 1.3: Read `linkedinHandlers.ts` — document IPC channel registrations and service dependencies
+  - [x] 1.4: Read `linkedinApiServer.ts` — document HTTP route registrations and authentication
+  - [x] 1.5: Read `linkedinApiHandlers.ts` — document handler logic and service callbacks
+  - [x] 1.6: Read `oauthCallbackServer.ts` — document how LinkedIn routes are integrated into the shared OAuth server
+  - [x] 1.7: Read `linkedinDeepLinkHandler.ts` — document deep link URL parsing
+  - [x] 1.8: Read `OAuthRedirectHandler.ts` — document LinkedIn-specific registration
+  - [x] 1.9: Read `LinkedInConnector.ts` — document IDataConnector wrapping
 
-- [ ] Task 2: Map each dependency against IPluginContext capabilities (AC: #1)
-  - [ ] 2.1: For each service import, check if IPluginContext (from Story 34.1) already provides it
-  - [ ] 2.2: For Electron-specific dependencies, determine if they can be exposed through context or need a different mechanism
-  - [ ] 2.3: For HTTP server/routes, determine if IPluginContext needs a route registration API
-  - [ ] 2.4: For OAuth/keychain, determine if these are core capabilities or plugin-injectable
+- [x] Task 2: Map each dependency against IPluginContext capabilities (AC: #1)
+  - [x] 2.1: For each service import, check if IPluginContext (from Story 34.1) already provides it
+  - [x] 2.2: For Electron-specific dependencies, determine if they can be exposed through context or need a different mechanism
+  - [x] 2.3: For HTTP server/routes, determine if IPluginContext needs a route registration API
+  - [x] 2.4: For OAuth/keychain, determine if these are core capabilities or plugin-injectable
 
-- [ ] Task 3: Produce gap analysis document (AC: #1)
-  - [ ] 3.1: List all capabilities LinkedIn needs that IPluginContext DOES provide
-  - [ ] 3.2: List all capabilities LinkedIn needs that IPluginContext DOES NOT provide
-  - [ ] 3.3: For each gap, propose a solution (extend IPluginContext, provide via adapter, or restructure LinkedIn code)
-  - [ ] 3.4: Estimate effort for each gap resolution
+- [x] Task 3: Produce gap analysis document (AC: #1)
+  - [x] 3.1: List all capabilities LinkedIn needs that IPluginContext DOES provide
+  - [x] 3.2: List all capabilities LinkedIn needs that IPluginContext DOES NOT provide
+  - [x] 3.3: For each gap, propose a solution (extend IPluginContext, provide via adapter, or restructure LinkedIn code)
+  - [x] 3.4: Estimate effort for each gap resolution
 
-- [ ] Task 4: Write ADR (AC: #2)
-  - [ ] 4.1: Create `docs/architecture-decisions/plugin-api-linkedin-gaps.md`
-  - [ ] 4.2: Document context, decision, consequences
-  - [ ] 4.3: List proposed IPluginContext extensions with interface signatures
-  - [ ] 4.4: Document any changes needed to the shared OAuth server architecture
+- [x] Task 4: Write ADR (AC: #2)
+  - [x] 4.1: Create `docs/architecture-decisions/plugin-api-linkedin-gaps.md`
+  - [x] 4.2: Document context, decision, consequences
+  - [x] 4.3: List proposed IPluginContext extensions with interface signatures
+  - [x] 4.4: Document any changes needed to the shared OAuth server architecture
 
 ## Dev Notes
 
@@ -210,8 +210,33 @@ does not provide but LinkedIn requires...
 
 ### Agent Model Used
 
+Claude Opus 4.6 (1M context)
+
 ### Debug Log References
+
+None — research/analysis story, no code changes or test failures.
 
 ### Completion Notes List
 
+- Read all 9 LinkedIn source files (3 service layer, 5 electron/IPC layer, 1 connector)
+- Read all 4 plugin infrastructure files (types.ts, ElectronConnectorContext.ts, PluginContextFactory.ts, PluginRegistry.ts)
+- Read Gmail plugin (index.ts) as reference for proven extraction pattern
+- Read main/index.ts wiring (setLinkedinServices, startOAuthCallbackServer)
+- Read integration-services.ts initialization flow
+- Mapped all LinkedIn dependencies against IPluginContext (7 satisfied) and ElectronConnectorContext (7 satisfied)
+- Identified 6 gaps requiring new ElectronConnectorContext fields: httpServer, contactWorkflowService, secureStorage, oauth, electron, secureConfig
+- Produced ADR with full interface signatures for all proposed extensions
+- Documented OAuth callback server refactoring requirement (medium effort, critical path)
+- Documented 16 files affected by Story 35.1 extraction
+
+### Implementation Plan
+
+N/A — research/analysis story. No production code changes.
+
 ### File List
+
+- `docs/architecture-decisions/plugin-api-linkedin-gaps.md` (NEW) — ADR documenting IPluginContext gaps and proposed extensions
+
+### Change Log
+
+- 2026-04-14: Completed gap analysis and ADR for LinkedIn plugin extraction (Story 34.4)

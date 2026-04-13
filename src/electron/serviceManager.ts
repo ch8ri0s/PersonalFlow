@@ -267,9 +267,7 @@ async function initializeAllServices(): Promise<Services> {
   );
 
   // Phase 7.7: Wire activity registry into workflow services (Story 15.3)
-  (electron.integrations.gmailScanService as any).setActivityRegistry(
-    electron.activityRegistryService
-  );
+  // Note: gmailScanService wired inside GmailPlugin.onLoad() (Story 34.2)
   (electron.csvImport.bulkImportService as any).setActivityRegistry(
     electron.activityRegistryService
   );

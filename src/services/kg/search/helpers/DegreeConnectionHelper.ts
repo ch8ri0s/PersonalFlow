@@ -7,7 +7,7 @@
  * Extracted from NetworkSearchService to comply with max-lines ESLint rule.
  */
 
-import type { DatabaseService } from '../../../../types/services';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
 import { RowTransformers } from './RowTransformers';
 
@@ -39,7 +39,7 @@ export interface DegreeConnectionOptions {
  * Helper class for degree connection queries
  */
 export class DegreeConnectionHelper {
-  constructor(private db: DatabaseService) {}
+  constructor(private db: IDatabaseAccess) {}
 
   /** Shared CTE fragment for first-degree connections */
   private static readonly FIRST_DEGREE_CTE = `

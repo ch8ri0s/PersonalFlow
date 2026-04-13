@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -21,8 +21,8 @@ export interface SearchResult<T = Entity> {
 export class FullTextSearchService extends BaseService {
   private stmtCache: Map<string, any> = new Map();
 
-  constructor(db: DatabaseService) {
-    super('FullTextSearchService', db);
+  constructor(db: IDatabaseAccess) {
+    super('FullTextSearchService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

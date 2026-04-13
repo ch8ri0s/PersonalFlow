@@ -5,7 +5,7 @@
  */
 
 import { LRUCache } from 'lru-cache';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import {
   PerformanceMonitor,
@@ -19,12 +19,12 @@ export abstract class BaseRepository<
   TCreateData = Partial<T>,
   TUpdateData = Partial<T>,
 > implements IRepository<T, TCreateData, TUpdateData> {
-  protected db: DatabaseService;
+  protected db: IDatabaseAccess;
   protected tableName: string;
   protected stmtCache: LRUCache<string, any>;
   protected performanceMonitor: PerformanceMonitor;
 
-  constructor(db: DatabaseService, tableName: string) {
+  constructor(db: IDatabaseAccess, tableName: string) {
     this.db = db;
     this.tableName = tableName;
     this.stmtCache = new LRUCache<string, any>({
@@ -42,7 +42,7 @@ export abstract class BaseRepository<
     const normalizedSql = sql.trim().replace(/\s+/g, ' ');
 
     if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = (this.db as any).db.prepare(normalizedSql);
+      const stmt = this.db.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
     return this.stmtCache.get(normalizedSql)!;
@@ -400,7 +400,7 @@ export abstract class BaseRepository<
    */
   transaction<R>(callback: () => R): R {
     // Use the database service's withTransaction for proper nested transaction support
-    return (this.db as any).withTransaction(callback);
+    return this.db.withTransaction(callback);
   }
 
   /**
@@ -435,7 +435,7 @@ export abstract class BaseRepository<
       'transactionAsync is deprecated and unsafe - use synchronous transaction() instead'
     );
 
-    const db = (this.db as any).db;
+    const db = this.db.db;
     db.prepare('BEGIN').run();
 
     try {

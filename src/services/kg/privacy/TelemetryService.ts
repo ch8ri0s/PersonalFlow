@@ -8,7 +8,8 @@
  * Story 6-10: No Telemetry by Default
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -87,13 +88,13 @@ const TELEMETRY_DATA_DESCRIPTION: TelemetryDataDescription = {
 
 export class TelemetryService extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade,
     private auditLogService?: AuditLogService,
     private postHogService?: PostHogAnalyticsService,
     private secureConfigService?: SecureConfigService
   ) {
-    super('TelemetryService', db);
+    super('TelemetryService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

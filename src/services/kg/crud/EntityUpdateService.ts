@@ -8,7 +8,8 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity, EntityUpdateData } from '../../../types/kg';
 import type { EntityValidationService } from '../validation/EntityValidationService';
@@ -21,12 +22,12 @@ export interface EntityUpdateOptions {
 
 export class EntityUpdateService extends BaseServiceDB {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private validationService: EntityValidationService,
     private transactionManager: TransactionManager,
     private cacheService?: EntityCacheService
   ) {
-    super('EntityUpdateService', db);
+    super('EntityUpdateService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

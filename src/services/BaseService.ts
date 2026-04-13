@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from '../utils/logger';
-import {
-  DatabaseService as DatabaseServiceType,
-  ServiceResult,
-} from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
+import { ServiceResult } from '../types/services';
+import type { DatabaseService as DatabaseServiceType } from '../types/services';
 import {
   safeExecute,
   requireValue,
@@ -23,6 +22,9 @@ import {
 } from '../utils/requestContext';
 import { withRetry, RETRY_PRESETS } from '../utils/retry';
 
+/** Accepts both the legacy DatabaseService interface and the new IDatabaseAccess. */
+type DbParam = IDatabaseAccess | DatabaseServiceType;
+
 /**
  * Abstract base class for all services
  * Provides common initialization patterns and error handling
@@ -31,14 +33,14 @@ import { withRetry, RETRY_PRESETS } from '../utils/retry';
 export abstract class BaseService {
   protected initialized = false;
   protected serviceName: string;
-  protected db?: DatabaseServiceType;
+  protected db?: DbParam;
   protected repositoryManager?: RepositoryManager;
   private initializationPromise: Promise<void> | null = null; // RACE CONDITION FIX
   protected performanceMonitor = new PerformanceMonitor();
 
   constructor(
     serviceName: string,
-    db?: DatabaseServiceType,
+    db?: DbParam,
     repositoryManager?: RepositoryManager
   ) {
     this.serviceName = serviceName;
@@ -205,7 +207,7 @@ export abstract class BaseService {
     let retries = 3;
     while (retries > 0) {
       try {
-        await this.db.dbGet('SELECT 1');
+        await this.db.all('SELECT 1');
         return;
       } catch (error) {
         retries--;
@@ -387,11 +389,11 @@ export abstract class BaseService {
  * Base class specifically for services that require database access
  */
 export abstract class DatabaseService extends BaseService {
-  protected db: DatabaseServiceType;
+  protected db: DbParam;
 
   constructor(
     serviceName: string,
-    db: DatabaseServiceType,
+    db: DbParam,
     repositoryManager?: RepositoryManager
   ) {
     super(serviceName, db, repositoryManager);
@@ -409,7 +411,7 @@ export abstract class DatabaseService extends BaseService {
   /**
    * Get the database instance
    */
-  protected getDatabase(): DatabaseServiceType {
+  protected getDatabase(): DbParam {
     this.ensureInitializedSync();
     return this.db;
   }

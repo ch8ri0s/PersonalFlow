@@ -11,8 +11,6 @@ import type { RelationshipService } from '../../services/kg/RelationshipService.
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
 
-import { GmailService } from '../../services/kg/integrations/GmailService';
-import { GmailScanService } from '../../services/kg/integrations/GmailScanService';
 import { LinkedInService } from '../../services/kg/integrations/LinkedInService';
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
@@ -32,6 +30,14 @@ import { OfflineQueueService } from '../../services/OfflineQueueService';
 import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 import { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import { createPluginContext } from '../../plugins/core/PluginContextFactory';
+import { GmailPlugin } from '../../plugins/gmail/index';
+import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
+import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
+import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
+import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
+import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
+import type { ElectronConnectorContext } from '../../plugins/core/ElectronConnectorContext';
+import keychain from '../../utils/keychain';
 
 /**
  * Initialize integration services
@@ -44,10 +50,10 @@ export async function initializeIntegrationServices(
     kgSearchService: SearchService;
     kgSettingsService: SettingsService;
     transactionManager: TransactionManager;
+    suggestionRepository: AISuggestionRepository;
+    activityRegistryService: ActivityRegistryService | null;
   }
 ): Promise<{
-  gmailService: GmailService;
-  gmailScanService: GmailScanService;
   linkedinService: LinkedInService;
   opikService: OpikService;
   postHogService: PostHogService;
@@ -67,16 +73,12 @@ export async function initializeIntegrationServices(
     kgSearchService,
     kgSettingsService,
     transactionManager,
+    suggestionRepository,
+    activityRegistryService,
   } = dependencies;
 
-  // --- Future plugin candidates (Stories 34.2, 35.1) ---
-  // Gmail, LinkedIn, Apple Contacts will migrate to PluginRegistry plugins.
-  // For now they remain directly constructed here.
-  const gmailService = new GmailService(kgEntityService, kgSettingsService);
-  const gmailScanService = new GmailScanService(
-    gmailService as any,
-    kgEntityService
-  );
+  // --- Story 34.2: Gmail migrated to PluginRegistry (plugin handles construction) ---
+  // LinkedIn and Apple Contacts remain directly constructed here (Stories 35.1, 36.x).
   const linkedinService = new LinkedInService(
     kgEntityService,
     kgSettingsService
@@ -135,7 +137,6 @@ export async function initializeIntegrationServices(
   const offlineQueueService = new OfflineQueueService(networkStatusService);
 
   await Promise.all([
-    gmailService.initialize(),
     linkedinService.initialize(),
     opikService.initialize(),
     appleSyncService.initialize(),
@@ -149,12 +150,25 @@ export async function initializeIntegrationServices(
   // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
   await autoSyncScheduler.start();
 
-  // Story 34-1: Plugin registry — plugins register here, loadAll() reads
-  // plugin.{name}.enabled to decide which to activate.
-  // No plugins are registered yet — Gmail/LinkedIn migration is Stories 34.2/35.1.
+  // Story 34-2: Plugin registry — Gmail is the first registered plugin.
+  // plugin.gmail.enabled (defaults to true when no setting exists) controls loading.
   const pluginRegistry = new PluginRegistry();
-  await pluginRegistry.loadAll((pluginName) =>
-    createPluginContext(
+  pluginRegistry.register(new GmailPlugin());
+
+  let auditLogService:
+    | import('../../services/kg/privacy/AuditLogService').AuditLogService
+    | null = null;
+  try {
+    const getAuditLog = getSharedAuditLogService();
+    auditLogService = getAuditLog();
+  } catch {
+    // Privacy handlers not yet registered or AuditLogService not yet initialized —
+    // plugins will receive null auditLogService. This is expected when
+    // initializeIntegrationServices runs before registerHandlersWithFactory.
+  }
+
+  await pluginRegistry.loadAll((pluginName) => {
+    const baseContext = createPluginContext(
       pluginName,
       {
         entityService: kgEntityService,
@@ -164,16 +178,27 @@ export async function initializeIntegrationServices(
         transactionManager,
       },
       pluginRegistry
-    )
-  );
+    );
+    // Extend with Electron-specific dependencies for connector plugins
+    const electronContext: ElectronConnectorContext = {
+      ...baseContext,
+      ipcFactory: ipcHandlerFactory,
+      settingsService: kgSettingsService,
+      suggestionRepository,
+      auditLogService,
+      activityRegistryService,
+      db: db as any,
+      connectorRegistry,
+      secureStorage: keychain,
+    };
+    return electronContext;
+  });
 
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
-    gmailService,
-    gmailScanService,
     linkedinService,
     opikService,
     postHogService,

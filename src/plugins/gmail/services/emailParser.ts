@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Email Header Parser
  * Story 5.2: Discover Contacts from Gmail

@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /** Contact extraction helpers for GmailScanService */
 import { parseEmailHeader, isHumanEmail, normalizeEmail } from './emailParser';
-import type { CompanyExtractionService } from './CompanyExtractionService';
+import type { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import type {
   GmailMessageMetadata,
   DiscoveredContact,

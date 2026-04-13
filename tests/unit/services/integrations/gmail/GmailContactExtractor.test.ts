@@ -6,12 +6,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   extractContactsFromMessage,
   type ContactExtractionContext,
-} from '../../../../../src/services/kg/integrations/GmailContactExtractor';
+} from '../../../../../src/plugins/gmail/services/GmailContactExtractor';
 import type {
   GmailMessageMetadata,
   DiscoveredContact,
-} from '../../../../../src/services/kg/integrations/GmailScanService.types';
-import type { GmailScanSkipCache } from '../../../../../src/services/kg/integrations/GmailScanSkipCache';
+} from '../../../../../src/plugins/gmail/services/GmailScanService.types';
+import type { GmailScanSkipCache } from '../../../../../src/plugins/gmail/services/GmailScanSkipCache';
 
 function makeSkipCache(
   skipMap: Record<string, string> = {}

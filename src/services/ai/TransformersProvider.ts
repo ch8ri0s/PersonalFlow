@@ -4,7 +4,7 @@
  * Wraps TransformersService to implement AIProvider interface
  */
 
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { TransformersService } from '../kg/TransformersService';
 import type { Entity } from '../kg/EntityService.types';
 import type {
@@ -26,7 +26,7 @@ export class TransformersProvider implements AIProvider {
   private transformersService: TransformersService;
   private isInitialized = false;
 
-  constructor(db: DatabaseService, config?: ProviderConfig) {
+  constructor(db: IDatabaseAccess, config?: ProviderConfig) {
     this.transformersService = new TransformersService(db, {
       useLocalModels: true,
       embeddingModel: config?.embeddingModel || 'Xenova/all-MiniLM-L6-v2',

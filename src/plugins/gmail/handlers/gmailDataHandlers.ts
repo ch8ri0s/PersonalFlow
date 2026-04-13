@@ -1,16 +1,16 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Gmail Data IPC Handlers - Suggestions, Emails, Events
  * Split from gmailHandlers.ts for max-lines compliance
  */
-import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
-import { schemas } from '../../validation/schemas';
+import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import {
   fetchRecentEmails,
   fetchUpcomingEvents,
-} from '../../../services/kg/integrations/gmailApiClient';
+} from '../services/gmailApiClient';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 
 export function registerGmailDataHandlers(

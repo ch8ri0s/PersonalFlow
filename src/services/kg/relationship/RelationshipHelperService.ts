@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -26,8 +26,8 @@ interface RelationshipToMerge {
 export class RelationshipHelperService extends BaseService {
   private crudService: RelationshipCRUDService;
 
-  constructor(db: DatabaseService) {
-    super('RelationshipHelperService', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipHelperService', db as any);
     this.crudService = new RelationshipCRUDService(db);
   }
 

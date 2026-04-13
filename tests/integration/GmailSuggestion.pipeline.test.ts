@@ -22,7 +22,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { AISuggestionRepository } from '../../src/repositories/AISuggestionRepository';
 import { SuggestionApprovalService } from '../../src/services/kg/workflows/SuggestionApprovalService';
-import { createSuggestionsFromScan } from '../../src/electron/handlers/migrated/gmailScanSuggestions';
+import { createSuggestionsFromScan } from '../../src/plugins/gmail/handlers/gmailScanSuggestions';
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -32,8 +32,6 @@ const mockAiProcessManager = { __mock: 'aiProcessManager' } as any;
 const mockSettingsService = { __mock: 'settingsService' } as any;
 const mockUserService = { __mock: 'userService' } as any;
 
-const mockGmailService = { __mock: 'gmailService' } as any;
-const mockGmailScanService = { __mock: 'gmailScanService' } as any;
 const mockLinkedinService = { __mock: 'linkedinService' } as any;
 const mockOpikService = { __mock: 'opikService' } as any;
 const mockPostHogService = { __mock: 'postHogService' } as any;
@@ -51,6 +49,7 @@ const mockNavigationTrackingService = {
 const mockNetworkStatusService = { __mock: 'networkStatusService' } as any;
 const mockOfflineQueueService = { __mock: 'offlineQueueService' } as any;
 const mockAutoSyncScheduler = { __mock: 'autoSyncScheduler' } as any;
+const mockPluginRegistry = { __mock: 'pluginRegistry' } as any;
 
 const mockCsvParserService = { __mock: 'csvParserService' } as any;
 const mockColumnMappingService = { __mock: 'columnMappingService' } as any;
@@ -101,8 +100,6 @@ const mockElectronServices: ElectronServices = {
     entityEmbeddingService: { __mock: 'entityEmbeddingService' } as any,
   },
   integrations: {
-    gmailService: mockGmailService,
-    gmailScanService: mockGmailScanService,
     linkedinService: mockLinkedinService,
     opikService: mockOpikService,
     postHogService: mockPostHogService,
@@ -114,6 +111,7 @@ const mockElectronServices: ElectronServices = {
     networkStatusService: mockNetworkStatusService,
     offlineQueueService: mockOfflineQueueService,
     autoSyncScheduler: mockAutoSyncScheduler,
+    pluginRegistry: mockPluginRegistry,
   },
   csvImport: {
     csvParserService: mockCsvParserService,
@@ -198,12 +196,12 @@ describe('toLegacyServices', () => {
   });
 
   describe('maps integration services', () => {
-    it('maps gmailService', () => {
-      expect(legacy.gmailService).toBe(mockGmailService);
+    it('maps gmailService to null (managed by GmailPlugin)', () => {
+      expect(legacy.gmailService).toBeNull();
     });
 
-    it('maps gmailScanService', () => {
-      expect(legacy.gmailScanService).toBe(mockGmailScanService);
+    it('maps gmailScanService to null (managed by GmailPlugin)', () => {
+      expect(legacy.gmailScanService).toBeNull();
     });
 
     it('maps linkedInService', () => {
@@ -378,6 +376,7 @@ describe('toLegacyServices', () => {
         'navigationTrackingService',
         'networkStatusService',
         'offlineQueueService',
+        'pluginRegistry',
         'activityRegistryService',
         'noteFileService',
         'contactService',

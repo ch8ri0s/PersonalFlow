@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * GmailScanSkipCache - Story 5.6: Duplicate Detection Cache
  *
@@ -6,8 +6,8 @@
  * Checks against: existing KG contacts, pending suggestions, dismissed blocklist.
  */
 import { logger } from '../../../utils/logger';
-import type { DatabaseService } from '../../../types/services';
-import type { EntityService } from '../EntityService.types';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 
 /** Skip reason for duplicate detection logging */
@@ -20,7 +20,7 @@ export class GmailScanSkipCache {
   async build(
     entityService: EntityService,
     suggestionRepository: AISuggestionRepository | null,
-    dbService: DatabaseService | null
+    dbService: IDatabaseAccess | null
   ): Promise<void> {
     this.cache.clear();
 
@@ -51,7 +51,7 @@ export class GmailScanSkipCache {
    */
   private async loadKgEmails(
     entityService: EntityService,
-    dbService: DatabaseService | null
+    dbService: IDatabaseAccess | null
   ): Promise<void> {
     // Prefer direct SQL to avoid N+1 queries
     if (dbService && this.loadKgEmailsViaSql(dbService)) return;
@@ -61,7 +61,7 @@ export class GmailScanSkipCache {
   }
 
   /** Load contact-linked emails using a direct SQL query. Returns true on success. */
-  private loadKgEmailsViaSql(dbService: DatabaseService): boolean {
+  private loadKgEmailsViaSql(dbService: IDatabaseAccess): boolean {
     try {
       const rows = dbService
         .prepare(
@@ -156,7 +156,7 @@ export class GmailScanSkipCache {
   }
 
   /** Load dismissed email blocklist */
-  private loadBlocklist(dbService: DatabaseService | null): void {
+  private loadBlocklist(dbService: IDatabaseAccess | null): void {
     if (!dbService) return;
     try {
       const rows = dbService

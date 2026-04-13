@@ -14,7 +14,7 @@
 import { logger } from '../../utils/logger.js';
 import type { ServiceResult } from '../../types/services';
 import { BaseService } from '../BaseService.js';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { PlatformSecureStorage } from './PlatformSecureStorage.js';
 import type { OAuthConfig } from './PlatformSecureStorage.js';
 
@@ -25,8 +25,8 @@ export class SecureConfigService extends BaseService {
   private cache: Map<string, any> = new Map();
   private platformStorage: PlatformSecureStorage;
 
-  constructor(db: DatabaseService) {
-    super('SecureConfigService', db);
+  constructor(db: IDatabaseAccess) {
+    super('SecureConfigService', db as any);
     this.platformStorage = new PlatformSecureStorage();
   }
 

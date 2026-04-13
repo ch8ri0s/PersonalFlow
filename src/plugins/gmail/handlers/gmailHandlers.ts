@@ -1,13 +1,13 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Gmail IPC Handlers using Factory Pattern
  * Migrated from gmailHandlers.ts with Zod validation and rate limiting
  */
-import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
-import { schemas } from '../../validation/schemas';
+import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
-import { getMainWindow } from '../../windowManager';
+import { getMainWindow } from '../../../electron/windowManager';
 import {
   registerGmailScanHandlers,
   createSuggestionsFromScan,

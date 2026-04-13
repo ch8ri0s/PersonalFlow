@@ -10,8 +10,8 @@ export type {
   ScanStatus,
   ScanState,
   ScanOptions,
-  DiscoveredContact,
-  DiscoveredCompany,
 } from '../GmailScanService.types';
 
 export { RATE_LIMIT_CONFIG } from '../GmailScanService.types';
+
+export type { DiscoveredContact, DiscoveredCompany } from './types';

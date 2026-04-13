@@ -8,7 +8,8 @@
  */
 import { promises as fsPromises } from 'fs';
 import { DatabaseService as DatabaseBaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
@@ -64,11 +65,11 @@ const UTF8_BOM = '\uFEFF';
 
 export class ExportService extends DatabaseBaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade,
     private relationshipService: RelationshipServiceFacade
   ) {
-    super('ExportService', db);
+    super('ExportService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

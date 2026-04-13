@@ -6,7 +6,7 @@
  */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
 import { entityToSearchableText } from '../../utils/entityTextUtils';
@@ -64,8 +64,8 @@ export class TransformersService extends BaseService {
     modelsPath: './models',
   };
 
-  constructor(db: DatabaseService, config?: Partial<TransformersConfig>) {
-    super('TransformersService', db);
+  constructor(db: IDatabaseAccess, config?: Partial<TransformersConfig>) {
+    super('TransformersService', db as any);
     this.config = { ...this.config, ...config };
     this.entityRepo = new EntityRepository(db);
   }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * GmailScanAdapter - Gmail implementation of DataSourceScanAdapter
  * Story 5.9 Task 5: Wraps existing Gmail API client functions
@@ -6,34 +6,34 @@
  * Delegates to gmailApiClient.ts (fetchMessageList, fetchBatchMetadata)
  * and emailParser.ts (parseEmailHeader, isHumanEmail, normalizeEmail).
  */
-import type { GmailService } from '../../GmailService';
-import type { EntityService } from '../../../EntityService.types';
+import type { GmailService } from '../services/GmailService';
+import type { EntityService } from '../../../services/kg/EntityService.types';
 import type {
   DataSourceScanAdapter,
   ScanPage,
   ScanErrorCategory,
-} from '../DataSourceScanAdapter';
+} from '../../../services/kg/integrations/scanning/DataSourceScanAdapter';
 import type {
   DiscoveredContact,
   GmailMessageMetadata,
-} from '../../GmailScanService.types';
-import { GMAIL_SCAN_CONFIG } from '../../GmailScanService.types';
+} from '../services/GmailScanService.types';
+import { GMAIL_SCAN_CONFIG } from '../services/GmailScanService.types';
 import {
   fetchMessageList,
   fetchBatchMetadata,
   isRateLimitError,
   isAuthError,
-} from '../../gmailApiClient';
+} from '../services/gmailApiClient';
 import {
   parseEmailHeader,
   isHumanEmail,
   normalizeEmail,
-} from '../../emailParser';
-import { CompanyExtractionService } from '../../CompanyExtractionService';
+} from '../services/emailParser';
+import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import {
   getLastScanTimestamp,
   storeLastScanTimestamp,
-} from '../../GmailScanHelpers';
+} from '../services/GmailScanHelpers';
 
 export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetadata> {
   readonly source_id = 'gmail';
@@ -130,27 +130,30 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
 
     for (const header of metadata.headers) {
       if (!contactHeaders.includes(header.name)) continue;
-      this.processHeader(header.value, messageDate, contactMap);
+      const isFromHeader = header.name === 'From';
+      this.processHeader(header.value, messageDate, contactMap, isFromHeader);
     }
   }
 
   private processHeader(
     value: string,
     messageDate: string,
-    contactMap: Map<string, DiscoveredContact>
+    contactMap: Map<string, DiscoveredContact>,
+    isFromHeader: boolean
   ): void {
     const parsed = parseEmailHeader(value);
     for (const { email, name } of parsed) {
       const normalized = normalizeEmail(email);
       if (!isHumanEmail(normalized)) continue;
+      if (this.userEmail && normalized === this.userEmail) continue;
 
       const existing = contactMap.get(normalized);
       if (existing) {
-        this.updateContact(existing, name, messageDate);
+        this.updateContact(existing, name, messageDate, isFromHeader);
       } else {
         contactMap.set(
           normalized,
-          this.createContact(normalized, name, messageDate)
+          this.createContact(normalized, name, messageDate, isFromHeader)
         );
       }
     }
@@ -159,9 +162,12 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   private updateContact(
     existing: DiscoveredContact,
     name: string | undefined,
-    messageDate: string
+    messageDate: string,
+    isFromHeader: boolean
   ): void {
     existing.occurrence_count++;
+    if (isFromHeader) existing.from_count++;
+    else existing.to_count++;
     if (messageDate > existing.last_seen_at) {
       existing.last_seen_at = messageDate;
       if (name && !existing.name) existing.name = name;
@@ -174,7 +180,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   private createContact(
     email: string,
     name: string | undefined,
-    messageDate: string
+    messageDate: string,
+    isFromHeader: boolean
   ): DiscoveredContact {
     const companyExtraction =
       this.companyExtractionService.extractCompanyFromEmail(email);
@@ -184,8 +191,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
       first_seen_at: messageDate,
       last_seen_at: messageDate,
       occurrence_count: 1,
-      from_count: 0,
-      to_count: 0,
+      from_count: isFromHeader ? 1 : 0,
+      to_count: isFromHeader ? 0 : 1,
       company: companyExtraction
         ? {
             domain: companyExtraction.domain,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /* eslint-disable max-lines */
 /**
  * Gmail Integration Service for Knowledge Graph
@@ -11,9 +11,12 @@ import * as crypto from 'crypto';
 import { shell } from 'electron';
 import { logger } from '../../../utils/logger.js';
 import type { ServiceResult } from '../../../types/services';
-import type { EntityService, Entity } from '../EntityService.types';
-import type { SettingsService } from '../SettingsService';
-import keychain from '../../../utils/keychain.js';
+import type {
+  EntityService,
+  Entity,
+} from '../../../services/kg/EntityService.types';
+import type { SettingsService } from '../../../services/kg/SettingsService';
+import type { SecureStorage } from '../../core/ElectronConnectorContext';
 import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler.js';
 
 export interface OAuthConfig {
@@ -51,12 +54,17 @@ interface OAuthState {
 export class GmailService {
   private entityService: EntityService;
   private settingsService: SettingsService;
+  private secureStorage: SecureStorage;
   private initialized: boolean = false;
   private redirectHandler: OAuthRedirectHandler;
   private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
     new Map();
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
+  constructor(
+    entityService: EntityService,
+    settingsService: SettingsService,
+    secureStorage: SecureStorage
+  ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailService');
     if (!settingsService)
@@ -64,6 +72,7 @@ export class GmailService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
+    this.secureStorage = secureStorage;
     this.redirectHandler = OAuthRedirectHandler.getInstance();
   }
 
@@ -130,7 +139,7 @@ export class GmailService {
         });
         // Update client_secret in keychain
         if (config.client_secret) {
-          await keychain.setPassword(
+          await this.secureStorage.setPassword(
             'personalflow-gmail-client-secret',
             integration.id,
             config.client_secret
@@ -279,7 +288,7 @@ export class GmailService {
         throw new Error('Integration entity has no properties');
       }
       // Retrieve client_secret from keychain (not stored in entity)
-      const clientSecret = await keychain.getPassword(
+      const clientSecret = await this.secureStorage.getPassword(
         'personalflow-gmail-client-secret',
         stateData.integration_id
       );
@@ -381,7 +390,7 @@ export class GmailService {
       if (!props) {
         throw new Error('Integration entity has no properties');
       }
-      const clientSecret = await keychain.getPassword(
+      const clientSecret = await this.secureStorage.getPassword(
         'personalflow-gmail-client-secret',
         integration_id
       );
@@ -567,7 +576,7 @@ export class GmailService {
       // Delete tokens from keychain
       const service = 'personalflow-gmail-oauth';
       const account = integration_id;
-      await keychain.deletePassword(service, account);
+      await this.secureStorage.deletePassword(service, account);
       logger.info('OAuth tokens deleted from keychain', {
         integration_id: integration_id.substring(0, 8) + '...',
       });
@@ -673,7 +682,7 @@ export class GmailService {
 
     // Store client_secret securely in keychain (not in plaintext SQLite)
     if (config.client_secret && result.success && result.data) {
-      await keychain.setPassword(
+      await this.secureStorage.setPassword(
         'personalflow-gmail-client-secret',
         result.data.id,
         config.client_secret
@@ -693,7 +702,7 @@ export class GmailService {
   ): Promise<void> {
     // SECURITY: Store PKCE code_verifier in platform keystore (short-lived, expires in 10min)
     if (data.code_verifier) {
-      await keychain.setPassword(
+      await this.secureStorage.setPassword(
         'PersonalFlow-Gmail-OAuth-State',
         state,
         data.code_verifier
@@ -745,12 +754,15 @@ export class GmailService {
         now: new Date(),
       });
       // Clean up expired code_verifier from keystore
-      await keychain.deletePassword('PersonalFlow-Gmail-OAuth-State', state);
+      await this.secureStorage.deletePassword(
+        'PersonalFlow-Gmail-OAuth-State',
+        state
+      );
       return null;
     }
 
     // SECURITY: Retrieve PKCE code_verifier from platform keystore
-    const codeVerifier = await keychain.getPassword(
+    const codeVerifier = await this.secureStorage.getPassword(
       'PersonalFlow-Gmail-OAuth-State',
       state
     );
@@ -768,7 +780,10 @@ export class GmailService {
     await this.settingsService.deleteSetting(`oauth_state_${state}`);
 
     // Delete code_verifier from keystore
-    await keychain.deletePassword('PersonalFlow-Gmail-OAuth-State', state);
+    await this.secureStorage.deletePassword(
+      'PersonalFlow-Gmail-OAuth-State',
+      state
+    );
   }
 
   private generateSecureToken(): string {
@@ -913,7 +928,7 @@ export class GmailService {
     const account = integration_id;
     const tokenData = JSON.stringify(tokens);
 
-    await keychain.setPassword(service, account, tokenData);
+    await this.secureStorage.setPassword(service, account, tokenData);
     logger.info('OAuth tokens stored securely in system keychain', {
       integration_id: integration_id.substring(0, 8) + '...',
     });
@@ -925,7 +940,7 @@ export class GmailService {
     const service = 'personalflow-gmail-oauth';
     const account = integration_id;
 
-    const tokenData = await keychain.getPassword(service, account);
+    const tokenData = await this.secureStorage.getPassword(service, account);
     if (!tokenData) {
       logger.warn('No tokens in keychain for integration', {
         integration_id: integration_id.substring(0, 8) + '...',
@@ -950,7 +965,7 @@ export class GmailService {
     const account = integration_id;
     const tokenData = JSON.stringify(tokens);
 
-    await keychain.setPassword(service, account, tokenData);
+    await this.secureStorage.setPassword(service, account, tokenData);
     logger.info('OAuth tokens updated in system keychain', {
       integration_id: integration_id.substring(0, 8) + '...',
     });

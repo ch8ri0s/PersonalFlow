@@ -12,11 +12,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GmailService } from '../../src/services/kg/integrations/GmailService';
-import type { OAuthTokens } from '../../src/services/kg/integrations/GmailService';
+import { GmailService } from '../../src/plugins/gmail/services/GmailService';
+import type { OAuthTokens } from '../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../src/services/kg/SettingsService';
-import keychain from '../../src/utils/keychain';
+import type { SecureStorage } from '../../src/plugins/core/ElectronConnectorContext';
 
 // Mock dependencies
 vi.mock('electron', () => ({
@@ -27,14 +27,6 @@ vi.mock('electron', () => ({
     isEncryptionAvailable: vi.fn().mockReturnValue(true),
     encryptString: vi.fn((str: string) => Buffer.from(str)),
     decryptString: vi.fn((buf: Buffer) => buf.toString()),
-  },
-}));
-
-vi.mock('../../src/utils/keychain', () => ({
-  default: {
-    setPassword: vi.fn().mockResolvedValue(undefined),
-    getPassword: vi.fn().mockResolvedValue(null),
-    deletePassword: vi.fn().mockResolvedValue(true),
   },
 }));
 
@@ -88,6 +80,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   let gmailService: GmailService;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
+  let mockSecureStorage: SecureStorage;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -129,7 +122,17 @@ describe('GmailService - Token Lifecycle Integration', () => {
       deleteSetting: vi.fn().mockResolvedValue({ success: true }),
     } as unknown as SettingsService;
 
-    gmailService = new GmailService(mockEntityService, mockSettingsService);
+    mockSecureStorage = {
+      setPassword: vi.fn().mockResolvedValue(undefined),
+      getPassword: vi.fn().mockResolvedValue(null),
+      deletePassword: vi.fn().mockResolvedValue(true),
+    };
+
+    gmailService = new GmailService(
+      mockEntityService,
+      mockSettingsService,
+      mockSecureStorage
+    );
   });
 
   afterEach(() => {
@@ -145,15 +148,16 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       await (gmailService as any).storeTokens(INTEGRATION_ID, tokens);
 
-      expect(keychain.setPassword).toHaveBeenCalledTimes(1);
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(1);
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         INTEGRATION_ID,
         expect.any(String)
       );
 
       // Verify stored JSON is parseable and contains expected fields
-      const storedJson = (keychain.setPassword as any).mock.calls[0][2];
+      const storedJson = (mockSecureStorage.setPassword as any).mock
+        .calls[0][2];
       const parsed = JSON.parse(storedJson);
       expect(parsed.access_token).toBe(tokens.access_token);
       expect(parsed.refresh_token).toBe(tokens.refresh_token);
@@ -166,7 +170,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       await (gmailService as any).storeTokens(INTEGRATION_ID, tokens);
 
-      const storedJson = (keychain.setPassword as any).mock.calls[0][2];
+      const storedJson = (mockSecureStorage.setPassword as any).mock
+        .calls[0][2];
       const parsed = JSON.parse(storedJson);
       expect(parsed.access_token).toBe(tokens.access_token);
       expect(parsed.refresh_token).toBeUndefined();
@@ -179,9 +184,10 @@ describe('GmailService - Token Lifecycle Integration', () => {
       await (gmailService as any).storeTokens(INTEGRATION_ID, tokens1);
       await (gmailService as any).storeTokens(INTEGRATION_ID, tokens2);
 
-      expect(keychain.setPassword).toHaveBeenCalledTimes(2);
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(2);
 
-      const lastStored = (keychain.setPassword as any).mock.calls[1][2];
+      const lastStored = (mockSecureStorage.setPassword as any).mock
+        .calls[1][2];
       const parsed = JSON.parse(lastStored);
       expect(parsed.access_token).toBe('second-token');
     });
@@ -193,7 +199,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   describe('Retrieve tokens', () => {
     it('should retrieve and parse tokens from keychain', async () => {
       const tokens = makeTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -201,7 +207,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         INTEGRATION_ID
       );
 
-      expect(keychain.getPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         INTEGRATION_ID
       );
@@ -211,7 +217,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should return null when no tokens exist in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const retrieved = await (gmailService as any).getTokensFromKeychain(
         INTEGRATION_ID
@@ -221,7 +227,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should return null for corrupted JSON in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         '{bad json{{{not valid'
       );
 
@@ -233,7 +239,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should return null for empty string in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce('');
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce('');
 
       const retrieved = await (gmailService as any).getTokensFromKeychain(
         INTEGRATION_ID
@@ -252,7 +258,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const tokens = makeTokens({
         expires_at: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes
       });
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -263,7 +269,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should return false for expired token', async () => {
       const tokens = makeExpiredTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -274,7 +280,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should return false for token expiring within 5-minute buffer', async () => {
       const tokens = makeSoonExpiringTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -289,7 +295,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         expires_at: undefined,
         expires_in: undefined,
       });
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -299,7 +305,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should return false when no tokens in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const result = await gmailService.isAuthenticated(INTEGRATION_ID);
 
@@ -308,7 +314,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should return false when access_token is empty', async () => {
       const tokens = makeTokens({ access_token: '' });
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -318,7 +324,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should handle keychain errors gracefully', async () => {
-      (keychain.getPassword as any).mockRejectedValueOnce(
+      (mockSecureStorage.getPassword as any).mockRejectedValueOnce(
         new Error('Keychain locked')
       );
 
@@ -336,7 +342,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredTokens = makeExpiredTokens();
 
       // Keychain returns expired tokens
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -359,13 +365,14 @@ describe('GmailService - Token Lifecycle Integration', () => {
       expect(result.data?.expires_at).toBeDefined();
 
       // Verify keychain was updated with new tokens
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         INTEGRATION_ID,
         expect.any(String)
       );
 
-      const updatedJson = (keychain.setPassword as any).mock.calls[0][2];
+      const updatedJson = (mockSecureStorage.setPassword as any).mock
+        .calls[0][2];
       const parsed = JSON.parse(updatedJson);
       expect(parsed.access_token).toBe('ya29.new-access-token');
     });
@@ -375,7 +382,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         refresh_token: '1//original-refresh-token',
       });
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(existingTokens)
       );
 
@@ -398,7 +405,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should fail when no tokens exist in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const result = await gmailService.refreshTokens(INTEGRATION_ID);
 
@@ -408,7 +415,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should fail when no refresh_token is available', async () => {
       const tokensNoRefresh = makeExpiredTokens({ refresh_token: undefined });
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokensNoRefresh)
       );
 
@@ -420,7 +427,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should return OAUTH_REAUTH_REQUIRED when Google returns invalid_grant', async () => {
       const expiredTokens = makeExpiredTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -438,7 +445,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should fail with generic error when Google returns non-invalid_grant error', async () => {
       const expiredTokens = makeExpiredTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -468,7 +475,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should send correct parameters to Google token endpoint', async () => {
       const tokens = makeExpiredTokens();
-      (keychain.getPassword as any)
+      (mockSecureStorage.getPassword as any)
         .mockResolvedValueOnce(JSON.stringify(tokens)) // OAuth tokens
         .mockResolvedValueOnce('test-client-secret'); // client_secret
 
@@ -506,7 +513,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   describe('getValidAccessToken', () => {
     it('should return access_token directly when not expired', async () => {
       const tokens = makeTokens();
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokens)
       );
 
@@ -522,12 +529,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredTokens = makeExpiredTokens();
 
       // First call: getTokensFromKeychain for getValidAccessToken
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
       // Second call: getTokensFromKeychain for refreshTokens
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -553,12 +560,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredTokens = makeExpiredTokens();
 
       // getTokensFromKeychain for getValidAccessToken
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
       // getTokensFromKeychain for refreshTokens
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -575,7 +582,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should fail when no tokens in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const result = await gmailService.getValidAccessToken(INTEGRATION_ID);
 
@@ -609,11 +616,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
       });
 
       await (gmailService as any).storeTokens(INTEGRATION_ID, originalTokens);
-      expect(keychain.setPassword).toHaveBeenCalledTimes(1);
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(1);
 
       // Step 2: Retrieve tokens from keychain
-      const storedJson = (keychain.setPassword as any).mock.calls[0][2];
-      (keychain.getPassword as any).mockResolvedValueOnce(storedJson);
+      const storedJson = (mockSecureStorage.setPassword as any).mock
+        .calls[0][2];
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(storedJson);
 
       const retrieved = await (gmailService as any).getTokensFromKeychain(
         INTEGRATION_ID
@@ -622,7 +630,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       expect(retrieved.refresh_token).toBe('1//original-refresh');
 
       // Step 3: Validate — token is still valid
-      (keychain.getPassword as any).mockResolvedValueOnce(storedJson);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(storedJson);
       const isAuth = await gmailService.isAuthenticated(INTEGRATION_ID);
       expect(isAuth).toBe(true);
 
@@ -633,13 +641,13 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredJson = JSON.stringify(expiredTokens);
 
       // Validate again — now expired
-      (keychain.getPassword as any).mockResolvedValueOnce(expiredJson);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(expiredJson);
       const isAuthExpired = await gmailService.isAuthenticated(INTEGRATION_ID);
       expect(isAuthExpired).toBe(false);
 
       // Step 5: Refresh tokens
       // refreshTokens calls getTokensFromKeychain
-      (keychain.getPassword as any).mockResolvedValueOnce(expiredJson);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(expiredJson);
 
       (global.fetch as any).mockResolvedValueOnce({
         ok: true,
@@ -656,8 +664,9 @@ describe('GmailService - Token Lifecycle Integration', () => {
       expect(refreshResult.data?.access_token).toBe('ya29.refreshed');
 
       // Step 6: Verify new tokens were stored in keychain
-      expect(keychain.setPassword).toHaveBeenCalledTimes(2); // original + refresh
-      const refreshedJson = (keychain.setPassword as any).mock.calls[1][2];
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(2); // original + refresh
+      const refreshedJson = (mockSecureStorage.setPassword as any).mock
+        .calls[1][2];
       const refreshedParsed = JSON.parse(refreshedJson);
       expect(refreshedParsed.access_token).toBe('ya29.refreshed');
       expect(refreshedParsed.refresh_token).toBe('1//new-refresh');
@@ -753,7 +762,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const result = await gmailService.disconnect(INTEGRATION_ID);
 
       expect(result.success).toBe(true);
-      expect(keychain.deletePassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.deletePassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         INTEGRATION_ID
       );
@@ -797,7 +806,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
     it('should return false for isAuthenticated after disconnect', async () => {
       // After disconnect, keychain returns null
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
       const isAuth = await gmailService.isAuthenticated(INTEGRATION_ID);
 
@@ -813,7 +822,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredTokens = makeExpiredTokens();
 
       // Both calls get the same expired tokens
-      (keychain.getPassword as any)
+      (mockSecureStorage.getPassword as any)
         .mockResolvedValueOnce(JSON.stringify(expiredTokens))
         .mockResolvedValueOnce(JSON.stringify(expiredTokens));
 
@@ -849,7 +858,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const expiredTokens = makeExpiredTokens();
 
       // getTokensFromKeychain succeeds
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -864,7 +873,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
       });
 
       // But keychain write fails
-      (keychain.setPassword as any).mockRejectedValueOnce(
+      (mockSecureStorage.setPassword as any).mockRejectedValueOnce(
         new Error('Failed to save password to keychain')
       );
 
@@ -877,7 +886,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     it('should handle network timeout during token refresh', async () => {
       const expiredTokens = makeExpiredTokens();
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(expiredTokens)
       );
 
@@ -899,7 +908,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         expires_at: futureDate.toISOString(), // String, not Date object
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokensWithStringDate)
       );
 
@@ -916,11 +925,11 @@ describe('GmailService - Token Lifecycle Integration', () => {
       });
 
       // First call: getTokensFromKeychain
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokensNoExpiry)
       );
       // Second call: refreshTokens also reads from keychain
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokensNoExpiry)
       );
 
@@ -935,8 +944,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
         }),
       });
 
-      // Mock keychain.setPassword for storing refreshed tokens
-      (keychain.setPassword as any).mockResolvedValueOnce(undefined);
+      // Mock mockSecureStorage.setPassword for storing refreshed tokens
+      (mockSecureStorage.setPassword as any).mockResolvedValueOnce(undefined);
 
       const result = await gmailService.getValidAccessToken(INTEGRATION_ID);
 

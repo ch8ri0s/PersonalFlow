@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GmailService } from './GmailService';
-import type { EntityService } from '../EntityService.types';
+import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type {
   ScanProgress,
@@ -18,7 +19,7 @@ import {
   isRateLimitError,
   isAuthError as isAuthErrorCheck,
 } from './gmailApiClient';
-import { CompanyExtractionService } from './CompanyExtractionService';
+import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
 import {
   buildCompanySummary,
@@ -31,8 +32,8 @@ import {
   extractContactsFromMessage,
   type ContactExtractionContext,
 } from './GmailContactExtractor';
-import type { AuditLogService } from '../privacy/AuditLogService';
-import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
+import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
@@ -43,10 +44,10 @@ export class GmailScanService {
   private cancelled = false;
   private scanLock = false;
   private discoveredContacts = new Map<string, DiscoveredContact>();
-  private progressCallback: ScanProgressCallback | null = null;
+  private progressCallbacks: ScanProgressCallback[] = [];
   private userEmail: string | null = null;
   private suggestionRepository: AISuggestionRepository | null = null;
-  private dbService: DatabaseService | null = null;
+  private dbService: IDatabaseAccess | null = null;
   private skipCache = new GmailScanSkipCache();
   private auditLogService: AuditLogService | null = null;
   private activityRegistryService: ActivityRegistryService | null = null;
@@ -61,7 +62,7 @@ export class GmailScanService {
 
   setDuplicateDetectionDeps(opts: {
     suggestionRepository?: AISuggestionRepository;
-    dbService?: DatabaseService;
+    dbService?: IDatabaseAccess;
     auditLogService?: AuditLogService;
   }): void {
     if (opts.suggestionRepository)
@@ -222,9 +223,15 @@ export class GmailScanService {
     return buildCompanySummary(this.discoveredContacts);
   }
 
-  /** Set a callback for progress updates */
+  /** Register a callback for progress updates (deduplicates, supports multiple listeners). */
   onProgress(callback: ScanProgressCallback): void {
-    this.progressCallback = callback;
+    if (!this.progressCallbacks.includes(callback))
+      this.progressCallbacks.push(callback);
+  }
+
+  /** Remove all registered progress callbacks. */
+  clearProgressCallbacks(): void {
+    this.progressCallbacks = [];
   }
 
   /** Get the last scan timestamp from settings (for incremental scanning) */
@@ -235,8 +242,11 @@ export class GmailScanService {
   // ---- Private methods ----
 
   private emitProgress(): void {
-    if (this.progressCallback && this.scanProgress) {
-      this.progressCallback({ ...this.scanProgress });
+    if (this.progressCallbacks.length > 0 && this.scanProgress) {
+      const snapshot = { ...this.scanProgress };
+      for (const cb of this.progressCallbacks) {
+        cb(snapshot);
+      }
     }
 
     // Story 15.1: Forward progress to ActivityRegistry
@@ -504,7 +514,11 @@ export class GmailScanService {
     }
 
     // Story 5.6 Task 6: Persist scan history record
-    await this.persistScanHistory();
+    await saveScanHistory(
+      this.dbService,
+      this.scanProgress,
+      this.discoveredContacts.size
+    );
 
     const scanStatus = this.scanProgress?.status ?? 'completed';
     const scannedEmails = this.scanProgress?.scanned_emails ?? 0;
@@ -586,13 +600,5 @@ export class GmailScanService {
       skipCache: this.skipCache,
       companyExtractionService: this.companyExtractionService,
     };
-  }
-
-  private async persistScanHistory(): Promise<void> {
-    await saveScanHistory(
-      this.dbService,
-      this.scanProgress,
-      this.discoveredContacts.size
-    );
   }
 }

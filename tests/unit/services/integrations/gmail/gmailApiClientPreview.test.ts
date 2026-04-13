@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import {
   fetchRecentEmails,
   fetchUpcomingEvents,
-} from '../../../../../src/services/kg/integrations/gmailApiClient';
+} from '../../../../../src/plugins/gmail/services/gmailApiClient';
 
 // Mock global fetch (gmailApiClient uses the global fetch, not node-fetch)
 const mockFetch = vi.fn();

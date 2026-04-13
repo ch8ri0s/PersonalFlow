@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -170,16 +170,17 @@ export class NetworkSearchService extends BaseService {
   private entityRepo: EntityRepository | null = null;
   private relationRepo: RelationRepository | null = null;
 
-  constructor(db: DatabaseService) {
-    super('NetworkSearchService', db);
+  constructor(db: IDatabaseAccess) {
+    super('NetworkSearchService', db as any);
     // Initialize LRU cache: max 100 entries, 60-second TTL
     this.pathCache = new PathCache(100, 60000);
   }
 
   protected async initializeService(): Promise<void> {
-    this.degreeHelper = new DegreeConnectionHelper(this.db!);
-    this.entityRepo = new EntityRepository(this.db!);
-    this.relationRepo = new RelationRepository(this.db!);
+    const db = this.db as any;
+    this.degreeHelper = new DegreeConnectionHelper(db);
+    this.entityRepo = new EntityRepository(db);
+    this.relationRepo = new RelationRepository(db);
   }
 
   /**
@@ -206,21 +207,21 @@ export class NetworkSearchService extends BaseService {
 
   private getDegreeHelper(): DegreeConnectionHelper {
     if (!this.degreeHelper) {
-      this.degreeHelper = new DegreeConnectionHelper(this.db!);
+      this.degreeHelper = new DegreeConnectionHelper(this.db as any);
     }
     return this.degreeHelper;
   }
 
   private getEntityRepo(): EntityRepository {
     if (!this.entityRepo) {
-      this.entityRepo = new EntityRepository(this.db!);
+      this.entityRepo = new EntityRepository(this.db as any);
     }
     return this.entityRepo;
   }
 
   private getRelationRepo(): RelationRepository {
     if (!this.relationRepo) {
-      this.relationRepo = new RelationRepository(this.db!);
+      this.relationRepo = new RelationRepository(this.db as any);
     }
     return this.relationRepo;
   }

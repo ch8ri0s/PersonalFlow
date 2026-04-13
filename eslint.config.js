@@ -295,6 +295,11 @@ export default [
                 'Plugins must not import core repositories directly. Use services via IPluginContext.',
               allowTypeImports: true,
             },
+            {
+              group: ['**/utils/keychain*'],
+              message:
+                'Plugins must use ctx.secureStorage instead of importing keychain directly.',
+            },
           ],
         },
       ],

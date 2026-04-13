@@ -41,7 +41,7 @@ function formatDate(dateStr: string, yesterdayLabel?: string): string {
       return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
     if (diffDays === 1)
-      return yesterdayLabel ?? d.toLocaleDateString([], { weekday: 'short' });
+      return yesterdayLabel || d.toLocaleDateString([], { weekday: 'short' });
     if (diffDays < 7) return d.toLocaleDateString([], { weekday: 'short' });
     return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   } catch {

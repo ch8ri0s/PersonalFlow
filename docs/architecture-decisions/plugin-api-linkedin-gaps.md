@@ -1,7 +1,7 @@
 # ADR: IPluginContext Extensions for LinkedIn Plugin Extraction
 
 > **Date**: 2026-04-14
-> **Status**: Proposed
+> **Status**: Accepted
 > **Story**: 34.4 — IPluginContext Validation Against LinkedIn Requirements
 > **Driver**: Epic 35 (LinkedIn Plugin Extraction) depends on IPluginContext supporting all LinkedIn capabilities
 
@@ -84,28 +84,28 @@ readonly contactWorkflowService: ContactWorkflowService;
 
 **Effort**: Low — `ContactWorkflowService` is already constructed in `initializeIntegrationServices`. Just pass it into the context factory.
 
-### Gap 3: Keychain / Secure Storage Access
+### Gap 3: Keychain / Secure Storage Access — **RESOLVED (Story 34.4)**
 
-**Problem**: `LinkedInApiHelpers.ts` uses `keychain.setPassword()` / `keychain.getPassword()` to store OAuth tokens in the OS keychain (`personalflow-linkedin-oauth` service). `LinkedInService.ts` also uses `keychain.deletePassword()` on disconnect.
+> **Already implemented**: `secureStorage` was added to `ElectronConnectorContext` and wired via `keychain` module during Story 34.4. Gmail was migrated from direct `keychain` import to `ctx.secureStorage`. An ESLint rule blocks `**/utils/keychain*` imports from plugin code. LinkedIn can use the same `ctx.secureStorage` interface.
 
-**Proposed solution**: Add a `secureStorage` accessor to `ElectronConnectorContext`.
+**Original problem**: `LinkedInApiHelpers.ts` uses `keychain.setPassword()` / `keychain.getPassword()` to store OAuth tokens in the OS keychain (`personalflow-linkedin-oauth` service). `LinkedInService.ts` also uses `keychain.deletePassword()` on disconnect.
+
+**Implemented solution**: `secureStorage` accessor on `ElectronConnectorContext`.
 
 ```typescript
 /** OS keychain access for secure token storage. */
-readonly secureStorage: {
+readonly secureStorage: SecureStorage;
+
+export interface SecureStorage {
   getPassword(service: string, account: string): Promise<string | null>;
   setPassword(service: string, account: string, password: string): Promise<void>;
   deletePassword(service: string, account: string): Promise<boolean>;
-};
+}
 ```
 
-This wraps the existing `keychain` utility. Plugins use namespaced service names (e.g., `personalflow-linkedin-oauth`) to avoid collisions.
+Plugins use namespaced service names (e.g., `personalflow-linkedin-oauth`) to avoid collisions.
 
-**Note**: Gmail already has this same gap — `GmailService.ts` directly imports `keychain` from `src/utils/keychain.js`, bypassing the plugin context. This works today because the ESLint boundary rule only blocks `src/services/**` and `src/repositories/**`, not `src/utils/**`. Adding `secureStorage` to `ElectronConnectorContext` would also benefit Gmail as a cleanup (migrate from direct import to context-provided access).
-
-**Alternative considered**: Store tokens in KG Setting entities instead of keychain. Rejected — keychain provides OS-level encryption (macOS Keychain, Windows Credential Manager), which is superior to SQLite storage for OAuth secrets.
-
-**Effort**: Low — thin wrapper around existing `keychain` module.
+**Effort**: Done — no additional work needed for Story 35.1.
 
 ### Gap 4: OAuth Redirect Handler
 
@@ -191,7 +191,7 @@ readonly secureConfig: {
 |---|---|---|---|
 | 1 | HTTP route registration | `httpServer` | Medium |
 | 2 | ContactWorkflowService | `contactWorkflowService` | Low |
-| 3 | Keychain / secure storage | `secureStorage` | Low |
+| 3 | ~~Keychain / secure storage~~ | `secureStorage` | **Done** (Story 34.4) |
 | 4 | OAuth redirect handler | `oauth` | Low |
 | 5 | Electron shell/app APIs | `electron` | Low |
 | 6 | Secure OAuth config | `secureConfig` | Low |

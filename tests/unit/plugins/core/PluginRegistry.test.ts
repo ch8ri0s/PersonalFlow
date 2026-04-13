@@ -154,6 +154,14 @@ describe('PluginRegistry', () => {
       expect(registry.getPlugin('gmail')!.status).toBe('disabled');
     });
 
+    it('skips disabled plugin (setting is "0" string)', async () => {
+      const plugin = createMockPlugin('gmail');
+      registry.register(plugin);
+      await registry.loadAll(() => createMockContext('0'));
+      expect(plugin.onLoad).not.toHaveBeenCalled();
+      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+    });
+
     it('isolates errors — one plugin failure does not block others', async () => {
       const failing = createMockPlugin('failing');
       (failing.onLoad as ReturnType<typeof vi.fn>).mockRejectedValue(

@@ -53,7 +53,7 @@ export class PluginRegistry {
         // If settings.get() throws (DB error), the outer catch marks
         // the plugin as 'error'.
         const enabled = await context.settings.get('enabled');
-        if (enabled === false || enabled === 'false') {
+        if (enabled === false || enabled === 'false' || enabled === '0') {
           entry.status = 'disabled';
           logger.info(`Plugin "${name}" is disabled — skipping`);
           continue;

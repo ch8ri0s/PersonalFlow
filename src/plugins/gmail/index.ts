@@ -8,7 +8,11 @@
  * Story 34.2: Gmail Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { IConnectorPlugin, IPluginContext } from '../core/types';
+import type {
+  IConnectorPlugin,
+  IPluginContext,
+  IScanCapablePlugin,
+} from '../core/types';
 import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
 import { GmailService } from './services/GmailService';
 import { GmailScanService } from './services/GmailScanService';
@@ -24,7 +28,7 @@ import type { Services } from '../../types/serviceManager';
  * Gmail plugin — loads Gmail service, scan service, connector, IPC handlers,
  * and scan adapter when the plugin is enabled in settings.
  */
-export class GmailPlugin implements IConnectorPlugin {
+export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
   readonly name = 'gmail';
 
   private context: ElectronConnectorContext | null = null;

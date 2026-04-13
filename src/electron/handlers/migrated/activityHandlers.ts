@@ -18,6 +18,7 @@ import type {
   ActivityProgressEvent,
   WorkflowActivity,
 } from '../../../services/kg/orchestration/ActivityRegistry.types';
+import type { IScanCapablePlugin } from '../../../plugins/core/types';
 
 /** Transform snake_case ActivityProgressEvent to camelCase for renderer */
 function transformProgressEvent(
@@ -94,9 +95,9 @@ async function reinvokeWorkflow(
       if (!gmailResult || !gmailResult.available) {
         throw new Error('Gmail plugin not available');
       }
-      // Access scan service exposed via the plugin's public getter
-      const plugin = gmailResult.connector as any;
-      if (typeof plugin.scanService?.startScan !== 'function') {
+      // Access scan service exposed via the plugin's IScanCapablePlugin getter
+      const plugin = gmailResult.connector as IScanCapablePlugin;
+      if (!plugin.scanService?.startScan) {
         throw new Error('Gmail scan not available via plugin');
       }
       await plugin.scanService.startScan();

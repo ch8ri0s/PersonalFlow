@@ -223,9 +223,10 @@ export class GmailScanService {
     return buildCompanySummary(this.discoveredContacts);
   }
 
-  /** Register a callback for progress updates (supports multiple listeners). */
+  /** Register a callback for progress updates (deduplicates, supports multiple listeners). */
   onProgress(callback: ScanProgressCallback): void {
-    this.progressCallbacks.push(callback);
+    if (!this.progressCallbacks.includes(callback))
+      this.progressCallbacks.push(callback);
   }
 
   /** Remove all registered progress callbacks. */

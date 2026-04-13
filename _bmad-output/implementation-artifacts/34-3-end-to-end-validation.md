@@ -14,7 +14,7 @@ So that I have confidence before extracting more integrations.
 
 2. **Given** Gmail plugin is enabled **When** I test the full OAuth flow **Then** Connect Gmail → OAuth consent → token stored → scan emails → discover contacts → review suggestions → disconnect — all work
 
-3. **Given** Gmail plugin is disabled in settings **When** the app boots **Then** Gmail-related UI shows a disabled state **And** no Gmail IPC handlers respond **And** the rest of the app is fully functional
+3. **Given** Gmail plugin is disabled in settings **When** the app boots **Then** Gmail-related UI shows a disabled state **And** no Gmail IPC handlers are registered (calls from renderer receive unhandled-channel errors) **And** the rest of the app is fully functional
 
 4. **Given** Gmail plugin's `onLoad()` is artificially made to throw **When** the app boots **Then** the error is logged **And** Gmail is marked as `status: 'error'` in PluginRegistry **And** all other services and plugins load normally **And** the app is fully functional minus Gmail
 

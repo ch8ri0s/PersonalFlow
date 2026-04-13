@@ -5,7 +5,11 @@
  */
 
 import { logger } from '../../utils/logger';
-import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+// IDatabaseAccess was removed — callers pass MainDatabaseService but some
+// constructors expect the legacy DatabaseService stub. Use a duck-typed
+// alias so both satisfy the parameter without importing either concrete class.
+
+type IDatabaseAccess = any;
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';

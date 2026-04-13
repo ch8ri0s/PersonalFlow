@@ -3,7 +3,9 @@ import { OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
 import type { IDatabaseAccess } from './IDatabaseAccess';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
-import type { GmailScanService } from '../plugins/gmail/services/GmailScanService';
+// GmailScanService type previously imported from plugin — removed to avoid
+// core→plugin reverse dependency. Field typed as `any` since the legacy
+// Services bag maps gmailScanService to null (Story 34.2).
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
@@ -56,7 +58,7 @@ export interface Services {
   conflictDetectionService: any | null; // ConflictDetectionService - Apple Contacts conflict resolution (Story 9.3)
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null; // Gmail integration
-  gmailScanService: GmailScanService | null; // GmailScanService - Gmail contact discovery scanning (Story 5.2)
+  gmailScanService: any | null; // GmailScanService - managed by GmailPlugin (Story 34.2)
   linkedInService: any | null; // LinkedIn integration
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics

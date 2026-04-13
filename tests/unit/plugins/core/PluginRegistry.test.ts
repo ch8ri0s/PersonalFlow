@@ -129,12 +129,13 @@ describe('PluginRegistry', () => {
       expect(registry.getPlugin('gmail')!.status).toBe('loaded');
     });
 
-    it('skips disabled plugin (setting is null)', async () => {
+    it('loads plugin when setting is null (default-enabled)', async () => {
       const plugin = createMockPlugin('gmail');
       registry.register(plugin);
-      await registry.loadAll(() => createMockContext(null));
-      expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      const context = createMockContext(null);
+      await registry.loadAll(() => context);
+      expect(plugin.onLoad).toHaveBeenCalledWith(context);
+      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
     });
 
     it('skips disabled plugin (setting is false)', async () => {
@@ -269,7 +270,7 @@ describe('PluginRegistry', () => {
       registry.register(disabled);
 
       await registry.loadAll((name) =>
-        name === 'loaded' ? createMockContext(true) : createMockContext(null)
+        name === 'loaded' ? createMockContext(true) : createMockContext(false)
       );
       await registry.unloadAll();
 
@@ -331,7 +332,7 @@ describe('PluginRegistry', () => {
 
     it('returns disabled for disabled plugin', async () => {
       registry.register(createMockPlugin('gmail'));
-      await registry.loadAll(() => createMockContext(null));
+      await registry.loadAll(() => createMockContext(false));
 
       const result = registry.getConnector('gmail');
       expect(result).toEqual({ available: false, reason: 'disabled' });

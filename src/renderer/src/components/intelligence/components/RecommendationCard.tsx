@@ -105,7 +105,15 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
           <div className="flex items-center gap-2 mb-1">
             <h4
               className="font-medium text-sm cursor-pointer hover:text-primary"
+              role="button"
+              tabIndex={0}
               onClick={() => onContactSelect?.(contact.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onContactSelect?.(contact.id);
+                }
+              }}
             >
               {contact.name}
             </h4>
@@ -131,12 +139,12 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
 
         <div className="flex items-center gap-2">
           <div
-            className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(recommendation.confidenceScore)}`}
+            className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(recommendation.confidence_score)}`}
           >
-            {(recommendation.confidenceScore * 100).toFixed(0)}%{' '}
+            {(recommendation.confidence_score * 100).toFixed(0)}%{' '}
             {t('intelligence.recommendations.match')}
           </div>
-          {getRecommendationIcon(recommendation.recommendationType)}
+          {getRecommendationIcon(recommendation.recommendation_type)}
         </div>
       </div>
 
@@ -147,18 +155,18 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
             {t('intelligence.recommendations.whyConnect')}:
           </div>
           <div className="text-sm text-muted-foreground">
-            {reasoning.primaryReason}
+            {reasoning.primary_reason}
           </div>
         </div>
 
-        {reasoning.mutualConnections &&
-          reasoning.mutualConnections.length > 0 && (
+        {reasoning.mutual_connections &&
+          reasoning.mutual_connections.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
                 {t('intelligence.recommendations.mutualConnections')}:
               </span>
               <div className="flex gap-1">
-                {reasoning.mutualConnections.slice(0, 3).map((connection) => (
+                {reasoning.mutual_connections.slice(0, 3).map((connection) => (
                   <Badge
                     key={connection.id}
                     variant="outline"
@@ -167,9 +175,9 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
                     {connection.name}
                   </Badge>
                 ))}
-                {reasoning.mutualConnections.length > 3 && (
+                {reasoning.mutual_connections.length > 3 && (
                   <Badge variant="outline" className="text-xs">
-                    +{reasoning.mutualConnections.length - 3}{' '}
+                    +{reasoning.mutual_connections.length - 3}{' '}
                     {t('intelligence.recommendations.more')}
                   </Badge>
                 )}
@@ -177,21 +185,21 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
             </div>
           )}
 
-        {reasoning.potentialValue && (
+        {reasoning.potential_value && (
           <div className="text-sm text-info-600 bg-info-50 p-2 rounded">
-            {reasoning.potentialValue}
+            {reasoning.potential_value}
           </div>
         )}
       </div>
 
       {/* Engagement Suggestions */}
-      {recommendation.engagementSuggestions.length > 0 && (
+      {recommendation.engagement_suggestions.length > 0 && (
         <div className="space-y-2">
           <div className="text-sm font-medium">
             {t('intelligence.recommendations.howToConnect')}:
           </div>
           <div className="grid grid-cols-1 gap-2">
-            {recommendation.engagementSuggestions
+            {recommendation.engagement_suggestions
               .slice(0, 2)
               .map((suggestion) => (
                 <div
@@ -208,7 +216,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
                   </div>
 
                   <Badge variant="outline" className="text-xs">
-                    {suggestion.effortLevel}{' '}
+                    {suggestion.effort_level}{' '}
                     {t('intelligence.recommendations.effort')}
                   </Badge>
                 </div>

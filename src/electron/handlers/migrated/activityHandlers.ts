@@ -88,11 +88,20 @@ async function reinvokeWorkflow(
   services: Services
 ): Promise<void> {
   switch (workflowType) {
-    case 'gmail_scan':
-      if (!services.gmailScanService)
-        throw new Error('GmailScanService not available');
-      await services.gmailScanService.startScan();
+    case 'gmail_scan': {
+      // Gmail is managed by GmailPlugin — route through PluginRegistry
+      const gmailResult = services.pluginRegistry?.getConnector('gmail');
+      if (!gmailResult || !gmailResult.available) {
+        throw new Error('Gmail plugin not available');
+      }
+      // Access scan service exposed via the plugin's public getter
+      const plugin = gmailResult.connector as any;
+      if (typeof plugin.scanService?.startScan !== 'function') {
+        throw new Error('Gmail scan not available via plugin');
+      }
+      await plugin.scanService.startScan();
       break;
+    }
     case 'bulk_import':
       // Bulk import requires user-provided data — cannot be re-invoked automatically
       logger.warn('Bulk import retry requires user to re-submit import data');

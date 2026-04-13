@@ -2094,7 +2094,8 @@
       "merge": "Merge",
       "allReviewed": "All Duplicates Reviewed",
       "summary": "{{merges}} merges, {{skipped}} skipped",
-      "empty": "(empty)"
+      "empty": "(empty)",
+      "moreFields": "+{{count}} more"
     },
     "mergeDialog": {
       "title": "Potential Duplicate Contact Detected",

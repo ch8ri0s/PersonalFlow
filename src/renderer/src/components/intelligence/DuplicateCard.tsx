@@ -2,17 +2,9 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Avatar, AvatarFallback, Button } from '../ui';
-import {
-  AlertTriangle,
-  Eye,
-  Merge,
-  SkipForward,
-  Info,
-  Mail,
-  Phone,
-  Building,
-} from 'lucide-react';
+import { AlertTriangle, Eye, Merge, SkipForward, Info } from 'lucide-react';
 import { DuplicateCardDetails } from './DuplicateCardDetails';
+import { getFieldIcon } from './utils/fieldHelpers';
 import type {
   DuplicateContact,
   MergeDecision,
@@ -44,22 +36,6 @@ function getConfidenceIcon(confidence: string) {
       return <Eye className="h-4 w-4 text-gray-600" />;
     default:
       return <Info className="h-4 w-4 text-gray-600" />;
-  }
-}
-
-/**
- * Returns an icon for a given field name.
- */
-function getFieldIcon(field: string) {
-  switch (field.toLowerCase()) {
-    case 'email':
-      return <Mail className="h-3 w-3" />;
-    case 'phone':
-      return <Phone className="h-3 w-3" />;
-    case 'company':
-      return <Building className="h-3 w-3" />;
-    default:
-      return <Info className="h-3 w-3" />;
   }
 }
 
@@ -239,7 +215,9 @@ export const DuplicateCard: React.FC<DuplicateCardProps> = React.memo(
             ))}
             {duplicate.matching_fields.length > 3 && (
               <Badge variant="outline" className="text-xs">
-                +{duplicate.matching_fields.length - 3} more
+                {t('duplicates.review.moreFields', {
+                  count: duplicate.matching_fields.length - 3,
+                })}
               </Badge>
             )}
           </div>

@@ -61,7 +61,7 @@ export const TagSearchFilters: React.FC<TagSearchFiltersProps> = ({
             placeholder={tIntelligence('tagging.createCustomPlaceholder')}
             value={customTagInput}
             onChange={(e) => onCustomTagInputChange(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && onCreateCustomTag()}
+            onKeyDown={(e) => e.key === 'Enter' && onCreateCustomTag()}
           />
           <Button
             onClick={onCreateCustomTag}

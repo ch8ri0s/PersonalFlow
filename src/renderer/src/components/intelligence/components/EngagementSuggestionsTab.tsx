@@ -77,9 +77,17 @@ export const EngagementSuggestionsTab: React.FC<
               <div className="flex items-center gap-2 mb-1">
                 <h4
                   className="font-medium text-sm cursor-pointer hover:text-primary"
-                  onClick={() => onContactSelect?.(suggestion.contactId)}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onContactSelect?.(suggestion.contact_id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onContactSelect?.(suggestion.contact_id);
+                    }
+                  }}
                 >
-                  {suggestion.contactName}
+                  {suggestion.contact_name}
                 </h4>
                 <Badge className={getUrgencyColor(suggestion.urgency)}>
                   {suggestion.urgency} {t('intelligence.engagement.urgency')}
@@ -92,16 +100,16 @@ export const EngagementSuggestionsTab: React.FC<
             </div>
           </div>
 
-          {suggestion.context.daysSinceContact && (
+          {suggestion.context.days_since_contact && (
             <div className="text-xs text-muted-foreground">
               {t('intelligence.engagement.lastContact', {
-                days: suggestion.context.daysSinceContact,
+                days: suggestion.context.days_since_contact,
               })}
             </div>
           )}
 
           <div className="flex gap-2">
-            {suggestion.recommendedActions.slice(0, 2).map((action) => (
+            {suggestion.recommended_actions.slice(0, 2).map((action) => (
               <Button
                 key={`${suggestion.id}-${action.channel}-${action.action}`}
                 size="sm"

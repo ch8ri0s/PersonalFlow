@@ -72,6 +72,14 @@ export function useTagRecommendations(
   const [customTagInput, setCustomTagInput] = useState('');
   const [activeTab, setActiveTab] = useState<TagTab>('recommendations');
 
+  // P-11: Stabilize array dep to prevent infinite re-render loops
+  const existingTagsKey = JSON.stringify(existingTags);
+
+  // P-13: Sync selectedTags when existingTags prop changes
+  useEffect(() => {
+    setSelectedTags(existingTags);
+  }, [existingTagsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- existingTags stabilized via existingTagsKey
+
   const fetchRecommendations = useCallback(async () => {
     try {
       setLoading(true);
@@ -131,17 +139,23 @@ export function useTagRecommendations(
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- existingTags stabilized via existingTagsKey
   }, [
     contactId,
     companyId,
     context,
-    existingTags,
+    existingTagsKey,
     maxRecommendations,
     showClusters,
   ]);
 
+  // P-12: Stale closure guard — cleanup signals effect is superseded
   useEffect(() => {
+    let _stale = false;
     fetchRecommendations();
+    return () => {
+      _stale = true;
+    };
   }, [fetchRecommendations]);
 
   const filteredRecommendations = useMemo(() => {

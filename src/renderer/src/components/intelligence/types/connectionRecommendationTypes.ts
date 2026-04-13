@@ -4,6 +4,8 @@
  *
  * Shared across ConnectionRecommendationsPanel, RecommendationCard,
  * EngagementSuggestionsTab, and the useConnectionRecommendations hook.
+ *
+ * Field names use snake_case to match backend convention (IPC returns snake_case).
  */
 
 /**
@@ -17,31 +19,31 @@ export interface ConnectionRecommendation {
     title?: string;
     company?: string;
     email?: string;
-    avatarUrl?: string;
+    avatar_url?: string;
     industry?: string;
   };
-  recommendationType:
+  recommendation_type:
     | 'mutual_connections'
     | 'similar_industry'
     | 'complementary_skills'
     | 'geographic_proximity'
     | 'shared_interests';
-  confidenceScore: number; // 0-1 scale
+  confidence_score: number; // 0-1 scale
   reasoning: {
-    primaryReason: string;
-    supportingFactors: string[];
-    mutualConnections?: Array<{
+    primary_reason: string;
+    supporting_factors: string[];
+    mutual_connections?: Array<{
       id: string;
       name: string;
     }>;
-    sharedAttributes?: string[];
-    potentialValue: string;
+    shared_attributes?: string[];
+    potential_value: string;
   };
-  engagementSuggestions: Array<{
+  engagement_suggestions: Array<{
     type: 'email' | 'linkedin' | 'introduction' | 'event' | 'meeting';
     title: string;
     description: string;
-    effortLevel: 'low' | 'medium' | 'high';
+    effort_level: 'low' | 'medium' | 'high';
   }>;
   priority: 'high' | 'medium' | 'low';
   status?: 'new' | 'viewed' | 'contacted' | 'connected' | 'dismissed';
@@ -52,9 +54,9 @@ export interface ConnectionRecommendation {
  */
 export interface EngagementSuggestion {
   id: string;
-  contactId: string;
-  contactName: string;
-  suggestionType:
+  contact_id: string;
+  contact_name: string;
+  suggestion_type:
     | 'follow_up'
     | 'reconnect'
     | 'introduction'
@@ -64,12 +66,12 @@ export interface EngagementSuggestion {
   title: string;
   description: string;
   context: {
-    lastInteraction?: string;
-    daysSinceContact?: number;
-    triggerEvent?: string;
-    relevantContent?: string;
+    last_interaction?: string;
+    days_since_contact?: number;
+    trigger_event?: string;
+    relevant_content?: string;
   };
-  recommendedActions: Array<{
+  recommended_actions: Array<{
     action: string;
     channel: 'email' | 'phone' | 'linkedin' | 'meeting';
     template?: string;

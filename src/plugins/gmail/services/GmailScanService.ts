@@ -44,7 +44,7 @@ export class GmailScanService {
   private cancelled = false;
   private scanLock = false;
   private discoveredContacts = new Map<string, DiscoveredContact>();
-  private progressCallback: ScanProgressCallback | null = null;
+  private progressCallbacks: ScanProgressCallback[] = [];
   private userEmail: string | null = null;
   private suggestionRepository: AISuggestionRepository | null = null;
   private dbService: IDatabaseAccess | null = null;
@@ -223,9 +223,14 @@ export class GmailScanService {
     return buildCompanySummary(this.discoveredContacts);
   }
 
-  /** Set a callback for progress updates */
+  /** Register a callback for progress updates (supports multiple listeners). */
   onProgress(callback: ScanProgressCallback): void {
-    this.progressCallback = callback;
+    this.progressCallbacks.push(callback);
+  }
+
+  /** Remove all registered progress callbacks. */
+  clearProgressCallbacks(): void {
+    this.progressCallbacks = [];
   }
 
   /** Get the last scan timestamp from settings (for incremental scanning) */
@@ -236,8 +241,11 @@ export class GmailScanService {
   // ---- Private methods ----
 
   private emitProgress(): void {
-    if (this.progressCallback && this.scanProgress) {
-      this.progressCallback({ ...this.scanProgress });
+    if (this.progressCallbacks.length > 0 && this.scanProgress) {
+      const snapshot = { ...this.scanProgress };
+      for (const cb of this.progressCallbacks) {
+        cb(snapshot);
+      }
     }
 
     // Story 15.1: Forward progress to ActivityRegistry
@@ -505,7 +513,11 @@ export class GmailScanService {
     }
 
     // Story 5.6 Task 6: Persist scan history record
-    await this.persistScanHistory();
+    await saveScanHistory(
+      this.dbService,
+      this.scanProgress,
+      this.discoveredContacts.size
+    );
 
     const scanStatus = this.scanProgress?.status ?? 'completed';
     const scannedEmails = this.scanProgress?.scanned_emails ?? 0;
@@ -587,13 +599,5 @@ export class GmailScanService {
       skipCache: this.skipCache,
       companyExtractionService: this.companyExtractionService,
     };
-  }
-
-  private async persistScanHistory(): Promise<void> {
-    await saveScanHistory(
-      this.dbService,
-      this.scanProgress,
-      this.discoveredContacts.size
-    );
   }
 }

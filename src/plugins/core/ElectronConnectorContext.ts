@@ -16,6 +16,7 @@ import type { AuditLogService } from '../../services/kg/privacy/AuditLogService'
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
+import type { SettingsService } from '../../services/kg/SettingsService';
 
 /**
  * Extended context passed to Electron connector plugins.
@@ -26,6 +27,8 @@ import type { ConnectorRegistry } from '../../services/kg/integrations/connector
 export interface ElectronConnectorContext extends IPluginContext {
   /** IPC handler factory — plugins use this to register kg:* channels. */
   readonly ipcFactory: IPCHandlerFactory;
+  /** Raw SettingsService — for OAuth config, connector settings. */
+  readonly settingsService: SettingsService;
   /** AI suggestion repository — for contact suggestion CRUD. */
   readonly suggestionRepository: AISuggestionRepository;
   /** Audit log service — for privacy-compliant event logging. */

@@ -130,27 +130,30 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
 
     for (const header of metadata.headers) {
       if (!contactHeaders.includes(header.name)) continue;
-      this.processHeader(header.value, messageDate, contactMap);
+      const isFromHeader = header.name === 'From';
+      this.processHeader(header.value, messageDate, contactMap, isFromHeader);
     }
   }
 
   private processHeader(
     value: string,
     messageDate: string,
-    contactMap: Map<string, DiscoveredContact>
+    contactMap: Map<string, DiscoveredContact>,
+    isFromHeader: boolean
   ): void {
     const parsed = parseEmailHeader(value);
     for (const { email, name } of parsed) {
       const normalized = normalizeEmail(email);
       if (!isHumanEmail(normalized)) continue;
+      if (this.userEmail && normalized === this.userEmail) continue;
 
       const existing = contactMap.get(normalized);
       if (existing) {
-        this.updateContact(existing, name, messageDate);
+        this.updateContact(existing, name, messageDate, isFromHeader);
       } else {
         contactMap.set(
           normalized,
-          this.createContact(normalized, name, messageDate)
+          this.createContact(normalized, name, messageDate, isFromHeader)
         );
       }
     }
@@ -159,9 +162,12 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   private updateContact(
     existing: DiscoveredContact,
     name: string | undefined,
-    messageDate: string
+    messageDate: string,
+    isFromHeader: boolean
   ): void {
     existing.occurrence_count++;
+    if (isFromHeader) existing.from_count++;
+    else existing.to_count++;
     if (messageDate > existing.last_seen_at) {
       existing.last_seen_at = messageDate;
       if (name && !existing.name) existing.name = name;
@@ -174,7 +180,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   private createContact(
     email: string,
     name: string | undefined,
-    messageDate: string
+    messageDate: string,
+    isFromHeader: boolean
   ): DiscoveredContact {
     const companyExtraction =
       this.companyExtractionService.extractCompanyFromEmail(email);
@@ -184,8 +191,8 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
       first_seen_at: messageDate,
       last_seen_at: messageDate,
       occurrence_count: 1,
-      from_count: 0,
-      to_count: 0,
+      from_count: isFromHeader ? 1 : 0,
+      to_count: isFromHeader ? 0 : 1,
       company: companyExtraction
         ? {
             domain: companyExtraction.domain,

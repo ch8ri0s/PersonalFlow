@@ -40,7 +40,7 @@ function formatDate(dateStr: string, yesterdayLabel?: string): string {
     if (diffDays === 0) {
       return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
-    if (diffDays === 1) return yesterdayLabel || 'Yesterday';
+    if (diffDays === 1) return yesterdayLabel ?? dateStr;
     if (diffDays < 7) return d.toLocaleDateString([], { weekday: 'short' });
     return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   } catch {

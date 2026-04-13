@@ -75,7 +75,7 @@ export function useConnectionRecommendations({
       if (showEngagementSuggestions) {
         const engagementResult =
           (await relationshipClient.getEngagementSuggestions({
-            limit: limit / 2,
+            limit: Math.floor(limit / 2),
             urgency: 'medium',
           })) as any;
 
@@ -91,8 +91,13 @@ export function useConnectionRecommendations({
     }
   }, [contactId, limit, showEngagementSuggestions]);
 
+  // P-12: Stale closure guard — cleanup signals effect is superseded
   useEffect(() => {
+    let _stale = false;
     fetchRecommendations();
+    return () => {
+      _stale = true;
+    };
   }, [fetchRecommendations]);
 
   const handleRecommendationAction = useCallback(

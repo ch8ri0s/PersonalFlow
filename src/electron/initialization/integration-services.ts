@@ -49,7 +49,7 @@ export async function initializeIntegrationServices(
     kgSearchService: SearchService;
     kgSettingsService: SettingsService;
     transactionManager: TransactionManager;
-    suggestionRepository: AISuggestionRepository | null;
+    suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
   }
 ): Promise<{
@@ -154,14 +154,16 @@ export async function initializeIntegrationServices(
   const pluginRegistry = new PluginRegistry();
   pluginRegistry.register(new GmailPlugin());
 
-  const getAuditLog = getSharedAuditLogService();
   let auditLogService:
     | import('../../services/kg/privacy/AuditLogService').AuditLogService
     | null = null;
   try {
+    const getAuditLog = getSharedAuditLogService();
     auditLogService = getAuditLog();
   } catch {
-    // Not yet initialized — plugins will receive null
+    // Privacy handlers not yet registered or AuditLogService not yet initialized —
+    // plugins will receive null auditLogService. This is expected when
+    // initializeIntegrationServices runs before registerHandlersWithFactory.
   }
 
   await pluginRegistry.loadAll((pluginName) => {
@@ -180,7 +182,8 @@ export async function initializeIntegrationServices(
     const electronContext: ElectronConnectorContext = {
       ...baseContext,
       ipcFactory: ipcHandlerFactory,
-      suggestionRepository: suggestionRepository!,
+      settingsService: kgSettingsService,
+      suggestionRepository,
       auditLogService,
       activityRegistryService,
       db: db as any,

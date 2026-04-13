@@ -84,7 +84,12 @@ export function useGraphData({
     showLabels: true,
   });
 
+  // P-11: Stabilize array deps to prevent infinite re-render loops
+  const filterByRelationTypeKey = JSON.stringify(filterByRelationType);
+  const filterByTagKey = JSON.stringify(filterByTag);
+
   useEffect(() => {
+    let stale = false;
     const fetchGraphData = async () => {
       setLoading(true);
       setError(null);
@@ -155,6 +160,7 @@ export function useGraphData({
               new Set([targetEntityId])
             );
 
+            if (stale) return;
             setCenterEntityId(targetEntityId);
             setGraphData({ nodes, edges });
             setGraphOptions((prev) => ({
@@ -188,6 +194,7 @@ export function useGraphData({
               remainingNodeIds.has(e.source) && remainingNodeIds.has(e.target)
           );
 
+          if (stale) return;
           setGraphData({ nodes, edges });
           setGraphOptions({ showLabels: true });
           return;
@@ -196,6 +203,7 @@ export function useGraphData({
         // Regular mode: center on specific entity
         if (!targetEntityId) {
           // If no entity selected and not showAll, show empty state
+          if (stale) return;
           setGraphData({ nodes: [], edges: [] });
           return;
         }
@@ -210,6 +218,7 @@ export function useGraphData({
               entityId: targetEntityId,
             }
           );
+          if (stale) return;
           setGraphData({ nodes: [], edges: [] });
           return;
         }
@@ -331,6 +340,7 @@ export function useGraphData({
         // Remove orphaned nodes, always preserving the center node
         nodes = removeOrphanedNodes(nodes, edges, new Set([targetEntityId]));
 
+        if (stale) return;
         setGraphData({ nodes, edges });
 
         // Update graph options with center node
@@ -355,16 +365,20 @@ export function useGraphData({
     };
 
     fetchGraphData();
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- filterByRelationType/filterByTag stabilized via JSON keys
   }, [
     contactId,
     companyId,
     entityId,
     degrees,
-    filterByRelationType,
+    filterByRelationTypeKey,
     showAll,
     filterByJobTitle,
     filterByCompany,
-    filterByTag,
+    filterByTagKey,
     showOnlyCurrentEmployment,
     refreshTrigger,
   ]);

@@ -1,6 +1,6 @@
 # Story 34.2: Gmail Plugin Extraction
 
-Status: review
+Status: done
 
 ## Story
 

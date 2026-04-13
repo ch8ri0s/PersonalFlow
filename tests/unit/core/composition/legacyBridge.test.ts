@@ -51,6 +51,7 @@ const mockNavigationTrackingService = {
 const mockNetworkStatusService = { __mock: 'networkStatusService' } as any;
 const mockOfflineQueueService = { __mock: 'offlineQueueService' } as any;
 const mockAutoSyncScheduler = { __mock: 'autoSyncScheduler' } as any;
+const mockPluginRegistry = { __mock: 'pluginRegistry' } as any;
 
 const mockCsvParserService = { __mock: 'csvParserService' } as any;
 const mockColumnMappingService = { __mock: 'columnMappingService' } as any;
@@ -114,6 +115,7 @@ const mockElectronServices: ElectronServices = {
     networkStatusService: mockNetworkStatusService,
     offlineQueueService: mockOfflineQueueService,
     autoSyncScheduler: mockAutoSyncScheduler,
+    pluginRegistry: mockPluginRegistry,
   },
   csvImport: {
     csvParserService: mockCsvParserService,
@@ -256,6 +258,10 @@ describe('toLegacyServices', () => {
       expect(legacy.autoSyncScheduler).toBe(mockAutoSyncScheduler);
     });
 
+    it('maps pluginRegistry', () => {
+      expect(legacy.pluginRegistry).toBe(mockPluginRegistry);
+    });
+
     it('maps connectorAnalytics', () => {
       expect(legacy.connectorAnalytics).toBe(mockConnectorAnalytics);
     });
@@ -383,6 +389,7 @@ describe('toLegacyServices', () => {
         'contactService',
         'settingsService',
         'userService',
+        'pluginRegistry',
       ];
       for (const key of expectedKeys) {
         expect(legacy).toHaveProperty(key);

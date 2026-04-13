@@ -91,13 +91,8 @@ export function useConnectionRecommendations({
     }
   }, [contactId, limit, showEngagementSuggestions]);
 
-  // P-12: Stale closure guard — cleanup signals effect is superseded
   useEffect(() => {
-    let _stale = false;
     fetchRecommendations();
-    return () => {
-      _stale = true;
-    };
   }, [fetchRecommendations]);
 
   const handleRecommendationAction = useCallback(

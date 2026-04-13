@@ -149,13 +149,8 @@ export function useTagRecommendations(
     showClusters,
   ]);
 
-  // P-12: Stale closure guard — cleanup signals effect is superseded
   useEffect(() => {
-    let _stale = false;
     fetchRecommendations();
-    return () => {
-      _stale = true;
-    };
   }, [fetchRecommendations]);
 
   const filteredRecommendations = useMemo(() => {

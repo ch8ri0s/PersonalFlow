@@ -329,11 +329,11 @@ development_status:
   epic-27-retrospective: optional
 
   # Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction (4 stories)
-  epic-34: in-progress
+  epic-34: done
   34-1-plugin-core-infrastructure: done
   34-2-gmail-plugin-extraction: done
-  34-3-end-to-end-validation: review
-  34-4-iplugincontext-validation-against-linkedin-requirements: review
+  34-3-end-to-end-validation: done
+  34-4-iplugincontext-validation-against-linkedin-requirements: done
   epic-34-retrospective: optional
 
   # Epic 35: LinkedIn Plugin Extraction (2 stories)

@@ -3,7 +3,7 @@ import { OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
 import type { IDatabaseAccess } from './IDatabaseAccess';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
-import type { GmailScanService } from '../services/kg/integrations/GmailScanService';
+import type { GmailScanService } from '../plugins/gmail/services/GmailScanService';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';

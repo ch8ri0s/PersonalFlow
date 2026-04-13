@@ -8,7 +8,8 @@
 export * from './types';
 export * from './BaseDataConnector';
 export * from './ConnectorRegistry';
-export * from './GmailConnector';
+// GmailConnector moved to src/plugins/gmail/GmailConnector.ts (Story 34.2)
+export { GmailConnector } from '../../../../plugins/gmail/GmailConnector';
 export * from './LinkedInConnector';
 export * from './AppleContactsConnector';
 export * from './ConnectorAnalyticsService';

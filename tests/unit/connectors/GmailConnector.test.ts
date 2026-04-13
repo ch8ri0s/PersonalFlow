@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GmailConnector } from '../../../src/services/kg/integrations/connectors/GmailConnector';
+import { GmailConnector } from '../../../src/plugins/gmail/GmailConnector';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
 
@@ -23,7 +23,7 @@ const { mockGmailServiceInstance } = vi.hoisted(() => {
   return { mockGmailServiceInstance: instance };
 });
 
-vi.mock('../../../src/services/kg/integrations/GmailService', () => {
+vi.mock('../../../src/plugins/gmail/services/GmailService', () => {
   return {
     GmailService: class MockGmailService {
       constructor() {

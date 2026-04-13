@@ -12,8 +12,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GmailService } from '../../src/services/kg/integrations/GmailService';
-import type { OAuthTokens } from '../../src/services/kg/integrations/GmailService';
+import { GmailService } from '../../src/plugins/gmail/services/GmailService';
+import type { OAuthTokens } from '../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../src/services/kg/SettingsService';
 import keychain from '../../src/utils/keychain';

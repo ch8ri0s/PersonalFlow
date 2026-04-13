@@ -10,7 +10,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { registerGmailScanHandlers, createSuggestionsFromScan } from '../../../src/electron/handlers/migrated/gmailScanSuggestions';
+import {
+  registerGmailScanHandlers,
+  createSuggestionsFromScan,
+} from '../../../src/plugins/gmail/handlers/gmailScanSuggestions';
 import type { Services } from '../../../src/types/serviceManager';
 
 // Mock dependencies
@@ -41,12 +44,15 @@ const { mockProcessDiscoveredContacts } = vi.hoisted(() => ({
     },
   }),
 }));
-vi.mock('../../../src/services/kg/integrations/ContactSuggestionPipeline', () => {
-  const MockClass = vi.fn().mockImplementation(function (this: any) {
-    this.processDiscoveredContacts = mockProcessDiscoveredContacts;
-  });
-  return { ContactSuggestionPipeline: MockClass };
-});
+vi.mock(
+  '../../../src/services/kg/integrations/ContactSuggestionPipeline',
+  () => {
+    const MockClass = vi.fn().mockImplementation(function (this: any) {
+      this.processDiscoveredContacts = mockProcessDiscoveredContacts;
+    });
+    return { ContactSuggestionPipeline: MockClass };
+  }
+);
 
 describe('Gmail Scan Handlers - Factory Pattern', () => {
   let registeredHandlers: Map<string, any>;
@@ -158,7 +164,9 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
       const handler = getHandler('gmail:scan:start');
       await handler({ incremental: false });
 
-      expect(mockScanService.onProgress).toHaveBeenCalledWith(expect.any(Function));
+      expect(mockScanService.onProgress).toHaveBeenCalledWith(
+        expect.any(Function)
+      );
     });
 
     it('returns error when scan service unavailable', async () => {
@@ -335,7 +343,7 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
     it('delegates to ContactSuggestionPipeline.processDiscoveredContacts', async () => {
       const result = await createSuggestionsFromScan(
         mockScanService,
-        mockSuggestionRepo,
+        mockSuggestionRepo
       );
 
       expect(result.success).toBe(true);
@@ -350,7 +358,7 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
 
       const result = await createSuggestionsFromScan(
         mockScanService,
-        mockSuggestionRepo,
+        mockSuggestionRepo
       );
 
       expect(result.success).toBe(false);
@@ -362,7 +370,9 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
 
   describe('gmail:scan:last-timestamp', () => {
     it('returns last scan timestamp', async () => {
-      mockScanService.getLastScanTimestamp.mockResolvedValue('2024-06-01T12:00:00Z');
+      mockScanService.getLastScanTimestamp.mockResolvedValue(
+        '2024-06-01T12:00:00Z'
+      );
 
       const handler = getHandler('gmail:scan:last-timestamp');
       const result = await handler({});

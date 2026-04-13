@@ -8,7 +8,7 @@ import {
   normalizeEmail,
   isValidEmail,
   isHumanEmail,
-} from '../../../../../src/services/kg/integrations/emailParser';
+} from '../../../../../src/plugins/gmail/services/emailParser';
 
 describe('emailParser', () => {
   describe('parseEmailHeader', () => {

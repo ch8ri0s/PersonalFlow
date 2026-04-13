@@ -17,7 +17,7 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
-vi.mock('../../../../../src/services/kg/integrations/emailParser', () => ({
+vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   parseEmailHeader: vi.fn((value: string) => {
     // Minimal RFC 2822 parser for tests
     const results: Array<{ email: string; name?: string }> = [];
@@ -35,40 +35,48 @@ vi.mock('../../../../../src/services/kg/integrations/emailParser', () => ({
   }),
   isHumanEmail: vi.fn((email: string) => {
     const systemPrefixes = [
-      'noreply@', 'no-reply@', 'donotreply@', 'mailer-daemon@',
-      'notifications@', 'support@', 'info@',
+      'noreply@',
+      'no-reply@',
+      'donotreply@',
+      'mailer-daemon@',
+      'notifications@',
+      'support@',
+      'info@',
     ];
     return !systemPrefixes.some((p) => email.toLowerCase().startsWith(p));
   }),
   normalizeEmail: vi.fn((e: string) => e.toLowerCase()),
 }));
 
-vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
+vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
   fetchMessageList: vi.fn(),
   fetchBatchMetadata: vi.fn(),
   isRateLimitError: vi.fn().mockReturnValue(false),
   isAuthError: vi.fn().mockReturnValue(false),
 }));
 
-vi.mock('../../../../../src/services/kg/integrations/CompanyExtractionService', () => {
-  class MockCompanyExtractionService {
-    extractCompanyFromEmail = vi.fn().mockReturnValue(null);
+vi.mock(
+  '../../../../../src/services/kg/integrations/CompanyExtractionService',
+  () => {
+    class MockCompanyExtractionService {
+      extractCompanyFromEmail = vi.fn().mockReturnValue(null);
+    }
+    return { CompanyExtractionService: MockCompanyExtractionService };
   }
-  return { CompanyExtractionService: MockCompanyExtractionService };
-});
+);
 
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
-import { GmailScanService } from '../../../../../src/services/kg/integrations/GmailScanService';
-import { GmailScanSkipCache } from '../../../../../src/services/kg/integrations/GmailScanSkipCache';
-import type { GmailMessageMetadata } from '../../../../../src/services/kg/integrations/GmailScanService.types';
-import { RATE_LIMIT_CONFIG } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+import { GmailScanService } from '../../../../../src/plugins/gmail/services/GmailScanService';
+import { GmailScanSkipCache } from '../../../../../src/plugins/gmail/services/GmailScanSkipCache';
+import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
+import { RATE_LIMIT_CONFIG } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 import {
   fetchMessageList,
   fetchBatchMetadata,
   isRateLimitError,
   isAuthError,
-} from '../../../../../src/services/kg/integrations/gmailApiClient';
+} from '../../../../../src/plugins/gmail/services/gmailApiClient';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
@@ -139,7 +147,7 @@ function createMockDbService() {
 function buildMetadata(
   id: string,
   headers: Array<{ name: string; value: string }>,
-  internalDate?: string,
+  internalDate?: string
 ): GmailMessageMetadata {
   return {
     id,
@@ -156,16 +164,24 @@ function buildMetadata(
  *   2. Email entities for skip cache
  *   3. storeLastScanTimestamp setting query
  */
-function setupStandardEntityMocks(entityService: ReturnType<typeof createMockEntityService>) {
+function setupStandardEntityMocks(
+  entityService: ReturnType<typeof createMockEntityService>
+) {
   entityService.queryEntities
     .mockResolvedValueOnce({
       success: true,
       data: {
-        entities: [{
-          id: 'integration-123',
-          type: 'Integration',
-          properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-        }],
+        entities: [
+          {
+            id: 'integration-123',
+            type: 'Integration',
+            properties: {
+              provider: 'gmail',
+              status: 'connected',
+              user_email: 'me@example.com',
+            },
+          },
+        ],
       },
     })
     .mockResolvedValueOnce({ success: true, data: { entities: [] } })
@@ -178,7 +194,7 @@ function setupStandardEntityMocks(entityService: ReturnType<typeof createMockEnt
  */
 async function waitForTerminalStatus(
   service: GmailScanService,
-  timeoutMs = 5000,
+  timeoutMs = 5000
 ): Promise<string> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -228,8 +244,16 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'alice@example.com' } },
-            { id: 'e2', type: 'Email', properties: { address: 'bob@company.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'alice@example.com' },
+            },
+            {
+              id: 'e2',
+              type: 'Email',
+              properties: { address: 'bob@company.com' },
+            },
           ],
         },
       });
@@ -256,8 +280,12 @@ describe('GmailScanSkipCache', () => {
 
       await cache.build(entityService as any, suggestionRepo as any, null);
 
-      expect(cache.getSkipReason('pending@corp.com')).toBe('pending_suggestion');
-      expect(cache.getSkipReason('waiting@corp.com')).toBe('pending_suggestion');
+      expect(cache.getSkipReason('pending@corp.com')).toBe(
+        'pending_suggestion'
+      );
+      expect(cache.getSkipReason('waiting@corp.com')).toBe(
+        'pending_suggestion'
+      );
     });
 
     it('loads dismissed blocklist emails into the cache', async () => {
@@ -291,19 +319,27 @@ describe('GmailScanSkipCache', () => {
       const dbService = createMockDbService();
       // Differentiate SQL queries: KG emails query returns `address`, blocklist returns `email`
       dbService.prepare.mockImplementation((sql: string) => ({
-        all: vi.fn().mockReturnValue(
-          sql.includes('has_email')
-            ? [{ address: 'kg@example.com' }]
-            : [{ email: 'blocked@spam.com' }]
-        ),
+        all: vi
+          .fn()
+          .mockReturnValue(
+            sql.includes('has_email')
+              ? [{ address: 'kg@example.com' }]
+              : [{ email: 'blocked@spam.com' }]
+          ),
         run: vi.fn(),
       }));
 
-      await cache.build(entityService as any, suggestionRepo as any, dbService as any);
+      await cache.build(
+        entityService as any,
+        suggestionRepo as any,
+        dbService as any
+      );
 
       expect(cache.size).toBe(3);
       expect(cache.getSkipReason('kg@example.com')).toBe('kg_contact');
-      expect(cache.getSkipReason('pending@corp.com')).toBe('pending_suggestion');
+      expect(cache.getSkipReason('pending@corp.com')).toBe(
+        'pending_suggestion'
+      );
       expect(cache.getSkipReason('blocked@spam.com')).toBe('blocklist');
     });
 
@@ -313,7 +349,11 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'old@example.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'old@example.com' },
+            },
           ],
         },
       });
@@ -326,7 +366,11 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e2', type: 'Email', properties: { address: 'new@example.com' } },
+            {
+              id: 'e2',
+              type: 'Email',
+              properties: { address: 'new@example.com' },
+            },
           ],
         },
       });
@@ -351,7 +395,9 @@ describe('GmailScanSkipCache', () => {
 
     it('handles entityService query failure gracefully', async () => {
       const entityService = createMockEntityService();
-      entityService.queryEntities.mockRejectedValue(new Error('DB connection lost'));
+      entityService.queryEntities.mockRejectedValue(
+        new Error('DB connection lost')
+      );
 
       await cache.build(entityService as any, null, null);
 
@@ -367,7 +413,9 @@ describe('GmailScanSkipCache', () => {
       });
 
       const suggestionRepo = createMockSuggestionRepo();
-      suggestionRepo.findWithOptions.mockRejectedValue(new Error('Repo failure'));
+      suggestionRepo.findWithOptions.mockRejectedValue(
+        new Error('Repo failure')
+      );
 
       await cache.build(entityService as any, suggestionRepo as any, null);
 
@@ -424,7 +472,11 @@ describe('GmailScanSkipCache', () => {
             { id: 'e1', type: 'Email', properties: { address: 123 } },
             { id: 'e2', type: 'Email', properties: {} },
             { id: 'e3', type: 'Email', properties: { address: null } },
-            { id: 'e4', type: 'Email', properties: { address: 'valid@test.com' } },
+            {
+              id: 'e4',
+              type: 'Email',
+              properties: { address: 'valid@test.com' },
+            },
           ],
         },
       });
@@ -453,7 +505,9 @@ describe('GmailScanSkipCache', () => {
       await cache.build(entityService as any, suggestionRepo as any, null);
 
       expect(cache.size).toBe(1);
-      expect(cache.getSkipReason('good@example.com')).toBe('pending_suggestion');
+      expect(cache.getSkipReason('good@example.com')).toBe(
+        'pending_suggestion'
+      );
     });
 
     it('handles entityService returning success=false', async () => {
@@ -492,7 +546,11 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'alice@example.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'alice@example.com' },
+            },
           ],
         },
       });
@@ -516,7 +574,9 @@ describe('GmailScanSkipCache', () => {
 
       await cache.build(entityService as any, suggestionRepo as any, null);
 
-      expect(cache.getSkipReason('pending@corp.com')).toBe('pending_suggestion');
+      expect(cache.getSkipReason('pending@corp.com')).toBe(
+        'pending_suggestion'
+      );
     });
 
     it('returns correct reason for blocklisted email', async () => {
@@ -556,7 +616,11 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'Alice@Example.COM' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'Alice@Example.COM' },
+            },
           ],
         },
       });
@@ -579,7 +643,11 @@ describe('GmailScanSkipCache', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'alice@example.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'alice@example.com' },
+            },
           ],
         },
       });
@@ -608,15 +676,24 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
 
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
-    service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
   });
 
-  it('skips the user\'s own email address', async () => {
+  it("skips the user's own email address", async () => {
     setupStandardEntityMocks(mockEntityService);
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -639,8 +716,14 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
     setupStandardEntityMocks(mockEntityService);
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -665,11 +748,17 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
       .mockResolvedValueOnce({
         success: true,
         data: {
-          entities: [{
-            id: 'integration-123',
-            type: 'Integration',
-            properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-          }],
+          entities: [
+            {
+              id: 'integration-123',
+              type: 'Integration',
+              properties: {
+                provider: 'gmail',
+                status: 'connected',
+                user_email: 'me@example.com',
+              },
+            },
+          ],
         },
       })
       // Skip cache loads existing KG email
@@ -677,7 +766,11 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'existing@known.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'existing@known.com' },
+            },
           ],
         },
       })
@@ -685,8 +778,14 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
       .mockResolvedValueOnce({ success: true, data: { entities: [] } });
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -715,13 +814,21 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
     suggestionRepo.findWithOptions.mockResolvedValue([
       { id: 's1', payload: { email: 'pending@already.com' } },
     ]);
-    service.setDuplicateDetectionDeps({ suggestionRepository: suggestionRepo as any });
+    service.setDuplicateDetectionDeps({
+      suggestionRepository: suggestionRepo as any,
+    });
 
     setupStandardEntityMocks(mockEntityService);
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -749,8 +856,14 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
     setupStandardEntityMocks(mockEntityService);
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -774,8 +887,14 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
     setupStandardEntityMocks(mockEntityService);
 
     mockFetchMessageList
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 })
-      .mockResolvedValueOnce({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 1 });
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      })
+      .mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
 
     mockFetchBatchMetadata.mockResolvedValueOnce([
       buildMetadata('msg-1', [
@@ -799,24 +918,37 @@ describe('GmailScanService - shouldSkipEmail integration', () => {
       .mockResolvedValueOnce({
         success: true,
         data: {
-          entities: [{
-            id: 'integration-123',
-            type: 'Integration',
-            properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-          }],
+          entities: [
+            {
+              id: 'integration-123',
+              type: 'Integration',
+              properties: {
+                provider: 'gmail',
+                status: 'connected',
+                user_email: 'me@example.com',
+              },
+            },
+          ],
         },
       })
       .mockResolvedValueOnce({
         success: true,
         data: {
           entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'cached@known.com' } },
+            {
+              id: 'e1',
+              type: 'Email',
+              properties: { address: 'cached@known.com' },
+            },
           ],
         },
       })
       .mockResolvedValueOnce({ success: true, data: { entities: [] } });
 
-    mockFetchMessageList.mockResolvedValue({ messages: [], resultSizeEstimate: 0 });
+    mockFetchMessageList.mockResolvedValue({
+      messages: [],
+      resultSizeEstimate: 0,
+    });
 
     await service.startScan();
     const status = await waitForTerminalStatus(service);
@@ -841,7 +973,10 @@ describe('GmailScanService - Rate limit handling', () => {
 
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
-    service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
   });
 
   describe('handleBatchError (direct)', () => {
@@ -849,7 +984,7 @@ describe('GmailScanService - Rate limit handling', () => {
     function callHandleBatchError(
       svc: GmailScanService,
       error: unknown,
-      retryCount: number,
+      retryCount: number
     ): Promise<boolean> {
       return (svc as any).handleBatchError(error, retryCount);
     }
@@ -864,7 +999,9 @@ describe('GmailScanService - Rate limit handling', () => {
 
     it('returns true for rate-limit errors (retries with backoff)', async () => {
       mockIsRateLimitError.mockReturnValue(true);
-      const error = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const error = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
 
       const start = Date.now();
       const shouldRetry = await callHandleBatchError(service, error, 0);
@@ -890,17 +1027,21 @@ describe('GmailScanService - Rate limit handling', () => {
       service.onProgress(progressCallback);
 
       mockIsRateLimitError.mockReturnValue(true);
-      const error = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const error = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
 
       await callHandleBatchError(service, error, 0);
 
       // Find the rate-limited progress update
       const rateLimitUpdate = progressCallback.mock.calls.find(
-        (call: any[]) => call[0].rate_limited === true,
+        (call: any[]) => call[0].rate_limited === true
       );
       expect(rateLimitUpdate).toBeDefined();
       expect(rateLimitUpdate![0].rate_limit_retry_in_seconds).toBeDefined();
-      expect(rateLimitUpdate![0].rate_limit_retry_in_seconds).toBeGreaterThanOrEqual(1);
+      expect(
+        rateLimitUpdate![0].rate_limit_retry_in_seconds
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it('clears rate_limited after backoff completes', async () => {
@@ -917,18 +1058,24 @@ describe('GmailScanService - Rate limit handling', () => {
       service.onProgress(progressCallback);
 
       mockIsRateLimitError.mockReturnValue(true);
-      const error = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const error = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
 
       await callHandleBatchError(service, error, 0);
 
       const allCalls = progressCallback.mock.calls.map((c: any[]) => c[0]);
 
       // First call should set rate_limited=true
-      const rateLimitSetCalls = allCalls.filter((p: any) => p.rate_limited === true);
+      const rateLimitSetCalls = allCalls.filter(
+        (p: any) => p.rate_limited === true
+      );
       expect(rateLimitSetCalls.length).toBeGreaterThanOrEqual(1);
 
       // Second call should clear rate_limited=false
-      const rateLimitClearedCalls = allCalls.filter((p: any) => p.rate_limited === false);
+      const rateLimitClearedCalls = allCalls.filter(
+        (p: any) => p.rate_limited === false
+      );
       expect(rateLimitClearedCalls.length).toBeGreaterThanOrEqual(1);
 
       // Final progress should have rate_limited=false
@@ -939,7 +1086,9 @@ describe('GmailScanService - Rate limit handling', () => {
 
     it('applies exponential backoff based on retry count', async () => {
       mockIsRateLimitError.mockReturnValue(true);
-      const error = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const error = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
 
       // retryCount=1 should backoff 2000ms (initial * multiplier^1)
       const start = Date.now();
@@ -952,10 +1101,12 @@ describe('GmailScanService - Rate limit handling', () => {
 
     it('throws after max_retries exceeded', async () => {
       mockIsRateLimitError.mockReturnValue(true);
-      const error = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const error = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
 
       await expect(
-        callHandleBatchError(service, error, RATE_LIMIT_CONFIG.max_retries),
+        callHandleBatchError(service, error, RATE_LIMIT_CONFIG.max_retries)
       ).rejects.toThrow('rate limit exceeded after maximum retries');
     });
 
@@ -972,7 +1123,9 @@ describe('GmailScanService - Rate limit handling', () => {
         started_at: new Date().toISOString(),
       };
 
-      const authError = Object.assign(new Error('401 Unauthorized'), { status: 401 });
+      const authError = Object.assign(new Error('401 Unauthorized'), {
+        status: 401,
+      });
 
       const shouldRetry = await callHandleBatchError(service, authError, 0);
       expect(shouldRetry).toBe(false);
@@ -998,12 +1151,17 @@ describe('GmailScanService - Rate limit handling', () => {
       });
 
       // First processMessageBatch: rate limit error
-      const rateLimitError = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      const rateLimitError = Object.assign(new Error('Rate limit exceeded'), {
+        status: 429,
+      });
       mockFetchMessageList.mockRejectedValueOnce(rateLimitError);
 
       // isRateLimitError returns true for 429 errors
       mockIsRateLimitError.mockImplementation((err) => {
-        return err instanceof Error && ((err as any).status === 429 || err.message.includes('429'));
+        return (
+          err instanceof Error &&
+          ((err as any).status === 429 || err.message.includes('429'))
+        );
       });
 
       // After backoff, the retry succeeds
@@ -1024,7 +1182,7 @@ describe('GmailScanService - Rate limit handling', () => {
 
       // Verify rate_limited was set in one of the progress updates
       const rateLimitedCalls = progressCallback.mock.calls.filter(
-        (call: any[]) => call[0].rate_limited === true,
+        (call: any[]) => call[0].rate_limited === true
       );
       expect(rateLimitedCalls.length).toBeGreaterThanOrEqual(1);
     });
@@ -1045,7 +1203,10 @@ describe('GmailScanService - Incremental scanning', () => {
 
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
-    service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
   });
 
   describe('getLastScanTimestamp', () => {
@@ -1054,14 +1215,16 @@ describe('GmailScanService - Incremental scanning', () => {
       mockEntityService.queryEntities.mockResolvedValueOnce({
         success: true,
         data: {
-          entities: [{
-            id: 'setting-1',
-            type: 'Setting',
-            properties: {
-              key: 'gmail_last_scan_at',
-              value: timestamp,
+          entities: [
+            {
+              id: 'setting-1',
+              type: 'Setting',
+              properties: {
+                key: 'gmail_last_scan_at',
+                value: timestamp,
+              },
             },
-          }],
+          ],
         },
       });
 
@@ -1095,7 +1258,9 @@ describe('GmailScanService - Incremental scanning', () => {
     });
 
     it('returns null when query throws an error', async () => {
-      mockEntityService.queryEntities.mockRejectedValueOnce(new Error('DB error'));
+      mockEntityService.queryEntities.mockRejectedValueOnce(
+        new Error('DB error')
+      );
 
       const result = await service.getLastScanTimestamp();
       expect(result).toBeNull();
@@ -1105,11 +1270,13 @@ describe('GmailScanService - Incremental scanning', () => {
       mockEntityService.queryEntities.mockResolvedValueOnce({
         success: true,
         data: {
-          entities: [{
-            id: 'setting-1',
-            type: 'Setting',
-            properties: { key: 'gmail_last_scan_at' },
-          }],
+          entities: [
+            {
+              id: 'setting-1',
+              type: 'Setting',
+              properties: { key: 'gmail_last_scan_at' },
+            },
+          ],
         },
       });
 
@@ -1131,21 +1298,29 @@ describe('GmailScanService - Incremental scanning', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'setting-1',
-              type: 'Setting',
-              properties: { key: 'gmail_last_scan_at', value: lastScanAt },
-            }],
+            entities: [
+              {
+                id: 'setting-1',
+                type: 'Setting',
+                properties: { key: 'gmail_last_scan_at', value: lastScanAt },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({ success: true, data: { entities: [] } })
@@ -1164,7 +1339,7 @@ describe('GmailScanService - Incremental scanning', () => {
       const settingQuery = mockEntityService.queryEntities.mock.calls.find(
         (call) =>
           call[0]?.type === 'Setting' &&
-          call[0]?.properties?.key === 'gmail_last_scan_at',
+          call[0]?.properties?.key === 'gmail_last_scan_at'
       );
       expect(settingQuery).toBeDefined();
     });
@@ -1176,21 +1351,29 @@ describe('GmailScanService - Incremental scanning', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'setting-1',
-              type: 'Setting',
-              properties: { key: 'gmail_last_scan_at', value: lastScanAt },
-            }],
+            entities: [
+              {
+                id: 'setting-1',
+                type: 'Setting',
+                properties: { key: 'gmail_last_scan_at', value: lastScanAt },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({ success: true, data: { entities: [] } })
@@ -1208,7 +1391,7 @@ describe('GmailScanService - Incremental scanning', () => {
       // The fetchMessageList calls should include afterTimestamp
       const fetchCalls = mockFetchMessageList.mock.calls;
       const callWithTimestamp = fetchCalls.find(
-        (call) => call[1]?.afterTimestamp === lastScanAt,
+        (call) => call[1]?.afterTimestamp === lastScanAt
       );
       expect(callWithTimestamp).toBeDefined();
     });
@@ -1248,7 +1431,10 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
 
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
-    service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
   });
 
   describe('saveScanHistory', () => {
@@ -1269,7 +1455,7 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
 
       // The db.prepare should have been called with the INSERT statement
       expect(dbService.db.prepare).toHaveBeenCalledWith(
-        expect.stringContaining('INSERT INTO gmail_scan_history'),
+        expect.stringContaining('INSERT INTO gmail_scan_history')
       );
       // And the statement's run() should have been called with scan parameters
       expect(dbService._runFn).toHaveBeenCalledWith(
@@ -1278,7 +1464,7 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         expect.any(Number), // emails_scanned
         expect.any(Number), // contacts_discovered
         expect.any(Number), // contacts_skipped_duplicate
-        'completed',        // status
+        'completed' // status
       );
     });
 
@@ -1341,7 +1527,7 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
           key: 'gmail_last_scan_at',
           category: 'gmail_scan',
           value: expect.any(String),
-        }),
+        })
       );
     });
 
@@ -1350,11 +1536,17 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         // skip cache Email entities
@@ -1363,11 +1555,16 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'setting-existing',
-              type: 'Setting',
-              properties: { key: 'gmail_last_scan_at', value: '2026-01-01T00:00:00.000Z' },
-            }],
+            entities: [
+              {
+                id: 'setting-existing',
+                type: 'Setting',
+                properties: {
+                  key: 'gmail_last_scan_at',
+                  value: '2026-01-01T00:00:00.000Z',
+                },
+              },
+            ],
           },
         });
 
@@ -1383,12 +1580,12 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
       // Should update the existing entity instead of creating a new one
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         'setting-existing',
-        expect.objectContaining({ value: expect.any(String) }),
+        expect.objectContaining({ value: expect.any(String) })
       );
       // Should NOT have created a new one
       expect(mockEntityService.createEntity).not.toHaveBeenCalledWith(
         'Setting',
-        expect.objectContaining({ key: 'gmail_last_scan_at' }),
+        expect.objectContaining({ key: 'gmail_last_scan_at' })
       );
     });
 
@@ -1397,11 +1594,17 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({ success: true, data: { entities: [] } });
@@ -1440,7 +1643,7 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
 
       // createEntity should NOT have been called with the timestamp setting
       const timestampCalls = mockEntityService.createEntity.mock.calls.filter(
-        (call) => call[0] === 'Setting' && call[1]?.key === 'gmail_last_scan_at',
+        (call) => call[0] === 'Setting' && call[1]?.key === 'gmail_last_scan_at'
       );
       expect(timestampCalls.length).toBe(0);
     });
@@ -1450,11 +1653,17 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({ success: true, data: { entities: [] } })
@@ -1527,11 +1736,17 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-123',
-              type: 'Integration',
-              properties: { provider: 'gmail', status: 'connected', user_email: 'me@example.com' },
-            }],
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
           },
         })
         .mockResolvedValueOnce({ success: true, data: { entities: [] } });
@@ -1571,7 +1786,8 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
       // saveScanHistory should still be called on cancel
       const prepareCalls = dbService.db.prepare.mock.calls;
       const historyInsert = prepareCalls.find(
-        (call: any[]) => typeof call[0] === 'string' && call[0].includes('gmail_scan_history'),
+        (call: any[]) =>
+          typeof call[0] === 'string' && call[0].includes('gmail_scan_history')
       );
       expect(historyInsert).toBeDefined();
     });
@@ -1586,7 +1802,10 @@ describe('GmailScanService - setDuplicateDetectionDeps', () => {
   it('sets the suggestion repository for use in skip cache', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
-    const service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    const service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
 
     const suggestionRepo = createMockSuggestionRepo();
     const dbService = createMockDbService();
@@ -1601,16 +1820,24 @@ describe('GmailScanService - setDuplicateDetectionDeps', () => {
   it('allows partial deps (only suggestionRepository)', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
-    const service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    const service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
 
     const suggestionRepo = createMockSuggestionRepo();
-    service.setDuplicateDetectionDeps({ suggestionRepository: suggestionRepo as any });
+    service.setDuplicateDetectionDeps({
+      suggestionRepository: suggestionRepo as any,
+    });
   });
 
   it('allows partial deps (only dbService)', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
-    const service = new GmailScanService(mockGmailService as any, mockEntityService as any);
+    const service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
 
     const dbService = createMockDbService();
     service.setDuplicateDetectionDeps({ dbService: dbService as any });

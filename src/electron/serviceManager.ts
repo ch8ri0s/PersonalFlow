@@ -21,6 +21,7 @@ import { initializeAIConfig } from '../config/ai.config';
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { ElectronAdapter } from '../core/composition/adapters/ElectronAdapter';
 import { toLegacyServices } from '../core/composition/legacyBridge';
+import InitializationManager from '../main/initialization/InitializationManager';
 
 import type { AIProviderManager } from '../services/ai/AIProviderManager';
 import type { HardwareProfile } from '../services/ai/HardwareCompatibilityService';
@@ -241,10 +242,14 @@ async function initializeAllServices(): Promise<Services> {
   // Phase 2-4: Shared services via CoreServiceRegistry
   // skipSharedWorkflows=true: ElectronAdapter builds its own workflow instances
   // with AI dependencies wired in — building shared ones would be wasted work.
+  // Reuse InitializationManager's DB to avoid double initialization.
+  const initManager = InitializationManager.getInstance();
+  const existingDb = initManager.getDatabase();
   const registry = new CoreServiceRegistry();
   activeRegistry = registry;
   const shared = await registry.bootstrap({
     dbPath: paths.dbPath,
+    db: existingDb ?? undefined,
     skipSharedWorkflows: true,
   });
 

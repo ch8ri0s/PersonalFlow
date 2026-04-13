@@ -14,8 +14,39 @@ const DEFAULT_STATE: OnboardingState = {
   loading: true,
 };
 
+// ---------------------------------------------------------------------------
+// localStorage cache — eliminates the loading spinner for returning users
+// by providing an instant cached value while the IPC call validates in bg.
+// ---------------------------------------------------------------------------
+
+const ONBOARDING_CACHE_KEY = 'personalflow:onboarding_status';
+
+type CachedOnboardingStatus = { isCompleted: boolean; currentStep: number };
+
+function getCachedOnboardingStatus(): CachedOnboardingStatus | null {
+  try {
+    const cached = localStorage.getItem(ONBOARDING_CACHE_KEY);
+    if (!cached) return null;
+    return JSON.parse(cached) as CachedOnboardingStatus;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedOnboardingStatus(status: CachedOnboardingStatus): void {
+  try {
+    localStorage.setItem(ONBOARDING_CACHE_KEY, JSON.stringify(status));
+  } catch {
+    // localStorage full or unavailable — non-critical
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Module-level in-memory cache (per-session, shared across hook instances)
+// ---------------------------------------------------------------------------
+
 /** Module-level cache so the IPC call only fires once per session */
-let cachedStatus: { isCompleted: boolean; currentStep: number } | null = null;
+let cachedStatus: CachedOnboardingStatus | null = null;
 
 /**
  * Set of setState callbacks from all mounted useOnboarding instances.
@@ -31,16 +62,37 @@ function notifyListeners() {
   listeners.forEach((fn) => fn(next));
 }
 
+/** Update both in-memory and localStorage caches, then broadcast */
+function updateCache(status: CachedOnboardingStatus): void {
+  cachedStatus = status;
+  setCachedOnboardingStatus(status);
+  notifyListeners();
+}
+
 /** Reset the module-level cache (for tests only) */
 export function _resetOnboardingCache(): void {
   cachedStatus = null;
   listeners.clear();
+  try {
+    localStorage.removeItem(ONBOARDING_CACHE_KEY);
+  } catch {
+    // Ignore — may not have localStorage in test env
+  }
 }
 
 export function useOnboarding() {
-  const [state, setState] = useState<OnboardingState>(
-    cachedStatus ? { ...cachedStatus, loading: false } : DEFAULT_STATE
-  );
+  const [state, setState] = useState<OnboardingState>(() => {
+    // 1. In-memory cache (fastest — same session)
+    if (cachedStatus) return { ...cachedStatus, loading: false };
+    // 2. localStorage cache (fast — cross-session, eliminates spinner)
+    const localCached = getCachedOnboardingStatus();
+    if (localCached) {
+      cachedStatus = localCached;
+      return { ...localCached, loading: false };
+    }
+    // 3. No cache — show loading while IPC resolves
+    return DEFAULT_STATE;
+  });
 
   // Subscribe this instance so it receives cross-instance updates
   useEffect(() => {
@@ -59,18 +111,15 @@ export function useOnboarding() {
       const result = await userDirectClient.getOnboarding();
       if (result.success && result.data) {
         const data = result.data as { completed: boolean; step: number };
-        cachedStatus = {
+        updateCache({
           isCompleted: data.completed,
           currentStep: data.step,
-        };
-        setState({ ...cachedStatus, loading: false });
+        });
       } else {
-        cachedStatus = { isCompleted: false, currentStep: 0 };
-        setState({ ...cachedStatus, loading: false });
+        updateCache({ isCompleted: false, currentStep: 0 });
       }
     } catch {
-      cachedStatus = { isCompleted: false, currentStep: 0 };
-      setState({ ...cachedStatus, loading: false });
+      updateCache({ isCompleted: false, currentStep: 0 });
     }
   }, []);
 
@@ -85,8 +134,7 @@ export function useOnboarding() {
         true
       );
       if (result.success) {
-        cachedStatus = { isCompleted: true, currentStep: state.currentStep };
-        notifyListeners();
+        updateCache({ isCompleted: true, currentStep: state.currentStep });
       }
     } catch {
       // Best-effort — callers handle navigation regardless
@@ -97,8 +145,7 @@ export function useOnboarding() {
     try {
       const result = await userDirectClient.updateOnboarding(step, false);
       if (result.success) {
-        cachedStatus = { isCompleted: state.isCompleted, currentStep: step };
-        notifyListeners();
+        updateCache({ isCompleted: state.isCompleted, currentStep: step });
       }
     } catch {
       // Best-effort — step tracking is non-critical

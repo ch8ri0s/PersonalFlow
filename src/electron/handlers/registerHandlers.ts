@@ -358,9 +358,6 @@ export async function registerHandlersWithFactory(
   services: Services,
   _window: BrowserWindow
 ): Promise<void> {
-  logger.info('='.repeat(60));
-  logger.info('🚀 Starting IPC Handler Registration');
-  logger.info('='.repeat(60));
   const startTime = Date.now();
 
   // Initialize user session (create default user if needed)
@@ -395,27 +392,16 @@ export async function registerHandlersWithFactory(
   }
 
   const elapsed = Date.now() - startTime;
+  logger.info(
+    `IPC handler registration complete: ${factoryHandlerCount} handlers in ${elapsed}ms`
+  );
 
-  // Log summary
-  logger.info('');
-  logger.info('='.repeat(60));
-  logger.info('📊 Handler Registration Summary');
-  logger.info('='.repeat(60));
-  logger.info(`  Factory Pattern Handlers: ${factoryHandlerCount} (100%) ⭐`);
-  logger.info(`  Legacy Handlers:          0`);
-  logger.info(`  Total Handlers:           ${factoryHandlerCount}`);
-  logger.info(`  Registration Time:        ${elapsed}ms`);
-  logger.info('='.repeat(60));
-
-  // Log factory metrics
+  // Detailed metrics at debug level
   const metrics = factory.getMetrics();
   logger.debug('Factory Metrics:', {
     registeredChannels: metrics.registeredChannels,
     rateLimitedChannels: metrics.rateLimitedChannels,
   });
-
-  logger.info('✅ All IPC handlers registered successfully');
-  logger.info('');
 
   // Setup missing handler detection
   setupMissingHandlerDetection();

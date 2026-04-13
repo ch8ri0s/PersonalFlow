@@ -77,7 +77,8 @@ export class InitializationManager {
   }
 
   /**
-   * Main initialization orchestrator
+   * Main initialization orchestrator (runs all phases sequentially).
+   * Kept for backward compatibility and tests.
    */
   public async initialize(): Promise<InitializationResult> {
     logger.info('🚀 Starting PersonalFLOW initialization sequence...');
@@ -90,6 +91,34 @@ export class InitializationManager {
       return this.buildInitializationResult();
     }
 
+    // Phase 2+3: Deferred non-critical services
+    await this.initializeDeferredServices();
+
+    return this.buildInitializationResult();
+  }
+
+  /**
+   * Initialize only critical services (DB + SecureConfig).
+   * Returns immediately so the caller can register early IPC handlers
+   * and start service initialization in parallel with deferred phases.
+   */
+  public async initializeCriticalOnly(): Promise<InitializationResult> {
+    logger.info('🚀 Starting critical-only initialization...');
+
+    const criticalResult = await this.initializeCriticalServices();
+    if (!criticalResult.success) {
+      await this.handleCriticalFailure(criticalResult);
+      return this.buildInitializationResult();
+    }
+
+    return this.buildInitializationResult();
+  }
+
+  /**
+   * Initialize non-critical services (integration + optional).
+   * Designed to run concurrently with serviceManager initialization.
+   */
+  public async initializeDeferredServices(): Promise<void> {
     // Phase 2: Integration Services (NON-BLOCKING)
     const integrationResult = await this.initializeIntegrationServices();
     if (!integrationResult.success) {
@@ -103,8 +132,6 @@ export class InitializationManager {
 
     // Log final status
     this.logInitializationSummary();
-
-    return this.buildInitializationResult();
   }
 
   /**

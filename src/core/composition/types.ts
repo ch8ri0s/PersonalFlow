@@ -221,6 +221,12 @@ export interface CoreBootstrapOptions {
   dbPath: string;
   busyTimeout?: number;
   /**
+   * Pre-initialized database instance to reuse instead of creating a new one.
+   * When provided, CoreServiceRegistry will NOT close the DB on shutdown
+   * (the caller retains ownership).
+   */
+  db?: MainDatabaseService;
+  /**
    * Skip building shared workflow services during bootstrap.
    * Use this when the caller's adapter (e.g. ElectronAdapter) will construct
    * its own workflow instances with additional AI dependencies, making the

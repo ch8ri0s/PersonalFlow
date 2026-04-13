@@ -254,6 +254,10 @@ describe('toLegacyServices', () => {
       expect(legacy.autoSyncScheduler).toBe(mockAutoSyncScheduler);
     });
 
+    it('maps pluginRegistry', () => {
+      expect(legacy.pluginRegistry).toBe(mockPluginRegistry);
+    });
+
     it('maps connectorAnalytics', () => {
       expect(legacy.connectorAnalytics).toBe(mockConnectorAnalytics);
     });
@@ -382,6 +386,7 @@ describe('toLegacyServices', () => {
         'contactService',
         'settingsService',
         'userService',
+        'pluginRegistry',
       ];
       for (const key of expectedKeys) {
         expect(legacy).toHaveProperty(key);

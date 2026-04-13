@@ -79,10 +79,18 @@ export class IPCHandlerFactory {
   register<TParams, TResult>(config: IPCHandlerConfig<TParams, TResult>): void {
     const { channel, schema, requireAuth, rateLimit, handler } = config;
 
-    // Prevent duplicate registration
+    // Prevent duplicate registration within the factory
     if (this.registeredChannels.has(channel)) {
       logger.warn(`Handler already registered for channel: ${channel}`);
       return;
+    }
+
+    // Remove any early/bootstrap handler registered outside the factory
+    // (e.g. the early onboarding handler registered before full service init)
+    try {
+      ipcMain.removeHandler(channel);
+    } catch {
+      // No-op if channel wasn't registered
     }
 
     this.handlers.set(channel, config);
@@ -93,8 +101,8 @@ export class IPCHandlerFactory {
       this.rateLimits.set(channel, new Map());
     }
 
-    // Auto-logging: Log handler registration with configuration details
-    logger.info(`IPC handler registered: ${channel}`, {
+    // Per-handler logging at debug level to avoid flooding during startup
+    logger.debug(`IPC handler registered: ${channel}`, {
       channel,
       hasSchema: !!schema,
       requireAuth: !!requireAuth,

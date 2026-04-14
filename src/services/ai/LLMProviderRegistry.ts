@@ -19,7 +19,10 @@ import { createOllama } from 'ai-sdk-ollama';
 import { logger } from '../../utils/logger';
 import type { LLMConfig, LLMTask } from './llm-types';
 import { LLMTier } from './llm-types';
-import type { ConsentService } from '../kg/privacy/ConsentService';
+import type {
+  ConsentService,
+  IntegrationType,
+} from '../kg/privacy/ConsentService';
 import type { SecureConfigService } from '../kg/SecureConfigService';
 import type { SettingsService } from '../kg/SettingsService';
 
@@ -132,14 +135,17 @@ export class LLMProviderRegistry {
       return [null, null, null];
     }
 
-    const consentType = (t: string) =>
-      t as Parameters<typeof this.consentService.hasConsent>[0];
+    const AI_CONSENT_TYPES: [
+      IntegrationType,
+      IntegrationType,
+      IntegrationType,
+    ] = ['ai_cloud_anthropic', 'ai_cloud_openai', 'ai_cloud_mistral'];
 
     const [anthropicConsent, openaiConsent, mistralConsent] = await Promise.all(
       [
-        this.consentService.hasConsent(consentType('ai_cloud_anthropic')),
-        this.consentService.hasConsent(consentType('ai_cloud_openai')),
-        this.consentService.hasConsent(consentType('ai_cloud_mistral')),
+        this.consentService.hasConsent(AI_CONSENT_TYPES[0]),
+        this.consentService.hasConsent(AI_CONSENT_TYPES[1]),
+        this.consentService.hasConsent(AI_CONSENT_TYPES[2]),
       ]
     );
 
@@ -348,7 +354,20 @@ export class LLMProviderRegistry {
    * Called when the user adds/removes an API key or revokes consent in Settings.
    */
   async updateConfig(config: Partial<LLMConfig>): Promise<void> {
-    this.config = { ...this.config, ...config };
+    // Normalize whitespace-only API keys to null to prevent silent auth failures
+    const normalized = { ...config };
+    for (const key of [
+      'anthropicApiKey',
+      'openaiApiKey',
+      'mistralApiKey',
+    ] as const) {
+      if (key in normalized && typeof normalized[key] === 'string') {
+        const trimmed = (normalized[key] as string).trim();
+        normalized[key] = trimmed || null;
+      }
+    }
+
+    this.config = { ...this.config, ...normalized };
 
     // Invalidate Ollama cache so next check is fresh
     this.ollamaCache = null;

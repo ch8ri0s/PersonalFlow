@@ -20,6 +20,7 @@ const {
     aiProcessManager: { id: 'aiProcessManager' },
     entityEmbeddingService: { id: 'entityEmbeddingService' },
     repositoryManager: { id: 'repoManager' },
+    llmRegistry: null,
   };
 
   const mockIntegrationResult = {
@@ -90,6 +91,22 @@ vi.mock('../../../../../src/electron/initialization/workflow-services', () => ({
 
 vi.mock('../../../../../src/electron/serviceInitialization', () => ({
   initializeCSVImportServices: mockInitCSV,
+}));
+
+// Mock SecureConfigService and ConsentService (used by ElectronAdapter for LLM registry DI)
+vi.mock('../../../../../src/services/kg/SecureConfigService', () => ({
+  SecureConfigService: class MockSecureConfigService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    isEncryptionAvailable = vi.fn().mockReturnValue(true);
+    getIntegrationCredentials = vi.fn().mockResolvedValue(null);
+  },
+}));
+
+vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
+  ConsentService: class MockConsentService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    hasConsent = vi.fn().mockResolvedValue({ success: true, data: false });
+  },
 }));
 
 // Mock NoteFileService, ActivityRegistryService, AISuggestionRepository, logger

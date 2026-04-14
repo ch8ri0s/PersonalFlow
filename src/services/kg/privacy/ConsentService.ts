@@ -18,7 +18,13 @@ import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Known integration types */
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
+export type IntegrationType =
+  | 'gmail'
+  | 'mac_contacts'
+  | 'linkedin'
+  | 'ai_cloud_anthropic'
+  | 'ai_cloud_openai'
+  | 'ai_cloud_mistral';
 
 /** Consent state for a single integration */
 export interface IntegrationConsent {
@@ -43,6 +49,9 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
   gmail: ['read_emails', 'read_contacts', 'read_calendar'],
   mac_contacts: ['read_contacts', 'write_contacts'],
   linkedin: ['read_profile', 'read_connections'],
+  ai_cloud_anthropic: ['text_generation'],
+  ai_cloud_openai: ['text_generation'],
+  ai_cloud_mistral: ['text_generation'],
 };
 
 export class ConsentService extends BaseService {

@@ -25,7 +25,8 @@ export enum LLMTier {
  * Configuration for the LLMProviderRegistry.
  *
  * NOTE: Per-provider consent is NOT stored here — it lives as Consent entities
- * in the KG and is checked via ConsentService at selectModel() time.
+ * in the KG and is checked via ConsentService at initialize() time. Runtime
+ * consent changes require updateConfig() to take effect.
  */
 export interface LLMConfig {
   /** Ollama base URL, defaults to http://localhost:11434 */

@@ -509,7 +509,9 @@ describe('LLMProviderRegistry', () => {
 
   // ── 6.11: getAvailableTiers reflects real-time state ─────────────────────
 
-  it('6.11 getAvailableTiers reflects real-time state (not stale cache)', async () => {
+  it('6.11 getAvailableTiers reflects real-time state after 5s TTL expiry', async () => {
+    vi.useFakeTimers();
+
     const secure = makeSecureConfigService({});
     const consent = makeConsentService([]);
     const settings = makeSettingsService();
@@ -526,14 +528,16 @@ describe('LLMProviderRegistry', () => {
 
     expect(await registry.getAvailableTiers()).toEqual([]);
 
-    // Simulate cache expiry by updating config (which clears cache)
-    await registry.updateConfig({});
+    // Advance past the 5s TTL
+    vi.advanceTimersByTime(5001);
 
     // Now Ollama is available
     globalThis.fetch = makeFetchOk();
 
     const tiers = await registry.getAvailableTiers();
     expect(tiers).toContain(LLMTier.LOCAL_OLLAMA);
+
+    vi.useRealTimers();
   });
 
   // ── 6.12: updateConfig re-registers providers when API key added ──────────
@@ -665,6 +669,32 @@ describe('LLMProviderRegistry', () => {
 
     const model = await registry.selectModel('query');
     expect(model).toMatch(/^openai:/);
+  });
+
+  // ── P-3: updateConfig normalizes whitespace-only API keys to null ────────
+
+  it('updateConfig trims whitespace-only API keys to null', async () => {
+    const secure = makeSecureConfigService({ credentials: {} });
+    const consent = makeConsentService([]);
+    const settings = makeSettingsService();
+
+    globalThis.fetch = makeFetchFail();
+
+    const registry = new LLMProviderRegistry(
+      secure as any,
+      consent as any,
+      settings as any
+    );
+    await registry.initialize();
+
+    // Pass whitespace-only key — should be normalized to null, not registered
+    await registry.updateConfig({ anthropicApiKey: '   ' });
+
+    const tiers = await registry.getAvailableTiers();
+    expect(tiers).not.toContain(LLMTier.CLOUD_ANTHROPIC);
+
+    const model = await registry.selectModel('query');
+    expect(model).toBeNull();
   });
 
   it('selectModel falls through priority when preferred tier is unavailable', async () => {

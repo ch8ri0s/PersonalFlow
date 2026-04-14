@@ -149,8 +149,8 @@ export interface IntelligenceServices {
   aiProviderManager: AIProviderManager;
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
-  /** Multi-tier LLM provider registry (Story 29.1). Null = not yet initialized. */
-  llmRegistry: LLMProviderRegistry;
+  /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
+  llmRegistry: LLMProviderRegistry | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,11 @@
  * null means "fall back to existing Gemma-3-1B-IT path via AIProviderManager".
  */
 
-import { createProviderRegistry, type LanguageModel } from 'ai';
+import {
+  createProviderRegistry,
+  wrapLanguageModel,
+  type LanguageModel,
+} from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createMistral } from '@ai-sdk/mistral';
@@ -25,6 +29,9 @@ import type {
 } from '../kg/privacy/ConsentService';
 import type { SecureConfigService } from '../kg/SecureConfigService';
 import type { SettingsService } from '../kg/SettingsService';
+import { createPrivacyMiddleware } from './middleware/PrivacyMiddleware';
+import { createAuditMiddleware } from './middleware/AuditMiddleware';
+import type { AuditLogService } from '../kg/privacy/AuditLogService';
 
 /** Cache TTL for Ollama availability checks (5 seconds) */
 const OLLAMA_CACHE_TTL_MS = 5000;
@@ -57,11 +64,13 @@ export class LLMProviderRegistry {
   private registry: ProviderRegistryInstance | null = null;
   private config: LLMConfig;
   private ollamaCache: OllamaAvailabilityCache | null = null;
+  private middlewareStack: import('ai').LanguageModelMiddleware[] = [];
 
   constructor(
     private readonly secureConfigService: SecureConfigService,
     private readonly consentService: ConsentService,
-    private readonly settingsService: SettingsService
+    private readonly settingsService: SettingsService,
+    private readonly auditLogService?: AuditLogService
   ) {
     // Safe defaults — real config loaded via initialize()
     this.config = {
@@ -170,18 +179,27 @@ export class LLMProviderRegistry {
 
   /**
    * Build (or rebuild) the Vercel AI SDK provider registry from current config.
-   * Ollama is always registered (may not be running).
-   * Cloud providers are registered only when API key is present AND consent granted.
+   * Ollama is always registered (may not be running) — no middleware applied.
+   * Cloud providers are registered as bare providers; middleware is applied
+   * in getModel() when a specific model is resolved. This allows the registry
+   * to remain provider-centric while middleware wraps individual model instances.
    */
   private buildRegistry(): void {
     const providers: Record<string, unknown> = {};
 
-    // Tier 2: Ollama — always registered, may not be running
+    // Build middleware stack for cloud providers (Story 29.2)
+    const privacyMiddleware = createPrivacyMiddleware(this.consentService);
+    this.middlewareStack = this.auditLogService
+      ? [privacyMiddleware, createAuditMiddleware(this.auditLogService)]
+      : [privacyMiddleware];
+
+    // Tier 2: Ollama — always registered, no middleware (local = always allowed)
     providers[LLMTier.LOCAL_OLLAMA] = createOllama({
       baseURL: `${this.config.ollamaUrl ?? 'http://localhost:11434'}/api`,
     });
 
-    // Tier 3: Cloud providers — only when API key present AND consent granted
+    // Tier 3: Cloud providers — registered as bare provider factories;
+    // middleware wrapping happens in getModel() for each resolved model instance
     if (this.config.anthropicApiKey) {
       providers[LLMTier.CLOUD_ANTHROPIC] = createAnthropic({
         apiKey: this.config.anthropicApiKey,
@@ -205,12 +223,16 @@ export class LLMProviderRegistry {
     const registeredTiers = Object.keys(providers);
     logger.info('[LLMProviderRegistry] Registry built', {
       tiers: registeredTiers,
+      middlewares: this.auditLogService ? ['privacy', 'audit'] : ['privacy'],
     });
   }
 
   /**
    * Get a LanguageModel instance from the registry by model ID.
-   * Model ID format: "provider:model-name" (e.g. "ollama:llama3")
+   * Model ID format: "provider:model-name" (e.g. "ollama:llama3", "anthropic:claude-sonnet-4-20250514")
+   *
+   * Cloud provider models are automatically wrapped with privacy + audit middleware (Story 29.2).
+   * Local (Ollama) models are returned unwrapped.
    */
   getModel(modelId: string): LanguageModel {
     if (!this.registry) {
@@ -218,7 +240,19 @@ export class LLMProviderRegistry {
         '[LLMProviderRegistry] Registry not initialized — call initialize() first'
       );
     }
-    return this.registry.languageModel(modelId);
+    const model = this.registry.languageModel(modelId);
+
+    // Apply privacy + audit middleware to cloud provider models
+    const providerPrefix = modelId.split(':')[0] ?? '';
+    const isCloud = ['anthropic', 'openai', 'mistral'].includes(providerPrefix);
+    if (isCloud && this.middlewareStack.length > 0) {
+      return wrapLanguageModel({
+        model: model as Parameters<typeof wrapLanguageModel>[0]['model'],
+        middleware: this.middlewareStack,
+      });
+    }
+
+    return model;
   }
 
   /**

@@ -22,6 +22,8 @@ import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceService
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 
 /**
  * Initialize AI and intelligence services
@@ -81,10 +83,16 @@ export async function initializeIntelligenceServices(
   // Wrapped in try-catch: failure degrades gracefully (no cloud LLM, app still works)
   let llmRegistry: LLMProviderRegistry | null = null;
   try {
+    // AuditLogService for privacy audit middleware (Story 29.2)
+    const auditLogService = new AuditLogService(
+      db,
+      kgEntityService as unknown as EntityServiceFacade
+    );
     llmRegistry = new LLMProviderRegistry(
       dependencies.secureConfigService,
       dependencies.consentService,
-      dependencies.kgSettingsService
+      dependencies.kgSettingsService,
+      auditLogService
     );
     await llmRegistry.initialize();
     const availableTiers = await llmRegistry.getAvailableTiers();

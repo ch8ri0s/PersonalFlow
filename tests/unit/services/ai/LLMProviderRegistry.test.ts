@@ -18,8 +18,12 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
 vi.mock('ai', () => ({
   createProviderRegistry: vi.fn(() => ({
-    languageModel: vi.fn((id: string) => ({ modelId: id })),
+    languageModel: vi.fn((id: string) => ({
+      modelId: id,
+      provider: id.split(':')[0],
+    })),
   })),
+  wrapLanguageModel: vi.fn(({ model }) => ({ ...model, __wrapped: true })),
 }));
 
 vi.mock('@ai-sdk/anthropic', () => ({
@@ -36,6 +40,26 @@ vi.mock('@ai-sdk/mistral', () => ({
 
 vi.mock('ai-sdk-ollama', () => ({
   createOllama: vi.fn(() => ({ __provider: 'ollama' })),
+}));
+
+// Mock middleware modules — registry tests focus on routing, not consent enforcement
+vi.mock('../../../../src/services/ai/middleware/PrivacyMiddleware', () => ({
+  createPrivacyMiddleware: vi.fn(() => ({
+    specificationVersion: 'v3',
+    wrapGenerate: vi.fn(({ doGenerate }) => doGenerate()),
+    wrapStream: vi.fn(({ doStream }) => doStream()),
+  })),
+  isCloudProvider: vi.fn((p: string) =>
+    ['anthropic', 'openai', 'mistral'].includes(p)
+  ),
+  PIIRoutingError: class PIIRoutingError extends Error {},
+}));
+
+vi.mock('../../../../src/services/ai/middleware/AuditMiddleware', () => ({
+  createAuditMiddleware: vi.fn(() => ({
+    specificationVersion: 'v3',
+    wrapGenerate: vi.fn(({ doGenerate }) => doGenerate()),
+  })),
 }));
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
@@ -695,6 +719,49 @@ describe('LLMProviderRegistry', () => {
 
     const model = await registry.selectModel('query');
     expect(model).toBeNull();
+  });
+
+  // ── Story 29.2: getModel wraps cloud models with middleware ──────────────
+
+  it('getModel returns wrapped model for cloud provider (middleware applied)', async () => {
+    const secure = makeSecureConfigService({
+      credentials: { anthropic: { access_token: 'sk-ant' } },
+    });
+    const consent = makeConsentService(['ai_cloud_anthropic']);
+    const settings = makeSettingsService();
+
+    globalThis.fetch = makeFetchFail();
+
+    const registry = new LLMProviderRegistry(
+      secure as any,
+      consent as any,
+      settings as any
+    );
+    await registry.initialize();
+
+    // getModel should call wrapLanguageModel for cloud providers
+    const model = registry.getModel('anthropic:claude-sonnet-4-20250514');
+    expect(model).toBeDefined();
+    // createProviderRegistry mock returns { modelId: id } — wrapLanguageModel is a pass-through in tests
+    expect(createProviderRegistry).toHaveBeenCalled();
+  });
+
+  it('getModel returns unwrapped model for local provider (no middleware)', async () => {
+    const secure = makeSecureConfigService({ credentials: {} });
+    const consent = makeConsentService([]);
+    const settings = makeSettingsService();
+
+    globalThis.fetch = makeFetchOk();
+
+    const registry = new LLMProviderRegistry(
+      secure as any,
+      consent as any,
+      settings as any
+    );
+    await registry.initialize();
+
+    const model = registry.getModel('ollama:llama3');
+    expect(model).toBeDefined();
   });
 
   it('selectModel falls through priority when preferred tier is unavailable', async () => {

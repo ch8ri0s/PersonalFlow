@@ -65,6 +65,7 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       htmlParserService,
       structuredOutputValidator,
+      kgSettingsService: settingsService,
     });
 
     const intelligence: IntelligenceServices = {
@@ -73,6 +74,7 @@ export class ElectronAdapter {
       aiProviderManager: intelligenceResult.aiProviderManager,
       aiProcessManager: intelligenceResult.aiProcessManager,
       entityEmbeddingService: intelligenceResult.entityEmbeddingService,
+      llmRegistry: intelligenceResult.llmRegistry,
     };
 
     // Standalone services (created before integrations — Gmail plugin needs them)

@@ -8,3 +8,5 @@ export * from './types';
 export * from './TransformersProvider';
 export * from './OllamaProvider';
 export * from './AIProviderManager';
+export * from './llm-types';
+export * from './LLMProviderRegistry';

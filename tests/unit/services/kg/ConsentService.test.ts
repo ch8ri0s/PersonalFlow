@@ -73,7 +73,11 @@ describe('ConsentService', () => {
       isConnected: vi.fn().mockReturnValue(true),
     } as any;
 
-    consentService = new ConsentService(mockDb, mockEntityService, mockAuditLogService);
+    consentService = new ConsentService(
+      mockDb,
+      mockEntityService,
+      mockAuditLogService
+    );
   });
 
   afterEach(() => {
@@ -88,7 +92,11 @@ describe('ConsentService', () => {
       expect(result.data).toBeDefined();
       expect(result.data!.integration_type).toBe('gmail');
       expect(result.data!.granted).toBe(true);
-      expect(result.data!.scopes).toEqual(['read_emails', 'read_contacts', 'read_calendar']);
+      expect(result.data!.scopes).toEqual([
+        'read_emails',
+        'read_contacts',
+        'read_calendar',
+      ]);
       expect(result.data!.granted_at).toBeDefined();
       expect(result.data!.revoked_at).toBeNull();
 
@@ -262,7 +270,11 @@ describe('ConsentService', () => {
             {
               id: 'consent_1',
               type: 'Consent',
-              properties: { integration_type: 'gmail', granted: true, scopes: [] },
+              properties: {
+                integration_type: 'gmail',
+                granted: true,
+                scopes: [],
+              },
             },
           ],
           total: 1,
@@ -363,7 +375,7 @@ describe('ConsentService', () => {
       const result = await consentService.getAllConsents();
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(3);
+      expect(result.data).toHaveLength(6);
       expect(result.data![0].integration_type).toBe('gmail');
       expect(result.data![0].granted).toBe(true);
       expect(result.data![1].integration_type).toBe('mac_contacts');
@@ -385,7 +397,10 @@ describe('ConsentService', () => {
               properties: {
                 event_type: 'consent_change',
                 integration: 'gmail',
-                metadata_json: JSON.stringify({ action: 'grant', scopes: ['read_emails'] }),
+                metadata_json: JSON.stringify({
+                  action: 'grant',
+                  scopes: ['read_emails'],
+                }),
                 timestamp: '2026-02-16T00:00:00.000Z',
               },
               created_at: '2026-02-16T00:00:00.000Z',
@@ -396,7 +411,10 @@ describe('ConsentService', () => {
               properties: {
                 event_type: 'consent_change',
                 integration: 'gmail',
-                metadata_json: JSON.stringify({ action: 'revoke', scopes: ['read_emails'] }),
+                metadata_json: JSON.stringify({
+                  action: 'revoke',
+                  scopes: ['read_emails'],
+                }),
                 timestamp: '2026-02-16T01:00:00.000Z',
               },
               created_at: '2026-02-16T01:00:00.000Z',
@@ -490,7 +508,9 @@ describe('ConsentService', () => {
   describe('audit logging', () => {
     it('should not fail main operation when audit log creation fails', async () => {
       // AuditLogService.logEvent throws
-      mockAuditLogService.logEvent.mockRejectedValueOnce(new Error('Audit log creation failed'));
+      mockAuditLogService.logEvent.mockRejectedValueOnce(
+        new Error('Audit log creation failed')
+      );
 
       const result = await consentService.grantConsent('gmail');
 

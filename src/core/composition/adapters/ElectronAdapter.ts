@@ -33,6 +33,9 @@ import { initializeCSVImportServices } from '../../../electron/serviceInitializa
 import { NoteFileService } from '../../../services/kg/NoteFileService';
 import { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import { SecureConfigService } from '../../../services/kg/SecureConfigService';
+import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
   SharedServices,
@@ -58,6 +61,15 @@ export class ElectronAdapter {
     const { entityService, relationshipService, searchService } = kgCore;
     const { settingsService } = userSettings;
 
+    // Shared security/consent services — created once, reused across phases
+    const secureConfigService = new SecureConfigService(db);
+    await secureConfigService.initialize();
+    const consentService = new ConsentService(
+      db,
+      entityService as unknown as EntityServiceFacade
+    );
+    await consentService.initialize();
+
     // Phase 5: Intelligence (AI)
     const intelligenceResult = await initializeIntelligenceServices(db, {
       kgEntityService: entityService,
@@ -65,6 +77,9 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       htmlParserService,
       structuredOutputValidator,
+      kgSettingsService: settingsService,
+      secureConfigService,
+      consentService,
     });
 
     const intelligence: IntelligenceServices = {
@@ -73,6 +88,7 @@ export class ElectronAdapter {
       aiProviderManager: intelligenceResult.aiProviderManager,
       aiProcessManager: intelligenceResult.aiProcessManager,
       entityEmbeddingService: intelligenceResult.entityEmbeddingService,
+      llmRegistry: intelligenceResult.llmRegistry,
     };
 
     // Standalone services (created before integrations — Gmail plugin needs them)

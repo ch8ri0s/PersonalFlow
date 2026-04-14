@@ -179,7 +179,7 @@ describe('Privacy IPC Handlers', () => {
 
       const result = await handler.handler({});
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(3);
+      expect(result.data).toHaveLength(6);
     });
 
     it('should call grantConsent on grantConsent handler', async () => {

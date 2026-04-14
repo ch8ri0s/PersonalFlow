@@ -50,6 +50,7 @@ import type { TransformersService } from '../../services/kg/TransformersService'
 import type { AIProviderManager } from '../../services/ai/AIProviderManager';
 import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
+import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
 import type { LinkedInService } from '../../services/kg/integrations/LinkedInService';
 import type { OpikService } from '../../services/kg/integrations/OpikService';
@@ -148,6 +149,8 @@ export interface IntelligenceServices {
   aiProviderManager: AIProviderManager;
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
+  /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
+  llmRegistry: LLMProviderRegistry | null;
 }
 
 // ---------------------------------------------------------------------------

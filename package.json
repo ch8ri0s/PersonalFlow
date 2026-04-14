@@ -254,6 +254,9 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.69",
+    "@ai-sdk/mistral": "^3.0.30",
+    "@ai-sdk/openai": "^3.0.52",
     "@huggingface/transformers": "^3.8.1",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -282,6 +285,8 @@
     "@tiptap/starter-kit": "^3.2.0",
     "@tiptap/suggestion": "^3.20.1",
     "@xyflow/react": "^12.8.6",
+    "ai": "^6.0.159",
+    "ai-sdk-ollama": "^3.8.3",
     "bcryptjs": "^3.0.3",
     "better-sqlite3-multiple-ciphers": "^12.6.2",
     "chardet": "^2.1.1",

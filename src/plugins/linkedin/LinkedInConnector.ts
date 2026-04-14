@@ -1,14 +1,13 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn Data Connector
  * Implements the data connector interface for LinkedIn integration
  */
 
-import { BaseDataConnector } from './BaseDataConnector';
-import { LinkedInService } from '../LinkedInService';
-import type { EntityService } from '../../EntityService.types';
-import type { SettingsService } from '../../SettingsService';
-import type { ServiceResult } from '../../../../types/services';
+import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
+import { LinkedInService } from './services/LinkedInService';
+import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { ServiceResult } from '../../types/services';
 import type {
   ConnectorMetadata,
   AuthState,
@@ -17,7 +16,7 @@ import type {
   ContactData,
   InteractionData,
   RateLimitInfo,
-} from './types';
+} from '../../services/kg/integrations/connectors/types';
 
 /**
  * LinkedInConnector wraps LinkedInService with the connector interface
@@ -48,9 +47,12 @@ export class LinkedInConnector extends BaseDataConnector {
     icon: 'linkedin',
   };
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
+  constructor(
+    ctx: ElectronConnectorContext,
+    existingService?: LinkedInService
+  ) {
     super();
-    this.linkedInService = new LinkedInService(entityService, settingsService);
+    this.linkedInService = existingService ?? new LinkedInService(ctx);
   }
 
   /**
@@ -60,13 +62,8 @@ export class LinkedInConnector extends BaseDataConnector {
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
-      // LinkedIn credentials are managed through SecureConfigService
-      // The service will retrieve them automatically
-
-      // Initialize service if needed
       await this.linkedInService.initialize();
 
-      // Start OAuth flow
       const result = await this.linkedInService.startOAuthFlow();
       if (!result.success || !result.data) {
         return {
@@ -75,7 +72,6 @@ export class LinkedInConnector extends BaseDataConnector {
         };
       }
 
-      // Return auth state
       return {
         success: true,
         data: {
@@ -113,7 +109,6 @@ export class LinkedInConnector extends BaseDataConnector {
    */
   async fetchData(options: SyncOptions): Promise<ServiceResult<SyncResult>> {
     try {
-      // Validate options
       const validation = this.validateSyncOptions(options);
       if (!validation.valid) {
         return {
@@ -122,7 +117,6 @@ export class LinkedInConnector extends BaseDataConnector {
         };
       }
 
-      // Fetch profile
       const profileResult = await this.linkedInService.getProfile(
         options.integrationId
       );
@@ -134,13 +128,12 @@ export class LinkedInConnector extends BaseDataConnector {
         };
       }
 
-      // Create sync result with profile data
       const syncResult = this.createSyncResult(
         [profileResult.data],
         false, // hasMore
         undefined, // nextCursor
         {
-          profileId: profileResult.data.id,
+          profileId: (profileResult.data as any).id,
         }
       );
 
@@ -196,8 +189,6 @@ export class LinkedInConnector extends BaseDataConnector {
    */
   async extractInteractions(_data: any[]): Promise<InteractionData[]> {
     try {
-      // LinkedIn API v2 doesn't provide interaction history without special permissions
-      // Connection data would go here if available
       this.logActivity('LinkedIn interactions require special API partnership');
       return [];
     } catch (error) {
@@ -212,13 +203,10 @@ export class LinkedInConnector extends BaseDataConnector {
   async getRateLimitInfo(
     _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
-    // LinkedIn API rate limits vary by endpoint
-    // Community Management API: 500 requests per day per app
-    // This is a conservative estimate
     return {
       success: true,
       data: {
-        remaining: 500, // Would track actual usage
+        remaining: 500,
         limit: 500,
         resetAt: new Date(Date.now() + 86400000), // 24 hours
         window: '24h',

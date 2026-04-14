@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn Deep Link Handler
  * Parses com.personalflow.app://linkedin/import?data=<base64> URLs
@@ -5,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { logger } from '../utils/logger';
+import { logger } from '../../utils/logger';
 
 // Zod schema for deep link contact data validation
 const deepLinkContactSchema = z.object({

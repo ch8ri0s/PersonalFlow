@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn API Helper Functions
  *
@@ -8,7 +9,7 @@
 import { logger } from '../../../utils/logger';
 import type { OAuthTokens } from './LinkedInService';
 import type { ServiceResult } from '../../../types/services';
-import keychain from '../../../utils/keychain';
+import type { SecureStorage } from '../../core/ElectronConnectorContext';
 
 type LinkedInLocalized = { en_US?: string };
 type LinkedInProfile = {
@@ -69,12 +70,13 @@ export function extractNameFromProfile(
   return name || undefined;
 }
 
-/** Store OAuth tokens securely in system keychain */
+/** Store OAuth tokens securely via the plugin's SecureStorage interface */
 export async function storeTokensInKeychain(
   integration_id: string,
-  tokens: OAuthTokens
+  tokens: OAuthTokens,
+  secureStorage: SecureStorage
 ): Promise<void> {
-  await keychain.setPassword(
+  await secureStorage.setPassword(
     'personalflow-linkedin-oauth',
     integration_id,
     JSON.stringify(tokens)
@@ -84,11 +86,12 @@ export async function storeTokensInKeychain(
   });
 }
 
-/** Retrieve OAuth tokens from system keychain */
+/** Retrieve OAuth tokens via the plugin's SecureStorage interface */
 export async function getTokensFromKeychain(
-  integration_id: string
+  integration_id: string,
+  secureStorage: SecureStorage
 ): Promise<OAuthTokens | null> {
-  const tokenData = await keychain.getPassword(
+  const tokenData = await secureStorage.getPassword(
     'personalflow-linkedin-oauth',
     integration_id
   );
@@ -105,14 +108,15 @@ export async function getTokensFromKeychain(
 /** Get a valid access token, checking expiry */
 export async function getValidAccessToken(
   integration_id: string,
-  getEntity: (id: string) => Promise<ServiceResult<unknown>>
+  getEntity: (id: string) => Promise<ServiceResult<unknown>>,
+  secureStorage: SecureStorage
 ): Promise<ServiceResult<string>> {
   try {
     const integration = await getEntity(integration_id);
     if (!integration.success || !integration.data)
       throw new Error('Integration not found');
 
-    const tokens = await getTokensFromKeychain(integration_id);
+    const tokens = await getTokensFromKeychain(integration_id, secureStorage);
     if (!tokens) throw new Error('No tokens found in keychain');
 
     if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {

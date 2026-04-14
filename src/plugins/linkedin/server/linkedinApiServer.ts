@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn API Server
  * Extends the OAuth callback HTTP server with routes for the LinkedIn Chrome extension.
@@ -15,7 +16,7 @@
 import { IncomingMessage, ServerResponse } from 'http';
 import { URL } from 'url';
 import { randomUUID, timingSafeEqual } from 'crypto';
-import { logger } from '../utils/logger';
+import { logger } from '../../../utils/logger';
 
 import type {
   CreateContactFn,

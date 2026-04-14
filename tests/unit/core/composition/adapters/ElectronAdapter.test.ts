@@ -81,6 +81,7 @@ vi.mock(
   '../../../../../src/electron/initialization/integration-services',
   () => ({
     initializeIntegrationServices: mockInitIntegrations,
+    setContactWorkflowService: vi.fn(),
   })
 );
 

@@ -10,7 +10,8 @@ export * from './BaseDataConnector';
 export * from './ConnectorRegistry';
 // GmailConnector moved to src/plugins/gmail/GmailConnector.ts (Story 34.2)
 export { GmailConnector } from '../../../../plugins/gmail/GmailConnector';
-export * from './LinkedInConnector';
+// LinkedInConnector moved to src/plugins/linkedin/LinkedInConnector.ts (Story 35.1)
+export { LinkedInConnector } from '../../../../plugins/linkedin/LinkedInConnector';
 export * from './AppleContactsConnector';
 export * from './ConnectorAnalyticsService';
 

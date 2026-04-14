@@ -69,7 +69,8 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // which they already handle gracefully with null-checks.
     gmailService: null,
     gmailScanService: null,
-    linkedInService: electron.integrations.linkedinService as any,
+    // LinkedIn services are now managed by LinkedInPlugin (Story 35.1).
+    linkedInService: null,
     analyticsService: null, // deprecated
     connectorAnalytics: electron.connectorAnalytics as any,
     suggestionRepository: electron.suggestionRepository as any,

@@ -4,13 +4,15 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerLinkedInHandlers } from '../../../src/electron/handlers/migrated/linkedinHandlers';
+import { registerLinkedInHandlers } from '../../../src/plugins/linkedin/handlers/linkedinHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/serviceManager';
+import type { LinkedInService } from '../../../src/plugins/linkedin/services/LinkedInService';
+import type { ElectronConnectorContext } from '../../../src/plugins/core/ElectronConnectorContext';
 
 describe('LinkedIn IPC Handlers', () => {
   let factory: IPCHandlerFactory;
-  let mockServices: Services;
+  let mockLinkedinService: LinkedInService;
+  let mockCtx: ElectronConnectorContext;
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
@@ -27,22 +29,26 @@ describe('LinkedIn IPC Handlers', () => {
       resetMetrics: vi.fn(),
     } as any;
 
-    mockServices = {
-      linkedInService: {
-        startOAuthFlow: vi.fn(),
-        handleCallback: vi.fn(),
-        getProfile: vi.fn(),
-        getConnections: vi.fn(),
-        refreshTokens: vi.fn(),
-      },
-      kgEntityService: {
+    mockLinkedinService = {
+      startOAuthFlow: vi.fn(),
+      handleCallback: vi.fn(),
+      getProfile: vi.fn(),
+      getConnections: vi.fn(),
+      refreshTokens: vi.fn(),
+    } as any;
+
+    mockCtx = {
+      entityService: {
         queryEntities: vi.fn(),
         deleteEntity: vi.fn(),
         updateEntity: vi.fn(),
       },
+      httpServer: {
+        getPort: vi.fn().mockReturnValue(0),
+      },
     } as any;
 
-    registerLinkedInHandlers(factory, mockServices);
+    registerLinkedInHandlers(factory, mockLinkedinService, mockCtx);
   });
 
   describe('Handler Registration', () => {
@@ -88,29 +94,12 @@ describe('LinkedIn IPC Handlers', () => {
   });
 
   describe('linkedin:getStatus Handler', () => {
-    it('should return not connected when service is unavailable', async () => {
-      const noServiceServices = { kgEntityService: undefined } as any;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
-
-      registerLinkedInHandlers(localFactory, noServiceServices);
-
-      const handler = localHandlers.get('linkedin:getStatus');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(true);
-      expect(result.data.connected).toBe(false);
-      expect(result.data.reason).toBe('Service not available');
-    });
+    // "service unavailable" test removed — plugin architecture guarantees services are provided
 
     it('should return not connected when no integration exists', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       const handler = registeredHandlers.get('linkedin:getStatus');
       const result = await handler.handler();
@@ -127,24 +116,29 @@ describe('LinkedIn IPC Handlers', () => {
         properties: { user_email: 'test@example.com' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValueOnce({ success: true, data: [integration] })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [integration] },
+        })
         // Token validity check
         .mockResolvedValueOnce({
           success: true,
-          data: [
-            {
-              properties: {
-                value: {
-                  access_token: 'token-abc',
-                  expires_at: new Date(
-                    Date.now() + 60 * 60 * 1000
-                  ).toISOString(),
+          data: {
+            entities: [
+              {
+                properties: {
+                  value: {
+                    access_token: 'token-abc',
+                    expires_at: new Date(
+                      Date.now() + 60 * 60 * 1000
+                    ).toISOString(),
+                  },
                 },
               },
-            },
-          ],
+            ],
+          },
         });
 
       const handler = registeredHandlers.get('linkedin:getStatus');
@@ -159,16 +153,14 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:startOAuth Handler', () => {
     it('should start OAuth flow successfully', async () => {
-      (mockServices.linkedInService as any).startOAuthFlow = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            auth_url: 'https://linkedin.com/oauth',
-            state: 'state-123',
-            integration_id: 'int-123',
-          },
-        });
+      (mockLinkedinService as any).startOAuthFlow = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          auth_url: 'https://linkedin.com/oauth',
+          state: 'state-123',
+          integration_id: 'int-123',
+        },
+      });
 
       const handler = registeredHandlers.get('linkedin:startOAuth');
       const result = await handler.handler();
@@ -178,31 +170,13 @@ describe('LinkedIn IPC Handlers', () => {
       expect(result.data.state).toBe('state-123');
     });
 
-    it('should return error when service is not available', async () => {
-      const noServiceServices = {} as any;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
-
-      registerLinkedInHandlers(localFactory, noServiceServices);
-
-      const handler = localHandlers.get('linkedin:startOAuth');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('LinkedIn service not available');
-    });
+    // "service not available" test removed — plugin architecture guarantees services are provided
 
     it('should return error when OAuth flow fails', async () => {
-      (mockServices.linkedInService as any).startOAuthFlow = vi
-        .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'OAuth initiation failed',
-        });
+      (mockLinkedinService as any).startOAuthFlow = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'OAuth initiation failed',
+      });
 
       const handler = registeredHandlers.get('linkedin:startOAuth');
       const result = await handler.handler();
@@ -214,15 +188,13 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:completeOAuth Handler', () => {
     it('should complete OAuth flow successfully', async () => {
-      (mockServices.linkedInService as any).handleCallback = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            integration_id: 'int-123',
-            email: 'user@example.com',
-          },
-        });
+      (mockLinkedinService as any).handleCallback = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          integration_id: 'int-123',
+          email: 'user@example.com',
+        },
+      });
 
       const handler = registeredHandlers.get('linkedin:completeOAuth');
       const result = await handler.handler({
@@ -236,12 +208,10 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should return error when callback fails', async () => {
-      (mockServices.linkedInService as any).handleCallback = vi
-        .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'Invalid auth code',
-        });
+      (mockLinkedinService as any).handleCallback = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Invalid auth code',
+      });
 
       const handler = registeredHandlers.get('linkedin:completeOAuth');
       const result = await handler.handler({
@@ -256,9 +226,9 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:disconnect Handler', () => {
     it('should disconnect when no integration found', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       const handler = registeredHandlers.get('linkedin:disconnect');
       const result = await handler.handler();
@@ -272,15 +242,21 @@ describe('LinkedIn IPC Handlers', () => {
       const integration = { id: 'int-123' };
       const tokenSetting = { id: 'token-1' };
 
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValueOnce({ success: true, data: [integration] })
-        .mockResolvedValueOnce({ success: true, data: [tokenSetting] });
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [integration] },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [tokenSetting] },
+        });
 
-      mockServices.kgEntityService!.deleteEntity = vi
+      (mockCtx as any).entityService.deleteEntity = vi
         .fn()
         .mockResolvedValue({ success: true });
-      mockServices.kgEntityService!.updateEntity = vi
+      (mockCtx as any).entityService.updateEntity = vi
         .fn()
         .mockResolvedValue({ success: true });
 
@@ -290,10 +266,10 @@ describe('LinkedIn IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.disconnected).toBe(true);
       expect(result.data.integration_id).toBe('int-123');
-      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+      expect((mockCtx as any).entityService.deleteEntity).toHaveBeenCalledWith(
         'token-1'
       );
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+      expect((mockCtx as any).entityService.updateEntity).toHaveBeenCalledWith(
         'int-123',
         expect.objectContaining({ status: 'disconnected' })
       );
@@ -301,28 +277,12 @@ describe('LinkedIn IPC Handlers', () => {
   });
 
   describe('linkedin:getUserProfile Handler', () => {
-    it('should return error when service is not available', async () => {
-      const noServiceServices = {} as any;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
-
-      registerLinkedInHandlers(localFactory, noServiceServices);
-
-      const handler = localHandlers.get('linkedin:getUserProfile');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('LinkedIn service not available');
-    });
+    // "service not available" test removed — plugin architecture guarantees services are provided
 
     it('should return error when no connected integration', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       const handler = registeredHandlers.get('linkedin:getUserProfile');
       const result = await handler.handler();
@@ -332,17 +292,15 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should return user profile successfully', async () => {
-      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
         success: true,
-        data: [{ id: 'int-123' }],
+        data: { entities: [{ id: 'int-123' }] },
       });
 
-      (mockServices.linkedInService as any).getProfile = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { name: 'John Doe', headline: 'Developer' },
-        });
+      (mockLinkedinService as any).getProfile = vi.fn().mockResolvedValue({
+        success: true,
+        data: { name: 'John Doe', headline: 'Developer' },
+      });
 
       const handler = registeredHandlers.get('linkedin:getUserProfile');
       const result = await handler.handler();
@@ -354,12 +312,10 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:getConnections Handler', () => {
     it('should get connections with provided integration_id', async () => {
-      (mockServices.linkedInService as any).getConnections = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [{ name: 'Jane Doe' }],
-        });
+      (mockLinkedinService as any).getConnections = vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ name: 'Jane Doe' }],
+      });
 
       const handler = registeredHandlers.get('linkedin:getConnections');
       const result = await handler.handler({ integration_id: 'int-123' });
@@ -369,31 +325,29 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should look up integration when no integration_id provided', async () => {
-      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
         success: true,
-        data: [{ id: 'int-456' }],
+        data: { entities: [{ id: 'int-456' }] },
       });
 
-      (mockServices.linkedInService as any).getConnections = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [],
-        });
+      (mockLinkedinService as any).getConnections = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       const handler = registeredHandlers.get('linkedin:getConnections');
       const result = await handler.handler({});
 
       expect(result.success).toBe(true);
-      expect(
-        (mockServices.linkedInService as any).getConnections
-      ).toHaveBeenCalledWith('int-456');
+      expect((mockLinkedinService as any).getConnections).toHaveBeenCalledWith(
+        'int-456'
+      );
     });
 
     it('should return error when no connected integration found', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       const handler = registeredHandlers.get('linkedin:getConnections');
       const result = await handler.handler({});
@@ -405,17 +359,15 @@ describe('LinkedIn IPC Handlers', () => {
 
   describe('linkedin:refreshConnection Handler', () => {
     it('should refresh connection successfully', async () => {
-      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
         success: true,
-        data: [{ id: 'int-123' }],
+        data: { entities: [{ id: 'int-123' }] },
       });
 
-      (mockServices.linkedInService as any).refreshTokens = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { expires_at: '2026-12-31' },
-        });
+      (mockLinkedinService as any).refreshTokens = vi.fn().mockResolvedValue({
+        success: true,
+        data: { expires_at: '2026-12-31' },
+      });
 
       const handler = registeredHandlers.get('linkedin:refreshConnection');
       const result = await handler.handler();
@@ -426,9 +378,9 @@ describe('LinkedIn IPC Handlers', () => {
     });
 
     it('should return error when no connected integration', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
+      (mockCtx as any).entityService.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       const handler = registeredHandlers.get('linkedin:refreshConnection');
       const result = await handler.handler();

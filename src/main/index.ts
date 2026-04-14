@@ -38,7 +38,6 @@ import { Services } from '../types/serviceManager';
 import {
   startOAuthCallbackServer,
   stopOAuthCallbackServer,
-  setLinkedinServices,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
 
@@ -313,40 +312,9 @@ async function initializeServicesAndHandlers(
     );
     logger.info('Services are now available to IPC handlers');
 
-    // Wire LinkedIn services for Chrome extension API
-    try {
-      setLinkedinServices({
-        createContact: (options) =>
-          services!.kgContactWorkflowService.createContact(options),
-        searchByLinkedinUrl: async (url: string) => {
-          const result = await services!.kgSearchService.findByProperty(
-            'Contact',
-            'linkedin_url',
-            url
-          );
-          if (result.success && result.data && result.data.length > 0) {
-            return result.data[0];
-          }
-          return null;
-        },
-        searchByName: async (firstName: string, lastName: string) => {
-          const result = await services!.kgSearchService.searchByExactName(
-            firstName,
-            lastName,
-            'Contact'
-          );
-          return result.data || [];
-        },
-        updateContact: (contactId: string, options: any) =>
-          services!.kgContactWorkflowService.updateContact(contactId, options),
-      });
-    } catch (error) {
-      logger.warn('Failed to wire LinkedIn services (non-critical)', {
-        error: (error as Error).message,
-      });
-    }
+    // LinkedIn services are now registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 
-    // Start OAuth/LinkedIn API server for Chrome extension connectivity
+    // Start OAuth callback server for Chrome extension connectivity
     try {
       await startOAuthCallbackServer(mainWindow);
       logger.info('OAuth callback server started for LinkedIn extension');

@@ -27,7 +27,10 @@
  */
 
 import { initializeIntelligenceServices } from '../../../electron/initialization/intelligence-services';
-import { initializeIntegrationServices } from '../../../electron/initialization/integration-services';
+import {
+  initializeIntegrationServices,
+  setContactWorkflowService,
+} from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
@@ -113,6 +116,10 @@ export class ElectronAdapter {
       contactHydrationService: workflowResult.contactHydrationService,
       deduplicationService: workflowResult.deduplicationService,
     };
+
+    // Story 35.1: Wire the ContactWorkflowService into the LinkedIn plugin context.
+    // Plugins captured a lazy getter during loadAll(); this fills it.
+    setContactWorkflowService(workflowResult.kgContactWorkflowService);
 
     // Phase 7: CSV Import
     const csvImport = await initializeCSVImportServices(db, {

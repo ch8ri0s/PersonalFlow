@@ -10,7 +10,7 @@ import {
   handleContactUpdate,
   handleBatchImport,
   handleContactImport,
-} from '../../../src/electron/linkedinApiHandlers';
+} from '../../../src/plugins/linkedin/server/linkedinApiHandlers';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 

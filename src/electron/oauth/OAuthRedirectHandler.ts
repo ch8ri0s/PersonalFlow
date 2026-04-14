@@ -15,7 +15,7 @@ import { app, dialog } from 'electron';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { logger } from '../../utils/logger';
-import { parseLinkedinImportUrl } from '../linkedinDeepLinkHandler';
+import { parseLinkedinImportUrl } from '../../plugins/linkedin/linkedinDeepLinkHandler';
 
 export interface OAuthCallbackData {
   code: string;

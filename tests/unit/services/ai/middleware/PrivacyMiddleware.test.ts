@@ -282,10 +282,15 @@ describe('PrivacyMiddleware', () => {
 
   // ── 4.8: isCloudProvider helper ──────────────────────────────────────────
 
-  it('4.8 isCloudProvider returns true for anthropic, openai, mistral', () => {
+  it('4.8 isCloudProvider returns true for bare and SDK-suffixed provider names', () => {
+    // Bare prefixes
     expect(isCloudProvider('anthropic')).toBe(true);
     expect(isCloudProvider('openai')).toBe(true);
     expect(isCloudProvider('mistral')).toBe(true);
+    // SDK runtime values (e.g., "anthropic.messages", "openai.chat")
+    expect(isCloudProvider('anthropic.messages')).toBe(true);
+    expect(isCloudProvider('openai.chat')).toBe(true);
+    expect(isCloudProvider('mistral.chat')).toBe(true);
   });
 
   it('4.8 isCloudProvider returns false for ollama and unknown', () => {
@@ -294,11 +299,58 @@ describe('PrivacyMiddleware', () => {
     expect(isCloudProvider('')).toBe(false);
   });
 
-  it('getConsentType returns correct type for each cloud provider', () => {
+  it('getConsentType returns correct type for bare and suffixed provider names', () => {
     expect(getConsentType('anthropic')).toBe('ai_cloud_anthropic');
     expect(getConsentType('openai')).toBe('ai_cloud_openai');
     expect(getConsentType('mistral')).toBe('ai_cloud_mistral');
+    // SDK runtime values
+    expect(getConsentType('anthropic.messages')).toBe('ai_cloud_anthropic');
+    expect(getConsentType('openai.chat')).toBe('ai_cloud_openai');
+    expect(getConsentType('mistral.chat')).toBe('ai_cloud_mistral');
+    // Non-cloud
     expect(getConsentType('ollama')).toBeNull();
     expect(getConsentType('unknown')).toBeNull();
+  });
+
+  // ── P-2: Blocked requests logged to audit trail ────────────────────────
+
+  it('P-2 blocked request logs to audit trail when auditLogService provided', async () => {
+    const consent = makeConsentService([]);
+    const auditLog = {
+      logEvent: vi.fn().mockResolvedValue({ success: true }),
+    };
+    const middleware = createPrivacyMiddleware(consent as any, auditLog as any);
+
+    await expect(
+      middleware.wrapGenerate!({
+        doGenerate: makeDoGenerate(),
+        doStream: makeDoStream(),
+        params: {} as any,
+        model: makeModel('anthropic', 'claude-sonnet-4-20250514') as any,
+      })
+    ).rejects.toThrow(PIIRoutingError);
+
+    // Wait for fire-and-forget audit
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(auditLog.logEvent).toHaveBeenCalledOnce();
+    const [eventType, description] = auditLog.logEvent.mock.calls[0];
+    expect(eventType).toBe('ai_processing');
+    expect(description).toContain('blocked');
+  });
+
+  it('P-2 blocked request works even without auditLogService', async () => {
+    const consent = makeConsentService([]);
+    // No auditLogService passed
+    const middleware = createPrivacyMiddleware(consent as any);
+
+    await expect(
+      middleware.wrapGenerate!({
+        doGenerate: makeDoGenerate(),
+        doStream: makeDoStream(),
+        params: {} as any,
+        model: makeModel('anthropic', 'claude-sonnet-4-20250514') as any,
+      })
+    ).rejects.toThrow(PIIRoutingError);
   });
 });

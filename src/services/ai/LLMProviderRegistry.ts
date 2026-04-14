@@ -29,7 +29,10 @@ import type {
 } from '../kg/privacy/ConsentService';
 import type { SecureConfigService } from '../kg/SecureConfigService';
 import type { SettingsService } from '../kg/SettingsService';
-import { createPrivacyMiddleware } from './middleware/PrivacyMiddleware';
+import {
+  createPrivacyMiddleware,
+  isCloudProvider,
+} from './middleware/PrivacyMiddleware';
 import { createAuditMiddleware } from './middleware/AuditMiddleware';
 import type { AuditLogService } from '../kg/privacy/AuditLogService';
 
@@ -188,7 +191,10 @@ export class LLMProviderRegistry {
     const providers: Record<string, unknown> = {};
 
     // Build middleware stack for cloud providers (Story 29.2)
-    const privacyMiddleware = createPrivacyMiddleware(this.consentService);
+    const privacyMiddleware = createPrivacyMiddleware(
+      this.consentService,
+      this.auditLogService
+    );
     this.middlewareStack = this.auditLogService
       ? [privacyMiddleware, createAuditMiddleware(this.auditLogService)]
       : [privacyMiddleware];
@@ -244,8 +250,7 @@ export class LLMProviderRegistry {
 
     // Apply privacy + audit middleware to cloud provider models
     const providerPrefix = modelId.split(':')[0] ?? '';
-    const isCloud = ['anthropic', 'openai', 'mistral'].includes(providerPrefix);
-    if (isCloud && this.middlewareStack.length > 0) {
+    if (isCloudProvider(providerPrefix) && this.middlewareStack.length > 0) {
       return wrapLanguageModel({
         model: model as Parameters<typeof wrapLanguageModel>[0]['model'],
         middleware: this.middlewareStack,

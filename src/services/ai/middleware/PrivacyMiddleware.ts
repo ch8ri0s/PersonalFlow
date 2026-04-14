@@ -19,6 +19,7 @@ import type {
   ConsentService,
   IntegrationType,
 } from '../../kg/privacy/ConsentService';
+import type { AuditLogService } from '../../kg/privacy/AuditLogService';
 
 /** Cloud provider ID prefixes (matches LLMTier enum values in llm-types.ts) */
 const CLOUD_PROVIDER_PREFIXES = ['anthropic', 'openai', 'mistral'] as const;
@@ -50,10 +51,13 @@ export class PIIRoutingError extends Error {
 /**
  * Returns true if the provider is a cloud provider (Anthropic, OpenAI, Mistral).
  * Local providers (Ollama) return false.
+ *
+ * Uses startsWith() because the AI SDK sets model.provider to values like
+ * "anthropic.messages", "openai.chat", "mistral.chat" — not bare prefixes.
  */
 export function isCloudProvider(providerPrefix: string): boolean {
-  return (CLOUD_PROVIDER_PREFIXES as readonly string[]).includes(
-    providerPrefix
+  return CLOUD_PROVIDER_PREFIXES.some((prefix) =>
+    providerPrefix.startsWith(prefix)
   );
 }
 
@@ -63,7 +67,10 @@ export function isCloudProvider(providerPrefix: string): boolean {
  */
 export function getConsentType(providerPrefix: string): IntegrationType | null {
   if (!isCloudProvider(providerPrefix)) return null;
-  return PROVIDER_CONSENT_MAP[providerPrefix as CloudProvider] ?? null;
+  const matched = CLOUD_PROVIDER_PREFIXES.find((prefix) =>
+    providerPrefix.startsWith(prefix)
+  );
+  return matched ? PROVIDER_CONSENT_MAP[matched] : null;
 }
 
 /**
@@ -75,8 +82,35 @@ export function getConsentType(providerPrefix: string): IntegrationType | null {
  * - Consent is checked in real-time on every request (no caching)
  */
 export function createPrivacyMiddleware(
-  consentService: ConsentService
+  consentService: ConsentService,
+  auditLogService?: AuditLogService
 ): LanguageModelMiddleware {
+  async function logBlockedEvent(
+    providerPrefix: string,
+    modelId: string,
+    consentType: string
+  ): Promise<void> {
+    if (!auditLogService) return;
+    try {
+      await auditLogService.logEvent(
+        'ai_processing',
+        `Cloud AI request blocked: consent not granted for ${consentType}`,
+        {
+          integration: providerPrefix,
+          processed_locally: true,
+          metadata_json: JSON.stringify({
+            modelId,
+            blocked: true,
+            consentType,
+            timestamp: new Date().toISOString(),
+          }),
+        }
+      );
+    } catch {
+      // Audit logging must never block the privacy enforcement flow
+    }
+  }
+
   async function checkConsent(
     providerPrefix: string,
     modelId: string
@@ -103,6 +137,8 @@ export function createPrivacyMiddleware(
         `[PrivacyMiddleware] Blocking cloud request — consent not granted for ${consentType}`,
         { provider: providerPrefix, modelId }
       );
+      // Log to persistent audit trail (fire-and-forget)
+      void logBlockedEvent(providerPrefix, modelId, consentType);
       throw new PIIRoutingError(
         `Cloud AI request blocked: consent not granted for provider "${providerPrefix}". ` +
           `Enable cloud AI in Settings > AI Providers to proceed.`,

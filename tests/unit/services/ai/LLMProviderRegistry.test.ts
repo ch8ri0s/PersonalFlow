@@ -50,7 +50,7 @@ vi.mock('../../../../src/services/ai/middleware/PrivacyMiddleware', () => ({
     wrapStream: vi.fn(({ doStream }) => doStream()),
   })),
   isCloudProvider: vi.fn((p: string) =>
-    ['anthropic', 'openai', 'mistral'].includes(p)
+    ['anthropic', 'openai', 'mistral'].some((prefix) => p.startsWith(prefix))
   ),
   PIIRoutingError: class PIIRoutingError extends Error {},
 }));
@@ -66,7 +66,7 @@ vi.mock('../../../../src/services/ai/middleware/AuditMiddleware', () => ({
 
 import { LLMProviderRegistry } from '../../../../src/services/ai/LLMProviderRegistry';
 import { LLMTier } from '../../../../src/services/ai/llm-types';
-import { createProviderRegistry } from 'ai';
+import { createProviderRegistry, wrapLanguageModel } from 'ai';
 
 // ─── Service mock factories ───────────────────────────────────────────────────
 
@@ -739,11 +739,12 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
-    // getModel should call wrapLanguageModel for cloud providers
+    vi.mocked(wrapLanguageModel).mockClear();
+
     const model = registry.getModel('anthropic:claude-sonnet-4-20250514');
     expect(model).toBeDefined();
-    // createProviderRegistry mock returns { modelId: id } — wrapLanguageModel is a pass-through in tests
-    expect(createProviderRegistry).toHaveBeenCalled();
+    expect(wrapLanguageModel).toHaveBeenCalledOnce();
+    expect((model as any).__wrapped).toBe(true);
   });
 
   it('getModel returns unwrapped model for local provider (no middleware)', async () => {
@@ -760,8 +761,12 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
+    vi.mocked(wrapLanguageModel).mockClear();
+
     const model = registry.getModel('ollama:llama3');
     expect(model).toBeDefined();
+    expect(wrapLanguageModel).not.toHaveBeenCalled();
+    expect((model as any).__wrapped).toBeUndefined();
   });
 
   it('selectModel falls through priority when preferred tier is unavailable', async () => {

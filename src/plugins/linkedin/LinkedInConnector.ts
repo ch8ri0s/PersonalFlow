@@ -62,8 +62,7 @@ export class LinkedInConnector extends BaseDataConnector {
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
-      await this.linkedInService.initialize();
-
+      // Service was already initialized in the constructor (or by LinkedInPlugin.onLoad).
       const result = await this.linkedInService.startOAuthFlow();
       if (!result.success || !result.data) {
         return {
@@ -133,7 +132,9 @@ export class LinkedInConnector extends BaseDataConnector {
         false, // hasMore
         undefined, // nextCursor
         {
-          profileId: (profileResult.data as any).id,
+          profileId: (profileResult.data as Record<string, unknown>)['id'] as
+            | string
+            | undefined,
         }
       );
 

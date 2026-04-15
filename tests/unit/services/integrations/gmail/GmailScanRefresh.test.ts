@@ -69,6 +69,7 @@ vi.mock(
 
 import { GmailScanService } from '../../../../../src/plugins/gmail/services/GmailScanService';
 import { GmailScanSkipCache } from '../../../../../src/plugins/gmail/services/GmailScanSkipCache';
+import { handleGmailBatchError } from '../../../../../src/plugins/gmail/services/GmailScanHelpers';
 import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 import { RATE_LIMIT_CONFIG } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 import {
@@ -980,13 +981,20 @@ describe('GmailScanService - Rate limit handling', () => {
   });
 
   describe('handleBatchError (direct)', () => {
-    // Access private method for direct testing to avoid background scan leakage
+    // Call the extracted helper directly to avoid background scan leakage
     function callHandleBatchError(
       svc: GmailScanService,
       error: unknown,
       retryCount: number
     ): Promise<boolean> {
-      return (svc as any).handleBatchError(error, retryCount);
+      return handleGmailBatchError({
+        error,
+        retryCount,
+        integrationId: 'integration-123',
+        gmailService: (svc as any).gmailService,
+        scanProgress: (svc as any).scanProgress,
+        emitProgress: () => (svc as any).emitProgress(),
+      });
     }
 
     it('returns false for non-rate-limit errors (does not retry)', async () => {

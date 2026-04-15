@@ -26,6 +26,7 @@ export class LinkedInPlugin implements IConnectorPlugin {
 
   private context: ElectronConnectorContext | null = null;
   private _linkedInService: LinkedInService | null = null;
+  private _connector: LinkedInConnector | null = null;
   private registeredChannels: string[] = [];
 
   async onLoad(context: IPluginContext): Promise<void> {
@@ -70,32 +71,33 @@ export class LinkedInPlugin implements IConnectorPlugin {
       })
     );
 
-    // Register LinkedIn IPC handlers via the factory
-    const beforeCount = ctx.ipcFactory.getMetrics().totalHandlers;
-    registerLinkedInHandlers(ctx.ipcFactory, linkedInService, ctx);
-    this.registeredChannels.push(...this.getLinkedInChannels());
+    // Register LinkedIn IPC handlers via the factory.
+    // The return value gives us the exact channels registered — no static list needed.
+    this.registeredChannels = registerLinkedInHandlers(
+      ctx.ipcFactory,
+      linkedInService,
+      ctx
+    );
 
     // Register deep link handler for com.personalflow.app://linkedin/import
-    ctx.oauth.registerDeepLinkHandler(
-      'linkedin/import',
-      async (contactData) => {
-        logger.info('LinkedIn deep link import received', {
-          hasData: !!contactData,
-        });
-        // The renderer handles the actual contact creation via IPC
-        ctx.electron.sendToRenderer('linkedin:deep-link-import', contactData);
-      }
-    );
+    ctx.oauth.registerLinkedinImportHandler(async (contactData) => {
+      logger.info('LinkedIn deep link import received', {
+        hasData: !!contactData,
+      });
+      // The renderer handles the actual contact creation via IPC
+      await ctx.electron.sendToRenderer(
+        'linkedin:deep-link-import',
+        contactData
+      );
+    });
 
     // Register LinkedInConnector on the ConnectorRegistry.
     // Pass the existing service instance to avoid creating a duplicate.
-    const connector = new LinkedInConnector(ctx, this._linkedInService);
-    ctx.connectorRegistry.register(connector);
+    this._connector = new LinkedInConnector(ctx, this._linkedInService);
+    ctx.connectorRegistry.register(this._connector);
 
-    const handlerCount =
-      ctx.ipcFactory.getMetrics().totalHandlers - beforeCount;
     logger.info(
-      `LinkedIn plugin loaded — ${handlerCount} IPC channels registered`
+      `LinkedIn plugin loaded — ${this.registeredChannels.length} IPC channels registered`
     );
   }
 
@@ -111,19 +113,21 @@ export class LinkedInPlugin implements IConnectorPlugin {
         this.context.ipcFactory.unregister(channel);
       }
 
-      // Deregister deep link handler (prevent stale closure after unload)
-      this.context.oauth.registerDeepLinkHandler(
-        'linkedin/import',
-        async () => {
-          /* no-op — plugin unloaded */
-        }
-      );
+      // Clear deep link handler slot — does NOT drain pending imports,
+      // preserving any queued contacts for when the plugin reloads.
+      this.context.oauth.clearLinkedinImportHandler();
 
-      // Deregister connector from ConnectorRegistry
-      this.context.connectorRegistry.unregister(this.name);
+      // Deregister connector from ConnectorRegistry using the connector's own name
+      // to avoid silent no-ops if connector metadata ever diverges from plugin name.
+      if (this._connector) {
+        this.context.connectorRegistry.unregister(
+          this._connector.metadata.name
+        );
+      }
     }
 
     this._linkedInService = null;
+    this._connector = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -155,23 +159,5 @@ export class LinkedInPlugin implements IConnectorPlugin {
             : 'LinkedIn health check failed',
       };
     }
-  }
-
-  /** All IPC channels registered by this plugin. */
-  private getLinkedInChannels(): string[] {
-    return [
-      'linkedin:getStatus',
-      'linkedin:startOAuth',
-      'linkedin:completeOAuth',
-      'linkedin:disconnect',
-      'linkedin:getUserProfile',
-      'linkedin:getConnections',
-      'linkedin:refreshConnection',
-      'linkedin:searchWithManualSelection',
-      'linkedin:getApiPort',
-      'linkedin:healthCheck',
-      'linkedin:getExtensionPath',
-      'linkedin:openExtensionFolder',
-    ];
   }
 }

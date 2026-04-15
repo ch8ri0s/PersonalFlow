@@ -268,7 +268,13 @@ function buildElectronContext(
     connectorRegistry,
     secureStorage: keychain,
     get contactWorkflowService() {
-      return _lazyContactWorkflowService!;
+      if (!_lazyContactWorkflowService) {
+        throw new Error(
+          'ContactWorkflowService not yet initialized — plugins must not call this during onLoad. ' +
+            'It is available only after ElectronAdapter completes workflow init.'
+        );
+      }
+      return _lazyContactWorkflowService;
     },
     oauth: {
       startLoopbackServer: (config) =>
@@ -279,8 +285,10 @@ function buildElectronContext(
       registerCallback: (state, handler) =>
         oauthHandler.registerCallback(state, handler),
       unregisterCallback: (state) => oauthHandler.unregisterCallback(state),
-      registerDeepLinkHandler: (_path, handler) =>
+      registerLinkedinImportHandler: (handler) =>
         oauthHandler.registerLinkedinImportHandler(handler),
+      clearLinkedinImportHandler: () =>
+        oauthHandler.clearLinkedinImportHandler(),
     },
     httpServer: {
       getPort: () => getOAuthCallbackPort(),
@@ -297,16 +305,16 @@ function buildElectronContext(
         const { shell } = await import('electron');
         return shell.openPath(path);
       },
-      getResourcePath: (...segments) => {
-        const { app } = require('electron');
+      getResourcePath: async (...segments) => {
+        const { app } = await import('electron');
+        const pathMod = await import('path');
         const basePath = app.isPackaged
           ? process.resourcesPath
           : app.getAppPath();
-        const pathMod = require('path');
         return pathMod.join(basePath, ...segments);
       },
-      sendToRenderer: (channel, data) => {
-        const { BrowserWindow: BW } = require('electron');
+      sendToRenderer: async (channel, data) => {
+        const { BrowserWindow: BW } = await import('electron');
         const win = BW.getAllWindows()[0];
         if (win && !win.isDestroyed()) {
           win.webContents.send(channel, data);

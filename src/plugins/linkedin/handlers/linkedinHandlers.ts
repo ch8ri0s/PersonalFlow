@@ -2,7 +2,10 @@
 /**
  * LinkedIn IPC Handlers using Factory Pattern
  */
-import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
+import type {
+  IPCHandlerFactory,
+  IPCHandlerConfig,
+} from '../../../electron/handlers/ipcHandlerFactory';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { LinkedInService } from '../services/LinkedInService';
@@ -12,9 +15,18 @@ export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
   linkedinService: LinkedInService,
   ctx: ElectronConnectorContext
-): void {
+): string[] {
+  const registeredChannels: string[] = [];
+  // Wrapper that registers a handler and tracks the channel name for onUnload cleanup.
+  const reg = <TParams, TResult>(
+    config: IPCHandlerConfig<TParams, TResult>
+  ) => {
+    factory.register(config);
+    registeredChannels.push(config.channel);
+  };
+
   // LinkedIn: Get Status
-  factory.register({
+  reg({
     channel: 'linkedin:getStatus',
     schema: schemas.linkedIn.getStatus,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
@@ -58,7 +70,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Start OAuth Flow
-  factory.register({
+  reg({
     channel: 'linkedin:startOAuth',
     schema: schemas.linkedIn.startOAuth,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
@@ -88,7 +100,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Complete OAuth Flow
-  factory.register({
+  reg({
     channel: 'linkedin:completeOAuth',
     schema: schemas.linkedIn.callback,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
@@ -121,7 +133,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Disconnect
-  factory.register({
+  reg({
     channel: 'linkedin:disconnect',
     schema: schemas.linkedIn.disconnect,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
@@ -177,7 +189,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Get User Profile
-  factory.register({
+  reg({
     channel: 'linkedin:getUserProfile',
     schema: schemas.linkedIn.getUserProfile,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
@@ -219,7 +231,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Get Connections
-  factory.register({
+  reg({
     channel: 'linkedin:getConnections',
     schema: schemas.linkedIn.getConnections,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute (API intensive)
@@ -267,7 +279,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Refresh Connection
-  factory.register({
+  reg({
     channel: 'linkedin:refreshConnection',
     schema: schemas.linkedIn.refreshConnection,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
@@ -310,7 +322,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Open search in default browser
-  factory.register({
+  reg({
     channel: 'linkedin:searchWithManualSelection',
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     schema: schemas.linkedIn.searchWithManualSelection,
@@ -322,7 +334,7 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Get API Port (for Chrome extension health checks)
-  factory.register({
+  reg({
     channel: 'linkedin:getApiPort',
     schema: schemas.linkedIn.getApiPort,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
@@ -334,7 +346,7 @@ export function registerLinkedInHandlers(
 
   // LinkedIn: Health Check — pings the local HTTP server from main process
   // (renderer is sandboxed and cannot fetch http://127.0.0.1 directly)
-  factory.register({
+  reg({
     channel: 'linkedin:healthCheck',
     schema: schemas.linkedIn.healthCheck,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
@@ -362,32 +374,33 @@ export function registerLinkedInHandlers(
     },
   });
 
-  /** Resolve the bundled LinkedIn extension directory */
-  const getLinkedInExtensionPath = () =>
-    ctx.electron.getResourcePath('extensions', 'linkedin');
-
   // LinkedIn: Get Extension Path (path to bundled extension for sideloading)
-  factory.register({
+  reg({
     channel: 'linkedin:getExtensionPath',
     schema: schemas.linkedIn.getExtensionPath,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async () => {
+      const extensionPath = await ctx.electron.getResourcePath(
+        'extensions',
+        'linkedin'
+      );
       return {
         success: true,
-        data: {
-          path: getLinkedInExtensionPath(),
-        },
+        data: { path: extensionPath },
       };
     },
   });
 
   // LinkedIn: Open Extension Folder in file manager
-  factory.register({
+  reg({
     channel: 'linkedin:openExtensionFolder',
     schema: schemas.linkedIn.openExtensionFolder,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
-      const extensionPath = getLinkedInExtensionPath();
+      const extensionPath = await ctx.electron.getResourcePath(
+        'extensions',
+        'linkedin'
+      );
       const error = await ctx.electron.openPath(extensionPath);
       if (error) {
         logger.error(
@@ -400,6 +413,7 @@ export function registerLinkedInHandlers(
   });
 
   logger.info('LinkedIn handlers registered with factory');
+  return registeredChannels;
 }
 
 /**

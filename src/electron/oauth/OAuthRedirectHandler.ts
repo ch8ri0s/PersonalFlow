@@ -402,6 +402,16 @@ export class OAuthRedirectHandler {
   }
 
   /**
+   * Clear the LinkedIn import handler slot without draining pending imports.
+   * Called by LinkedInPlugin.onUnload() to avoid the no-op pattern that would
+   * silently discard any queued imports.
+   */
+  clearLinkedinImportHandler(): void {
+    this.linkedinImportHandler = null;
+    logger.info('LinkedIn import handler cleared');
+  }
+
+  /**
    * Register a handler for LinkedIn contact imports via deep link
    */
   registerLinkedinImportHandler(

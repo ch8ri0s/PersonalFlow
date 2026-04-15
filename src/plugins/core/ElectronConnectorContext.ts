@@ -50,10 +50,12 @@ export interface OAuthAccess {
     }) => Promise<void>
   ): void;
   unregisterCallback(state: string): void;
-  registerDeepLinkHandler(
-    path: string,
+  /** Register the LinkedIn deep-link import handler. There is one global slot. */
+  registerLinkedinImportHandler(
     handler: (data: Record<string, any>) => Promise<void>
   ): void;
+  /** Clear the LinkedIn deep-link import handler slot without draining pending imports. */
+  clearLinkedinImportHandler(): void;
 }
 
 /**
@@ -78,8 +80,8 @@ export interface HttpServerAccess {
 export interface ElectronAccess {
   openExternalUrl(url: string): Promise<void>;
   openPath(path: string): Promise<string>;
-  getResourcePath(...segments: string[]): string;
-  sendToRenderer(channel: string, data: any): void;
+  getResourcePath(...segments: string[]): Promise<string>;
+  sendToRenderer(channel: string, data: any): Promise<void>;
 }
 
 /**

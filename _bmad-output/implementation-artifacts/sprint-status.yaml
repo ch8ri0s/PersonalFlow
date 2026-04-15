@@ -337,9 +337,9 @@ development_status:
   epic-34-retrospective: optional
 
   # Epic 35: LinkedIn Plugin Extraction (2 stories)
-  epic-35: in-progress
-  35-1-linkedin-plugin-extraction: review
-  35-2-linkedin-plugin-end-to-end-validation: backlog
+  epic-35: done
+  35-1-linkedin-plugin-extraction: done
+  35-2-linkedin-plugin-end-to-end-validation: done
   epic-35-retrospective: optional
 
   # Epic 36: Apple Contacts Plugin Extraction (deferred, no stories)

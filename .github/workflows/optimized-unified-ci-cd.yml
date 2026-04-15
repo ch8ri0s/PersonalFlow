@@ -199,3 +199,105 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  # Publish user-friendly release notes after platform builds.
+  # All event inputs flow through env: vars — no direct interpolation in run scripts.
+  release-notes:
+    name: Release Notes
+    runs-on: ubuntu-latest
+    needs: release
+    if: github.event_name == 'release'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV_TAG=$(gh release list --limit 10 --json tagName,isPrerelease \
+            --jq "[.[] | select(.isPrerelease == false and .tagName != \"$TAG\")] | .[0].tagName" || echo "")
+
+          if [ -z "$PREV_TAG" ]; then
+            COMMITS=$(git log --oneline --no-merges -50)
+          else
+            COMMITS=$(git log --oneline --no-merges "$PREV_TAG".."$TAG" 2>/dev/null || git log --oneline --no-merges -50)
+          fi
+
+          FEATURES=""
+          FIXES=""
+          IMPROVEMENTS=""
+
+          while IFS= read -r line; do
+            MSG="${line#* }"
+            case "$MSG" in
+              feat*)
+                CLEAN=$(echo "$MSG" | sed -E 's/^feat(\([^)]*\))?:\s*//')
+                FEATURES="${FEATURES}- ${CLEAN}\n"
+                ;;
+              fix*)
+                CLEAN=$(echo "$MSG" | sed -E 's/^fix(\([^)]*\))?:\s*//')
+                FIXES="${FIXES}- ${CLEAN}\n"
+                ;;
+              refactor*|perf*|style*)
+                CLEAN=$(echo "$MSG" | sed -E 's/^(refactor|perf|style)(\([^)]*\))?:\s*//')
+                IMPROVEMENTS="${IMPROVEMENTS}- ${CLEAN}\n"
+                ;;
+            esac
+          done <<< "$COMMITS"
+
+          VERSION="${TAG#v}"
+
+          {
+            echo "# PersonalFLOW $VERSION"
+            echo ""
+            if [ -n "$FEATURES" ]; then
+              echo "## What's New"
+              echo ""
+              printf "$FEATURES"
+              echo ""
+            fi
+            if [ -n "$FIXES" ]; then
+              echo "## Bug Fixes"
+              echo ""
+              printf "$FIXES"
+              echo ""
+            fi
+            if [ -n "$IMPROVEMENTS" ]; then
+              echo "## Improvements"
+              echo ""
+              printf "$IMPROVEMENTS"
+              echo ""
+            fi
+            echo "---"
+            echo ""
+            echo "**Download:** Choose the installer for your platform below."
+            echo "- **macOS**: Download the \`.dmg\` file"
+            echo "- **Windows**: Download the \`.exe\` installer"
+            echo ""
+            echo "PersonalFLOW is a privacy-focused desktop CRM. All your data stays on your device."
+          } > /tmp/release-notes.md
+
+      - name: Update artifacts repo release notes
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          sleep 15
+          gh release edit "$TAG" \
+            --repo ch8ri0s/personalflow-releases \
+            --notes-file /tmp/release-notes.md \
+            2>/dev/null || echo "::warning::Artifacts repo release not found — notes skipped"
+
+      - name: Update source repo release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          CURRENT_BODY=$(gh release view "$TAG" --json body -q '.body' | wc -c)
+          if [ "$CURRENT_BODY" -lt 200 ]; then
+            gh release edit "$TAG" --notes-file /tmp/release-notes.md
+          fi

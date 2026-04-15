@@ -192,7 +192,6 @@ describe('LinkedInConnector', () => {
         state: 'random-state-token',
         integration_id: 'integration-123',
       });
-      expect(mockInitialize).toHaveBeenCalled();
       expect(mockStartOAuthFlow).toHaveBeenCalled();
     });
 
@@ -218,12 +217,12 @@ describe('LinkedInConnector', () => {
         client_id: 'test-client-id',
       };
 
-      mockInitialize.mockRejectedValue(new Error('Init failed'));
+      mockStartOAuthFlow.mockRejectedValue(new Error('OAuth error'));
 
       const result = await connector.authenticate(credentials);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Init failed');
+      expect(result.error).toBe('OAuth error');
     });
 
     it('should handle startOAuthFlow returning no data', async () => {

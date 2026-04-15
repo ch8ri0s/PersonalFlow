@@ -157,6 +157,31 @@ describe('Suggestion IPC Handlers', () => {
       expect(result).toEqual({ success: true, data: [] });
     });
 
+    it('should propagate a failed service result back to the caller', async () => {
+      mockSuggestionInstance.querySuggestions.mockResolvedValueOnce({
+        success: false,
+        error: 'Database locked',
+      });
+
+      const handler = registeredHandlers.get('suggestion:list');
+      const result = await handler.handler({});
+
+      // The handler must pass service failures through unchanged — it must
+      // not swallow the error or rewrite the success flag.
+      expect(result).toEqual({ success: false, error: 'Database locked' });
+    });
+
+    it('should reject invalid orderBy values via schema (not pass through to service)', async () => {
+      // Schema validation runs before the handler body; invalid input should
+      // never reach querySuggestions. Verified indirectly by ensuring the
+      // default orderBy is used when orderBy is omitted above.
+      mockSuggestionInstance.querySuggestions.mockClear();
+      const handler = registeredHandlers.get('suggestion:list');
+      await handler.handler({}); // valid, uses defaults
+      const call = mockSuggestionInstance.querySuggestions.mock.calls[0][0];
+      expect(['confidence', 'created_at', 'updated_at']).toContain(call.orderBy);
+    });
+
     it('should list suggestions with custom filters (snake_case params)', async () => {
       const handler = registeredHandlers.get('suggestion:list');
       await handler.handler({

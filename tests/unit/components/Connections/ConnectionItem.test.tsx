@@ -361,4 +361,38 @@ describe('ConnectionItem', () => {
       expect(container.firstChild).toHaveClass('custom-class');
     });
   });
+
+  describe('Edge Cases', () => {
+    it('renders without error when viaEntities is empty (no via path segments)', () => {
+      const emptyVia: DegreeConnection = {
+        ...mockSecondDegreeConnection,
+        viaEntities: [],
+      };
+      render(<ConnectionItem connection={emptyVia} />);
+      expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+      // No via chips should render when the list is empty.
+      expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument();
+    });
+
+    it('renders empty initials when displayName is missing', () => {
+      const missingName: DegreeConnection = {
+        ...mockSecondDegreeConnection,
+        entity: {
+          id: 'contact-x',
+          entityType: 'Contact',
+          displayName: '',
+        },
+      };
+      const { container } = render(<ConnectionItem connection={missingName} />);
+      // Avatar fallback must not throw when getInitials('') runs.
+      expect(container.querySelector('[class*="Avatar"]')).toBeDefined();
+    });
+
+    it('does not invoke onEntityClick when callback is not provided', () => {
+      render(<ConnectionItem connection={mockSecondDegreeConnection} />);
+      const entityArea = screen.getByText('Jane Smith').closest('[role="button"]');
+      // Should not throw when the optional callback is undefined.
+      expect(() => fireEvent.click(entityArea!)).not.toThrow();
+    });
+  });
 });

@@ -176,7 +176,7 @@ describe('PluginRegistry', () => {
 
       expect(registry.getPlugin('failing')!.status).toBe('error');
       expect(registry.getPlugin('healthy')!.status).toBe('loaded');
-      expect(healthy.onLoad).toHaveBeenCalled();
+      expect(healthy.onLoad).toHaveBeenCalledWith(context);
     });
 
     it('isolates errors — settings.get() failure marks error, not disabled', async () => {
@@ -282,7 +282,7 @@ describe('PluginRegistry', () => {
       );
       await registry.unloadAll();
 
-      expect(loaded.onUnload).toHaveBeenCalled();
+      expect(loaded.onUnload).toHaveBeenCalledTimes(1);
       expect(disabled.onUnload).not.toHaveBeenCalled();
     });
 
@@ -300,8 +300,8 @@ describe('PluginRegistry', () => {
       // Should not throw
       await registry.unloadAll();
 
-      expect(first.onUnload).toHaveBeenCalled();
-      expect(second.onUnload).toHaveBeenCalled();
+      expect(first.onUnload).toHaveBeenCalledTimes(1);
+      expect(second.onUnload).toHaveBeenCalledTimes(1);
     });
 
     it('marks plugin as error when onUnload throws', async () => {
@@ -384,7 +384,7 @@ describe('PluginRegistry', () => {
       expect(registry.getPlugin('gmail')!.status).toBe('loaded');
 
       await registry.clear();
-      expect(plugin.onUnload).toHaveBeenCalled();
+      expect(plugin.onUnload).toHaveBeenCalledTimes(1);
       expect(registry.listPlugins()).toEqual([]);
     });
   });
@@ -466,7 +466,7 @@ describe('PluginRegistry', () => {
 
       // onUnload not called for errored plugin (never fully loaded)
       expect(crashing.onUnload).not.toHaveBeenCalled();
-      expect(healthy.onUnload).toHaveBeenCalled();
+      expect(healthy.onUnload).toHaveBeenCalledTimes(1);
     });
   });
 });

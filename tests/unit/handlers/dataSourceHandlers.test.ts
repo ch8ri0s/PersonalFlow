@@ -217,12 +217,12 @@ describe('Generic Data Source IPC Handlers', () => {
       });
     });
 
-    it('should setup progress listener', async () => {
+    it('should setup progress listener with a callback function', async () => {
       const handler = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!.handler;
 
       await handler({ incremental: false });
 
-      expect(mockOrchestrator.onProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.onProgress).toHaveBeenCalledWith(expect.any(Function));
     });
   });
 
@@ -235,7 +235,7 @@ describe('Generic Data Source IPC Handlers', () => {
 
       const result = await handler({});
 
-      expect(mockOrchestrator.cancelScan).toHaveBeenCalled();
+      expect(mockOrchestrator.cancelScan).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
     });
 
@@ -262,7 +262,7 @@ describe('Generic Data Source IPC Handlers', () => {
 
       const result = await handler({});
 
-      expect(mockOrchestrator.getProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.getProgress).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
       expect(result.data.status).toBe('idle');
     });
@@ -277,7 +277,7 @@ describe('Generic Data Source IPC Handlers', () => {
 
       const result = await handler({});
 
-      expect(mockOrchestrator.getProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.getProgress).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
     });
   });
@@ -319,12 +319,12 @@ describe('Generic Data Source IPC Handlers', () => {
       });
     });
 
-    it('should setup progress listener', async () => {
+    it('should setup progress listener with a callback function', async () => {
       const handler = registeredHandlers.get(`datasource:${sourceId}:refresh`)!.handler;
 
       await handler({});
 
-      expect(mockOrchestrator.onProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.onProgress).toHaveBeenCalledWith(expect.any(Function));
     });
   });
 
@@ -353,7 +353,7 @@ describe('Generic Data Source IPC Handlers', () => {
       const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
       await handler({});
 
-      expect(mockOrchestrator.cancelScan).toHaveBeenCalled();
+      expect(mockOrchestrator.cancelScan).toHaveBeenCalledTimes(1);
     });
 
     it('should not cancel when no scan is active', async () => {

@@ -75,9 +75,9 @@ describe('Intelligence IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 15 intelligence handlers', () => {
-      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill = 15
-      expect(factory.register).toHaveBeenCalledTimes(15);
+    it('should register all 16 intelligence handlers', () => {
+      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill + 1 NL query = 16
+      expect(factory.register).toHaveBeenCalledTimes(16);
     });
 
     it('should register kg:intelligence:generateText handler', () => {

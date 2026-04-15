@@ -130,6 +130,12 @@ export interface IntelligenceDirectOperations {
    * Uses: window.kg.intelligence.getAIStatus
    */
   getAIStatus: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Natural language Knowledge Graph query (Story 29.3)
+   * Uses: window.kg.intelligence.nlQuery
+   */
+  nlQuery: (query: string) => Promise<ServiceResult<unknown>>;
 }
 
 // =============================================================================

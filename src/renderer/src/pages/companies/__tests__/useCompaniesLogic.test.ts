@@ -313,8 +313,8 @@ describe('useCompaniesLogic', () => {
         await result.current.handleAIRefresh();
       });
 
-      // Verify IPC call (IPC client proxy passes empty array for zero-arg calls)
-      expect(mockInvoke).toHaveBeenCalledWith('company:processAllContacts', []);
+      // Verify IPC call (IPC client proxy passes empty object for zero-arg calls)
+      expect(mockInvoke).toHaveBeenCalledWith('company:processAllContacts', {});
       expect(mockInvoke).toHaveBeenCalledTimes(1);
 
       // Verify refetch was called

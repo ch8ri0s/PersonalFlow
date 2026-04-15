@@ -1859,6 +1859,12 @@
       "moreContacts": "+{{count}} de plus",
       "relatedPercent": "{{value}}% liés",
       "contactCount": "{{count}} contacts"
+    },
+    "nlQuery": {
+      "noProvider": "La recherche en langage naturel nécessite un LLM local (Ollama) ou un fournisseur IA cloud. Configurez dans Paramètres > Fournisseurs IA.",
+      "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
+      "processing": "Compréhension de votre question...",
+      "modeLabel": "Requête IA"
     }
   },
   "duplicates": {

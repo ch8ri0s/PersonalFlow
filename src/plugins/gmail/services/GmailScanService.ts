@@ -575,19 +575,14 @@ export class GmailScanService {
   }
 
   private handleScanError(error: unknown): void {
+    const msg = error instanceof Error ? error.message : 'Scan failed';
     if (this.scanProgress) {
       this.scanProgress.status = 'error';
-      this.scanProgress.error_message =
-        error instanceof Error ? error.message : 'Scan failed';
+      this.scanProgress.error_message = msg;
       this.emitProgress();
     }
-
-    // Story 15.1: Fail activity in registry
     if (this.activityRegistryService && this.activityId) {
-      this.activityRegistryService.failActivity(
-        this.activityId,
-        error instanceof Error ? error.message : 'Scan failed'
-      );
+      this.activityRegistryService.failActivity(this.activityId, msg);
       this.activityId = null;
     }
   }

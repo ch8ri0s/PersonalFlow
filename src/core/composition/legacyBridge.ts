@@ -26,6 +26,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
 
     // AI Process Management
     aiProcessManager: electron.intelligence.aiProcessManager as any,
+    llmRegistry: electron.intelligence.llmRegistry as any,
 
     // KG Services
     kgEntityService: electron.kgCore.entityService,

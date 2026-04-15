@@ -131,6 +131,7 @@ export {
   intelligenceAIStatusSchema,
   intelligenceEmbeddingCoverageSchema,
   intelligenceEmbeddingBackfillSchema,
+  intelligenceNLQuerySchema,
   aiGetLocalModelInfoSchema,
   aiGetStatusSchema,
   aiGenerateEmbeddingSchema,

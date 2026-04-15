@@ -59,7 +59,7 @@ export interface Services {
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null; // Gmail integration
   gmailScanService: any | null; // GmailScanService - managed by GmailPlugin (Story 34.2)
-  linkedInService: any | null; // LinkedIn integration
+  linkedInService: any | null; // LinkedIn - managed by LinkedInPlugin (Story 35.1)
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
   suggestionRepository: AISuggestionRepository | null; // AISuggestionRepository - AI suggestion CRUD

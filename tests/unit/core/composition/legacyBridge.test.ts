@@ -204,8 +204,8 @@ describe('toLegacyServices', () => {
       expect(legacy.gmailScanService).toBeNull();
     });
 
-    it('maps linkedInService', () => {
-      expect(legacy.linkedInService).toBe(mockLinkedinService);
+    it('maps linkedInService to null (plugin-managed, Story 35.1)', () => {
+      expect(legacy.linkedInService).toBeNull();
     });
 
     it('maps opikService', () => {

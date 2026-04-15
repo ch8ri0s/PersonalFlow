@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn API Handlers
  * Request handlers for LinkedIn Chrome extension API routes.
@@ -5,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { logger } from '../utils/logger';
+import { logger } from '../../../utils/logger';
 
 // Zod schemas for request validation
 export const contactDataSchema = z.object({
@@ -374,12 +375,6 @@ export async function handleContactUpdate(
   const contactData = parsed.data;
 
   try {
-    // The updateContact service expects:
-    // - contact_data: scalar fields only (no emails/phones)
-    // - add_emails: normalized email objects to append
-    // - add_phones: normalized phone objects to append
-    // Setting emails/phones to undefined on contact_data prevents the service
-    // from interpreting them as "replace all contact methods with nothing".
     const result = await updateContact(contactId, {
       contact_data: { ...contactData, emails: undefined, phones: undefined },
       add_emails: normalizeEmails(contactData.emails),

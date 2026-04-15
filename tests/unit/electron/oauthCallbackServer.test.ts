@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
 }));
 
 // Mock linkedinApiServer — LinkedIn routes are not under test here
-vi.mock('../../../src/electron/linkedinApiServer', () => ({
+vi.mock('../../../src/plugins/linkedin/server/linkedinApiServer', () => ({
   routeLinkedinApi: vi.fn().mockReturnValue(false),
 }));
 
@@ -30,7 +30,6 @@ import {
   startOAuthCallbackServer,
   stopOAuthCallbackServer,
   getOAuthCallbackPort,
-  setLinkedinServices,
 } from '../../../src/electron/oauthCallbackServer';
 
 // ---------------------------------------------------------------------------
@@ -128,14 +127,6 @@ describe('oauthCallbackServer', () => {
 
     // Ensure any stale server state from module cache is cleared before starting
     stopOAuthCallbackServer();
-
-    // Stub LinkedIn services so the server can initialise without crashing
-    setLinkedinServices({
-      createContact: vi.fn(),
-      searchByLinkedinUrl: vi.fn(),
-      searchByName: vi.fn(),
-      updateContact: vi.fn(),
-    });
 
     resetWindowMock();
     port = await startOAuthCallbackServer(windowMock);

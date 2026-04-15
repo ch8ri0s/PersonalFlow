@@ -1,18 +1,14 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn Integration Service for Knowledge Graph
  * Handles OAuth2 authentication and LinkedIn API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
  */
 import * as crypto from 'crypto';
-import { shell } from 'electron';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
-import type { EntityService, Entity } from '../EntityService.types';
-import type { SettingsService } from '../SettingsService';
-import { SecureConfigService } from '../SecureConfigService';
-import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler';
-import keychain from '../../../utils/keychain';
+import type { Entity } from '../../../services/kg/EntityService.types';
+import type { ElectronConnectorContext } from '../../core/ElectronConnectorContext';
 import {
   buildLinkedInAuthHeaders,
   fetchLinkedInProfile,
@@ -22,6 +18,7 @@ import {
   getTokensFromKeychain,
   getValidAccessToken,
 } from './LinkedInApiHelpers';
+
 export interface OAuthConfig {
   provider: 'linkedin';
   client_id: string;
@@ -49,23 +46,15 @@ interface OAuthState {
 }
 
 export class LinkedInService {
-  private entityService: EntityService;
-  private settingsService: SettingsService;
-  private secureConfigService: SecureConfigService;
-  private redirectHandler: OAuthRedirectHandler;
+  private ctx: ElectronConnectorContext;
   private initialized: boolean = false;
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
-    if (!entityService)
-      throw new Error('EntityService is required for LinkedInService');
-    if (!settingsService)
-      throw new Error('SettingsService is required for LinkedInService');
-    this.entityService = entityService;
-    this.settingsService = settingsService;
-    this.secureConfigService = new SecureConfigService(
-      (entityService as any).db
-    );
-    this.redirectHandler = OAuthRedirectHandler.getInstance();
+  constructor(ctx: ElectronConnectorContext) {
+    if (!ctx)
+      throw new Error(
+        'ElectronConnectorContext is required for LinkedInService'
+      );
+    this.ctx = ctx;
   }
 
   async initialize(): Promise<void> {
@@ -98,12 +87,12 @@ export class LinkedInService {
         expires_at: new Date(Date.now() + 10 * 60 * 1000),
       });
 
-      const redirectUri = await this.redirectHandler.startLoopbackServer({
+      const redirectUri = await this.ctx.oauth.startLoopbackServer({
         port: 0,
         host: '127.0.0.1',
       });
 
-      this.redirectHandler.registerCallback(state, async (callbackData) => {
+      this.ctx.oauth.registerCallback(state, async (callbackData) => {
         if (callbackData.error) {
           logger.error('OAuth callback error:', {
             error: callbackData.error,
@@ -116,7 +105,7 @@ export class LinkedInService {
 
       const rfc8252Config = { ...config, redirect_uri: redirectUri };
       const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
-      await shell.openExternal(authUrl);
+      await this.ctx.electron.openExternalUrl(authUrl);
       logger.info('LinkedIn OAuth URL opened in system browser (RFC 8252)', {
         authUrl: authUrl.substring(0, 100) + '...',
         redirectUri,
@@ -153,7 +142,7 @@ export class LinkedInService {
       const stateData = await this.retrieveOAuthState(state);
       if (!stateData) throw new Error('Invalid or expired OAuth state');
 
-      const integration = await this.entityService.getEntity(
+      const integration = await this.ctx.entityService.getEntity(
         stateData.integration_id
       );
       if (!integration.success || !integration.data)
@@ -166,10 +155,14 @@ export class LinkedInService {
         stateData.code_verifier
       );
 
-      await storeTokensInKeychain(stateData.integration_id, tokens);
+      await storeTokensInKeychain(
+        stateData.integration_id,
+        tokens,
+        this.ctx.secureStorage
+      );
       const userInfo = await this.getUserInfo(tokens.access_token);
 
-      await this.entityService.updateEntity(stateData.integration_id, {
+      await this.ctx.entityService.updateEntity(stateData.integration_id, {
         status: 'connected',
         user_email: userInfo.email,
         user_id: userInfo.id,
@@ -201,11 +194,15 @@ export class LinkedInService {
     integration_id: string
   ): Promise<ServiceResult<OAuthTokens>> {
     try {
-      const integration = await this.entityService.getEntity(integration_id);
+      const integration =
+        await this.ctx.entityService.getEntity(integration_id);
       if (!integration.success || !integration.data)
         throw new Error('Integration not found');
 
-      const currentTokens = await getTokensFromKeychain(integration_id);
+      const currentTokens = await getTokensFromKeychain(
+        integration_id,
+        this.ctx.secureStorage
+      );
       if (!currentTokens) throw new Error('No tokens found in keychain');
 
       if (
@@ -233,8 +230,10 @@ export class LinkedInService {
     integration_id: string
   ): Promise<ServiceResult<Record<string, unknown>>> {
     try {
-      const tokenResult = await getValidAccessToken(integration_id, (id) =>
-        this.entityService.getEntity(id)
+      const tokenResult = await getValidAccessToken(
+        integration_id,
+        (id) => this.ctx.entityService.getEntity(id),
+        this.ctx.secureStorage
       );
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
@@ -264,8 +263,10 @@ export class LinkedInService {
 
   async getConnections(integration_id: string): Promise<ServiceResult<any[]>> {
     try {
-      const tokenResult = await getValidAccessToken(integration_id, (id) =>
-        this.entityService.getEntity(id)
+      const tokenResult = await getValidAccessToken(
+        integration_id,
+        (id) => this.ctx.entityService.getEntity(id),
+        this.ctx.secureStorage
       );
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
@@ -288,7 +289,7 @@ export class LinkedInService {
 
   async isConnected(): Promise<boolean> {
     try {
-      const integrations = await this.entityService.queryEntities({
+      const integrations = await this.ctx.entityService.queryEntities({
         type: 'Integration',
         properties: { provider: 'linkedin', status: 'connected' },
       });
@@ -307,14 +308,14 @@ export class LinkedInService {
 
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
-      await keychain.deletePassword(
+      await this.ctx.secureStorage.deletePassword(
         'personalflow-linkedin-oauth',
         integration_id
       );
       logger.info('OAuth tokens deleted from keychain', {
         integration_id: integration_id.substring(0, 8) + '...',
       });
-      await this.entityService.updateEntity(integration_id, {
+      await this.ctx.entityService.updateEntity(integration_id, {
         status: 'disconnected',
         disconnected_at: new Date(),
       });
@@ -335,7 +336,7 @@ export class LinkedInService {
   }
 
   private async getOAuthConfig(): Promise<OAuthConfig> {
-    const clientId = await this.secureConfigService.getOAuthCredential(
+    const clientId = await this.ctx.secureConfig.getOAuthCredential(
       'linkedin',
       'client_id'
     );
@@ -351,7 +352,7 @@ export class LinkedInService {
   }
 
   private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {
-    const result = await this.entityService.createEntity('Integration', {
+    const result = await this.ctx.entityService.createEntity('Integration', {
       integration_type: 'linkedin',
       client_id: config.client_id,
       redirect_uri: config.redirect_uri,
@@ -368,14 +369,14 @@ export class LinkedInService {
     state: string,
     data: OAuthState
   ): Promise<void> {
-    await this.settingsService.setSetting({
+    await this.ctx.settingsService.setSetting({
       key: `oauth_state_${state}`,
       value: data,
     });
   }
 
   private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
-    const result = await this.settingsService.getSetting(
+    const result = await this.ctx.settingsService.getSetting(
       `oauth_state_${state}`
     );
     if (!result.success || !result.data) return null;
@@ -385,7 +386,7 @@ export class LinkedInService {
   }
 
   private async deleteOAuthState(state: string): Promise<void> {
-    await this.settingsService.deleteSetting(`oauth_state_${state}`);
+    await this.ctx.settingsService.deleteSetting(`oauth_state_${state}`);
   }
 
   private generateSecureToken(): string {
@@ -468,7 +469,7 @@ export class LinkedInService {
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {
-    await this.entityService.createEntity('Consent', {
+    await this.ctx.entityService.createEntity('Consent', {
       consent_type: 'linkedin_integration',
       granted: true,
       purpose: 'Access LinkedIn data for professional networking',
@@ -479,7 +480,7 @@ export class LinkedInService {
   }
 
   private async revokeConsent(): Promise<void> {
-    const consents = await this.entityService.queryEntities({
+    const consents = await this.ctx.entityService.queryEntities({
       type: 'Consent',
       properties: { consent_type: 'linkedin_integration', granted: true },
     });
@@ -490,7 +491,7 @@ export class LinkedInService {
       consents.data.entities.length > 0
     ) {
       for (const consent of consents.data.entities) {
-        await this.entityService.updateEntity(consent.id, {
+        await this.ctx.entityService.updateEntity(consent.id, {
           granted: false,
           revoked_at: new Date(),
         });

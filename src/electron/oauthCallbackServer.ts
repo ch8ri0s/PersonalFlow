@@ -13,11 +13,42 @@ import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { URL } from 'url';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
-import { routeLinkedinApi } from './linkedinApiServer';
 
 let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let assignedPort: number = 0;
+
+// --- Dynamic route registration (Story 35.1) ---
+// Plugins register route prefixes via registerRouteHandler/unregisterRouteHandler.
+// The server iterates registered prefixes and delegates to the first match.
+const routeHandlers = new Map<
+  string,
+  (req: IncomingMessage, res: ServerResponse, url: URL) => boolean | void
+>();
+
+/**
+ * Register a route handler for a URL prefix (e.g. '/api/linkedin/').
+ * Called by plugins during onLoad.
+ */
+export function registerRouteHandler(
+  prefix: string,
+  handler: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL
+  ) => boolean | void
+): void {
+  routeHandlers.set(prefix, handler);
+  logger.info(`Route handler registered for prefix: ${prefix}`);
+}
+
+/**
+ * Unregister a route handler. Called by plugins during onUnload.
+ */
+export function unregisterRouteHandler(prefix: string): void {
+  routeHandlers.delete(prefix);
+  logger.info(`Route handler unregistered for prefix: ${prefix}`);
+}
 
 // Pending OAuth state tokens — maps crypto-random state → expiry timestamp (ms).
 const pending_oauth_states = new Map<string, number>();
@@ -34,34 +65,7 @@ export function registerOAuthState(state: string): void {
   });
 }
 
-// LinkedIn service callbacks (set after service initialization)
-let linkedinServices: {
-  createContact: (options: any) => Promise<any>;
-  searchByLinkedinUrl: (url: string) => Promise<any>;
-  searchByName: (firstName: string, lastName: string) => Promise<any>;
-  updateContact: (contactId: string, options: any) => Promise<any>;
-} | null = null;
-
-/**
- * Set LinkedIn service callbacks for the API routes.
- * Must be called after services are initialized.
- */
-export function setLinkedinServices(services: {
-  createContact: (options: any) => Promise<any>;
-  searchByLinkedinUrl: (url: string) => Promise<any>;
-  searchByName: (firstName: string, lastName: string) => Promise<any>;
-  updateContact: (contactId: string, options: any) => Promise<any>;
-}): void {
-  linkedinServices = services;
-  logger.info('LinkedIn services registered with OAuth callback server');
-}
-
-function getLinkedinServices() {
-  if (!linkedinServices) {
-    throw new Error('LinkedIn services not initialized');
-  }
-  return linkedinServices;
-}
+// LinkedIn services removed — now registered dynamically via registerRouteHandler (Story 35.1)
 
 /**
  * OAuth ports to try in order.
@@ -117,40 +121,25 @@ export function startOAuthCallbackServer(
 
       const url = new URL(req.url || '', `http://127.0.0.1:${assignedPort}`);
 
-      // Route LinkedIn API requests (GET, POST, OPTIONS)
-      if (url.pathname.startsWith('/api/linkedin/')) {
-        try {
-          const services = getLinkedinServices();
-          if (
-            routeLinkedinApi(req, res, url, {
-              createContact: services.createContact,
-              searchByLinkedinUrl: services.searchByLinkedinUrl,
-              searchByName: services.searchByName,
-              updateContact: services.updateContact,
-              onContactImported: (data) => {
-                if (mainWindow && !mainWindow.isDestroyed()) {
-                  mainWindow.webContents.send(
-                    'linkedin:contact-imported',
-                    data
-                  );
-                }
-              },
-            })
-          ) {
+      // Dynamic route dispatch — plugins register prefixes via registerRouteHandler (Story 35.1)
+      for (const [prefix, handler] of routeHandlers) {
+        if (url.pathname.startsWith(prefix)) {
+          try {
+            const handled = handler(req, res, url);
+            if (handled !== false) return;
+          } catch (error) {
+            logger.warn(`Route handler error for prefix ${prefix}`, {
+              error: (error as Error).message,
+            });
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'PersonalFLOW services not yet initialized',
+              })
+            );
             return;
           }
-        } catch (error) {
-          logger.warn('LinkedIn API request received but services not ready', {
-            error: (error as Error).message,
-          });
-          res.writeHead(503, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              success: false,
-              error: 'PersonalFLOW services not yet initialized',
-            })
-          );
-          return;
         }
       }
 

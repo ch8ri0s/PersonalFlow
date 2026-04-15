@@ -243,8 +243,8 @@ development_status:
 
   # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
   epic-29: in-progress
-  29-1-llm-provider-registry-foundation: ready-for-dev
-  29-2-privacy-middleware-and-audit-logging: ready-for-dev
+  29-1-llm-provider-registry-foundation: done
+  29-2-privacy-middleware-and-audit-logging: in-progress
   29-3-natural-language-knowledge-graph-query: ready-for-dev
   29-4-cloud-ai-provider-settings-ui: ready-for-dev
   29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
@@ -337,9 +337,9 @@ development_status:
   epic-34-retrospective: optional
 
   # Epic 35: LinkedIn Plugin Extraction (2 stories)
-  epic-35: backlog
-  35-1-linkedin-plugin-extraction: backlog
-  35-2-linkedin-plugin-end-to-end-validation: backlog
+  epic-35: done
+  35-1-linkedin-plugin-extraction: done
+  35-2-linkedin-plugin-end-to-end-validation: done
   epic-35-retrospective: optional
 
   # Epic 36: Apple Contacts Plugin Extraction (deferred, no stories)

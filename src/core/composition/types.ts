@@ -52,7 +52,7 @@ import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
-import type { LinkedInService } from '../../services/kg/integrations/LinkedInService';
+// LinkedInService removed — now managed by LinkedInPlugin (Story 35.1)
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 import type { PostHogService } from '../../services/kg/integrations/PostHogService';
 import type { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
@@ -159,8 +159,8 @@ export interface IntelligenceServices {
 
 /** Phase 6: Integrations — Electron-only, depends on KG core + settings. */
 export interface IntegrationServices {
-  // Gmail is now managed by GmailPlugin via PluginRegistry (Story 34.2)
-  linkedinService: LinkedInService;
+  // Gmail is managed by GmailPlugin via PluginRegistry (Story 34.2)
+  // LinkedIn is managed by LinkedInPlugin via PluginRegistry (Story 35.1)
   opikService: OpikService;
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;

@@ -1,47 +1,45 @@
-// SPDX-License-Identifier: EUPL-1.2
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * LinkedIn IPC Handlers using Factory Pattern
- * Migrated from linkedinHandlers.ts with Zod validation and rate limiting
  */
-import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
-import { schemas } from '../../validation/schemas';
+import type {
+  IPCHandlerFactory,
+  IPCHandlerConfig,
+} from '../../../electron/handlers/ipcHandlerFactory';
+import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
-import { getOAuthCallbackPort } from '../../oauthCallbackServer';
-import { app, shell } from 'electron';
-import path from 'path';
+import type { LinkedInService } from '../services/LinkedInService';
+import type { ElectronConnectorContext } from '../../core/ElectronConnectorContext';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
-  services: Services
-): void {
+  linkedinService: LinkedInService,
+  ctx: ElectronConnectorContext
+): string[] {
+  const registeredChannels: string[] = [];
+  // Wrapper that registers a handler and tracks the channel name for onUnload cleanup.
+  const reg = <TParams, TResult>(
+    config: IPCHandlerConfig<TParams, TResult>
+  ) => {
+    factory.register(config);
+    registeredChannels.push(config.channel);
+  };
+
   // LinkedIn: Get Status
-  factory.register({
+  reg({
     channel: 'linkedin:getStatus',
     schema: schemas.linkedIn.getStatus,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
     handler: async (): Promise<any> => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService) {
-        return {
-          success: true,
-          data: {
-            connected: false,
-            authenticated: false,
-            reason: 'Service not available',
-          },
-        };
-      }
-
       // Check if LinkedIn integration entity exists in KG
-      const integrationResult = await services.kgEntityService?.queryEntities({
+      const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: { provider: 'linkedin' },
       });
 
       const hasIntegration =
-        integrationResult?.success && integrationResult.data?.length > 0;
+        integrationResult?.success &&
+        (integrationResult.data?.entities?.length ?? 0) > 0;
 
       if (!hasIntegration) {
         return {
@@ -55,11 +53,8 @@ export function registerLinkedInHandlers(
       }
 
       // Check OAuth tokens validity
-      const integration = integrationResult.data[0];
-      const isAuthenticated = await checkTokenValidity(
-        services,
-        integration.id
-      );
+      const integration = integrationResult.data!.entities[0];
+      const isAuthenticated = await checkTokenValidity(ctx, integration.id);
 
       return {
         success: true,
@@ -75,24 +70,14 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Start OAuth Flow
-  factory.register({
+  reg({
     channel: 'linkedin:startOAuth',
     schema: schemas.linkedIn.startOAuth,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async () => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService || !linkedinService.startOAuthFlow) {
-        return {
-          success: false,
-          error: 'LinkedIn service not available',
-        };
-      }
-
-      // Start OAuth flow through LinkedIn service
       const oauthResult = await linkedinService.startOAuthFlow();
 
-      if (oauthResult.success) {
+      if (oauthResult.success && oauthResult.data) {
         logger.info('LinkedIn OAuth flow started', {
           integration_id: oauthResult.data.integration_id,
         });
@@ -115,27 +100,17 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Complete OAuth Flow
-  factory.register({
+  reg({
     channel: 'linkedin:completeOAuth',
     schema: schemas.linkedIn.callback,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (params) => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService || !linkedinService.handleCallback) {
-        return {
-          success: false,
-          error: 'LinkedIn service not available',
-        };
-      }
-
-      // Complete OAuth flow through LinkedIn service
       const result = await linkedinService.handleCallback(
         params.code,
         params.state
       );
 
-      if (result.success) {
+      if (result.success && result.data) {
         logger.info('LinkedIn OAuth completed successfully', {
           integration_id: result.data.integration_id,
         });
@@ -158,28 +133,31 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Disconnect
-  factory.register({
+  reg({
     channel: 'linkedin:disconnect',
     schema: schemas.linkedIn.disconnect,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (): Promise<any> => {
       // Find LinkedIn integration entity
-      const integrationResult = await services.kgEntityService?.queryEntities({
+      const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: { provider: 'linkedin' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: true,
           data: { disconnected: false, reason: 'No integration found' },
         };
       }
 
-      const integration = integrationResult.data[0];
+      const integration = integrationResult.data.entities[0];
 
       // Remove OAuth tokens (Setting entities)
-      const tokenSettings = await services.kgEntityService?.queryEntities({
+      const tokenSettings = await ctx.entityService.queryEntities({
         type: 'Setting',
         properties: {
           integration_id: integration.id,
@@ -187,14 +165,14 @@ export function registerLinkedInHandlers(
         },
       });
 
-      if (tokenSettings?.success && tokenSettings.data?.length) {
-        for (const setting of tokenSettings.data) {
-          await services.kgEntityService?.deleteEntity(setting.id);
+      if (tokenSettings?.success && tokenSettings.data?.entities?.length) {
+        for (const setting of tokenSettings.data.entities) {
+          await ctx.entityService.deleteEntity(setting.id);
         }
       }
 
       // Update integration status
-      await services.kgEntityService?.updateEntity(integration.id, {
+      await ctx.entityService.updateEntity(integration.id, {
         status: 'disconnected',
         disconnected_at: new Date(),
       });
@@ -211,22 +189,13 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Get User Profile
-  factory.register({
+  reg({
     channel: 'linkedin:getUserProfile',
     schema: schemas.linkedIn.getUserProfile,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     handler: async () => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService || !linkedinService.getProfile) {
-        return {
-          success: false,
-          error: 'LinkedIn service not available',
-        };
-      }
-
       // Find active LinkedIn integration
-      const integrationResult = await services.kgEntityService?.queryEntities({
+      const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: {
           provider: 'linkedin',
@@ -234,16 +203,17 @@ export function registerLinkedInHandlers(
         },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: false,
           error: 'No connected LinkedIn integration found',
         };
       }
 
-      const integration = integrationResult.data[0];
-
-      // Get user profile through LinkedIn service
+      const integration = integrationResult.data.entities[0];
       const profileResult = await linkedinService.getProfile(integration.id);
 
       if (profileResult.success) {
@@ -261,47 +231,38 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Get Connections
-  factory.register({
+  reg({
     channel: 'linkedin:getConnections',
     schema: schemas.linkedIn.getConnections,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute (API intensive)
     handler: async (params) => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService || !linkedinService.getConnections) {
-        return {
-          success: false,
-          error: 'LinkedIn service not available',
-        };
-      }
-
-      // Find active LinkedIn integration
       let integrationId = params.integration_id;
 
       if (!integrationId) {
-        const integrationResult = await services.kgEntityService?.queryEntities(
-          {
-            type: 'Integration',
-            properties: {
-              provider: 'linkedin',
-              status: 'connected',
-            },
-          }
-        );
+        const integrationResult = await ctx.entityService.queryEntities({
+          type: 'Integration',
+          properties: {
+            provider: 'linkedin',
+            status: 'connected',
+          },
+        });
 
-        if (!integrationResult?.success || !integrationResult.data?.length) {
+        if (
+          !integrationResult?.success ||
+          !integrationResult.data?.entities?.length
+        ) {
           return {
             success: false,
             error: 'No connected LinkedIn integration found',
           };
         }
 
-        integrationId = integrationResult.data[0].id;
+        integrationId = integrationResult.data.entities[0].id;
       }
 
-      // Get connections through LinkedIn service
-      const connectionsResult =
-        await linkedinService.getConnections(integrationId);
+      const connectionsResult = await linkedinService.getConnections(
+        integrationId!
+      );
 
       if (connectionsResult.success) {
         return {
@@ -318,22 +279,12 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Refresh Connection
-  factory.register({
+  reg({
     channel: 'linkedin:refreshConnection',
     schema: schemas.linkedIn.refreshConnection,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async () => {
-      const linkedinService = services.linkedInService;
-
-      if (!linkedinService || !linkedinService.refreshTokens) {
-        return {
-          success: false,
-          error: 'LinkedIn service not available',
-        };
-      }
-
-      // Find active LinkedIn integration
-      const integrationResult = await services.kgEntityService?.queryEntities({
+      const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: {
           provider: 'linkedin',
@@ -341,19 +292,20 @@ export function registerLinkedInHandlers(
         },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (
+        !integrationResult?.success ||
+        !integrationResult.data?.entities?.length
+      ) {
         return {
           success: false,
           error: 'No connected LinkedIn integration found',
         };
       }
 
-      const integration = integrationResult.data[0];
-
-      // Attempt to refresh tokens (LinkedIn tokens don't refresh, but check validity)
+      const integration = integrationResult.data.entities[0];
       const refreshResult = await linkedinService.refreshTokens(integration.id);
 
-      if (refreshResult.success) {
+      if (refreshResult.success && refreshResult.data) {
         logger.info('LinkedIn connection refreshed successfully');
 
         return {
@@ -370,37 +322,36 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Open search in default browser
-  factory.register({
+  reg({
     channel: 'linkedin:searchWithManualSelection',
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     schema: schemas.linkedIn.searchWithManualSelection,
     handler: async (params) => {
-      const { shell } = await import('electron');
       const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(params.query)}`;
-      await shell.openExternal(searchUrl);
+      await ctx.electron.openExternalUrl(searchUrl);
       return { success: true, openedInBrowser: true };
     },
   });
 
   // LinkedIn: Get API Port (for Chrome extension health checks)
-  factory.register({
+  reg({
     channel: 'linkedin:getApiPort',
     schema: schemas.linkedIn.getApiPort,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => ({
       success: true,
-      data: { port: getOAuthCallbackPort() },
+      data: { port: ctx.httpServer.getPort() },
     }),
   });
 
   // LinkedIn: Health Check — pings the local HTTP server from main process
   // (renderer is sandboxed and cannot fetch http://127.0.0.1 directly)
-  factory.register({
+  reg({
     channel: 'linkedin:healthCheck',
     schema: schemas.linkedIn.healthCheck,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
-      const serverPort = getOAuthCallbackPort();
+      const serverPort = ctx.httpServer.getPort();
       if (!serverPort) {
         return { success: false, error: 'API server not running' };
       }
@@ -423,35 +374,34 @@ export function registerLinkedInHandlers(
     },
   });
 
-  /** Resolve the bundled LinkedIn extension directory */
-  const getLinkedInExtensionPath = () =>
-    app.isPackaged
-      ? path.join(process.resourcesPath, 'extensions', 'linkedin')
-      : path.join(app.getAppPath(), 'extensions', 'linkedin');
-
   // LinkedIn: Get Extension Path (path to bundled extension for sideloading)
-  factory.register({
+  reg({
     channel: 'linkedin:getExtensionPath',
     schema: schemas.linkedIn.getExtensionPath,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async () => {
+      const extensionPath = await ctx.electron.getResourcePath(
+        'extensions',
+        'linkedin'
+      );
       return {
         success: true,
-        data: {
-          path: getLinkedInExtensionPath(),
-        },
+        data: { path: extensionPath },
       };
     },
   });
 
   // LinkedIn: Open Extension Folder in file manager
-  factory.register({
+  reg({
     channel: 'linkedin:openExtensionFolder',
     schema: schemas.linkedIn.openExtensionFolder,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
-      const extensionPath = getLinkedInExtensionPath();
-      const error = await shell.openPath(extensionPath);
+      const extensionPath = await ctx.electron.getResourcePath(
+        'extensions',
+        'linkedin'
+      );
+      const error = await ctx.electron.openPath(extensionPath);
       if (error) {
         logger.error(
           `Failed to open extension folder: ${error} (path: ${extensionPath})`
@@ -463,18 +413,19 @@ export function registerLinkedInHandlers(
   });
 
   logger.info('LinkedIn handlers registered with factory');
+  return registeredChannels;
 }
 
 /**
  * Check if OAuth tokens are valid
  */
 async function checkTokenValidity(
-  services: Services,
+  ctx: ElectronConnectorContext,
   integrationId: string
 ): Promise<boolean> {
   try {
     // Find OAuth token settings
-    const tokenResult = await services.kgEntityService?.queryEntities({
+    const tokenResult = await ctx.entityService.queryEntities({
       type: 'Setting',
       properties: {
         integration_id: integrationId,
@@ -482,12 +433,12 @@ async function checkTokenValidity(
       },
     });
 
-    if (!tokenResult?.success || !tokenResult.data?.length) {
+    if (!tokenResult?.success || !tokenResult.data?.entities?.length) {
       return false;
     }
 
-    const tokenSetting = tokenResult.data[0];
-    const tokens = tokenSetting.properties.value;
+    const tokenSetting = tokenResult.data.entities[0];
+    const tokens = tokenSetting.properties?.value;
 
     // Check if tokens exist and are not expired
     if (!tokens?.access_token) {

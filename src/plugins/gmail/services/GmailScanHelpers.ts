@@ -7,6 +7,14 @@ import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityService } from '../../../services/kg/EntityService.types';
+import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
+import type { GmailService } from './GmailService';
+import {
+  isRateLimitError,
+  isAuthError as isAuthErrorCheck,
+} from './gmailApiClient';
+import { RATE_LIMIT_CONFIG } from './GmailScanService.types';
 import type { DiscoveredContact, ScanProgress } from './GmailScanService.types';
 
 /** Build a company summary from discovered contacts, grouped by domain (Story 5.3). */
@@ -170,4 +178,131 @@ export async function getLastScanTimestamp(
   } catch {
     return null;
   }
+}
+
+/** Log a Gmail audit event (no-op when auditLogService is null). */
+export async function logGmailAuditEvent(
+  auditLogService: AuditLogService | null,
+  description: string,
+  metadata?: Record<string, unknown>
+): Promise<void> {
+  if (!auditLogService) return;
+  try {
+    await auditLogService.logEvent('sync', description, {
+      integration: 'gmail',
+      processed_locally: true,
+      metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+    });
+  } catch (error) {
+    logger.warn('Failed to log Gmail scan audit event', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Handle a batch fetch error — returns true if the caller should retry. */
+export async function handleGmailBatchError(opts: {
+  error: unknown;
+  retryCount: number;
+  integrationId: string;
+  gmailService: GmailService;
+  scanProgress: ScanProgress | null;
+  emitProgress: () => void;
+}): Promise<boolean> {
+  const {
+    error,
+    retryCount,
+    integrationId,
+    gmailService,
+    scanProgress,
+    emitProgress,
+  } = opts;
+
+  if (isAuthErrorCheck(error)) {
+    logger.warn('Gmail API auth error (401), attempting token refresh');
+    try {
+      const refreshResult = await gmailService.refreshTokens(integrationId);
+      if (refreshResult.success) {
+        logger.info('Token refresh succeeded after 401, retrying batch');
+        return true;
+      }
+    } catch (refreshError) {
+      logger.warn('Token refresh failed after 401:', {
+        error:
+          refreshError instanceof Error
+            ? refreshError.message
+            : String(refreshError),
+      });
+    }
+    if (scanProgress) {
+      scanProgress.error_message =
+        'Authentication expired. Please re-connect Gmail.';
+      scanProgress.status = 'error';
+      emitProgress();
+    }
+    return false;
+  }
+
+  if (!isRateLimitError(error)) {
+    return false;
+  }
+
+  if (retryCount >= RATE_LIMIT_CONFIG.max_retries) {
+    throw new Error('Gmail API rate limit exceeded after maximum retries');
+  }
+
+  const backoffMs = Math.min(
+    RATE_LIMIT_CONFIG.initial_backoff_ms *
+      Math.pow(RATE_LIMIT_CONFIG.backoff_multiplier, retryCount),
+    RATE_LIMIT_CONFIG.max_backoff_ms
+  );
+
+  if (scanProgress) {
+    scanProgress.rate_limited = true;
+    scanProgress.rate_limit_retry_in_seconds = Math.ceil(backoffMs / 1000);
+    emitProgress();
+  }
+
+  logger.warn(
+    `Gmail API rate limited, retrying in ${backoffMs}ms (attempt ${retryCount + 1}/${RATE_LIMIT_CONFIG.max_retries})`
+  );
+  await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
+  if (scanProgress) {
+    scanProgress.rate_limited = false;
+    scanProgress.rate_limit_retry_in_seconds = undefined;
+    emitProgress();
+  }
+
+  return true;
+}
+
+/** Apply scan error state and fail the activity registration. Returns the cleared activityId (null). */
+export function applyGmailScanError(opts: {
+  error: unknown;
+  scanProgress: ScanProgress | null;
+  emitProgress: () => void;
+  activityRegistryService: ActivityRegistryService | null;
+  activityId: string | null;
+}): null {
+  const {
+    error,
+    scanProgress,
+    emitProgress,
+    activityRegistryService,
+    activityId,
+  } = opts;
+  if (scanProgress) {
+    scanProgress.status = 'error';
+    scanProgress.error_message =
+      error instanceof Error ? error.message : 'Scan failed';
+    emitProgress();
+  }
+  if (activityRegistryService && activityId) {
+    activityRegistryService.failActivity(
+      activityId,
+      error instanceof Error ? error.message : 'Scan failed'
+    );
+  }
+  return null;
 }

@@ -17,6 +17,7 @@ import type { ActivityRegistryService } from '../../services/kg/orchestration/Ac
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import type { SettingsService } from '../../services/kg/SettingsService';
+import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 
 /**
  * OS-level secure credential storage (macOS Keychain, Windows DPAPI, Linux Secret Service).
@@ -32,6 +33,65 @@ export interface SecureStorage {
     password: string
   ): Promise<void>;
   deletePassword(service: string, account: string): Promise<boolean>;
+}
+
+/**
+ * OAuth redirect handler — plugins use this for OAuth flows and deep link handling.
+ */
+export interface OAuthAccess {
+  startLoopbackServer(config: { port: number; host: string }): Promise<string>;
+  registerCallback(
+    state: string,
+    handler: (data: {
+      code: string;
+      state: string;
+      error?: string;
+      error_description?: string;
+    }) => Promise<void>
+  ): void;
+  unregisterCallback(state: string): void;
+  /** Register the LinkedIn deep-link import handler. There is one global slot. */
+  registerLinkedinImportHandler(
+    handler: (data: Record<string, any>) => Promise<void>
+  ): void;
+  /** Clear the LinkedIn deep-link import handler slot without draining pending imports. */
+  clearLinkedinImportHandler(): void;
+}
+
+/**
+ * HTTP route registration — plugins register/unregister route prefixes on the shared server.
+ */
+export interface HttpServerAccess {
+  getPort(): number;
+  registerRoutes(
+    prefix: string,
+    handler: (
+      req: import('http').IncomingMessage,
+      res: import('http').ServerResponse,
+      url: URL
+    ) => boolean | void
+  ): void;
+  unregisterRoutes(prefix: string): void;
+}
+
+/**
+ * Electron shell & window utilities exposed to plugins.
+ */
+export interface ElectronAccess {
+  openExternalUrl(url: string): Promise<void>;
+  openPath(path: string): Promise<string>;
+  getResourcePath(...segments: string[]): Promise<string>;
+  sendToRenderer(channel: string, data: any): Promise<void>;
+}
+
+/**
+ * Secure config — read-only access to encrypted OAuth credentials.
+ */
+export interface SecureConfigAccess {
+  getOAuthCredential(
+    provider: string,
+    key: string
+  ): Promise<string | undefined>;
 }
 
 /**
@@ -57,4 +117,14 @@ export interface ElectronConnectorContext extends IPluginContext {
   readonly connectorRegistry: ConnectorRegistry;
   /** OS keychain — secure credential storage for OAuth tokens and secrets. */
   readonly secureStorage: SecureStorage;
+  /** Contact workflow service — for contact CRUD operations. */
+  readonly contactWorkflowService: ContactWorkflowService;
+  /** OAuth redirect handler — for OAuth flows and deep link handling. */
+  readonly oauth: OAuthAccess;
+  /** HTTP server — register/unregister route prefixes on the shared server. */
+  readonly httpServer: HttpServerAccess;
+  /** Electron shell & window utilities. */
+  readonly electron: ElectronAccess;
+  /** Secure config — read-only access to encrypted OAuth credentials. */
+  readonly secureConfig: SecureConfigAccess;
 }

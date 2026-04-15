@@ -45,7 +45,6 @@ import type { AIProcessManager } from '../../../../src/services/ai/AIProcessMana
 import type { EntityEmbeddingService } from '../../../../src/services/kg/EntityEmbeddingService';
 import type { GmailService } from '../../../../src/services/kg/integrations/GmailService';
 import type { GmailScanService } from '../../../../src/services/kg/integrations/GmailScanService';
-import type { LinkedInService } from '../../../../src/services/kg/integrations/LinkedInService';
 import type { OpikService } from '../../../../src/services/kg/integrations/OpikService';
 import type { PostHogService } from '../../../../src/services/kg/integrations/PostHogService';
 import type { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
@@ -180,9 +179,6 @@ describe('IntegrationServices', () => {
     expectTypeOf<
       IntegrationServices['gmailScanService']
     >().toEqualTypeOf<GmailScanService>();
-    expectTypeOf<
-      IntegrationServices['linkedinService']
-    >().toEqualTypeOf<LinkedInService>();
     expectTypeOf<
       IntegrationServices['opikService']
     >().toEqualTypeOf<OpikService>();

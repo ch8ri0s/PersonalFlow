@@ -9,7 +9,7 @@ import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { connectorRegistry } from '../services/kg/integrations/connectors/ConnectorRegistry';
-import { LinkedInConnector } from '../services/kg/integrations/connectors/LinkedInConnector';
+// LinkedInConnector is registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 import { AppleContactsConnector } from '../services/kg/integrations/connectors/AppleContactsConnector';
 import { logger } from '../utils/logger';
 import type { EntityService } from '../services/kg/EntityService.types';
@@ -31,16 +31,9 @@ export async function initializeConnectors(
   logger.info('🔌 Initializing data connectors...');
 
   try {
-    // Gmail connector is registered by the Gmail plugin (Story 34.2).
-    // connectorInit.ts handles LinkedIn, Apple Contacts, and external connectors only.
-
-    // Register LinkedIn connector
-    const linkedInConnector = new LinkedInConnector(
-      entityService,
-      settingsService
-    );
-    connectorRegistry.register(linkedInConnector);
-    logger.info(`  ✓ Registered: ${linkedInConnector.metadata.displayName}`);
+    // Gmail connector is registered by GmailPlugin via PluginRegistry (Story 34.2).
+    // LinkedIn connector is registered by LinkedInPlugin via PluginRegistry (Story 35.1).
+    // connectorInit.ts handles Apple Contacts and external connectors only.
 
     // Register Apple Contacts connector (macOS only)
     if (process.platform === 'darwin' && appleSyncService) {

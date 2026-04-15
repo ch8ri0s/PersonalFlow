@@ -1866,6 +1866,12 @@
       "moreContacts": "+{{count}} more",
       "relatedPercent": "{{value}}% related",
       "contactCount": "{{count}} contacts"
+    },
+    "nlQuery": {
+      "noProvider": "Natural language query requires a local LLM (Ollama) or cloud AI provider. Configure in Settings > AI Providers.",
+      "parseError": "I couldn't understand that query — try rephrasing.",
+      "processing": "Understanding your question...",
+      "modeLabel": "AI Query"
     }
   },
   "duplicates": {

@@ -28,6 +28,7 @@ const mockContactHydrationService = {
 
 const mockIntelligenceService = { __mock: 'intelligenceService' } as any;
 const mockAiProcessManager = { __mock: 'aiProcessManager' } as any;
+const mockLlmRegistry = { __mock: 'llmRegistry' } as any;
 
 const mockSettingsService = { __mock: 'settingsService' } as any;
 const mockUserService = { __mock: 'userService' } as any;
@@ -98,6 +99,7 @@ const mockElectronServices: ElectronServices = {
     aiProviderManager: { __mock: 'aiProviderManager' } as any,
     aiProcessManager: mockAiProcessManager,
     entityEmbeddingService: { __mock: 'entityEmbeddingService' } as any,
+    llmRegistry: mockLlmRegistry,
   },
   integrations: {
     linkedinService: mockLinkedinService,
@@ -192,6 +194,10 @@ describe('toLegacyServices', () => {
 
     it('maps aiProcessManager', () => {
       expect(legacy.aiProcessManager).toBe(mockAiProcessManager);
+    });
+
+    it('maps llmRegistry', () => {
+      expect(legacy.llmRegistry).toBe(mockLlmRegistry);
     });
   });
 
@@ -342,6 +348,7 @@ describe('toLegacyServices', () => {
         'db',
         'opikService',
         'aiProcessManager',
+        'llmRegistry',
         'kgEntityService',
         'kgRelationshipService',
         'kgSearchService',

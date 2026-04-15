@@ -13,7 +13,7 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Command } from 'cmdk';
-import { UserPlus, Building2, Plus, Clock, Activity } from 'lucide-react';
+import { UserPlus, Building2, Sparkles } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -28,6 +28,10 @@ import {
   LoadingSpinner,
   RecentEntryItem,
   ContactResultItem,
+  SlashCommandSection,
+  NLQuerySection,
+  COMMAND_ICONS,
+  COMMAND_BADGES,
 } from './CommandPaletteItems';
 import type { CommandItem } from './CommandPaletteItems';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
@@ -65,22 +69,6 @@ const KeyboardHints: React.FC = () => {
       </div>
     </div>
   );
-};
-
-/** Command icon mapping */
-const COMMAND_ICONS: Record<string, React.ReactNode> = {
-  'create-contact': <Plus size={16} />,
-  'create-company': <Plus size={16} />,
-  recent: <Clock size={16} />,
-  activity: <Activity size={16} />,
-};
-
-/** Command badge mapping */
-const COMMAND_BADGES: Record<string, string> = {
-  'create-contact': 'New',
-  'create-company': 'New',
-  recent: 'View',
-  activity: 'View',
 };
 
 /** No results state with create contact and company options */
@@ -292,6 +280,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    isNlMode,
+    isNlQuerying,
+    nlResults,
+    nlError,
   } = useCommandPaletteLogic(open, onOpenChange);
 
   const hasNoResults =
@@ -336,6 +328,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               className="flex h-11 w-full rounded-md bg-transparent! py-3 text-sm outline-none border-none shadow-none! placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 caret-foreground"
               data-testid="command-palette-input"
             />
+            {isNlMode && (
+              <span
+                className="ml-2 flex items-center gap-1 text-xs text-primary whitespace-nowrap"
+                data-testid="nl-mode-indicator"
+              >
+                <Sparkles size={14} />
+                {t('intelligence.nlQuery.modeLabel')}
+              </span>
+            )}
             {isSearching && (
               <LoadingSpinner className="ml-2 h-4 w-4 animate-spin" />
             )}
@@ -370,38 +371,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               />
             )}
 
-            {/* Slash command mode */}
-            {isCommandMode && filteredCommands.length > 0 && (
-              <Command.Group
-                heading={t('commandPalette.commandsHeading', 'Commands')}
-              >
-                {filteredCommands.map((command: CommandItem) => (
-                  <Command.Item
-                    key={command.id}
-                    value={command.id}
-                    onSelect={() => handleSelectCommand(command)}
-                    className="flex items-center gap-2 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
-                    data-testid={`command-item-${command.id}`}
-                  >
-                    {COMMAND_ICONS[command.id] || null}
-                    <span>{t(command.labelKey)}</span>
-                    {COMMAND_BADGES[command.id] && (
-                      <span className="ml-auto text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        {COMMAND_BADGES[command.id]}
-                      </span>
-                    )}
-                    {command.shortcut && (
-                      <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
-                        <span className="text-xs">
-                          {navigator.platform?.includes('Mac') ? '' : 'Ctrl+'}
-                        </span>
-                        {command.shortcut}
-                      </kbd>
-                    )}
-                  </Command.Item>
-                ))}
-              </Command.Group>
-            )}
+            <SlashCommandSection
+              isCommandMode={isCommandMode}
+              filteredCommands={filteredCommands}
+              onSelectCommand={handleSelectCommand}
+            />
+
+            {/* NL query results and errors (Story 29.3) */}
+            <NLQuerySection
+              isNlMode={isNlMode}
+              isNlQuerying={isNlQuerying}
+              nlError={nlError}
+              nlResults={nlResults}
+              onSelectEntity={handleSelectEntity}
+              formatLastInteraction={formatLastInteraction}
+            />
 
             {/* Unified search results (contacts + companies) */}
             {!isCommandMode && !showDefaultView && (

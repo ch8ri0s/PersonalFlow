@@ -26,6 +26,7 @@ export interface Services {
 
   // AI PROCESS MANAGEMENT
   aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
+  llmRegistry: any | null; // LLMProviderRegistry - multi-tier LLM provider abstraction (Story 29.1)
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD

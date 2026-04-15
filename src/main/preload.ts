@@ -390,6 +390,8 @@ const intelligenceAPI = {
   embeddingResult: (params: { request_id: string }) =>
     ipcRenderer.invoke('kg:intelligence:embedding:result', params),
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
+  nlQuery: (query: string) =>
+    ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
 };
 
 const settingsAPI = {

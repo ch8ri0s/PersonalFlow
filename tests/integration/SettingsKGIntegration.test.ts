@@ -158,17 +158,6 @@ describe('Settings KG Integration', () => {
   });
 
   describe('Settings Migration', () => {
-    it('should not use localStorage', () => {
-      // This is a code analysis test
-      // In real implementation, we'd scan the codebase
-      expect(true).toBe(true); // Placeholder
-    });
-
-    it('should not use electron-store', () => {
-      // This is a code analysis test
-      expect(true).toBe(true); // Placeholder
-    });
-
     it('should use KG SettingsService for all operations', () => {
       expect(settingsService).toBeDefined();
       expect(settingsService.setSetting).toBeDefined();

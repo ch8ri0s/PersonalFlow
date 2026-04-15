@@ -1799,7 +1799,7 @@ describe('GmailScanService - finalizeScan and saveScanHistory', () => {
 // =====================================================================
 
 describe('GmailScanService - setDuplicateDetectionDeps', () => {
-  it('sets the suggestion repository for use in skip cache', () => {
+  it('accepts both suggestionRepository and dbService', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
     const service = new GmailScanService(
@@ -1810,14 +1810,15 @@ describe('GmailScanService - setDuplicateDetectionDeps', () => {
     const suggestionRepo = createMockSuggestionRepo();
     const dbService = createMockDbService();
 
-    // Should not throw
-    service.setDuplicateDetectionDeps({
-      suggestionRepository: suggestionRepo as any,
-      dbService: dbService as any,
-    });
+    expect(() =>
+      service.setDuplicateDetectionDeps({
+        suggestionRepository: suggestionRepo as any,
+        dbService: dbService as any,
+      })
+    ).not.toThrow();
   });
 
-  it('allows partial deps (only suggestionRepository)', () => {
+  it('accepts partial deps (only suggestionRepository)', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
     const service = new GmailScanService(
@@ -1826,12 +1827,14 @@ describe('GmailScanService - setDuplicateDetectionDeps', () => {
     );
 
     const suggestionRepo = createMockSuggestionRepo();
-    service.setDuplicateDetectionDeps({
-      suggestionRepository: suggestionRepo as any,
-    });
+    expect(() =>
+      service.setDuplicateDetectionDeps({
+        suggestionRepository: suggestionRepo as any,
+      })
+    ).not.toThrow();
   });
 
-  it('allows partial deps (only dbService)', () => {
+  it('accepts partial deps (only dbService)', () => {
     const mockGmailService = createMockGmailService();
     const mockEntityService = createMockEntityService();
     const service = new GmailScanService(
@@ -1840,6 +1843,8 @@ describe('GmailScanService - setDuplicateDetectionDeps', () => {
     );
 
     const dbService = createMockDbService();
-    service.setDuplicateDetectionDeps({ dbService: dbService as any });
+    expect(() =>
+      service.setDuplicateDetectionDeps({ dbService: dbService as any })
+    ).not.toThrow();
   });
 });

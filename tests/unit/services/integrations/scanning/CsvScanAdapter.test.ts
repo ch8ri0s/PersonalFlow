@@ -194,9 +194,8 @@ describe('CsvScanAdapter', () => {
   });
 
   describe('storeLastScanTimestamp()', () => {
-    it('is a no-op', async () => {
-      // Should not throw
-      await adapter.storeLastScanTimestamp();
+    it('is a no-op that resolves to undefined', async () => {
+      await expect(adapter.storeLastScanTimestamp()).resolves.toBeUndefined();
     });
   });
 });

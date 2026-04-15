@@ -175,7 +175,11 @@ jobs:
           - os: windows-latest
             platform: Windows
       fail-fast: false
-    timeout-minutes: 30
+    # macOS notarization of both DMG + ZIP can exceed 30 min on busy Apple
+    # servers. v0.6.4 was cancelled at the 30-min mark immediately after all
+    # artifacts had uploaded successfully. 45 min gives headroom without
+    # letting a truly stuck job hang for hours.
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -206,7 +210,9 @@ jobs:
     name: Release Notes
     runs-on: ubuntu-latest
     needs: release
-    if: github.event_name == 'release'
+    # Run even when release job was cancelled (e.g. macOS hit timeout after
+    # all artifacts had already uploaded), but skip if release never started.
+    if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5

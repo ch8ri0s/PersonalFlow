@@ -567,33 +567,10 @@ describe('CompanyDetail Component', () => {
       expect(screen.getByText('Company Details')).toBeInTheDocument();
     });
 
-    it('should handle very long note content', async () => {
-      const longNote = 'A'.repeat(10000);
-
-      render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
-
-      // Try to create note with long content
-      // Should either truncate or show validation error
-    });
-
-    it('should handle special characters in tag names', async () => {
-      const specialTag = { id: 'tag-3', type: 'Tag', name: 'High-Priority & Urgent!', properties: {} };
-
-      mockIpcRenderer.invoke.mockResolvedValue({ success: true, data: specialTag });
-
-      render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
-
-      // Create tag with special characters
-      // Should handle correctly without errors
-    });
-
-    it('should handle concurrent note additions', async () => {
-      mockIpcRenderer.invoke.mockResolvedValue({ success: true, data: { id: 'note-concurrent' } });
-
-      render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
-
-      // Simulate multiple rapid note additions
-      // Should handle race conditions properly
-    });
+    // The following edge cases are known gaps in test coverage. Marked as
+    // TODO so they show up as "todo" in reports instead of silently passing.
+    it.todo('should handle very long note content (truncate or validate)');
+    it.todo('should handle special characters in tag names');
+    it.todo('should handle concurrent note additions without race conditions');
   });
 });

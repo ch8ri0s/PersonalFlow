@@ -209,31 +209,8 @@ describe('ContactConnectionsSection Error States', () => {
     vi.clearAllMocks();
   });
 
-  it('should display stats error when present', async () => {
-    // Override the mock for this test
-    vi.doMock(
-      '../../../../src/renderer/src/hooks/domain/useConnectionDegrees',
-      () => ({
-        useConnectionDegrees: () => ({
-          stats: null,
-          isLoadingStats: false,
-          statsError: 'Failed to load connection stats',
-          fetchStats: vi.fn(),
-          connections: [],
-          totalConnections: 0,
-          hasMore: false,
-          isLoadingConnections: false,
-          connectionsError: null,
-          fetchConnections: vi.fn(),
-          loadMore: vi.fn(),
-          clearConnections: vi.fn(),
-          currentDegree: null,
-        }),
-      })
-    );
-
-    // Note: This test would require dynamic import to work with doMock
-    // For now, the component handles errors through the statsError prop
-    // which is tested through integration tests
-  });
+  // vi.doMock does not reset module graph inside a describe block, so this
+  // scenario requires a dynamic import setup we haven't wired up here. The
+  // error-display branch is covered by integration tests instead.
+  it.todo('should display stats error when present (blocked on doMock/dynamic-import setup)');
 });

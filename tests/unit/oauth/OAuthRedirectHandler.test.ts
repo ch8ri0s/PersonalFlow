@@ -248,20 +248,21 @@ describe('OAuthRedirectHandler', () => {
       handler.stopLoopbackServer();
     });
 
-    it('should support IPv6 loopback interface', async () => {
+    it('should support IPv6 loopback interface', async (ctx) => {
       // [::1] may not be available in all CI/test environments.
-      // Attempt to bind and verify the URI format if it succeeds.
+      // If bind fails, skip the test properly instead of asserting a tautology.
+      let uri: string;
       try {
-        const uri = await handler.startLoopbackServer({
+        uri = await handler.startLoopbackServer({
           port: 0,
           host: '[::1]',
         });
-        expect(uri).toContain('[::1]');
-        handler.stopLoopbackServer();
       } catch {
-        // IPv6 loopback not available in this environment - skip gracefully
-        expect(true).toBe(true);
+        ctx.skip();
+        return;
       }
+      expect(uri).toContain('[::1]');
+      handler.stopLoopbackServer();
     });
 
     it('should throw error if server already running', async () => {

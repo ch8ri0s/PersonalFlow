@@ -462,22 +462,26 @@ describe('AsyncMutex - Bug 8 Fix Validation', () => {
         setTimeout(() => reject(new Error('Timeout')), 100)
       );
 
-      // The waiters should now be able to complete since locks were cleared
-      // Each waiter will acquire in sequence since they still serialize on the same key
+      // After clear(), the first waiter's `while (this.locks.has(key))` loop
+      // exits and it creates a new lock — its .then fires (waiter1Resolved).
+      // The second waiter's loop sees that new lock and must wait for waiter1
+      // to release. So within the timeout window we expect waiter1 resolved
+      // but not waiter2.
       try {
-        await Promise.race([
-          Promise.all([waiter1Promise, waiter2Promise]).then(([rel1, rel2]) => {
-            rel1();
-            rel2();
-          }),
-          timeout,
-        ]);
+        await Promise.race([waiter1Promise, timeout]);
       } catch {
-        // If timeout, that's acceptable behavior for clear() - it's documented as
-        // "use with caution - may leave operations in inconsistent state"
-        // The important thing is we verified waiters were woken up (they processed)
-        expect(true).toBe(true);
+        // Timeout is unexpected here — waiter1 should wake up quickly.
       }
+
+      expect(waiter1Resolved).toBe(true);
+
+      // Now release waiter1 so waiter2 can finally acquire and resolve.
+      const rel1 = await waiter1Promise;
+      rel1();
+      const rel2 = await waiter2Promise;
+      rel2();
+
+      expect(waiter2Resolved).toBe(true);
     });
   });
 

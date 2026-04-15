@@ -180,8 +180,16 @@ describe('DatabaseEncryptionService', () => {
     });
 
     it('should not re-initialize if already initialized', async () => {
+      const keySpy = vi.mocked(mockSecureStorage).getEncryptionKey;
       await service.initialize();
-      await service.initialize(); // Second call should be no-op
+      const callsAfterFirst = keySpy.mock.calls.length;
+
+      await service.initialize();
+
+      // Second initialize() must not fetch the key again — that's the no-op
+      // contract. Without this assertion, a regression that re-fetched the
+      // key on every call would pass silently.
+      expect(keySpy.mock.calls.length).toBe(callsAfterFirst);
     });
   });
 

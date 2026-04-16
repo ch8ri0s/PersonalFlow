@@ -97,6 +97,63 @@ function sendToAllWindows(channel: string, data: any): void {
   });
 }
 
+/**
+ * Enrich a single company entity using intelligence service extraction.
+ * Extracted from registerCompanyHandlers so it is testable in isolation.
+ */
+async function enrichSingleCompany(
+  companyId: string,
+  services: Services
+): Promise<{ success: boolean; error?: string; company?: any }> {
+  const companyResult = await services.kgEntityService!.getEntity(companyId);
+  if (!companyResult.success || !companyResult.data) {
+    return { success: false, error: `Company ${companyId} not found` };
+  }
+
+  const company = companyResult.data;
+  const props = company.properties || {};
+  let enrichmentData: any = {};
+
+  if (props.domain || props.website) {
+    const domain = props.domain || props.website;
+    try {
+      const enrichResult =
+        await services.kgIntelligenceService!.extractEntities({
+          text: `Company: ${company.name}, Domain: ${domain}`,
+          entity_types: ['Company'],
+          use_llm: false,
+        });
+      if (enrichResult.success && enrichResult.data) {
+        enrichmentData = enrichResult.data;
+      }
+    } catch {
+      logger.warn('Enrichment extraction failed', { companyId });
+    }
+  }
+
+  const updateData = {
+    ...props,
+    ...enrichmentData,
+    enriched_at: new Date().toISOString(),
+  };
+
+  const updateResult = await services.kgEntityService!.updateEntity(companyId, {
+    properties: updateData,
+  });
+
+  if (!updateResult.success) {
+    return {
+      success: false,
+      error: `Failed to update: ${updateResult.error}`,
+    };
+  }
+
+  return {
+    success: true,
+    company: { id: companyId, name: company.name, enriched: true },
+  };
+}
+
 export function registerCompanyHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -113,7 +170,7 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgSearchService) {
-        throw new Error('Search service is not available');
+        return { success: false, error: 'Search service is not available' };
       }
 
       const { query, limit = 10 } = params;
@@ -189,7 +246,7 @@ export function registerCompanyHandlers(
         !services.kgEntityService ||
         !services.kgSearchService
       ) {
-        throw new Error('Required services not available');
+        return { success: false, error: 'Required services not available' };
       }
 
       const {
@@ -304,61 +361,6 @@ export function registerCompanyHandlers(
     },
   });
 
-  // ===== BULK COMPANY ENRICHMENT HELPER =====
-
-  async function enrichSingleCompany(
-    companyId: string
-  ): Promise<{ success: boolean; error?: string; company?: any }> {
-    const companyResult = await services.kgEntityService!.getEntity(companyId);
-    if (!companyResult.success || !companyResult.data) {
-      return { success: false, error: `Company ${companyId} not found` };
-    }
-
-    const company = companyResult.data;
-    const props = company.properties || {};
-    let enrichmentData: any = {};
-
-    if (props.domain || props.website) {
-      const domain = props.domain || props.website;
-      try {
-        const enrichResult =
-          await services.kgIntelligenceService!.extractEntities({
-            text: `Company: ${company.name}, Domain: ${domain}`,
-            entity_types: ['Company'],
-            use_llm: false,
-          });
-        if (enrichResult.success && enrichResult.data) {
-          enrichmentData = enrichResult.data;
-        }
-      } catch {
-        logger.warn('Enrichment extraction failed', { companyId });
-      }
-    }
-
-    const updateData = {
-      ...props,
-      ...enrichmentData,
-      enriched_at: new Date().toISOString(),
-    };
-
-    const updateResult = await services.kgEntityService!.updateEntity(
-      companyId,
-      { properties: updateData }
-    );
-
-    if (!updateResult.success) {
-      return {
-        success: false,
-        error: `Failed to update: ${updateResult.error}`,
-      };
-    }
-
-    return {
-      success: true,
-      company: { id: companyId, name: company.name, enriched: true },
-    };
-  }
-
   // ===== BULK COMPANY ENRICHMENT =====
   factory.register({
     channel: 'company:bulkEnrichment',
@@ -372,7 +374,7 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgEntityService || !services.kgIntelligenceService) {
-        throw new Error('Required services not available');
+        return { success: false, error: 'Required services not available' };
       }
 
       const companyIds =
@@ -412,7 +414,7 @@ export function registerCompanyHandlers(
         });
 
         try {
-          const enrichResult = await enrichSingleCompany(companyId);
+          const enrichResult = await enrichSingleCompany(companyId, services);
 
           if (enrichResult.success && enrichResult.company) {
             results.enriched++;
@@ -458,7 +460,7 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgEntityService || !services.kgRelationshipService) {
-        throw new Error('Required services not available');
+        return { success: false, error: 'Required services not available' };
       }
 
       const { company_id: companyId, include_former: includeFormer = true } =
@@ -592,7 +594,7 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
-        throw new Error('Required services not available');
+        return { success: false, error: 'Required services not available' };
       }
 
       // Find orphaned Company entities (no active relationships)

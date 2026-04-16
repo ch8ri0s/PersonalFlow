@@ -725,11 +725,11 @@ export function registerContactDetailHandlers(
           requested: params.contact_ids.length,
           limit: maxBatchSize,
         });
-        params.contact_ids = params.contact_ids.slice(0, maxBatchSize);
       }
+      const contactIds = params.contact_ids.slice(0, maxBatchSize);
 
       const interactionsMap = await fetchBatchLastInteractions(
-        params.contact_ids,
+        contactIds,
         services
       );
 
@@ -740,7 +740,7 @@ export function registerContactDetailHandlers(
       }
 
       logger.debug('Batch last interactions fetched', {
-        contactCount: params.contact_ids.length,
+        contactCount: contactIds.length,
         withInteractions: Object.values(interactionsObj).filter(
           (i) => i.date !== null
         ).length,

@@ -416,12 +416,15 @@ export function registerIntelligenceHandlers(
 
       const registryChanged = nlQueryServiceRegistry !== services.llmRegistry;
       if (!nlQueryService || registryChanged) {
+        if (!services.kgSearchService || !services.kgRelationshipService) {
+          return {
+            success: false,
+            error: 'Search or Relationship service not available',
+            code: 'SERVICE_UNAVAILABLE' as const,
+          };
+        }
         if (!nlQueryServiceBuilding || registryChanged) {
           nlQueryServiceBuilding = (async () => {
-            if (!services.kgSearchService || !services.kgRelationshipService) {
-              throw new Error('Search or Relationship service not available');
-            }
-
             const { NLQueryExecutor } =
               await import('../../../services/kg/intelligence/NLQueryExecutor');
             const { NLQueryService } =

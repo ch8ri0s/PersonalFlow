@@ -244,7 +244,11 @@ export function registerAiProviderHandlers(
 
       // Persist configured flag in settings
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: `ai.${params.provider}.configured`,
@@ -303,7 +307,11 @@ export function registerAiProviderHandlers(
 
       // Clear configured flag
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: `ai.${params.provider}.configured`,
@@ -489,7 +497,11 @@ export function registerAiProviderHandlers(
 
       // Persist deletion flag
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: 'ai.localModelDeleted',
@@ -547,7 +559,11 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 3, windowMs: 60000 },
     handler: async () => {
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Clear deletion flag
@@ -579,7 +595,11 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const usageKeys = [

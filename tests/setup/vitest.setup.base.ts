@@ -137,11 +137,6 @@ vi.mock('electron-updater', () => ({
   autoUpdater: mockAutoUpdater,
 }));
 
-vi.mock('../../src/electron/handlers/simpleUpdateHandlers', () => ({
-  registerSimpleUpdateHandlers: vi.fn().mockResolvedValue(undefined),
-  cleanupUpdateHandlers: vi.fn(),
-}));
-
 // ── Phase 9: Service Mocks ────────────────────────────────────────────────────
 vi.mock('../../src/services/SecureStorageService', () => ({
   SecureStorageService: vi.fn().mockImplementation(() => ({

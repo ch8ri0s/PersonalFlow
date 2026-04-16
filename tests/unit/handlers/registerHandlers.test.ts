@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('electron', () => ({
   BrowserWindow: vi.fn(),
@@ -46,11 +46,214 @@ vi.mock('../../../src/utils/userSessionManager', () => ({
   },
 }));
 
+// ---------------------------------------------------------------------------
+// Mock IPCHandlerFactory so we can spy on unregisterAll without running the
+// full handler registration stack.  The mock metrics stub satisfies every
+// getMetrics() call inside registerAndLog().
+// ---------------------------------------------------------------------------
+const mockUnregisterAll = vi.fn();
+const mockGetMetrics = vi.fn().mockReturnValue({
+  totalHandlers: 0,
+  registeredChannels: [],
+  rateLimitedChannels: [],
+});
+
+vi.mock('../../../src/electron/handlers/ipcHandlerFactory', () => ({
+  IPCHandlerFactory: class MockIPCHandlerFactory {
+    unregisterAll = mockUnregisterAll;
+    getMetrics = mockGetMetrics;
+    register = vi.fn();
+    handle = vi.fn();
+    unregister = vi.fn();
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// Auto-mock every migrated handler module so their registerXxx functions are
+// no-ops.  This lets registerHandlersWithFactory() complete without needing
+// real services, while keeping the factory wiring logic under test.
+// ---------------------------------------------------------------------------
+vi.mock('../../../src/electron/handlers/migrated/entityHandlers', () => ({
+  registerEntityHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/relationHandlers', () => ({
+  registerRelationHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/searchHandlers', () => ({
+  registerSearchHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/settingsHandlers', () => ({
+  registerSettingsHandlers: vi.fn(),
+}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/contactWorkflowHandlers',
+  () => ({ registerContactWorkflowHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/mergeWorkflowHandlers',
+  () => ({ registerMergeWorkflowHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/importWorkflowHandlers',
+  () => ({ registerImportWorkflowHandlers: vi.fn() })
+);
+vi.mock('../../../src/electron/handlers/migrated/intelligenceHandlers', () => ({
+  registerIntelligenceHandlers: vi.fn(),
+}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/contactIntelligenceHandlers',
+  () => ({ registerContactIntelligenceHandlers: vi.fn() })
+);
+vi.mock('../../../src/electron/handlers/migrated/userHandlers', () => ({
+  registerUserHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/analyticsHandlers', () => ({
+  registerAnalyticsHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/linkedinHandlers', () => ({
+  registerLinkedInHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/macContactHandlers', () => ({
+  registerMacContactHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/aiHandlers', () => ({
+  registerAiHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/aiProviderHandlers', () => ({
+  registerAiProviderHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/systemHandlers', () => ({
+  registerSystemHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/updateHandlers', () => ({
+  registerUpdateHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/metricsHandlers', () => ({
+  registerMetricsHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/networkHandlers', () => ({
+  registerNetworkHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/companyHandlers', () => ({
+  registerCompanyHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/connectorHandlers', () => ({
+  registerConnectorHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/duplicateHandlers', () => ({
+  registerDuplicateHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/mergeHandlers', () => ({
+  registerMergeHandlers: vi.fn(),
+}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/contact/contactDetailHandlers',
+  () => ({ registerContactDetailHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/contact/contactCompanyHandlers',
+  () => ({ registerContactCompanyHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/contact/contactTagHandlers',
+  () => ({ registerContactTagHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/contact/contactBulkOperationsHandlers',
+  () => ({ registerContactBulkOperationsHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/mergeFieldSelectionHandlers',
+  () => ({ registerMergeFieldSelectionHandlers: vi.fn() })
+);
+vi.mock('../../../src/electron/handlers/migrated/suggestionHandlers', () => ({
+  registerSuggestionHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/bookmarkHandlers', () => ({
+  registerBookmarkHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/navigationHandlers', () => ({
+  registerNavigationHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
+  registerPrivacyHandlers: vi.fn(),
+  getSharedAuditLogService: vi.fn().mockReturnValue({}),
+}));
+vi.mock('../../../src/electron/handlers/migrated/exportHandlers', () => ({
+  registerExportHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/activityHandlers', () => ({
+  registerActivityHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/tagHandlers', () => ({
+  registerTagHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/bulkImportHandlers', () => ({
+  registerBulkImportHandlers: vi.fn(),
+}));
+
+// DuplicateGroupRepository and MergeFieldSelectionService are instantiated
+// inside registerPrivacyAndExportHandlers when services.db is truthy.
+vi.mock('../../../src/repositories/DuplicateGroupRepository', () => ({
+  DuplicateGroupRepository: class MockDuplicateGroupRepository {},
+}));
+vi.mock(
+  '../../../src/services/kg/workflows/merge/MergeFieldSelectionService',
+  () => ({
+    MergeFieldSelectionService: class MockMergeFieldSelectionService {},
+  })
+);
+
 describe('shutdownHandlers', () => {
   it('is a no-op when factory is null (calls resolves cleanly)', async () => {
     const { shutdownHandlers } =
       await import('../../../src/electron/handlers/registerHandlers');
     // shutdownHandlers when factory is null should be a no-op
     await expect(shutdownHandlers()).resolves.toBeUndefined();
+  });
+});
+
+describe('shutdownHandlers — with active factory', () => {
+  beforeEach(() => {
+    mockUnregisterAll.mockClear();
+    mockGetMetrics.mockClear();
+    mockGetMetrics.mockReturnValue({
+      totalHandlers: 0,
+      registeredChannels: [],
+      rateLimitedChannels: [],
+    });
+  });
+
+  it('calls unregisterAll() exactly once when factory is populated', async () => {
+    const { registerHandlersWithFactory, shutdownHandlers } =
+      await import('../../../src/electron/handlers/registerHandlers');
+
+    // Minimal services object — all nulls except db (to exercise the
+    // MergeFieldSelection branch) and kgUserService (to skip userSession init).
+    const mockServices = {
+      db: { prepare: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    const mockWindow = {} as any;
+
+    await registerHandlersWithFactory(mockServices, mockWindow);
+    await shutdownHandlers();
+
+    expect(mockUnregisterAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call unregisterAll() a second time after factory is cleared', async () => {
+    const { registerHandlersWithFactory, shutdownHandlers } =
+      await import('../../../src/electron/handlers/registerHandlers');
+
+    const mockServices = { db: null, kgUserService: null } as any;
+    const mockWindow = {} as any;
+
+    await registerHandlersWithFactory(mockServices, mockWindow);
+    await shutdownHandlers(); // first call — populates then clears factory
+    await shutdownHandlers(); // second call — factory is now null, must be a no-op
+
+    expect(mockUnregisterAll).toHaveBeenCalledTimes(1);
   });
 });

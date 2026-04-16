@@ -53,16 +53,12 @@ import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingSe
 import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
 // LinkedInService removed — now managed by LinkedInPlugin (Story 35.1)
+// Apple Contacts services removed — now managed by AppleContactsPlugin (Story 36.1)
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 import type { PostHogService } from '../../services/kg/integrations/PostHogService';
-import type { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
-import type { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
-import type { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
-import type { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
 import type { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import type { NetworkStatusService } from '../../services/NetworkStatusService';
 import type { OfflineQueueService } from '../../services/OfflineQueueService';
-import type { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 
 import type { CSVParserService } from '../../services/kg/workflows/CSVParserService';
 import type { ColumnMappingService } from '../../services/kg/workflows/ColumnMappingService';
@@ -161,16 +157,12 @@ export interface IntelligenceServices {
 export interface IntegrationServices {
   // Gmail is managed by GmailPlugin via PluginRegistry (Story 34.2)
   // LinkedIn is managed by LinkedInPlugin via PluginRegistry (Story 35.1)
+  // Apple Contacts is managed by AppleContactsPlugin via PluginRegistry (Story 36.1)
   opikService: OpikService;
   postHogService: PostHogService;
-  appleSyncService: AppleContactsSyncService;
-  macContactsChangeService: MacContactsChangeService;
-  writeBackQueueService: WriteBackQueueService;
-  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
-  autoSyncScheduler: AppleContactsAutoSyncScheduler;
   pluginRegistry: PluginRegistry;
 }
 

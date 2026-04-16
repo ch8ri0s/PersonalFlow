@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerMacContactHandlers } from '../../../src/electron/handlers/migrated/macContactHandlers';
+import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 

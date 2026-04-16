@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { WriteBackQueueService } from '../../../src/services/kg/integrations/WriteBackQueueService';
+import { WriteBackQueueService } from '../../../src/plugins/apple-contacts/services/WriteBackQueueService';
 import type {
   WriteBackQueueRepository,
   WriteBackEntry,
   WriteBackQueueStats,
-} from '../../../src/repositories/WriteBackQueueRepository';
-import type { AppleSyncStateRepository } from '../../../src/repositories/AppleSyncStateRepository';
+} from '../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
+import type { AppleSyncStateRepository } from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { SyncState } from '../../../src/types/sync';
 
 // Mock logger

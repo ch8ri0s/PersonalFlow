@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Integration Services Initialization
- * Gmail, LinkedIn, Opik, PostHog, Apple Contacts
+ * Gmail, LinkedIn, Apple Contacts (via PluginRegistry), Opik, PostHog
  */
 
 import { logger } from '../../utils/logger';
@@ -17,24 +17,15 @@ import type { SettingsService } from '../../services/kg/SettingsService';
 
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
-import { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
-import { MacContactsChangeDetector } from '../../services/kg/integrations/MacContactsChangeDetector';
-import { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
-import { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
-import { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
-import { ChangeQueueRepository } from '../../repositories/ChangeQueueRepository';
-import { WriteBackQueueRepository } from '../../repositories/WriteBackQueueRepository';
-import { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
-import { PlatformChecker } from '../../utils/PlatformChecker';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
-import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 import { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import { createPluginContext } from '../../plugins/core/PluginContextFactory';
 import { GmailPlugin } from '../../plugins/gmail/index';
 import { LinkedInPlugin } from '../../plugins/linkedin/index';
+import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
 import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
@@ -83,14 +74,9 @@ export async function initializeIntegrationServices(
 ): Promise<{
   opikService: OpikService;
   postHogService: PostHogService;
-  appleSyncService: AppleContactsSyncService;
-  macContactsChangeService: MacContactsChangeService;
-  writeBackQueueService: WriteBackQueueService;
-  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
-  autoSyncScheduler: AppleContactsAutoSyncScheduler;
   pluginRegistry: PluginRegistry;
 }> {
   const {
@@ -103,54 +89,9 @@ export async function initializeIntegrationServices(
     activityRegistryService,
   } = dependencies;
 
-  // --- Story 34.2/35.1: Gmail and LinkedIn migrated to PluginRegistry ---
-  // Apple Contacts remains directly constructed here (Story 36.x).
+  // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
   const opikService = new OpikService(kgEntityService, kgSettingsService);
   const postHogService = new PostHogService();
-  const appleSyncService = new AppleContactsSyncService(
-    db,
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    transactionManager,
-    new PlatformChecker()
-  );
-  appleSyncService.setSettingsService(kgSettingsService);
-  // Story 9-2: Change detection services
-  const appleSyncStateRepo = new AppleSyncStateRepository(db);
-  const changeQueueRepo = new ChangeQueueRepository(db);
-  const changeDetector = new MacContactsChangeDetector(
-    (appleSyncService as any).getMacContactsBridge?.() || {
-      getChanges: async () => ({ contacts: [], deletes: [] }),
-    },
-    appleSyncStateRepo,
-    changeQueueRepo
-  );
-  const macContactsChangeService = new MacContactsChangeService({
-    changeDetector,
-    changeQueueRepo,
-    syncStateRepo: appleSyncStateRepo,
-    entityService: kgEntityService as any,
-    relationshipService: kgRelationshipService as any,
-  });
-
-  // Story 9-5: Auto-sync scheduler
-  const autoSyncScheduler = new AppleContactsAutoSyncScheduler({
-    changeService: macContactsChangeService,
-    settingsService: kgSettingsService as any,
-    syncService: appleSyncService as any,
-  });
-
-  // Story 9-3: Write-back and conflict services
-  const writeBackQueueRepo = new WriteBackQueueRepository(db);
-  const writeBackQueueService = new WriteBackQueueService(
-    writeBackQueueRepo,
-    appleSyncStateRepo
-  );
-  const conflictDetectionService = new ConflictDetectionService(
-    kgEntityService as any,
-    appleSyncStateRepo
-  );
 
   const navigationTrackingService = new NavigationTrackingService(db);
 
@@ -160,7 +101,6 @@ export async function initializeIntegrationServices(
 
   await Promise.all([
     opikService.initialize(),
-    appleSyncService.initialize(),
     navigationTrackingService.initialize(),
   ]);
 
@@ -168,14 +108,12 @@ export async function initializeIntegrationServices(
   networkStatusService.start();
   offlineQueueService.start();
 
-  // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
-  await autoSyncScheduler.start();
-
-  // Story 34-2/35-1: Plugin registry — Gmail and LinkedIn are registered plugins.
-  // plugin.{name}.enabled (defaults to true when no setting exists) controls loading.
+  // Story 34-2/35-1/36-1: Plugin registry — Gmail, LinkedIn, and Apple Contacts
+  // are registered plugins. plugin.{name}.enabled (defaults to true) controls loading.
   const pluginRegistry = new PluginRegistry();
   pluginRegistry.register(new GmailPlugin());
   pluginRegistry.register(new LinkedInPlugin());
+  pluginRegistry.register(new AppleContactsPlugin());
 
   let auditLogService:
     | import('../../services/kg/privacy/AuditLogService').AuditLogService
@@ -205,20 +143,15 @@ export async function initializeIntegrationServices(
   );
 
   logger.info(
-    'Integration services initialized: GmailPlugin, LinkedInPlugin, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
     opikService,
     postHogService,
-    appleSyncService,
-    macContactsChangeService,
-    writeBackQueueService,
-    conflictDetectionService,
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
-    autoSyncScheduler,
     pluginRegistry,
   };
 }

@@ -216,24 +216,20 @@ describe('toLegacyServices', () => {
       expect(legacy.postHogAnalyticsService).toBe(mockPostHogService);
     });
 
-    it('maps appleSyncService', () => {
-      expect(legacy.appleSyncService).toBe(mockAppleSyncService);
+    it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.appleSyncService).toBeNull();
     });
 
-    it('maps macContactsChangeService', () => {
-      expect(legacy.macContactsChangeService).toBe(
-        mockMacContactsChangeService
-      );
+    it('maps macContactsChangeService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.macContactsChangeService).toBeNull();
     });
 
-    it('maps writeBackQueueService', () => {
-      expect(legacy.writeBackQueueService).toBe(mockWriteBackQueueService);
+    it('maps writeBackQueueService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.writeBackQueueService).toBeNull();
     });
 
-    it('maps conflictDetectionService', () => {
-      expect(legacy.conflictDetectionService).toBe(
-        mockConflictDetectionService
-      );
+    it('maps conflictDetectionService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.conflictDetectionService).toBeNull();
     });
 
     it('maps navigationTrackingService', () => {
@@ -250,8 +246,8 @@ describe('toLegacyServices', () => {
       expect(legacy.offlineQueueService).toBe(mockOfflineQueueService);
     });
 
-    it('maps autoSyncScheduler', () => {
-      expect(legacy.autoSyncScheduler).toBe(mockAutoSyncScheduler);
+    it('maps autoSyncScheduler to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.autoSyncScheduler).toBeNull();
     });
 
     it('maps pluginRegistry', () => {

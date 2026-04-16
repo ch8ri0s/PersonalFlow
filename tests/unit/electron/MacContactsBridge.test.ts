@@ -13,7 +13,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 // Lazy import after mocks
-import { MacContactsBridge } from '../../../src/electron/services/MacContactsBridge';
+import { MacContactsBridge } from '../../../src/plugins/apple-contacts/native/MacContactsBridge';
 
 function createMockProcess() {
   const events: Record<string, Function[]> = {};

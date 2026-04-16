@@ -446,14 +446,7 @@ export async function shutdownServices(): Promise<void> {
     // Phase 0: Shutdown AI Process Manager first (independent worker process)
     await shutdownAIProcessManager(services);
 
-    // Phase 0.5: Shutdown MacContactsBridge helper process
-    try {
-      const { MacContactsBridge } =
-        await import('./services/MacContactsBridge');
-      await MacContactsBridge.getInstance().disable();
-    } catch {
-      // Ignore - bridge may not have been initialized
-    }
+    // Phase 0.5: MacContactsBridge shutdown is handled by AppleContactsPlugin.onUnload() (Story 36.1)
 
     // Phase 1: Shutdown integration services (depend on KG services)
     await shutdownIntegrationServices(services);

@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
   getMacContactsBridge: vi.fn(() => ({
     getPermissionStatus: vi
       .fn()
@@ -39,7 +39,7 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: vi.fn(() => mockSwiftBridge),
   },
@@ -54,7 +54,7 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 
 /**
  * Create a minimal mock DB (still needed for AppleSyncStateRepository in constructor)

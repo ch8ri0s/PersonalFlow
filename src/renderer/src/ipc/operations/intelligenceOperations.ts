@@ -281,4 +281,90 @@ export interface AIHardwareOperations {
    * Channel: ai:getPendingHardwareRecommendation
    */
   getPendingHardwareRecommendation: () => Promise<ServiceResult<unknown>>;
+
+  // ── AI Provider Operations (Story 29.4) ──
+
+  /**
+   * Save an API key for a cloud AI provider
+   * Channel: ai:saveApiKey
+   */
+  saveApiKey: (params: {
+    provider: 'anthropic' | 'openai' | 'mistral';
+    apiKey: string;
+  }) => Promise<ServiceResult<null>>;
+
+  /**
+   * Check which providers have API keys configured
+   * Channel: ai:hasApiKey
+   */
+  hasApiKey: () => Promise<
+    ServiceResult<{ anthropic: boolean; openai: boolean; mistral: boolean }>
+  >;
+
+  /**
+   * Delete an API key for a cloud AI provider
+   * Channel: ai:deleteApiKey
+   */
+  deleteApiKey: (params: {
+    provider: 'anthropic' | 'openai' | 'mistral';
+  }) => Promise<ServiceResult<null>>;
+
+  /**
+   * Get a masked version of an API key for display
+   * Channel: ai:getMaskedApiKey
+   */
+  getMaskedApiKey: (params: {
+    provider: 'anthropic' | 'openai' | 'mistral';
+  }) => Promise<ServiceResult<{ maskedKey: string | null }>>;
+
+  /**
+   * Test connection to a cloud AI provider
+   * Channel: ai:testConnection
+   */
+  testConnection: (params: {
+    provider: 'anthropic' | 'openai' | 'mistral';
+    apiKey: string;
+  }) => Promise<
+    ServiceResult<{
+      connected: boolean;
+      modelName?: string;
+      error?: string;
+    }>
+  >;
+
+  /**
+   * Get local model info (enhanced v2 with size and deletion status)
+   * Channel: ai:getLocalModelInfoV2
+   */
+  getLocalModelInfoV2: () => Promise<
+    ServiceResult<{
+      installed: boolean;
+      sizeBytes: number;
+      cachePath: string;
+      modelId: string;
+    }>
+  >;
+
+  /**
+   * Delete the local text generation model
+   * Channel: ai:deleteLocalModel
+   */
+  deleteLocalModel: () => Promise<
+    ServiceResult<{
+      sizeBytesFreed: number;
+      fallbackProvider: string;
+    }>
+  >;
+
+  /**
+   * Re-download the local text generation model
+   * Channel: ai:redownloadLocalModel
+   */
+  redownloadLocalModel: () => Promise<ServiceResult<{ message: string }>>;
+
+  /**
+   * Reset token usage counters
+   * Channel: ai:resetUsage
+   */
+  resetUsage: () => Promise<ServiceResult<null>>;
 }

@@ -33,6 +33,8 @@ import type {
   InsightGeneration,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
+import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
+import type { SettingsService } from './SettingsService';
 import type {
   QueueStatus,
   ProgressListener,
@@ -74,7 +76,11 @@ export class IntelligenceServiceFacade extends BaseService {
     private validatorService?: StructuredOutputValidator, // Optional validator service
     private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
     private auditLogService?: AuditLogService,
-    private entityRepository?: IEntityRepository
+    private entityRepository?: IEntityRepository,
+    llmDeps?: {
+      llmRegistry?: LLMProviderRegistry;
+      settingsService?: SettingsService;
+    }
   ) {
     super('IntelligenceService', db as any);
 
@@ -93,6 +99,8 @@ export class IntelligenceServiceFacade extends BaseService {
       htmlParserService,
       validatorService,
       suggestionService,
+      llmRegistry: llmDeps?.llmRegistry,
+      settingsService: llmDeps?.settingsService,
     });
 
     this.relationshipInferenceService = new RelationshipInferenceService(
@@ -105,7 +113,11 @@ export class IntelligenceServiceFacade extends BaseService {
       db,
       entityService,
       searchService,
-      aiProvider
+      aiProvider,
+      {
+        llmRegistry: llmDeps?.llmRegistry,
+        settingsService: llmDeps?.settingsService,
+      }
     );
 
     this.insightsService = new InsightsService(

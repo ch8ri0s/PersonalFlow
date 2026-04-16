@@ -32,6 +32,7 @@ import { registerLinkedInHandlers } from './migrated/linkedinHandlers';
 // Gmail handlers are registered by GmailPlugin via PluginRegistry (Story 34.2)
 import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
+import { registerAiProviderHandlers } from './migrated/aiProviderHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 import { registerUpdateHandlers } from './migrated/updateHandlers';
 import { registerMetricsHandlers } from './migrated/metricsHandlers';
@@ -186,6 +187,12 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('AI handlers', factory, registerAiHandlers, services);
+  registerAndLog(
+    'AI provider handlers',
+    factory,
+    registerAiProviderHandlers,
+    services
+  );
   registerAndLog(
     'System handlers',
     factory,

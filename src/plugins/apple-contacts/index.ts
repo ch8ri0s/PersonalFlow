@@ -39,6 +39,7 @@ export class AppleContactsPlugin implements IConnectorPlugin {
   private _writeBackQueueService: WriteBackQueueService | null = null;
   private _conflictDetectionService: ConflictDetectionService | null = null;
   private _autoSyncScheduler: AppleContactsAutoSyncScheduler | null = null;
+  private _connector: AppleContactsConnector | null = null;
   private registeredChannels: string[] = [];
 
   /** Exposed for service manager compatibility. Null when plugin is unloaded. */
@@ -69,12 +70,20 @@ export class AppleContactsPlugin implements IConnectorPlugin {
 
     // Cast to ElectronConnectorContext to access Electron-specific dependencies
     const ctx = context as ElectronConnectorContext;
+
+    // Database is required — fail fast if missing rather than crashing later
+    if (!ctx.db) {
+      throw new Error(
+        'AppleContactsPlugin requires ctx.db (IDatabaseAccess). Cannot load without database access.'
+      );
+    }
+    const db = ctx.db;
+
     this.context = ctx;
 
     logger.info('Apple Contacts plugin loading...');
 
     // Construct repositories using context.db
-    const db = ctx.db!;
     const appleSyncStateRepo = new AppleSyncStateRepository(db);
     const changeQueueRepo = new ChangeQueueRepository(db);
     const writeBackQueueRepo = new WriteBackQueueRepository(db);
@@ -91,11 +100,15 @@ export class AppleContactsPlugin implements IConnectorPlugin {
     this._appleSyncService.setSettingsService(ctx.settingsService);
     this._appleSyncService.setWriteBackRepo(writeBackQueueRepo);
 
-    // Construct change detection services
+    // Construct change detection services — bridge must be available on darwin
+    const bridge = (this._appleSyncService as any).getMacContactsBridge?.();
+    if (!bridge) {
+      throw new Error(
+        'AppleContactsPlugin: MacContactsBridge unavailable on macOS — cannot construct change detector'
+      );
+    }
     const changeDetector = new MacContactsChangeDetector(
-      (this._appleSyncService as any).getMacContactsBridge?.() || {
-        getChanges: async () => ({ contacts: [], deletes: [] }),
-      },
+      bridge,
       appleSyncStateRepo,
       changeQueueRepo
     );
@@ -124,33 +137,75 @@ export class AppleContactsPlugin implements IConnectorPlugin {
       syncService: this._appleSyncService as any,
     });
 
-    // Initialize and start services
-    await this._appleSyncService.initialize();
-    await this._autoSyncScheduler.start();
+    // From here on, partial failures must roll back registrations + state.
+    try {
+      // Initialize and start services
+      await this._appleSyncService.initialize();
+      await this._autoSyncScheduler.start();
 
-    // Register AppleContactsConnector on the ConnectorRegistry
-    const connector = new AppleContactsConnector(this._appleSyncService);
-    ctx.connectorRegistry.register(connector);
+      // Register AppleContactsConnector on the ConnectorRegistry
+      this._connector = new AppleContactsConnector(this._appleSyncService);
+      ctx.connectorRegistry.register(this._connector);
 
-    // Build a minimal Services-compatible adapter for the handler API
-    const services = this.buildServicesAdapter(ctx);
+      // Build a minimal Services-compatible adapter for the handler API
+      const services = this.buildServicesAdapter(ctx);
 
-    // Register all macContacts:* IPC handlers via the factory
-    const beforeCount = ctx.ipcFactory.getMetrics().totalHandlers;
-    registerMacContactHandlers(ctx.ipcFactory, services);
-    this.registeredChannels.push(...this.getMacContactChannels());
+      // Register all macContacts:* IPC handlers via the factory.
+      // Capture actual registered channel names dynamically to avoid drift.
+      const beforeChannels = new Set<string>(
+        ctx.ipcFactory.getMetrics().registeredChannels as string[]
+      );
+      registerMacContactHandlers(ctx.ipcFactory, services);
+      const afterChannels = ctx.ipcFactory.getMetrics()
+        .registeredChannels as string[];
+      this.registeredChannels = afterChannels.filter(
+        (c) => !beforeChannels.has(c)
+      );
 
-    const handlerCount =
-      ctx.ipcFactory.getMetrics().totalHandlers - beforeCount;
-    logger.info(
-      `Apple Contacts plugin loaded -- ${handlerCount} IPC channels registered`
-    );
+      logger.info(
+        `Apple Contacts plugin loaded -- ${this.registeredChannels.length} IPC channels registered`
+      );
+    } catch (error) {
+      logger.error('Apple Contacts plugin onLoad failed, rolling back', {
+        error,
+      });
+      await this.rollbackLoad(ctx);
+      throw error;
+    }
+  }
+
+  /** Rollback partial state if onLoad fails after any registration. */
+  private async rollbackLoad(ctx: ElectronConnectorContext): Promise<void> {
+    try {
+      for (const channel of this.registeredChannels) {
+        ctx.ipcFactory.unregister(channel);
+      }
+      if (this._connector) {
+        ctx.connectorRegistry.unregister(this._connector.metadata.name);
+      }
+      if (this._autoSyncScheduler) {
+        this._autoSyncScheduler.stop();
+      }
+    } catch (cleanupError) {
+      logger.warn('Apple Contacts plugin rollback encountered errors', {
+        cleanupError,
+      });
+    } finally {
+      this._appleSyncService = null;
+      this._macContactsChangeService = null;
+      this._writeBackQueueService = null;
+      this._conflictDetectionService = null;
+      this._autoSyncScheduler = null;
+      this._connector = null;
+      this.registeredChannels = [];
+      this.context = null;
+    }
   }
 
   async onUnload(): Promise<void> {
     logger.info('Apple Contacts plugin unloading...');
 
-    // Stop auto-sync scheduler
+    // Stop auto-sync scheduler (synchronous per scheduler.stop(): void signature)
     if (this._autoSyncScheduler) {
       this._autoSyncScheduler.stop();
     }
@@ -160,15 +215,18 @@ export class AppleContactsPlugin implements IConnectorPlugin {
       for (const channel of this.registeredChannels) {
         this.context.ipcFactory.unregister(channel);
       }
-      // Deregister connector from ConnectorRegistry
-      this.context.connectorRegistry.unregister(this.name);
+      // Deregister connector using its registered metadata.name (not plugin name —
+      // connector registers as 'apple_contacts' while plugin is 'apple-contacts').
+      if (this._connector) {
+        this.context.connectorRegistry.unregister(this._connector.metadata.name);
+      }
     }
 
     // Shutdown MacContactsBridge helper process
     try {
       await MacContactsBridge.getInstance().disable();
-    } catch {
-      // Non-fatal: bridge may not have been started
+    } catch (error) {
+      logger.warn('MacContactsBridge.disable() failed on unload', { error });
     }
 
     this._appleSyncService = null;
@@ -176,6 +234,7 @@ export class AppleContactsPlugin implements IConnectorPlugin {
     this._writeBackQueueService = null;
     this._conflictDetectionService = null;
     this._autoSyncScheduler = null;
+    this._connector = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -211,7 +270,16 @@ export class AppleContactsPlugin implements IConnectorPlugin {
     }
   }
 
-  /** Build a minimal Services-shaped adapter for legacy handler functions. */
+  /**
+   * Build a minimal Services-shaped adapter for legacy handler functions.
+   *
+   * macContactHandlers.ts accesses exactly these six fields:
+   *   appleSyncService, macContactsChangeService, writeBackQueueService,
+   *   conflictDetectionService, autoSyncScheduler, kgSettingsService.
+   *
+   * Anything else must be added to this contract — silent `undefined` from
+   * `as unknown as Services` casts is how partial-adapter bugs hide.
+   */
   private buildServicesAdapter(ctx: ElectronConnectorContext): Services {
     return {
       appleSyncService: this._appleSyncService,
@@ -219,41 +287,8 @@ export class AppleContactsPlugin implements IConnectorPlugin {
       writeBackQueueService: this._writeBackQueueService,
       conflictDetectionService: this._conflictDetectionService,
       autoSyncScheduler: this._autoSyncScheduler,
-      kgSettingsService: ctx.settingsService as any,
-      kgEntityService: ctx.entityService as any,
-      kgRelationshipService: ctx.relationshipService as any,
-      kgSearchService: ctx.searchService as any,
-      db: ctx.db,
-      // All other fields null -- handlers only access Apple Contacts-related services
+      kgSettingsService: ctx.settingsService,
     } as unknown as Services;
   }
 
-  /** All IPC channels registered by this plugin. */
-  private getMacContactChannels(): string[] {
-    return [
-      'macContacts:getStatus',
-      'macContacts:getPermissionStatus',
-      'macContacts:viewContacts',
-      'macContacts:requestPermission',
-      'macContacts:import',
-      'macContacts:sync',
-      'macContacts:syncContactToApple',
-      'macContacts:getSyncStates',
-      'macContacts:resetAllImports',
-      'macContacts:deleteSyncState',
-      'macContacts:setAutoSync',
-      'macContacts:detectChanges',
-      'macContacts:getDetectedChanges',
-      'macContacts:acceptChange',
-      'macContacts:ignoreChange',
-      'macContacts:acceptAllChanges',
-      'macContacts:getChangeStats',
-      'macContacts:getWriteBackStatus',
-      'macContacts:processWriteBackQueue',
-      'macContacts:getConflicts',
-      'macContacts:resolveConflict',
-      'macContacts:resolveAllConflicts',
-      'macContacts:retryFailedWriteBacks',
-    ];
-  }
 }

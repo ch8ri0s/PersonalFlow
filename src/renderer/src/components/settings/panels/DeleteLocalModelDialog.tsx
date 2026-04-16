@@ -23,7 +23,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from '../../../ui';
-import { formatBytes } from './AIProvidersPanel';
+import { formatBytes } from './AIProvidersPanel.types';
 
 interface DeleteLocalModelDialogProps {
   open: boolean;

@@ -7,8 +7,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Eye,
-  EyeOff,
   Loader2,
   Download,
   Cpu,
@@ -25,7 +23,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
   Label,
   Separator,
   Switch,
@@ -40,310 +37,23 @@ import {
 } from '../../../ui';
 import { aiClient, settingsClient } from '../../../ipc/clients';
 import DeleteLocalModelDialog from './DeleteLocalModelDialog';
+import type {
+  ProviderName,
+  ProviderState,
+  TokenUsage,
+  AIProvidersPanelProps,
+} from './AIProvidersPanel.types';
+import {
+  PROVIDER_LABELS,
+  ALL_PROVIDERS,
+  createInitialProviderState,
+  formatBytes,
+} from './AIProvidersPanel.types';
+import { ProviderCard } from './ProviderCard';
+import { UsageCard } from './UsageCard';
 
-// ── Types ──
-
-type ProviderName = 'anthropic' | 'openai' | 'mistral';
-
-interface ProviderState {
-  hasKey: boolean;
-  maskedKey: string | null;
-  showKey: boolean;
-  pendingKey: string;
-  testing: boolean;
-  testResult: { connected: boolean; modelName?: string; error?: string } | null;
-}
-
-interface TokenUsage {
-  anthropic: { prompt: number; completion: number };
-  openai: { prompt: number; completion: number };
-  mistral: { prompt: number; completion: number };
-  resetDate: string | null;
-}
-
-export interface AIProvidersPanelProps {
-  showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
-  'data-testid'?: string;
-}
-
-// ── Helpers ──
-
-export function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
-}
-
-const PROVIDER_LABELS: Record<ProviderName, string> = {
-  anthropic: 'settings.aiProviders.cloud.anthropic',
-  openai: 'settings.aiProviders.cloud.openai',
-  mistral: 'settings.aiProviders.cloud.mistral',
-};
-
-const ALL_PROVIDERS: ProviderName[] = ['anthropic', 'openai', 'mistral'];
-
-function createInitialProviderState(): ProviderState {
-  return {
-    hasKey: false,
-    maskedKey: null,
-    showKey: false,
-    pendingKey: '',
-    testing: false,
-    testResult: null,
-  };
-}
-
-// ── Provider Card Sub-Component ──
-
-interface ProviderCardProps {
-  provider: ProviderName;
-  state: ProviderState;
-  onKeyChange: (provider: ProviderName, key: string) => void;
-  onToggleShow: (provider: ProviderName) => void;
-  onTestConnection: (provider: ProviderName) => void;
-  onSaveKey: (provider: ProviderName) => void;
-  onDeleteKey: (provider: ProviderName) => void;
-}
-
-const ProviderCard: React.FC<ProviderCardProps> = ({
-  provider,
-  state,
-  onKeyChange,
-  onToggleShow,
-  onTestConnection,
-  onSaveKey,
-  onDeleteKey,
-}) => {
-  const { t } = useTranslation();
-  const testId = `ai-providers-${provider}`;
-
-  return (
-    <div className="space-y-3" data-testid={testId}>
-      <div className="flex items-center justify-between">
-        <Label className="text-sm font-medium">
-          {t(PROVIDER_LABELS[provider])}
-        </Label>
-        <Badge
-          variant={state.hasKey ? 'default' : 'secondary'}
-          data-testid={`${testId}-status`}
-        >
-          {state.hasKey
-            ? t('settings.aiProviders.cloud.keyConfigured')
-            : t('settings.aiProviders.cloud.keyNotConfigured')}
-        </Badge>
-      </div>
-
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Input
-            type={state.showKey ? 'text' : 'password'}
-            value={
-              state.pendingKey ||
-              (state.hasKey && !state.showKey ? state.maskedKey || '' : '')
-            }
-            onChange={(e) => onKeyChange(provider, e.target.value)}
-            placeholder={t('settings.aiProviders.cloud.apiKeyPlaceholder')}
-            className="pr-10"
-            data-testid={`${testId}-key-input`}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="absolute right-0 top-0 h-full px-3 py-2"
-            onClick={() => onToggleShow(provider)}
-            aria-label={
-              state.showKey
-                ? t('settings.aiProviders.cloud.hideKey')
-                : t('settings.aiProviders.cloud.showKey')
-            }
-            data-testid={`${testId}-toggle-key`}
-          >
-            {state.showKey ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
-          </Button>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!state.pendingKey || state.testing}
-          onClick={() => onTestConnection(provider)}
-          data-testid={`${testId}-test-btn`}
-        >
-          {state.testing ? (
-            <>
-              <Loader2
-                className="h-4 w-4 animate-spin mr-1"
-                aria-hidden="true"
-              />
-              {t('settings.aiProviders.cloud.testing')}
-            </>
-          ) : (
-            t('settings.aiProviders.cloud.testConnection')
-          )}
-        </Button>
-      </div>
-
-      {state.testResult && (
-        <div
-          className="flex items-center gap-2 text-sm"
-          data-testid={`${testId}-test-result`}
-        >
-          {state.testResult.connected ? (
-            <>
-              <CheckCircle2
-                className="h-4 w-4 text-green-600"
-                aria-hidden="true"
-              />
-              <span className="text-green-600">
-                {t('settings.aiProviders.cloud.connected')}
-                {state.testResult.modelName && (
-                  <span className="ml-1 text-muted-foreground">
-                    (
-                    {t('settings.aiProviders.cloud.modelName', {
-                      model: state.testResult.modelName,
-                    })}
-                    )
-                  </span>
-                )}
-              </span>
-            </>
-          ) : (
-            <>
-              <XCircle className="h-4 w-4 text-red-600" aria-hidden="true" />
-              <span className="text-red-600">
-                {state.testResult.error ||
-                  t('settings.aiProviders.cloud.connectionFailed')}
-              </span>
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="flex gap-2 justify-end">
-        {state.pendingKey && state.testResult?.connected && (
-          <Button
-            size="sm"
-            onClick={() => onSaveKey(provider)}
-            data-testid={`${testId}-save-btn`}
-          >
-            {t('settings.aiProviders.cloud.saveKey')}
-          </Button>
-        )}
-        {state.hasKey && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onDeleteKey(provider)}
-            data-testid={`${testId}-delete-btn`}
-          >
-            {t('settings.aiProviders.cloud.deleteKey')}
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t('settings.aiProviders.cloud.keySecureNote')}
-      </p>
-    </div>
-  );
-};
-
-// ── Token Usage Card Sub-Component ──
-
-interface UsageCardProps {
-  usage: TokenUsage;
-  onReset: () => void;
-  testIdBase: string;
-}
-
-const UsageCard: React.FC<UsageCardProps> = ({
-  usage,
-  onReset,
-  testIdBase,
-}) => {
-  const { t } = useTranslation();
-  const totalAll = ALL_PROVIDERS.reduce(
-    (sum, p) => sum + usage[p].prompt + usage[p].completion,
-    0
-  );
-
-  return (
-    <Card data-testid={`${testIdBase}-usage`}>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-sm font-medium">
-              {t('settings.aiProviders.usage.title')}
-            </CardTitle>
-            <CardDescription className="text-xs">
-              {t('settings.aiProviders.usage.description')}
-            </CardDescription>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onReset}
-            data-testid={`${testIdBase}-usage-reset`}
-          >
-            {t('settings.aiProviders.usage.resetUsage')}
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {ALL_PROVIDERS.map((provider) => {
-            const u = usage[provider];
-            const total = u.prompt + u.completion;
-            if (total === 0) return null;
-            return (
-              <div
-                key={provider}
-                className="space-y-1"
-                data-testid={`${testIdBase}-usage-${provider}`}
-              >
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">
-                    {t(PROVIDER_LABELS[provider])}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {total.toLocaleString()}{' '}
-                    {t('settings.aiProviders.usage.totalTokens')}
-                  </span>
-                </div>
-                <div className="flex gap-4 text-xs text-muted-foreground">
-                  <span>
-                    {t('settings.aiProviders.usage.promptTokens')}:{' '}
-                    {u.prompt.toLocaleString()}
-                  </span>
-                  <span>
-                    {t('settings.aiProviders.usage.completionTokens')}:{' '}
-                    {u.completion.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-          {totalAll === 0 && (
-            <p className="text-sm text-muted-foreground">
-              {t('settings.aiProviders.usage.noUsage')}
-            </p>
-          )}
-          {usage.resetDate && (
-            <p className="text-xs text-muted-foreground">
-              {t('settings.aiProviders.usage.lastReset', {
-                date: new Date(usage.resetDate).toLocaleDateString(),
-              })}
-            </p>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
+export type { AIProvidersPanelProps } from './AIProvidersPanel.types';
+export { formatBytes } from './AIProvidersPanel.types';
 
 // ── Main Panel ──
 

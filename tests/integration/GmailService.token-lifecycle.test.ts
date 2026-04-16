@@ -678,7 +678,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   // ──────────────────────────────────────────────────────────────────
   describe('Integration entity reuse on re-auth', () => {
     it('should reuse existing Integration entity instead of creating a new one', async () => {
-      await gmailService.initialize();
+      // NOTE: GmailService no longer exposes initialize() — lazy init happens inside methods
 
       // Simulate existing integration in KG
       (mockEntityService.queryEntities as any).mockResolvedValueOnce({
@@ -709,7 +709,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should create new Integration entity when none exists', async () => {
-      await gmailService.initialize();
+      // NOTE: GmailService no longer exposes initialize() — lazy init happens inside methods
 
       // No existing integration
       (mockEntityService.queryEntities as any).mockResolvedValueOnce({
@@ -730,7 +730,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     });
 
     it('should store tokens under the reused integration ID', async () => {
-      await gmailService.initialize();
+      // NOTE: GmailService no longer exposes initialize() — lazy init happens inside methods
 
       // Existing integration
       (mockEntityService.queryEntities as any).mockResolvedValueOnce({

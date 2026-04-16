@@ -129,11 +129,18 @@ function registerIntelligenceHandlersGroup(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
-  const beforeCount = factory.getMetrics().totalHandlers;
-  registerIntelligenceHandlers(factory, services);
-  registerContactIntelligenceHandlers(factory, services);
-  const count = factory.getMetrics().totalHandlers - beforeCount;
-  logger.info(`  ✓ Intelligence handlers: ${count} channels registered`);
+  registerAndLog(
+    'Intelligence handlers',
+    factory,
+    registerIntelligenceHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact intelligence handlers',
+    factory,
+    registerContactIntelligenceHandlers,
+    services
+  );
   registerAndLog('User handlers', factory, registerUserHandlers, services);
 }
 
@@ -268,12 +275,12 @@ function registerPrivacyAndExportHandlers(
     services
   );
   // Export handlers receive the shared AuditLogService from privacy handlers
-  {
-    const beforeCount = factory.getMetrics().totalHandlers;
-    registerExportHandlers(factory, services, getSharedAuditLogService());
-    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-    logger.info(`  ✓ Export handlers: ${handlerCount} channels registered`);
-  }
+  registerAndLog(
+    'Export handlers',
+    factory,
+    (f, s) => registerExportHandlers(f, s, getSharedAuditLogService()),
+    services
+  );
 
   // Register merge field selection handlers with dependencies (Feature: 004)
   if (services.db) {
@@ -281,15 +288,12 @@ function registerPrivacyAndExportHandlers(
       duplicateGroupRepo: new DuplicateGroupRepository(services.db),
       mergeFieldSelectionService: new MergeFieldSelectionService(),
     };
-    const beforeCount = factory.getMetrics().totalHandlers;
-    registerMergeFieldSelectionHandlers(
+    registerAndLog(
+      'Merge field selection handlers',
       factory,
-      services,
-      mergeFieldSelectionDeps
-    );
-    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-    logger.info(
-      `  ✓ Merge field selection handlers: ${handlerCount} channels registered`
+      (f, s) =>
+        registerMergeFieldSelectionHandlers(f, s, mergeFieldSelectionDeps),
+      services
     );
   }
 }

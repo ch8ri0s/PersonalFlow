@@ -8,11 +8,27 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../../electron/windowManager';
+import type { Entity } from '../../../services/kg/EntityService.types';
 import {
   registerGmailScanHandlers,
   createSuggestionsFromScan,
 } from './gmailScanSuggestions';
 import { registerGmailDataHandlers } from './gmailDataHandlers';
+
+/**
+ * Return the first Gmail Integration entity, or null if none exists.
+ * Centralises the repeated queryEntities + null-check pattern used by all Gmail handlers.
+ */
+async function getGmailIntegration(
+  entityService: Services['kgEntityService']
+): Promise<Entity | null> {
+  const result = await entityService?.queryEntities({
+    type: 'Integration',
+    properties: { provider: 'gmail' },
+  });
+  if (!result?.success || !result.data?.entities?.length) return null;
+  return result.data.entities[0];
+}
 
 interface GmailStatusData {
   connected: boolean;
@@ -35,7 +51,8 @@ interface GmailDisconnectData {
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
   services: Services
-): void {
+): string[] {
+  const channels: string[] = [];
   // Gmail: Get Status
   factory.register({
     channel: 'gmail:getStatus',
@@ -56,16 +73,9 @@ export function registerGmailHandlers(
       }
 
       // Check if Gmail integration entity exists in KG
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      const hasIntegration =
-        integrationResult?.success &&
-        integrationResult.data?.entities?.length > 0;
-
-      if (!hasIntegration) {
+      if (!integration) {
         return {
           success: true,
           data: {
@@ -77,7 +87,6 @@ export function registerGmailHandlers(
       }
 
       // Check OAuth tokens and last scan timestamp in parallel
-      const integration = integrationResult.data.entities[0];
 
       const [authResult, scanTimestampResult] = await Promise.all([
         (async () => {
@@ -119,7 +128,7 @@ export function registerGmailHandlers(
       return {
         success: true,
         data: {
-          connected: hasIntegration,
+          connected: true,
           authenticated: isAuthenticated,
           integration_id: integration.id,
           configured_at: integration.created_at,
@@ -280,22 +289,15 @@ export function registerGmailHandlers(
       const suggestionRepo = services.suggestionRepository;
 
       // Find Gmail integration entity
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return {
           success: true,
           data: { disconnected: false, reason: 'No integration found' },
         };
       }
 
-      const integration = integrationResult.data.entities[0];
       let suggestions_cleared = 0;
       let scan_cancelled = false;
 
@@ -396,29 +398,21 @@ export function registerGmailHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     handler: async () => {
       // Find Gmail integration entity which contains user info
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return {
           success: false,
           error: 'No Gmail integration found',
         };
       }
 
-      const integration = integrationResult.data.entities[0];
-
       return {
         success: true,
         data: {
-          email: integration.properties.user_email,
-          id: integration.properties.user_id,
-          name: integration.properties.user_name,
+          email: integration.properties?.user_email,
+          id: integration.properties?.user_id,
+          name: integration.properties?.user_name,
           integration_id: integration.id,
         },
       };
@@ -441,15 +435,9 @@ export function registerGmailHandlers(
       }
 
       // Get integration ID from settings
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return {
           success: false,
           error: 'No Gmail integration found',
@@ -457,9 +445,7 @@ export function registerGmailHandlers(
       }
 
       // Refresh token through Gmail service
-      const refreshResult = await gmailService.refreshTokens(
-        integrationResult.data.entities[0].id
-      );
+      const refreshResult = await gmailService.refreshTokens(integration.id);
 
       if (refreshResult.success) {
         logger.info('Gmail token refreshed successfully');
@@ -493,22 +479,14 @@ export function registerGmailHandlers(
       }
 
       // Get integration ID from settings
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return {
           success: false,
           error: 'No Gmail integration found',
         };
       }
-
-      const integration = integrationResult.data.entities[0];
 
       // Check if Gmail service has forceReloadCredentials method
       if (gmailService.forceReloadCredentials) {
@@ -550,11 +528,22 @@ export function registerGmailHandlers(
     },
   });
 
+  channels.push(
+    'gmail:getStatus',
+    'gmail:startOAuth',
+    'gmail:completeOAuth',
+    'gmail:disconnect',
+    'gmail:getUserProfile',
+    'gmail:refreshToken',
+    'gmail:forceReloadCredentials'
+  );
+
   // Data handlers (suggestions, emails, events) are in gmailDataHandlers.ts
-  registerGmailDataHandlers(factory, services);
+  channels.push(...registerGmailDataHandlers(factory, services));
 
   // Scan-related handlers are in gmailScanSuggestions.ts
-  registerGmailScanHandlers(factory, services);
+  channels.push(...registerGmailScanHandlers(factory, services));
 
   logger.info('Gmail handlers registered with factory');
+  return channels;
 }

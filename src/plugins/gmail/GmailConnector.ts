@@ -5,10 +5,7 @@
  */
 
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
-import { GmailService } from './services/GmailService';
-import type { EntityService } from '../../services/kg/EntityService.types';
-import type { SettingsService } from '../../services/kg/SettingsService';
-import type { SecureStorage } from '../core/ElectronConnectorContext';
+import type { GmailService } from './services/GmailService';
 import type { ServiceResult } from '../../types/services';
 import type {
   ConnectorMetadata,
@@ -52,17 +49,9 @@ export class GmailConnector extends BaseDataConnector {
     icon: 'gmail',
   };
 
-  constructor(
-    entityService: EntityService,
-    settingsService: SettingsService,
-    secureStorage: SecureStorage
-  ) {
+  constructor(gmailService: GmailService) {
     super();
-    this.gmailService = new GmailService(
-      entityService,
-      settingsService,
-      secureStorage
-    );
+    this.gmailService = gmailService;
   }
 
   /**
@@ -72,9 +61,6 @@ export class GmailConnector extends BaseDataConnector {
     credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
-      // Initialize service if needed
-      await this.gmailService.initialize();
-
       // Start OAuth flow - Google Desktop apps require client_id + client_secret + PKCE
       const result = await this.gmailService.startOAuthFlow({
         client_id: credentials.client_id,
@@ -173,25 +159,13 @@ export class GmailConnector extends BaseDataConnector {
   }
 
   /**
-   * Extract contacts from Gmail data
+   * Gmail contact extraction is handled by GmailScanAdapter (header-based discovery).
+   * The BaseDataConnector.extractContacts path is not used for Gmail — contact discovery
+   * happens via DataSourceScanOrchestrator + GmailScanAdapter, not through this connector.
+   * TODO(Story 34.2): evaluate whether GmailConnector needs People API contact extraction.
    */
   async extractContacts(_data: any[]): Promise<ContactData[]> {
-    try {
-      // Fetch contacts from People API
-      // For now, use the first integration found
-      const isConnected = await this.gmailService.isConnected();
-      if (!isConnected) {
-        return [];
-      }
-
-      // This would require getting the integration ID
-      // For now, return empty array - full implementation would use People API
-      this.logActivity('Extract contacts not yet implemented for Gmail');
-      return [];
-    } catch (error) {
-      this.logError(error as Error);
-      return [];
-    }
+    return [];
   }
 
   /**
@@ -227,20 +201,19 @@ export class GmailConnector extends BaseDataConnector {
   }
 
   /**
-   * Get Gmail API rate limit information
+   * Get Gmail API rate limit information.
+   * TODO(Story 34.2): track actual quota consumption (250 units/user/second).
+   * Returns static placeholder until real tracking is implemented.
    */
   async getRateLimitInfo(
     _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
-    // Gmail API rate limits:
-    // - 250 quota units per user per second
-    // - 1 billion quota units per day
     return {
       success: true,
       data: {
-        remaining: 250, // Would track actual usage
+        remaining: 250,
         limit: 250,
-        resetAt: new Date(Date.now() + 1000), // 1 second window
+        resetAt: new Date(Date.now() + 1000),
         window: '1s',
       },
     };

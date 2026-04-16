@@ -1,6 +1,6 @@
 # Story 23.5: Add CanIRun.ai Link to Hardware Profile
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -21,29 +21,29 @@ so that **I can verify my machine's AI capabilities with an independent, detaile
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Add CanIRun.ai link to HardwareProfileCard (AC: #1, #2, #4)
-  - [ ] 1.1 In `src/renderer/src/components/settings/panels/HardwareProfileCard.tsx`, add a link/button below the hardware info section
-  - [ ] 1.2 Use `window.open('https://www.canirun.ai/model/gemma3-1b')` or IPC `shell:openExternal` to open in system browser
-  - [ ] 1.3 Add external-link icon (use existing lucide-react `ExternalLink` icon)
-  - [ ] 1.4 Add `aria-label` for accessibility (e.g., "Check Gemma 3 1B compatibility on CanIRun.ai (opens in browser)")
+- [x] Task 1: Add CanIRun.ai link to HardwareProfileCard (AC: #1, #2, #4)
+  - [x] 1.1 In `src/renderer/src/components/settings/panels/HardwareProfileCard.tsx`, add a link/button below the hardware info section
+  - [x] 1.2 Use `window.kg.invoke('system:openExternal', ...)` IPC to open in system browser
+  - [x] 1.3 Add external-link icon (lucide-react `ExternalLink` icon)
+  - [x] 1.4 Add `aria-label` for accessibility
 
-- [ ] Task 2: Add CanIRun.ai link to HardwareRecommendationBanner (AC: #5)
-  - [ ] 2.1 In `src/renderer/src/components/ai/HardwareRecommendationBanner.tsx`, add "Check compatibility" link next to the "Download Ollama" button
-  - [ ] 2.2 Same URL and accessibility patterns as Task 1
+- [x] Task 2: Add CanIRun.ai link to HardwareRecommendationBanner (AC: #5)
+  - [x] 2.1 In `src/renderer/src/components/ai/HardwareRecommendationBanner.tsx`, add "Check compatibility" link next to the "Download Ollama" button
+  - [x] 2.2 Same URL and accessibility patterns as Task 1
 
-- [ ] Task 3: i18n (AC: #3)
-  - [ ] 3.1 Add translation keys to `src/renderer/src/i18n/locales/en.json`:
+- [x] Task 3: i18n (AC: #3)
+  - [x] 3.1 Add translation keys to `src/renderer/src/i18n/locales/en.json`:
     - `hardware.canirunLink`: "Check on CanIRun.ai"
     - `hardware.canirunTooltip`: "See detailed hardware compatibility for our AI model"
-  - [ ] 3.2 Add French translations to `src/renderer/src/i18n/locales/fr.json`:
+  - [x] 3.2 Add French translations to `src/renderer/src/i18n/locales/fr.json`:
     - `hardware.canirunLink`: "Vérifier sur CanIRun.ai"
     - `hardware.canirunTooltip`: "Voir la compatibilité matérielle détaillée pour notre modèle IA"
-  - [ ] 3.3 Add keys to `tests/setup/vitest.setup.ts` i18n mock
+  - [x] 3.3 Add keys to `tests/setup/vitest.setup.ts` i18n mock
 
-- [ ] Task 4: Tests (AC: #6)
-  - [ ] 4.1 Update `HardwareProfileCard` tests: verify link renders, verify correct URL on click
-  - [ ] 4.2 Update `HardwareRecommendationBanner` tests: verify link renders alongside Ollama button
-  - [ ] 4.3 Verify `npm run typecheck` and `npm run lint` pass
+- [x] Task 4: Tests (AC: #6)
+  - [x] 4.1 New `HardwareProfileCard` tests (3 tests): link renders, correct URL on click, aria-label present
+  - [x] 4.2 New `HardwareRecommendationBanner` tests (4 tests): link renders alongside Ollama button, correct URL, aria-label, hidden when showRecommendation=false
+  - [x] 4.3 `npm run typecheck` and `npm run lint` pass
 
 ## Dev Notes
 
@@ -97,10 +97,29 @@ PersonalFLOW opens external links via Electron's `shell.openExternal()`. Check h
 
 ### Agent Model Used
 
-{{agent_model_name_version}}
+claude-sonnet-4-6
 
 ### Debug Log References
 
+None — implementation was straightforward.
+
 ### Completion Notes List
 
+- Used `window.kg.invoke('system:openExternal', { url })` pattern (same as existing Ollama download button), not `window.open`
+- Test file import paths required 4 `../` levels (not 5) from `tests/unit/components/ai/` depth
+- Both component files and test files pass typecheck, lint, and all 7 new tests
+
 ### File List
+
+- `src/renderer/src/components/settings/panels/HardwareProfileCard.tsx` — added CanIRun.ai button in HardwareDetails footer
+- `src/renderer/src/components/ai/HardwareRecommendationBanner.tsx` — added CanIRun.ai button before Download Ollama button
+- `src/renderer/src/i18n/locales/en.json` — added `hardware.canirunLink` and `hardware.canirunTooltip`
+- `src/renderer/src/i18n/locales/fr.json` — added French translations for same keys
+- `tests/unit/components/settings/panels/HardwareProfileCard.test.tsx` — new (3 tests)
+- `tests/unit/components/ai/HardwareRecommendationBanner.test.tsx` — new (4 tests)
+
+## Change Log
+
+| Date       | Version | Description                                                                 | Author    |
+| ---------- | ------- | --------------------------------------------------------------------------- | --------- |
+| 2026-04-15 | 1.0     | Initial implementation — CanIRun.ai link added to both hardware UI surfaces | Dev Agent |

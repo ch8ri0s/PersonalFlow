@@ -7,7 +7,7 @@
 
 import React, { FC, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Monitor, Loader2, RefreshCw, Cpu } from 'lucide-react';
+import { Monitor, Loader2, RefreshCw, Cpu, ExternalLink } from 'lucide-react';
 import {
   Button,
   Card,
@@ -245,7 +245,24 @@ const HardwareDetails: FC<HardwareDetailsProps> = ({
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => {
+            void window.kg
+              .invoke('system:openExternal', {
+                url: 'https://www.canirun.ai/model/gemma3-1b',
+              })
+              .catch(() => {});
+          }}
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          title={t('hardware.canirunTooltip')}
+          aria-label={t('hardware.canirunTooltip') + ' (opens in browser)'}
+          data-testid="hardware-canirun-link"
+        >
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          {t('hardware.canirunLink')}
+        </button>
         <Button
           variant="outline"
           size="sm"

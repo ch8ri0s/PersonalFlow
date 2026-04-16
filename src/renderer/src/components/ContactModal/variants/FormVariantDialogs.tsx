@@ -152,10 +152,10 @@ interface DuplicateOutput {
   id: string;
   name: string;
   confidence: number;
-  first_name: string;
-  last_name: string;
-  emails?: Array<{ email: string; is_primary: boolean }>;
-  phones?: Array<{ phone: string; is_primary: boolean; type: string }>;
+  firstName: string;
+  lastName: string;
+  emails?: Array<{ email: string; isPrimary: boolean }>;
+  phones?: Array<{ phone: string; isPrimary: boolean; type: string }>;
 }
 
 function formatDuplicateForDialog(duplicate: DuplicateInput): DuplicateOutput {
@@ -175,12 +175,12 @@ function formatDuplicateForDialog(duplicate: DuplicateInput): DuplicateOutput {
     id: duplicate.id,
     name: duplicate.name,
     confidence: duplicate.confidence,
-    first_name: duplicate.firstName || '',
-    last_name: duplicate.lastName || '',
-    emails: emailStrings.map((email) => ({ email, is_primary: false })),
+    firstName: duplicate.firstName || '',
+    lastName: duplicate.lastName || '',
+    emails: emailStrings.map((email) => ({ email, isPrimary: false })),
     phones: phoneStrings.map((phone) => ({
       phone,
-      is_primary: false,
+      isPrimary: false,
       type: 'work',
     })),
   };

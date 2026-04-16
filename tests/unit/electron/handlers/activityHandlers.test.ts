@@ -337,16 +337,16 @@ describe('activityHandlers', () => {
       expect(result.data[1].workflowType).toBe('deduplication');
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {
         pluginRegistry: mockPluginRegistry,
       } as any);
       const handler = registeredHandlers.get('activity:getActive');
 
-      await expect(handler.handler(undefined)).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler(undefined);
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -410,14 +410,14 @@ describe('activityHandlers', () => {
       expect(result).toEqual({ success: true, data: [] });
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:getRecent');
 
-      await expect(handler.handler({})).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({});
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -456,14 +456,14 @@ describe('activityHandlers', () => {
       );
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:cancel');
 
-      await expect(handler.handler({ activity_id: 'act-1' })).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({ activity_id: 'act-1' });
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -512,14 +512,14 @@ describe('activityHandlers', () => {
       expect(mockRegistry.retryActivity).toHaveBeenCalledWith('act-original');
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:retry');
 
-      await expect(handler.handler({ activity_id: 'act-1' })).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({ activity_id: 'act-1' });
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     // -----------------------------------------------------------------------

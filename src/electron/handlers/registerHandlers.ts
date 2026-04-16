@@ -421,8 +421,7 @@ function setupMissingHandlerDetection(): void {
  */
 export async function shutdownHandlers(): Promise<void> {
   if (factory) {
-    logger.info('Shutting down handler factory...');
-    // Any cleanup needed
+    factory.unregisterAll();
     factory = null;
   }
 }

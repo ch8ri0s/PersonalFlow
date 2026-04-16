@@ -9,7 +9,6 @@ import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
-import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
@@ -434,13 +433,6 @@ export class IPCHandlerFactory {
   private getClientId(event: IpcMainInvokeEvent): string {
     // In Electron, we can use the webContents ID
     return `client-${event.sender.id}`;
-  }
-
-  /**
-   * Generate correlation ID for request tracking
-   */
-  private generateCorrelationId(): string {
-    return `ipc-${Date.now()}-${uuidv4().substring(0, 8)}`;
   }
 
   /**

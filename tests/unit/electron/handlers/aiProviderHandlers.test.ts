@@ -153,7 +153,7 @@ describe('aiProviderHandlers', () => {
       {} as any
     );
     expect(result.success).toBe(true);
-    expect(result.data.masked_key).toBe('sk-a...mnop');
+    expect(result.data.maskedKey).toBe('sk-a...mnop');
   });
 
   it('getMaskedApiKey returns null when no key stored', async () => {
@@ -164,7 +164,7 @@ describe('aiProviderHandlers', () => {
       {} as any
     );
     expect(result.success).toBe(true);
-    expect(result.data.masked_key).toBeNull();
+    expect(result.data.maskedKey).toBeNull();
   });
 
   // ── deleteLocalModel ──

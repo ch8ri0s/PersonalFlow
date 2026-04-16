@@ -1,6 +1,6 @@
 # Story 36.1: Apple Contacts Plugin Extraction
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

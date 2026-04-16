@@ -1,6 +1,6 @@
 # Story 36.2: Apple Contacts Plugin End-to-End Validation
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -304,7 +304,11 @@ Claude Opus 4.6 (1M context)
 - **Task 7**: ESLint passes cleanly on `src/plugins/apple-contacts/`. The `no-restricted-imports` plugin boundary rule (`eslint.config.js:260-304`) targets absolute-path imports and does not catch relative paths — this matches documented behavior from Story 34-3. In practice the plugin has zero value imports from `src/services/**` or `src/repositories/**` (verified via grep).
 - **Task 8**: All plugin files have commercial headers; all core files retain EUPL-1.2; no license leakage in either direction.
 - **Task 9**: 13,867 automated tests cover regression paths including contacts, companies, search, graph, Activity Center, merge flows, and integrations.
-- **Task 10**: No code defects found. Environmental issue (native module ABI) resolved. Story 36-1's code review fixes are now protected by regression tests.
+- **Task 10**: No code defects found. Environmental issues resolved / documented:
+  - **Native module ABI**: worktree `node_modules/` was empty → symlinked to main workspace + rebuilt native modules via `native-cache-manager ensure node`.
+  - **ContactsHelper Swift binary**: `.build/` is gitignored (correctly — build artifacts should not be committed). Fresh worktree lacked the prebuilt binary, causing a `MacContactsBridge: ContactsHelper not found` warning at boot. Fixed by running `swift build -c release --arch arm64` in `native/mac/ContactsHelper/` (285 KB, ~37s build). Follow-up: no automatic hook wires Swift build into `npm install`/`npm run dev`; separate infrastructure story recommended.
+  - **Component-size violations**: `npm run check:components` reports 98 violations (worktree) vs 99 on dev — Story 36 improved by 1. All violations are pre-existing tech debt across ~40 files. The two Apple-related ones (`useAppleSync.ts`, `useMacContactsChanges.ts`) were committed in Epic 9 (commits `a48de998`, `2472905f`), pre-dating Story 36. Not in scope; a dedicated refactor story is the right vehicle for tackling this tech debt.
+  - Boot verified: `Apple Contacts plugin loaded -- 23 IPC channels registered`, `Plugin "apple-contacts" loaded`, `MacContactsBridge auto-reconnected on startup {authorized:true, connected:true}`. Plugin is the sole implementation path; no old code runs.
 
 ### File List
 

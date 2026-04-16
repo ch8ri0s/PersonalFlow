@@ -363,28 +363,6 @@ export async function registerHandlersWithFactory(
     registeredChannels: metrics.registeredChannels,
     rateLimitedChannels: metrics.rateLimitedChannels,
   });
-
-  // Setup missing handler detection
-  setupMissingHandlerDetection();
-}
-
-/**
- * Setup detection for unregistered IPC handler calls
- * Logs warnings when frontend attempts to call non-existent handlers
- */
-function setupMissingHandlerDetection(): void {
-  // Get list of all registered channels for reference
-  const registeredChannels = factory?.getMetrics().registeredChannels || [];
-
-  logger.info('🔍 Missing handler detection enabled');
-  logger.info(`   Monitoring ${registeredChannels.length} registered channels`);
-
-  // Note: Electron doesn't provide a way to intercept unregistered IPC calls globally
-  // The frontend will receive an error when calling an unregistered channel
-  // We rely on the factory's logging of registered channels to help debug missing handlers
-
-  // Log the registered channels for debugging
-  logger.debug('Registered IPC Channels:', registeredChannels);
 }
 
 /**

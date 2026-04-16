@@ -14,13 +14,13 @@
  * test fast and deterministic.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { WriteBackQueueService } from '../../../../src/services/kg/integrations/WriteBackQueueService';
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
+import { WriteBackQueueService } from '../../../../src/plugins/apple-contacts/services/WriteBackQueueService';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type {
   WriteBackQueueRepository,
   WriteBackEntry,
-} from '../../../../src/repositories/WriteBackQueueRepository';
-import type { AppleSyncStateRepository } from '../../../../src/repositories/AppleSyncStateRepository';
+} from '../../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
+import type { AppleSyncStateRepository } from '../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { SyncState } from '../../../../src/types/sync';
 
 // ---------------------------------------------------------------------------
@@ -56,14 +56,14 @@ const mockBridge = {
   getStatus: vi.fn().mockResolvedValue({ authorized: true }),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: () => mockBridge,
   },
 }));
 
 // Legacy bridge (imported by AppleContactsSyncService but unused here)
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
   getMacContactsBridge: vi.fn(),
 }));
 
@@ -90,7 +90,7 @@ const mockInternalSyncStateRepo = {
   getStats: vi.fn(),
 };
 
-vi.mock('../../../../src/repositories/AppleSyncStateRepository', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository', () => ({
   AppleSyncStateRepository: class {
     findByContactId = mockInternalSyncStateRepo.findByContactId;
     findByAppleId = mockInternalSyncStateRepo.findByAppleId;

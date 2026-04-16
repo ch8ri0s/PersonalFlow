@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   AppleContactsAutoSyncScheduler,
   type AutoSyncDependencies,
-} from '../../../../src/services/kg/integrations/AppleContactsAutoSyncScheduler';
+} from '../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler';
 
 describe('AppleContactsAutoSyncScheduler', () => {
   let scheduler: AppleContactsAutoSyncScheduler;

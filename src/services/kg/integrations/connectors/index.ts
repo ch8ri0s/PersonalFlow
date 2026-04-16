@@ -12,7 +12,8 @@ export * from './ConnectorRegistry';
 export { GmailConnector } from '../../../../plugins/gmail/GmailConnector';
 // LinkedInConnector moved to src/plugins/linkedin/LinkedInConnector.ts (Story 35.1)
 export { LinkedInConnector } from '../../../../plugins/linkedin/LinkedInConnector';
-export * from './AppleContactsConnector';
+// AppleContactsConnector moved to src/plugins/apple-contacts/connector/AppleContactsConnector.ts (Story 36.1)
+export { AppleContactsConnector } from '../../../../plugins/apple-contacts/connector/AppleContactsConnector';
 export * from './ConnectorAnalyticsService';
 
 // Re-export singleton instance

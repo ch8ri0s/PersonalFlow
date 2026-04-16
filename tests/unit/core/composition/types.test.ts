@@ -43,18 +43,11 @@ import type { TransformersService } from '../../../../src/services/kg/Transforme
 import type { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
 import type { AIProcessManager } from '../../../../src/services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../../../src/services/kg/EntityEmbeddingService';
-import type { GmailService } from '../../../../src/services/kg/integrations/GmailService';
-import type { GmailScanService } from '../../../../src/services/kg/integrations/GmailScanService';
 import type { OpikService } from '../../../../src/services/kg/integrations/OpikService';
 import type { PostHogService } from '../../../../src/services/kg/integrations/PostHogService';
-import type { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
-import type { MacContactsChangeService } from '../../../../src/services/kg/integrations/MacContactsChangeService';
-import type { WriteBackQueueService } from '../../../../src/services/kg/integrations/WriteBackQueueService';
-import type { ConflictDetectionService } from '../../../../src/services/kg/integrations/ConflictDetectionService';
 import type { NavigationTrackingService } from '../../../../src/services/kg/NavigationTrackingService';
 import type { NetworkStatusService } from '../../../../src/services/NetworkStatusService';
 import type { OfflineQueueService } from '../../../../src/services/OfflineQueueService';
-import type { AppleContactsAutoSyncScheduler } from '../../../../src/services/kg/integrations/AppleContactsAutoSyncScheduler';
 import type { CSVParserService } from '../../../../src/services/kg/workflows/CSVParserService';
 import type { ColumnMappingService } from '../../../../src/services/kg/workflows/ColumnMappingService';
 import type { DuplicateDetectionService } from '../../../../src/services/kg/workflows/DuplicateDetectionService';
@@ -173,30 +166,13 @@ describe('IntelligenceServices', () => {
 
 describe('IntegrationServices', () => {
   it('has correct field types', () => {
-    expectTypeOf<
-      IntegrationServices['gmailService']
-    >().toEqualTypeOf<GmailService>();
-    expectTypeOf<
-      IntegrationServices['gmailScanService']
-    >().toEqualTypeOf<GmailScanService>();
+    // Gmail, LinkedIn, Apple Contacts services removed — managed by plugins (Stories 34.2, 35.1, 36.1)
     expectTypeOf<
       IntegrationServices['opikService']
     >().toEqualTypeOf<OpikService>();
     expectTypeOf<
       IntegrationServices['postHogService']
     >().toEqualTypeOf<PostHogService>();
-    expectTypeOf<
-      IntegrationServices['appleSyncService']
-    >().toEqualTypeOf<AppleContactsSyncService>();
-    expectTypeOf<
-      IntegrationServices['macContactsChangeService']
-    >().toEqualTypeOf<MacContactsChangeService>();
-    expectTypeOf<
-      IntegrationServices['writeBackQueueService']
-    >().toEqualTypeOf<WriteBackQueueService>();
-    expectTypeOf<
-      IntegrationServices['conflictDetectionService']
-    >().toEqualTypeOf<ConflictDetectionService>();
     expectTypeOf<
       IntegrationServices['navigationTrackingService']
     >().toEqualTypeOf<NavigationTrackingService>();
@@ -206,9 +182,6 @@ describe('IntegrationServices', () => {
     expectTypeOf<
       IntegrationServices['offlineQueueService']
     >().toEqualTypeOf<OfflineQueueService>();
-    expectTypeOf<
-      IntegrationServices['autoSyncScheduler']
-    >().toEqualTypeOf<AppleContactsAutoSyncScheduler>();
   });
 });
 

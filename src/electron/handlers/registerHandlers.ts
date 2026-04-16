@@ -30,7 +30,7 @@ import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 // LinkedIn handlers are registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 // Gmail handlers are registered by GmailPlugin via PluginRegistry (Story 34.2)
-import { registerMacContactHandlers } from './migrated/macContactHandlers';
+// Mac Contact handlers are registered by AppleContactsPlugin via PluginRegistry (Story 36.1)
 import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 import { registerUpdateHandlers } from './migrated/updateHandlers';
@@ -173,13 +173,8 @@ function registerIntegrationHandlers(
   );
   // LinkedIn handlers are registered by LinkedInPlugin.onLoad() via PluginRegistry (Story 35.1)
   // Gmail handlers are registered by GmailPlugin.onLoad() via PluginRegistry (Story 34.2)
+  // Mac Contact handlers are registered by AppleContactsPlugin.onLoad() via PluginRegistry (Story 36.1)
 
-  registerAndLog(
-    'Mac Contact handlers',
-    factory,
-    registerMacContactHandlers,
-    services
-  );
   registerAndLog('AI handlers', factory, registerAiHandlers, services);
   registerAndLog(
     'System handlers',

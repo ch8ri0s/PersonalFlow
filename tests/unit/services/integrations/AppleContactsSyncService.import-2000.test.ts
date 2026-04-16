@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge so it doesn't interfere
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
   getMacContactsBridge: vi.fn(() => ({
     getPermissionStatus: vi
       .fn()
@@ -39,7 +39,7 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: vi.fn(() => mockSwiftBridge),
   },
@@ -64,7 +64,7 @@ const mockSyncStateRepo = {
 };
 
 // Mock the sync state repository to avoid Zod validation / real DB access
-vi.mock('../../../../src/repositories/AppleSyncStateRepository', () => {
+vi.mock('../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository', () => {
   return {
     AppleSyncStateRepository: class MockAppleSyncStateRepository {
       findByAppleId = (...args: any[]) =>
@@ -78,8 +78,8 @@ vi.mock('../../../../src/repositories/AppleSyncStateRepository', () => {
   };
 });
 
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
-import type { MacContactRecord } from '../../../../src/electron/services/MacContactsBridge';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/native/MacContactsBridge';
 import { logger } from '../../../../src/utils/logger';
 
 // ---------------------------------------------------------------------------

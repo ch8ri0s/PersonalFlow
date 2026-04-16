@@ -9,46 +9,27 @@ import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { connectorRegistry } from '../services/kg/integrations/connectors/ConnectorRegistry';
-// LinkedInConnector is registered by LinkedInPlugin via PluginRegistry (Story 35.1)
-import { AppleContactsConnector } from '../services/kg/integrations/connectors/AppleContactsConnector';
 import { logger } from '../utils/logger';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { SettingsService } from '../services/kg/SettingsService';
-import type { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
 import type { IDataConnector } from '../services/kg/integrations/connectors/types';
 
 /**
  * Initialize and register all connectors
  * @param entityService Entity service for data operations
  * @param settingsService Settings service for configuration
- * @param appleSyncService Apple Contacts sync service (optional, macOS only)
  */
 export async function initializeConnectors(
-  entityService: EntityService,
-  settingsService: SettingsService,
-  appleSyncService?: AppleContactsSyncService
+  _entityService: EntityService,
+  _settingsService: SettingsService
 ): Promise<void> {
   logger.info('🔌 Initializing data connectors...');
 
   try {
     // Gmail connector is registered by GmailPlugin via PluginRegistry (Story 34.2).
     // LinkedIn connector is registered by LinkedInPlugin via PluginRegistry (Story 35.1).
-    // connectorInit.ts handles Apple Contacts and external connectors only.
-
-    // Register Apple Contacts connector (macOS only)
-    if (process.platform === 'darwin' && appleSyncService) {
-      const appleConnector = new AppleContactsConnector(appleSyncService);
-      connectorRegistry.register(appleConnector);
-      logger.info(
-        `  ✓ Registered: ${appleConnector.metadata.displayName} (macOS)`
-      );
-    } else if (process.platform !== 'darwin') {
-      logger.info(
-        `  ⊘ Skipped: Apple Contacts (not available on ${process.platform})`
-      );
-    } else {
-      logger.warn('  ⚠ Skipped: Apple Contacts (service not provided)');
-    }
+    // Apple Contacts connector is registered by AppleContactsPlugin via PluginRegistry (Story 36.1).
+    // connectorInit.ts handles external connectors only.
 
     // Load external connectors from user's connectors directory
     await loadExternalConnectors();

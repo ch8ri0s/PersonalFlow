@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge so it doesn't interfere
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
   getMacContactsBridge: vi.fn(() => ({
     getPermissionStatus: vi
       .fn()
@@ -34,7 +34,7 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: vi.fn(() => mockSwiftBridge),
   },
@@ -49,8 +49,8 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
-import type { MacContactRecord } from '../../../../src/electron/services/MacContactsBridge';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/native/MacContactsBridge';
 
 // Helper: create mock services
 function createMockServices() {

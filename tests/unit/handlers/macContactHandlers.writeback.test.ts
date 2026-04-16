@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerMacContactHandlers } from '../../../src/electron/handlers/migrated/macContactHandlers';
+import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
 import type { Services } from '../../../src/types/serviceManager';
 
 describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {

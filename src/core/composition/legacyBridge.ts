@@ -56,17 +56,16 @@ export function toLegacyServices(electron: ElectronServices): Services {
     entityService: electron.kgCore.entityService as any, // backward compat alias
 
     // Integration
-    appleSyncService: electron.integrations.appleSyncService as any,
-    macContactsChangeService: electron.integrations
-      .macContactsChangeService as any,
-    autoSyncScheduler: electron.integrations.autoSyncScheduler as any,
-    writeBackQueueService: electron.integrations.writeBackQueueService as any,
-    conflictDetectionService: electron.integrations
-      .conflictDetectionService as any,
+    // Apple Contacts services are now managed by AppleContactsPlugin (Story 36.1).
+    // Handlers that previously read services.appleSyncService will get null,
+    // which they already handle gracefully with null-checks.
+    appleSyncService: null,
+    macContactsChangeService: null,
+    autoSyncScheduler: null,
+    writeBackQueueService: null,
+    conflictDetectionService: null,
     postHogAnalyticsService: electron.integrations.postHogService as any,
     // Gmail services are now managed by GmailPlugin (Story 34.2).
-    // Handlers that previously read services.gmailService will get null,
-    // which they already handle gracefully with null-checks.
     gmailService: null,
     gmailScanService: null,
     // LinkedIn services are now managed by LinkedInPlugin (Story 35.1).

@@ -331,8 +331,7 @@ async function initializeServicesAndHandlers(
           await import('../electron/connectorInit');
         await initializeConnectors(
           services!.kgEntityService,
-          services!.kgSettingsService,
-          services!.appleSyncService // Pass Apple Sync Service for macOS
+          services!.kgSettingsService
         );
         logger.info('✅ Data connectors initialized successfully');
       } catch (error) {

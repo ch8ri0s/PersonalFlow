@@ -4,7 +4,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { WriteBackQueueRepository } from '../../../src/repositories/WriteBackQueueRepository';
+import { WriteBackQueueRepository } from '../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
 import { randomUUID } from 'crypto';
 
 // Mock logger

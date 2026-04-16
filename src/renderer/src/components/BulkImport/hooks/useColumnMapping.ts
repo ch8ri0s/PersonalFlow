@@ -4,10 +4,10 @@ import { logger } from '../../../utils/logger';
 import { bulkImportClient } from '../../../ipc/clients';
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
   confidence: number;
-  sample_values: string[];
+  sampleValues: string[];
 }
 
 interface UseColumnMappingProps {
@@ -51,10 +51,10 @@ export const useColumnMapping = ({
 
       // bulkImportClient transforms response keys to camelCase
       const detectedMappings: ColumnMapping[] = mappingsArray.map((m: any) => ({
-        csv_column_name: m.csvColumnName || m.csv_column_name,
-        mapped_to_field: m.mappedToField ?? m.mapped_to_field,
+        csvColumnName: m.csvColumnName,
+        mappedToField: m.mappedToField,
         confidence: m.confidence,
-        sample_values: getSampleValues(m.csvColumnName || m.csv_column_name),
+        sampleValues: getSampleValues(m.csvColumnName),
       }));
 
       setMappings(detectedMappings);
@@ -66,10 +66,10 @@ export const useColumnMapping = ({
       setAutoDetectError((error as Error).message);
 
       const fallbackMappings: ColumnMapping[] = csvColumns.map((col) => ({
-        csv_column_name: col,
-        mapped_to_field: null,
+        csvColumnName: col,
+        mappedToField: null,
         confidence: 0,
-        sample_values: getSampleValues(col),
+        sampleValues: getSampleValues(col),
       }));
       setMappings(fallbackMappings);
     } finally {
@@ -86,8 +86,8 @@ export const useColumnMapping = ({
   const handleMappingChange = (csvColumn: string, newField: string | null) => {
     setMappings((prev) =>
       prev.map((m) =>
-        m.csv_column_name === csvColumn
-          ? { ...m, mapped_to_field: newField, confidence: newField ? 100 : 0 }
+        m.csvColumnName === csvColumn
+          ? { ...m, mappedToField: newField, confidence: newField ? 100 : 0 }
           : m
       )
     );

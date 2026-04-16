@@ -12,21 +12,21 @@ import { cn } from '../../lib/utils';
 import { logger } from '../../utils/logger';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
 
-// Local database format interface for duplicate contacts with database snake_case fields
+// Interface for duplicate contact data passed to the merge dialog
 interface DatabaseContact {
   id: string;
   name: string;
   confidence: number;
-  first_name?: string;
-  last_name?: string;
-  job_title?: string;
+  firstName?: string;
+  lastName?: string;
+  jobTitle?: string;
   company?: string;
   notes?: string;
   email?: string;
   phone?: string;
   linkedin?: string;
-  emails?: Array<{ email: string; is_primary?: boolean }>;
-  phones?: Array<{ phone: string; is_primary?: boolean; type?: string }>;
+  emails?: Array<{ email: string; isPrimary?: boolean }>;
+  phones?: Array<{ phone: string; isPrimary?: boolean; type?: string }>;
 }
 
 interface StreamlinedMergeDialogProps {
@@ -60,7 +60,7 @@ const formatArrayDisplay = (value: any): string => {
       .map((item) => {
         if (typeof item === 'object') {
           const displayValue = item.value || item.email || item.phone || '';
-          const isPrimary = item.isPrimary || item.is_primary;
+          const isPrimary = item.isPrimary;
           return isPrimary ? `${displayValue} (primary)` : displayValue;
         }
         return String(item);
@@ -189,7 +189,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
         if (emailObj.email && !emails.find((e) => e.value === emailObj.email)) {
           emails.push({
             value: emailObj.email,
-            isPrimary: emailObj.is_primary || false,
+            isPrimary: emailObj.isPrimary || false,
             type: 'work',
           });
         }
@@ -211,7 +211,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
         if (phoneObj.phone && !phones.find((p) => p.value === phoneObj.phone)) {
           phones.push({
             value: phoneObj.phone,
-            isPrimary: phoneObj.is_primary || false,
+            isPrimary: phoneObj.isPrimary || false,
             type: phoneObj.type || 'work',
           });
         }
@@ -219,9 +219,9 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
     }
 
     return {
-      firstName: duplicate.first_name || '',
-      lastName: duplicate.last_name || '',
-      jobTitle: duplicate.job_title || '',
+      firstName: duplicate.firstName || '',
+      lastName: duplicate.lastName || '',
+      jobTitle: duplicate.jobTitle || '',
       companyName: duplicate.company || '',
       notes: duplicate.notes || '',
       emails,

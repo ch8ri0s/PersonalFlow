@@ -65,10 +65,10 @@ vi.mock(
           onClick={() =>
             onMappingsConfigured([
               {
-                csv_column_name: 'First Name',
-                mapped_to_field: 'firstName',
+                csvColumnName: 'First Name',
+                mappedToField: 'firstName',
                 confidence: 100,
-                sample_values: ['John'],
+                sampleValues: ['John'],
               },
             ])
           }

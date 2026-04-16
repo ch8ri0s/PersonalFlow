@@ -446,12 +446,15 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:workflow:mergeEntities');
 
-      await expect(
-        handlerConfig.handler({
-          primary_entity_id: 'primary-123',
-          duplicate_entity_ids: ['dup-1'],
-        })
-      ).rejects.toThrow('Entity merge service not available');
+      const result = await handlerConfig.handler({
+        primary_entity_id: 'primary-123',
+        duplicate_entity_ids: ['dup-1'],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity merge service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have moderate rate limits for merge operations', () => {
@@ -550,9 +553,12 @@ describe('Workflow IPC Handlers', () => {
         'kg:workflow:findMergeCandidates'
       );
 
-      await expect(
-        handlerConfig.handler({ entity_id: 'entity-123' })
-      ).rejects.toThrow('Entity merge service not available');
+      const result = await handlerConfig.handler({ entity_id: 'entity-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity merge service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -595,9 +601,12 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:workflow:import');
 
-      await expect(
-        handlerConfig.handler({ data: [], format: 'csv' })
-      ).rejects.toThrow('Workflow service not available');
+      const result = await handlerConfig.handler({ data: [], format: 'csv' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Workflow service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -642,9 +651,12 @@ describe('Workflow IPC Handlers', () => {
         'kg:workflow:deduplicateAll'
       );
 
-      await expect(handlerConfig.handler({})).rejects.toThrow(
-        'Workflow service not available'
-      );
+      const result = await handlerConfig.handler({});
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Workflow service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -714,9 +726,15 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
 
-      await expect(
-        handlerConfig.handler({ first_name: 'Test', last_name: 'User' })
-      ).rejects.toThrow('Search service not available');
+      const result = await handlerConfig.handler({
+        first_name: 'Test',
+        last_name: 'User',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

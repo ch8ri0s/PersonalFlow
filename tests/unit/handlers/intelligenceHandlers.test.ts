@@ -243,16 +243,19 @@ describe('Intelligence IPC Handlers', () => {
       ).toHaveBeenCalledWith(longPrompt, undefined);
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:generateText'
       );
 
-      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ prompt: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle service errors', async () => {
@@ -395,16 +398,19 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.error).toContain('External API unavailable');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:enrichEntity'
       );
 
-      await expect(
-        handlerConfig.handler({ entity_id: 'entity-123' })
-      ).rejects.toThrow('Intelligence service not available');
+      const result = await handlerConfig.handler({ entity_id: 'entity-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should respect rate limit of 20 requests per minute', () => {
@@ -666,16 +672,19 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.error).toBe('LLM service unavailable');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:extractEntities'
       );
 
-      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should pass options object to service when options provided', async () => {
@@ -877,16 +886,19 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.error).toContain('timeout');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:generateEmbedding'
       );
 
-      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should respect rate limit of 100 requests per minute (cheap operation)', () => {
@@ -1038,9 +1050,12 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:generateText'
       );
 
-      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ prompt: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

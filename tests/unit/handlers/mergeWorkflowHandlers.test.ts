@@ -132,12 +132,15 @@ describe('Merge Workflow IPC Handlers', () => {
       registerMergeWorkflowHandlers(localFactory, noService);
 
       const handler = localHandlers.get('kg:workflow:mergeEntities');
-      await expect(
-        handler.handler({
-          primary_entity_id: 'e-1',
-          duplicate_entity_ids: ['e-2'],
-        })
-      ).rejects.toThrow('Entity merge service not available');
+      const result = await handler.handler({
+        primary_entity_id: 'e-1',
+        duplicate_entity_ids: ['e-2'],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity merge service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -267,9 +270,15 @@ describe('Merge Workflow IPC Handlers', () => {
       registerMergeWorkflowHandlers(localFactory, noService);
 
       const handler = localHandlers.get('contact:checkDuplicates');
-      await expect(
-        handler.handler({ first_name: 'John', last_name: 'Doe' })
-      ).rejects.toThrow('Search service not available');
+      const result = await handler.handler({
+        first_name: 'John',
+        last_name: 'Doe',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should pass emails and phones to search', async () => {

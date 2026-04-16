@@ -142,7 +142,11 @@ export function registerActivityHandlers(
     handler: async () => {
       const registry = services.activityRegistryService;
       if (!registry) {
-        throw new Error('Activity registry service not available');
+        return {
+          success: false,
+          error: 'Activity registry service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       const activities = registry.getActiveActivities().map(transformActivity);
       return { success: true, data: activities };
@@ -157,7 +161,11 @@ export function registerActivityHandlers(
     handler: async (params) => {
       const registry = services.activityRegistryService;
       if (!registry) {
-        throw new Error('Activity registry service not available');
+        return {
+          success: false,
+          error: 'Activity registry service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       const activities = registry
         .getRecentActivities(params?.limit ?? 10)
@@ -174,7 +182,11 @@ export function registerActivityHandlers(
     handler: async (params) => {
       const registry = services.activityRegistryService;
       if (!registry) {
-        throw new Error('Activity registry service not available');
+        return {
+          success: false,
+          error: 'Activity registry service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       const cancelled = registry.cancelActivity(params.activity_id);
       return { success: true, data: { cancelled } };
@@ -189,7 +201,11 @@ export function registerActivityHandlers(
     handler: async (params) => {
       const registry = services.activityRegistryService;
       if (!registry) {
-        throw new Error('Activity registry service not available');
+        return {
+          success: false,
+          error: 'Activity registry service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       const newActivity = registry.retryActivity(params.activity_id);
       if (!newActivity) {

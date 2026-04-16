@@ -220,15 +220,18 @@ describe('Search IPC Handlers', () => {
       );
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       const servicesWithoutSearch = {} as Services;
       registerSearchHandlers(factory, servicesWithoutSearch);
 
       const handler = registeredHandlers.get('kg:search:by-name');
 
-      await expect(handler.handler({ name: 'John' })).rejects.toThrow(
-        'Search service not available'
-      );
+      const result = await handler.handler({ name: 'John' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

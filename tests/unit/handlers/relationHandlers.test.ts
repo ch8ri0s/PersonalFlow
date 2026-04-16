@@ -202,13 +202,16 @@ describe('Relation IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:relation:create');
 
-      await expect(
-        handler.handler({
-          from_entity_id: 'entity-1',
-          to_entity_id: 'entity-2',
-          type: 'has_email',
-        })
-      ).rejects.toThrow('Relationship service not available');
+      const result = await handler.handler({
+        from_entity_id: 'entity-1',
+        to_entity_id: 'entity-2',
+        type: 'has_email',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Relationship service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle relation creation with empty properties', async () => {

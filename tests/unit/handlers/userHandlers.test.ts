@@ -177,14 +177,17 @@ describe('User IPC Handlers', () => {
       expect(result.error).toBe('No user logged in');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgUserService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:user:getCurrent');
 
-      await expect(handlerConfig.handler()).rejects.toThrow(
-        'User service not available'
-      );
+      const result = await handlerConfig.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have high rate limits for read operation', () => {
@@ -251,14 +254,17 @@ describe('User IPC Handlers', () => {
       );
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgUserService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
 
-      await expect(handlerConfig.handler({ data: {} })).rejects.toThrow(
-        'User service not available'
-      );
+      const result = await handlerConfig.handler({ data: {} });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle update failures', async () => {
@@ -323,14 +329,17 @@ describe('User IPC Handlers', () => {
       expect(result.data).toEqual({});
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgUserService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
 
-      await expect(handlerConfig.handler()).rejects.toThrow(
-        'User service not available'
-      );
+      const result = await handlerConfig.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have high rate limits for read operation', () => {
@@ -440,9 +449,15 @@ describe('User IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('kg:user:setPreference');
 
-      await expect(
-        handlerConfig.handler({ key: 'theme', value: 'dark' })
-      ).rejects.toThrow('User service not available');
+      const result = await handlerConfig.handler({
+        key: 'theme',
+        value: 'dark',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle preference update failures', async () => {
@@ -756,14 +771,17 @@ describe('User IPC Handlers', () => {
       expect(result.data.step).toBe(2);
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgUserService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
 
-      await expect(handlerConfig.handler()).rejects.toThrow(
-        'User service not available'
-      );
+      const result = await handlerConfig.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have high rate limits for read operation', () => {
@@ -813,14 +831,17 @@ describe('User IPC Handlers', () => {
       ).toHaveBeenCalledWith(2, true);
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgUserService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
 
-      await expect(
-        handlerConfig.handler({ step: 1, completed: false })
-      ).rejects.toThrow('User service not available');
+      const result = await handlerConfig.handler({ step: 1, completed: false });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'User service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have strict rate limits for write operation', () => {

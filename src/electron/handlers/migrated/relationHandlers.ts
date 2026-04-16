@@ -26,7 +26,11 @@ export function registerRelationHandlers(
         properties: params.properties,
       });
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -45,7 +49,11 @@ export function registerRelationHandlers(
         params.relation_type as any
       );
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -62,7 +70,11 @@ export function registerRelationHandlers(
         params.id
       );
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -82,7 +94,11 @@ export function registerRelationHandlers(
         params.direction
       );
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -100,7 +116,11 @@ export function registerRelationHandlers(
         params.depth
       );
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -122,7 +142,11 @@ export function registerRelationHandlers(
           params.relation_types
         );
       if (!result) {
-        throw new Error('Relationship service not available');
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },

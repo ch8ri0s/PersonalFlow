@@ -55,7 +55,11 @@ describe('IPC | contact:checkDuplicates handler', () => {
           entity: {
             id: 'dup-1',
             name: 'Ada Lovelace',
-            properties: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@test.com' },
+            properties: {
+              first_name: 'Ada',
+              last_name: 'Lovelace',
+              email: 'ada@test.com',
+            },
           },
           similarity: 0.95,
           highlights: ['first_name', 'last_name'],
@@ -63,7 +67,9 @@ describe('IPC | contact:checkDuplicates handler', () => {
       ],
     };
 
-    mockServices.kgSearchService!.findDuplicates = vi.fn().mockResolvedValue(mockSearchResult);
+    mockServices.kgSearchService!.findDuplicates = vi
+      .fn()
+      .mockResolvedValue(mockSearchResult);
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
     const result = await handlerConfig.handler({
@@ -101,13 +107,19 @@ describe('IPC | contact:checkDuplicates handler', () => {
     expect(result.data.possibleDuplicates).toHaveLength(0);
   });
 
-  it('should throw error when search service not available', async () => {
+  it('should return SERVICE_UNAVAILABLE when search service not available', async () => {
     mockServices.kgSearchService = undefined;
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
 
-    await expect(
-      handlerConfig.handler({ firstName: 'Test', lastName: 'User' })
-    ).rejects.toThrow('Search service not available');
+    const result = await handlerConfig.handler({
+      firstName: 'Test',
+      lastName: 'User',
+    });
+    expect(result).toMatchObject({
+      success: false,
+      error: 'Search service not available',
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 });

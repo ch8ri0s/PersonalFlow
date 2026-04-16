@@ -159,9 +159,11 @@ async function getDirectorySize(dirPath: string): Promise<number> {
   return totalSize;
 }
 
-function getSecureConfigService(services: Services): SecureConfigService {
+function getSecureConfigService(
+  services: Services
+): SecureConfigService | null {
   if (!services.db) {
-    throw new Error('Database not available');
+    return null;
   }
   return new SecureConfigService(services.db);
 }
@@ -185,6 +187,7 @@ async function hasExternalFallback(
   // Check cloud providers (key + global consent)
   try {
     const secureConfig = getSecureConfigService(services);
+    if (!secureConfig) return { available: false };
     for (const provider of VALID_PROVIDERS) {
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(provider)
@@ -227,6 +230,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       await secureConfig.storeIntegrationCredentials(
         integrationId(params.provider),
         { access_token: params.api_key }
@@ -255,6 +265,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       const result: Record<string, boolean> = {};
       for (const provider of VALID_PROVIDERS) {
         const creds = await secureConfig.getIntegrationCredentials(
@@ -273,6 +290,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       await secureConfig.deleteIntegrationCredentials(
         integrationId(params.provider)
       );
@@ -300,6 +324,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(params.provider)
       );

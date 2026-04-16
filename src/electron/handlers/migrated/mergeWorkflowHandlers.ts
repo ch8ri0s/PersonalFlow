@@ -26,7 +26,11 @@ export function registerMergeWorkflowHandlers(
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.mergeEntities(params);
@@ -45,7 +49,11 @@ export function registerMergeWorkflowHandlers(
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.previewMerge(params);
@@ -64,7 +72,11 @@ export function registerMergeWorkflowHandlers(
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.findMergeCandidates(
@@ -88,7 +100,11 @@ export function registerMergeWorkflowHandlers(
       });
 
       if (!services.kgSearchService) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Transform input to SearchService format

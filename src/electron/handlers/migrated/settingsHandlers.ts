@@ -79,7 +79,11 @@ export function registerSettingsHandlers(
         params.user_id
       );
       if (!result) {
-        throw new Error('Settings service not available');
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -107,7 +111,11 @@ export function registerSettingsHandlers(
           userId: params.user_id,
         });
         if (!result) {
-          throw new Error('Settings service not available');
+          return {
+            success: false,
+            error: 'Settings service not available',
+            code: 'SERVICE_UNAVAILABLE' as const,
+          };
         }
 
         // Audit log for MCP consent changes (Story 32.6)
@@ -140,7 +148,11 @@ export function registerSettingsHandlers(
         );
         const result = await services.kgSettingsService?.updateSettings(params);
         if (!result) {
-          throw new Error('Settings service not available');
+          return {
+            success: false,
+            error: 'Settings service not available',
+            code: 'SERVICE_UNAVAILABLE' as const,
+          };
         }
         logger.info('[SETTINGS-UPDATE-HANDLER] Bulk update result:', {
           result: JSON.stringify(result, null, 2),
@@ -187,7 +199,11 @@ export function registerSettingsHandlers(
         params.user_id
       );
       if (!result) {
-        throw new Error('Settings service not available');
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -204,7 +220,11 @@ export function registerSettingsHandlers(
         params?.user_id
       );
       if (!result) {
-        throw new Error('Settings service not available');
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -227,7 +247,11 @@ export function registerSettingsHandlers(
         mcpServerPath
       );
       if (!result) {
-        throw new Error('Settings service not available');
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -259,7 +283,11 @@ export function registerSettingsHandlers(
     handler: async () => {
       const result = await services.kgSettingsService?.getEncryptionStatus();
       if (!result) {
-        throw new Error('Settings service not available');
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -280,7 +308,11 @@ export function registerSettingsHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       if (!services.noteFileService) {
-        throw new Error('NoteFileService not available');
+        return {
+          success: false,
+          error: 'NoteFileService not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return {
         success: true,
@@ -327,7 +359,11 @@ export function registerSettingsHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
       if (!services.noteFileService) {
-        throw new Error('NoteFileService not available');
+        return {
+          success: false,
+          error: 'NoteFileService not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       const notesPath = services.noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });

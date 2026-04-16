@@ -108,7 +108,7 @@ export function registerDataSourceHandlers(
   services: Services,
   sourceId: string,
   orchestrator: DataSourceScanOrchestrator
-): void {
+): string[] {
   // Story 15.3: Wire activity registry into suggestion pipeline
   if (services.activityRegistryService) {
     pipeline.setActivityRegistry(services.activityRegistryService);
@@ -220,4 +220,12 @@ export function registerDataSourceHandlers(
   });
 
   logger.info(`Data source handlers registered for '${sourceId}'`);
+  return [
+    `datasource:${sourceId}:scan:start`,
+    `datasource:${sourceId}:scan:cancel`,
+    `datasource:${sourceId}:scan:progress`,
+    `datasource:${sourceId}:scan:status`,
+    `datasource:${sourceId}:refresh`,
+    `datasource:${sourceId}:disconnect`,
+  ];
 }

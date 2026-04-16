@@ -13,6 +13,9 @@ import type { AISuggestionRepository } from '../../../repositories/AISuggestionR
 /** Skip reason for duplicate detection logging */
 export type SkipReason = 'kg_contact' | 'pending_suggestion' | 'blocklist';
 
+/** Upper bound for pending-suggestion pre-load — effectively "load all". */
+const SKIP_CACHE_MAX_SUGGESTIONS = 1_000_000;
+
 export class GmailScanSkipCache {
   private cache: Map<string, SkipReason> = new Map();
 
@@ -137,7 +140,7 @@ export class GmailScanSkipCache {
         status: 'pending',
         suggestionType: 'contact',
         sourceContext: 'gmail_scan',
-        limit: 100000,
+        limit: SKIP_CACHE_MAX_SUGGESTIONS,
       });
       for (const suggestion of pending) {
         const email = (suggestion.payload as any)?.email;

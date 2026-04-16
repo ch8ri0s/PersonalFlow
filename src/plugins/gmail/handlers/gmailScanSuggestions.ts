@@ -99,7 +99,7 @@ function setupScanProgressListener(
 export function registerGmailScanHandlers(
   factory: IPCHandlerFactory,
   services: Services
-): void {
+): string[] {
   // Story 15.3: Wire activity registry into suggestion pipeline
   if (services.activityRegistryService) {
     pipeline.setActivityRegistry(services.activityRegistryService);
@@ -228,4 +228,14 @@ export function registerGmailScanHandlers(
       return { success: true, data: { last_scan_at: timestamp } };
     },
   });
+
+  return [
+    'gmail:scan:start',
+    'gmail:scan:progress',
+    'gmail:scan:cancel',
+    'gmail:scan:status',
+    'gmail:scan:createSuggestions',
+    'gmail:refresh',
+    'gmail:scan:last-timestamp',
+  ];
 }

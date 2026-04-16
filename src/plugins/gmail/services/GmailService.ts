@@ -55,7 +55,6 @@ export class GmailService {
   private entityService: EntityService;
   private settingsService: SettingsService;
   private secureStorage: SecureStorage;
-  private initialized: boolean = false;
   private redirectHandler: OAuthRedirectHandler;
   private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
     new Map();
@@ -74,21 +73,6 @@ export class GmailService {
     this.settingsService = settingsService;
     this.secureStorage = secureStorage;
     this.redirectHandler = OAuthRedirectHandler.getInstance();
-  }
-
-  /**
-   * Initialize GmailService
-   */
-  async initialize(): Promise<void> {
-    if (this.initialized) {
-      logger.warn('GmailService already initialized');
-      return;
-    }
-
-    // Gmail service doesn't need specific initialization,
-    // but this method is here for consistency with other services
-    this.initialized = true;
-    logger.debug('GmailService initialized');
   }
 
   /**
@@ -406,7 +390,7 @@ export class GmailService {
       );
 
       // Update tokens in keychain
-      await this.updateTokensInKeychain(integration_id, newTokens);
+      await this.storeTokens(integration_id, newTokens);
 
       return {
         success: true,
@@ -955,20 +939,6 @@ export class GmailService {
       logger.error('Failed to parse tokens from keychain:', error as Error);
       return null;
     }
-  }
-
-  private async updateTokensInKeychain(
-    integration_id: string,
-    tokens: OAuthTokens
-  ): Promise<void> {
-    const service = 'personalflow-gmail-oauth';
-    const account = integration_id;
-    const tokenData = JSON.stringify(tokens);
-
-    await this.secureStorage.setPassword(service, account, tokenData);
-    logger.info('OAuth tokens updated in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
   }
 
   private async performTokenRefresh(

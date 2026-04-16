@@ -7,16 +7,29 @@ import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory'
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
+import type { Entity } from '../../../services/kg/EntityService.types';
 import {
   fetchRecentEmails,
   fetchUpcomingEvents,
 } from '../services/gmailApiClient';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 
+async function getGmailIntegration(
+  entityService: Services['kgEntityService']
+): Promise<Entity | null> {
+  const result = await entityService?.queryEntities({
+    type: 'Integration',
+    properties: { provider: 'gmail' },
+  });
+  if (!result?.success || !result.data?.entities?.length) return null;
+  return result.data.entities[0];
+}
+
 export function registerGmailDataHandlers(
   factory: IPCHandlerFactory,
   services: Services
-): void {
+): string[] {
+  const channels: string[] = [];
   // Gmail: Get Contact Suggestions
   factory.register({
     channel: 'gmail:getContactSuggestions',
@@ -89,19 +102,12 @@ export function registerGmailDataHandlers(
       }
 
       // Get integration
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return { success: false, error: 'No Gmail integration found' };
       }
 
-      const integration = integrationResult.data.entities[0];
       const tokenResult = await gmailService.getValidAccessToken(
         integration.id
       );
@@ -141,19 +147,12 @@ export function registerGmailDataHandlers(
       }
 
       // Get integration
-      const integrationResult = await services.kgEntityService?.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
+      const integration = await getGmailIntegration(services.kgEntityService);
 
-      if (
-        !integrationResult?.success ||
-        !integrationResult.data?.entities?.length
-      ) {
+      if (!integration) {
         return { success: false, error: 'No Gmail integration found' };
       }
 
-      const integration = integrationResult.data.entities[0];
       const tokenResult = await gmailService.getValidAccessToken(
         integration.id
       );
@@ -182,4 +181,12 @@ export function registerGmailDataHandlers(
       }
     },
   });
+
+  channels.push(
+    'gmail:getContactSuggestions',
+    'gmail:rejectSuggestion',
+    'gmail:getRecentEmails',
+    'gmail:getUpcomingEvents'
+  );
+  return channels;
 }

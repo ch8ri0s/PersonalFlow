@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-15 # updated: marked 9 review stories as done (17-1, 23-0..3, 28-4..5, 32-6)
+last_updated: 2026-04-16 # updated: epic-38 in-progress, 38-1 ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -345,7 +345,7 @@ development_status:
   # Epic 36: Apple Contacts Plugin Extraction (2 stories)
   epic-36: in-progress
   36-1-apple-contacts-plugin-extraction: review
-  36-2-apple-contacts-plugin-end-to-end-validation: backlog
+  36-2-apple-contacts-plugin-end-to-end-validation: review
   epic-36-retrospective: optional
 
   # Epic 37: Outlook 365 Integration Plugin (2 stories)
@@ -355,8 +355,8 @@ development_status:
   epic-37-retrospective: optional
 
   # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
-  epic-38: backlog
-  38-1-extraction-engine-and-fast-confirmation: backlog
+  epic-38: in-progress
+  38-1-extraction-engine-and-fast-confirmation: ready-for-dev
   38-2-event-notes-and-tags-and-batch-extraction: backlog
   38-3-multi-turn-conversation-and-enrichment: backlog
   38-4-enhanced-llm-modes-and-nl-queries: backlog

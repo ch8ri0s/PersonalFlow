@@ -204,6 +204,15 @@ vi.mock(
   })
 );
 
+describe('registerSystemHandlersOnly', () => {
+  it('is a no-op that does not throw', async () => {
+    vi.resetModules();
+    const { registerSystemHandlersOnly } =
+      await import('../../../src/electron/handlers/registerHandlers');
+    expect(() => registerSystemHandlersOnly()).not.toThrow();
+  });
+});
+
 describe('shutdownHandlers', () => {
   it('is a no-op when factory is null (calls resolves cleanly)', async () => {
     const { shutdownHandlers } =

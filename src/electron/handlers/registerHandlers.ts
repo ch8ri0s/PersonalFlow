@@ -65,28 +65,6 @@ import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepos
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
 
 let factory: IPCHandlerFactory | null = null;
-let systemHandlersRegistered = false;
-
-/**
- * Register system handlers that are not part of the factory pattern
- * These handlers can be registered before services are initialized
- */
-function registerSystemHandlers(): void {
-  // Skip if already registered (to avoid duplicate handler errors)
-  if (systemHandlersRegistered) {
-    logger.debug('System handlers already registered, skipping...');
-    return;
-  }
-
-  // All system handlers have been migrated to factory pattern in systemHandlers.ts
-  // This function is kept for backwards compatibility
-
-  // Mark as registered
-  systemHandlersRegistered = true;
-  logger.debug(
-    'Legacy system handlers registration (empty - migrated to factory)'
-  );
-}
 
 /**
  * Helper to register and log a handler module
@@ -364,14 +342,7 @@ export async function registerHandlersWithFactory(
   try {
     factoryHandlerCount = registerFactoryHandlers(factory, services);
 
-    // Register system handlers (kg:system:*, kg:subscribe) directly
-    logger.info('  🔧 Registering system handlers...');
-    registerSystemHandlers();
-    logger.info(
-      '  ✓ Legacy system handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
-    );
-
-    logger.info(`✅ All handlers: ${factoryHandlerCount + 5} total registered`);
+    logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);
   } catch (error) {
     logger.error('❌ Failed to register handlers:', {
       message: (error as Error).message,
@@ -439,8 +410,5 @@ export function getHandlerMetrics(): any {
 // Export factory for testing
 export { factory };
 
-/**
- * Export system handlers registration separately
- * Allows registering system handlers before services are initialized
- */
-export { registerSystemHandlers as registerSystemHandlersOnly };
+/** No-op: all system handlers are now registered via the factory in systemHandlers.ts */
+export function registerSystemHandlersOnly(): void {}

@@ -1,0 +1,3 @@
+provider: generic
+url: https://www.personalflow.ai/update
+updaterCacheDirName: personalflow-updater

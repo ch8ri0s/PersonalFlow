@@ -12,6 +12,11 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
 
+// Test hook: allow E2E tests to simulate an older app version
+if (process.env.TESTING === 'true' && process.env.FORCE_APP_VERSION) {
+  app.getVersion = () => process.env.FORCE_APP_VERSION!;
+}
+
 // Suppress verbose ONNX runtime warnings
 process.env.ORT_LOGGING_LEVEL = '3'; // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
 import {
@@ -40,6 +45,9 @@ import {
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
+import * as path from 'path';
+import * as semver from 'semver';
+import { rmSync } from 'fs';
 
 const isDev =
   !app.isPackaged ||
@@ -121,7 +129,6 @@ async function initializeEmbeddings(): Promise<void> {
  */
 function setupDevelopmentDockIcon(): void {
   if (process.platform === 'darwin' && isDev) {
-    const path = require('path');
     const fs = require('fs');
     const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
     if (fs.existsSync(iconPath)) {
@@ -410,6 +417,46 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 }
 
 /**
+ * Configure autoUpdater for E2E testing mode.
+ * - Sets forceDevUpdateConfig so electron-updater runs outside a packaged app.
+ * - Clears any stale updater cache so each test starts fresh.
+ * - Resets currentVersion when FORCE_APP_VERSION is active.
+ * - Sets autoDownload=false last so it always wins over wireAutoUpdateSetting.
+ */
+function configureAutoUpdaterForTesting(autoUpdater: any): void {
+  // forceDevUpdateConfig lets electron-updater run outside a packaged app.
+  autoUpdater.forceDevUpdateConfig = true;
+
+  // Clear any previously cached update so each test run starts fresh.
+  // Without this, a cached update.zip causes electron-updater to emit
+  // update-downloaded immediately, skipping the progress phase entirely.
+  try {
+    // 'cache' is valid at runtime but not in Electron's TS typings
+    const cacheDir = (app.getPath as (name: string) => string)('cache');
+    const updaterCache = path.join(cacheDir, 'personalflow-updater');
+    rmSync(updaterCache, { recursive: true, force: true });
+    logger.info('E2E: cleared updater cache for a clean test run');
+  } catch {
+    // best-effort
+  }
+
+  if (process.env.FORCE_APP_VERSION) {
+    // autoUpdater.currentVersion is cached at singleton creation time, before
+    // the app.getVersion() patch runs.  Reset it so version comparison is correct.
+    const overrideVersion = semver.parse(process.env.FORCE_APP_VERSION);
+    if (overrideVersion) {
+      autoUpdater.currentVersion = overrideVersion;
+      logger.info(
+        `FORCE_APP_VERSION: reset autoUpdater.currentVersion to ${process.env.FORCE_APP_VERSION}`
+      );
+    }
+  }
+
+  // Set autoDownload=false last so it always wins over wireAutoUpdateSetting
+  autoUpdater.autoDownload = false;
+}
+
+/**
  * Perform a silent update check on startup (AC1)
  * Non-blocking - failures are logged but never prevent app usage (NFR-R2)
  *
@@ -439,6 +486,16 @@ function performSilentUpdateCheck(
       // configured by configureAutoUpdater() in updateHandlers.ts will
       // forward update-available / update-error events to the renderer.
       const { autoUpdater } = (await import('electron-updater')).default;
+      // In E2E testing the app is not packaged, so electron-updater skips the
+      // check unless forceDevUpdateConfig is set. The dev-app-update.yml at
+      // the project root provides the feed URL for this mode.
+      //
+      // Additionally, autoUpdater.currentVersion is cached at singleton creation
+      // time (before our app.getVersion patch runs), so we must reset it here
+      // when FORCE_APP_VERSION is active.
+      if (process.env.TESTING === 'true' && !app.isPackaged) {
+        configureAutoUpdaterForTesting(autoUpdater);
+      }
       logger.info('Starting silent update check via autoUpdater');
       await autoUpdater.checkForUpdates();
     } catch (error) {

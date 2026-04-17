@@ -129,6 +129,9 @@ release/1.0.5/latest-mac.yml
 # Electron test data (E2E tests set ELECTRON_USER_DATA to these paths)
 electron-data-*/
 
+# Dev-only auto-updater config (must not ship in prod builds)
+dev-app-update.yml
+
 # Test artifacts
 test-data/
 playwright-report/

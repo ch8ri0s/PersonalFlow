@@ -12,6 +12,11 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
 
+// Test hook: allow E2E tests to simulate an older app version
+if (process.env.FORCE_APP_VERSION) {
+  app.getVersion = () => process.env.FORCE_APP_VERSION!;
+}
+
 // Suppress verbose ONNX runtime warnings
 process.env.ORT_LOGGING_LEVEL = '3'; // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
 import {

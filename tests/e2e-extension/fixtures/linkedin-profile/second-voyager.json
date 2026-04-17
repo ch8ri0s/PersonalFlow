@@ -1,0 +1,19 @@
+{
+  "data": {
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "headline": "Principal Software Engineer at Analytical Engines Inc.",
+    "positionView": {
+      "elements": [
+        {
+          "title": "Principal Software Engineer",
+          "companyName": "Analytical Engines Inc.",
+          "timePeriod": {},
+          "company": {
+            "name": "Analytical Engines Inc."
+          }
+        }
+      ]
+    }
+  }
+}

@@ -51,7 +51,10 @@ export const ActivitySection: React.FC<ActivitySectionProps> = ({
           {t('activity.title')}
         </span>
         {activeCount > 0 && (
-          <span className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-info-600 text-white text-[10px] font-medium">
+          <span
+            className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-info-600 text-white text-[10px] font-medium"
+            aria-label={t('activity.activeCount', { count: activeCount })}
+          >
             {activeCount}
           </span>
         )}

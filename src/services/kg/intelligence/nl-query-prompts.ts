@@ -13,7 +13,6 @@ import {
   ALLOWED_ENTITY_TYPES,
   ALLOWED_RELATION_TYPES,
   ALLOWED_QUERY_TYPES,
-  ALLOWED_SORT_FIELDS,
 } from './nl-query-types';
 
 /**
@@ -47,10 +46,8 @@ Respond with ONLY a JSON object matching this exact schema:
   "filters": {
     "relation_type": "${ALLOWED_RELATION_TYPES.join('" | "')}" (optional),
     "company_name": "string" (optional),
-    "date_range": { "start": "ISO datetime", "end": "ISO datetime" } (optional),
     "last_interaction_before_days": number (optional, e.g., 180 for 6 months)
-  },
-  "sort_by": "${ALLOWED_SORT_FIELDS.join('" | "')}" (optional)
+  }
 }
 
 ## Rules
@@ -88,7 +85,6 @@ IMPORTANT:
 - query_type must be one of: ${ALLOWED_QUERY_TYPES.join(', ')}
 - entity_types must be from: ${ALLOWED_ENTITY_TYPES.join(', ')}
 - relation_type must be from: ${ALLOWED_RELATION_TYPES.join(', ')}
-- sort_by must be from: ${ALLOWED_SORT_FIELDS.join(', ')}
 - Respond with ONLY valid JSON, no markdown code blocks
 
 Original question: ${question}`;

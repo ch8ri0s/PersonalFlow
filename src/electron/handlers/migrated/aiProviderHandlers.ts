@@ -21,9 +21,16 @@ type AIProviderName = (typeof VALID_PROVIDERS)[number];
 
 const providerSchema = z.enum(VALID_PROVIDERS);
 
+/** API key: non-empty, capped at 512 chars, no control characters (prevents CRLF header injection). */
+const apiKeySchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^[\x20-\x7E]+$/, 'API key contains invalid characters');
+
 const saveApiKeySchema = z.object({
   provider: providerSchema,
-  api_key: z.string().min(1),
+  api_key: apiKeySchema,
 });
 
 const providerParamSchema = z.object({
@@ -32,7 +39,7 @@ const providerParamSchema = z.object({
 
 const testConnectionSchema = z.object({
   provider: providerSchema,
-  api_key: z.string().min(1),
+  api_key: apiKeySchema,
 });
 
 const noParamsSchema = z.object({});

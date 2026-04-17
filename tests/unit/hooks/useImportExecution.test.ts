@@ -20,10 +20,10 @@ describe('useImportExecution', () => {
     sessionId: 'session-123',
     mappings: [
       {
-        csv_column_name: 'First Name',
-        mapped_to_field: 'firstName',
+        csvColumnName: 'First Name',
+        mappedToField: 'firstName',
         confidence: 100,
-        sample_values: ['John'],
+        sampleValues: ['John'],
       },
     ],
     importOptions: {
@@ -71,7 +71,14 @@ describe('useImportExecution', () => {
 
     expect(window.kg.invoke).toHaveBeenCalledWith('bulk-import:execute', {
       session_id: 'session-123',
-      mappings: defaultParams.mappings,
+      mappings: [
+        {
+          csv_column_name: 'First Name',
+          mapped_to_field: 'firstName',
+          confidence: 100,
+          sample_values: ['John'],
+        },
+      ],
       import_options: defaultParams.importOptions,
     });
   });

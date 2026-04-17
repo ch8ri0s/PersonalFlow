@@ -63,7 +63,7 @@ describe('DuplicationIntelligenceService — LLM routing (Story 29.5)', () => {
       const mockAiProvider = createMockAiProvider();
 
       mockGenerateText.mockResolvedValue({
-        experimental_output: {
+        output: {
           isDuplicate: true,
           confidence: 0.92,
           reasoning: 'Names and emails match',
@@ -271,7 +271,7 @@ describe('DuplicationIntelligenceService — LLM routing (Story 29.5)', () => {
       const mockAiProvider = createMockAiProvider();
 
       mockGenerateText.mockResolvedValue({
-        experimental_output: {
+        output: {
           isDuplicate: false,
           confidence: 0.1,
           reasoning: 'Different people',

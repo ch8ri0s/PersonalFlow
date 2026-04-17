@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-16 # updated: merging Stories 23-5, 29-3, 29-4, 29-5
+last_updated: 2026-04-16 # updated: merging Stories 23-5, 29-3, 29-4, 29-5; epic-38 stories ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system

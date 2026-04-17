@@ -272,6 +272,41 @@ function registerEarlyOnboardingHandler(): void {
 }
 
 /**
+ * Register a lightweight isReady handler that returns "not ready" immediately.
+ * Prevents Electron IPC errors when the renderer polls kg:system:isReady
+ * before full service initialization completes. The factory-registered
+ * handler replaces this once services are ready.
+ */
+function registerEarlyIsReadyHandler(): void {
+  ipcMain.handle('kg:system:isReady', async () => ({
+    success: true,
+    data: {
+      ready: false,
+      coreServicesReady: false,
+      availableServices: [],
+      unavailableServices: [
+        'entity',
+        'relationship',
+        'search',
+        'intelligence',
+        'settings',
+        'user',
+      ],
+      totalServices: 6,
+      services: {
+        entity: false,
+        relationship: false,
+        search: false,
+        intelligence: false,
+        settings: false,
+        user: false,
+      },
+    },
+  }));
+  logger.info('Early isReady handler registered (pre-service-init)');
+}
+
+/**
  * Initialize services and IPC handlers
  */
 async function initializeServicesAndHandlers(
@@ -284,9 +319,10 @@ async function initializeServicesAndHandlers(
       return false;
     }
 
-    // Phase 1.5: Register critical onboarding handler early so the renderer
-    // can exit the loading spinner without waiting for full service init
+    // Phase 1.5: Register critical handlers early so the renderer
+    // can poll without IPC errors while full service init completes
     registerEarlyOnboardingHandler();
+    registerEarlyIsReadyHandler();
 
     // Phase 2: Run deferred init (optional services) concurrently
     // with service manager — neither depends on the other

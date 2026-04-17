@@ -328,6 +328,14 @@ export class MacContactsBridge {
               permission: 'authorized',
             };
           }
+          // Not authorized — kill the helper we just spawned to avoid a
+          // resource leak. The bridge stays disabled.
+          try {
+            this.helper.kill();
+          } catch {
+            // Ignore kill errors
+          }
+          this.helper = undefined;
         }
       } catch {
         // Non-fatal — fall through to lastAuthorized

@@ -594,15 +594,21 @@ func handleGetChanges(_ req: Request) {
 func intParam(_ val: AnyCodableValue?) -> Int? {
     guard let v = val else { return nil }
     if case .int(let n) = v { return n }
-    if case .double(let d) = v { return Int(d) }
+    if case .double(let d) = v, d.isFinite { return Int(d) }
     return nil
 }
 
 func handleBulkImport(_ req: Request) {
     let store = CNContactStore()
-    let limit = intParam(req.params?["limit"])
-    let offset = intParam(req.params?["offset"]) ?? 0
+    let rawLimit = intParam(req.params?["limit"])
+    let rawOffset = intParam(req.params?["offset"]) ?? 0
+
+    // Clamp to non-negative values to prevent range crashes
+    let offset = max(rawOffset, 0)
+    let limit: Int? = rawLimit.map { max($0, 1) } // treat <= 0 as 1
+
     // groupId filtering not yet supported — fetches all contacts
+    // TODO: skip cnToRecord() for contacts before offset to reduce memory
     let request = CNContactFetchRequest(keysToFetch: allContactKeys)
     var all: [ContactRecord] = []
     do {
@@ -620,7 +626,7 @@ func handleBulkImport(_ req: Request) {
         let end = min(offset + lim, total)
         sliced = offset < total ? Array(all[offset..<end]) : []
     } else {
-        sliced = offset > 0 ? Array(all[offset...]) : all
+        sliced = offset < total ? Array(all[offset...]) : all
     }
     struct BulkResult: Codable {
         let contacts: [ContactRecord]

@@ -167,7 +167,7 @@ describe('MacContactsBridge', () => {
       expect(Array.isArray(contacts)).toBe(true);
     });
 
-    it('should remain disabled when OS reports not authorized', async () => {
+    it('should remain disabled and kill helper when OS reports not authorized', async () => {
       mockProcResult = createMockProcess({
         responses: {
           status: () => ({
@@ -184,6 +184,8 @@ describe('MacContactsBridge', () => {
 
       expect(status.authorized).toBe(false);
       expect(status.connected).toBe(false);
+      // Helper should be killed to avoid resource leak
+      expect(mockProcResult.process.kill).toHaveBeenCalled();
     });
 
     it('should not crash if helper spawn fails during auto-detection', async () => {

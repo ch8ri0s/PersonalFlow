@@ -37,6 +37,10 @@ import {
   registerHandlersWithFactory,
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
+import {
+  registerEarlyOnboardingHandler,
+  registerEarlyStubHandlers,
+} from '../electron/handlers/earlyHandlers';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -228,85 +232,6 @@ function notifyRendererServicesReady(mainWindow: BrowserWindow): void {
 }
 
 /**
- * Register a lightweight onboarding handler using InitializationManager's DB.
- * Unblocks the renderer immediately (it needs kg:user:getOnboarding to exit
- * the loading spinner) instead of waiting for full service + handler init.
- *
- * This handler is replaced by the factory-registered version once full
- * service initialization completes.
- *
- * @see UserService.getOnboardingStatus() for the canonical logic this mirrors
- */
-function registerEarlyOnboardingHandler(): void {
-  const initManager = InitializationManager.getInstance();
-  const db = initManager.getDatabase();
-  if (!db) return;
-
-  ipcMain.handle('kg:user:getOnboarding', async () => {
-    try {
-      const row = db.db
-        .prepare(
-          `
-        SELECT json_extract(properties, '$.onboarding_completed') as completed,
-               json_extract(properties, '$.onboarding_step') as step
-        FROM entities
-        WHERE type = 'User'
-          AND json_extract(properties, '$.username') = 'admin'
-          AND is_current = 1
-        LIMIT 1
-      `
-        )
-        .get() as
-        | { completed: number | boolean | null; step: number | null }
-        | undefined;
-
-      const completed = row?.completed === 1 || row?.completed === true;
-      const step = typeof row?.step === 'number' ? row.step : 0;
-
-      return { success: true, data: { completed, step } };
-    } catch {
-      return { success: true, data: { completed: false, step: 0 } };
-    }
-  });
-  logger.info('Early onboarding handler registered (pre-service-init)');
-}
-
-/**
- * Register a lightweight isReady handler that returns "not ready" immediately.
- * Prevents Electron IPC errors when the renderer polls kg:system:isReady
- * before full service initialization completes. The factory-registered
- * handler replaces this once services are ready.
- */
-function registerEarlyIsReadyHandler(): void {
-  ipcMain.handle('kg:system:isReady', async () => ({
-    success: true,
-    data: {
-      ready: false,
-      coreServicesReady: false,
-      availableServices: [],
-      unavailableServices: [
-        'entity',
-        'relationship',
-        'search',
-        'intelligence',
-        'settings',
-        'user',
-      ],
-      totalServices: 6,
-      services: {
-        entity: false,
-        relationship: false,
-        search: false,
-        intelligence: false,
-        settings: false,
-        user: false,
-      },
-    },
-  }));
-  logger.info('Early isReady handler registered (pre-service-init)');
-}
-
-/**
  * Initialize services and IPC handlers
  */
 async function initializeServicesAndHandlers(
@@ -322,7 +247,7 @@ async function initializeServicesAndHandlers(
     // Phase 1.5: Register critical handlers early so the renderer
     // can poll without IPC errors while full service init completes
     registerEarlyOnboardingHandler();
-    registerEarlyIsReadyHandler();
+    registerEarlyStubHandlers();
 
     // Phase 2: Run deferred init (optional services) concurrently
     // with service manager — neither depends on the other

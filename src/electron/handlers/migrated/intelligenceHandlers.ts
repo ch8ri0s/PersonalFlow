@@ -329,5 +329,59 @@ export function registerIntelligenceHandlers(
     },
   });
 
+  // ===== NATURAL LANGUAGE QUERY (Story 29.3) =====
+  // Lazily construct NLQueryService — rebuilt when llmRegistry changes (provider reconfiguration).
+  // Promise-based guard prevents duplicate construction from concurrent requests.
+  let nlQueryService:
+    | import('../../../services/kg/intelligence/NLQueryService').NLQueryService
+    | null = null;
+  let nlQueryServiceRegistry: unknown = null;
+  let nlQueryServiceBuilding: Promise<void> | null = null;
+
+  factory.register({
+    channel: 'kg:intelligence:nlQuery',
+    schema: schemas.intelligence.nlQuery,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: NL query', {
+        queryLength: params.query.length,
+      });
+
+      if (!services.llmRegistry) {
+        return {
+          success: false,
+          error_code: 'NL_QUERY_NO_PROVIDER',
+        };
+      }
+
+      const registryChanged = nlQueryServiceRegistry !== services.llmRegistry;
+      if (!nlQueryService || registryChanged) {
+        if (!nlQueryServiceBuilding || registryChanged) {
+          nlQueryServiceBuilding = (async () => {
+            if (!services.kgSearchService || !services.kgRelationshipService) {
+              throw new Error('Search or Relationship service not available');
+            }
+
+            const { NLQueryExecutor } =
+              await import('../../../services/kg/intelligence/NLQueryExecutor');
+            const { NLQueryService } =
+              await import('../../../services/kg/intelligence/NLQueryService');
+
+            const executor = new NLQueryExecutor(
+              services.kgSearchService,
+              services.kgRelationshipService
+            );
+            nlQueryService = new NLQueryService(services.llmRegistry, executor);
+            nlQueryServiceRegistry = services.llmRegistry;
+          })();
+        }
+        await nlQueryServiceBuilding;
+        nlQueryServiceBuilding = null;
+      }
+
+      return await nlQueryService!.query({ query: params.query });
+    },
+  });
+
   logger.info('✅ Core intelligence handlers registered with factory pattern');
 }

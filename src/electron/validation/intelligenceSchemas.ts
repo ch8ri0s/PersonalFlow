@@ -137,6 +137,11 @@ export const aiResetHardwareProfileSchema = z.object({});
 export const aiGetPendingHardwareRecommendationSchema = z.object({});
 export const aiGetOllamaStatusSchema = z.object({});
 
+// NL Query schema (Story 29.3) — input validation only; KGQueryPlan validation is in nl-query-types.ts
+export const intelligenceNLQuerySchema = z.object({
+  query: z.string().trim().min(1).max(500),
+});
+
 export const intelligenceSchemas = {
   generateText: intelligenceGenerateTextSchema,
   enrichEntity: intelligenceEnrichEntitySchema,
@@ -154,6 +159,7 @@ export const intelligenceSchemas = {
   aiStatus: intelligenceAIStatusSchema,
   embeddingCoverage: intelligenceEmbeddingCoverageSchema,
   embeddingBackfill: intelligenceEmbeddingBackfillSchema,
+  nlQuery: intelligenceNLQuerySchema,
 };
 
 export const aiSchemas = {

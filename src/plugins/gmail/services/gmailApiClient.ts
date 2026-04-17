@@ -127,10 +127,15 @@ export async function fetchMessageMetadata(
   }
 }
 
-/** Process settled promise results, collecting successes and re-throwing rate-limit errors. */
-function collectBatchResults(
-  settled: Array<{ status: string; value?: any; reason?: any }>,
-  out: GmailMessageMetadata[]
+/**
+ * Collect results from Promise.allSettled, pushing fulfilled values into `out`
+ * and re-throwing rate-limit / auth errors.  Non-critical rejections are
+ * optionally logged when `debugLabel` is provided.
+ */
+function collectSettledResults<T>(
+  settled: Array<{ status: string; value?: T | null; reason?: unknown }>,
+  out: T[],
+  debugLabel?: string
 ): void {
   for (const result of settled) {
     if (result.status === 'fulfilled' && result.value) {
@@ -139,12 +144,14 @@ function collectBatchResults(
       if (isRateLimitError(result.reason) || isAuthError(result.reason)) {
         throw result.reason;
       }
-      logger.debug('Failed to fetch message metadata in batch:', {
-        error:
-          result.reason instanceof Error
-            ? result.reason.message
-            : String(result.reason),
-      });
+      if (debugLabel) {
+        logger.debug(`${debugLabel}:`, {
+          error:
+            result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason),
+        });
+      }
     }
   }
 }
@@ -167,7 +174,11 @@ export async function fetchBatchMetadata(
     const promises = batch.map((id) => fetchMessageMetadata(accessToken, id));
 
     const settled = await Promise.allSettled(promises);
-    collectBatchResults(settled, results);
+    collectSettledResults(
+      settled,
+      results,
+      'Failed to fetch message metadata in batch'
+    );
   }
 
   return results;
@@ -243,22 +254,6 @@ async function fetchEmailSnippet(
   };
 }
 
-/** Collect EmailSnippet results from allSettled, re-throwing critical errors. */
-function collectSnippetResults(
-  settled: Array<{ status: string; value?: EmailSnippet | null; reason?: any }>,
-  out: EmailSnippet[]
-): void {
-  for (const result of settled) {
-    if (result.status === 'fulfilled' && result.value) {
-      out.push(result.value);
-    } else if (result.status === 'rejected') {
-      if (isRateLimitError(result.reason) || isAuthError(result.reason)) {
-        throw result.reason;
-      }
-    }
-  }
-}
-
 /**
  * Fetch recent emails with subject/from/date for connection preview.
  * Uses snippet format to avoid fetching message bodies (privacy-first).
@@ -305,7 +300,7 @@ export async function fetchRecentEmails(
     const settled = await Promise.allSettled(
       batch.map((msg) => fetchEmailSnippet(accessToken, msg.id))
     );
-    collectSnippetResults(settled, emails);
+    collectSettledResults(settled, emails);
   }
 
   return emails;

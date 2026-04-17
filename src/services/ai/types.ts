@@ -22,6 +22,7 @@ export interface DuplicationAnalysis {
   confidence: number;
   reasoning?: string;
   method?: string;
+  matchedFields?: string[];
 }
 
 /**

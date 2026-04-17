@@ -15,12 +15,15 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
+import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { SettingsService } from '../SettingsService';
 import type { HTMLParserService } from '../HTMLParserService';
 import type { StructuredOutputValidator } from '../StructuredOutputValidator';
 import type {
   EntityExtractionOptions,
   ExtractedEntity,
 } from '../IntelligenceService.types';
+import { tryRegistryExtraction } from './helpers/LLMExtractionHelpers';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import {
@@ -55,6 +58,8 @@ interface ServiceDependencies {
   htmlParserService?: HTMLParserService;
   validatorService?: StructuredOutputValidator;
   suggestionService?: SuggestionApprovalService;
+  llmRegistry?: LLMProviderRegistry;
+  settingsService?: SettingsService;
 }
 
 export class EntityExtractionService extends BaseService {
@@ -64,6 +69,8 @@ export class EntityExtractionService extends BaseService {
   private readonly htmlParserService?: HTMLParserService;
   private readonly validatorService?: StructuredOutputValidator;
   private readonly suggestionService?: SuggestionApprovalService;
+  private readonly llmRegistry?: LLMProviderRegistry;
+  private readonly settingsService?: SettingsService;
   private readonly extractionQueue: ExtractionQueue;
 
   constructor(db: IDatabaseAccess, dependencies: ServiceDependencies) {
@@ -74,6 +81,8 @@ export class EntityExtractionService extends BaseService {
     this.htmlParserService = dependencies.htmlParserService;
     this.validatorService = dependencies.validatorService;
     this.suggestionService = dependencies.suggestionService;
+    this.llmRegistry = dependencies.llmRegistry;
+    this.settingsService = dependencies.settingsService;
 
     // Initialize extraction queue with processor
     this.extractionQueue = new ExtractionQueue({
@@ -254,13 +263,26 @@ export class EntityExtractionService extends BaseService {
     confidenceThreshold: number,
     entities: ExtractedEntity[]
   ): Promise<void> {
-    if (!this.aiProvider || text.length <= 50) return;
+    if (text.length <= 50) return;
 
-    const llmEntities = await this.aiProvider.extractEntities(
+    const types = entityTypes || ['Contact', 'Company', 'Email', 'Phone'];
+
+    // Feature-flag routing (Story 29.5, AC #5, #6)
+    const registryResult = await tryRegistryExtraction(
       text,
-      entityTypes || ['Contact', 'Company', 'Email', 'Phone']
+      types,
+      this.llmRegistry,
+      this.settingsService
     );
+    if (registryResult.handled) {
+      if (registryResult.entities) entities.push(...registryResult.entities);
+      return;
+    }
 
+    // Existing SLM path via AIProviderManager
+    if (!this.aiProvider) return;
+
+    const llmEntities = await this.aiProvider.extractEntities(text, types);
     if (llmEntities.length === 0) return;
 
     if (this.validatorService) {

@@ -453,6 +453,9 @@ interface IntelligenceOperations {
 
   // AI provider status
   getAIStatus: () => Promise<ServiceResult<AIStatus>>;
+
+  // Natural language KG query (Story 29.3)
+  nlQuery: (query: string) => Promise<ServiceResult>;
 }
 
 // Settings operations

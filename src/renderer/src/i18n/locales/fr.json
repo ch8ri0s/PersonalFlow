@@ -707,6 +707,7 @@
       "privacy": "Confidentialité",
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
+      "aiProviders": "Fournisseurs IA",
       "sync": "Synchronisation",
       "analytics": "Analytique"
     },
@@ -1224,7 +1225,103 @@
     "savedDescription": "Vos préférences ont été mises à jour",
     "saveFailed": "Échec de la sauvegarde des paramètres",
     "loadFailed": "Échec du chargement des paramètres",
-    "unexpectedError": "Une erreur inattendue s'est produite"
+    "unexpectedError": "Une erreur inattendue s'est produite",
+    "aiProviders": {
+      "title": "Fournisseurs IA",
+      "description": "Configurer les fournisseurs d'IA et gérer l'accès aux modèles",
+      "tierStatus": {
+        "title": "État des fournisseurs IA",
+        "inAppSlm": "SLM intégré",
+        "ollama": "Ollama (local)",
+        "cloud": "Fournisseurs cloud",
+        "alwaysOn": "Toujours actif",
+        "detected": "Connecté",
+        "notDetected": "Non détecté",
+        "configured": "Configuré",
+        "notConfigured": "Non configuré"
+      },
+      "ollama": {
+        "title": "Ollama",
+        "description": "Inférence IA locale via Ollama",
+        "running": "En cours d'exécution",
+        "notRunning": "Non démarré",
+        "availableModels": "Modèles disponibles",
+        "helpLink": "Installer Ollama",
+        "checking": "Vérification..."
+      },
+      "cloud": {
+        "title": "Fournisseurs IA cloud",
+        "description": "Connectez-vous aux services IA cloud pour des fonctionnalités avancées",
+        "anthropic": "Anthropic (Claude)",
+        "openai": "OpenAI",
+        "mistral": "Mistral AI",
+        "apiKeyPlaceholder": "Saisir la clé API...",
+        "testConnection": "Tester la connexion",
+        "testing": "Test en cours...",
+        "connected": "Connecté",
+        "connectionFailed": "Échec de la connexion",
+        "modelName": "Modèle : {{model}}",
+        "saveKey": "Enregistrer la clé",
+        "deleteKey": "Supprimer la clé",
+        "keyConfigured": "Clé API configurée",
+        "keyNotConfigured": "Pas de clé API",
+        "showKey": "Afficher la clé API",
+        "hideKey": "Masquer la clé API",
+        "keySaved": "Clé API enregistrée en toute sécurité",
+        "keyDeleted": "Clé API supprimée",
+        "keySecureNote": "Les clés API sont stockées dans le trousseau de votre système et ne sont jamais envoyées au processus d'affichage."
+      },
+      "consent": {
+        "title": "Activer l'IA cloud",
+        "description": "Lorsque l'IA cloud est activée, les invites de génération de texte (pas vos données de contact) peuvent être envoyées à des fournisseurs IA tiers. Les données de contact (noms, emails, téléphones) ne sont JAMAIS envoyées sauf configuration explicite de votre part.",
+        "enableLabel": "IA cloud",
+        "confirm": "J'ai compris, activer l'IA cloud",
+        "cancel": "Annuler",
+        "enabled": "IA cloud activée",
+        "disabled": "IA cloud désactivée",
+        "revokedMessage": "Consentement IA cloud révoqué. Aucune donnée ne sera envoyée aux fournisseurs cloud."
+      },
+      "usage": {
+        "title": "Utilisation des tokens",
+        "description": "Utilisation cumulée des tokens par fournisseur cloud",
+        "promptTokens": "Tokens d'invite",
+        "completionTokens": "Tokens de complétion",
+        "totalTokens": "Tokens totaux",
+        "resetUsage": "Réinitialiser l'utilisation",
+        "usageReset": "Compteurs d'utilisation réinitialisés",
+        "lastReset": "Dernière réinitialisation : {{date}}",
+        "noUsage": "Aucune utilisation enregistrée"
+      },
+      "localModel": {
+        "title": "SLM intégré (Gemma-3-1b)",
+        "description": "Modèle local intégré pour les fonctionnalités IA hors ligne",
+        "installed": "Installé",
+        "notInstalled": "Non installé (supprimé)",
+        "modelId": "Modèle",
+        "diskSize": "Espace disque",
+        "deleteButton": "Supprimer le modèle local",
+        "redownloadButton": "Re-télécharger",
+        "deleteDisabledTooltip": "Configurez Ollama ou un fournisseur cloud avec consentement avant de supprimer le modèle local",
+        "deleteConfirmTitle": "Supprimer le modèle local ?",
+        "deleteConfirmDescription": "Cela libérera {{size}} d'espace disque. L'application s'appuiera exclusivement sur {{fallback}} pour les fonctionnalités IA (extraction d'entités, déduplication, requête en langage naturel). Si {{fallback}} devient inaccessible, les fonctionnalités IA seront désactivées jusqu'à ce que vous restauriez le fournisseur ou re-téléchargiez le modèle local.",
+        "deleteConfirmButton": "Supprimer le modèle local",
+        "deleting": "Suppression...",
+        "deleted": "Modèle local supprimé — {{size}} récupérés",
+        "deleteFailed": "Échec de la suppression du modèle local",
+        "deleteBlockedNoFallback": "Impossible de supprimer : aucun fournisseur externe disponible",
+        "downloading": "Téléchargement...",
+        "downloadProgress": "{{percent}}% ({{downloaded}} / {{total}})",
+        "downloadComplete": "Modèle re-téléchargé avec succès",
+        "downloadFailed": "Échec du téléchargement"
+      },
+      "errors": {
+        "saveKeyFailed": "Échec de l'enregistrement de la clé API",
+        "deleteKeyFailed": "Échec de la suppression de la clé API",
+        "consentUpdateFailed": "Échec de la mise à jour du consentement",
+        "consentSaveFailed": "Échec de l'enregistrement du consentement",
+        "resetUsageFailed": "Échec de la réinitialisation de l'utilisation"
+      }
+    }
   },
   "updates": {
     "availableTitle": "Mise à jour disponible",
@@ -1859,6 +1956,12 @@
       "moreContacts": "+{{count}} de plus",
       "relatedPercent": "{{value}}% liés",
       "contactCount": "{{count}} contacts"
+    },
+    "nlQuery": {
+      "noProvider": "La recherche en langage naturel nécessite un LLM local (Ollama) ou un fournisseur IA cloud. Configurez dans Paramètres > Fournisseurs IA.",
+      "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
+      "processing": "Compréhension de votre question...",
+      "modeLabel": "Requête IA"
     }
   },
   "duplicates": {
@@ -3042,6 +3145,8 @@
     "errorServiceUnavailable": "Le service de paramètres n'est pas encore prêt. Veuillez patienter un instant et réessayer.",
     "errorDetectionFailed": "La détection matérielle a échoué. Votre configuration système n'est peut-être pas supportée.",
     "errorPersistFailed": "Le matériel a été détecté mais le résultat n'a pas pu être enregistré. Vérifiez l'accès à la base de données.",
-    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer."
+    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
+    "canirunLink": "Vérifier sur CanIRun.ai",
+    "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
   }
 }

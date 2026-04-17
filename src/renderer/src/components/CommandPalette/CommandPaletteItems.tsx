@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Command } from 'cmdk';
+import { Plus, Clock, Activity } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/Avatar';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
@@ -185,4 +186,120 @@ export const ContactResultItem: React.FC<{
       )}
     </Command.Item>
   );
+};
+
+/** Command icon mapping (Story 29.3: moved from CommandPalette.tsx) */
+export const COMMAND_ICONS: Record<string, React.ReactNode> = {
+  'create-contact': <Plus size={16} />,
+  'create-company': <Plus size={16} />,
+  recent: <Clock size={16} />,
+  activity: <Activity size={16} />,
+};
+
+/** Command badge mapping (Story 29.3: moved from CommandPalette.tsx) */
+export const COMMAND_BADGES: Record<string, string> = {
+  'create-contact': 'New',
+  'create-company': 'New',
+  recent: 'View',
+  activity: 'View',
+};
+
+/** Slash command section (Story 29.3: extracted from CommandPalette.tsx) */
+export const SlashCommandSection: React.FC<{
+  isCommandMode: boolean;
+  filteredCommands: CommandItem[];
+  onSelectCommand: (cmd: CommandItem) => void;
+}> = ({ isCommandMode, filteredCommands, onSelectCommand }) => {
+  const { t } = useTranslation();
+
+  if (!isCommandMode || filteredCommands.length === 0) return null;
+
+  return (
+    <Command.Group heading={t('commandPalette.commandsHeading', 'Commands')}>
+      {filteredCommands.map((command: CommandItem) => (
+        <Command.Item
+          key={command.id}
+          value={command.id}
+          onSelect={() => onSelectCommand(command)}
+          className="flex items-center gap-2 px-4 py-2 mx-0 rounded-none cursor-pointer data-[selected=true]:bg-accent hover:bg-accent"
+          data-testid={`command-item-${command.id}`}
+        >
+          {COMMAND_ICONS[command.id] || null}
+          <span>{t(command.labelKey)}</span>
+          {COMMAND_BADGES[command.id] && (
+            <span className="ml-auto text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+              {COMMAND_BADGES[command.id]}
+            </span>
+          )}
+          {command.shortcut && (
+            <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <span className="text-xs">
+                {navigator.platform?.includes('Mac') ? '' : 'Ctrl+'}
+              </span>
+              {command.shortcut}
+            </kbd>
+          )}
+        </Command.Item>
+      ))}
+    </Command.Group>
+  );
+};
+
+/** NL query results and error section (Story 29.3) */
+export const NLQuerySection: React.FC<{
+  isNlMode: boolean;
+  isNlQuerying: boolean;
+  nlError: string | null;
+  nlResults: ContactSearchResult[];
+  onSelectEntity: (id: string, entityType: string) => void;
+  formatLastInteraction: (date?: string) => string;
+}> = ({
+  isNlMode,
+  isNlQuerying,
+  nlError,
+  nlResults,
+  onSelectEntity,
+  formatLastInteraction,
+}) => {
+  const { t } = useTranslation();
+
+  if (!isNlMode) return null;
+
+  if (isNlQuerying) {
+    return (
+      <div className="py-4 text-center text-sm text-muted-foreground">
+        {t('intelligence.nlQuery.processing')}
+      </div>
+    );
+  }
+
+  if (nlError) {
+    return (
+      <div
+        className="py-4 px-4 text-center text-sm text-muted-foreground"
+        data-testid="nl-query-error"
+      >
+        {t(`intelligence.nlQuery.${nlError}`)}
+      </div>
+    );
+  }
+
+  if (nlResults.length > 0) {
+    return (
+      <Command.Group heading={t('commandPalette.semanticMatches')}>
+        {nlResults.map((result) => (
+          <ContactResultItem
+            key={result.entity.id}
+            result={result}
+            onSelect={(id) =>
+              onSelectEntity(id, result.entity.type || 'Contact')
+            }
+            formatLastInteraction={formatLastInteraction}
+          />
+        ))}
+      </Command.Group>
+    );
+  }
+
+  return null;
 };

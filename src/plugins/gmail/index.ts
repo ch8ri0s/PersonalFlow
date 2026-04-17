@@ -56,7 +56,6 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
       ctx.settingsService,
       ctx.secureStorage
     );
-    await this._gmailService.initialize();
 
     this._gmailScanService = new GmailScanService(
       this._gmailService,
@@ -64,34 +63,27 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
     );
 
     // Wire optional services that GmailScanService accepts post-construction
-    if (ctx.auditLogService) {
-      (this._gmailScanService as any).setAuditLogService?.(ctx.auditLogService);
-    }
     if (ctx.activityRegistryService) {
       this._gmailScanService.setActivityRegistry(ctx.activityRegistryService);
     }
-    if (ctx.suggestionRepository && ctx.db) {
-      this._gmailScanService.setDuplicateDetectionDeps({
-        suggestionRepository: ctx.suggestionRepository,
-        dbService: ctx.db,
-      });
-    }
+    this._gmailScanService.setDuplicateDetectionDeps({
+      suggestionRepository: ctx.suggestionRepository ?? undefined,
+      dbService: ctx.db ?? undefined,
+      auditLogService: ctx.auditLogService ?? undefined,
+    });
 
     // Register GmailConnector on the ConnectorRegistry (IDataConnector layer)
-    const connector = new GmailConnector(
-      ctx.entityService as any,
-      ctx.settingsService,
-      ctx.secureStorage
-    );
+    // Pass the already-created GmailService so both share one instance (and one refreshPromise map)
+    const connector = new GmailConnector(this._gmailService);
     ctx.connectorRegistry.register(connector);
 
     // Build a minimal Services-compatible adapter for the legacy handler API
     const services = this.buildServicesAdapter(ctx);
 
-    // Register all Gmail IPC handlers via the factory
-    const beforeCount = ctx.ipcFactory.getMetrics().totalHandlers;
-    registerGmailHandlers(ctx.ipcFactory, services);
-    this.registeredChannels.push(...this.getGmailChannels());
+    // Register all Gmail IPC handlers via the factory — accumulate returned channel lists
+    this.registeredChannels.push(
+      ...registerGmailHandlers(ctx.ipcFactory, services)
+    );
 
     // Register data source handlers (scan orchestrator pattern)
     if (ctx.entityService) {
@@ -111,11 +103,13 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
         if (ctx.activityRegistryService) {
           orchestrator.setActivityRegistry(ctx.activityRegistryService);
         }
-        registerDataSourceHandlers(
-          ctx.ipcFactory,
-          services,
-          'gmail',
-          orchestrator
+        this.registeredChannels.push(
+          ...registerDataSourceHandlers(
+            ctx.ipcFactory,
+            services,
+            'gmail',
+            orchestrator
+          )
         );
       } catch (error) {
         logger.warn(
@@ -125,10 +119,8 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
       }
     }
 
-    const handlerCount =
-      ctx.ipcFactory.getMetrics().totalHandlers - beforeCount;
     logger.info(
-      `Gmail plugin loaded — ${handlerCount} IPC channels registered`
+      `Gmail plugin loaded — ${this.registeredChannels.length} IPC channels registered`
     );
   }
 
@@ -179,6 +171,17 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
   }
 
   /** Build a minimal Services-shaped adapter for legacy handler functions. */
+  /**
+   * Build a minimal Services-shaped adapter for legacy handler functions.
+   *
+   * The double-cast (as unknown as Services) is intentional: this object is a
+   * purposely partial shim that satisfies only the fields Gmail handlers access.
+   * Missing fields will throw at runtime if a handler ever accesses them — this
+   * is a known trade-off of the migration bridge pattern.
+   *
+   * TODO(Story 34.2): migrate handlers off the Services aggregate type so each
+   * handler receives only its actual dependencies, eliminating this adapter.
+   */
   private buildServicesAdapter(ctx: ElectronConnectorContext): Services {
     return {
       gmailService: this._gmailService,
@@ -189,35 +192,6 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
       kgEntityService: ctx.entityService as any,
       kgRelationshipService: ctx.relationshipService as any,
       kgSearchService: ctx.searchService as any,
-      // All other fields null — handlers only access Gmail-related services
     } as unknown as Services;
-  }
-
-  /** All IPC channels registered by this plugin. */
-  private getGmailChannels(): string[] {
-    return [
-      'gmail:getStatus',
-      'gmail:startOAuth',
-      'gmail:completeOAuth',
-      'gmail:disconnect',
-      'gmail:getUserProfile',
-      'gmail:refreshToken',
-      'gmail:forceReloadCredentials',
-      'gmail:getContactSuggestions',
-      'gmail:rejectSuggestion',
-      'gmail:getRecentEmails',
-      'gmail:getUpcomingEvents',
-      'gmail:scan:start',
-      'gmail:scan:progress',
-      'gmail:scan:cancel',
-      'gmail:scan:status',
-      'gmail:scan:createSuggestions',
-      'gmail:refresh',
-      'gmail:scan:last-timestamp',
-      'kg:datasource:gmail:scan',
-      'kg:datasource:gmail:progress',
-      'kg:datasource:gmail:cancel',
-      'kg:datasource:gmail:status',
-    ];
   }
 }

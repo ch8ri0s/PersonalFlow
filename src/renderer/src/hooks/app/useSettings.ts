@@ -23,6 +23,9 @@ export interface Settings {
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
 
+  // AI Provider Settings (Story 29.4)
+  aiCloudConsented: boolean;
+
   // Privacy Settings
   debugTraces: boolean;
   opikEnabled: boolean;
@@ -49,6 +52,7 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   aiModel: 'ai.model',
   openaiApiKey: 'ai.openaiApiKey',
   customPrompts: 'ai.customPrompts',
+  aiCloudConsented: 'ai.cloudConsented',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
   writeBackEnabled: 'macContacts.writeBackEnabled',
@@ -88,6 +92,7 @@ export const useSettings = (
     showColumnStats: true,
     autoUpdate: true,
     aiModel: 'embedded',
+    aiCloudConsented: false,
     debugTraces: false,
     opikEnabled: false,
     writeBackEnabled: false,

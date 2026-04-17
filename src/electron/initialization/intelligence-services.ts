@@ -162,7 +162,11 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
     undefined, // suggestionService
     undefined, // auditLogService
-    entityRepository
+    entityRepository,
+    {
+      llmRegistry: llmRegistry ?? undefined,
+      settingsService: dependencies.kgSettingsService,
+    }
   );
   await kgIntelligenceService.initialize();
   logger.info('✓ IntelligenceServiceFacade initialized with AIProviderManager');

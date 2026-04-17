@@ -12,7 +12,10 @@
 import { DatabaseService as BaseServiceDB } from '../../../services/BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { Entity, EntityService } from '../../../services/kg/EntityService.types';
+import type {
+  Entity,
+  EntityService,
+} from '../../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../../services/kg/SearchService.types';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
@@ -262,6 +265,13 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const bridge = MacContactsBridge.getInstance();
       const status = await bridge.getStatus();
       const isAuthorized = status.authorized;
+
+      // If the bridge auto-detected existing OS permission (e.g. connection flag
+      // was missing after an update or data loss), persist the flag so the next
+      // startup auto-reconnects without user interaction.
+      if (isAuthorized && !(await this.getConnectionFlag())) {
+        await this.saveConnectionFlag();
+      }
 
       const { contactCount, sampleNames } = isAuthorized
         ? await this.fetchContactPreview(bridge)

@@ -301,6 +301,45 @@ export class MacContactsBridge {
       };
     }
     if (!this.enabled) {
+      // Even when not enabled, query the helper to detect already-granted
+      // OS-level permission. This handles the case where the auto-reconnect
+      // flag (macContacts.connected) is missing but permission was previously
+      // granted by the user.
+      try {
+        this.ensureHelper();
+        if (this.helper) {
+          const data = await this.call<{
+            authorized: boolean;
+            connected: boolean;
+            permission?: string;
+          }>('status', undefined, 5000);
+          if (data.authorized) {
+            // Permission already granted — auto-enable the bridge
+            logger.info(
+              'MacContactsBridge: OS permission already granted, auto-enabling bridge'
+            );
+            this.enabled = true;
+            this.lastAuthorized = true;
+            return {
+              platform: process.platform,
+              supported,
+              authorized: true,
+              connected: true,
+              permission: 'authorized',
+            };
+          }
+          // Not authorized — kill the helper we just spawned to avoid a
+          // resource leak. The bridge stays disabled.
+          try {
+            this.helper.kill();
+          } catch {
+            // Ignore kill errors
+          }
+          this.helper = undefined;
+        }
+      } catch {
+        // Non-fatal — fall through to lastAuthorized
+      }
       return {
         platform: process.platform,
         supported,
@@ -418,7 +457,7 @@ export class MacContactsBridge {
     try {
       const updated = await this.call<MacContactRecord>('update', {
         id,
-        contact,
+        fields: contact,
       });
       return updated || null;
     } catch (error) {

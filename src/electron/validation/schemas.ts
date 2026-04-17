@@ -285,6 +285,18 @@ export {
   bookmarkSchemas,
 } from './navigationSchemas';
 export {
+  chatExtractSchema,
+  chatConfirmSuggestionSchema,
+  chatConfirmBatchSchema,
+  chatEnrichSchema,
+  chatConfirmEnrichmentSchema,
+  chatSessionSaveMessageSchema,
+  chatSessionLoadHistorySchema,
+  chatQuerySchema,
+  chatSchemas,
+} from './chatSchemas';
+
+export {
   updateCheckSchema,
   updateDownloadSchema,
   companySearchSchema,
@@ -378,6 +390,7 @@ import {
   networkSchemas,
   activitySchemas,
 } from './featureSchemas';
+import { chatSchemas } from './chatSchemas';
 
 /**
  * Validate input against a Zod schema, throwing on failure.
@@ -425,4 +438,5 @@ export const schemas = {
   export: exportSchemas,
   network: networkSchemas,
   activity: activitySchemas,
+  chat: chatSchemas,
 };

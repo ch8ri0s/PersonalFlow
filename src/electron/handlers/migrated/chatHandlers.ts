@@ -1,0 +1,522 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Chat IPC Handlers using Factory Pattern
+ * Handles AI chat extraction and suggestion confirmation (Story 38-1)
+ * Handles batch confirmation with tags and event notes (Story 38-2)
+ * Handles enrichment and session persistence (Story 38-3)
+ */
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
+import { logger } from '../../../utils/logger';
+import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
+import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
+import {
+  ChatEnrichmentService,
+  getStagedEnrichment,
+  clearStagedEnrichment,
+} from '../../../services/kg/chat/ChatEnrichmentService';
+import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
+import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
+import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
+import { generateTagColor } from '../../../services/kg/utils/tagUtils';
+
+/** Result of processing a single batch item */
+interface BatchItemResult {
+  suggestion_id: string;
+  action: string;
+  success: boolean;
+  error?: string;
+  entity_id?: string;
+}
+
+/** Process batch items (confirm/dismiss) via suggestion service */
+async function processBatchItems(
+  items: Array<{ suggestion_id: string; action: string }>,
+  svc: SuggestionApprovalService,
+  userId: string
+): Promise<BatchItemResult[]> {
+  const results: BatchItemResult[] = [];
+  for (const item of items) {
+    try {
+      if (item.action === 'confirm') {
+        const result = await svc.approveSuggestion(item.suggestion_id, userId);
+        results.push({
+          suggestion_id: item.suggestion_id,
+          action: 'confirm',
+          success: result?.success ?? true,
+          entity_id: result?.data?.entity?.id,
+        });
+      } else {
+        await svc.dismissSuggestion(item.suggestion_id, userId);
+        results.push({
+          suggestion_id: item.suggestion_id,
+          action: 'dismiss',
+          success: true,
+        });
+      }
+    } catch (error) {
+      results.push({
+        suggestion_id: item.suggestion_id,
+        action: item.action,
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return results;
+}
+
+/** Resolve tag entity IDs: apply existing or create new tags */
+async function resolveTagEntityIds(
+  tags: Array<{ name: string; action: string; existing_entity_id?: string }>,
+  services: Services
+): Promise<string[]> {
+  const activeTagIds: string[] = [];
+  if (!services.kgEntityService) return activeTagIds;
+
+  for (const tag of tags) {
+    if (tag.action === 'dismiss') continue;
+    let tagEntityId: string | undefined;
+
+    if (tag.action === 'apply-existing' && tag.existing_entity_id) {
+      tagEntityId = tag.existing_entity_id;
+    } else if (tag.action === 'create-new') {
+      try {
+        const createResult = await services.kgEntityService.createEntity(
+          'Tag',
+          { name: tag.name, color: generateTagColor(tag.name) }
+        );
+        if (createResult.success && createResult.data) {
+          tagEntityId = createResult.data.id;
+        }
+      } catch (error) {
+        logger.warn('Chat: Failed to create tag', {
+          name: tag.name,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    if (tagEntityId) activeTagIds.push(tagEntityId);
+  }
+  return activeTagIds;
+}
+
+/** Create tagged_with relations between entities and tags */
+async function createTagRelations(
+  entityIds: string[],
+  tagIds: string[],
+  services: Services
+): Promise<void> {
+  if (!services.kgRelationshipService) return;
+  for (const entityId of entityIds) {
+    for (const tagId of tagIds) {
+      try {
+        await services.kgRelationshipService.createRelation({
+          from: entityId,
+          to: tagId,
+          type: 'tagged_with',
+        });
+      } catch (error) {
+        logger.warn('Chat: Failed to create tagged_with relation', {
+          entityId,
+          tagId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+}
+
+/** Create event note and noted_in relations */
+async function createEventNoteWithRelations(options: {
+  params: any;
+  confirmedEntityIds: string[];
+  services: Services;
+}): Promise<string | undefined> {
+  const { params, confirmedEntityIds, services } = options;
+  if (!services.noteFileService) return undefined;
+
+  const noteService = new ChatNoteService(
+    services.noteFileService.getNotesDir()
+  );
+  const contacts = (params.contacts || []).filter((c: { entity_id: string }) =>
+    confirmedEntityIds.includes(c.entity_id)
+  );
+  const tagNames = (params.tags || [])
+    .filter((t: { action: string }) => t.action !== 'dismiss')
+    .map((t: { name: string }) => t.name);
+
+  const noteResult = await noteService.createEventNote({
+    event_title: params.event_title,
+    event_date: params.event_date || new Date().toISOString().slice(0, 10),
+    contacts,
+    tags: tagNames,
+  });
+
+  if (!noteResult.success || !noteResult.data) return undefined;
+
+  // Create noted_in relations for confirmed contacts
+  if (services.kgRelationshipService) {
+    for (const entityId of confirmedEntityIds) {
+      try {
+        await services.kgRelationshipService.createRelation({
+          from: entityId,
+          to: entityId,
+          type: 'noted_in',
+          properties: {
+            note_path: noteResult.data.relative_path,
+            note_id: noteResult.data.note_id,
+            note_title: params.event_title,
+          },
+        });
+      } catch (error) {
+        logger.warn('Chat: Failed to create noted_in relation', {
+          entityId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+
+  return noteResult.data.relative_path;
+}
+
+export function registerChatHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // Lazily construct service singletons
+  let chatExtractionService: ChatExtractionService | null = null;
+
+  // NL Query (Story 38-4) — lazy construction, rebuilds when llmRegistry changes
+  let nlQueryServiceInstance:
+    | import('../../../services/kg/intelligence/NLQueryService').NLQueryService
+    | null = null;
+  let nlQueryRegistryRef: unknown = null;
+  let suggestionApprovalService: SuggestionApprovalService | null = null;
+
+  const getExtractionService = (): ChatExtractionService | null => {
+    if (chatExtractionService) return chatExtractionService;
+    if (!services.kgIntelligenceService || !services.kgSearchService) {
+      return null;
+    }
+    chatExtractionService = new ChatExtractionService({
+      intelligenceService: services.kgIntelligenceService,
+      searchService: services.kgSearchService,
+      entityService: services.kgEntityService ?? undefined,
+      llmRegistry: services.llmRegistry ?? undefined, // Story 38-4: enhanced extraction
+    });
+    return chatExtractionService;
+  };
+
+  const getSuggestionService = (): SuggestionApprovalService | null => {
+    if (suggestionApprovalService) return suggestionApprovalService;
+    if (!services.db || !services.kgEntityService) return null;
+    suggestionApprovalService = new SuggestionApprovalService(services.db, {
+      entityService: services.kgEntityService,
+      relationshipService: services.kgRelationshipService ?? undefined,
+    });
+    return suggestionApprovalService;
+  };
+
+  // ===== EXTRACT FROM CHAT MESSAGE =====
+  factory.register({
+    channel: 'kg:chat:extract',
+    schema: schemas.chat.extract,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: Extracting from message', {
+        messageLength: params.message.length,
+      });
+
+      const svc = getExtractionService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Chat extraction service not available',
+        };
+      }
+
+      return await svc.extractFromMessage(params.message);
+    },
+  });
+
+  // ===== CONFIRM OR DISMISS SUGGESTION =====
+  factory.register({
+    channel: 'kg:chat:confirm-suggestion',
+    schema: schemas.chat.confirmSuggestion,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: (async (params: any, _event: any, context: any) => {
+      logger.debug('Chat: Confirm/dismiss suggestion', {
+        suggestion_id: params.suggestion_id,
+        action: params.action,
+      });
+
+      const svc = getSuggestionService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Suggestion service not available',
+        };
+      }
+
+      const userId = context.userId || 'local-user';
+
+      if (params.action === 'confirm') {
+        return await svc.approveSuggestion(params.suggestion_id, userId);
+      } else {
+        return await svc.dismissSuggestion(params.suggestion_id, userId);
+      }
+    }) as any,
+  });
+
+  // ===== CONFIRM BATCH (Story 38-2) =====
+  factory.register({
+    channel: 'kg:chat:confirm-batch',
+    schema: schemas.chat.confirmBatch,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: (async (params: any, _event: any, context: any) => {
+      logger.debug('Chat: Confirm batch', {
+        itemCount: params.items?.length,
+        tagCount: params.tags?.length,
+        createNote: params.create_event_note,
+      });
+
+      const svc = getSuggestionService();
+      if (!svc) {
+        return { success: false, error: 'Suggestion service not available' };
+      }
+
+      const userId = context.userId || 'local-user';
+
+      // Step 1: Process batch items
+      const itemResults = await processBatchItems(params.items, svc, userId);
+
+      const confirmedEntityIds = itemResults
+        .filter((r) => r.success && r.action === 'confirm' && r.entity_id)
+        .map((r) => r.entity_id!);
+
+      // Step 2: Resolve and apply tags
+      const activeTagIds = params.tags
+        ? await resolveTagEntityIds(params.tags, services)
+        : [];
+
+      if (activeTagIds.length > 0 && confirmedEntityIds.length > 0) {
+        await createTagRelations(confirmedEntityIds, activeTagIds, services);
+      }
+
+      // Step 3: Create event note if requested
+      let notePath: string | undefined;
+      if (params.create_event_note && params.event_title) {
+        notePath = await createEventNoteWithRelations({
+          params,
+          confirmedEntityIds,
+          services,
+        });
+      }
+
+      return {
+        success: true,
+        data: {
+          items: itemResults,
+          note_path: notePath,
+          tags_applied: activeTagIds.length,
+        },
+      };
+    }) as any,
+  });
+
+  // ===== ENRICHMENT (Story 38-3) =====
+
+  let chatEnrichmentService: ChatEnrichmentService | null = null;
+  let chatSessionService: ChatSessionService | null = null;
+
+  const getEnrichmentService = (): ChatEnrichmentService | null => {
+    if (chatEnrichmentService) return chatEnrichmentService;
+    if (
+      !services.kgEntityService ||
+      !services.kgRelationshipService ||
+      !services.kgSearchService
+    ) {
+      return null;
+    }
+    chatEnrichmentService = new ChatEnrichmentService({
+      entityService: services.kgEntityService,
+      relationshipService: services.kgRelationshipService,
+      searchService: services.kgSearchService,
+    });
+    return chatEnrichmentService;
+  };
+
+  const getSessionService = (): ChatSessionService | null => {
+    if (chatSessionService) return chatSessionService;
+    if (!services.db) return null;
+    const repo = new ChatMessageRepository(services.db);
+    chatSessionService = new ChatSessionService(repo);
+    return chatSessionService;
+  };
+
+  factory.register({
+    channel: 'kg:chat:enrich',
+    schema: schemas.chat.enrich,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: Enriching entity from follow-up', {
+        targetEntityId: params.target_entity_id,
+        messageLength: params.message.length,
+      });
+
+      const svc = getEnrichmentService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Enrichment service not available',
+        };
+      }
+
+      return await svc.extractEnrichment(
+        params.message,
+        params.target_entity_id
+      );
+    },
+  });
+
+  factory.register({
+    channel: 'kg:chat:confirm-enrichment',
+    schema: schemas.chat.confirmEnrichment,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: Confirm/dismiss enrichment', {
+        enrichment_id: params.enrichment_id,
+        action: params.action,
+      });
+
+      if (params.action === 'dismiss') {
+        clearStagedEnrichment(params.enrichment_id);
+        return { success: true };
+      }
+
+      const svc = getEnrichmentService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Enrichment service not available',
+        };
+      }
+
+      const staged = getStagedEnrichment(params.enrichment_id);
+      if (!staged) {
+        return {
+          success: false,
+          error: 'Enrichment not found or expired',
+        };
+      }
+
+      return await svc.applyEnrichment(
+        params.enrichment_id,
+        staged.target_entity_id
+      );
+    },
+  });
+
+  // ===== SESSION PERSISTENCE (Story 38-3) =====
+
+  factory.register({
+    channel: 'kg:chat:session:save-message',
+    schema: schemas.chat.sessionSaveMessage,
+    rateLimit: { maxRequests: 120, windowMs: 60000 },
+    handler: async (params) => {
+      const svc = getSessionService();
+      if (!svc) {
+        return { success: false, error: 'Session service not available' };
+      }
+
+      await svc.saveMessage(params.session_id, {
+        id: params.message.id,
+        type: params.message.type,
+        content: params.message.content,
+        created_at: params.message.created_at || new Date().toISOString(),
+      });
+      return { success: true };
+    },
+  });
+
+  factory.register({
+    channel: 'kg:chat:session:load-history',
+    schema: schemas.chat.sessionLoadHistory,
+    rateLimit: { maxRequests: 120, windowMs: 60000 },
+    handler: async (params) => {
+      const svc = getSessionService();
+      if (!svc) {
+        return { success: false, error: 'Session service not available' };
+      }
+
+      const messages = await svc.loadSessionHistory(params.session_id);
+      return { success: true, data: messages };
+    },
+  });
+
+  // ===== NATURAL LANGUAGE QUERY (Story 38-4) =====
+  // Reuses NLQueryService via kgIntelligenceService.nlQuery() — no duplicate query logic (FR-AC16)
+
+  factory.register({
+    channel: 'kg:chat:query',
+    schema: schemas.chat.query,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: NL query', {
+        messageLength: params.message.length,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+        };
+      }
+
+      // Delegate to the existing NLQueryService via the intelligence handler
+      // This is the same nlQuery channel used by kg:intelligence:nlQuery
+      if (!services.llmRegistry) {
+        return {
+          success: false,
+          error: 'NL query requires a configured LLM provider',
+          error_code: 'NL_QUERY_NO_PROVIDER',
+        };
+      }
+
+      // Lazily construct NLQueryService — same pattern as intelligenceHandlers
+      if (
+        !nlQueryServiceInstance ||
+        nlQueryRegistryRef !== services.llmRegistry
+      ) {
+        if (!services.kgSearchService || !services.kgRelationshipService) {
+          return {
+            success: false,
+            error: 'Search or Relationship service not available',
+          };
+        }
+        const { NLQueryExecutor } =
+          await import('../../../services/kg/intelligence/NLQueryExecutor');
+        const { NLQueryService } =
+          await import('../../../services/kg/intelligence/NLQueryService');
+
+        const executor = new NLQueryExecutor(
+          services.kgSearchService,
+          services.kgRelationshipService
+        );
+        nlQueryServiceInstance = new NLQueryService(
+          services.llmRegistry,
+          executor
+        );
+        nlQueryRegistryRef = services.llmRegistry;
+      }
+
+      return await nlQueryServiceInstance.query({ query: params.message });
+    },
+  });
+
+  logger.info('Chat handlers registered with factory pattern');
+}

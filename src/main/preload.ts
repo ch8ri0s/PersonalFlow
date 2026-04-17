@@ -851,6 +851,55 @@ const eventAPI = {
   },
 };
 
+// Chat API (Story 38-1: Extraction Engine + Fast Confirmation, Story 38-2: Batch, Story 38-3: Enrichment + Session, Story 38-4: NL Query)
+const chatAPI = {
+  extract: (params: { message: string }) =>
+    ipcRenderer.invoke('kg:chat:extract', params),
+  query: (params: { message: string; session_id?: string }) =>
+    ipcRenderer.invoke('kg:chat:query', params),
+  confirmSuggestion: (params: {
+    suggestion_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => ipcRenderer.invoke('kg:chat:confirm-suggestion', params),
+  confirmBatch: (params: {
+    items: Array<{
+      suggestion_id: string;
+      action: 'confirm' | 'dismiss';
+    }>;
+    tags?: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existing_entity_id?: string;
+    }>;
+    create_event_note?: boolean;
+    event_title?: string;
+    event_date?: string;
+    contacts?: Array<{ name: string; entity_id: string }>;
+  }) => ipcRenderer.invoke('kg:chat:confirm-batch', params),
+  enrich: (params: {
+    message: string;
+    target_entity_id: string;
+    session_id: string;
+  }) => ipcRenderer.invoke('kg:chat:enrich', params),
+  confirmEnrichment: (params: {
+    enrichment_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => ipcRenderer.invoke('kg:chat:confirm-enrichment', params),
+  session: {
+    saveMessage: (params: {
+      session_id: string;
+      message: {
+        id: string;
+        type: string;
+        content: string;
+        created_at?: string;
+      };
+    }) => ipcRenderer.invoke('kg:chat:session:save-message', params),
+    loadHistory: (params: { session_id: string }) =>
+      ipcRenderer.invoke('kg:chat:session:load-history', params),
+  },
+};
+
 // Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture
 contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
@@ -872,6 +921,7 @@ contextBridge.exposeInMainWorld('kg', {
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
   activity: activityAPI, // Story 15.1: Activity Registry
+  chat: chatAPI, // Story 38-1: Chat Extraction + Confirmation
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

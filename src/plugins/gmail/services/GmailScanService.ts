@@ -491,4 +491,60 @@ export class GmailScanService {
       }
     );
   }
+
+  private async logAuditEvent(
+    description: string,
+    metadata?: Record<string, unknown>
+  ): Promise<void> {
+    if (!this.auditLogService) return;
+    try {
+      await this.auditLogService.logEvent('sync', description, {
+        integration: 'gmail',
+        processed_locally: true,
+        metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+      });
+    } catch (error) {
+      logger.warn('Failed to log Gmail scan audit event', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /** Story 15.1: Finalize activity registration on scan end */
+  private finalizeActivityRegistration(): void {
+    if (!this.activityRegistryService || !this.activityId) return;
+    if (this.cancelled) {
+      this.activityRegistryService.cancelActivity(this.activityId);
+    } else {
+      this.activityRegistryService.updateActivity(this.activityId, {
+        current_stage: 'Suggest',
+        completed_stages: 2,
+      });
+      this.activityRegistryService.completeActivity(this.activityId);
+    }
+    this.activityId = null;
+  }
+
+  private handleScanError(error: unknown): void {
+    const msg = error instanceof Error ? error.message : 'Scan failed';
+    if (this.scanProgress) {
+      this.scanProgress.status = 'error';
+      this.scanProgress.error_message = msg;
+      this.emitProgress();
+    }
+    if (this.activityRegistryService && this.activityId) {
+      this.activityRegistryService.failActivity(this.activityId, msg);
+      this.activityId = null;
+    }
+  }
+
+  private getExtractionContext(): ContactExtractionContext {
+    return {
+      userEmail: this.userEmail,
+      scanProgress: this.scanProgress,
+      discoveredContacts: this.discoveredContacts,
+      skipCache: this.skipCache,
+      companyExtractionService: this.companyExtractionService,
+    };
+  }
 }

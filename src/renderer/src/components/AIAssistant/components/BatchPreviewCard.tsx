@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: EUPL-1.2
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Check,
+  X,
+  UserPlus,
+  Link,
+  Tag,
+  FileText,
+  CheckCircle2,
+  XCircle,
+} from 'lucide-react';
+import type { PreviewCardData } from '../hooks/useChatMessages';
+
+export interface TagProposalUI {
+  name: string;
+  action: 'apply-existing' | 'create-new';
+  existingEntityId?: string;
+}
+
+export interface BatchPreviewData {
+  contacts: PreviewCardData[];
+  tags: TagProposalUI[];
+  eventTitle?: string;
+  eventDate: string;
+}
+
+interface BatchPreviewCardProps {
+  data: BatchPreviewData;
+  onConfirmBatch?: (params: {
+    items: Array<{ suggestionId: string; action: 'confirm' | 'dismiss' }>;
+    tags: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existingEntityId?: string;
+    }>;
+    createEventNote: boolean;
+    eventTitle?: string;
+  }) => void;
+  onDismissAll?: () => void;
+}
+
+interface ContactItemState {
+  suggestionId: string;
+  included: boolean;
+}
+
+interface TagItemState {
+  name: string;
+  included: boolean;
+  action: 'apply-existing' | 'create-new';
+  existingEntityId?: string;
+}
+
+/** Single contact row in the batch preview */
+const ContactRow: React.FC<{
+  contact: PreviewCardData;
+  isIncluded: boolean;
+  onToggle: () => void;
+}> = ({ contact, isIncluded, onToggle }) => {
+  const { t } = useTranslation();
+  const displayName = [contact.fields.firstName, contact.fields.lastName]
+    .filter(Boolean)
+    .join(' ');
+  const isCreate = contact.action === 'create';
+
+  return (
+    <div
+      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
+        isIncluded ? 'bg-muted/50' : 'bg-muted/20 opacity-60'
+      }`}
+    >
+      <button
+        onClick={onToggle}
+        className="flex-shrink-0"
+        aria-label={isIncluded ? t('chat.dismiss') : t('chat.confirm')}
+      >
+        {isIncluded ? (
+          <CheckCircle2 className="w-4 h-4 text-action-primary" />
+        ) : (
+          <XCircle className="w-4 h-4 text-muted-foreground" />
+        )}
+      </button>
+      <span className="flex-1 font-medium text-foreground truncate">
+        {displayName}
+      </span>
+      {contact.fields.company && (
+        <span className="text-xs text-muted-foreground truncate max-w-[100px]">
+          {contact.fields.company}
+        </span>
+      )}
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        {isCreate ? (
+          <>
+            <UserPlus className="w-3 h-3" />
+            {t('chat.batch.contactAction.create')}
+          </>
+        ) : (
+          <>
+            <Link className="w-3 h-3" />
+            {t('chat.batch.contactAction.link')}
+          </>
+        )}
+      </span>
+    </div>
+  );
+};
+
+/** Tag chip list section */
+const TagChips: React.FC<{
+  tagStates: TagItemState[];
+  onToggle: (name: string) => void;
+}> = ({ tagStates, onToggle }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Tag className="w-3 h-3" />
+        {t('chat.tag.title')}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {tagStates.map((tag) => (
+          <button
+            key={tag.name}
+            onClick={() => onToggle(tag.name)}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors ${
+              tag.included
+                ? tag.action === 'apply-existing'
+                  ? 'bg-action-primary/10 text-action-primary border border-action-primary/30'
+                  : 'bg-muted text-foreground border border-dashed border-border'
+                : 'bg-muted/30 text-muted-foreground line-through'
+            }`}
+            aria-label={
+              tag.included ? t('chat.tag.dismiss') : t('chat.tag.apply')
+            }
+          >
+            {tag.name}
+            {!tag.included && <X className="w-3 h-3" />}
+            {tag.included && tag.action === 'create-new' && (
+              <span className="text-muted-foreground">
+                ({t('chat.tag.new')})
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
+  data,
+  onConfirmBatch,
+  onDismissAll,
+}) => {
+  const { t } = useTranslation();
+
+  const [contactStates, setContactStates] = React.useState<ContactItemState[]>(
+    () =>
+      data.contacts.map((c) => ({
+        suggestionId: c.suggestionId || '',
+        included: true,
+      }))
+  );
+
+  const [tagStates, setTagStates] = React.useState<TagItemState[]>(() =>
+    data.tags.map((tag) => ({
+      name: tag.name,
+      included: true,
+      action: tag.action,
+      existingEntityId: tag.existingEntityId,
+    }))
+  );
+
+  const [createNote, setCreateNote] = React.useState(!!data.eventTitle);
+  const [eventTitle, setEventTitle] = React.useState(data.eventTitle || '');
+
+  const toggleContact = React.useCallback((suggestionId: string) => {
+    setContactStates((prev) =>
+      prev.map((cs) =>
+        cs.suggestionId === suggestionId
+          ? { ...cs, included: !cs.included }
+          : cs
+      )
+    );
+  }, []);
+
+  const toggleTag = React.useCallback((name: string) => {
+    setTagStates((prev) =>
+      prev.map((ts) =>
+        ts.name === name ? { ...ts, included: !ts.included } : ts
+      )
+    );
+  }, []);
+
+  const handleConfirmAll = React.useCallback(() => {
+    if (!onConfirmBatch) return;
+    onConfirmBatch({
+      items: contactStates.map((cs) => ({
+        suggestionId: cs.suggestionId,
+        action: cs.included ? 'confirm' : 'dismiss',
+      })),
+      tags: tagStates.map((ts) => ({
+        name: ts.name,
+        action: ts.included ? ts.action : 'dismiss',
+        existingEntityId: ts.existingEntityId,
+      })),
+      createEventNote: createNote,
+      eventTitle: createNote ? eventTitle : undefined,
+    });
+  }, [contactStates, tagStates, createNote, eventTitle, onConfirmBatch]);
+
+  const includedCount = contactStates.filter((c) => c.included).length;
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-3 max-w-sm lg:max-w-md shadow-sm space-y-3">
+      <div className="flex items-center gap-2">
+        <UserPlus className="w-4 h-4 text-action-primary" />
+        <span className="text-sm font-medium text-foreground">
+          {t('chat.batch.title')}
+        </span>
+        <span className="text-xs text-muted-foreground ml-auto">
+          {t('chat.batch.contactCount', { count: data.contacts.length })}
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        {data.contacts.map((contact) => {
+          const state = contactStates.find(
+            (cs) => cs.suggestionId === contact.suggestionId
+          );
+          return (
+            <ContactRow
+              key={
+                contact.suggestionId ||
+                `${contact.fields.firstName}-${contact.fields.lastName}`
+              }
+              contact={contact}
+              isIncluded={state?.included ?? true}
+              onToggle={() =>
+                contact.suggestionId && toggleContact(contact.suggestionId)
+              }
+            />
+          );
+        })}
+      </div>
+
+      {tagStates.length > 0 && (
+        <TagChips tagStates={tagStates} onToggle={toggleTag} />
+      )}
+
+      {(data.eventTitle || createNote) && (
+        <div className="space-y-1">
+          <button
+            onClick={() => setCreateNote(!createNote)}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            aria-label={t('chat.note.createNote')}
+          >
+            <FileText className="w-3 h-3" />
+            {t('chat.note.title')}
+            {createNote ? (
+              <CheckCircle2 className="w-3 h-3 text-action-primary" />
+            ) : (
+              <XCircle className="w-3 h-3" />
+            )}
+          </button>
+          {createNote && (
+            <input
+              type="text"
+              value={eventTitle}
+              onChange={(e) => setEventTitle(e.target.value)}
+              className="w-full text-xs rounded-md border border-border bg-background px-2 py-1 text-foreground placeholder:text-muted-foreground"
+              placeholder={t('chat.note.editTitle')}
+              aria-label={t('chat.note.editTitle')}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          onClick={handleConfirmAll}
+          disabled={includedCount === 0}
+          className="flex-1 flex items-center justify-center gap-1 rounded-md bg-action-primary text-primary-foreground px-3 py-1.5 text-sm font-medium hover:bg-action-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          aria-label={t('chat.batch.confirmAll')}
+        >
+          <Check className="w-4 h-4" />
+          {t('chat.batch.confirmAll')}
+        </button>
+        <button
+          onClick={onDismissAll}
+          className="flex-1 flex items-center justify-center gap-1 rounded-md border border-border bg-background text-foreground px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors"
+          aria-label={t('chat.batch.dismissAll')}
+        >
+          <X className="w-4 h-4" />
+          {t('chat.batch.dismissAll')}
+        </button>
+      </div>
+    </div>
+  );
+};

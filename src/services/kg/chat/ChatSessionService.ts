@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * ChatSessionService - In-memory session context + persistence bridge
+ *
+ * Manages per-runtime session state (confirmed entities for pronoun resolution)
+ * and delegates message persistence to ChatMessageRepository.
+ *
+ * Session context resets on app restart. Persisted history is display-only;
+ * the confirmed entity map is not stored — it lives only in memory.
+ *
+ * Part of Story 38-3: Multi-Turn Conversation + Enrichment
+ */
+
+import { randomUUID } from 'crypto';
+import { logger } from '../../../utils/logger';
+import type {
+  ChatMessageRepository,
+  ChatMessageRow,
+} from '../../../repositories/ChatMessageRepository';
+
+/** Confirmed entity entry tracked per session */
+export interface ConfirmedEntity {
+  entity_id: string;
+  entity_type: string;
+  entity_name: string;
+  confirmed_at: Date;
+}
+
+/** Deserialized chat message data (from stored JSON content) */
+export interface ChatMessageData {
+  id: string;
+  type: string;
+  content: string;
+  created_at: string;
+  confirmed_entity_ids?: string[];
+}
+
+/** Internal session state (in-memory only) */
+interface SessionState {
+  confirmed_entities: ConfirmedEntity[];
+}
+
+/** Pronoun pattern for resolving follow-up references */
+const PRONOUN_RE = /\b(he|she|him|her|them|they|the person|the contact)\b/i;
+
+/** Singular pronouns resolve to most recent single entity */
+const SINGULAR_PRONOUNS = new Set([
+  'he',
+  'she',
+  'him',
+  'her',
+  'the person',
+  'the contact',
+]);
+
+export class ChatSessionService {
+  private readonly repository: ChatMessageRepository;
+  private readonly sessions: Map<string, SessionState> = new Map();
+  private currentSessionId: string;
+
+  constructor(repository: ChatMessageRepository) {
+    this.repository = repository;
+    this.currentSessionId = randomUUID();
+  }
+
+  /**
+   * Get the current runtime session ID (generated once per app lifecycle).
+   */
+  getCurrentSessionId(): string {
+    return this.currentSessionId;
+  }
+
+  /**
+   * Record that an entity was confirmed in a session.
+   * Used for pronoun resolution in follow-up messages.
+   */
+  recordConfirmation(options: {
+    session_id: string;
+    entity_id: string;
+    entity_type: string;
+    entity_name: string;
+  }): void {
+    const state = this.getOrCreateSession(options.session_id);
+    state.confirmed_entities.push({
+      entity_id: options.entity_id,
+      entity_type: options.entity_type,
+      entity_name: options.entity_name,
+      confirmed_at: new Date(),
+    });
+    logger.debug('ChatSessionService: recorded confirmation', {
+      session_id: options.session_id,
+      entity_id: options.entity_id,
+      entity_name: options.entity_name,
+    });
+  }
+
+  /**
+   * Resolve pronoun references in a message to a target entity ID.
+   * Returns null if no pronoun detected or no confirmed entities in session.
+   */
+  resolveTarget(session_id: string, message: string): string | null {
+    const match = PRONOUN_RE.exec(message);
+    if (!match) return null;
+
+    const state = this.sessions.get(session_id);
+    if (!state || state.confirmed_entities.length === 0) return null;
+
+    const pronoun = match[1].toLowerCase();
+
+    if (SINGULAR_PRONOUNS.has(pronoun)) {
+      // Resolve to most recently confirmed entity
+      const latest =
+        state.confirmed_entities[state.confirmed_entities.length - 1];
+      return latest.entity_id;
+    }
+
+    // "them" / "they" -- resolve to most recently confirmed as well
+    // (could be expanded to return all from last batch)
+    const latest =
+      state.confirmed_entities[state.confirmed_entities.length - 1];
+    return latest.entity_id;
+  }
+
+  /**
+   * Get all confirmed entities for a session.
+   */
+  getConfirmedEntities(session_id: string): ConfirmedEntity[] {
+    const state = this.sessions.get(session_id);
+    return state ? [...state.confirmed_entities] : [];
+  }
+
+  /**
+   * Load persisted chat history for a session from the repository.
+   */
+  async loadSessionHistory(session_id: string): Promise<ChatMessageData[]> {
+    try {
+      const rows = await this.repository.getSessionMessages(session_id);
+      return rows.map(this.rowToMessageData);
+    } catch (error) {
+      logger.error('ChatSessionService: failed to load session history', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
+  }
+
+  /**
+   * Persist a chat message to the repository.
+   */
+  async saveMessage(
+    session_id: string,
+    message: ChatMessageData
+  ): Promise<void> {
+    try {
+      const row: ChatMessageRow = {
+        id: message.id,
+        session_id,
+        type: message.type,
+        content: message.content,
+        created_at: message.created_at || new Date().toISOString(),
+        confirmed_entity_ids: message.confirmed_entity_ids
+          ? JSON.stringify(message.confirmed_entity_ids)
+          : null,
+        is_current: 1,
+      };
+      await this.repository.saveMessage(row);
+    } catch (error) {
+      logger.error('ChatSessionService: failed to save message', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * Prune old sessions (delegated to repository).
+   */
+  async pruneOldSessions(keepCount = 10): Promise<void> {
+    await this.repository.pruneOldSessions(keepCount);
+  }
+
+  // -- Private helpers --
+
+  private getOrCreateSession(session_id: string): SessionState {
+    let state = this.sessions.get(session_id);
+    if (!state) {
+      state = { confirmed_entities: [] };
+      this.sessions.set(session_id, state);
+    }
+    return state;
+  }
+
+  private rowToMessageData(row: ChatMessageRow): ChatMessageData {
+    let confirmedIds: string[] | undefined;
+    if (row.confirmed_entity_ids) {
+      try {
+        confirmedIds = JSON.parse(row.confirmed_entity_ids);
+      } catch {
+        confirmedIds = undefined;
+      }
+    }
+    return {
+      id: row.id,
+      type: row.type,
+      content: row.content,
+      created_at: row.created_at,
+      confirmed_entity_ids: confirmedIds,
+    };
+  }
+}

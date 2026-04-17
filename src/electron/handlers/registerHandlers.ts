@@ -60,6 +60,7 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerChatHandlers } from './migrated/chatHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
@@ -162,6 +163,12 @@ function registerIntegrationHandlers(
   // Mac Contact handlers are registered by AppleContactsPlugin.onLoad() via PluginRegistry (Story 36.1)
 
   registerAndLog('AI handlers', factory, registerAiHandlers, services);
+  registerAndLog(
+    'AI provider handlers',
+    factory,
+    registerAiProviderHandlers,
+    services
+  );
   registerAndLog(
     'AI provider handlers',
     factory,
@@ -311,6 +318,8 @@ function registerFactoryHandlers(
   registerCoreHandlers(factory, services);
   registerIntelligenceHandlersGroup(factory, services);
   registerIntegrationHandlers(factory, services);
+
+  registerAndLog('Chat handlers', factory, registerChatHandlers, services);
 
   registerAndLog(
     'Bulk Import handlers',

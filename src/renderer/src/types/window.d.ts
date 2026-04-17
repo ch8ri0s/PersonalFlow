@@ -859,7 +859,49 @@ interface BatchExtractionResultData {
   eventDate: string;
 }
 
-// Chat operations (Story 38-1, Story 38-2)
+// Enrichment types (Story 38-3)
+interface EnrichmentFieldUpdate {
+  field: string;
+  currentValue?: string;
+  proposedValue: string;
+}
+
+interface EnrichmentRelationProposal {
+  relationType: string;
+  targetEntityType: string;
+  targetEntityName: string;
+  targetEntityId?: string;
+  action: 'create-relation' | 'update-relation';
+}
+
+interface EnrichmentResultData {
+  enrichmentId: string;
+  targetEntityId: string;
+  targetEntityName?: string;
+  updates: EnrichmentFieldUpdate[];
+  relations: EnrichmentRelationProposal[];
+}
+
+// Chat session types (Story 38-3)
+interface ChatSessionMessage {
+  id: string;
+  type: string;
+  content: string;
+  createdAt: string;
+  confirmedEntityIds?: string[];
+}
+
+interface ChatSessionOperations {
+  saveMessage: (params: {
+    session_id: string;
+    message: { id: string; type: string; content: string; created_at?: string };
+  }) => Promise<ServiceResult>;
+  loadHistory: (params: {
+    session_id: string;
+  }) => Promise<ServiceResult<ChatSessionMessage[]>>;
+}
+
+// Chat operations (Story 38-1, Story 38-2, Story 38-3)
 interface ChatOperations {
   extract: (params: {
     message: string;
@@ -883,6 +925,16 @@ interface ChatOperations {
     event_date?: string;
     contacts?: Array<{ name: string; entity_id: string }>;
   }) => Promise<ServiceResult<BatchConfirmResultData>>;
+  enrich: (params: {
+    message: string;
+    target_entity_id: string;
+    session_id: string;
+  }) => Promise<ServiceResult<EnrichmentResultData>>;
+  confirmEnrichment: (params: {
+    enrichment_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => Promise<ServiceResult>;
+  session: ChatSessionOperations;
 }
 
 // Main KG API

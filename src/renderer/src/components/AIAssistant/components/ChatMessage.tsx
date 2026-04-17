@@ -4,6 +4,7 @@ import { Bot, User, Lightbulb } from 'lucide-react';
 import type { ChatMessageData } from '../hooks/useChatMessages';
 import { ExtractionPreviewCard } from './ExtractionPreviewCard';
 import { BatchPreviewCard } from './BatchPreviewCard';
+import { EnrichmentPreviewCard } from './EnrichmentPreviewCard';
 
 interface ChatMessageProps {
   message: ChatMessageData;
@@ -21,6 +22,8 @@ interface ChatMessageProps {
     eventTitle?: string;
   }) => void;
   onDismissBatch?: () => void;
+  onConfirmEnrichment?: (enrichmentId: string) => void;
+  onDismissEnrichment?: (enrichmentId: string) => void;
 }
 
 export const ChatMessage: React.FC<ChatMessageProps> = ({
@@ -30,7 +33,32 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   onDismiss,
   onConfirmBatch,
   onDismissBatch,
+  onConfirmEnrichment,
+  onDismissEnrichment,
 }) => {
+  // Render enrichment preview card for follow-up enrichment results
+  if (
+    message.type === 'enrichment-preview-card' &&
+    message.enrichmentPreviewData
+  ) {
+    return (
+      <div className="flex justify-start">
+        <div className="flex flex-row space-x-2">
+          <div className="flex-shrink-0">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+              <Bot className="w-4 h-4 text-muted-foreground" />
+            </div>
+          </div>
+          <EnrichmentPreviewCard
+            data={message.enrichmentPreviewData}
+            onConfirm={onConfirmEnrichment}
+            onDismiss={onDismissEnrichment}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Render batch preview card for multi-contact extraction results
   if (message.type === 'batch-preview-card' && message.batchPreviewData) {
     return (

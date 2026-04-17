@@ -3,6 +3,7 @@
  * Chat IPC Handlers using Factory Pattern
  * Handles AI chat extraction and suggestion confirmation (Story 38-1)
  * Handles batch confirmation with tags and event notes (Story 38-2)
+ * Handles enrichment and session persistence (Story 38-3)
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -10,6 +11,13 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
 import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
+import {
+  ChatEnrichmentService,
+  getStagedEnrichment,
+  clearStagedEnrichment,
+} from '../../../services/kg/chat/ChatEnrichmentService';
+import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
+import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { generateTagColor } from '../../../services/kg/utils/tagUtils';
 
@@ -311,6 +319,136 @@ export function registerChatHandlers(
         },
       };
     }) as any,
+  });
+
+  // ===== ENRICHMENT (Story 38-3) =====
+
+  let chatEnrichmentService: ChatEnrichmentService | null = null;
+  let chatSessionService: ChatSessionService | null = null;
+
+  const getEnrichmentService = (): ChatEnrichmentService | null => {
+    if (chatEnrichmentService) return chatEnrichmentService;
+    if (
+      !services.kgEntityService ||
+      !services.kgRelationshipService ||
+      !services.kgSearchService
+    ) {
+      return null;
+    }
+    chatEnrichmentService = new ChatEnrichmentService({
+      entityService: services.kgEntityService,
+      relationshipService: services.kgRelationshipService,
+      searchService: services.kgSearchService,
+    });
+    return chatEnrichmentService;
+  };
+
+  const getSessionService = (): ChatSessionService | null => {
+    if (chatSessionService) return chatSessionService;
+    if (!services.db) return null;
+    const repo = new ChatMessageRepository(services.db);
+    chatSessionService = new ChatSessionService(repo);
+    return chatSessionService;
+  };
+
+  factory.register({
+    channel: 'kg:chat:enrich',
+    schema: schemas.chat.enrich,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: Enriching entity from follow-up', {
+        targetEntityId: params.target_entity_id,
+        messageLength: params.message.length,
+      });
+
+      const svc = getEnrichmentService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Enrichment service not available',
+        };
+      }
+
+      return await svc.extractEnrichment(
+        params.message,
+        params.target_entity_id
+      );
+    },
+  });
+
+  factory.register({
+    channel: 'kg:chat:confirm-enrichment',
+    schema: schemas.chat.confirmEnrichment,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: Confirm/dismiss enrichment', {
+        enrichment_id: params.enrichment_id,
+        action: params.action,
+      });
+
+      if (params.action === 'dismiss') {
+        clearStagedEnrichment(params.enrichment_id);
+        return { success: true };
+      }
+
+      const svc = getEnrichmentService();
+      if (!svc) {
+        return {
+          success: false,
+          error: 'Enrichment service not available',
+        };
+      }
+
+      const staged = getStagedEnrichment(params.enrichment_id);
+      if (!staged) {
+        return {
+          success: false,
+          error: 'Enrichment not found or expired',
+        };
+      }
+
+      return await svc.applyEnrichment(
+        params.enrichment_id,
+        staged.target_entity_id
+      );
+    },
+  });
+
+  // ===== SESSION PERSISTENCE (Story 38-3) =====
+
+  factory.register({
+    channel: 'kg:chat:session:save-message',
+    schema: schemas.chat.sessionSaveMessage,
+    rateLimit: { maxRequests: 120, windowMs: 60000 },
+    handler: async (params) => {
+      const svc = getSessionService();
+      if (!svc) {
+        return { success: false, error: 'Session service not available' };
+      }
+
+      await svc.saveMessage(params.session_id, {
+        id: params.message.id,
+        type: params.message.type,
+        content: params.message.content,
+        created_at: params.message.created_at || new Date().toISOString(),
+      });
+      return { success: true };
+    },
+  });
+
+  factory.register({
+    channel: 'kg:chat:session:load-history',
+    schema: schemas.chat.sessionLoadHistory,
+    rateLimit: { maxRequests: 120, windowMs: 60000 },
+    handler: async (params) => {
+      const svc = getSessionService();
+      if (!svc) {
+        return { success: false, error: 'Session service not available' };
+      }
+
+      const messages = await svc.loadSessionHistory(params.session_id);
+      return { success: true, data: messages };
+    },
   });
 
   logger.info('Chat handlers registered with factory pattern');

@@ -25,6 +25,8 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
     handleDismissSuggestion,
     handleConfirmBatch,
     handleDismissBatch,
+    handleConfirmEnrichment,
+    handleDismissEnrichment,
   } = useChatMessages(currentPage, selectedData);
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
@@ -68,6 +70,8 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             onDismiss={handleDismissSuggestion}
             onConfirmBatch={handleConfirmBatch}
             onDismissBatch={handleDismissBatch}
+            onConfirmEnrichment={handleConfirmEnrichment}
+            onDismissEnrichment={handleDismissEnrichment}
           />
         ))}
 

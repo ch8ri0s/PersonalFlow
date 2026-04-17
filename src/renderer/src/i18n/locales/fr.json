@@ -3197,6 +3197,18 @@
       "editTitle": "Modifier le titre de la note",
       "noteCreated": "Note d'événement créée",
       "noteError": "Échec de la création de la note d'événement"
+    },
+    "enrichment": {
+      "title": "Mettre à jour le contact",
+      "updateFor": "Mises à jour pour {{name}}",
+      "fieldUpdates": "Champs modifiés",
+      "relations": "Relations",
+      "currentValue": "Actuel",
+      "proposedValue": "Proposé",
+      "newRelation": "Nouveau : {{type}} {{name}}",
+      "confirmSuccess": "Contact mis à jour avec succès !",
+      "confirmError": "Échec de la mise à jour du contact. Veuillez réessayer.",
+      "noChanges": "Je n'ai pas pu extraire de mises à jour de votre message."
     }
   }
 }

@@ -89,9 +89,9 @@ describe('chatHandlers - confirm-batch (Story 38-2)', () => {
     };
   });
 
-  it('should register three handler channels (including confirm-batch)', () => {
+  it('should register handler channels including confirm-batch', () => {
     registerChatHandlers(mockFactory as any, mockServices as any);
-    expect(mockFactory.register).toHaveBeenCalledTimes(3);
+    expect(mockFactory.register).toHaveBeenCalledTimes(7);
     expect(registeredHandlers.has('kg:chat:confirm-batch')).toBe(true);
   });
 

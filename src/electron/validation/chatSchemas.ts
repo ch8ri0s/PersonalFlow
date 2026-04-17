@@ -48,9 +48,46 @@ export const chatConfirmBatchSchema = z.object({
     .optional(),
 });
 
+// ===== ENRICHMENT SCHEMAS (Story 38-3) =====
+
+/** Schema for kg:chat:enrich — extract enrichment from follow-up message */
+export const chatEnrichSchema = z.object({
+  message: z.string().min(1).max(2000),
+  target_entity_id: z.string().uuid(),
+  session_id: z.string().uuid(),
+});
+
+/** Schema for kg:chat:confirm-enrichment — confirm or dismiss enrichment */
+export const chatConfirmEnrichmentSchema = z.object({
+  enrichment_id: z.string().uuid(),
+  action: z.enum(['confirm', 'dismiss']),
+});
+
+// ===== SESSION SCHEMAS (Story 38-3) =====
+
+/** Schema for kg:chat:session:save-message — persist a chat message */
+export const chatSessionSaveMessageSchema = z.object({
+  session_id: z.string().uuid(),
+  message: z.object({
+    id: z.string(),
+    type: z.string(),
+    content: z.string(),
+    created_at: z.string().optional(),
+  }),
+});
+
+/** Schema for kg:chat:session:load-history — load chat history */
+export const chatSessionLoadHistorySchema = z.object({
+  session_id: z.string().uuid(),
+});
+
 /** Aggregated chat schemas namespace */
 export const chatSchemas = {
   extract: chatExtractSchema,
   confirmSuggestion: chatConfirmSuggestionSchema,
   confirmBatch: chatConfirmBatchSchema,
+  enrich: chatEnrichSchema,
+  confirmEnrichment: chatConfirmEnrichmentSchema,
+  sessionSaveMessage: chatSessionSaveMessageSchema,
+  sessionLoadHistory: chatSessionLoadHistorySchema,
 };

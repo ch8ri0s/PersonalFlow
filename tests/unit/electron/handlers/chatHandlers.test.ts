@@ -58,12 +58,16 @@ describe('chatHandlers', () => {
     };
   });
 
-  it('should register three handler channels', () => {
+  it('should register seven handler channels', () => {
     registerChatHandlers(mockFactory as any, mockServices as any);
-    expect(mockFactory.register).toHaveBeenCalledTimes(3);
+    expect(mockFactory.register).toHaveBeenCalledTimes(7);
     expect(registeredHandlers.has('kg:chat:extract')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-suggestion')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-batch')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:enrich')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:confirm-enrichment')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:session:save-message')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:session:load-history')).toBe(true);
   });
 
   it('should set rate limit of 30/min for extract', () => {
@@ -194,6 +198,140 @@ describe('chatHandlers', () => {
       );
 
       // Handler was called — no error thrown
+    });
+  });
+
+  describe('kg:chat:enrich handler', () => {
+    it('should return SERVICE_UNAVAILABLE when entity service is missing', async () => {
+      const servicesWithoutEntity = {
+        ...mockServices,
+        kgEntityService: null,
+      };
+      registerChatHandlers(mockFactory as any, servicesWithoutEntity as any);
+
+      const handler = registeredHandlers.get('kg:chat:enrich')!.handler;
+      const result = await handler(
+        {
+          message: "He's the CEO of NewCo",
+          target_entity_id: '550e8400-e29b-41d4-a716-446655440000',
+          session_id: '550e8400-e29b-41d4-a716-446655440001',
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should set rate limit of 30/min for enrich', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:enrich');
+      expect(config?.rateLimit).toEqual({ maxRequests: 30, windowMs: 60000 });
+    });
+  });
+
+  describe('kg:chat:confirm-enrichment handler', () => {
+    it('should set rate limit of 60/min for confirm-enrichment', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:confirm-enrichment');
+      expect(config?.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+    });
+
+    it('should return success for dismiss action', async () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:confirm-enrichment'
+      )!.handler;
+      const result = await handler(
+        {
+          enrichment_id: '550e8400-e29b-41d4-a716-446655440000',
+          action: 'dismiss',
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(true);
+    });
+
+    it('should return error when enrichment not found on confirm', async () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:confirm-enrichment'
+      )!.handler;
+      const result = await handler(
+        {
+          enrichment_id: '550e8400-e29b-41d4-a716-446655440099',
+          action: 'confirm',
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not found');
+    });
+  });
+
+  describe('kg:chat:session:save-message handler', () => {
+    it('should return SERVICE_UNAVAILABLE when db is missing', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null };
+      registerChatHandlers(mockFactory as any, servicesWithoutDb as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:save-message'
+      )!.handler;
+      const result = await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          message: {
+            id: 'msg-1',
+            type: 'user',
+            content: 'Hello',
+          },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should set rate limit of 120/min for session operations', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:session:save-message');
+      expect(config?.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
+    });
+  });
+
+  describe('kg:chat:session:load-history handler', () => {
+    it('should return SERVICE_UNAVAILABLE when db is missing', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null };
+      registerChatHandlers(mockFactory as any, servicesWithoutDb as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:load-history'
+      )!.handler;
+      const result = await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should set rate limit of 120/min for session operations', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:session:load-history');
+      expect(config?.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
     });
   });
 });

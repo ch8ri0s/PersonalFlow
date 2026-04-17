@@ -6,197 +6,125 @@ import {
   getSuggestedQueries,
   getWelcomeMessage,
 } from '../components/utils/chatQuerySuggestions';
+import {
+  assistantMsg,
+  buildClarifyMessage,
+  buildPreviewMessage,
+  buildBatchPreviewMessage,
+  buildErrorMessage,
+  buildEnrichmentPreviewMessage,
+  buildBatchConfirmRequest,
+  buildBatchResultContent,
+} from './chatMessageBuilders';
 
-export interface PreviewCardData {
-  action: 'create' | 'link' | 'clarify';
-  fields: {
-    firstName?: string;
-    lastName?: string;
-    title?: string;
-    company?: string;
-    email?: string;
-    phone?: string;
-  };
-  existingEntityId?: string;
-  suggestionId?: string;
-  clarificationPrompt?: string;
-}
+// Re-export types so existing imports keep working
+export type {
+  PreviewCardData,
+  TagProposalUI,
+  BatchPreviewData,
+  EnrichmentFieldUpdateUI,
+  EnrichmentRelationProposalUI,
+  EnrichmentPreviewData,
+  ChatMessageData,
+} from './chatMessageBuilders';
 
-export interface TagProposalUI {
-  name: string;
-  action: 'apply-existing' | 'create-new';
-  existingEntityId?: string;
-}
+import type { ChatMessageData } from './chatMessageBuilders';
 
-export interface BatchPreviewData {
-  contacts: PreviewCardData[];
-  tags: TagProposalUI[];
-  eventTitle?: string;
-  eventDate: string;
-}
+/** Pronoun pattern for detecting follow-up references */
+const PRONOUN_RE = /\b(he|she|him|her|them|they|the person|the contact)\b/i;
 
-export interface ChatMessageData {
-  id: string;
-  type: 'user' | 'assistant' | 'preview-card' | 'batch-preview-card';
-  content: string;
-  timestamp: Date;
-  suggestions?: string[];
-  previewData?: PreviewCardData;
-  batchPreviewData?: BatchPreviewData;
-}
-
-/** Build a clarify assistant message from extraction data */
-function buildClarifyMessage(
-  data: Record<string, any>,
-  t: TFunction
-): ChatMessageData {
-  return {
-    id: `assist-${Date.now()}`,
-    type: 'assistant',
-    content:
-      data.clarificationPrompt ||
-      data.clarification_prompt ||
-      t('chat.clarifyDefault', {
-        defaultValue:
-          'I could not extract enough information. Please include a name, email, or company.',
-      }),
-    timestamp: new Date(),
-  };
-}
-
-/** Build a preview-card message from extraction data */
-function buildPreviewMessage(data: Record<string, any>): ChatMessageData {
-  return {
-    id: `preview-${Date.now()}`,
-    type: 'preview-card',
-    content: '',
-    timestamp: new Date(),
-    previewData: {
-      action: data.action,
-      fields: {
-        firstName: data.fields.firstName || data.fields.first_name,
-        lastName: data.fields.lastName || data.fields.last_name,
-        title: data.fields.title,
-        company: data.fields.company,
-        email: data.fields.email,
-        phone: data.fields.phone,
+/** Persist a message to the session backend (fire-and-forget) */
+function persistMessage(sessionId: string, msg: ChatMessageData): void {
+  try {
+    const serializedContent =
+      msg.content ||
+      JSON.stringify(
+        msg.previewData ||
+          msg.batchPreviewData ||
+          msg.enrichmentPreviewData ||
+          ''
+      );
+    window.kg.chat.session.saveMessage({
+      session_id: sessionId,
+      message: {
+        id: msg.id,
+        type: msg.type,
+        content: serializedContent,
+        created_at: msg.timestamp.toISOString(),
       },
-      existingEntityId: data.existingEntityId || data.existing_entity_id,
-      suggestionId: data.suggestionId || data.suggestion_id,
-      clarificationPrompt:
-        data.clarificationPrompt || data.clarification_prompt,
-    },
-  };
+    });
+  } catch {
+    // Fire-and-forget; session persistence is best-effort
+  }
 }
 
-/** Convert backend snake_case contact to PreviewCardData */
-function toPreviewCardData(contact: Record<string, any>): PreviewCardData {
-  return {
-    action: contact.action,
-    fields: {
-      firstName: contact.fields?.first_name || contact.fields?.firstName,
-      lastName: contact.fields?.last_name || contact.fields?.lastName,
-      title: contact.fields?.title,
-      company: contact.fields?.company,
-      email: contact.fields?.email,
-      phone: contact.fields?.phone,
-    },
-    existingEntityId: contact.existing_entity_id || contact.existingEntityId,
-    suggestionId: contact.suggestion_id || contact.suggestionId,
-  };
+/** Append a response message to state and persist it */
+function appendAndPersist(
+  msg: ChatMessageData,
+  sid: string,
+  setter: React.Dispatch<React.SetStateAction<ChatMessageData[]>>
+): void {
+  setter((prev) => [...prev, msg]);
+  persistMessage(sid, msg);
 }
 
-/** Build a batch-preview-card message from batch extraction data */
-function buildBatchPreviewMessage(data: Record<string, any>): ChatMessageData {
-  const contacts = (data.contacts || []).map(toPreviewCardData);
-  const tags: TagProposalUI[] = (data.tags || []).map(
-    (tag: Record<string, any>) => ({
-      name: tag.name,
-      action: tag.action,
-      existingEntityId: tag.existing_entity_id || tag.existingEntityId,
+/** Handle enrichment flow: call enrich IPC, build response message */
+async function handleEnrichmentFlow(options: {
+  messageText: string;
+  targetEntityId: string;
+  sessionId: string;
+  t: TFunction;
+}): Promise<ChatMessageData> {
+  const enrichResult = await window.kg.chat.enrich({
+    message: options.messageText,
+    target_entity_id: options.targetEntityId,
+    session_id: options.sessionId,
+  });
+
+  if (!enrichResult.success || !enrichResult.data) {
+    return buildErrorMessage(options.t);
+  }
+
+  const data = enrichResult.data as Record<string, any>;
+  const hasUpdates =
+    (data.updates && data.updates.length > 0) ||
+    (data.relations && data.relations.length > 0);
+
+  if (hasUpdates) {
+    return buildEnrichmentPreviewMessage(data);
+  }
+
+  return assistantMsg(
+    `enrich-empty-${Date.now()}`,
+    options.t('chat.enrichment.noChanges', {
+      defaultValue: 'I could not extract any updates from your message.',
     })
   );
-  return {
-    id: `batch-${Date.now()}`,
-    type: 'batch-preview-card',
-    content: '',
-    timestamp: new Date(),
-    batchPreviewData: {
-      contacts,
-      tags,
-      eventTitle: data.event_title || data.eventTitle,
-      eventDate:
-        data.event_date ||
-        data.eventDate ||
-        new Date().toISOString().slice(0, 10),
-    },
-  };
 }
 
-/** Build a generic error assistant message */
-function buildErrorMessage(t: TFunction): ChatMessageData {
-  return {
-    id: `error-${Date.now()}`,
-    type: 'assistant',
-    content: t('chat.extractionError', {
-      defaultValue: 'Something went wrong during extraction. Please try again.',
-    }),
-    timestamp: new Date(),
-  };
-}
-
-/** Build a batch confirm IPC request from camelCase params */
-function buildBatchConfirmRequest(params: {
-  items: Array<{ suggestionId: string; action: 'confirm' | 'dismiss' }>;
-  tags: Array<{
-    name: string;
-    action: 'apply-existing' | 'create-new' | 'dismiss';
-    existingEntityId?: string;
-  }>;
-  createEventNote: boolean;
-  eventTitle?: string;
-}) {
-  return {
-    items: params.items.map((item) => ({
-      suggestion_id: item.suggestionId,
-      action: item.action,
-    })),
-    tags: params.tags.map((tag) => ({
-      name: tag.name,
-      action: tag.action,
-      existing_entity_id: tag.existingEntityId,
-    })),
-    create_event_note: params.createEventNote,
-    event_title: params.eventTitle,
-  };
-}
-
-/** Build batch result message content */
-function buildBatchResultContent(
-  success: boolean,
-  params: {
-    items: Array<{ action: string }>;
-  },
-  t: TFunction
-): string {
-  if (!success) {
-    return t('chat.batch.error', {
-      defaultValue: 'Failed to confirm batch. Please try again.',
-    });
-  }
-  const confirmed = params.items.filter((i) => i.action === 'confirm').length;
-  const dismissed = params.items.filter((i) => i.action === 'dismiss').length;
-  return t('chat.batch.success', {
-    defaultValue:
-      'Batch confirmed: {{confirmed}} created, {{dismissed}} dismissed.',
-    confirmed,
-    dismissed,
+/** Handle standard extraction flow: call extract IPC, build response message */
+async function handleExtractionFlow(options: {
+  messageText: string;
+  t: TFunction;
+}): Promise<ChatMessageData> {
+  const result = await window.kg.chat.extract({
+    message: options.messageText,
   });
-}
 
-/** Create an assistant message object */
-function assistantMsg(id: string, content: string): ChatMessageData {
-  return { id, type: 'assistant', content, timestamp: new Date() };
+  if (!result.success || !result.data) {
+    return buildErrorMessage(options.t);
+  }
+
+  const data = result.data as Record<string, any>;
+  const isBatch =
+    Array.isArray(data.contacts) &&
+    (data.contacts.length > 1 ||
+      (data.tags && data.tags.length > 0) ||
+      data.event_title);
+
+  if (isBatch) return buildBatchPreviewMessage(data);
+  if (data.action === 'clarify') return buildClarifyMessage(data, options.t);
+  return buildPreviewMessage(data);
 }
 
 export const useChatMessages = (currentPage: string, selectedData?: any) => {
@@ -205,18 +133,25 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const [inputValue, setInputValue] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(false);
 
+  // Session context (in-memory, per mount)
+  const sessionId = React.useRef(globalThis.crypto.randomUUID());
+  const confirmedEntities = React.useRef<
+    Array<{ entityId: string; entityType: string; entityName: string }>
+  >([]);
+
   // Initialize chat with welcome message
   React.useEffect(() => {
     if (messages.length === 0) {
       const suggestedQueries = getSuggestedQueries(currentPage, selectedData);
-      const welcomeMessage: ChatMessageData = {
-        id: 'welcome-1',
-        type: 'assistant',
-        content: getWelcomeMessage(currentPage, selectedData),
-        timestamp: new Date(),
-        suggestions: suggestedQueries.slice(0, 3),
-      };
-      setMessages([welcomeMessage]);
+      setMessages([
+        {
+          id: 'welcome-1',
+          type: 'assistant',
+          content: getWelcomeMessage(currentPage, selectedData),
+          timestamp: new Date(),
+          suggestions: suggestedQueries.slice(0, 3),
+        },
+      ]);
     }
   }, [currentPage, selectedData, messages.length]);
 
@@ -224,41 +159,40 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
     async (messageText: string) => {
       if (!messageText.trim() || isLoading) return;
 
-      const userMessage: ChatMessageData = {
-        id: `user-${Date.now()}`,
-        type: 'user',
-        content: messageText,
-        timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, userMessage]);
+      appendAndPersist(
+        {
+          id: `user-${Date.now()}`,
+          type: 'user',
+          content: messageText,
+          timestamp: new Date(),
+        },
+        sessionId.current,
+        setMessages
+      );
       setInputValue('');
       setIsLoading(true);
 
       try {
-        const result = await window.kg.chat.extract({ message: messageText });
+        const hasPronouns = PRONOUN_RE.test(messageText);
+        const hasContext = confirmedEntities.current.length > 0;
+        let responseMsg: ChatMessageData;
 
-        if (result.success && result.data) {
-          const data = result.data as Record<string, any>;
-
-          // Check if this is a batch result (has contacts array)
-          if (
-            Array.isArray(data.contacts) &&
-            (data.contacts.length > 1 ||
-              (data.tags && data.tags.length > 0) ||
-              data.event_title)
-          ) {
-            setMessages((prev) => [...prev, buildBatchPreviewMessage(data)]);
-          } else if (data.action === 'clarify') {
-            setMessages((prev) => [...prev, buildClarifyMessage(data, t)]);
-          } else {
-            setMessages((prev) => [...prev, buildPreviewMessage(data)]);
-          }
+        if (hasPronouns && hasContext) {
+          const target =
+            confirmedEntities.current[confirmedEntities.current.length - 1];
+          responseMsg = await handleEnrichmentFlow({
+            messageText,
+            targetEntityId: target.entityId,
+            sessionId: sessionId.current,
+            t,
+          });
         } else {
-          setMessages((prev) => [...prev, buildErrorMessage(t)]);
+          responseMsg = await handleExtractionFlow({ messageText, t });
         }
+
+        appendAndPersist(responseMsg, sessionId.current, setMessages);
       } catch {
-        setMessages((prev) => [...prev, buildErrorMessage(t)]);
+        appendAndPersist(buildErrorMessage(t), sessionId.current, setMessages);
       } finally {
         setIsLoading(false);
       }
@@ -273,6 +207,16 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
           suggestion_id: suggestionId,
           action: 'confirm',
         });
+        if (result.success && result.data) {
+          const entity = (result.data as any)?.entity;
+          if (entity) {
+            confirmedEntities.current.push({
+              entityId: entity.id,
+              entityType: entity.type || 'Contact',
+              entityName: entity.name || 'Unknown',
+            });
+          }
+        }
         const content = result.success
           ? t('chat.confirmSuccess', {
               defaultValue: 'Contact created successfully!',
@@ -280,17 +224,20 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
           : t('chat.confirmError', {
               defaultValue: 'Failed to create contact. Please try again.',
             });
-        setMessages((prev) => [
-          ...prev,
+        appendAndPersist(
           assistantMsg(`confirm-${Date.now()}`, content),
-        ]);
+          sessionId.current,
+          setMessages
+        );
       } catch {
-        const content = t('chat.confirmError', {
-          defaultValue: 'Failed to create contact. Please try again.',
-        });
         setMessages((prev) => [
           ...prev,
-          assistantMsg(`error-${Date.now()}`, content),
+          assistantMsg(
+            `error-${Date.now()}`,
+            t('chat.confirmError', {
+              defaultValue: 'Failed to create contact. Please try again.',
+            })
+          ),
         ]);
       }
     },
@@ -304,15 +251,15 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
           suggestion_id: suggestionId,
           action: 'dismiss',
         });
-        const content = t('chat.dismissSuccess', {
-          defaultValue: 'Suggestion dismissed.',
-        });
         setMessages((prev) => [
           ...prev,
-          assistantMsg(`dismiss-${Date.now()}`, content),
+          assistantMsg(
+            `dismiss-${Date.now()}`,
+            t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+          ),
         ]);
       } catch {
-        // Silently handle dismiss errors
+        /* Silently handle dismiss errors */
       }
     },
     [t]
@@ -333,16 +280,31 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
         const result = await window.kg.chat.confirmBatch(
           buildBatchConfirmRequest(params)
         );
-        const content = buildBatchResultContent(result.success, params, t);
+        if (result.success && result.data) {
+          for (const item of (result.data as any)?.items || []) {
+            if (item.success && item.action === 'confirm' && item.entity_id) {
+              confirmedEntities.current.push({
+                entityId: item.entity_id,
+                entityType: 'Contact',
+                entityName: 'Contact',
+              });
+            }
+          }
+        }
         setMessages((prev) => [
           ...prev,
-          assistantMsg(`batch-confirm-${Date.now()}`, content),
+          assistantMsg(
+            `batch-confirm-${Date.now()}`,
+            buildBatchResultContent(result.success, params, t)
+          ),
         ]);
       } catch {
-        const content = buildBatchResultContent(false, params, t);
         setMessages((prev) => [
           ...prev,
-          assistantMsg(`batch-error-${Date.now()}`, content),
+          assistantMsg(
+            `batch-error-${Date.now()}`,
+            buildBatchResultContent(false, params, t)
+          ),
         ]);
       }
     },
@@ -350,14 +312,69 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   );
 
   const handleDismissBatch = React.useCallback(() => {
-    const content = t('chat.dismissSuccess', {
-      defaultValue: 'Suggestion dismissed.',
-    });
     setMessages((prev) => [
       ...prev,
-      assistantMsg(`batch-dismiss-${Date.now()}`, content),
+      assistantMsg(
+        `batch-dismiss-${Date.now()}`,
+        t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+      ),
     ]);
   }, [t]);
+
+  const handleConfirmEnrichment = React.useCallback(
+    async (enrichmentId: string) => {
+      try {
+        const result = await window.kg.chat.confirmEnrichment({
+          enrichment_id: enrichmentId,
+          action: 'confirm',
+        });
+        const content = result.success
+          ? t('chat.enrichment.confirmSuccess', {
+              defaultValue: 'Contact updated successfully!',
+            })
+          : t('chat.enrichment.confirmError', {
+              defaultValue: 'Failed to update contact. Please try again.',
+            });
+        appendAndPersist(
+          assistantMsg(`enrich-confirm-${Date.now()}`, content),
+          sessionId.current,
+          setMessages
+        );
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          assistantMsg(
+            `enrich-error-${Date.now()}`,
+            t('chat.enrichment.confirmError', {
+              defaultValue: 'Failed to update contact. Please try again.',
+            })
+          ),
+        ]);
+      }
+    },
+    [t]
+  );
+
+  const handleDismissEnrichment = React.useCallback(
+    async (enrichmentId: string) => {
+      try {
+        await window.kg.chat.confirmEnrichment({
+          enrichment_id: enrichmentId,
+          action: 'dismiss',
+        });
+        setMessages((prev) => [
+          ...prev,
+          assistantMsg(
+            `enrich-dismiss-${Date.now()}`,
+            t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+          ),
+        ]);
+      } catch {
+        /* Silently handle dismiss errors */
+      }
+    },
+    [t]
+  );
 
   return {
     messages,
@@ -369,5 +386,7 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
     handleDismissSuggestion,
     handleConfirmBatch,
     handleDismissBatch,
+    handleConfirmEnrichment,
+    handleDismissEnrichment,
   };
 };

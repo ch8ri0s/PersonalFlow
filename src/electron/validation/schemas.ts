@@ -288,6 +288,10 @@ export {
   chatExtractSchema,
   chatConfirmSuggestionSchema,
   chatConfirmBatchSchema,
+  chatEnrichSchema,
+  chatConfirmEnrichmentSchema,
+  chatSessionSaveMessageSchema,
+  chatSessionLoadHistorySchema,
   chatSchemas,
 } from './chatSchemas';
 

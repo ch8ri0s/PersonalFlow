@@ -513,11 +513,19 @@ class UnifiedDataService {
       });
       this.backendSubscriptions.add(entityType);
     } catch (error) {
-      logger.error('Failed to subscribe to backend notifications:', {
-        error: error instanceof Error ? error.message : String(error),
-        entityType,
-        subscriberId: this.subscriberId,
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      // "No handler registered" is expected during startup — don't alarm
+      if (message.includes('No handler registered')) {
+        logger.debug('Backend subscription deferred (handler not ready):', {
+          entityType,
+        });
+      } else {
+        logger.error('Failed to subscribe to backend notifications:', {
+          error: message,
+          entityType,
+          subscriberId: this.subscriberId,
+        });
+      }
     }
   }
 

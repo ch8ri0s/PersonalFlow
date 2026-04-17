@@ -12,15 +12,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
-  getMacContactsBridge: vi.fn(() => ({
-    getPermissionStatus: vi
-      .fn()
-      .mockResolvedValue({ status: 'authorized', canRequest: false }),
-    requestPermission: vi.fn().mockResolvedValue(true),
-    getAllContacts: vi.fn().mockResolvedValue([]),
-  })),
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
+  () => ({
+    getMacContactsBridge: vi.fn(() => ({
+      getPermissionStatus: vi
+        .fn()
+        .mockResolvedValue({ status: 'authorized', canRequest: false }),
+      requestPermission: vi.fn().mockResolvedValue(true),
+      getAllContacts: vi.fn().mockResolvedValue([]),
+    })),
+  })
+);
 
 // Mock the Swift bridge
 const mockSwiftBridge = {
@@ -39,11 +42,14 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: vi.fn(() => mockSwiftBridge),
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: vi.fn(() => mockSwiftBridge),
+    },
+  })
+);
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: {
@@ -385,6 +391,132 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
       // Should not throw — error is caught and logged
       await expect(service.initialize()).resolves.not.toThrow();
       expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getStatus() saves connection flag when auto-detected', () => {
+    it('should call saveConnectionFlag when bridge authorized but flag missing', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      // Flag is NOT set (false) — simulates missing/lost connection flag
+      const mockSettings = createMockSettingsService(false);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      // Bridge reports authorized (OS permission exists)
+      mockSwiftBridge.getStatus.mockResolvedValue({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+
+      // Initialize without auto-connect (flag is false)
+      await service.initialize();
+
+      // Call getStatus — should detect authorized + missing flag → save it
+      const status = await service.getStatus();
+
+      expect(status.success).toBe(true);
+      expect(status.data?.connected).toBe(true);
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.connected',
+          value: true,
+        })
+      );
+    });
+
+    it('should NOT re-save flag when bridge is authorized and flag already exists', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      // Flag IS already set (true)
+      const mockSettings = createMockSettingsService(true);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      mockSwiftBridge.getStatus.mockResolvedValue({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+
+      await service.initialize();
+
+      // Clear calls from initialize (enable may call setSetting)
+      mockSettings.setSetting.mockClear();
+
+      const status = await service.getStatus();
+
+      expect(status.success).toBe(true);
+      expect(status.data?.connected).toBe(true);
+      // setSetting should NOT be called — flag already exists
+      expect(mockSettings.setSetting).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.connected',
+        })
+      );
+    });
+
+    it('should not fail when saveConnectionFlag errors during auto-detection', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      // Flag is missing, but setSetting will fail
+      const mockSettings = {
+        getSetting: vi.fn().mockResolvedValue({
+          success: true,
+          data: false,
+        }),
+        setSetting: vi.fn().mockRejectedValue(new Error('Settings DB locked')),
+      };
+
+      mockSwiftBridge.getStatus.mockResolvedValue({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+
+      await service.initialize();
+
+      // Should not throw — saveConnectionFlag failure is non-fatal
+      const status = await service.getStatus();
+      expect(status.success).toBe(true);
+      expect(status.data?.connected).toBe(true);
     });
   });
 });

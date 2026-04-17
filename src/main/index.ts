@@ -353,8 +353,8 @@ async function initializeServicesAndHandlers(
     // Ensure deferred initialization completes before we finish
     await deferredInitPromise;
 
-    // Phase 5.5: Register plugin health now that plugins are loaded
-    await initManager.registerPluginHealth(services!.pluginRegistry);
+    // Phase 5.5: Register plugin health (non-blocking — don't delay handler registration)
+    void initManager.registerPluginHealth(services!.pluginRegistry);
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where
@@ -428,7 +428,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
  */
 function configureAutoUpdaterForTesting(autoUpdater: any): void {
   // forceDevUpdateConfig lets electron-updater run outside a packaged app.
+  // Also set updateConfigPath explicitly — electron-updater resolves
+  // dev-app-update.yml from app.getAppPath() which is dist-electron/main/
+  // after electron-vite build, but the file lives at the project root.
   autoUpdater.forceDevUpdateConfig = true;
+  autoUpdater.updateConfigPath = path.join(process.cwd(), 'dev-app-update.yml');
 
   // Clear any previously cached update so each test run starts fresh.
   // Without this, a cached update.zip causes electron-updater to emit

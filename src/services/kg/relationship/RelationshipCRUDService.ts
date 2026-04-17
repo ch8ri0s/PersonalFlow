@@ -279,6 +279,14 @@ export class RelationshipCRUDService extends BaseService {
         if (result.changes === 0) {
           throw new Error(`Relation ${id} not found or delete failed`);
         }
+
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterDelete', {
+            relation: this.dbHelper.rowToRelation(existingRow),
+            userId,
+            timestamp: new Date(),
+          });
+        }
       },
       'deleteRelation',
       reqContext
@@ -323,6 +331,15 @@ export class RelationshipCRUDService extends BaseService {
         if (!updatedResult.data) {
           throw new Error('Failed to retrieve updated relation');
         }
+
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterUpdate', {
+            relation: updatedResult.data,
+            userId,
+            timestamp: new Date(),
+          });
+        }
+
         return updatedResult.data;
       },
       {

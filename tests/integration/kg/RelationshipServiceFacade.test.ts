@@ -562,7 +562,7 @@ describe('RelationshipServiceFacade Integration Tests', () => {
         expect(result.data!.length).toBeGreaterThanOrEqual(2);
       });
 
-      it.skip('should filter traversal by relationship type', async () => {
+      it('should filter traversal by relationship type', async () => {
         const entities = await seedEntities(db, [
           EntityFactory.createContact(),
           EntityFactory.createEmail(),
@@ -588,7 +588,8 @@ describe('RelationshipServiceFacade Integration Tests', () => {
 
         expect(result.success).toBe(true);
         expect(result.data).toHaveLength(1);
-        expect(result.data![0].relation_type).toBe('has_email');
+        // traverseRelations returns entities, not relations — verify entity type
+        expect(result.data![0].type).toBe('Email');
       });
 
       it('should respect traversal direction', async () => {
@@ -693,7 +694,7 @@ describe('RelationshipServiceFacade Integration Tests', () => {
       });
     });
 
-    describe.skip('getNetwork', () => {
+    describe('getNetwork', () => {
       it('should get network from entity', async () => {
         // Create star graph: Hub → Spoke1, Spoke2, Spoke3
         const hub = await seedEntities(db, [EntityFactory.createContact()]);
@@ -745,7 +746,7 @@ describe('RelationshipServiceFacade Integration Tests', () => {
       });
     });
 
-    describe.skip('getNetworkGraph', () => {
+    describe('getNetworkGraph', () => {
       it('should return network graph structure', async () => {
         const entities = await seedEntities(
           db,
@@ -1278,7 +1279,7 @@ describe('RelationshipServiceFacade Integration Tests', () => {
     });
 
     describe('event handling', () => {
-      it.skip('should emit events on relationship lifecycle', async () => {
+      it('should emit events on relationship lifecycle', async () => {
         let createEventFired = false;
         let updateEventFired = false;
         let deleteEventFired = false;
@@ -1420,7 +1421,7 @@ describe('RelationshipServiceFacade Integration Tests', () => {
   });
 
   describe('Performance & Scalability', () => {
-    it.skip('should handle large networks efficiently', async () => {
+    it('should handle large networks efficiently', async () => {
       // Create complete graph with 10 nodes (45 relationships)
       const entities = await seedEntities(
         db,

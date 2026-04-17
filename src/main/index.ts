@@ -444,6 +444,51 @@ function performSilentUpdateCheck(
       // configured by configureAutoUpdater() in updateHandlers.ts will
       // forward update-available / update-error events to the renderer.
       const { autoUpdater } = (await import('electron-updater')).default;
+      // In E2E testing the app is not packaged, so electron-updater skips the
+      // check unless forceDevUpdateConfig is set. The dev-app-update.yml at
+      // the project root provides the feed URL for this mode.
+      //
+      // Additionally, autoUpdater.currentVersion is cached at singleton creation
+      // time (before our app.getVersion patch runs), so we must reset it here
+      // when FORCE_APP_VERSION is active.
+      if (process.env.TESTING === 'true' && !app.isPackaged) {
+        // forceDevUpdateConfig lets electron-updater run outside a packaged app.
+        // autoDownload=false keeps the update check notification-only so E2E tests
+        // can observe the "update-available" banner without a 270 MB download racing
+        // against assertions.
+        autoUpdater.forceDevUpdateConfig = true;
+        autoUpdater.autoDownload = false;
+
+        // Clear any previously cached update so each test run starts fresh.
+        // Without this, a cached update.zip causes electron-updater to emit
+        // update-downloaded immediately, skipping the progress phase entirely.
+        try {
+          const { rmSync } = await import('fs');
+          const cacheDir = app.getPath('cache');
+          const updaterCache = require('path').join(
+            cacheDir,
+            'personalflow-updater'
+          );
+          rmSync(updaterCache, { recursive: true, force: true });
+          logger.info('E2E: cleared updater cache for a clean test run');
+        } catch {
+          // best-effort
+        }
+      }
+      if (process.env.FORCE_APP_VERSION) {
+        // autoUpdater.currentVersion is cached at singleton creation time, before
+        // the app.getVersion() patch runs.  Reset it so version comparison is correct.
+
+        const { parse: parseSemver } =
+          require('semver') as typeof import('semver');
+        const overrideVersion = parseSemver(process.env.FORCE_APP_VERSION);
+        if (overrideVersion) {
+          (autoUpdater as any).currentVersion = overrideVersion;
+          logger.info(
+            `FORCE_APP_VERSION: reset autoUpdater.currentVersion to ${process.env.FORCE_APP_VERSION}`
+          );
+        }
+      }
       logger.info('Starting silent update check via autoUpdater');
       await autoUpdater.checkForUpdates();
     } catch (error) {

@@ -14,8 +14,9 @@
 import { test, expect } from '@playwright/test';
 import { electronFixture } from '../fixtures/electron-app.fixture';
 
-// 2-minute budget per test — real network + real download initiation
-test.setTimeout(120_000);
+// 2.5-minute budget per test — real network + real download initiation
+// (45 s banner wait + 30 s progress wait + 5 s delay + margin = ~150 s minimum)
+test.setTimeout(150_000);
 
 test.describe('Auto-Update Pipeline @regression @update @slow', () => {
   test('detects remote update when running version N-1 and shows notification banner', async () => {
@@ -46,6 +47,7 @@ test.describe('Auto-Update Pipeline @regression @update @slow', () => {
       // Version text contains the remote version (e.g. "0.5.3 is available")
       // We don't hardcode 0.5.3 — just assert it doesn't contain our fake version
       expect(text).not.toContain('0.5.2');
+      expect(text).toMatch(/\d+\.\d+\.\d+/);
 
       // "Download Now" button must be present and enabled
       const downloadBtn = mainWindow.locator(

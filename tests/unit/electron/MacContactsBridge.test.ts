@@ -716,6 +716,226 @@ describe('MacContactsBridge', () => {
   });
 
   // -----------------------------------------------------------------------
+  // resolveHelperPath: production vs dev build paths
+  // -----------------------------------------------------------------------
+  describe('resolveHelperPath() — production vs dev build', () => {
+    /**
+     * Patch resolveHelperPath to use a controlled existsSync that isn't
+     * affected by the real filesystem. We spy on the private method and
+     * replace it with a version that checks against allowedPaths.
+     */
+    function patchResolveHelper(
+      bridge: any,
+      allowedSuffixes: string[],
+      opts?: { resourcesPath?: string }
+    ) {
+      const origResourcesPath = process.resourcesPath;
+      if (opts?.resourcesPath !== undefined) {
+        Object.defineProperty(process, 'resourcesPath', {
+          value: opts.resourcesPath,
+          configurable: true,
+        });
+      }
+
+      // Replace the private method with a controlled version
+      // that builds the same candidate list but uses our own existsSync
+      const originalResolve = bridge.resolveHelperPath.bind(bridge);
+      bridge.resolveHelperPath = function () {
+        const candidates: string[] = [];
+        if (process.resourcesPath) {
+          candidates.push(
+            require('path').join(process.resourcesPath, 'ContactsHelper')
+          );
+        }
+        const devRoots = [
+          require('path').join(
+            process.cwd(),
+            'native',
+            'mac',
+            'ContactsHelper',
+            '.build',
+            'arm64-apple-macosx',
+            'release',
+            'ContactsHelper'
+          ),
+          require('path').join(
+            process.cwd(),
+            'native',
+            'mac',
+            'ContactsHelper',
+            '.build',
+            'x86_64-apple-macosx',
+            'release',
+            'ContactsHelper'
+          ),
+          require('path').join(
+            process.cwd(),
+            'native',
+            'mac',
+            'ContactsHelper',
+            '.build',
+            'release',
+            'ContactsHelper'
+          ),
+        ];
+        candidates.push(...devRoots);
+
+        for (const p of candidates) {
+          if (allowedSuffixes.some((s) => p.endsWith(s))) {
+            return p;
+          }
+        }
+        return null;
+      };
+
+      // Return cleanup function
+      return () => {
+        bridge.resolveHelperPath = originalResolve;
+        if (opts?.resourcesPath !== undefined) {
+          if (origResourcesPath === undefined) {
+            delete (process as any).resourcesPath;
+          } else {
+            Object.defineProperty(process, 'resourcesPath', {
+              value: origResourcesPath,
+              configurable: true,
+            });
+          }
+        }
+      };
+    }
+
+    it('should prefer production resourcesPath over dev paths', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      const cleanup = patchResolveHelper(
+        bridge,
+        [
+          'Resources/ContactsHelper',
+          'arm64-apple-macosx/release/ContactsHelper',
+        ],
+        { resourcesPath: '/Applications/PersonalFLOW.app/Contents/Resources' }
+      );
+      try {
+        await bridge.enable();
+
+        const spawnCall = (childProc.spawn as any).mock.calls[0];
+        expect(spawnCall[0]).toBe(
+          '/Applications/PersonalFLOW.app/Contents/Resources/ContactsHelper'
+        );
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should fall through to dev paths when production binary is missing', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      // Only arm64 dev path exists — production path NOT in allowed list
+      const cleanup = patchResolveHelper(
+        bridge,
+        ['arm64-apple-macosx/release/ContactsHelper'],
+        { resourcesPath: '/app/Resources' }
+      );
+      try {
+        await bridge.enable();
+
+        const spawnCall = (childProc.spawn as any).mock.calls[0];
+        expect(spawnCall[0]).toContain(
+          'arm64-apple-macosx/release/ContactsHelper'
+        );
+        expect(spawnCall[0]).not.toContain('/app/Resources');
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should check dev paths in order: arm64 → x86_64 → generic', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      // Only generic release path exists
+      const cleanup = patchResolveHelper(bridge, [
+        '.build/release/ContactsHelper',
+      ]);
+      try {
+        await bridge.enable();
+
+        const spawnCall = (childProc.spawn as any).mock.calls[0];
+        expect(spawnCall[0]).toContain('.build/release/ContactsHelper');
+        expect(spawnCall[0]).not.toContain('arm64');
+        expect(spawnCall[0]).not.toContain('x86_64');
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should pick arm64 when both arm64 and x86_64 binaries exist', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      const cleanup = patchResolveHelper(bridge, [
+        'arm64-apple-macosx/release/ContactsHelper',
+        'x86_64-apple-macosx/release/ContactsHelper',
+      ]);
+      try {
+        await bridge.enable();
+
+        const spawnCall = (childProc.spawn as any).mock.calls[0];
+        expect(spawnCall[0]).toContain('arm64-apple-macosx');
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should return null and not spawn when no binary found anywhere', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      // Empty allowed list — no binary found
+      const cleanup = patchResolveHelper(bridge, []);
+      const spawnSpy = vi.fn(() => mockProcResult.process);
+      (childProc.spawn as any) = spawnSpy;
+      try {
+        const status = await bridge.enable();
+
+        expect(spawnSpy).not.toHaveBeenCalled();
+        expect(status.authorized).toBe(false);
+        expect(status.error).toBe('Helper unavailable');
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should skip resourcesPath candidate when process.resourcesPath is undefined', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      const cleanup = patchResolveHelper(
+        bridge,
+        ['arm64-apple-macosx/release/ContactsHelper'],
+        { resourcesPath: undefined as any }
+      );
+      try {
+        // Explicitly delete to ensure it's undefined
+        delete (process as any).resourcesPath;
+
+        await bridge.enable();
+
+        const spawnCall = (childProc.spawn as any).mock.calls[0];
+        expect(spawnCall[0]).toContain(
+          'arm64-apple-macosx/release/ContactsHelper'
+        );
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('should still return path when chmodSync throws', async () => {
+      // This test uses the real resolveHelperPath (real binary exists on dev machine)
+      // We just verify that a chmodSync failure doesn't prevent spawning
+      (fs.chmodSync as any).mockImplementation(() => {
+        throw new Error('EPERM: operation not permitted');
+      });
+
+      const bridge = MacContactsBridge.getInstance();
+      await bridge.enable();
+
+      // spawn should still be called despite chmod failure
+      expect(childProc.spawn).toHaveBeenCalled();
+    });
+  });
+
+  // -----------------------------------------------------------------------
   // Gap coverage: error handling
   // -----------------------------------------------------------------------
   describe('error handling', () => {

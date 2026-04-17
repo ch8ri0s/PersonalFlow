@@ -110,6 +110,39 @@ function httpRequest(
   });
 }
 
+/**
+ * Issue an HTTP GET with a custom Host header. Used for exercising the
+ * DNS-rebinding guard (CWE-350) which validates req.headers.host.
+ */
+function httpGetWithHost(
+  port: number,
+  path: string,
+  hostHeader: string
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path,
+        method: 'GET',
+        headers: { Host: hostHeader },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        res.on('end', () => {
+          resolve({ status: res.statusCode ?? 0, body });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Test suite
 // ---------------------------------------------------------------------------
@@ -188,6 +221,73 @@ describe('oauthCallbackServer', () => {
   describe('unknown routes', () => {
     it('returns 404 for an unrecognised path', async () => {
       const { status } = await httpGet(port, '/unknown/path');
+      expect(status).toBe(404);
+    });
+  });
+
+  // ── DNS-rebinding guard (CWE-350) ─────────────────────────────────────────
+  //
+  // The server validates req.headers.host against an allowlist of loopback
+  // identifiers for the assigned port. Without this check, a malicious site
+  // that rebinds a DNS name to 127.0.0.1 in the user's browser could be
+  // treated as same-origin by the browser and reach this local server.
+  // This path is production-only — the contract e2e harness bypasses it.
+  describe('DNS-rebinding guard (Host header)', () => {
+    it('rejects a request with an attacker-controlled Host header', async () => {
+      const { status, body } = await httpGetWithHost(
+        port,
+        '/unknown',
+        'evil.example.com'
+      );
+      expect(status).toBe(421);
+      expect(body).toContain('Misdirected request');
+    });
+
+    it('rejects a request with the correct IP but wrong port', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `127.0.0.1:${port + 1}`
+      );
+      expect(status).toBe(421);
+    });
+
+    it('accepts a request with Host 127.0.0.1:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `127.0.0.1:${port}`
+      );
+      // Path is unknown → 404, but the Host guard passes (not 421).
+      expect(status).toBe(404);
+    });
+
+    it('accepts a request with Host localhost:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `localhost:${port}`
+      );
+      expect(status).toBe(404);
+    });
+
+    it('accepts a request with Host [::1]:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `[::1]:${port}`
+      );
+      expect(status).toBe(404);
+    });
+
+    it('is case-insensitive for the hostname portion', async () => {
+      // The server lowercases the Host header before comparison, so mixed
+      // case must still pass.
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `LocalHost:${port}`
+      );
       expect(status).toBe(404);
     });
   });

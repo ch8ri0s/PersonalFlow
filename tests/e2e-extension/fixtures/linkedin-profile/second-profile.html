@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ada Lovelace | LinkedIn</title>
+  </head>
+  <body>
+    <div class="scaffold-layout__main">
+      <section data-view-name="profile-top-card">
+        <h1>Ada Lovelace</h1>
+        <p>Principal Software Engineer at Analytical Engines Inc.</p>
+      </section>
+    </div>
+
+    <script>
+      window.addEventListener('DOMContentLoaded', () => {
+        fetch('/voyager/api/identity/dash/profiles?q=memberIdentity&memberIdentity=ada-alt')
+          .then((r) => r.json())
+          .then(() => {
+            window.__pf_fixture_voyager_fired = true;
+          })
+          .catch(() => {
+            window.__pf_fixture_voyager_fired = false;
+          });
+      });
+    </script>
+  </body>
+</html>

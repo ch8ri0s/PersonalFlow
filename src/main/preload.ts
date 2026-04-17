@@ -851,6 +851,16 @@ const eventAPI = {
   },
 };
 
+// Chat API (Story 38-1: Extraction Engine + Fast Confirmation)
+const chatAPI = {
+  extract: (params: { message: string }) =>
+    ipcRenderer.invoke('kg:chat:extract', params),
+  confirmSuggestion: (params: {
+    suggestion_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => ipcRenderer.invoke('kg:chat:confirm-suggestion', params),
+};
+
 // Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture
 contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
@@ -872,6 +882,7 @@ contextBridge.exposeInMainWorld('kg', {
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
   activity: activityAPI, // Story 15.1: Activity Registry
+  chat: chatAPI, // Story 38-1: Chat Extraction + Confirmation
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

@@ -189,6 +189,12 @@ export function registerChatHandlers(
 ): void {
   // Lazily construct service singletons
   let chatExtractionService: ChatExtractionService | null = null;
+
+  // NL Query (Story 38-4) — lazy construction, rebuilds when llmRegistry changes
+  let nlQueryServiceInstance:
+    | import('../../../services/kg/intelligence/NLQueryService').NLQueryService
+    | null = null;
+  let nlQueryRegistryRef: unknown = null;
   let suggestionApprovalService: SuggestionApprovalService | null = null;
 
   const getExtractionService = (): ChatExtractionService | null => {
@@ -200,6 +206,7 @@ export function registerChatHandlers(
       intelligenceService: services.kgIntelligenceService,
       searchService: services.kgSearchService,
       entityService: services.kgEntityService ?? undefined,
+      llmRegistry: services.llmRegistry ?? undefined, // Story 38-4: enhanced extraction
     });
     return chatExtractionService;
   };
@@ -448,6 +455,66 @@ export function registerChatHandlers(
 
       const messages = await svc.loadSessionHistory(params.session_id);
       return { success: true, data: messages };
+    },
+  });
+
+  // ===== NATURAL LANGUAGE QUERY (Story 38-4) =====
+  // Reuses NLQueryService via kgIntelligenceService.nlQuery() — no duplicate query logic (FR-AC16)
+
+  factory.register({
+    channel: 'kg:chat:query',
+    schema: schemas.chat.query,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Chat: NL query', {
+        messageLength: params.message.length,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+        };
+      }
+
+      // Delegate to the existing NLQueryService via the intelligence handler
+      // This is the same nlQuery channel used by kg:intelligence:nlQuery
+      if (!services.llmRegistry) {
+        return {
+          success: false,
+          error: 'NL query requires a configured LLM provider',
+          error_code: 'NL_QUERY_NO_PROVIDER',
+        };
+      }
+
+      // Lazily construct NLQueryService — same pattern as intelligenceHandlers
+      if (
+        !nlQueryServiceInstance ||
+        nlQueryRegistryRef !== services.llmRegistry
+      ) {
+        if (!services.kgSearchService || !services.kgRelationshipService) {
+          return {
+            success: false,
+            error: 'Search or Relationship service not available',
+          };
+        }
+        const { NLQueryExecutor } =
+          await import('../../../services/kg/intelligence/NLQueryExecutor');
+        const { NLQueryService } =
+          await import('../../../services/kg/intelligence/NLQueryService');
+
+        const executor = new NLQueryExecutor(
+          services.kgSearchService,
+          services.kgRelationshipService
+        );
+        nlQueryServiceInstance = new NLQueryService(
+          services.llmRegistry,
+          executor
+        );
+        nlQueryRegistryRef = services.llmRegistry;
+      }
+
+      return await nlQueryServiceInstance.query({ query: params.message });
     },
   });
 

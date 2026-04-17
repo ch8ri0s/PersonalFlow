@@ -3209,6 +3209,19 @@
       "confirmSuccess": "Contact mis à jour avec succès !",
       "confirmError": "Échec de la mise à jour du contact. Veuillez réessayer.",
       "noChanges": "Je n'ai pas pu extraire de mises à jour de votre message."
+    },
+    "query": {
+      "title": "Résultats de la recherche",
+      "resultCount": "{{count}} résultat trouvé",
+      "resultCount_other": "{{count}} résultats trouvés",
+      "noResults": "Aucun contact trouvé correspondant à votre requête.",
+      "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",
+      "entityType": {
+        "Contact": "Contact",
+        "Company": "Entreprise",
+        "Note": "Note",
+        "Tag": "Tag"
+      }
     }
   }
 }

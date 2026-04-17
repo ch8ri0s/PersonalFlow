@@ -58,6 +58,21 @@ export interface EnrichmentPreviewData {
   relations: EnrichmentRelationProposalUI[];
 }
 
+/** A single entity result from an NL query (camelCase for renderer) */
+export interface QueryResultItemUI {
+  entityId: string;
+  name: string;
+  entityType: 'Contact' | 'Company' | 'Note' | 'Tag';
+  properties: Record<string, unknown>;
+  score?: number;
+}
+
+/** Full NL query result payload for chat messages */
+export interface QueryResultData {
+  results: QueryResultItemUI[];
+  total: number;
+}
+
 export interface ChatMessageData {
   id: string;
   type:
@@ -65,13 +80,15 @@ export interface ChatMessageData {
     | 'assistant'
     | 'preview-card'
     | 'batch-preview-card'
-    | 'enrichment-preview-card';
+    | 'enrichment-preview-card'
+    | 'query-result';
   content: string;
   timestamp: Date;
   suggestions?: string[];
   previewData?: PreviewCardData;
   batchPreviewData?: BatchPreviewData;
   enrichmentPreviewData?: EnrichmentPreviewData;
+  queryResultData?: QueryResultData;
 }
 
 // -- Builder functions --
@@ -237,6 +254,31 @@ export function buildBatchConfirmRequest(params: {
     })),
     create_event_note: params.createEventNote,
     event_title: params.eventTitle,
+  };
+}
+
+/** Build a query-result message from NL query response */
+export function buildQueryResultMessage(
+  data: Record<string, any>
+): ChatMessageData {
+  const results: QueryResultItemUI[] = (data.results || []).map(
+    (item: Record<string, any>) => ({
+      entityId: item.entity_id || item.entityId,
+      name: item.name,
+      entityType: item.entity_type || item.entityType,
+      properties: item.properties || {},
+      score: item.score,
+    })
+  );
+  return {
+    id: `query-${Date.now()}`,
+    type: 'query-result',
+    content: '',
+    timestamp: new Date(),
+    queryResultData: {
+      results,
+      total: data.total ?? results.length,
+    },
   };
 }
 

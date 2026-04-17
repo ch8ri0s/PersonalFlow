@@ -5,6 +5,7 @@ import type { ChatMessageData } from '../hooks/useChatMessages';
 import { ExtractionPreviewCard } from './ExtractionPreviewCard';
 import { BatchPreviewCard } from './BatchPreviewCard';
 import { EnrichmentPreviewCard } from './EnrichmentPreviewCard';
+import { QueryResultMessage } from './QueryResultMessage';
 
 interface ChatMessageProps {
   message: ChatMessageData;
@@ -26,78 +27,88 @@ interface ChatMessageProps {
   onDismissEnrichment?: (enrichmentId: string) => void;
 }
 
-export const ChatMessage: React.FC<ChatMessageProps> = ({
-  message,
-  onSuggestionClick,
-  onConfirm,
-  onDismiss,
-  onConfirmBatch,
-  onDismissBatch,
-  onConfirmEnrichment,
-  onDismissEnrichment,
-}) => {
-  // Render enrichment preview card for follow-up enrichment results
+/** Shared bot avatar used by all assistant-side card messages */
+const BotAvatar: React.FC = () => (
+  <div className="flex-shrink-0">
+    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+      <Bot className="w-4 h-4 text-muted-foreground" />
+    </div>
+  </div>
+);
+
+/** Wrapper for assistant-side card messages (bot avatar + card content) */
+const AssistantCardLayout: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => (
+  <div className="flex justify-start">
+    <div className="flex flex-row space-x-2">
+      <BotAvatar />
+      {children}
+    </div>
+  </div>
+);
+
+/** Render the appropriate card component for special message types */
+function renderCardMessage(
+  message: ChatMessageData,
+  props: ChatMessageProps
+): React.ReactElement | null {
+  if (message.type === 'query-result' && message.queryResultData) {
+    return (
+      <AssistantCardLayout>
+        <QueryResultMessage data={message.queryResultData} />
+      </AssistantCardLayout>
+    );
+  }
+
   if (
     message.type === 'enrichment-preview-card' &&
     message.enrichmentPreviewData
   ) {
     return (
-      <div className="flex justify-start">
-        <div className="flex flex-row space-x-2">
-          <div className="flex-shrink-0">
-            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
-              <Bot className="w-4 h-4 text-muted-foreground" />
-            </div>
-          </div>
-          <EnrichmentPreviewCard
-            data={message.enrichmentPreviewData}
-            onConfirm={onConfirmEnrichment}
-            onDismiss={onDismissEnrichment}
-          />
-        </div>
-      </div>
+      <AssistantCardLayout>
+        <EnrichmentPreviewCard
+          data={message.enrichmentPreviewData}
+          onConfirm={props.onConfirmEnrichment}
+          onDismiss={props.onDismissEnrichment}
+        />
+      </AssistantCardLayout>
     );
   }
 
-  // Render batch preview card for multi-contact extraction results
   if (message.type === 'batch-preview-card' && message.batchPreviewData) {
     return (
-      <div className="flex justify-start">
-        <div className="flex flex-row space-x-2">
-          <div className="flex-shrink-0">
-            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
-              <Bot className="w-4 h-4 text-muted-foreground" />
-            </div>
-          </div>
-          <BatchPreviewCard
-            data={message.batchPreviewData}
-            onConfirmBatch={onConfirmBatch}
-            onDismissAll={onDismissBatch}
-          />
-        </div>
-      </div>
+      <AssistantCardLayout>
+        <BatchPreviewCard
+          data={message.batchPreviewData}
+          onConfirmBatch={props.onConfirmBatch}
+          onDismissAll={props.onDismissBatch}
+        />
+      </AssistantCardLayout>
     );
   }
 
-  // Render preview card for extraction results
   if (message.type === 'preview-card' && message.previewData) {
     return (
-      <div className="flex justify-start">
-        <div className="flex flex-row space-x-2">
-          <div className="flex-shrink-0">
-            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
-              <Bot className="w-4 h-4 text-muted-foreground" />
-            </div>
-          </div>
-          <ExtractionPreviewCard
-            data={message.previewData}
-            onConfirm={onConfirm}
-            onDismiss={onDismiss}
-          />
-        </div>
-      </div>
+      <AssistantCardLayout>
+        <ExtractionPreviewCard
+          data={message.previewData}
+          onConfirm={props.onConfirm}
+          onDismiss={props.onDismiss}
+        />
+      </AssistantCardLayout>
     );
   }
+
+  return null;
+}
+
+export const ChatMessage: React.FC<ChatMessageProps> = (props) => {
+  const { message, onSuggestionClick } = props;
+
+  // Special card message types
+  const cardMessage = renderCardMessage(message, props);
+  if (cardMessage) return cardMessage;
 
   return (
     <div

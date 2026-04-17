@@ -851,10 +851,12 @@ const eventAPI = {
   },
 };
 
-// Chat API (Story 38-1: Extraction Engine + Fast Confirmation, Story 38-2: Batch, Story 38-3: Enrichment + Session)
+// Chat API (Story 38-1: Extraction Engine + Fast Confirmation, Story 38-2: Batch, Story 38-3: Enrichment + Session, Story 38-4: NL Query)
 const chatAPI = {
   extract: (params: { message: string }) =>
     ipcRenderer.invoke('kg:chat:extract', params),
+  query: (params: { message: string; session_id?: string }) =>
+    ipcRenderer.invoke('kg:chat:query', params),
   confirmSuggestion: (params: {
     suggestion_id: string;
     action: 'confirm' | 'dismiss';

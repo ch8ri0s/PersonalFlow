@@ -358,8 +358,8 @@ development_status:
   epic-38: in-progress
   38-1-extraction-engine-and-fast-confirmation: done
   38-2-event-notes-and-tags-and-batch-extraction: done
-  38-3-multi-turn-conversation-and-enrichment: in-progress
-  38-4-enhanced-llm-modes-and-nl-queries: ready-for-dev
+  38-3-multi-turn-conversation-and-enrichment: done
+  38-4-enhanced-llm-modes-and-nl-queries: in-progress
   epic-38-retrospective: optional
 
   # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice

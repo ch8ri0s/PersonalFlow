@@ -292,6 +292,7 @@ export {
   chatConfirmEnrichmentSchema,
   chatSessionSaveMessageSchema,
   chatSessionLoadHistorySchema,
+  chatQuerySchema,
   chatSchemas,
 } from './chatSchemas';
 

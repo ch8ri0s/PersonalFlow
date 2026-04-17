@@ -13,9 +13,11 @@ import {
   buildBatchPreviewMessage,
   buildErrorMessage,
   buildEnrichmentPreviewMessage,
+  buildQueryResultMessage,
   buildBatchConfirmRequest,
   buildBatchResultContent,
 } from './chatMessageBuilders';
+import { classifyIntent } from '../utils/intentClassifier';
 
 // Re-export types so existing imports keep working
 export type {
@@ -25,6 +27,8 @@ export type {
   EnrichmentFieldUpdateUI,
   EnrichmentRelationProposalUI,
   EnrichmentPreviewData,
+  QueryResultItemUI,
+  QueryResultData,
   ChatMessageData,
 } from './chatMessageBuilders';
 
@@ -32,6 +36,21 @@ import type { ChatMessageData } from './chatMessageBuilders';
 
 /** Pronoun pattern for detecting follow-up references */
 const PRONOUN_RE = /\b(he|she|him|her|them|they|the person|the contact)\b/i;
+
+/** Confirmed entity reference for session context */
+interface ConfirmedEntity {
+  entityId: string;
+  entityType: string;
+  entityName: string;
+}
+
+/** Shared handler context passed to module-level handler functions */
+interface HandlerContext {
+  sessionId: React.MutableRefObject<string>;
+  confirmedEntities: React.MutableRefObject<ConfirmedEntity[]>;
+  setMessages: React.Dispatch<React.SetStateAction<ChatMessageData[]>>;
+  t: TFunction;
+}
 
 /** Persist a message to the session backend (fire-and-forget) */
 function persistMessage(sessionId: string, msg: ChatMessageData): void {
@@ -42,6 +61,7 @@ function persistMessage(sessionId: string, msg: ChatMessageData): void {
         msg.previewData ||
           msg.batchPreviewData ||
           msg.enrichmentPreviewData ||
+          msg.queryResultData ||
           ''
       );
     window.kg.chat.session.saveMessage({
@@ -66,6 +86,44 @@ function appendAndPersist(
 ): void {
   setter((prev) => [...prev, msg]);
   persistMessage(sid, msg);
+}
+
+/** Handle NL query flow: call query IPC, build response message (Story 38-4) */
+async function handleQueryFlow(options: {
+  messageText: string;
+  sessionId: string;
+  t: TFunction;
+}): Promise<ChatMessageData> {
+  const result = await window.kg.chat.query({
+    message: options.messageText,
+    session_id: options.sessionId,
+  });
+
+  if (!result.success || !result.data) {
+    const errorCode = (result as Record<string, any>).error_code;
+    if (errorCode === 'NL_QUERY_NO_PROVIDER') {
+      return assistantMsg(
+        `query-no-provider-${Date.now()}`,
+        options.t('chat.query.noProvider', {
+          defaultValue:
+            'Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.',
+        })
+      );
+    }
+    return buildErrorMessage(options.t);
+  }
+
+  const data = result.data as Record<string, any>;
+  if (!data.results || data.results.length === 0) {
+    return assistantMsg(
+      `query-empty-${Date.now()}`,
+      options.t('chat.query.noResults', {
+        defaultValue: 'No contacts found matching your query.',
+      })
+    );
+  }
+
+  return buildQueryResultMessage(data);
 }
 
 /** Handle enrichment flow: call enrich IPC, build response message */
@@ -127,19 +185,219 @@ async function handleExtractionFlow(options: {
   return buildPreviewMessage(data);
 }
 
+/** Route message to the correct handler based on intent and context */
+async function routeMessage(
+  messageText: string,
+  ctx: HandlerContext
+): Promise<ChatMessageData> {
+  const intent = classifyIntent(messageText);
+  const hasPronouns = PRONOUN_RE.test(messageText);
+  const hasContext = ctx.confirmedEntities.current.length > 0;
+
+  if (intent === 'query') {
+    return handleQueryFlow({
+      messageText,
+      sessionId: ctx.sessionId.current,
+      t: ctx.t,
+    });
+  }
+  if (hasPronouns && hasContext) {
+    const target =
+      ctx.confirmedEntities.current[ctx.confirmedEntities.current.length - 1];
+    return handleEnrichmentFlow({
+      messageText,
+      targetEntityId: target.entityId,
+      sessionId: ctx.sessionId.current,
+      t: ctx.t,
+    });
+  }
+  return handleExtractionFlow({ messageText, t: ctx.t });
+}
+
+/** Handle confirm suggestion IPC call */
+async function confirmSuggestion(
+  suggestionId: string,
+  ctx: HandlerContext
+): Promise<void> {
+  try {
+    const result = await window.kg.chat.confirmSuggestion({
+      suggestion_id: suggestionId,
+      action: 'confirm',
+    });
+    if (result.success && result.data) {
+      const entity = (result.data as any)?.entity;
+      if (entity) {
+        ctx.confirmedEntities.current.push({
+          entityId: entity.id,
+          entityType: entity.type || 'Contact',
+          entityName: entity.name || 'Unknown',
+        });
+      }
+    }
+    const content = result.success
+      ? ctx.t('chat.confirmSuccess', {
+          defaultValue: 'Contact created successfully!',
+        })
+      : ctx.t('chat.confirmError', {
+          defaultValue: 'Failed to create contact. Please try again.',
+        });
+    appendAndPersist(
+      assistantMsg(`confirm-${Date.now()}`, content),
+      ctx.sessionId.current,
+      ctx.setMessages
+    );
+  } catch {
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `error-${Date.now()}`,
+        ctx.t('chat.confirmError', {
+          defaultValue: 'Failed to create contact. Please try again.',
+        })
+      ),
+    ]);
+  }
+}
+
+/** Handle dismiss suggestion IPC call */
+async function dismissSuggestion(
+  suggestionId: string,
+  ctx: HandlerContext
+): Promise<void> {
+  try {
+    await window.kg.chat.confirmSuggestion({
+      suggestion_id: suggestionId,
+      action: 'dismiss',
+    });
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `dismiss-${Date.now()}`,
+        ctx.t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+      ),
+    ]);
+  } catch {
+    /* Silently handle dismiss errors */
+  }
+}
+
+/** Handle confirm enrichment IPC call */
+async function confirmEnrichment(
+  enrichmentId: string,
+  ctx: HandlerContext
+): Promise<void> {
+  try {
+    const result = await window.kg.chat.confirmEnrichment({
+      enrichment_id: enrichmentId,
+      action: 'confirm',
+    });
+    const content = result.success
+      ? ctx.t('chat.enrichment.confirmSuccess', {
+          defaultValue: 'Contact updated successfully!',
+        })
+      : ctx.t('chat.enrichment.confirmError', {
+          defaultValue: 'Failed to update contact. Please try again.',
+        });
+    appendAndPersist(
+      assistantMsg(`enrich-confirm-${Date.now()}`, content),
+      ctx.sessionId.current,
+      ctx.setMessages
+    );
+  } catch {
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `enrich-error-${Date.now()}`,
+        ctx.t('chat.enrichment.confirmError', {
+          defaultValue: 'Failed to update contact. Please try again.',
+        })
+      ),
+    ]);
+  }
+}
+
+/** Handle dismiss enrichment IPC call */
+async function dismissEnrichment(
+  enrichmentId: string,
+  ctx: HandlerContext
+): Promise<void> {
+  try {
+    await window.kg.chat.confirmEnrichment({
+      enrichment_id: enrichmentId,
+      action: 'dismiss',
+    });
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `enrich-dismiss-${Date.now()}`,
+        ctx.t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+      ),
+    ]);
+  } catch {
+    /* Silently handle dismiss errors */
+  }
+}
+
+/** Batch confirm params type */
+interface BatchConfirmParams {
+  items: Array<{ suggestionId: string; action: 'confirm' | 'dismiss' }>;
+  tags: Array<{
+    name: string;
+    action: 'apply-existing' | 'create-new' | 'dismiss';
+    existingEntityId?: string;
+  }>;
+  createEventNote: boolean;
+  eventTitle?: string;
+}
+
+/** Handle confirm batch IPC call */
+async function confirmBatch(
+  params: BatchConfirmParams,
+  ctx: HandlerContext
+): Promise<void> {
+  try {
+    const result = await window.kg.chat.confirmBatch(
+      buildBatchConfirmRequest(params)
+    );
+    if (result.success && result.data) {
+      for (const item of (result.data as any)?.items || []) {
+        if (item.success && item.action === 'confirm' && item.entity_id) {
+          ctx.confirmedEntities.current.push({
+            entityId: item.entity_id,
+            entityType: 'Contact',
+            entityName: 'Contact',
+          });
+        }
+      }
+    }
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `batch-confirm-${Date.now()}`,
+        buildBatchResultContent(result.success, params, ctx.t)
+      ),
+    ]);
+  } catch {
+    ctx.setMessages((prev) => [
+      ...prev,
+      assistantMsg(
+        `batch-error-${Date.now()}`,
+        buildBatchResultContent(false, params, ctx.t)
+      ),
+    ]);
+  }
+}
+
 export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const { t } = useTranslation();
   const [messages, setMessages] = React.useState<ChatMessageData[]>([]);
   const [inputValue, setInputValue] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(false);
 
-  // Session context (in-memory, per mount)
   const sessionId = React.useRef(globalThis.crypto.randomUUID());
-  const confirmedEntities = React.useRef<
-    Array<{ entityId: string; entityType: string; entityName: string }>
-  >([]);
+  const confirmedEntities = React.useRef<ConfirmedEntity[]>([]);
+  const ctx: HandlerContext = { sessionId, confirmedEntities, setMessages, t };
 
-  // Initialize chat with welcome message
   React.useEffect(() => {
     if (messages.length === 0) {
       const suggestedQueries = getSuggestedQueries(currentPage, selectedData);
@@ -158,7 +416,6 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const sendMessage = React.useCallback(
     async (messageText: string) => {
       if (!messageText.trim() || isLoading) return;
-
       appendAndPersist(
         {
           id: `user-${Date.now()}`,
@@ -171,25 +428,8 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
       );
       setInputValue('');
       setIsLoading(true);
-
       try {
-        const hasPronouns = PRONOUN_RE.test(messageText);
-        const hasContext = confirmedEntities.current.length > 0;
-        let responseMsg: ChatMessageData;
-
-        if (hasPronouns && hasContext) {
-          const target =
-            confirmedEntities.current[confirmedEntities.current.length - 1];
-          responseMsg = await handleEnrichmentFlow({
-            messageText,
-            targetEntityId: target.entityId,
-            sessionId: sessionId.current,
-            t,
-          });
-        } else {
-          responseMsg = await handleExtractionFlow({ messageText, t });
-        }
-
+        const responseMsg = await routeMessage(messageText, ctx);
         appendAndPersist(responseMsg, sessionId.current, setMessages);
       } catch {
         appendAndPersist(buildErrorMessage(t), sessionId.current, setMessages);
@@ -197,183 +437,7 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
         setIsLoading(false);
       }
     },
-    [isLoading, t]
-  );
-
-  const handleConfirmSuggestion = React.useCallback(
-    async (suggestionId: string) => {
-      try {
-        const result = await window.kg.chat.confirmSuggestion({
-          suggestion_id: suggestionId,
-          action: 'confirm',
-        });
-        if (result.success && result.data) {
-          const entity = (result.data as any)?.entity;
-          if (entity) {
-            confirmedEntities.current.push({
-              entityId: entity.id,
-              entityType: entity.type || 'Contact',
-              entityName: entity.name || 'Unknown',
-            });
-          }
-        }
-        const content = result.success
-          ? t('chat.confirmSuccess', {
-              defaultValue: 'Contact created successfully!',
-            })
-          : t('chat.confirmError', {
-              defaultValue: 'Failed to create contact. Please try again.',
-            });
-        appendAndPersist(
-          assistantMsg(`confirm-${Date.now()}`, content),
-          sessionId.current,
-          setMessages
-        );
-      } catch {
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `error-${Date.now()}`,
-            t('chat.confirmError', {
-              defaultValue: 'Failed to create contact. Please try again.',
-            })
-          ),
-        ]);
-      }
-    },
-    [t]
-  );
-
-  const handleDismissSuggestion = React.useCallback(
-    async (suggestionId: string) => {
-      try {
-        await window.kg.chat.confirmSuggestion({
-          suggestion_id: suggestionId,
-          action: 'dismiss',
-        });
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `dismiss-${Date.now()}`,
-            t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
-          ),
-        ]);
-      } catch {
-        /* Silently handle dismiss errors */
-      }
-    },
-    [t]
-  );
-
-  const handleConfirmBatch = React.useCallback(
-    async (params: {
-      items: Array<{ suggestionId: string; action: 'confirm' | 'dismiss' }>;
-      tags: Array<{
-        name: string;
-        action: 'apply-existing' | 'create-new' | 'dismiss';
-        existingEntityId?: string;
-      }>;
-      createEventNote: boolean;
-      eventTitle?: string;
-    }) => {
-      try {
-        const result = await window.kg.chat.confirmBatch(
-          buildBatchConfirmRequest(params)
-        );
-        if (result.success && result.data) {
-          for (const item of (result.data as any)?.items || []) {
-            if (item.success && item.action === 'confirm' && item.entity_id) {
-              confirmedEntities.current.push({
-                entityId: item.entity_id,
-                entityType: 'Contact',
-                entityName: 'Contact',
-              });
-            }
-          }
-        }
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `batch-confirm-${Date.now()}`,
-            buildBatchResultContent(result.success, params, t)
-          ),
-        ]);
-      } catch {
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `batch-error-${Date.now()}`,
-            buildBatchResultContent(false, params, t)
-          ),
-        ]);
-      }
-    },
-    [t]
-  );
-
-  const handleDismissBatch = React.useCallback(() => {
-    setMessages((prev) => [
-      ...prev,
-      assistantMsg(
-        `batch-dismiss-${Date.now()}`,
-        t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
-      ),
-    ]);
-  }, [t]);
-
-  const handleConfirmEnrichment = React.useCallback(
-    async (enrichmentId: string) => {
-      try {
-        const result = await window.kg.chat.confirmEnrichment({
-          enrichment_id: enrichmentId,
-          action: 'confirm',
-        });
-        const content = result.success
-          ? t('chat.enrichment.confirmSuccess', {
-              defaultValue: 'Contact updated successfully!',
-            })
-          : t('chat.enrichment.confirmError', {
-              defaultValue: 'Failed to update contact. Please try again.',
-            });
-        appendAndPersist(
-          assistantMsg(`enrich-confirm-${Date.now()}`, content),
-          sessionId.current,
-          setMessages
-        );
-      } catch {
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `enrich-error-${Date.now()}`,
-            t('chat.enrichment.confirmError', {
-              defaultValue: 'Failed to update contact. Please try again.',
-            })
-          ),
-        ]);
-      }
-    },
-    [t]
-  );
-
-  const handleDismissEnrichment = React.useCallback(
-    async (enrichmentId: string) => {
-      try {
-        await window.kg.chat.confirmEnrichment({
-          enrichment_id: enrichmentId,
-          action: 'dismiss',
-        });
-        setMessages((prev) => [
-          ...prev,
-          assistantMsg(
-            `enrich-dismiss-${Date.now()}`,
-            t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
-          ),
-        ]);
-      } catch {
-        /* Silently handle dismiss errors */
-      }
-    },
-    [t]
+    [isLoading, t] // eslint-disable-line react-hooks/exhaustive-deps -- ctx is stable ref bag
   );
 
   return {
@@ -382,11 +446,34 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
     setInputValue,
     isLoading,
     sendMessage,
-    handleConfirmSuggestion,
-    handleDismissSuggestion,
-    handleConfirmBatch,
-    handleDismissBatch,
-    handleConfirmEnrichment,
-    handleDismissEnrichment,
+    handleConfirmSuggestion: React.useCallback(
+      (id: string) => confirmSuggestion(id, ctx),
+      [t]
+    ), // eslint-disable-line react-hooks/exhaustive-deps
+    handleDismissSuggestion: React.useCallback(
+      (id: string) => dismissSuggestion(id, ctx),
+      [t]
+    ), // eslint-disable-line react-hooks/exhaustive-deps
+    handleConfirmBatch: React.useCallback(
+      (p: BatchConfirmParams) => confirmBatch(p, ctx),
+      [t]
+    ), // eslint-disable-line react-hooks/exhaustive-deps
+    handleDismissBatch: React.useCallback(() => {
+      setMessages((prev) => [
+        ...prev,
+        assistantMsg(
+          `batch-dismiss-${Date.now()}`,
+          t('chat.dismissSuccess', { defaultValue: 'Suggestion dismissed.' })
+        ),
+      ]);
+    }, [t]),
+    handleConfirmEnrichment: React.useCallback(
+      (id: string) => confirmEnrichment(id, ctx),
+      [t]
+    ), // eslint-disable-line react-hooks/exhaustive-deps
+    handleDismissEnrichment: React.useCallback(
+      (id: string) => dismissEnrichment(id, ctx),
+      [t]
+    ), // eslint-disable-line react-hooks/exhaustive-deps
   };
 };

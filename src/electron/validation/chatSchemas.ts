@@ -81,6 +81,14 @@ export const chatSessionLoadHistorySchema = z.object({
   session_id: z.string().uuid(),
 });
 
+// ===== QUERY SCHEMA (Story 38-4) =====
+
+/** Schema for kg:chat:query — natural language KG query via chat */
+export const chatQuerySchema = z.object({
+  message: z.string().min(1).max(2000),
+  session_id: z.string().uuid().optional(),
+});
+
 /** Aggregated chat schemas namespace */
 export const chatSchemas = {
   extract: chatExtractSchema,
@@ -90,4 +98,5 @@ export const chatSchemas = {
   confirmEnrichment: chatConfirmEnrichmentSchema,
   sessionSaveMessage: chatSessionSaveMessageSchema,
   sessionLoadHistory: chatSessionLoadHistorySchema,
+  query: chatQuerySchema,
 };

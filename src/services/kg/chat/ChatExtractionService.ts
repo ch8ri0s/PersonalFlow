@@ -13,6 +13,8 @@
 import { randomUUID } from 'crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import { tryEnhancedExtraction } from './ChatEnhancedExtraction';
 
 /**
  * Extracted fields from a chat message (snake_case for backend)
@@ -121,17 +123,20 @@ interface ChatExtractionDependencies {
   intelligenceService: IntelligenceService;
   searchService: SearchService;
   entityService?: EntityService;
+  llmRegistry?: LLMProviderRegistry;
 }
 
 export class ChatExtractionService {
   private readonly intelligenceService: IntelligenceService;
   private readonly searchService: SearchService;
   private readonly entityService?: EntityService;
+  private readonly llmRegistry?: LLMProviderRegistry;
 
   constructor(dependencies: ChatExtractionDependencies) {
     this.intelligenceService = dependencies.intelligenceService;
     this.searchService = dependencies.searchService;
     this.entityService = dependencies.entityService;
+    this.llmRegistry = dependencies.llmRegistry;
   }
 
   /**
@@ -141,11 +146,24 @@ export class ChatExtractionService {
     message: string
   ): Promise<ServiceResult<ChatExtractionResult>> {
     try {
+      // Step 0 (Story 38-4): Try enhanced extraction via LLM registry
+      const enhancedEntities = await tryEnhancedExtraction(
+        message,
+        ['Contact', 'Company', 'Email', 'Phone'],
+        this.llmRegistry
+      );
+
       // Step 1: Use intelligence service to extract entities from the message
-      const extractionResult = await this.intelligenceService.extractEntities({
-        text: message,
-        entity_types: ['Contact', 'Company', 'Email', 'Phone'],
-      });
+      // (or use enhanced results if available)
+      let extractionResult;
+      if (enhancedEntities && enhancedEntities.length > 0) {
+        extractionResult = { success: true, data: enhancedEntities };
+      } else {
+        extractionResult = await this.intelligenceService.extractEntities({
+          text: message,
+          entity_types: ['Contact', 'Company', 'Email', 'Phone'],
+        });
+      }
 
       if (!extractionResult.success || !extractionResult.data) {
         logger.warn('ChatExtractionService: extraction failed or empty', {
@@ -358,11 +376,23 @@ export class ChatExtractionService {
     message: string
   ): Promise<ServiceResult<BatchExtractionResult>> {
     try {
-      // Step 1: Extract entities from the message
-      const extractionResult = await this.intelligenceService.extractEntities({
-        text: message,
-        entity_types: ['Contact', 'Company', 'Email', 'Phone'],
-      });
+      // Step 0 (Story 38-4): Try enhanced extraction via LLM registry
+      const enhancedEntities = await tryEnhancedExtraction(
+        message,
+        ['Contact', 'Company', 'Email', 'Phone'],
+        this.llmRegistry
+      );
+
+      // Step 1: Extract entities from the message (or use enhanced results)
+      let extractionResult;
+      if (enhancedEntities && enhancedEntities.length > 0) {
+        extractionResult = { success: true, data: enhancedEntities };
+      } else {
+        extractionResult = await this.intelligenceService.extractEntities({
+          text: message,
+          entity_types: ['Contact', 'Company', 'Email', 'Phone'],
+        });
+      }
 
       if (!extractionResult.success || !extractionResult.data) {
         return {

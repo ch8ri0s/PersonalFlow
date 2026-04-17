@@ -901,11 +901,30 @@ interface ChatSessionOperations {
   }) => Promise<ServiceResult<ChatSessionMessage[]>>;
 }
 
-// Chat operations (Story 38-1, Story 38-2, Story 38-3)
+// NL query result types (Story 38-4)
+interface NLQueryResultItemData {
+  entityId: string;
+  name: string;
+  entityType: 'Contact' | 'Company' | 'Note' | 'Tag';
+  properties: Record<string, unknown>;
+  score?: number;
+}
+
+interface NLQueryResultData {
+  results: NLQueryResultItemData[];
+  queryPlan: Record<string, unknown>;
+  total: number;
+}
+
+// Chat operations (Story 38-1, Story 38-2, Story 38-3, Story 38-4)
 interface ChatOperations {
   extract: (params: {
     message: string;
   }) => Promise<ServiceResult<ChatExtractionResultData>>;
+  query: (params: {
+    message: string;
+    session_id?: string;
+  }) => Promise<ServiceResult<NLQueryResultData>>;
   confirmSuggestion: (params: {
     suggestion_id: string;
     action: 'confirm' | 'dismiss';

@@ -58,9 +58,9 @@ describe('chatHandlers', () => {
     };
   });
 
-  it('should register seven handler channels', () => {
+  it('should register eight handler channels', () => {
     registerChatHandlers(mockFactory as any, mockServices as any);
-    expect(mockFactory.register).toHaveBeenCalledTimes(7);
+    expect(mockFactory.register).toHaveBeenCalledTimes(8);
     expect(registeredHandlers.has('kg:chat:extract')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-suggestion')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-batch')).toBe(true);
@@ -68,6 +68,7 @@ describe('chatHandlers', () => {
     expect(registeredHandlers.has('kg:chat:confirm-enrichment')).toBe(true);
     expect(registeredHandlers.has('kg:chat:session:save-message')).toBe(true);
     expect(registeredHandlers.has('kg:chat:session:load-history')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:query')).toBe(true);
   });
 
   it('should set rate limit of 30/min for extract', () => {
@@ -305,6 +306,50 @@ describe('chatHandlers', () => {
       registerChatHandlers(mockFactory as any, mockServices as any);
       const config = registeredHandlers.get('kg:chat:session:save-message');
       expect(config?.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
+    });
+  });
+
+  describe('kg:chat:query handler', () => {
+    it('should return error when intelligence service is missing', async () => {
+      const servicesWithoutIntel = {
+        ...mockServices,
+        kgIntelligenceService: null,
+      };
+      registerChatHandlers(mockFactory as any, servicesWithoutIntel as any);
+
+      const handler = registeredHandlers.get('kg:chat:query')!.handler;
+      const result = await handler(
+        { message: 'Who did I meet last week?' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should return NL_QUERY_NO_PROVIDER when llmRegistry is missing', async () => {
+      const servicesWithoutRegistry = {
+        ...mockServices,
+        llmRegistry: null,
+      };
+      registerChatHandlers(mockFactory as any, servicesWithoutRegistry as any);
+
+      const handler = registeredHandlers.get('kg:chat:query')!.handler;
+      const result = await handler(
+        { message: 'Who did I meet last week?' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
+    });
+
+    it('should set rate limit of 30/min for query', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:query');
+      expect(config?.rateLimit).toEqual({ maxRequests: 30, windowMs: 60000 });
     });
   });
 

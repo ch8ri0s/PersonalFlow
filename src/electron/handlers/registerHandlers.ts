@@ -65,28 +65,6 @@ import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepos
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
 
 let factory: IPCHandlerFactory | null = null;
-let systemHandlersRegistered = false;
-
-/**
- * Register system handlers that are not part of the factory pattern
- * These handlers can be registered before services are initialized
- */
-function registerSystemHandlers(): void {
-  // Skip if already registered (to avoid duplicate handler errors)
-  if (systemHandlersRegistered) {
-    logger.debug('System handlers already registered, skipping...');
-    return;
-  }
-
-  // All system handlers have been migrated to factory pattern in systemHandlers.ts
-  // This function is kept for backwards compatibility
-
-  // Mark as registered
-  systemHandlersRegistered = true;
-  logger.debug(
-    'Legacy system handlers registration (empty - migrated to factory)'
-  );
-}
 
 /**
  * Helper to register and log a handler module
@@ -151,11 +129,18 @@ function registerIntelligenceHandlersGroup(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
-  const beforeCount = factory.getMetrics().totalHandlers;
-  registerIntelligenceHandlers(factory, services);
-  registerContactIntelligenceHandlers(factory, services);
-  const count = factory.getMetrics().totalHandlers - beforeCount;
-  logger.info(`  ✓ Intelligence handlers: ${count} channels registered`);
+  registerAndLog(
+    'Intelligence handlers',
+    factory,
+    registerIntelligenceHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact intelligence handlers',
+    factory,
+    registerContactIntelligenceHandlers,
+    services
+  );
   registerAndLog('User handlers', factory, registerUserHandlers, services);
 }
 
@@ -290,12 +275,12 @@ function registerPrivacyAndExportHandlers(
     services
   );
   // Export handlers receive the shared AuditLogService from privacy handlers
-  {
-    const beforeCount = factory.getMetrics().totalHandlers;
-    registerExportHandlers(factory, services, getSharedAuditLogService());
-    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-    logger.info(`  ✓ Export handlers: ${handlerCount} channels registered`);
-  }
+  registerAndLog(
+    'Export handlers',
+    factory,
+    (f, s) => registerExportHandlers(f, s, getSharedAuditLogService()),
+    services
+  );
 
   // Register merge field selection handlers with dependencies (Feature: 004)
   if (services.db) {
@@ -303,15 +288,12 @@ function registerPrivacyAndExportHandlers(
       duplicateGroupRepo: new DuplicateGroupRepository(services.db),
       mergeFieldSelectionService: new MergeFieldSelectionService(),
     };
-    const beforeCount = factory.getMetrics().totalHandlers;
-    registerMergeFieldSelectionHandlers(
+    registerAndLog(
+      'Merge field selection handlers',
       factory,
-      services,
-      mergeFieldSelectionDeps
-    );
-    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-    logger.info(
-      `  ✓ Merge field selection handlers: ${handlerCount} channels registered`
+      (f, s) =>
+        registerMergeFieldSelectionHandlers(f, s, mergeFieldSelectionDeps),
+      services
     );
   }
 }
@@ -364,14 +346,7 @@ export async function registerHandlersWithFactory(
   try {
     factoryHandlerCount = registerFactoryHandlers(factory, services);
 
-    // Register system handlers (kg:system:*, kg:subscribe) directly
-    logger.info('  🔧 Registering system handlers...');
-    registerSystemHandlers();
-    logger.info(
-      '  ✓ Legacy system handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
-    );
-
-    logger.info(`✅ All handlers: ${factoryHandlerCount + 5} total registered`);
+    logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);
   } catch (error) {
     logger.error('❌ Failed to register handlers:', {
       message: (error as Error).message,
@@ -392,28 +367,6 @@ export async function registerHandlersWithFactory(
     registeredChannels: metrics.registeredChannels,
     rateLimitedChannels: metrics.rateLimitedChannels,
   });
-
-  // Setup missing handler detection
-  setupMissingHandlerDetection();
-}
-
-/**
- * Setup detection for unregistered IPC handler calls
- * Logs warnings when frontend attempts to call non-existent handlers
- */
-function setupMissingHandlerDetection(): void {
-  // Get list of all registered channels for reference
-  const registeredChannels = factory?.getMetrics().registeredChannels || [];
-
-  logger.info('🔍 Missing handler detection enabled');
-  logger.info(`   Monitoring ${registeredChannels.length} registered channels`);
-
-  // Note: Electron doesn't provide a way to intercept unregistered IPC calls globally
-  // The frontend will receive an error when calling an unregistered channel
-  // We rely on the factory's logging of registered channels to help debug missing handlers
-
-  // Log the registered channels for debugging
-  logger.debug('Registered IPC Channels:', registeredChannels);
 }
 
 /**
@@ -421,8 +374,7 @@ function setupMissingHandlerDetection(): void {
  */
 export async function shutdownHandlers(): Promise<void> {
   if (factory) {
-    logger.info('Shutting down handler factory...');
-    // Any cleanup needed
+    factory.unregisterAll();
     factory = null;
   }
 }
@@ -440,8 +392,5 @@ export function getHandlerMetrics(): any {
 // Export factory for testing
 export { factory };
 
-/**
- * Export system handlers registration separately
- * Allows registering system handlers before services are initialized
- */
-export { registerSystemHandlers as registerSystemHandlersOnly };
+/** No-op: all system handlers are now registered via the factory in systemHandlers.ts */
+export function registerSystemHandlersOnly(): void {}

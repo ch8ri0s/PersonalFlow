@@ -17,7 +17,7 @@ import { logger } from '../../../src/utils/logger';
 
 /**
  * NOTE: We test handler logic directly rather than via `registerAllHandlers`
- * because the full handler registration has complex dependencies (simpleUpdateHandlers, etc.)
+ * because the full handler registration has complex dependencies (IPC setup, Electron, etc.)
  * This approach tests the SAME LOGIC that unifiedHandlers.ts implements
  * but with better control over mocking
  */
@@ -38,22 +38,22 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
               properties: {
                 first_name: 'John',
                 last_name: 'Doe',
-                email: 'john@example.com'
-              }
+                email: 'john@example.com',
+              },
             },
             was_merged: false,
             created_relations: [],
             duplicates_found: [],
-            warnings: []
-          }
-        })
+            warnings: [],
+          },
+        }),
       },
       kgEntityService: {} as any,
       kgRelationshipService: {} as any,
       kgSearchService: {} as any,
       kgIntelligenceService: {} as any,
       kgSettingsService: {} as any,
-      kgUserService: {} as any
+      kgUserService: {} as any,
     } as Services;
   });
 
@@ -75,7 +75,8 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       if (!services.kgWorkflowService) {
         return {
           success: false,
-          error: 'Contact creation service is not available. Please try restarting the application.',
+          error:
+            'Contact creation service is not available. Please try restarting the application.',
         };
       }
 
@@ -100,12 +101,16 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       };
 
       // Call the service method
-      const result = await services.kgWorkflowService.createContact(workflowOptions);
+      const result =
+        await services.kgWorkflowService.createContact(workflowOptions);
       return result;
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error occurred while creating contact',
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unknown error occurred while creating contact',
       };
     }
   }
@@ -146,27 +151,39 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
 
         expect(result.success).toBe(false);
         expect(result.error).toContain('Invalid contact data');
-        expect(mockServices.kgWorkflowService.createContact).not.toHaveBeenCalled();
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).not.toHaveBeenCalled();
       });
 
       it('should reject request with missing streamlinedData', async () => {
-        const result = await handleStreamlinedCreate({
-          workflowOptions: { skipDuplicateCheck: false }
-        }, mockServices);
+        const result = await handleStreamlinedCreate(
+          {
+            workflowOptions: { skipDuplicateCheck: false },
+          },
+          mockServices
+        );
 
         expect(result.success).toBe(false);
         expect(result.error).toContain('Invalid contact data');
-        expect(mockServices.kgWorkflowService.createContact).not.toHaveBeenCalled();
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).not.toHaveBeenCalled();
       });
 
       it('should reject request with missing workflowOptions', async () => {
-        const result = await handleStreamlinedCreate({
-          streamlinedData: { firstName: 'John', lastName: 'Doe' }
-        }, mockServices);
+        const result = await handleStreamlinedCreate(
+          {
+            streamlinedData: { firstName: 'John', lastName: 'Doe' },
+          },
+          mockServices
+        );
 
         expect(result.success).toBe(false);
         expect(result.error).toContain('Invalid contact data');
-        expect(mockServices.kgWorkflowService.createContact).not.toHaveBeenCalled();
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).not.toHaveBeenCalled();
       });
 
       it('should reject request with null params', async () => {
@@ -186,12 +203,22 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
 
     describe('Service Availability', () => {
       it('should return error when WorkflowService is not available', async () => {
-        const servicesWithoutWorkflow = { ...mockServices, kgWorkflowService: undefined } as any;
+        const servicesWithoutWorkflow = {
+          ...mockServices,
+          kgWorkflowService: undefined,
+        } as any;
 
-        const result = await handleStreamlinedCreate({
-          streamlinedData: { firstName: 'John', lastName: 'Doe', email: 'john@example.com' },
-          workflowOptions: { skipDuplicateCheck: false }
-        }, servicesWithoutWorkflow);
+        const result = await handleStreamlinedCreate(
+          {
+            streamlinedData: {
+              firstName: 'John',
+              lastName: 'Doe',
+              email: 'john@example.com',
+            },
+            workflowOptions: { skipDuplicateCheck: false },
+          },
+          servicesWithoutWorkflow
+        );
 
         expect(result.success).toBe(false);
         expect(result.error).toContain('not available');
@@ -210,18 +237,20 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
             title: 'Software Engineer',
             linkedInUrl: 'https://linkedin.com/in/johndoe',
             notes: 'Met at conference',
-            tags: ['prospect', 'developer']
+            tags: ['prospect', 'developer'],
           },
           workflowOptions: {
             skipDuplicateCheck: false,
             skipCompanyExtraction: false,
-            backgroundMode: false
-          }
+            backgroundMode: false,
+          },
         };
 
         await handleStreamlinedCreate(frontendParams, mockServices);
 
-        expect(mockServices.kgWorkflowService.createContact).toHaveBeenCalledWith({
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).toHaveBeenCalledWith({
           contact_data: {
             first_name: 'John',
             last_name: 'Doe',
@@ -231,25 +260,26 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
             title: 'Software Engineer',
             linkedin_url: 'https://linkedin.com/in/johndoe',
             notes: 'Met at conference',
-            tags: ['prospect', 'developer']
+            tags: ['prospect', 'developer'],
           },
           auto_deduplicate: true,
           skip_deduplication: false,
           create_relations: true,
           skip_company_extraction: false,
-          background_mode: false
+          background_mode: false,
         });
       });
 
       it('should handle skipDuplicateCheck = true correctly', async () => {
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: { skipDuplicateCheck: true }
+          workflowOptions: { skipDuplicateCheck: true },
         };
 
         await handleStreamlinedCreate(params, mockServices);
 
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.auto_deduplicate).toBe(false);
         expect(callArgs.skip_deduplication).toBe(true);
       });
@@ -257,12 +287,13 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       it('should always set create_relations to true', async () => {
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         await handleStreamlinedCreate(params, mockServices);
 
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.create_relations).toBe(true);
       });
     });
@@ -270,8 +301,12 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
     describe('Success Cases', () => {
       it('should return success result from service', async () => {
         const params = {
-          streamlinedData: { firstName: 'John', lastName: 'Doe', email: 'john@example.com' },
-          workflowOptions: { skipDuplicateCheck: false }
+          streamlinedData: {
+            firstName: 'John',
+            lastName: 'Doe',
+            email: 'john@example.com',
+          },
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
@@ -285,13 +320,13 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
 
     describe('Error Handling', () => {
       it('should handle service throwing Error', async () => {
-        mockServices.kgWorkflowService.createContact = vi.fn().mockRejectedValue(
-          new Error('Database connection failed')
-        );
+        mockServices.kgWorkflowService.createContact = vi
+          .fn()
+          .mockRejectedValue(new Error('Database connection failed'));
 
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
@@ -301,13 +336,13 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       });
 
       it('should handle service throwing non-Error object', async () => {
-        mockServices.kgWorkflowService.createContact = vi.fn().mockRejectedValue(
-          'String error message'
-        );
+        mockServices.kgWorkflowService.createContact = vi
+          .fn()
+          .mockRejectedValue('String error message');
 
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
@@ -323,9 +358,9 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: '<script>alert("XSS")</script>',
             lastName: 'Doe',
-            email: 'test@example.com'
+            email: 'test@example.com',
           },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
@@ -334,8 +369,11 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
         expect(result.success).toBe(true);
 
         // Verify the service was called with the data (service layer handles sanitization)
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
-        expect(callArgs.contact_data.first_name).toBe('<script>alert("XSS")</script>');
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
+        expect(callArgs.contact_data.first_name).toBe(
+          '<script>alert("XSS")</script>'
+        );
       });
 
       it('should handle special characters in email', async () => {
@@ -343,15 +381,16 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: 'Test',
             lastName: 'User',
-            email: 'user+tag@example.co.uk'
+            email: 'user+tag@example.co.uk',
           },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.contact_data.email).toBe('user+tag@example.co.uk');
       });
 
@@ -360,15 +399,16 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: '李明',
             lastName: 'José',
-            email: 'unicode@example.com'
+            email: 'unicode@example.com',
           },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.contact_data.first_name).toBe('李明');
         expect(callArgs.contact_data.last_name).toBe('José');
       });
@@ -380,15 +420,16 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: 'Long',
             lastName: 'Notes',
-            notes: longNotes
+            notes: longNotes,
           },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.contact_data.notes).toBe(longNotes);
       });
 
@@ -397,16 +438,17 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: 'Test',
             lastName: 'User',
-            company: '../../../etc/passwd'
+            company: '../../../etc/passwd',
           },
-          workflowOptions: { skipDuplicateCheck: false }
+          workflowOptions: { skipDuplicateCheck: false },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         // Handler passes through - service layer handles validation
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.contact_data.company).toBe('../../../etc/passwd');
       });
     });
@@ -418,30 +460,37 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
         const contactData = {
           first_name: 'Jane',
           last_name: 'Smith',
-          email: 'jane@example.com'
+          email: 'jane@example.com',
         };
 
         await handleWorkflowCreateContact(contactData, mockServices);
 
-        expect(mockServices.kgWorkflowService.createContact).toHaveBeenCalledWith({
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).toHaveBeenCalledWith({
           contact_data: contactData,
-          create_relations: true
+          create_relations: true,
         });
       });
 
       it('should handle empty data object', async () => {
         const result = await handleWorkflowCreateContact({}, mockServices);
 
-        expect(mockServices.kgWorkflowService.createContact).toHaveBeenCalledWith({
+        expect(
+          mockServices.kgWorkflowService.createContact
+        ).toHaveBeenCalledWith({
           contact_data: {},
-          create_relations: true
+          create_relations: true,
         });
       });
     });
 
     describe('Service Availability', () => {
       it('should return error when WorkflowService is not available', async () => {
-        const servicesWithoutWorkflow = { ...mockServices, kgWorkflowService: undefined } as any;
+        const servicesWithoutWorkflow = {
+          ...mockServices,
+          kgWorkflowService: undefined,
+        } as any;
 
         const result = await handleWorkflowCreateContact(
           { first_name: 'John', last_name: 'Doe' },
@@ -458,10 +507,13 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
         const contactData = {
           first_name: 'Sarah',
           last_name: 'Wilson',
-          email: 'sarah@example.com'
+          email: 'sarah@example.com',
         };
 
-        const result = await handleWorkflowCreateContact(contactData, mockServices);
+        const result = await handleWorkflowCreateContact(
+          contactData,
+          mockServices
+        );
 
         expect(result.success).toBe(true);
         expect(result.data.contact).toBeDefined();
@@ -469,20 +521,27 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       });
 
       it('should always set create_relations to true', async () => {
-        await handleWorkflowCreateContact({ first_name: 'Test', last_name: 'User' }, mockServices);
+        await handleWorkflowCreateContact(
+          { first_name: 'Test', last_name: 'User' },
+          mockServices
+        );
 
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.create_relations).toBe(true);
       });
     });
 
     describe('Error Handling', () => {
       it('should handle service throwing Error', async () => {
-        mockServices.kgWorkflowService.createContact = vi.fn().mockRejectedValue(
-          new Error('Transaction rollback failed')
-        );
+        mockServices.kgWorkflowService.createContact = vi
+          .fn()
+          .mockRejectedValue(new Error('Transaction rollback failed'));
 
-        const result = await handleWorkflowCreateContact({ first_name: 'John', last_name: 'Doe' }, mockServices);
+        const result = await handleWorkflowCreateContact(
+          { first_name: 'John', last_name: 'Doe' },
+          mockServices
+        );
 
         expect(result.success).toBe(false);
         expect(result.error).toContain('Transaction rollback failed');
@@ -491,36 +550,52 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
 
     describe('Security - Input Sanitization', () => {
       it('should handle XSS attempts', async () => {
-        const result = await handleWorkflowCreateContact({
-          first_name: '<img src=x onerror=alert(1)>',
-          last_name: 'Test'
-        }, mockServices);
+        const result = await handleWorkflowCreateContact(
+          {
+            first_name: '<img src=x onerror=alert(1)>',
+            last_name: 'Test',
+          },
+          mockServices
+        );
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
-        expect(callArgs.contact_data.first_name).toBe('<img src=x onerror=alert(1)>');
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
+        expect(callArgs.contact_data.first_name).toBe(
+          '<img src=x onerror=alert(1)>'
+        );
       });
 
       it('should handle SQL injection attempts', async () => {
-        const result = await handleWorkflowCreateContact({
-          first_name: "'; DROP TABLE entities; --",
-          last_name: 'Test'
-        }, mockServices);
+        const result = await handleWorkflowCreateContact(
+          {
+            first_name: "'; DROP TABLE entities; --",
+            last_name: 'Test',
+          },
+          mockServices
+        );
 
         expect(result.success).toBe(true);
         // Handler passes through - DB layer uses prepared statements
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
-        expect(callArgs.contact_data.first_name).toBe("'; DROP TABLE entities; --");
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
+        expect(callArgs.contact_data.first_name).toBe(
+          "'; DROP TABLE entities; --"
+        );
       });
 
       it('should handle unicode characters', async () => {
-        const result = await handleWorkflowCreateContact({
-          first_name: '李明',
-          last_name: 'José'
-        }, mockServices);
+        const result = await handleWorkflowCreateContact(
+          {
+            first_name: '李明',
+            last_name: 'José',
+          },
+          mockServices
+        );
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.contact_data.first_name).toBe('李明');
       });
     });
@@ -533,18 +608,19 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
           streamlinedData: {
             firstName: 'John',
             lastName: 'Doe',
-            email: 'john@example.com'
+            email: 'john@example.com',
           },
           workflowOptions: {
             skipDuplicateCheck: false,
-            backgroundMode: true
-          }
+            backgroundMode: true,
+          },
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.background_mode).toBe(true);
       });
 
@@ -552,15 +628,16 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
         const params = {
           streamlinedData: {
             firstName: 'Jane',
-            lastName: 'Smith'
+            lastName: 'Smith',
           },
-          workflowOptions: {}
+          workflowOptions: {},
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
 
         expect(result.success).toBe(true);
-        const callArgs = (mockServices.kgWorkflowService.createContact as any).mock.calls[0][0];
+        const callArgs = (mockServices.kgWorkflowService.createContact as any)
+          .mock.calls[0][0];
         expect(callArgs.background_mode).toBeUndefined();
       });
     });
@@ -574,27 +651,35 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       });
 
       it('should return descriptive error when streamlined handler service is unavailable', async () => {
-        const servicesWithoutWorkflow = { ...mockServices, kgWorkflowService: null };
+        const servicesWithoutWorkflow = {
+          ...mockServices,
+          kgWorkflowService: null,
+        };
 
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: {}
+          workflowOptions: {},
         };
 
-        const result = await handleStreamlinedCreate(params, servicesWithoutWorkflow as any);
+        const result = await handleStreamlinedCreate(
+          params,
+          servicesWithoutWorkflow as any
+        );
 
         expect(result.success).toBe(false);
-        expect(result.error).toBe('Contact creation service is not available. Please try restarting the application.');
+        expect(result.error).toBe(
+          'Contact creation service is not available. Please try restarting the application.'
+        );
       });
 
       it('should return error message when streamlined handler catches exceptions', async () => {
-        mockServices.kgWorkflowService.createContact = vi.fn().mockRejectedValue(
-          new Error('Database connection failed')
-        );
+        mockServices.kgWorkflowService.createContact = vi
+          .fn()
+          .mockRejectedValue(new Error('Database connection failed'));
 
         const params = {
           streamlinedData: { firstName: 'John', lastName: 'Doe' },
-          workflowOptions: {}
+          workflowOptions: {},
         };
 
         const result = await handleStreamlinedCreate(params, mockServices);
@@ -604,7 +689,10 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       });
 
       it('should return descriptive error when workflow handler service is unavailable', async () => {
-        const servicesWithoutWorkflow = { ...mockServices, kgWorkflowService: null };
+        const servicesWithoutWorkflow = {
+          ...mockServices,
+          kgWorkflowService: null,
+        };
 
         const result = await handleWorkflowCreateContact(
           { first_name: 'John', last_name: 'Doe' },
@@ -616,9 +704,9 @@ describe('Contact Creation IPC Handlers - Logic Tests', () => {
       });
 
       it('should return error message when workflow handler catches exceptions', async () => {
-        mockServices.kgWorkflowService.createContact = vi.fn().mockRejectedValue(
-          new Error('Transaction failed')
-        );
+        mockServices.kgWorkflowService.createContact = vi
+          .fn()
+          .mockRejectedValue(new Error('Transaction failed'));
 
         const result = await handleWorkflowCreateContact(
           { first_name: 'John', last_name: 'Doe' },

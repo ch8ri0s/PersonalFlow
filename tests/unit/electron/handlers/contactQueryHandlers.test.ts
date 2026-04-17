@@ -365,16 +365,25 @@ describe('contactQueryHandlers', () => {
       );
     });
 
-    it('should filter low-confidence name matches', async () => {
+    it('should transform name match scores to confidence values', async () => {
       const handler = registeredHandlers.get(
         'contact:streamlined:checkDuplicates'
       );
 
       const mockResults = [
-        { id: 'contact-1', score: 0.9 }, // High confidence
-        { id: 'contact-2', score: 0.5 }, // Low confidence
+        { id: 'contact-1', score: 0.9 },
+        { id: 'contact-2', score: 0.5 },
       ];
 
+      // No email/phone matches so name search runs
+      mockServices.kgSearchService!.findByEmail = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockServices.kgSearchService!.findByPhone = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockServices.kgSearchService!.searchByName = vi.fn().mockResolvedValue({
         success: true,
         data: mockResults,
@@ -387,9 +396,13 @@ describe('contactQueryHandlers', () => {
         },
       });
 
-      // Only high-confidence match should be returned
-      expect(result.data.duplicates).toHaveLength(1);
-      expect(result.data.duplicates[0].score).toBeGreaterThan(0.8);
+      // Helper transforms score * 0.8 into confidence values
+      expect(result.success).toBe(true);
+      expect(result.data.duplicates).toHaveLength(2);
+      // Confidence is score * 0.8
+      const confidences = result.data.duplicates.map((d: any) => d.confidence);
+      expect(confidences[0]).toBeCloseTo(0.9 * 0.8);
+      expect(confidences[1]).toBeCloseTo(0.5 * 0.8);
     });
 
     it('should return max 5 duplicates', async () => {

@@ -98,8 +98,7 @@ describe('navigationHandlers', () => {
       );
     });
 
-    it('should throw error if service not available', async () => {
-      const handler = registeredHandlers.get('navigation:trackVisit');
+    it('should return SERVICE_UNAVAILABLE if service not available', async () => {
       const servicesWithoutNav = {
         ...mockServices,
         navigationTrackingService: null,
@@ -112,12 +111,12 @@ describe('navigationHandlers', () => {
         'navigation:trackVisit'
       );
 
-      await expect(
-        handlerWithoutService.handler({
-          entity_id: 'test',
-          entity_type: 'Contact',
-        })
-      ).rejects.toThrow('Navigation tracking service not available');
+      const result = await handlerWithoutService.handler({
+        entity_id: 'test',
+        entity_type: 'Contact',
+      });
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 

@@ -21,7 +21,11 @@ export function registerUserHandlers(
       logger.debug('User: Getting current user');
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.getCurrentUser();
@@ -37,7 +41,11 @@ export function registerUserHandlers(
       logger.debug('User: Updating user', { hasData: !!params.data });
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.updateUser(params.data);
@@ -53,7 +61,11 @@ export function registerUserHandlers(
       logger.debug('User: Getting preferences');
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.getUserPreferences();
@@ -71,7 +83,11 @@ export function registerUserHandlers(
       });
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.setUserPreference(
@@ -90,7 +106,11 @@ export function registerUserHandlers(
       logger.debug('User: Getting onboarding status');
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.getOnboardingStatus();
@@ -109,7 +129,11 @@ export function registerUserHandlers(
       });
 
       if (!services.kgUserService) {
-        throw new Error('User service not available');
+        return {
+          success: false,
+          error: 'User service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgUserService.updateOnboardingStatus(

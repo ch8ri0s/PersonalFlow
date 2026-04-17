@@ -76,7 +76,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (hardware limited)
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.generateEmbedding({
@@ -92,7 +96,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.extractEntities({
@@ -113,7 +121,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute (expensive)
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.generateText({
@@ -130,7 +142,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Use the intelligence service for duplicate analysis
@@ -150,7 +166,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.enrichEntity({
@@ -167,7 +187,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params) => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Use intelligence service's HTML parsing capabilities
@@ -186,7 +210,11 @@ export function registerAiHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async () => {
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const stats = await services.kgIntelligenceService.getProcessingStats();

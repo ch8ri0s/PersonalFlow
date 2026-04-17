@@ -159,9 +159,11 @@ async function getDirectorySize(dirPath: string): Promise<number> {
   return totalSize;
 }
 
-function getSecureConfigService(services: Services): SecureConfigService {
+function getSecureConfigService(
+  services: Services
+): SecureConfigService | null {
   if (!services.db) {
-    throw new Error('Database not available');
+    return null;
   }
   return new SecureConfigService(services.db);
 }
@@ -185,6 +187,7 @@ async function hasExternalFallback(
   // Check cloud providers (key + global consent)
   try {
     const secureConfig = getSecureConfigService(services);
+    if (!secureConfig) return { available: false };
     for (const provider of VALID_PROVIDERS) {
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(provider)
@@ -227,6 +230,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       await secureConfig.storeIntegrationCredentials(
         integrationId(params.provider),
         { access_token: params.api_key }
@@ -234,7 +244,11 @@ export function registerAiProviderHandlers(
 
       // Persist configured flag in settings
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: `ai.${params.provider}.configured`,
@@ -255,6 +269,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       const result: Record<string, boolean> = {};
       for (const provider of VALID_PROVIDERS) {
         const creds = await secureConfig.getIntegrationCredentials(
@@ -273,13 +294,24 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       await secureConfig.deleteIntegrationCredentials(
         integrationId(params.provider)
       );
 
       // Clear configured flag
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: `ai.${params.provider}.configured`,
@@ -300,6 +332,13 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async (params) => {
       const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(params.provider)
       );
@@ -458,7 +497,11 @@ export function registerAiProviderHandlers(
 
       // Persist deletion flag
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       await services.kgSettingsService.setSetting({
         key: 'ai.localModelDeleted',
@@ -516,7 +559,11 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 3, windowMs: 60000 },
     handler: async () => {
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Clear deletion flag
@@ -548,7 +595,11 @@ export function registerAiProviderHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
       if (!services.kgSettingsService) {
-        return { success: false, error: 'Settings service not available' };
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const usageKeys = [

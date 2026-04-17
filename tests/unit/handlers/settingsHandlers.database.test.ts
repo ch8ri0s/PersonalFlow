@@ -113,7 +113,7 @@ describe('Settings Database IPC Handlers', () => {
       expect(result.error).toBe('File not found');
     });
 
-    it('should throw when settings service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when settings service is not available', async () => {
       const emptyServices = {} as Services;
       const handlers = new Map<string, any>();
       const factory = {
@@ -128,9 +128,12 @@ describe('Settings Database IPC Handlers', () => {
       registerSettingsHandlers(factory, emptyServices);
 
       const handler = handlers.get('kg:settings:get-database-info');
-      await expect(handler.handler()).rejects.toThrow(
-        'Settings service not available'
-      );
+      const result = await handler.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Settings service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

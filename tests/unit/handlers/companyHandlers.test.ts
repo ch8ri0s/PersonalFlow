@@ -277,6 +277,7 @@ describe('Company IPC Handlers', () => {
       expect(result).toMatchObject({
         success: false,
         error: 'Search service is not available',
+        code: 'SERVICE_UNAVAILABLE',
       });
     });
 
@@ -647,6 +648,7 @@ describe('Company IPC Handlers', () => {
       expect(result).toMatchObject({
         success: false,
         error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
       });
     });
   });
@@ -1003,6 +1005,7 @@ describe('Company IPC Handlers', () => {
       expect(result).toMatchObject({
         success: false,
         error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
       });
     });
 
@@ -1274,6 +1277,7 @@ describe('Company IPC Handlers', () => {
       expect(result).toMatchObject({
         success: false,
         error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
       });
     });
   });

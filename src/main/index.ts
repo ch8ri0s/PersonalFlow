@@ -513,9 +513,6 @@ app.whenReady().then(async () => {
       );
     }
 
-    // Version checking handled by SimpleVersionCheckService through IPC handlers
-    // See src/electron/handlers/simpleUpdateHandlers.ts
-
     // System info handler
     ipcMain.handle('system:getAppInfo', () => {
       return {

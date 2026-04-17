@@ -114,13 +114,16 @@ describe('Navigation IPC Handlers', () => {
       registerNavigationHandlers(localFactory, noService);
 
       const handler = localHandlers.get('navigation:trackVisit');
-      await expect(
-        handler.handler({
-          entity_id: 'e-1',
-          entity_type: 'Contact',
-          entity_name: 'John',
-        })
-      ).rejects.toThrow('Navigation tracking service not available');
+      const result = await handler.handler({
+        entity_id: 'e-1',
+        entity_type: 'Contact',
+        entity_name: 'John',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Navigation tracking service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -217,9 +220,12 @@ describe('Navigation IPC Handlers', () => {
       registerNavigationHandlers(localFactory, noService);
 
       const handler = localHandlers.get('navigation:clearHistory');
-      await expect(handler.handler()).rejects.toThrow(
-        'Navigation tracking service not available'
-      );
+      const result = await handler.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Navigation tracking service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

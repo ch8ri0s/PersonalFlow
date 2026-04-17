@@ -3148,5 +3148,26 @@
     "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
+  },
+  "chat": {
+    "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
+    "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
+    "confirmSuccess": "Contact créé avec succès !",
+    "confirmError": "Échec de la création du contact. Veuillez réessayer.",
+    "dismissSuccess": "Suggestion ignorée.",
+    "preview": {
+      "createTitle": "Créer un nouveau contact",
+      "linkTitle": "Lier à un contact existant",
+      "name": "Nom",
+      "title": "Titre",
+      "company": "Entreprise",
+      "email": "Email",
+      "phone": "Téléphone",
+      "action": "Action",
+      "actionCreate": "Créer",
+      "actionLink": "Lier"
+    },
+    "confirm": "Confirmer",
+    "dismiss": "Ignorer"
   }
 }

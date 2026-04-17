@@ -810,6 +810,35 @@ interface SystemOperations {
 // Event unsubscribe function
 type UnsubscribeFunction = () => void;
 
+// Chat extraction result (Story 38-1)
+interface ChatExtractionFields {
+  firstName?: string;
+  lastName?: string;
+  title?: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+}
+
+interface ChatExtractionResultData {
+  action: 'create' | 'link' | 'clarify';
+  fields: ChatExtractionFields;
+  existingEntityId?: string;
+  suggestionId?: string;
+  clarificationPrompt?: string;
+}
+
+// Chat operations (Story 38-1)
+interface ChatOperations {
+  extract: (params: {
+    message: string;
+  }) => Promise<ServiceResult<ChatExtractionResultData>>;
+  confirmSuggestion: (params: {
+    suggestion_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => Promise<ServiceResult>;
+}
+
 // Main KG API
 interface KGApi {
   // System operations
@@ -864,6 +893,9 @@ interface KGApi {
 
   // Activity operations (Story 15.1)
   activity: ActivityOperations;
+
+  // Chat extraction operations (Story 38-1)
+  chat: ChatOperations;
 
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;

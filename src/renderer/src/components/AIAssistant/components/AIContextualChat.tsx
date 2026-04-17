@@ -15,8 +15,15 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
   currentPage,
   selectedData,
 }) => {
-  const { messages, inputValue, setInputValue, isLoading, sendMessage } =
-    useChatMessages(currentPage, selectedData);
+  const {
+    messages,
+    inputValue,
+    setInputValue,
+    isLoading,
+    sendMessage,
+    handleConfirmSuggestion,
+    handleDismissSuggestion,
+  } = useChatMessages(currentPage, selectedData);
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
@@ -55,6 +62,8 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             key={message.id}
             message={message}
             onSuggestionClick={handleSuggestionClick}
+            onConfirm={handleConfirmSuggestion}
+            onDismiss={handleDismissSuggestion}
           />
         ))}
 

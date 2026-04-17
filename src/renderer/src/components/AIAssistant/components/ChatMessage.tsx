@@ -1,24 +1,42 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { Bot, User, Lightbulb } from 'lucide-react';
-
-interface ChatMessageData {
-  id: string;
-  type: 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
-  suggestions?: string[];
-}
+import type { ChatMessageData } from '../hooks/useChatMessages';
+import { ExtractionPreviewCard } from './ExtractionPreviewCard';
 
 interface ChatMessageProps {
   message: ChatMessageData;
   onSuggestionClick: (suggestion: string) => void;
+  onConfirm?: (suggestionId: string) => void;
+  onDismiss?: (suggestionId: string) => void;
 }
 
 export const ChatMessage: React.FC<ChatMessageProps> = ({
   message,
   onSuggestionClick,
+  onConfirm,
+  onDismiss,
 }) => {
+  // Render preview card for extraction results
+  if (message.type === 'preview-card' && message.previewData) {
+    return (
+      <div className="flex justify-start">
+        <div className="flex flex-row space-x-2">
+          <div className="flex-shrink-0">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+              <Bot className="w-4 h-4 text-muted-foreground" />
+            </div>
+          </div>
+          <ExtractionPreviewCard
+            data={message.previewData}
+            onConfirm={onConfirm}
+            onDismiss={onDismiss}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -60,9 +78,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
           {message.suggestions && message.suggestions.length > 0 && (
             <div className="mt-2 space-y-1">
-              {message.suggestions.map((suggestion, index) => (
+              {message.suggestions.map((suggestion) => (
                 <button
-                  key={index}
+                  key={suggestion}
                   onClick={() => onSuggestionClick(suggestion)}
                   className="block text-xs text-action-primary hover:text-action-primary/80 bg-action-accent px-2 py-1 rounded-md hover:bg-action-accent/80 transition-colors text-left"
                 >

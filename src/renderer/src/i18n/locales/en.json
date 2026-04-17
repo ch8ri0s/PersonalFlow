@@ -3170,6 +3170,35 @@
       "actionLink": "Link"
     },
     "confirm": "Confirm",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "batch": {
+      "title": "Batch Contact Extraction",
+      "contactCount": "{{count}} contacts found",
+      "confirmAll": "Confirm All",
+      "dismissAll": "Dismiss All",
+      "confirmSelected": "Confirm Selected",
+      "contactAction": {
+        "create": "Create",
+        "link": "Link"
+      },
+      "success": "Batch confirmed: {{confirmed}} created, {{dismissed}} dismissed.",
+      "error": "Failed to confirm batch. Please try again.",
+      "partialSuccess": "{{succeeded}} of {{total}} items processed successfully."
+    },
+    "tag": {
+      "title": "Tags",
+      "existing": "Existing",
+      "new": "New",
+      "createNew": "Create tag",
+      "dismiss": "Remove tag",
+      "apply": "Apply"
+    },
+    "note": {
+      "title": "Event Note",
+      "createNote": "Create event note",
+      "editTitle": "Edit note title",
+      "noteCreated": "Event note created",
+      "noteError": "Failed to create event note"
+    }
   }
 }

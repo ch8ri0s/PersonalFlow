@@ -3,12 +3,24 @@ import React from 'react';
 import { Bot, User, Lightbulb } from 'lucide-react';
 import type { ChatMessageData } from '../hooks/useChatMessages';
 import { ExtractionPreviewCard } from './ExtractionPreviewCard';
+import { BatchPreviewCard } from './BatchPreviewCard';
 
 interface ChatMessageProps {
   message: ChatMessageData;
   onSuggestionClick: (suggestion: string) => void;
   onConfirm?: (suggestionId: string) => void;
   onDismiss?: (suggestionId: string) => void;
+  onConfirmBatch?: (params: {
+    items: Array<{ suggestionId: string; action: 'confirm' | 'dismiss' }>;
+    tags: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existingEntityId?: string;
+    }>;
+    createEventNote: boolean;
+    eventTitle?: string;
+  }) => void;
+  onDismissBatch?: () => void;
 }
 
 export const ChatMessage: React.FC<ChatMessageProps> = ({
@@ -16,7 +28,29 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   onSuggestionClick,
   onConfirm,
   onDismiss,
+  onConfirmBatch,
+  onDismissBatch,
 }) => {
+  // Render batch preview card for multi-contact extraction results
+  if (message.type === 'batch-preview-card' && message.batchPreviewData) {
+    return (
+      <div className="flex justify-start">
+        <div className="flex flex-row space-x-2">
+          <div className="flex-shrink-0">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+              <Bot className="w-4 h-4 text-muted-foreground" />
+            </div>
+          </div>
+          <BatchPreviewCard
+            data={message.batchPreviewData}
+            onConfirmBatch={onConfirmBatch}
+            onDismissAll={onDismissBatch}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Render preview card for extraction results
   if (message.type === 'preview-card' && message.previewData) {
     return (

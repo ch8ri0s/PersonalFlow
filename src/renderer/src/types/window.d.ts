@@ -828,7 +828,38 @@ interface ChatExtractionResultData {
   clarificationPrompt?: string;
 }
 
-// Chat operations (Story 38-1)
+// Batch confirm result (Story 38-2)
+interface BatchConfirmItemResult {
+  suggestionId: string;
+  action: string;
+  success: boolean;
+  error?: string;
+  entityId?: string;
+}
+
+interface BatchConfirmResultData {
+  items: BatchConfirmItemResult[];
+  notePath?: string;
+  tagsApplied: number;
+}
+
+// Tag proposal for batch preview (Story 38-2)
+interface TagProposalData {
+  name: string;
+  action: 'apply-existing' | 'create-new';
+  existingEntityId?: string;
+}
+
+// Batch extraction result (Story 38-2)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+interface BatchExtractionResultData {
+  contacts: ChatExtractionResultData[];
+  tags: TagProposalData[];
+  eventTitle?: string;
+  eventDate: string;
+}
+
+// Chat operations (Story 38-1, Story 38-2)
 interface ChatOperations {
   extract: (params: {
     message: string;
@@ -837,6 +868,21 @@ interface ChatOperations {
     suggestion_id: string;
     action: 'confirm' | 'dismiss';
   }) => Promise<ServiceResult>;
+  confirmBatch: (params: {
+    items: Array<{
+      suggestion_id: string;
+      action: 'confirm' | 'dismiss';
+    }>;
+    tags?: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existing_entity_id?: string;
+    }>;
+    create_event_note?: boolean;
+    event_title?: string;
+    event_date?: string;
+    contacts?: Array<{ name: string; entity_id: string }>;
+  }) => Promise<ServiceResult<BatchConfirmResultData>>;
 }
 
 // Main KG API

@@ -31,12 +31,12 @@ describe('ExtractionPreviewCard', () => {
 
   it('should render create title for create action', () => {
     render(<ExtractionPreviewCard data={createData} />);
-    expect(screen.getByText('chat.preview.createTitle')).toBeInTheDocument();
+    expect(screen.getByText(/create new contact/i)).toBeInTheDocument();
   });
 
   it('should render link title for link action', () => {
     render(<ExtractionPreviewCard data={linkData} />);
-    expect(screen.getByText('chat.preview.linkTitle')).toBeInTheDocument();
+    expect(screen.getByText(/link to existing contact/i)).toBeInTheDocument();
   });
 
   it('should display extracted name', () => {
@@ -60,11 +60,11 @@ describe('ExtractionPreviewCard', () => {
     };
     render(<ExtractionPreviewCard data={partialData} />);
     expect(screen.getByText('Alice')).toBeInTheDocument();
-    // Title, company, email, phone labels should not be rendered
-    expect(screen.queryByText('chat.preview.title')).not.toBeInTheDocument();
-    expect(screen.queryByText('chat.preview.company')).not.toBeInTheDocument();
-    expect(screen.queryByText('chat.preview.email')).not.toBeInTheDocument();
-    expect(screen.queryByText('chat.preview.phone')).not.toBeInTheDocument();
+    // Title, company, email, phone values should not be rendered (only partial fields provided)
+    expect(screen.queryByText('Engineer')).not.toBeInTheDocument();
+    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument();
+    expect(screen.queryByText('john@acme.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('555-1234')).not.toBeInTheDocument();
   });
 
   it('should call onConfirm with suggestion ID when confirm is clicked', () => {
@@ -72,7 +72,7 @@ describe('ExtractionPreviewCard', () => {
     render(<ExtractionPreviewCard data={createData} onConfirm={onConfirm} />);
 
     const confirmButton = screen.getByRole('button', {
-      name: 'chat.confirm',
+      name: /confirm/i,
     });
     fireEvent.click(confirmButton);
 
@@ -84,7 +84,7 @@ describe('ExtractionPreviewCard', () => {
     render(<ExtractionPreviewCard data={createData} onDismiss={onDismiss} />);
 
     const dismissButton = screen.getByRole('button', {
-      name: 'chat.dismiss',
+      name: /dismiss/i,
     });
     fireEvent.click(dismissButton);
 
@@ -95,10 +95,10 @@ describe('ExtractionPreviewCard', () => {
     render(<ExtractionPreviewCard data={createData} />);
 
     expect(
-      screen.getByRole('button', { name: 'chat.confirm' })
+      screen.getByRole('button', { name: /confirm/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'chat.dismiss' })
+      screen.getByRole('button', { name: /dismiss/i })
     ).toBeInTheDocument();
   });
 
@@ -111,7 +111,7 @@ describe('ExtractionPreviewCard', () => {
     render(<ExtractionPreviewCard data={noIdData} onConfirm={onConfirm} />);
 
     const confirmButton = screen.getByRole('button', {
-      name: 'chat.confirm',
+      name: /confirm/i,
     });
     fireEvent.click(confirmButton);
 

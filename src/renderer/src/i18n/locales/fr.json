@@ -3168,6 +3168,35 @@
       "actionLink": "Lier"
     },
     "confirm": "Confirmer",
-    "dismiss": "Ignorer"
+    "dismiss": "Ignorer",
+    "batch": {
+      "title": "Extraction de contacts en lot",
+      "contactCount": "{{count}} contacts trouvés",
+      "confirmAll": "Tout confirmer",
+      "dismissAll": "Tout ignorer",
+      "confirmSelected": "Confirmer la sélection",
+      "contactAction": {
+        "create": "Créer",
+        "link": "Lier"
+      },
+      "success": "Lot confirmé : {{confirmed}} créés, {{dismissed}} ignorés.",
+      "error": "Échec de la confirmation du lot. Veuillez réessayer.",
+      "partialSuccess": "{{succeeded}} sur {{total}} éléments traités avec succès."
+    },
+    "tag": {
+      "title": "Tags",
+      "existing": "Existant",
+      "new": "Nouveau",
+      "createNew": "Créer un tag",
+      "dismiss": "Supprimer le tag",
+      "apply": "Appliquer"
+    },
+    "note": {
+      "title": "Note d'événement",
+      "createNote": "Créer une note d'événement",
+      "editTitle": "Modifier le titre de la note",
+      "noteCreated": "Note d'événement créée",
+      "noteError": "Échec de la création de la note d'événement"
+    }
   }
 }

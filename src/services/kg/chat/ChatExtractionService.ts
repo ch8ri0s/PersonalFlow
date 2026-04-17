@@ -37,8 +37,38 @@ export interface ChatExtractionResult {
   clarification_prompt?: string;
 }
 
+/**
+ * Proposed tag with resolution status (existing vs new)
+ */
+export interface TagProposal {
+  name: string;
+  action: 'apply-existing' | 'create-new';
+  existing_entity_id?: string;
+}
+
+/**
+ * Result of batch extraction from a chat message mentioning multiple contacts
+ */
+export interface BatchExtractionResult {
+  contacts: ChatExtractionResult[];
+  tags: TagProposal[];
+  event_title?: string;
+  event_date: string;
+}
+
 /** Minimum confidence score for a duplicate match to trigger 'link' action */
 const DUPLICATE_CONFIDENCE_THRESHOLD = 0.8;
+
+/** Pattern to detect hashtag-style tags: #investor, #vip */
+const HASHTAG_PATTERN = /#([a-zA-Z][\w-]*)/g;
+
+/** Pattern to detect "tag them X" or "tag as X" style phrases */
+const TAG_PHRASE_PATTERN =
+  /\btag\s+(?:them|him|her|it|as|with)\s+(.+?)(?:\.|$)/gi;
+
+/** Pattern to detect event context: "at X dinner/event/meeting/conference" */
+const EVENT_PATTERN =
+  /\bat\s+(?:the\s+)?(.+?)\s+(dinner|event|meeting|conference|lunch|breakfast|party|summit|retreat|gala|reception|networking)/i;
 
 /**
  * Dependency interfaces — typed minimally to avoid coupling to concrete facades
@@ -58,6 +88,13 @@ interface SearchService {
   }): Promise<ServiceResult<SemanticSearchHit[]>>;
 }
 
+interface EntityService {
+  getByType(
+    type: string,
+    options?: { limit?: number }
+  ): Promise<ServiceResult<ExistingTagEntity[]>>;
+}
+
 interface ExtractedEntityCompat {
   type: string;
   name: string;
@@ -74,18 +111,27 @@ interface SemanticSearchHit {
   properties?: Record<string, any>;
 }
 
+interface ExistingTagEntity {
+  id: string;
+  name: string;
+  properties?: Record<string, any>;
+}
+
 interface ChatExtractionDependencies {
   intelligenceService: IntelligenceService;
   searchService: SearchService;
+  entityService?: EntityService;
 }
 
 export class ChatExtractionService {
   private readonly intelligenceService: IntelligenceService;
   private readonly searchService: SearchService;
+  private readonly entityService?: EntityService;
 
   constructor(dependencies: ChatExtractionDependencies) {
     this.intelligenceService = dependencies.intelligenceService;
     this.searchService = dependencies.searchService;
+    this.entityService = dependencies.entityService;
   }
 
   /**
@@ -302,5 +348,247 @@ export class ChatExtractionService {
       clarification_prompt:
         'I could not extract enough information. Please include a name, email, or company.',
     };
+  }
+
+  /**
+   * Extract multiple contacts, tags, and event context from a single chat message.
+   * Used for batch messages like "Met Sarah and Tom at YC dinner #investor".
+   */
+  async extractBatchFromMessage(
+    message: string
+  ): Promise<ServiceResult<BatchExtractionResult>> {
+    try {
+      // Step 1: Extract entities from the message
+      const extractionResult = await this.intelligenceService.extractEntities({
+        text: message,
+        entity_types: ['Contact', 'Company', 'Email', 'Phone'],
+      });
+
+      if (!extractionResult.success || !extractionResult.data) {
+        return {
+          success: true,
+          data: {
+            contacts: [],
+            tags: [],
+            event_date: new Date().toISOString().slice(0, 10),
+          },
+        };
+      }
+
+      const entities = extractionResult.data;
+
+      // Step 2: Group entities by contact — each Contact entity gets its own result
+      const contacts = await this.buildBatchContacts(entities);
+
+      // Step 3: Parse tags from the message
+      const tags = await this.parseAndMatchTags(message);
+
+      // Step 4: Parse event context
+      const eventTitle = this.parseEventTitle(message);
+      const eventDate = new Date().toISOString().slice(0, 10);
+
+      return {
+        success: true,
+        data: {
+          contacts,
+          tags,
+          event_title: eventTitle,
+          event_date: eventDate,
+        },
+      };
+    } catch (error) {
+      logger.error('ChatExtractionService: batch extraction failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Batch extraction failed unexpectedly',
+      };
+    }
+  }
+
+  /**
+   * Build individual ChatExtractionResult entries from extracted entities.
+   * Each Contact entity becomes a separate result, with duplicate checking.
+   */
+  private async buildBatchContacts(
+    entities: ExtractedEntityCompat[]
+  ): Promise<ChatExtractionResult[]> {
+    const contactEntities = entities.filter((e) => e.type === 'Contact');
+    const emailEntities = entities.filter((e) => e.type === 'Email');
+    const phoneEntities = entities.filter((e) => e.type === 'Phone');
+    const companyEntities = entities.filter((e) => e.type === 'Company');
+
+    // If no contact entities, return empty
+    if (contactEntities.length === 0) {
+      return [];
+    }
+
+    const results: ChatExtractionResult[] = [];
+
+    for (const contactEntity of contactEntities) {
+      const fields: ExtractedField = {
+        first_name: contactEntity.properties.first_name || undefined,
+        last_name: contactEntity.properties.last_name || undefined,
+        title:
+          contactEntity.properties.title ||
+          contactEntity.properties.job_title ||
+          undefined,
+        company:
+          contactEntity.properties.company ||
+          contactEntity.properties.company_name ||
+          undefined,
+      };
+
+      // Assign shared email/phone/company if only one contact
+      if (contactEntities.length === 1) {
+        this.applyEmailField(fields, emailEntities);
+        this.applyPhoneField(fields, phoneEntities);
+        if (!fields.company) {
+          this.applyCompanyFromEntities(fields, companyEntities);
+        }
+      }
+
+      if (!fields.first_name && !fields.last_name && !fields.email) {
+        continue;
+      }
+
+      // Check for duplicates
+      const searchQuery = this.buildSearchQuery(fields);
+      const duplicateResult = await this.checkForDuplicates(searchQuery);
+
+      if (duplicateResult) {
+        results.push({
+          action: 'link',
+          fields,
+          existing_entity_id: duplicateResult.entity_id,
+          suggestion_id: randomUUID(),
+        });
+      } else {
+        results.push({
+          action: 'create',
+          fields,
+          suggestion_id: randomUUID(),
+        });
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Apply company from entity list when no company is set on fields.
+   */
+  private applyCompanyFromEntities(
+    fields: ExtractedField,
+    companyEntities: ExtractedEntityCompat[]
+  ): void {
+    if (companyEntities.length === 0) return;
+    const first = companyEntities[0];
+    fields.company = first.properties.company_name || first.name || undefined;
+  }
+
+  /**
+   * Parse tag names from the message (hashtags and "tag them/as" patterns).
+   * Match against existing Tag entities case-insensitively.
+   */
+  async parseAndMatchTags(message: string): Promise<TagProposal[]> {
+    const rawTags = new Set<string>();
+
+    // Parse #hashtag style tags
+    let match: RegExpExecArray | null;
+    HASHTAG_PATTERN.lastIndex = 0;
+    while ((match = HASHTAG_PATTERN.exec(message)) !== null) {
+      rawTags.add(match[1]);
+    }
+
+    // Parse "tag them X" or "tag as X" style
+    TAG_PHRASE_PATTERN.lastIndex = 0;
+    while ((match = TAG_PHRASE_PATTERN.exec(message)) !== null) {
+      const captured = match[1];
+      // Split on commas/ampersands, then further split hashtag-style items on whitespace
+      const tagList = captured
+        .split(/[,&]+/)
+        .flatMap((part) => {
+          const trimmed = part.trim();
+          // If part contains hashtags, split on # boundaries
+          if (trimmed.includes('#')) {
+            return trimmed.split(/\s*#/).filter(Boolean);
+          }
+          return [trimmed.replace(/^#/, '')];
+        })
+        .filter(Boolean);
+      for (const t of tagList) {
+        rawTags.add(t);
+      }
+    }
+
+    if (rawTags.size === 0) {
+      return [];
+    }
+
+    // Fetch existing tags to match against
+    const existingTags = await this.fetchExistingTags();
+    const existingTagMap = new Map<string, ExistingTagEntity>();
+    for (const tag of existingTags) {
+      existingTagMap.set(tag.name.toLowerCase(), tag);
+    }
+
+    const proposals: TagProposal[] = [];
+    for (const name of rawTags) {
+      const existing = existingTagMap.get(name.toLowerCase());
+      if (existing) {
+        proposals.push({
+          name: existing.name,
+          action: 'apply-existing',
+          existing_entity_id: existing.id,
+        });
+      } else {
+        proposals.push({
+          name,
+          action: 'create-new',
+        });
+      }
+    }
+
+    return proposals;
+  }
+
+  /**
+   * Fetch existing Tag entities from the entity service.
+   */
+  private async fetchExistingTags(): Promise<ExistingTagEntity[]> {
+    if (!this.entityService) {
+      return [];
+    }
+    try {
+      const result = await this.entityService.getByType('Tag', { limit: 200 });
+      if (result.success && result.data) {
+        return result.data;
+      }
+      return [];
+    } catch (error) {
+      logger.warn('ChatExtractionService: failed to fetch existing tags', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
+  }
+
+  /**
+   * Parse event title from message using known patterns.
+   * Returns undefined if no event context is detected.
+   */
+  parseEventTitle(message: string): string | undefined {
+    const match = EVENT_PATTERN.exec(message);
+    if (match) {
+      const eventName = match[1].trim();
+      const eventType = match[2];
+      return `${eventName} ${eventType}`;
+    }
+    return undefined;
   }
 }

@@ -356,8 +356,8 @@ development_status:
 
   # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
   epic-38: in-progress
-  38-1-extraction-engine-and-fast-confirmation: ready-for-dev
-  38-2-event-notes-and-tags-and-batch-extraction: ready-for-dev
+  38-1-extraction-engine-and-fast-confirmation: done
+  38-2-event-notes-and-tags-and-batch-extraction: in-progress
   38-3-multi-turn-conversation-and-enrichment: ready-for-dev
   38-4-enhanced-llm-modes-and-nl-queries: ready-for-dev
   epic-38-retrospective: optional

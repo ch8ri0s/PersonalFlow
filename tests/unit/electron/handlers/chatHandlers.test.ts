@@ -58,11 +58,12 @@ describe('chatHandlers', () => {
     };
   });
 
-  it('should register two handler channels', () => {
+  it('should register three handler channels', () => {
     registerChatHandlers(mockFactory as any, mockServices as any);
-    expect(mockFactory.register).toHaveBeenCalledTimes(2);
+    expect(mockFactory.register).toHaveBeenCalledTimes(3);
     expect(registeredHandlers.has('kg:chat:extract')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-suggestion')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:confirm-batch')).toBe(true);
   });
 
   it('should set rate limit of 30/min for extract', () => {

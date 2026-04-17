@@ -851,7 +851,7 @@ const eventAPI = {
   },
 };
 
-// Chat API (Story 38-1: Extraction Engine + Fast Confirmation)
+// Chat API (Story 38-1: Extraction Engine + Fast Confirmation, Story 38-2: Batch)
 const chatAPI = {
   extract: (params: { message: string }) =>
     ipcRenderer.invoke('kg:chat:extract', params),
@@ -859,6 +859,21 @@ const chatAPI = {
     suggestion_id: string;
     action: 'confirm' | 'dismiss';
   }) => ipcRenderer.invoke('kg:chat:confirm-suggestion', params),
+  confirmBatch: (params: {
+    items: Array<{
+      suggestion_id: string;
+      action: 'confirm' | 'dismiss';
+    }>;
+    tags?: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existing_entity_id?: string;
+    }>;
+    create_event_note?: boolean;
+    event_title?: string;
+    event_date?: string;
+    contacts?: Array<{ name: string; entity_id: string }>;
+  }) => ipcRenderer.invoke('kg:chat:confirm-batch', params),
 };
 
 // Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture

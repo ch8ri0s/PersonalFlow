@@ -287,6 +287,7 @@ export {
 export {
   chatExtractSchema,
   chatConfirmSuggestionSchema,
+  chatConfirmBatchSchema,
   chatSchemas,
 } from './chatSchemas';
 

@@ -115,9 +115,8 @@ export const test = base.extend<ExtensionFixtures>({
         const slug =
           new URL(route.request().url()).searchParams.get('memberIdentity') ??
           '';
-        const body = slug.includes('alt')
-          ? SECOND_VOYAGER_BODY
-          : PRIMARY_VOYAGER_BODY;
+        const body =
+          slug === 'ada-alt' ? SECOND_VOYAGER_BODY : PRIMARY_VOYAGER_BODY;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',

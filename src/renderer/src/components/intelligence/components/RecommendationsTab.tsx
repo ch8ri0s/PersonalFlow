@@ -77,8 +77,8 @@ const RecommendationCard: React.FC<{
       <div className="space-y-3">
         <h5 className="font-medium text-sm">Action Items:</h5>
         <ul className="space-y-2">
-          {recommendation.action_items.map((item, itemIndex) => (
-            <li key={itemIndex} className="flex items-start gap-2 text-sm">
+          {recommendation.action_items.map((item) => (
+            <li key={item} className="flex items-start gap-2 text-sm">
               <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />
               <span>{item}</span>
             </li>
@@ -110,9 +110,9 @@ export const RecommendationsTab: React.FC<RecommendationsTabProps> = ({
           {recommendations.length === 0 ? (
             <EmptyRecommendations />
           ) : (
-            recommendations.map((recommendation, index) => (
+            recommendations.map((recommendation) => (
               <RecommendationCard
-                key={index}
+                key={recommendation.title}
                 recommendation={recommendation}
                 onActionClick={onActionClick}
               />

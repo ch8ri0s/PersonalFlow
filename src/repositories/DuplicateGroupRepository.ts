@@ -94,6 +94,7 @@ export interface DuplicateGroupFilter {
   confidence_min?: number;
   confidence_max?: number;
   batch_id?: string;
+  detection_method?: 'vector' | 'fuzzy' | 'manual';
 }
 
 /**
@@ -175,6 +176,9 @@ export class DuplicateGroupRepository extends BaseRepository<
     this.applyBatchIdFilter(filter, params, (clause) => {
       sql += clause;
     });
+    this.applyDetectionMethodFilter(filter, params, (clause) => {
+      sql += clause;
+    });
 
     sql += ' ORDER BY confidence_score DESC, created_at DESC';
 
@@ -239,6 +243,20 @@ export class DuplicateGroupRepository extends BaseRepository<
     if (filter.batch_id) {
       addClause(' AND batch_id = ?');
       params.push(filter.batch_id);
+    }
+  }
+
+  /**
+   * Apply detection method filter to query
+   */
+  private applyDetectionMethodFilter(
+    filter: DuplicateGroupFilter,
+    params: any[],
+    addClause: (clause: string) => void
+  ): void {
+    if (filter.detection_method) {
+      addClause(' AND detection_method = ?');
+      params.push(filter.detection_method);
     }
   }
 

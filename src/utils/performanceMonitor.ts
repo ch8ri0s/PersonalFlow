@@ -174,8 +174,9 @@ export class PerformanceMonitor {
       .replace(/\s+/g, ' ') // Replace multiple whitespace with single space
       .replace(/IN\s*\([^)]+\)/gi, 'IN (?)') // Normalize IN clauses
       .replace(/VALUES\s*\([^)]+\)/gi, 'VALUES (?)') // Normalize VALUES clauses
-      .replace(/=\s*'[^']*'/gi, '= ?') // Replace string literals
-      .replace(/=\s*\d+/gi, '= ?') // Replace number literals
+      .replace(/=\s*'[^']*'/gi, '= ?') // Replace single-quoted string literals
+      .replace(/=\s*"[^"]*"/gi, '= ?') // Replace double-quoted string literals
+      .replace(/=\s*\d+(\.\d+)?/gi, '= ?') // Replace number literals (int and decimal)
       .replace(/=\s*\?/gi, '= ?') // Keep existing parameters
       .trim();
   }

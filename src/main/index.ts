@@ -288,7 +288,7 @@ async function initializeServicesAndHandlers(
     // can exit the loading spinner without waiting for full service init
     registerEarlyOnboardingHandler();
 
-    // Phase 2: Run deferred init (Gmail tokens, optional) concurrently
+    // Phase 2: Run deferred init (optional services) concurrently
     // with service manager — neither depends on the other
     const initManager = InitializationManager.getInstance();
     const deferredInitPromise = initManager
@@ -352,6 +352,9 @@ async function initializeServicesAndHandlers(
 
     // Ensure deferred initialization completes before we finish
     await deferredInitPromise;
+
+    // Phase 5.5: Register plugin health now that plugins are loaded
+    await initManager.registerPluginHealth(services!.pluginRegistry);
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where

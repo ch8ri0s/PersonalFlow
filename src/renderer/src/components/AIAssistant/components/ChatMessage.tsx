@@ -60,9 +60,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
           {message.suggestions && message.suggestions.length > 0 && (
             <div className="mt-2 space-y-1">
-              {message.suggestions.map((suggestion, index) => (
+              {message.suggestions.map((suggestion) => (
                 <button
-                  key={index}
+                  key={suggestion}
                   onClick={() => onSuggestionClick(suggestion)}
                   className="block text-xs text-action-primary hover:text-action-primary/80 bg-action-accent px-2 py-1 rounded-md hover:bg-action-accent/80 transition-colors text-left"
                 >

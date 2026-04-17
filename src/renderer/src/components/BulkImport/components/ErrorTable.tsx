@@ -46,9 +46,9 @@ export const ErrorTable: React.FC<ErrorTableProps> = ({
             </tr>
           </thead>
           <tbody className="bg-background divide-y divide-border">
-            {errors.slice(0, 50).map((err, index) => (
+            {errors.slice(0, 50).map((err) => (
               <tr
-                key={index}
+                key={err.row_number}
                 data-testid={`import-execution-complete-error-row-${err.row_number}`}
                 className="bg-background hover:bg-muted/50"
               >

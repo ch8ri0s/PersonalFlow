@@ -34,9 +34,9 @@ const DuplicatesSection: React.FC<{
       Similar contacts were found:
     </p>
     <div className="space-y-2">
-      {duplicates.map((duplicate, index) => (
+      {duplicates.map((duplicate) => (
         <div
-          key={index}
+          key={duplicate.id}
           className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded"
         >
           <span className="text-sm">{duplicate.name}</span>

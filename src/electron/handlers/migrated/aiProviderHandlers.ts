@@ -35,7 +35,7 @@ const testConnectionSchema = z.object({
   api_key: z.string().min(1),
 });
 
-const noParamsSchema = z.object({}).passthrough();
+const noParamsSchema = z.object({});
 
 // ── Helpers ──
 
@@ -342,10 +342,10 @@ export function registerAiProviderHandlers(
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(params.provider)
       );
-      const masked_key = creds?.access_token
+      const maskedKey = creds?.access_token
         ? maskApiKey(creds.access_token)
         : null;
-      return { success: true, data: { masked_key } };
+      return { success: true, data: { maskedKey } };
     },
   });
 
@@ -405,12 +405,12 @@ export function registerAiProviderHandlers(
     handler: async () => {
       const modelPath = getTextModelPath();
       let installed = false;
-      let size_bytes = 0;
+      let sizeBytes = 0;
 
       try {
         await fs.access(modelPath);
         installed = true;
-        size_bytes = await getDirectorySize(modelPath);
+        sizeBytes = await getDirectorySize(modelPath);
       } catch {
         // Not installed
       }
@@ -433,9 +433,9 @@ export function registerAiProviderHandlers(
         success: true,
         data: {
           installed: installed && !deletedFlag,
-          size_bytes,
-          cache_path: modelPath,
-          model_id: 'onnx-community/gemma-3-1b-it-ONNX',
+          sizeBytes,
+          cachePath: modelPath,
+          modelId: 'onnx-community/gemma-3-1b-it-ONNX',
         },
       };
     },
@@ -459,9 +459,9 @@ export function registerAiProviderHandlers(
       const modelPath = getTextModelPath();
 
       // Measure size before delete
-      let size_bytes = 0;
+      let sizeBytes = 0;
       try {
-        size_bytes = await getDirectorySize(modelPath);
+        sizeBytes = await getDirectorySize(modelPath);
       } catch {
         // Ignore
       }
@@ -516,12 +516,12 @@ export function registerAiProviderHandlers(
         const auditLogService = getAuditLogService();
         await auditLogService.logEvent(
           'ai_processing',
-          `Local AI model deleted (${(size_bytes / 1024 / 1024).toFixed(0)} MB freed)`,
+          `Local AI model deleted (${(sizeBytes / 1024 / 1024).toFixed(0)} MB freed)`,
           {
             processed_locally: true,
             metadata_json: JSON.stringify({
               event_type: 'ai_local_model_deleted',
-              size_bytes_freed: size_bytes,
+              size_bytes_freed: sizeBytes,
               fallback_provider: fallback.fallback_provider,
               user_confirmed: true,
             }),
@@ -538,15 +538,15 @@ export function registerAiProviderHandlers(
       }
 
       logger.info('Local model deleted', {
-        size_bytes_freed: size_bytes,
+        size_bytes_freed: sizeBytes,
         fallback_provider: fallback.fallback_provider,
       });
 
       return {
         success: true,
         data: {
-          size_bytes_freed: size_bytes,
-          fallback_provider: fallback.fallback_provider,
+          sizeBytesFreed: sizeBytes,
+          fallbackProvider: fallback.fallback_provider,
         },
       };
     },

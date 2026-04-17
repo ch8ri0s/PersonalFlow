@@ -859,7 +859,7 @@ export class GmailService {
         error_response: error,
         client_id_prefix: config.client_id.substring(0, 20) + '...',
       });
-      throw new Error(`Token exchange failed: ${error}`);
+      throw new Error('Token exchange failed');
     }
 
     const tokens = await response.json();

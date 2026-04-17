@@ -297,6 +297,7 @@ export const workflowAddNoteSchema = z.object({
   contact_id: z.string().min(1, 'Contact ID is required'),
   content: z.string().min(1, 'Note content is required'),
   title: z.string().optional(),
+  format: z.enum(['plain', 'markdown']).optional(),
   user_id: z.string().optional(),
 });
 
@@ -348,7 +349,7 @@ export const workflowBulkRestoreSchema = z.object({
     .array(
       z.object({
         id: uuidSchema,
-        data: z.record(z.string(), z.any()),
+        deletedAt: z.string().min(1, 'deletedAt timestamp is required'),
       })
     )
     .min(1)

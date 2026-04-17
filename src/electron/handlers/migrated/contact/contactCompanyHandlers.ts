@@ -9,6 +9,7 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
 import type { Entity } from '../../../../types/kg';
 
 export function registerContactCompanyHandlers(
@@ -40,6 +41,13 @@ export function registerContactCompanyHandlers(
           error: 'Required services not available',
         };
       }
+
+      // Sanitize user-supplied string fields before passing to service layer
+      const sanitizedParams = {
+        company_name: params.company_name,
+        job_title: params.job_title,
+      };
+      sanitizeStrings(sanitizedParams);
 
       // 1. Get the contact entity
       const contactResult = await services.kgEntityService.getEntity(
@@ -77,11 +85,11 @@ export function registerContactCompanyHandlers(
             error: 'Entity is not a Company',
           };
         }
-      } else if (params.company_name) {
+      } else if (sanitizedParams.company_name) {
         // Find or create company with deduplication
         const foundCompany =
           await services.kgContactRelationService.findOrCreateCompany(
-            params.company_name
+            sanitizedParams.company_name
           );
         if (!foundCompany) {
           return {
@@ -106,7 +114,7 @@ export function registerContactCompanyHandlers(
           contactResult.data,
           companyEntity,
           {
-            jobTitle: params.job_title,
+            jobTitle: sanitizedParams.job_title,
             isCurrent: true,
           }
         );

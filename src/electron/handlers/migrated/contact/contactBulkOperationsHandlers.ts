@@ -41,9 +41,11 @@ interface BulkExportParams {
 
 /**
  * Bulk restore request params
+ * Each snapshot must include the deletedAt timestamp captured during deletion
+ * so that restoreEntity can match the soft-delete transaction exactly.
  */
 interface BulkRestoreParams {
-  snapshots: Array<{ id: string; data: Record<string, unknown> }>;
+  snapshots: Array<{ id: string; deletedAt: string }>;
 }
 
 /**
@@ -72,32 +74,19 @@ export function registerContactBulkOperationsHandlers(
 
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
-      const snapshots: Array<{ id: string; data: any }> = [];
+      const snapshots: Array<{ id: string; deletedAt: string }> = [];
 
-      // First, capture snapshots for potential undo
-      for (const contactId of params.contact_ids) {
-        try {
-          const entityResult =
-            await services.kgEntityService.getEntity(contactId);
-          if (entityResult.success && entityResult.data) {
-            snapshots.push({
-              id: contactId,
-              data: entityResult.data,
-            });
-          }
-        } catch (error) {
-          logger.warn('Failed to capture snapshot for contact', {
-            contactId,
-            error,
-          });
-        }
-      }
-
-      // Perform deletions in parallel batches for better performance
+      // Perform deletions in parallel batches and capture deletedAt from result
       const deleteContact = async (contactId: string) => {
         try {
           const deleteResult =
             await services.kgEntityService!.deleteEntity(contactId);
+          if (deleteResult.success && deleteResult.data?.deletedAt) {
+            snapshots.push({
+              id: contactId,
+              deletedAt: deleteResult.data.deletedAt,
+            });
+          }
           return {
             id: contactId,
             success: deleteResult.success,
@@ -464,30 +453,20 @@ export function registerContactBulkOperationsHandlers(
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
 
-      // Restore entities from snapshots
+      // Restore soft-deleted entities using their recorded deletion timestamp.
+      // restoreEntity matches on (id, deletedAt) to un-set deleted_at/valid_to
+      // and restores all relations soft-deleted at the same timestamp.
       for (const snapshot of params.snapshots) {
         try {
-          // Extract entity data from snapshot
-          const entityData = snapshot.data as {
-            type?: string;
-            properties?: Record<string, unknown>;
-          };
-          const entityType = entityData.type || 'Contact';
-          const properties = entityData.properties || {};
-
-          // Re-create the entity with the same ID
-          const createResult = await services.kgEntityService.createEntity(
-            entityType,
-            {
-              ...properties,
-              id: snapshot.id, // Preserve original ID
-            }
+          const restoreResult = await services.kgEntityService.restoreEntity(
+            snapshot.id,
+            snapshot.deletedAt
           );
 
           results.push({
             id: snapshot.id,
-            success: createResult.success,
-            error: createResult.error,
+            success: restoreResult.success,
+            error: restoreResult.error,
           });
         } catch (error) {
           const errorMessage =

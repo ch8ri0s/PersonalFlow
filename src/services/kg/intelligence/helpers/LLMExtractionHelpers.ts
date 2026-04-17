@@ -92,8 +92,11 @@ export async function tryRegistryExtraction(
   const { useRegistry, forceRegistry } =
     await readExtractionFlags(settingsService);
 
-  if (!(useRegistry || forceRegistry) || !llmRegistry) {
+  if (!(useRegistry || forceRegistry)) {
     return { handled: false };
+  }
+  if (!llmRegistry) {
+    return { handled: !!forceRegistry };
   }
 
   const modelId = await llmRegistry.selectModel('extraction');
@@ -116,10 +119,6 @@ export async function tryRegistryExtraction(
 /**
  * Extract entities using LLM via a pre-resolved model.
  * Uses AI SDK 6 generateText + Output.object() with Zod schema validation.
- *
- * Note: `experimental_output` is the AI SDK 6 field for structured output.
- * Track https://github.com/vercel/ai/issues — when promoted to stable,
- * the field name will change (gracefully returns undefined until updated).
  */
 async function extractEntitiesViaLLM(
   text: string,
@@ -128,7 +127,7 @@ async function extractEntitiesViaLLM(
 ): Promise<ExtractedEntity[]> {
   const prompt = buildExtractionPrompt(text, entityTypes);
 
-  const { experimental_output } = await withTimeout(
+  const { output } = await withTimeout(
     generateText({
       model,
       output: Output.object({ schema: entityExtractionSchema }),
@@ -137,9 +136,9 @@ async function extractEntitiesViaLLM(
     LLM_TIMEOUT_MS
   );
 
-  if (!experimental_output) return [];
+  if (!output) return [];
 
-  return mapLLMEntitiesToExtracted(experimental_output.entities, text);
+  return mapLLMEntitiesToExtracted(output.entities, text);
 }
 
 /**
@@ -200,7 +199,7 @@ export async function analyzeDuplicationViaLLM(
   const model = llmRegistry.getModel(modelId);
   const prompt = buildDedupPrompt(text1, text2);
 
-  const { experimental_output } = await withTimeout(
+  const { output } = await withTimeout(
     generateText({
       model,
       output: Output.object({ schema: dedupAnalysisSchema }),
@@ -209,7 +208,7 @@ export async function analyzeDuplicationViaLLM(
     LLM_TIMEOUT_MS
   );
 
-  if (!experimental_output) {
+  if (!output) {
     return {
       isDuplicate: false,
       confidence: 0,
@@ -219,10 +218,10 @@ export async function analyzeDuplicationViaLLM(
   }
 
   return {
-    isDuplicate: experimental_output.isDuplicate,
-    confidence: experimental_output.confidence,
-    reasoning: experimental_output.reasoning || undefined,
-    matchedFields: experimental_output.matchedFields,
+    isDuplicate: output.isDuplicate,
+    confidence: output.confidence,
+    reasoning: output.reasoning || undefined,
+    matchedFields: output.matchedFields,
     method: 'llm-registry',
   };
 }

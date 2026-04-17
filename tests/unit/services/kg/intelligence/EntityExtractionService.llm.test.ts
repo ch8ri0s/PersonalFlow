@@ -62,7 +62,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       const mockAiProvider = createMockAiProvider();
 
       mockGenerateText.mockResolvedValue({
-        experimental_output: {
+        output: {
           entities: [
             {
               name: 'John Doe',
@@ -113,7 +113,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
 
       mockGenerateText.mockResolvedValue({
-        experimental_output: {
+        output: {
           entities: [
             {
               name: 'Jane Smith',
@@ -234,7 +234,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
 
       // Return null from generateText (schema validation failure)
       mockGenerateText.mockResolvedValue({
-        experimental_output: null,
+        output: null,
       } as any);
 
       const service = new EntityExtractionService(mockDb, {
@@ -323,7 +323,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       const mockAiProvider = createMockAiProvider();
 
       mockGenerateText.mockResolvedValue({
-        experimental_output: {
+        output: {
           entities: [
             {
               name: 'Test Entity',

@@ -251,8 +251,19 @@ export class NLQueryExecutor {
   /**
    * Traverse relations from a set of seed entities and collect unique results.
    * traverseRelations returns Entity objects directly (not Relation records).
+   * Wrapped in an aggregate timeout so sequential traversals don't exceed the query budget.
    */
   private async traverseAndCollect(
+    seedIds: string[],
+    relationType: string | undefined,
+    direction: 'incoming' | 'outgoing' | 'both'
+  ): Promise<NLQueryResultItem[]> {
+    return this.withTimeout(
+      this.traverseAndCollectInner(seedIds, relationType, direction)
+    );
+  }
+
+  private async traverseAndCollectInner(
     seedIds: string[],
     relationType: string | undefined,
     direction: 'incoming' | 'outgoing' | 'both'
@@ -322,8 +333,10 @@ export class NLQueryExecutor {
       filtered = filtered.filter((item) => {
         const lastInteraction = (item.properties as Record<string, string>)
           .last_interaction_date;
-        if (!lastInteraction) return true; // Include entities with no interaction data
-        return new Date(lastInteraction).getTime() < cutoffDate.getTime();
+        if (!lastInteraction) return false; // Exclude entities with no interaction data
+        const interactionTime = new Date(lastInteraction).getTime();
+        if (Number.isNaN(interactionTime)) return false; // Exclude malformed dates
+        return interactionTime < cutoffDate.getTime();
       });
     }
 

@@ -29,6 +29,7 @@ export const ALLOWED_RELATION_TYPES = [
   'tagged_with',
 ] as const;
 
+/** Sort fields — reserved for future use; not yet applied by the executor. */
 export const ALLOWED_SORT_FIELDS = [
   'relevance',
   'last_interaction',
@@ -52,11 +53,11 @@ const MAX_INTERACTION_DAYS = 3650;
 const MAX_COMPANY_NAME_LENGTH = 255;
 
 /**
- * Regex for search terms and company names — allows word characters, spaces,
- * hyphens, apostrophes, dots, @, and common accented characters.
+ * Regex for search terms and company names — allows Unicode letters, digits,
+ * spaces, hyphens, apostrophes, dots, and @.
  * Rejects SQL metacharacters, semicolons, and other injection vectors.
  */
-const SAFE_SEARCH_TERM_REGEX = /^[\w\s\-'.@àâäéèêëïîôöùûüç]*$/iu;
+const SAFE_SEARCH_TERM_REGEX = /^[\p{L}\p{N}\p{M}\s\-'.@]*$/u;
 
 // ===== ZOD SCHEMA =====
 
@@ -86,13 +87,6 @@ export const KGQueryPlanSchema = z
           .max(MAX_COMPANY_NAME_LENGTH)
           .regex(SAFE_SEARCH_TERM_REGEX)
           .optional(),
-        date_range: z
-          .object({
-            start: z.string().datetime(),
-            end: z.string().datetime(),
-          })
-          .strict()
-          .optional(),
         last_interaction_before_days: z
           .number()
           .int()
@@ -102,7 +96,6 @@ export const KGQueryPlanSchema = z
       })
       .strict()
       .optional(),
-    sort_by: z.enum(ALLOWED_SORT_FIELDS).optional(),
   })
   .strict();
 

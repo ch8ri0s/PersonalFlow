@@ -4,10 +4,10 @@ import { MappingTableRow } from './MappingTableRow';
 import { LoadingSpinner } from '../../LoadingSpinner';
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
   confidence: number;
-  sample_values: string[];
+  sampleValues: string[];
 }
 
 type PersonalFlowField =
@@ -79,12 +79,12 @@ export const MappingTable: React.FC<MappingTableProps> = ({
           ) : (
             mappings.map((mapping) => (
               <MappingTableRow
-                key={mapping.csv_column_name}
+                key={mapping.csvColumnName}
                 mapping={mapping}
-                isEditing={editingColumn === mapping.csv_column_name}
+                isEditing={editingColumn === mapping.csvColumnName}
                 fields={fields}
-                onEdit={() => onEdit(mapping.csv_column_name)}
-                onChange={(field) => onChange(mapping.csv_column_name, field)}
+                onEdit={() => onEdit(mapping.csvColumnName)}
+                onChange={(field) => onChange(mapping.csvColumnName, field)}
                 getConfidenceBadge={getConfidenceBadge}
               />
             ))

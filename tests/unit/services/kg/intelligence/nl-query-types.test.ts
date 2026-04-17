@@ -3,7 +3,7 @@
  * KGQueryPlan Zod Schema Unit Tests (Story 29.3)
  *
  * Validates the hardened Zod schema rejects adversarial LLM output:
- * - Enum allow-lists for query_type, entity_type, relation_type, sort_by
+ * - Enum allow-lists for query_type, entity_type, relation_type
  * - Regex constraints on search_terms and company_name
  * - .strict() rejects unknown keys at root and nested levels
  * - Boundary limits on arrays, string lengths, and numeric ranges
@@ -15,7 +15,6 @@ import {
   ALLOWED_QUERY_TYPES,
   ALLOWED_ENTITY_TYPES,
   ALLOWED_RELATION_TYPES,
-  ALLOWED_SORT_FIELDS,
   NL_QUERY_ERRORS,
 } from '../../../../../src/services/kg/intelligence/nl-query-types';
 
@@ -60,21 +59,6 @@ describe('KGQueryPlanSchema', () => {
             relation_type: 'works_at',
             company_name: 'Google',
           },
-          sort_by: 'relevance',
-        })
-      );
-      expect(result.success).toBe(true);
-    });
-
-    it('accepts a plan with date_range filter', () => {
-      const result = KGQueryPlanSchema.safeParse(
-        validPlan({
-          filters: {
-            date_range: {
-              start: '2025-01-01T00:00:00Z',
-              end: '2025-12-31T23:59:59Z',
-            },
-          },
         })
       );
       expect(result.success).toBe(true);
@@ -118,18 +102,18 @@ describe('KGQueryPlanSchema', () => {
       }
     });
 
-    it('accepts all valid sort_by values', () => {
-      for (const sortBy of ALLOWED_SORT_FIELDS) {
-        const result = KGQueryPlanSchema.safeParse(
-          validPlan({ sort_by: sortBy })
-        );
-        expect(result.success).toBe(true);
-      }
-    });
-
     it('accepts accented characters in search_terms', () => {
       const result = KGQueryPlanSchema.safeParse(
         validPlan({ search_terms: ['François', 'Müller', "O'Brien"] })
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts CJK, Cyrillic, Arabic, and other Unicode in search_terms', () => {
+      const result = KGQueryPlanSchema.safeParse(
+        validPlan({
+          search_terms: ['田中太郎', 'Иванов', 'محمد', 'José Muñoz', 'Straße'],
+        })
       );
       expect(result.success).toBe(true);
     });
@@ -166,9 +150,9 @@ describe('KGQueryPlanSchema', () => {
       expect(result.success).toBe(false);
     });
 
-    it('rejects unknown sort_by', () => {
+    it('rejects sort_by as unknown root key (.strict())', () => {
       const result = KGQueryPlanSchema.safeParse(
-        validPlan({ sort_by: 'email' })
+        validPlan({ sort_by: 'relevance' })
       );
       expect(result.success).toBe(false);
     });
@@ -319,14 +303,13 @@ describe('KGQueryPlanSchema', () => {
       expect(result.success).toBe(false);
     });
 
-    it('rejects unknown key inside date_range', () => {
+    it('rejects date_range as unknown filter key (.strict())', () => {
       const result = KGQueryPlanSchema.safeParse(
         validPlan({
           filters: {
             date_range: {
               start: '2025-01-01T00:00:00Z',
               end: '2025-12-31T23:59:59Z',
-              extra: 'bad',
             },
           },
         })
@@ -356,45 +339,16 @@ describe('KGQueryPlanSchema', () => {
     });
   });
 
-  // ─── date_range ───────────────────────────────────────────────────────
+  // ─── date_range (removed from schema — reserved for future) ────────────
 
-  describe('date_range filter', () => {
-    it('requires valid ISO datetime for start', () => {
-      const result = KGQueryPlanSchema.safeParse(
-        validPlan({
-          filters: {
-            date_range: {
-              start: 'not-a-date',
-              end: '2025-12-31T23:59:59Z',
-            },
-          },
-        })
-      );
-      expect(result.success).toBe(false);
-    });
-
-    it('requires valid ISO datetime for end', () => {
-      const result = KGQueryPlanSchema.safeParse(
-        validPlan({
-          filters: {
-            date_range: {
-              start: '2025-01-01T00:00:00Z',
-              end: 'not-a-date',
-            },
-          },
-        })
-      );
-      expect(result.success).toBe(false);
-    });
-
-    it('rejects date_range with extra fields (.strict())', () => {
+  describe('date_range filter (removed)', () => {
+    it('rejects date_range as unknown filter key', () => {
       const result = KGQueryPlanSchema.safeParse(
         validPlan({
           filters: {
             date_range: {
               start: '2025-01-01T00:00:00Z',
               end: '2025-12-31T23:59:59Z',
-              timezone: 'UTC',
             },
           },
         })

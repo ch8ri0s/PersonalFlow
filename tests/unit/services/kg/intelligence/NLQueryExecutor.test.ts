@@ -468,12 +468,12 @@ describe('NLQueryExecutor', () => {
 
       // "recent" (10 days ago) should be excluded — more recent than 90 days
       // "old" (200 days ago) should be included — older than 90 days
-      // "no-interaction" should be included — no interaction data defaults to included
+      // "no-interaction" should be excluded — no interaction data means unknown
       const ids = result.results.map((r) => r.entity_id);
       expect(ids).not.toContain('recent');
       expect(ids).toContain('old');
-      expect(ids).toContain('no-interaction');
-      expect(result.total).toBe(2);
+      expect(ids).not.toContain('no-interaction');
+      expect(result.total).toBe(1);
     });
   });
 

@@ -33,18 +33,18 @@ describe('useColumnMapping', () => {
       success: true,
       data: [
         {
-          csv_column_name: 'First Name',
-          mapped_to_field: 'firstName',
+          csvColumnName: 'First Name',
+          mappedToField: 'firstName',
           confidence: 95,
         },
         {
-          csv_column_name: 'Last Name',
-          mapped_to_field: 'lastName',
+          csvColumnName: 'Last Name',
+          mappedToField: 'lastName',
           confidence: 95,
         },
         {
-          csv_column_name: 'Email',
-          mapped_to_field: 'email',
+          csvColumnName: 'Email',
+          mappedToField: 'email',
           confidence: 90,
         },
       ],
@@ -67,8 +67,8 @@ describe('useColumnMapping', () => {
       success: true,
       data: [
         {
-          csv_column_name: 'First Name',
-          mapped_to_field: 'firstName',
+          csvColumnName: 'First Name',
+          mappedToField: 'firstName',
           confidence: 95,
         },
       ],
@@ -78,7 +78,7 @@ describe('useColumnMapping', () => {
 
     await waitFor(() => {
       expect(result.current.mappings).toHaveLength(1);
-      expect(result.current.mappings[0].mapped_to_field).toBe('firstName');
+      expect(result.current.mappings[0].mappedToField).toBe('firstName');
       expect(result.current.mappings[0].confidence).toBe(95);
     });
   });
@@ -93,7 +93,7 @@ describe('useColumnMapping', () => {
 
     await waitFor(() => {
       expect(result.current.mappings).toHaveLength(3);
-      expect(result.current.mappings[0].mapped_to_field).toBeNull();
+      expect(result.current.mappings[0].mappedToField).toBeNull();
       expect(result.current.autoDetectError).toBeTruthy();
     });
   });
@@ -103,8 +103,8 @@ describe('useColumnMapping', () => {
       success: true,
       data: [
         {
-          csv_column_name: 'First Name',
-          mapped_to_field: null,
+          csvColumnName: 'First Name',
+          mappedToField: null,
           confidence: 0,
         },
       ],
@@ -120,7 +120,7 @@ describe('useColumnMapping', () => {
       result.current.handleMappingChange('First Name', 'firstName');
     });
 
-    expect(result.current.mappings[0].mapped_to_field).toBe('firstName');
+    expect(result.current.mappings[0].mappedToField).toBe('firstName');
     expect(result.current.mappings[0].confidence).toBe(100);
   });
 
@@ -129,8 +129,8 @@ describe('useColumnMapping', () => {
       success: true,
       data: [
         {
-          csv_column_name: 'First Name',
-          mapped_to_field: 'firstName',
+          csvColumnName: 'First Name',
+          mappedToField: 'firstName',
           confidence: 95,
         },
       ],
@@ -139,14 +139,14 @@ describe('useColumnMapping', () => {
     const { result } = renderHook(() => useColumnMapping(defaultProps));
 
     await waitFor(() => {
-      expect(result.current.mappings[0].mapped_to_field).toBe('firstName');
+      expect(result.current.mappings[0].mappedToField).toBe('firstName');
     });
 
     act(() => {
       result.current.handleMappingChange('First Name', null);
     });
 
-    expect(result.current.mappings[0].mapped_to_field).toBeNull();
+    expect(result.current.mappings[0].mappedToField).toBeNull();
     expect(result.current.mappings[0].confidence).toBe(0);
   });
 
@@ -155,8 +155,8 @@ describe('useColumnMapping', () => {
       success: true,
       data: [
         {
-          csv_column_name: 'First Name',
-          mapped_to_field: 'firstName',
+          csvColumnName: 'First Name',
+          mappedToField: 'firstName',
           confidence: 95,
         },
       ],
@@ -165,8 +165,8 @@ describe('useColumnMapping', () => {
     const { result } = renderHook(() => useColumnMapping(defaultProps));
 
     await waitFor(() => {
-      expect(result.current.mappings[0].sample_values).toContain('John');
-      expect(result.current.mappings[0].sample_values).toContain('Jane');
+      expect(result.current.mappings[0].sampleValues).toContain('John');
+      expect(result.current.mappings[0].sampleValues).toContain('Jane');
     });
   });
 
@@ -176,8 +176,8 @@ describe('useColumnMapping', () => {
       data: {
         mappings: [
           {
-            csv_column_name: 'Email',
-            mapped_to_field: 'email',
+            csvColumnName: 'Email',
+            mappedToField: 'email',
             confidence: 90,
           },
         ],
@@ -188,7 +188,7 @@ describe('useColumnMapping', () => {
 
     await waitFor(() => {
       expect(result.current.mappings).toHaveLength(1);
-      expect(result.current.mappings[0].mapped_to_field).toBe('email');
+      expect(result.current.mappings[0].mappedToField).toBe('email');
     });
   });
 });

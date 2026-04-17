@@ -7,7 +7,7 @@
 import React from 'react';
 
 interface ColumnMapping {
-  mapped_to_field: string | null;
+  mappedToField: string | null;
   confidence: number;
 }
 
@@ -20,9 +20,9 @@ export const MappingSummary: React.FC<MappingSummaryProps> = ({
   mappings,
   'data-testid': dataTestId,
 }) => {
-  const mappedCount = mappings.filter((m) => m.mapped_to_field).length;
+  const mappedCount = mappings.filter((m) => m.mappedToField).length;
   const highConfidenceCount = mappings.filter((m) => m.confidence >= 90).length;
-  const unmappedCount = mappings.filter((m) => !m.mapped_to_field).length;
+  const unmappedCount = mappings.filter((m) => !m.mappedToField).length;
 
   return (
     <div

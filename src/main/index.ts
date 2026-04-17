@@ -314,8 +314,8 @@ async function initializeServicesAndHandlers(
     // Ensure deferred initialization completes before we finish
     await deferredInitPromise;
 
-    // Phase 5.5: Register plugin health now that plugins are loaded
-    await initManager.registerPluginHealth(services!.pluginRegistry);
+    // Phase 5.5: Register plugin health (non-blocking — don't delay handler registration)
+    void initManager.registerPluginHealth(services!.pluginRegistry);
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where

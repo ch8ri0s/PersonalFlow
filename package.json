@@ -4,6 +4,9 @@
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
+  "bin": {
+    "pflow": "./dist-cli/cli/index.js"
+  },
   "engines": {
     "node": ">=22.0.0"
   },
@@ -153,7 +156,9 @@
     "test:e2e:extension:headed": "cross-env NODE_OPTIONS=\"--import ./tests/e2e-extension/helpers/register-electron-stub.mjs\" playwright test --project=chrome-extension --headed",
     "test:all": "npm run test:unit && npm run test:integration && npm run test:e2e",
     "test:unit": "vitest run tests/unit",
+    "test:cli": "vitest run tests/unit/cli",
     "test:integration": "vitest run tests/integration",
+    "build:cli": "tsc -p tsconfig.cli.json; echo '{\"type\":\"commonjs\"}' > dist-cli/package.json",
     "test:quick": "npm run test:unit",
     "test:full": "npm run test:coverage && npm run test:e2e",
     "test:schema": "vitest run tests/unit/schemaValidator.test.js",

@@ -197,6 +197,17 @@ export class ChatSessionService {
   }
 
   /**
+   * Most recent session id scoped to the given user (P-35). Used by the
+   * renderer on mount to resume where the user left off. Returns null
+   * if the user has no prior sessions.
+   */
+  async getLatestSessionId(
+    user_id: string | null = null
+  ): Promise<string | null> {
+    return this.repository.getLatestSessionId(user_id);
+  }
+
+  /**
    * Prune old sessions (delegated to repository).
    */
   async pruneOldSessions(keepCount = 10): Promise<void> {

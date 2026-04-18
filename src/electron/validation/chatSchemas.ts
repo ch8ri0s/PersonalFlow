@@ -72,14 +72,31 @@ export const chatConfirmEnrichmentSchema = z.object({
 
 // ===== SESSION SCHEMAS (Story 38-3) =====
 
-/** Schema for kg:chat:session:save-message — persist a chat message */
+/**
+ * Schema for kg:chat:session:save-message — persist a chat message.
+ *
+ * `type` is a Zod enum mirroring the DB CHECK constraint so bad values
+ * fail fast at the IPC boundary with a clean error rather than as an
+ * opaque SQLITE_CONSTRAINT failure later.
+ *
+ * `confirmed_entity_ids` (optional, array of entity UUIDs) is persisted
+ * for preview-card / batch / enrichment messages so the renderer can
+ * rebuild the session entity map on restore (P-21 / Story 38-3 AC#5).
+ */
 export const chatSessionSaveMessageSchema = z.object({
   session_id: z.string().uuid(),
   message: z.object({
     id: z.string(),
-    type: z.string(),
-    content: z.string(),
+    type: z.enum([
+      'user',
+      'assistant',
+      'preview-card',
+      'batch-preview-card',
+      'enrichment-preview-card',
+    ]),
+    content: z.string().max(100_000),
     created_at: z.string().optional(),
+    confirmed_entity_ids: z.array(z.string()).max(200).optional(),
   }),
 });
 
@@ -87,6 +104,14 @@ export const chatSessionSaveMessageSchema = z.object({
 export const chatSessionLoadHistorySchema = z.object({
   session_id: z.string().uuid(),
 });
+
+/**
+ * Schema for kg:chat:session:latest — get the caller's most recent
+ * session id so the renderer can resume where it left off on mount
+ * (P-35). Takes no parameters; scoping is done by context.userId on
+ * the handler side.
+ */
+export const chatSessionLatestSchema = z.object({}).passthrough();
 
 // ===== QUERY SCHEMA (Story 38-4) =====
 
@@ -105,5 +130,6 @@ export const chatSchemas = {
   confirmEnrichment: chatConfirmEnrichmentSchema,
   sessionSaveMessage: chatSessionSaveMessageSchema,
   sessionLoadHistory: chatSessionLoadHistorySchema,
+  sessionLatest: chatSessionLatestSchema,
   query: chatQuerySchema,
 };

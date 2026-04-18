@@ -33,11 +33,13 @@ vi.mock(
 const sessionOwnershipMock = vi.fn();
 const saveMessageMock = vi.fn();
 const loadSessionHistoryMock = vi.fn();
+const getLatestSessionIdMock = vi.fn();
 vi.mock('../../../../src/services/kg/chat/ChatSessionService', () => ({
   ChatSessionService: class MockChatSessionService {
     sessionOwnership = sessionOwnershipMock;
     saveMessage = saveMessageMock;
     loadSessionHistory = loadSessionHistoryMock;
+    getLatestSessionId = getLatestSessionIdMock;
     // stubs for other methods the service exposes but we don't drive here
     recordConfirmation = vi.fn();
     getConfirmedEntities = vi.fn(() => []);
@@ -64,9 +66,11 @@ describe('chatHandlers', () => {
     sessionOwnershipMock.mockReset();
     saveMessageMock.mockReset();
     loadSessionHistoryMock.mockReset();
-    // Default: new session, accept both reads and writes.
+    getLatestSessionIdMock.mockReset();
+    // Default: new session, accept both reads and writes; no prior session.
     sessionOwnershipMock.mockResolvedValue('none');
     loadSessionHistoryMock.mockResolvedValue([]);
+    getLatestSessionIdMock.mockResolvedValue(null);
     registeredHandlers = new Map();
     mockFactory = {
       register: vi.fn().mockImplementation((config: any) => {
@@ -82,9 +86,16 @@ describe('chatHandlers', () => {
     };
   });
 
-  it('should register eight handler channels', () => {
+  it('should register nine handler channels with no duplicates', () => {
     registerChatHandlers(mockFactory as any, mockServices as any);
-    expect(mockFactory.register).toHaveBeenCalledTimes(8);
+    // P-75: assert channel-set uniqueness, not just call count — a
+    // duplicate registration would tick the count but still corrupt
+    // the channel map.
+    const channels = (mockFactory.register as any).mock.calls.map(
+      (call: any[]) => call[0].channel
+    );
+    expect(new Set(channels).size).toBe(channels.length);
+    expect(mockFactory.register).toHaveBeenCalledTimes(9);
     expect(registeredHandlers.has('kg:chat:extract')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-suggestion')).toBe(true);
     expect(registeredHandlers.has('kg:chat:confirm-batch')).toBe(true);
@@ -92,6 +103,7 @@ describe('chatHandlers', () => {
     expect(registeredHandlers.has('kg:chat:confirm-enrichment')).toBe(true);
     expect(registeredHandlers.has('kg:chat:session:save-message')).toBe(true);
     expect(registeredHandlers.has('kg:chat:session:load-history')).toBe(true);
+    expect(registeredHandlers.has('kg:chat:session:latest')).toBe(true);
     expect(registeredHandlers.has('kg:chat:query')).toBe(true);
   });
 
@@ -496,6 +508,106 @@ describe('chatHandlers', () => {
         '550e8400-e29b-41d4-a716-446655440000',
         'test-user'
       );
+    });
+  });
+
+  // P-35 regression: the new `kg:chat:session:latest` channel returns the
+  // caller's most recent session id (or null) so the renderer can resume
+  // where it left off on mount. The lookup is scoped to context.userId
+  // so one user's session id can't be handed back to a different user.
+  describe('kg:chat:session:latest handler (P-35)', () => {
+    it('returns the latest session id for the calling user', async () => {
+      getLatestSessionIdMock.mockResolvedValueOnce('prior-session-uuid');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get('kg:chat:session:latest')!.handler;
+      const result = await handler({}, {}, { userId: 'user-a' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({ session_id: 'prior-session-uuid' });
+      expect(getLatestSessionIdMock).toHaveBeenCalledWith('user-a');
+    });
+
+    it('returns null session_id on fresh install with no prior sessions', async () => {
+      getLatestSessionIdMock.mockResolvedValueOnce(null);
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get('kg:chat:session:latest')!.handler;
+      const result = await handler({}, {}, { userId: 'user-a' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({ session_id: null });
+    });
+
+    it('defaults to "local-user" when context.userId is missing', async () => {
+      getLatestSessionIdMock.mockResolvedValueOnce(null);
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get('kg:chat:session:latest')!.handler;
+      await handler({}, {}, {});
+
+      expect(getLatestSessionIdMock).toHaveBeenCalledWith('local-user');
+    });
+
+    it('sets rate limit of 60/min', () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const config = registeredHandlers.get('kg:chat:session:latest');
+      expect(config?.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+    });
+  });
+
+  // P-21 regression: saveMessage must forward confirmed_entity_ids when
+  // supplied so the renderer can rebuild pronoun resolution context on
+  // session restore.
+  describe('save-message confirmed_entity_ids passthrough (P-21)', () => {
+    it('forwards confirmed_entity_ids from params to the session service', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('none');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:save-message'
+      )!.handler;
+      await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          message: {
+            id: 'msg-1',
+            type: 'preview-card',
+            content: '{"entity":"stuff"}',
+            confirmed_entity_ids: ['ent-1', 'ent-2'],
+          },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(saveMessageMock).toHaveBeenCalledWith(
+        '550e8400-e29b-41d4-a716-446655440000',
+        expect.objectContaining({
+          confirmed_entity_ids: ['ent-1', 'ent-2'],
+        }),
+        'test-user'
+      );
+    });
+
+    it('omits confirmed_entity_ids when caller does not supply them', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('none');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:save-message'
+      )!.handler;
+      await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          message: { id: 'msg-2', type: 'user', content: 'Hi' },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      const args = saveMessageMock.mock.calls[0];
+      expect(args[1].confirmed_entity_ids).toBeUndefined();
     });
   });
 });

@@ -2713,7 +2713,11 @@
       "connectsCommunities": "Connects {{count}} communities"
     },
     "hint": {
-      "expandInstruction": "Click any contact to explore their connections"
+      "expandInstruction": "Click any contact to explore their connections",
+      "dismiss": "Dismiss hint"
+    },
+    "details": {
+      "close": "Close details"
     },
     "controls": {
       "resetToSeed": "Reset to seed view"

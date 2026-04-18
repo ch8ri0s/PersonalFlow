@@ -44,7 +44,11 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
       <div className="node-details-header">
         <div className={`node-type-indicator ${node.type}`}></div>
         <div className="node-title">{node.label}</div>
-        <button className="close-button" onClick={onClose}>
+        <button
+          className="close-button"
+          onClick={onClose}
+          aria-label={tGraphMode('details.close')}
+        >
           ×
         </button>
       </div>

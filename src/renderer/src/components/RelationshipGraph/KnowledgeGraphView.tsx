@@ -9,12 +9,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { MultiGraph } from 'graphology';
 import type { GraphData, GraphOptions } from './ReactFlowGraph';
+import { ReactFlowGraph } from './ReactFlowGraph';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { useUIStore } from '../../stores/uiStore';
+import { useSettings } from '../../hooks/app/useSettings';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
 import type {
@@ -57,6 +59,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
+
+  // Feature flag — gate Sigma behind experimental.sigmaGraph
+  const { settings } = useSettings();
+  const useSigma = settings.sigmaGraph;
 
   const setGraphStats = useUIStore((state) => state.setGraphStats);
 
@@ -177,9 +183,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     setSelectedNodeId(null);
   };
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
-  const handleNodeClick = (nodeId: string) => {
+  const handleNodeClick = React.useCallback((nodeId: string) => {
     setSelectedNodeId(nodeId);
-  };
+  }, []);
 
   /** Enrich onNodeClick with graph node attributes (label, entityType) */
   const enrichedNodeClick = useMemo(() => {
@@ -194,28 +200,35 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         : undefined;
       handler(nodeId, label, entityType);
     };
-  }, [onNodeClickProp]);
+  }, [onNodeClickProp, handleNodeClick]);
 
   // Empty GraphData/GraphOptions stubs for SigmaGraphCanvas prop types
-  const emptyData: GraphData = { nodes: [], edges: [] };
-  const graphOptions: GraphOptions = { showLabels };
+  const emptyData: GraphData = useMemo(() => ({ nodes: [], edges: [] }), []);
+  const graphOptions: GraphOptions = useMemo(
+    () => ({ showLabels }),
+    [showLabels]
+  );
 
   return (
     <div className="w-full h-full">
-      <SigmaGraphCanvas
-        data={emptyData}
-        options={graphOptions}
-        seedNodes={seedNodes}
-        filterOptions={filterOptions}
-        onNodeClick={enrichedNodeClick}
-        onNodeDoubleClick={onNodeDoubleClickProp}
-        fallbackData={emptyData}
-        fallbackOptions={graphOptions}
-        onMirrorStateChange={setSigmaMirrorState}
-        resetToSeedRef={resetToSeedRef}
-        cameraRef={cameraRef}
-        graphRef={sigmaGraphRef}
-      />
+      {useSigma ? (
+        <SigmaGraphCanvas
+          data={emptyData}
+          options={graphOptions}
+          seedNodes={seedNodes}
+          filterOptions={filterOptions}
+          onNodeClick={enrichedNodeClick}
+          onNodeDoubleClick={onNodeDoubleClickProp}
+          fallbackData={emptyData}
+          fallbackOptions={graphOptions}
+          onMirrorStateChange={setSigmaMirrorState}
+          resetToSeedRef={resetToSeedRef}
+          cameraRef={cameraRef}
+          graphRef={sigmaGraphRef}
+        />
+      ) : (
+        <ReactFlowGraph data={emptyData} options={graphOptions} />
+      )}
 
       <GraphControls
         onZoomIn={handleZoomIn}

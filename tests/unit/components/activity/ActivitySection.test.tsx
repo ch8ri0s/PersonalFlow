@@ -85,7 +85,9 @@ describe('ActivitySection', () => {
       />
     );
 
-    expect(screen.getByText('2')).toBeInTheDocument();
+    const badge = screen.getByText('2');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute('aria-label');
   });
 
   it('does not show active count badge when activeCount is 0', () => {

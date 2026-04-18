@@ -225,10 +225,11 @@ export function useGraphData({
 
         setCenterEntityId(targetEntityId);
 
-        // Get entity network using relation.network API
+        // Get entity network using relation.network API, passing relation type filter
         const networkResult = await relationDirectClient.network(
           targetEntityId,
-          degrees
+          degrees,
+          filterByRelationType?.length ? filterByRelationType : undefined
         );
 
         if (!networkResult.success || !networkResult.data) {

@@ -18,6 +18,9 @@ export const relationTypeSchema = z.enum([
   'has_preference',
   'has_consent',
   'has_integration',
+  'reports_to',
+  'manages',
+  'colleagues',
 ]);
 
 export const relationCreateSchema = z.object({
@@ -40,6 +43,7 @@ export const relationDeleteSchema = z.object({
 export const relationTraverseSchema = z.object({
   entity_id: uuidSchema,
   relation_type: relationTypeSchema.optional(),
+  relation_types: z.array(relationTypeSchema).max(20).optional(),
   depth: z.number().int().min(1).max(5).optional().default(1),
   direction: z
     .enum(['outgoing', 'incoming', 'both'])

@@ -4,20 +4,19 @@ import { useState, useMemo } from 'react';
 export function useNetworkState(tNetwork: (key: string) => string) {
   const [degrees, setDegrees] = useState<number>(2);
   const [selectedRelations, setSelectedRelations] = useState<string[]>([
-    'employee_of',
-    'colleague_of',
-    'interacted_with',
+    'works_at',
+    'tagged_with',
   ]);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
 
   const relationTypeOptions = useMemo(
     () => [
-      { value: 'employee_of', label: tNetwork('worksAt') },
-      { value: 'colleague_of', label: tNetwork('colleagues') },
-      { value: 'manager_of', label: tNetwork('managerOf') },
+      { value: 'works_at', label: tNetwork('worksAt') },
+      { value: 'tagged_with', label: tNetwork('tags') },
       { value: 'reports_to', label: tNetwork('reportsTo') },
-      { value: 'interacted_with', label: tNetwork('interactedWith') },
+      { value: 'manages', label: tNetwork('managerOf') },
+      { value: 'colleagues', label: tNetwork('colleagues') },
     ],
     [tNetwork]
   );

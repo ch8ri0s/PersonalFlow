@@ -446,7 +446,12 @@ describe('AppleContactsConnector', () => {
     });
 
     it('should handle different permission states', async () => {
-      const states = ['authorized', 'denied', 'notDetermined', 'restricted'] as const;
+      const states = [
+        'authorized',
+        'denied',
+        'notDetermined',
+        'restricted',
+      ] as const;
 
       for (const state of states) {
         mockAppleSyncService.getPermissionStatus.mockResolvedValue({

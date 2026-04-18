@@ -8,15 +8,13 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { MultiGraph } from 'graphology';
-import type { GraphData, GraphOptions } from './ReactFlowGraph';
-import { ReactFlowGraph } from './ReactFlowGraph';
+import type { GraphData, GraphOptions } from './types';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { useUIStore } from '../../stores/uiStore';
-import { useSettings } from '../../hooks/app/useSettings';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
 import type {
@@ -59,10 +57,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
-
-  // Feature flag — gate Sigma behind experimental.sigmaGraph
-  const { settings } = useSettings();
-  const useSigma = settings.sigmaGraph;
 
   const setGraphStats = useUIStore((state) => state.setGraphStats);
 
@@ -216,24 +210,20 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
   return (
     <div className="w-full h-full">
-      {useSigma ? (
-        <SigmaGraphCanvas
-          data={emptyData}
-          options={graphOptions}
-          seedNodes={seedNodes}
-          filterOptions={filterOptions}
-          onNodeClick={enrichedNodeClick}
-          onNodeDoubleClick={onNodeDoubleClickProp}
-          fallbackData={emptyData}
-          fallbackOptions={graphOptions}
-          onMirrorStateChange={setSigmaMirrorState}
-          resetToSeedRef={resetToSeedRef}
-          cameraRef={cameraRef}
-          graphRef={sigmaGraphRef}
-        />
-      ) : (
-        <ReactFlowGraph data={emptyData} options={graphOptions} />
-      )}
+      <SigmaGraphCanvas
+        data={emptyData}
+        options={graphOptions}
+        seedNodes={seedNodes}
+        filterOptions={filterOptions}
+        onNodeClick={enrichedNodeClick}
+        onNodeDoubleClick={onNodeDoubleClickProp}
+        fallbackData={emptyData}
+        fallbackOptions={graphOptions}
+        onMirrorStateChange={setSigmaMirrorState}
+        resetToSeedRef={resetToSeedRef}
+        cameraRef={cameraRef}
+        graphRef={sigmaGraphRef}
+      />
 
       <GraphControls
         onZoomIn={handleZoomIn}

@@ -4,7 +4,9 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { registerMergeContacts } from '../../../../../../src/mcp/plugins/maintenance/tools/mergeContacts';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
@@ -17,7 +19,9 @@ describe('merge-contacts tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock_server = {
-      registerTool: vi.fn((name: string, config: any, handler: any) => { tool_handler = handler; }),
+      registerTool: vi.fn((name: string, config: any, handler: any) => {
+        tool_handler = handler;
+      }),
     };
     mock_services = {
       entityService: {
@@ -35,29 +39,50 @@ describe('merge-contacts tool', () => {
 
   it('returns preview without merging', async () => {
     (mock_services.entityService as any).getEntity
-      .mockResolvedValueOnce({ success: true, data: { id: 'w-1', properties: { first_name: 'Marie' } } })
-      .mockResolvedValueOnce({ success: true, data: { id: 'l-1', properties: { first_name: 'Maria' } } });
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'w-1', properties: { first_name: 'Marie' } },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'l-1', properties: { first_name: 'Maria' } },
+      });
     (mock_services.relationshipService as any).getRelations.mockResolvedValue({
-      success: true, data: [{ id: 'r-1' }, { id: 'r-2' }],
+      success: true,
+      data: [{ id: 'r-1' }, { id: 'r-2' }],
     });
 
-    const result = await tool_handler({ winner_id: 'w-1', loser_id: 'l-1', preview: true });
+    const result = await tool_handler({
+      winner_id: 'w-1',
+      loser_id: 'l-1',
+      preview: true,
+    });
     const data = JSON.parse(result.content[0].text);
     expect(data.preview).toBe(true);
     expect(data.winner.first_name).toBe('Marie');
     expect(data.loser.first_name).toBe('Maria');
     expect(data.relationships_transferred).toBe(2);
     // mergeEntities should NOT have been called
-    expect((mock_services.entityMergeService as any).mergeEntities).not.toHaveBeenCalled();
+    expect(
+      (mock_services.entityMergeService as any).mergeEntities
+    ).not.toHaveBeenCalled();
   });
 
   it('executes merge and returns result', async () => {
     (mock_services.entityMergeService as any).mergeEntities.mockResolvedValue({
       success: true,
-      data: { id: 'w-1', properties: { first_name: 'Marie', last_name: 'Dupont' }, relationships_transferred: 3 },
+      data: {
+        id: 'w-1',
+        properties: { first_name: 'Marie', last_name: 'Dupont' },
+        relationships_transferred: 3,
+      },
     });
 
-    const result = await tool_handler({ winner_id: 'w-1', loser_id: 'l-1', preview: false });
+    const result = await tool_handler({
+      winner_id: 'w-1',
+      loser_id: 'l-1',
+      preview: false,
+    });
     const data = JSON.parse(result.content[0].text);
     expect(data.merged_contact.id).toBe('w-1');
     expect(data.relationships_transferred).toBe(3);

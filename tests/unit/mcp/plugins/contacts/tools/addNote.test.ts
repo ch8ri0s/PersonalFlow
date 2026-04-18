@@ -52,7 +52,10 @@ describe('add-note tool', () => {
   it('adds note to existing contact', async () => {
     (mock_services.entityService as any).getEntity.mockResolvedValue({
       success: true,
-      data: { id: 'c-1', properties: { first_name: 'Alice', last_name: 'Martin' } },
+      data: {
+        id: 'c-1',
+        properties: { first_name: 'Alice', last_name: 'Martin' },
+      },
     });
     (mock_services.contactWorkflowService as any).addNote.mockResolvedValue({
       success: true,
@@ -76,7 +79,10 @@ describe('add-note tool', () => {
       data: null,
     });
 
-    const result = await tool_handler({ contact_id: 'bad-id', content: 'Test' });
+    const result = await tool_handler({
+      contact_id: 'bad-id',
+      content: 'Test',
+    });
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Contact not found');
@@ -113,7 +119,9 @@ describe('add-note tool', () => {
       heading: 'Meeting Notes',
     });
 
-    expect((mock_services.contactWorkflowService as any).addNote).toHaveBeenCalledWith(
+    expect(
+      (mock_services.contactWorkflowService as any).addNote
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         contactId: 'c-1',
         content: 'Details here',
@@ -133,7 +141,8 @@ describe('add-note tool', () => {
 
     await tool_handler({ contact_id: 'c-1', content: 'Test' });
 
-    const call_args = (mock_services.contactWorkflowService as any).addNote.mock.calls[0][0];
+    const call_args = (mock_services.contactWorkflowService as any).addNote.mock
+      .calls[0][0];
     expect(call_args.title).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 

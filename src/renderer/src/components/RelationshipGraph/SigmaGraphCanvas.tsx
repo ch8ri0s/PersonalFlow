@@ -9,7 +9,6 @@ import React, {
 } from 'react';
 import Sigma from 'sigma';
 import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
-import { ReactFlowGraph } from './ReactFlowGraph';
 import { logger } from '../../utils/logger';
 import { SigmaEventHandlers } from './SigmaEventHandlers';
 import { EntityContextMenu } from './EntityContextMenu';
@@ -17,12 +16,12 @@ import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGrap
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
-import type { GraphData, GraphOptions } from './ReactFlowGraph';
+import type { GraphData, GraphOptions } from './types';
 import type {
   GraphFilterOptions,
   GraphMirrorState,
 } from '../../hooks/domain/useExpandCollapseGraph';
-import type { EntityNodeData } from '../../hooks/domain/useGraphData';
+import type { EntityNodeData } from './types';
 import { useUIStore } from '../../stores/uiStore';
 import { drawDashedEdges } from './drawDashedEdges';
 
@@ -50,13 +49,13 @@ export interface SigmaCameraControls {
 }
 
 /**
- * Error boundary wrapping Sigma — on crash, renders ReactFlowGraph fallback.
+ * Error boundary wrapping Sigma — on crash, renders a simple error message.
  */
 class SigmaErrorBoundary extends Component<
-  { children: React.ReactNode; fallback: React.ReactNode },
+  { children: React.ReactNode },
   { hasError: boolean }
 > {
-  constructor(props: { children: React.ReactNode; fallback: React.ReactNode }) {
+  constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false };
   }
@@ -72,7 +71,13 @@ class SigmaErrorBoundary extends Component<
   }
 
   render() {
-    if (this.state.hasError) return this.props.fallback;
+    if (this.state.hasError) {
+      return (
+        <div className="flex items-center justify-center w-full h-full text-muted-foreground">
+          <p>Graph visualization failed to load. Please try refreshing.</p>
+        </div>
+      );
+    }
     return this.props.children;
   }
 }
@@ -847,24 +852,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 };
 
 interface SigmaGraphCanvasFullProps extends SigmaGraphCanvasProps {
-  fallbackData: GraphData;
-  fallbackOptions: GraphOptions;
+  fallbackData?: GraphData;
+  fallbackOptions?: GraphOptions;
 }
 
 export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasFullProps> = (
   props
 ) => {
   return (
-    <SigmaErrorBoundary
-      fallback={
-        <ReactFlowGraph
-          data={props.fallbackData}
-          options={props.fallbackOptions}
-          onNodeClick={props.onNodeClick}
-          onNodeDoubleClick={props.onNodeDoubleClick}
-        />
-      }
-    >
+    <SigmaErrorBoundary>
       <SigmaCanvasInner
         data={props.data}
         options={props.options}

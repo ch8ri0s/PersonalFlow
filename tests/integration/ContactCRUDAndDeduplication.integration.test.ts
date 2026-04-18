@@ -1519,4 +1519,3 @@ describe('8. Contact Deduplication', () => {
     expect(duplicates.success).toBe(true);
   });
 });
-

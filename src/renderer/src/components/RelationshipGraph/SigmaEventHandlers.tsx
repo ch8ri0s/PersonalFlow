@@ -6,8 +6,8 @@
  * Phase 1 (POC): keyboard listeners (Meta+Z / Ctrl+Z for undo).
  * Phase 2 will add sigma.on('clickNode') etc. once Sigma canvas is wired.
  *
- * Double-click and right-click are wired via ReactFlowGraph event props
- * in Phase 1 since Sigma canvas is not yet active.
+ * Double-click and right-click are wired via Sigma event props
+ * in SigmaGraphCanvas.
  */
 
 import React, { useEffect, useRef } from 'react';

@@ -98,7 +98,7 @@ export const updateBackendPageSize = async (
   pageSize: number
 ): Promise<void> => {
   try {
-    await settingsClient.update( {
+    await settingsClient.update({
       contactsPerPage: pageSize,
       companiesPerPage: pageSize,
     });

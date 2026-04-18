@@ -34,18 +34,6 @@ interface NodePosition {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-async function enableSigmaFlag(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const kg = (window as any).kg;
-    await kg.settings.update({ 'experimental.sigmaGraph': true });
-  });
-  // Reload so the useSettings hook picks up the new flag value
-  await page.reload();
-  await page.waitForLoadState('domcontentloaded');
-  await page.locator('#root:not(:empty)').waitFor({ timeout: 20000 });
-}
-
 async function createTestEntity(
   page: Page,
   type: string,
@@ -160,9 +148,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
   // Seed test data once, then run all layout assertions.
   // The fixture handles app launch, DevTools filtering, onboarding bypass.
   test.beforeEach(async ({ mainWindow }) => {
-    // Enable Sigma graph flag
-    await enableSigmaFlag(mainWindow);
-
     // Create test data: 2 companies, 4 contacts, 2 tags with relationships
     const acme = await createTestEntity(mainWindow, 'Company', 'Acme Corp');
     const startup = await createTestEntity(mainWindow, 'Company', 'StartupXYZ');

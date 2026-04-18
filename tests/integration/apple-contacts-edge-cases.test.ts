@@ -27,7 +27,9 @@ import { randomUUID } from 'crypto';
  * createRelation(from, to, type, properties) signature used by
  * AppleContactsSyncService.syncContactMethods.
  */
-function wrapRelationshipService(facade: RelationshipService): RelationshipService {
+function wrapRelationshipService(
+  facade: RelationshipService
+): RelationshipService {
   const original = facade.createRelation.bind(facade);
   (facade as any).createRelation = (
     fromOrOptions: string | any,
@@ -36,7 +38,12 @@ function wrapRelationshipService(facade: RelationshipService): RelationshipServi
     properties?: Record<string, any>
   ) => {
     if (typeof fromOrOptions === 'string') {
-      return original({ from: fromOrOptions, to: to!, type: type!, properties });
+      return original({
+        from: fromOrOptions,
+        to: to!,
+        type: type!,
+        properties,
+      });
     }
     return original(fromOrOptions);
   };
@@ -86,7 +93,9 @@ describe('Apple Contacts Sync - Edge Cases', () => {
     entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = wrapRelationshipService(createRelationshipServiceFacade(db));
+    relationshipService = wrapRelationshipService(
+      createRelationshipServiceFacade(db)
+    );
     await relationshipService.initialize();
 
     searchService = createSearchServiceFacade(db);

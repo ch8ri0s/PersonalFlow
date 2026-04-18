@@ -5,7 +5,6 @@
  */
 
 import React from 'react';
-import { Panel } from '@xyflow/react';
 import { useTranslation } from '../../hooks';
 
 /**
@@ -52,9 +51,8 @@ export const GraphStatsPanel: React.FC<GraphStatsPanelProps> = ({
   const showLargeGraphWarning = effectiveNodeCount > LARGE_GRAPH_THRESHOLD;
 
   return (
-    <Panel
-      position="top-right"
-      className={`bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`}
+    <div
+      className={`absolute top-4 right-4 z-10 bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`}
     >
       <div className="flex gap-4 text-xs">
         <div className="flex flex-col">
@@ -85,6 +83,6 @@ export const GraphStatsPanel: React.FC<GraphStatsPanelProps> = ({
           {tGraphMode('warning.largeGraph')}
         </div>
       )}
-    </Panel>
+    </div>
   );
 };

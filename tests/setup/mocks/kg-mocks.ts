@@ -33,12 +33,10 @@ export function setupKGMocks() {
               data: {},
             },
           }),
-          update: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-entity-id' },
-            }),
+          update: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-entity-id' },
+          }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
           search: vi.fn().mockResolvedValue({ success: true, data: [] }),
           getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),

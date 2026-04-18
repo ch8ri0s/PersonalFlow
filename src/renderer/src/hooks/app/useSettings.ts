@@ -30,9 +30,6 @@ export interface Settings {
   debugTraces: boolean;
   opikEnabled: boolean;
 
-  // Experimental
-  sigmaGraph: boolean;
-
   // Integration Settings — Mac Contacts
   writeBackEnabled: boolean;
   conflictResolutionPolicy:
@@ -58,7 +55,6 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   aiCloudConsented: 'ai.cloudConsented',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
-  sigmaGraph: 'experimental.sigmaGraph',
   writeBackEnabled: 'macContacts.writeBackEnabled',
   conflictResolutionPolicy: 'macContacts.conflictResolutionPolicy',
   syncIntervalMinutes: 'macContacts.syncIntervalMinutes',
@@ -99,7 +95,6 @@ export const useSettings = (
     aiCloudConsented: false,
     debugTraces: false,
     opikEnabled: false,
-    sigmaGraph: false,
     writeBackEnabled: false,
     conflictResolutionPolicy: 'always_ask',
     syncIntervalMinutes: 30,

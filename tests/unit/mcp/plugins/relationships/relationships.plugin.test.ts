@@ -50,7 +50,9 @@ describe('RelationshipsPlugin', () => {
 
     expect(mock_server.registerTool).toHaveBeenCalledTimes(2);
 
-    const tool_names = mock_server.registerTool.mock.calls.map((c: any) => c[0]);
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(tool_names).toContain('link-contacts');
     expect(tool_names).toContain('get-network');
   });

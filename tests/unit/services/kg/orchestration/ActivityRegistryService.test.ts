@@ -40,12 +40,8 @@ vi.stubGlobal('crypto', {
   randomUUID: () => mockUUIDs[uuidIndex++ % mockUUIDs.length],
 });
 
-import {
-  ActivityRegistryService,
-} from '../../../../../src/services/kg/orchestration/ActivityRegistryService';
-import {
-  WORKFLOW_NOTIFICATION_TIERS,
-} from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
+import { ActivityRegistryService } from '../../../../../src/services/kg/orchestration/ActivityRegistryService';
+import { WORKFLOW_NOTIFICATION_TIERS } from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
 import type {
   ActivityProgressEvent,
   WorkflowType,
@@ -128,7 +124,9 @@ describe('ActivityRegistryService', () => {
         title: 'Test Scan',
       });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(mockUUIDs[0]) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(mockUUIDs[0]) as any;
       expect(row).toBeTruthy();
       expect(row.workflow_type).toBe('gmail_scan');
       expect(row.title).toBe('Test Scan');
@@ -199,7 +197,9 @@ describe('ActivityRegistryService', () => {
         error_message: 'Rate limited',
       });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.status).toBe('failed');
       expect(row.error_message).toBe('Rate limited');
     });
@@ -215,7 +215,9 @@ describe('ActivityRegistryService', () => {
         completed_stages: 1,
       });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.current_stage).toBe('Fetching headers');
       expect(row.completed_stages).toBe(1);
     });
@@ -264,8 +266,13 @@ describe('ActivityRegistryService', () => {
         current_stage: 'batch3', // Force persist to verify context in SQLite
       });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
-      expect(JSON.parse(row.context)).toEqual({ phase: 'processing', batch: 3 });
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
+      expect(JSON.parse(row.context)).toEqual({
+        phase: 'processing',
+        batch: 3,
+      });
     });
   });
 
@@ -284,7 +291,9 @@ describe('ActivityRegistryService', () => {
       expect(service.getActiveActivities()).toHaveLength(0);
 
       // Should be persisted as completed
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.status).toBe('completed');
       expect(row.progress_percent).toBe(100);
       expect(row.completed_at).toBeTruthy();
@@ -321,7 +330,9 @@ describe('ActivityRegistryService', () => {
 
       expect(service.getActiveActivities()).toHaveLength(0);
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.status).toBe('failed');
       expect(row.error_message).toBe('Auth token expired');
       expect(row.completed_at).toBeTruthy();
@@ -335,7 +346,9 @@ describe('ActivityRegistryService', () => {
 
       service.failActivity(activity.id);
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.error_message).toBe('Unknown error');
     });
   });
@@ -354,7 +367,9 @@ describe('ActivityRegistryService', () => {
       expect(result).toBe(true);
       expect(service.getActiveActivities()).toHaveLength(0);
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.status).toBe('cancelled');
       expect(row.completed_at).toBeTruthy();
     });
@@ -373,10 +388,17 @@ describe('ActivityRegistryService', () => {
       service.registerActivity({ workflow_type: 'gmail_scan', title: 'A' });
 
       uuidIndex = 1;
-      const b = service.registerActivity({ workflow_type: 'bulk_import', title: 'B', status: 'pending' });
+      const b = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'B',
+        status: 'pending',
+      });
 
       uuidIndex = 2;
-      const c = service.registerActivity({ workflow_type: 'csv_import', title: 'C' });
+      const c = service.registerActivity({
+        workflow_type: 'csv_import',
+        title: 'C',
+      });
       service.completeActivity(c.id);
 
       const actives = service.getActiveActivities();
@@ -390,29 +412,48 @@ describe('ActivityRegistryService', () => {
   describe('getRecentActivities', () => {
     it('should return completed/failed/cancelled from SQLite', () => {
       uuidIndex = 0;
-      const a = service.registerActivity({ workflow_type: 'gmail_scan', title: 'A' });
+      const a = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'A',
+      });
       service.completeActivity(a.id);
 
       uuidIndex = 1;
-      const b = service.registerActivity({ workflow_type: 'bulk_import', title: 'B' });
+      const b = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'B',
+      });
       service.failActivity(b.id, 'Error');
 
       uuidIndex = 2;
-      const c = service.registerActivity({ workflow_type: 'csv_import', title: 'C' });
+      const c = service.registerActivity({
+        workflow_type: 'csv_import',
+        title: 'C',
+      });
       service.cancelActivity(c.id);
 
       const recent = service.getRecentActivities(10);
       expect(recent).toHaveLength(3);
-      expect(recent.map((r) => r.status).sort()).toEqual(['cancelled', 'completed', 'failed']);
+      expect(recent.map((r) => r.status).sort()).toEqual([
+        'cancelled',
+        'completed',
+        'failed',
+      ]);
     });
 
     it('should respect limit parameter', () => {
       uuidIndex = 0;
-      const a = service.registerActivity({ workflow_type: 'gmail_scan', title: 'A' });
+      const a = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'A',
+      });
       service.completeActivity(a.id);
 
       uuidIndex = 1;
-      const b = service.registerActivity({ workflow_type: 'bulk_import', title: 'B' });
+      const b = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'B',
+      });
       service.completeActivity(b.id);
 
       const recent = service.getRecentActivities(1);
@@ -560,7 +601,10 @@ describe('ActivityRegistryService', () => {
       const initialCount = events.length;
 
       // Status change bypasses throttle
-      service.updateActivity(activity.id, { status: 'failed', error_message: 'Error' });
+      service.updateActivity(activity.id, {
+        status: 'failed',
+        error_message: 'Error',
+      });
 
       expect(events.length - initialCount).toBe(1);
       expect(events[events.length - 1].status).toBe('failed');
@@ -591,15 +635,26 @@ describe('ActivityRegistryService', () => {
     it('should mark stale running activities as failed on construction', () => {
       // Manually insert a stale running activity (started 10 minutes ago)
       const staleTime = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO workflow_activities (id, workflow_type, status, title, started_at, created_at, updated_at)
         VALUES (?, ?, 'running', ?, ?, ?, ?)
-      `).run('stale-activity-1', 'gmail_scan', 'Old Scan', staleTime, staleTime, staleTime);
+      `
+      ).run(
+        'stale-activity-1',
+        'gmail_scan',
+        'Old Scan',
+        staleTime,
+        staleTime,
+        staleTime
+      );
 
       // Create a new service instance (triggers recovery)
       const newService = new ActivityRegistryService({ db });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get('stale-activity-1') as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get('stale-activity-1') as any;
       expect(row.status).toBe('failed');
       expect(row.error_message).toBe('Interrupted by application restart');
       expect(row.completed_at).toBeTruthy();
@@ -611,15 +666,25 @@ describe('ActivityRegistryService', () => {
     it('should recover stale pending activities with null started_at', () => {
       // Insert a stale pending activity (created 10 minutes ago, started_at is NULL)
       const staleTime = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO workflow_activities (id, workflow_type, status, title, started_at, created_at, updated_at)
         VALUES (?, ?, 'pending', ?, NULL, ?, ?)
-      `).run('stale-pending-1', 'bulk_import', 'Old Import', staleTime, staleTime);
+      `
+      ).run(
+        'stale-pending-1',
+        'bulk_import',
+        'Old Import',
+        staleTime,
+        staleTime
+      );
 
       // Create a new service instance (triggers recovery)
       new ActivityRegistryService({ db });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get('stale-pending-1') as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get('stale-pending-1') as any;
       expect(row.status).toBe('failed');
       expect(row.error_message).toBe('Interrupted by application restart');
       expect(row.completed_at).toBeTruthy();
@@ -628,15 +693,26 @@ describe('ActivityRegistryService', () => {
     it('should NOT recover recent running activities', () => {
       // Insert a recent running activity (started 1 minute ago)
       const recentTime = new Date(Date.now() - 1 * 60 * 1000).toISOString();
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO workflow_activities (id, workflow_type, status, title, started_at, created_at, updated_at)
         VALUES (?, ?, 'running', ?, ?, ?, ?)
-      `).run('recent-activity-1', 'gmail_scan', 'Recent Scan', recentTime, recentTime, recentTime);
+      `
+      ).run(
+        'recent-activity-1',
+        'gmail_scan',
+        'Recent Scan',
+        recentTime,
+        recentTime,
+        recentTime
+      );
 
       // Create a new service instance
       new ActivityRegistryService({ db });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get('recent-activity-1') as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get('recent-activity-1') as any;
       // Should still be running (not recovered)
       expect(row.status).toBe('running');
     });
@@ -666,11 +742,20 @@ describe('ActivityRegistryService', () => {
   describe('concurrent registration', () => {
     it('should handle multiple simultaneous registrations', () => {
       uuidIndex = 0;
-      const a1 = service.registerActivity({ workflow_type: 'gmail_scan', title: 'Scan 1' });
+      const a1 = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan 1',
+      });
       uuidIndex = 1;
-      const a2 = service.registerActivity({ workflow_type: 'bulk_import', title: 'Import 1' });
+      const a2 = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'Import 1',
+      });
       uuidIndex = 2;
-      const a3 = service.registerActivity({ workflow_type: 'csv_import', title: 'CSV 1' });
+      const a3 = service.registerActivity({
+        workflow_type: 'csv_import',
+        title: 'CSV 1',
+      });
 
       expect(service.getActiveActivities()).toHaveLength(3);
 
@@ -720,7 +805,9 @@ describe('ActivityRegistryService', () => {
         title: 'Embeddings',
       });
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(mockUUIDs[0]) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(mockUUIDs[0]) as any;
       expect(row.notification_tier).toBe('silent');
     });
 
@@ -733,7 +820,9 @@ describe('ActivityRegistryService', () => {
 
       service.failActivity(activity.id, 'GPU error');
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(activity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
       expect(row.notification_tier).toBe('persistent');
     });
 
@@ -767,8 +856,14 @@ describe('ActivityRegistryService', () => {
     it('should have correct tier mappings for all workflow types', () => {
       // Verify toast tier
       const toastTypes: WorkflowType[] = [
-        'gmail_scan', 'data_source_scan', 'bulk_import', 'csv_import',
-        'deduplication', 'entity_merge', 'mac_contact_sync', 'linkedin_enhancement',
+        'gmail_scan',
+        'data_source_scan',
+        'bulk_import',
+        'csv_import',
+        'deduplication',
+        'entity_merge',
+        'mac_contact_sync',
+        'linkedin_enhancement',
       ];
       for (const wt of toastTypes) {
         expect(WORKFLOW_NOTIFICATION_TIERS[wt]).toBe('toast');
@@ -776,7 +871,9 @@ describe('ActivityRegistryService', () => {
 
       // Verify silent tier
       const silentTypes: WorkflowType[] = [
-        'embedding_generation', 'suggestion_pipeline', 'contact_workflow',
+        'embedding_generation',
+        'suggestion_pipeline',
+        'contact_workflow',
       ];
       for (const wt of silentTypes) {
         expect(WORKFLOW_NOTIFICATION_TIERS[wt]).toBe('silent');

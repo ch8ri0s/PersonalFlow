@@ -4,7 +4,9 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { registerLinkContacts } from '../../../../../../src/mcp/plugins/relationships/tools/linkContacts';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
@@ -17,13 +19,18 @@ describe('link-contacts tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock_server = {
-      registerTool: vi.fn((name: string, config: any, handler: any) => { tool_handler = handler; }),
+      registerTool: vi.fn((name: string, config: any, handler: any) => {
+        tool_handler = handler;
+      }),
     };
     mock_services = {
       entityService: {
         getEntity: vi.fn().mockResolvedValue({
           success: true,
-          data: { id: 'c-1', properties: { first_name: 'Alice', last_name: 'Smith' } },
+          data: {
+            id: 'c-1',
+            properties: { first_name: 'Alice', last_name: 'Smith' },
+          },
         }),
       } as any,
       relationshipService: {
@@ -34,10 +41,12 @@ describe('link-contacts tool', () => {
   });
 
   it('creates a typed relation between two contacts', async () => {
-    (mock_services.relationshipService as any).createRelation.mockResolvedValue({
-      success: true,
-      data: { id: 'rel-1' },
-    });
+    (mock_services.relationshipService as any).createRelation.mockResolvedValue(
+      {
+        success: true,
+        data: { id: 'rel-1' },
+      }
+    );
 
     const result = await tool_handler({
       from_id: 'c-1',
@@ -53,13 +62,17 @@ describe('link-contacts tool', () => {
   });
 
   it('creates relation without context', async () => {
-    (mock_services.relationshipService as any).createRelation.mockResolvedValue({
-      success: true,
-      data: { id: 'rel-2' },
-    });
+    (mock_services.relationshipService as any).createRelation.mockResolvedValue(
+      {
+        success: true,
+        data: { id: 'rel-2' },
+      }
+    );
 
     const result = await tool_handler({
-      from_id: 'c-1', to_id: 'c-2', type: 'knows',
+      from_id: 'c-1',
+      to_id: 'c-2',
+      type: 'knows',
     });
 
     const data = JSON.parse(result.content[0].text);
@@ -67,13 +80,17 @@ describe('link-contacts tool', () => {
   });
 
   it('returns error when relation creation fails', async () => {
-    (mock_services.relationshipService as any).createRelation.mockResolvedValue({
-      success: false,
-      error: 'Entity not found',
-    });
+    (mock_services.relationshipService as any).createRelation.mockResolvedValue(
+      {
+        success: false,
+        error: 'Entity not found',
+      }
+    );
 
     const result = await tool_handler({
-      from_id: 'c-1', to_id: 'c-bad', type: 'knows',
+      from_id: 'c-1',
+      to_id: 'c-bad',
+      type: 'knows',
     });
 
     expect(result.isError).toBe(true);

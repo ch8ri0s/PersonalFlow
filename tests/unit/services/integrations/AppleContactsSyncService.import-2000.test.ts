@@ -12,15 +12,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge so it doesn't interfere
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
-  getMacContactsBridge: vi.fn(() => ({
-    getPermissionStatus: vi
-      .fn()
-      .mockResolvedValue({ status: 'authorized', canRequest: false }),
-    requestPermission: vi.fn().mockResolvedValue(true),
-    getAllContacts: vi.fn().mockResolvedValue([]),
-  })),
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
+  () => ({
+    getMacContactsBridge: vi.fn(() => ({
+      getPermissionStatus: vi
+        .fn()
+        .mockResolvedValue({ status: 'authorized', canRequest: false }),
+      requestPermission: vi.fn().mockResolvedValue(true),
+      getAllContacts: vi.fn().mockResolvedValue([]),
+    })),
+  })
+);
 
 // Mock the Swift bridge
 const mockSwiftBridge = {
@@ -39,11 +42,14 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: vi.fn(() => mockSwiftBridge),
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: vi.fn(() => mockSwiftBridge),
+    },
+  })
+);
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: {
@@ -64,19 +70,22 @@ const mockSyncStateRepo = {
 };
 
 // Mock the sync state repository to avoid Zod validation / real DB access
-vi.mock('../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository', () => {
-  return {
-    AppleSyncStateRepository: class MockAppleSyncStateRepository {
-      findByAppleId = (...args: any[]) =>
-        mockSyncStateRepo.findByAppleId(...args);
-      findByContactId = (...args: any[]) =>
-        mockSyncStateRepo.findByContactId(...args);
-      findAll = (...args: any[]) => mockSyncStateRepo.findAll(...args);
-      save = (...args: any[]) => mockSyncStateRepo.save(...args);
-      delete = (...args: any[]) => mockSyncStateRepo.delete(...args);
-    },
-  };
-});
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository',
+  () => {
+    return {
+      AppleSyncStateRepository: class MockAppleSyncStateRepository {
+        findByAppleId = (...args: any[]) =>
+          mockSyncStateRepo.findByAppleId(...args);
+        findByContactId = (...args: any[]) =>
+          mockSyncStateRepo.findByContactId(...args);
+        findAll = (...args: any[]) => mockSyncStateRepo.findAll(...args);
+        save = (...args: any[]) => mockSyncStateRepo.save(...args);
+        delete = (...args: any[]) => mockSyncStateRepo.delete(...args);
+      },
+    };
+  }
+);
 
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/native/MacContactsBridge';

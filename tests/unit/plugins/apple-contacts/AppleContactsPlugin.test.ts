@@ -95,16 +95,24 @@ vi.mock(
   '../../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository',
   () => ({ WriteBackQueueRepository: class {} })
 );
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: vi.fn(() => ({ disable: vi.fn().mockResolvedValue(undefined) })),
-  },
-}));
-vi.mock('../../../../src/plugins/apple-contacts/connector/AppleContactsConnector', () => ({
-  AppleContactsConnector: class {
-    metadata = { name: 'apple_contacts', displayName: 'Apple Contacts' };
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: vi.fn(() => ({
+        disable: vi.fn().mockResolvedValue(undefined),
+      })),
+    },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/connector/AppleContactsConnector',
+  () => ({
+    AppleContactsConnector: class {
+      metadata = { name: 'apple_contacts', displayName: 'Apple Contacts' };
+    },
+  })
+);
 vi.mock(
   '../../../../src/plugins/apple-contacts/handlers/macContactHandlers',
   () => ({
@@ -222,9 +230,7 @@ describe('AppleContactsPlugin', () => {
       const plugin = new AppleContactsPlugin();
       const ctx = createMockElectronContext({ db: null });
 
-      await expect(plugin.onLoad(ctx)).rejects.toThrow(
-        /requires ctx\.db/i
-      );
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(/requires ctx\.db/i);
       expect(plugin.appleSyncService).toBeNull();
     });
   });
@@ -245,7 +251,9 @@ describe('AppleContactsPlugin', () => {
       const plugin = new AppleContactsPlugin();
       const ctx = createMockElectronContext();
 
-      await expect(plugin.onLoad(ctx)).rejects.toThrow('scheduler start failed');
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(
+        'scheduler start failed'
+      );
 
       // Rollback must have cleared all state
       expect(plugin.appleSyncService).toBeNull();
@@ -296,7 +304,9 @@ describe('AppleContactsPlugin', () => {
       const plugin = new AppleContactsPlugin();
       const ctx = createMockElectronContext();
 
-      await expect(plugin.onLoad(ctx)).rejects.toThrow(/MacContactsBridge unavailable/);
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(
+        /MacContactsBridge unavailable/
+      );
     });
   });
 
@@ -343,7 +353,9 @@ describe('AppleContactsPlugin', () => {
       (ctx.ipcFactory.getMetrics as any).mockImplementation(() => {
         callCount++;
         // First call (before registration) returns empty; subsequent calls include channels
-        return { registeredChannels: callCount === 1 ? [] : registeredChannels };
+        return {
+          registeredChannels: callCount === 1 ? [] : registeredChannels,
+        };
       });
 
       await plugin.onLoad(ctx);

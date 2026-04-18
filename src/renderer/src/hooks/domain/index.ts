@@ -64,10 +64,7 @@ export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 export { useDuplicateCount } from './useDuplicateCount';
 
 // Graph Domain
-export { useGraphData } from './useGraphData';
-export type { EntityNodeData } from './useGraphData';
-
-export { useGraphInteractions } from './useGraphInteractions';
+export type { EntityNodeData } from '../../components/RelationshipGraph/types';
 
 export { useGraphNavigation } from './useGraphNavigation';
 

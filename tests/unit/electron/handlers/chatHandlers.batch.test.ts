@@ -48,6 +48,16 @@ vi.mock('../../../../src/services/kg/utils/tagUtils', () => ({
   generateTagColor: vi.fn().mockReturnValue('#FF6B6B'),
 }));
 
+// P-18 regression: event notes must be linked via a note_reference observation
+// on the contact, NOT via a self-loop relation. This mock lets us assert
+// `ObservationRepository.create` is called with the correct shape.
+const observationCreateMock = vi.fn();
+vi.mock('../../../../src/repositories/ObservationRepository', () => ({
+  ObservationRepository: class MockObservationRepository {
+    create = observationCreateMock;
+  },
+}));
+
 describe('chatHandlers - confirm-batch (Story 38-2)', () => {
   let registeredHandlers: Map<
     string,
@@ -63,6 +73,7 @@ describe('chatHandlers - confirm-batch (Story 38-2)', () => {
   let mockServices: Record<string, any>;
 
   beforeEach(() => {
+    observationCreateMock.mockClear();
     registeredHandlers = new Map();
     mockFactory = {
       register: vi.fn().mockImplementation((config: any) => {
@@ -233,6 +244,58 @@ describe('chatHandlers - confirm-batch (Story 38-2)', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.note_path).toBe('chat-events/2026-04-17-test.md');
+    });
+
+    // P-18 regression: noted_in self-loop bug. When an event note is
+    // created, each confirmed contact must be linked via a note_reference
+    // observation on that contact, not via a relation pointing from the
+    // contact to itself.
+    it('attaches note_reference observations to each confirmed contact (not self-loop relations)', async () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get('kg:chat:confirm-batch')!.handler;
+      await handler(
+        {
+          items: [
+            {
+              suggestion_id: '550e8400-e29b-41d4-a716-446655440001',
+              action: 'confirm',
+            },
+          ],
+          create_event_note: true,
+          event_title: 'YC Dinner',
+          event_date: '2026-04-16',
+          contacts: [{ name: 'Sarah', entity_id: 'created-entity-id' }],
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      // Observation was created against the contact entity with note_reference
+      // category and the note's relative path as content.
+      expect(observationCreateMock).toHaveBeenCalledTimes(1);
+      const observation = observationCreateMock.mock.calls[0][0];
+      expect(observation).toMatchObject({
+        entity_id: 'created-entity-id',
+        category: 'note_reference',
+        content: 'chat-events/2026-04-17-test.md',
+        source: 'chat',
+      });
+      expect(observation.properties).toMatchObject({
+        note_id: 'note-uuid',
+        note_title: 'YC Dinner',
+      });
+
+      // The buggy self-loop relation path must NOT have been used.
+      const createRelationMock =
+        mockServices.kgRelationshipService.createRelation;
+      const selfLoopCalls = createRelationMock.mock.calls.filter(
+        (call: any[]) => {
+          const req = call[0] ?? {};
+          return req.type === 'noted_in' || req.from === req.to;
+        }
+      );
+      expect(selfLoopCalls).toHaveLength(0);
     });
 
     it('should not create event note when not requested', async () => {

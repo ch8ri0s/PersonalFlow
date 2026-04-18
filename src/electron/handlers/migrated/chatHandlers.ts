@@ -18,8 +18,10 @@ import {
 } from '../../../services/kg/chat/ChatEnrichmentService';
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
+import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { generateTagColor } from '../../../services/kg/utils/tagUtils';
+import { randomUUID } from 'node:crypto';
 
 /** Result of processing a single batch item */
 interface BatchItemResult {
@@ -129,7 +131,7 @@ async function createTagRelations(
   }
 }
 
-/** Create event note and noted_in relations */
+/** Create event note and attach a note_reference observation to each contact. */
 async function createEventNoteWithRelations(options: {
   params: any;
   confirmedEntityIds: string[];
@@ -157,22 +159,29 @@ async function createEventNoteWithRelations(options: {
 
   if (!noteResult.success || !noteResult.data) return undefined;
 
-  // Create noted_in relations for confirmed contacts
-  if (services.kgRelationshipService) {
+  // Link each confirmed contact to the event note via a note_reference
+  // observation. Observations (not relations) are the correct surface for
+  // attaching external references to an entity, because the note is a file
+  // on disk rather than a KG entity. See Story 38-2 Dev Notes.
+  if (services.db) {
+    const observationRepo = new ObservationRepository(services.db);
     for (const entityId of confirmedEntityIds) {
       try {
-        await services.kgRelationshipService.createRelation({
-          from: entityId,
-          to: entityId,
-          type: 'noted_in',
+        observationRepo.create({
+          id: randomUUID(),
+          entity_id: entityId,
+          type: 'fact',
+          category: 'note_reference',
+          content: noteResult.data.relative_path,
           properties: {
-            note_path: noteResult.data.relative_path,
             note_id: noteResult.data.note_id,
             note_title: params.event_title,
           },
+          confidence: 1.0,
+          source: 'chat',
         });
       } catch (error) {
-        logger.warn('Chat: Failed to create noted_in relation', {
+        logger.warn('Chat: Failed to create note_reference observation', {
           entityId,
           error: error instanceof Error ? error.message : String(error),
         });

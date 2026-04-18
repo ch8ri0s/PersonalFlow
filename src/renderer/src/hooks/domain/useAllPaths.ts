@@ -23,9 +23,9 @@ export interface PathData {
   path: string[];
   relations: Array<{
     id: string;
-    from_entity_id: string;
-    to_entity_id: string;
-    relation_type: string;
+    fromEntityId: string;
+    toEntityId: string;
+    relationType: string;
     properties?: Record<string, unknown>;
   }>;
 }
@@ -107,11 +107,11 @@ const resolveEntities = async (entityIds: string[]): Promise<PathEntity[]> => {
       let name = 'Unknown';
 
       // Extract name based on entity type
-      if (entity.entity_type === 'Contact') {
+      if (entity.entityType === 'Contact') {
         const firstName = props.first_name || props.firstName || '';
         const lastName = props.last_name || props.lastName || '';
         name = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
-      } else if (entity.entity_type === 'Company') {
+      } else if (entity.entityType === 'Company') {
         name = props.name || 'Unknown Company';
       } else {
         name = props.name || props.title || truncateId(entity.id);
@@ -119,7 +119,7 @@ const resolveEntities = async (entityIds: string[]): Promise<PathEntity[]> => {
 
       entityMap.set(entity.id, {
         id: entity.id,
-        type: entity.entity_type,
+        type: entity.entityType,
         name,
         properties: props,
       });
@@ -151,9 +151,9 @@ const transformRelations = (
 ): PathRelation[] => {
   return relations.map((rel) => ({
     id: rel.id,
-    fromEntityId: rel.from_entity_id,
-    toEntityId: rel.to_entity_id,
-    relationType: rel.relation_type,
+    fromEntityId: rel.fromEntityId,
+    toEntityId: rel.toEntityId,
+    relationType: rel.relationType,
     properties: rel.properties,
   }));
 };

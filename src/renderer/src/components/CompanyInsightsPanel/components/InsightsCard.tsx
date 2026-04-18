@@ -43,9 +43,9 @@ export const InsightsCard: React.FC<InsightsCardProps> = ({ insights }) => {
       </CardHeader>
       <CardContent>
         <div className="space-y-3">
-          {insights.map((insight, index) => (
+          {insights.map((insight) => (
             <div
-              key={index}
+              key={`${insight.type}-${insight.title}`}
               className={cn(
                 'p-4 rounded-lg border text-sm',
                 getInsightColor(insight.type, insight.priority)

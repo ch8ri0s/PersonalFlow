@@ -21,11 +21,13 @@ export const ProfileCandidatesList: React.FC<ProfileCandidatesListProps> = ({
         Select the Correct Profile:
       </h4>
       <div className="space-y-3 max-h-96 overflow-y-auto">
-        {candidates.map((candidate, index) => (
+        {candidates.map((candidate) => (
           <div
-            key={index}
+            key={candidate.profileUrl}
             data-testid={
-              dataTestId ? `${dataTestId}-candidate-${index}` : undefined
+              dataTestId
+                ? `${dataTestId}-candidate-${candidate.profileUrl}`
+                : undefined
             }
             className="candidate-card p-3 border border-border rounded-lg hover:border-info-200 cursor-pointer transition-colors group"
             onClick={() => onSelect(candidate)}

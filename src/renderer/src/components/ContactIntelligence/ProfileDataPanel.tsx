@@ -176,28 +176,28 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             className="space-y-2"
             data-testid="profile-linkedin-experience-list"
           >
-            {data.experience.slice(0, 3).map((exp, index) => (
+            {data.experience.slice(0, 3).map((exp) => (
               <div
-                key={index}
+                key={`${exp.title}-${exp.company}`}
                 className="border-l-2 border-[var(--color-brand-200)] pl-3"
-                data-testid={`profile-linkedin-experience-item-${index}`}
+                data-testid={`profile-linkedin-experience-item-${exp.title}`}
               >
                 <h5
                   className="text-sm font-medium"
-                  data-testid={`profile-linkedin-experience-${index}-title`}
+                  data-testid={`profile-linkedin-experience-${exp.title}-title`}
                 >
                   {exp.title}
                 </h5>
                 <p
                   className="text-xs text-muted-foreground"
-                  data-testid={`profile-linkedin-experience-${index}-company`}
+                  data-testid={`profile-linkedin-experience-${exp.title}-company`}
                 >
                   {exp.company}
                 </p>
                 {exp.duration && (
                   <p
                     className="text-xs text-muted-foreground"
-                    data-testid={`profile-linkedin-experience-${index}-duration`}
+                    data-testid={`profile-linkedin-experience-${exp.title}-duration`}
                   >
                     {exp.duration}
                   </p>
@@ -232,22 +232,22 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             className="space-y-2"
             data-testid="profile-linkedin-education-list"
           >
-            {data.education.slice(0, 2).map((edu, index) => (
+            {data.education.slice(0, 2).map((edu) => (
               <div
-                key={index}
+                key={`${edu.school}-${edu.degree}`}
                 className="border-l-2 border-[var(--color-success-100)] pl-3"
-                data-testid={`profile-linkedin-education-item-${index}`}
+                data-testid={`profile-linkedin-education-item-${edu.school}`}
               >
                 <h5
                   className="text-sm font-medium"
-                  data-testid={`profile-linkedin-education-${index}-school`}
+                  data-testid={`profile-linkedin-education-${edu.school}-school`}
                 >
                   {edu.school}
                 </h5>
                 {edu.degree && (
                   <p
                     className="text-xs text-muted-foreground"
-                    data-testid={`profile-linkedin-education-${index}-degree`}
+                    data-testid={`profile-linkedin-education-${edu.school}-degree`}
                   >
                     {edu.degree}
                   </p>
@@ -255,7 +255,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                 {edu.field && (
                   <p
                     className="text-xs text-muted-foreground"
-                    data-testid={`profile-linkedin-education-${index}-field`}
+                    data-testid={`profile-linkedin-education-${edu.school}-field`}
                   >
                     {edu.field}
                   </p>
@@ -378,12 +378,12 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             className="flex flex-wrap gap-1"
             data-testid="profile-wikipedia-knownfor-list"
           >
-            {data.knownFor.map((item, index) => (
+            {data.knownFor.map((item) => (
               <Badge
-                key={index}
+                key={item}
                 variant="outline"
                 className="text-xs"
-                data-testid={`profile-wikipedia-knownfor-badge-${index}`}
+                data-testid={`profile-wikipedia-knownfor-badge-${item}`}
               >
                 {item}
               </Badge>

@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Canvas overlay for dashed edges — draws former-employment (isCurrent=false)
- * edges as dashed lines, since Sigma's WebGL renderer has no built-in dash support.
+ * Canvas overlay for non-solid edges — Sigma's WebGL renderer has no built-in
+ * dash/dot support, so we draw dashed (tagged_with, former works_at) and dotted
+ * (knows/social) edges on a 2D canvas layered above the WebGL canvas.
  */
 
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
 
+/** Edge style config per relation type that needs canvas overlay rendering. */
+interface OverlayEdgeStyle {
+  dash: number[];
+  color: string;
+  width: number;
+}
+
+const OVERLAY_STYLES: Record<string, OverlayEdgeStyle> = {
+  tagged_with: { dash: [6, 4], color: '#ec4899', width: 2.0 }, // pink dashed
+  knows: { dash: [2, 3], color: '#94a3b8', width: 1.5 }, // gray dotted
+  works_at_former: { dash: [6, 4], color: '#10b98199', width: 1.5 }, // teal dashed, 60% opacity
+};
+
 /**
- * Draw dashed lines for former works_at edges on a 2D canvas overlay.
+ * Draw dashed/dotted lines for edges that can't be rendered by Sigma's WebGL.
+ * Handles: tagged_with (dashed), knows (dotted), former works_at (dashed faded).
  * Called from the Sigma `afterRender` hook.
  */
 export function drawDashedEdges(options: {
@@ -33,17 +48,32 @@ export function drawDashedEdges(options: {
   ctx.clearRect(0, 0, w, h);
 
   graph.forEachEdge((_edge, attrs, src, tgt) => {
-    // Only draw former (non-current) works_at edges
     if (attrs.hidden) return;
-    if (attrs.relationType !== 'works_at') return;
-    if (attrs.isCurrent !== false) return;
+
+    const relationType = attrs.relationType as string | undefined;
+    const isCurrent = (attrs.isCurrent as boolean | undefined) ?? true;
+
+    // Determine which overlay style applies
+    let style: OverlayEdgeStyle | undefined;
+    if (relationType === 'works_at' && !isCurrent) {
+      style = OVERLAY_STYLES.works_at_former;
+    } else if (relationType === 'tagged_with') {
+      style = OVERLAY_STYLES.tagged_with;
+    } else if (relationType === 'knows') {
+      style = OVERLAY_STYLES.knows;
+    }
+
+    if (!style) return;
+
     // Respect relation type filter
     if (
       filterByRelationType &&
       filterByRelationType.length > 0 &&
-      !filterByRelationType.includes('works_at')
+      relationType &&
+      !filterByRelationType.includes(relationType)
     )
       return;
+
     // Skip if either node is hidden
     if (
       graph.getNodeAttribute(src, 'hidden') ||
@@ -59,12 +89,14 @@ export function drawDashedEdges(options: {
     const vpTgt = renderer.graphToViewport({ x: tgtX, y: tgtY });
 
     ctx.beginPath();
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = '#10b98199'; // teal with 60% opacity
-    ctx.lineWidth = 1.5;
+    ctx.setLineDash(style.dash);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width;
     ctx.moveTo(vpSrc.x, vpSrc.y);
     ctx.lineTo(vpTgt.x, vpTgt.y);
     ctx.stroke();
-    ctx.setLineDash([]);
   });
+
+  // Reset dash state for any subsequent canvas operations
+  ctx.setLineDash([]);
 }

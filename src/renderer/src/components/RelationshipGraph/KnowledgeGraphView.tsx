@@ -189,16 +189,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
   /** Enrich onNodeClick with graph node attributes (label, entityType) */
   const enrichedNodeClick = useMemo(() => {
-    const handler = onNodeClickProp || handleNodeClick;
     return (nodeId: string) => {
-      const graph = sigmaGraphRef.current;
-      const label = graph?.hasNode(nodeId)
-        ? (graph.getNodeAttribute(nodeId, 'label') as string) || undefined
-        : undefined;
-      const entityType = graph?.hasNode(nodeId)
-        ? (graph.getNodeAttribute(nodeId, 'entityType') as string) || undefined
-        : undefined;
-      handler(nodeId, label, entityType);
+      // Always update internal selection state
+      handleNodeClick(nodeId);
+      // Also call parent handler if provided
+      if (onNodeClickProp) {
+        const graph = sigmaGraphRef.current;
+        const label = graph?.hasNode(nodeId)
+          ? (graph.getNodeAttribute(nodeId, 'label') as string) || undefined
+          : undefined;
+        const entityType = graph?.hasNode(nodeId)
+          ? (graph.getNodeAttribute(nodeId, 'entityType') as string) ||
+            undefined
+          : undefined;
+        onNodeClickProp(nodeId, label, entityType);
+      }
     };
   }, [onNodeClickProp, handleNodeClick]);
 

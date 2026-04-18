@@ -2720,7 +2720,9 @@
       "close": "Close details"
     },
     "controls": {
-      "resetToSeed": "Reset to seed view"
+      "resetToSeed": "Reset to seed view",
+      "hideLabels": "Hide labels",
+      "showLabels": "Show labels"
     },
     "warning": {
       "largeGraph": "Large graph — performance may vary"

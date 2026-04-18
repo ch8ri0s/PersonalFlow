@@ -418,10 +418,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         }
 
         // Hide nodes with no visible edges matching the active relation type filter.
-        // This catches both non-seed nodes and seed nodes that have edges of other
-        // types but none matching the current view mode (e.g. Contact with only
-        // 'knows' edges in Work Relationships mode).
-        if (activeFilter && activeFilter.length > 0) {
+        // Seed nodes are always visible — they are anchor points and should never
+        // be hidden by the relation type filter (they may still be dimmed by hover/selection).
+        if (activeFilter && activeFilter.length > 0 && !nodeData.isSeed) {
           let hasVisibleEdge = false;
           graph.forEachEdge(node, (_edge, edgeAttrs) => {
             if (!hasVisibleEdge) {
@@ -512,12 +511,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
           res.color = '#10b981'; // teal for current employment
           res.size = 2.5;
-        } else if (relationType === 'tagged_with') {
-          res.color = '#ec4899';
-          res.size = 2.0;
-        } else if (relationType === 'knows') {
-          res.color = '#94a3b8';
-          res.size = 1.5;
+        } else if (relationType === 'tagged_with' || relationType === 'knows') {
+          // Hide from WebGL — drawn as dashed/dotted lines on canvas overlay
+          res.hidden = true;
+          return res;
         } else {
           res.color = '#64748b';
           res.size = 1.0;
@@ -764,10 +761,21 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       const sigma = sigmaRef.current;
       if (sigma) {
         sigma.once('afterRender', () => {
-          sigma.getCamera().animatedReset({ duration: 300 });
+          // Guard against degenerate bbox when all nodes are hidden
+          const visibleCount = expandCollapse.graph.filterNodes(
+            (_: string, attrs: Record<string, unknown>) => !attrs.hidden
+          ).length;
+          if (visibleCount > 0) {
+            sigma.getCamera().animatedReset({ duration: 300 });
+          }
         });
       }
     }
+    // expandCollapse.graph is read inside the afterRender callback only for
+    // a visibility count guard — it shares identity with the Sigma lifecycle
+    // effect above (which already depends on it). Including it here would
+    // cause unnecessary re-runs on every graph identity change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandCollapse.mirrorState]);
 
   return (

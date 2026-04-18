@@ -131,10 +131,21 @@ export class ChatSessionService {
 
   /**
    * Load persisted chat history for a session from the repository.
+   *
+   * P-19: when user_id is supplied, results are scoped so users can
+   * only read sessions they own (or pre-migration legacy sessions
+   * with NULL user_id). Pass null to read without scoping (internal
+   * tooling only).
    */
-  async loadSessionHistory(session_id: string): Promise<ChatMessageData[]> {
+  async loadSessionHistory(
+    session_id: string,
+    user_id: string | null = null
+  ): Promise<ChatMessageData[]> {
     try {
-      const rows = await this.repository.getSessionMessages(session_id);
+      const rows = await this.repository.getSessionMessages(
+        session_id,
+        user_id
+      );
       return rows.map(this.rowToMessageData);
     } catch (error) {
       logger.error('ChatSessionService: failed to load session history', {
@@ -145,16 +156,19 @@ export class ChatSessionService {
   }
 
   /**
-   * Persist a chat message to the repository.
+   * Persist a chat message to the repository, tagged with the owning
+   * user_id (P-19). Pass null only for legacy/internal cases.
    */
   async saveMessage(
     session_id: string,
-    message: ChatMessageData
+    message: ChatMessageData,
+    user_id: string | null = null
   ): Promise<void> {
     try {
       const row: ChatMessageRow = {
         id: message.id,
         session_id,
+        user_id,
         type: message.type,
         content: message.content,
         created_at: message.created_at || new Date().toISOString(),
@@ -169,6 +183,17 @@ export class ChatSessionService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Check whether the given user owns or may access the session.
+   * See `ChatMessageRepository.sessionOwnership()` for the states.
+   */
+  async sessionOwnership(
+    session_id: string,
+    user_id: string
+  ): Promise<'owned' | 'legacy' | 'other' | 'none'> {
+    return this.repository.sessionOwnership(session_id, user_id);
   }
 
   /**

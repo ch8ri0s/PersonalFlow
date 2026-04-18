@@ -453,35 +453,78 @@ export function registerChatHandlers(
     channel: 'kg:chat:session:save-message',
     schema: schemas.chat.sessionSaveMessage,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: async (params) => {
+    // P-19: scope writes to the caller's user_id so a compromised or
+    // buggy renderer cannot inject messages into another user's session.
+    handler: (async (params: any, _event: any, context: any) => {
       const svc = getSessionService();
       if (!svc) {
         return { success: false, error: 'Session service not available' };
       }
 
-      await svc.saveMessage(params.session_id, {
-        id: params.message.id,
-        type: params.message.type,
-        content: params.message.content,
-        created_at: params.message.created_at || new Date().toISOString(),
-      });
+      const userId = context?.userId || 'local-user';
+
+      // Reject cross-user writes: if the session already has messages
+      // owned by a different user, this looks like session-id spoofing.
+      // 'legacy' (pre-migration rows) and 'none' (new session) are both
+      // accepted — the latter is the common path.
+      const ownership = await svc.sessionOwnership(params.session_id, userId);
+      if (ownership === 'other') {
+        logger.warn(
+          'Chat: rejected cross-user saveMessage (session owned by different user_id)',
+          { session_id: params.session_id, user_id: userId }
+        );
+        return {
+          success: false,
+          error: 'Session does not belong to the current user',
+        };
+      }
+
+      await svc.saveMessage(
+        params.session_id,
+        {
+          id: params.message.id,
+          type: params.message.type,
+          content: params.message.content,
+          created_at: params.message.created_at || new Date().toISOString(),
+        },
+        userId
+      );
       return { success: true };
-    },
+    }) as any,
   });
 
   factory.register({
     channel: 'kg:chat:session:load-history',
     schema: schemas.chat.sessionLoadHistory,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: async (params) => {
+    // P-19: scope reads to the caller's user_id so knowing a session
+    // UUID is not sufficient to read another user's history.
+    handler: (async (params: any, _event: any, context: any) => {
       const svc = getSessionService();
       if (!svc) {
         return { success: false, error: 'Session service not available' };
       }
 
-      const messages = await svc.loadSessionHistory(params.session_id);
+      const userId = context?.userId || 'local-user';
+
+      // Reject reads when the session demonstrably belongs to someone
+      // else. 'legacy' is allowed so pre-migration content remains
+      // accessible to the single-user install after upgrade.
+      const ownership = await svc.sessionOwnership(params.session_id, userId);
+      if (ownership === 'other') {
+        logger.warn(
+          'Chat: rejected cross-user load-history (session owned by different user_id)',
+          { session_id: params.session_id, user_id: userId }
+        );
+        return {
+          success: false,
+          error: 'Session does not belong to the current user',
+        };
+      }
+
+      const messages = await svc.loadSessionHistory(params.session_id, userId);
       return { success: true, data: messages };
-    },
+    }) as any,
   });
 
   // ===== NATURAL LANGUAGE QUERY (Story 38-4) =====

@@ -15,6 +15,13 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 export interface ChatMessageRow {
   id: string;
   session_id: string;
+  /**
+   * P-19: owner of the message. NULL for rows written before this
+   * column landed (back-compat). Callers must scope reads/writes by
+   * user_id; the handler treats NULL as "legacy, matches any user" so
+   * existing rows aren't orphaned.
+   */
+  user_id?: string | null;
   type: string;
   content: string;
   created_at: string;
@@ -28,16 +35,19 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
   }
 
   /**
-   * Persist a single chat message row.
+   * Persist a single chat message row. user_id is optional on the type
+   * for back-compat but callers SHOULD always supply it — rows without
+   * a user_id cannot be reliably scoped on load.
    */
   async saveMessage(message: ChatMessageRow): Promise<void> {
     const sql = `
-      INSERT INTO chat_messages (id, session_id, type, content, created_at, confirmed_entity_ids, is_current)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO chat_messages (id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `;
     this.executeStatement(sql, [
       message.id,
       message.session_id,
+      message.user_id ?? null,
       message.type,
       message.content,
       message.created_at,
@@ -48,34 +58,92 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
 
   /**
    * Retrieve messages for a given session, ordered by creation time.
+   *
+   * P-19: when userId is supplied, the query also matches rows whose
+   * user_id is NULL (pre-migration legacy rows) — so existing content
+   * isn't hidden from current users after the upgrade. Rows written
+   * under a different user_id are never returned.
    */
   async getSessionMessages(
     sessionId: string,
+    userId: string | null = null,
     limit = 200
   ): Promise<ChatMessageRow[]> {
+    const params: unknown[] = [sessionId];
+    let ownershipClause = '';
+    if (userId !== null) {
+      ownershipClause = ' AND (user_id = ? OR user_id IS NULL)';
+      params.push(userId);
+    }
+    params.push(limit);
+
     const sql = `
-      SELECT id, session_id, type, content, created_at, confirmed_entity_ids, is_current
+      SELECT id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current
       FROM chat_messages
-      WHERE session_id = ? AND is_current = 1
-      ORDER BY created_at ASC
+      WHERE session_id = ? AND is_current = 1${ownershipClause}
+      ORDER BY created_at ASC, id ASC
       LIMIT ?
     `;
-    return this.executeQuery<ChatMessageRow>(sql, [sessionId, limit]);
+    return this.executeQuery<ChatMessageRow>(sql, params);
   }
 
   /**
-   * Get the most recent session_id (by latest message created_at).
+   * Get the most recent session_id (by latest message created_at),
+   * scoped to the given user (or global if userId is null).
    */
-  async getLatestSessionId(): Promise<string | null> {
+  async getLatestSessionId(
+    userId: string | null = null
+  ): Promise<string | null> {
+    const params: unknown[] = [];
+    let ownershipClause = '';
+    if (userId !== null) {
+      ownershipClause = ' AND (user_id = ? OR user_id IS NULL)';
+      params.push(userId);
+    }
     const sql = `
       SELECT session_id
       FROM chat_messages
-      WHERE is_current = 1
+      WHERE is_current = 1${ownershipClause}
       ORDER BY created_at DESC
       LIMIT 1
     `;
-    const row = this.executeQueryOne<{ session_id: string }>(sql);
+    const row = this.executeQueryOne<{ session_id: string }>(sql, params);
     return row?.session_id ?? null;
+  }
+
+  /**
+   * P-19: explicitly check whether a session "belongs to" a given user.
+   * A session is considered owned if at least one of its messages has
+   * matching user_id. NULL user_id rows are treated as legacy /
+   * compatible with any user (single-user installs pre-P-19).
+   *
+   * Returns:
+   *   - 'owned'   — at least one row with the given user_id
+   *   - 'legacy'  — only NULL user_id rows (pre-migration) exist
+   *   - 'other'   — rows exist but all belong to different user_ids
+   *   - 'none'    — no rows match this session at all
+   */
+  async sessionOwnership(
+    sessionId: string,
+    userId: string
+  ): Promise<'owned' | 'legacy' | 'other' | 'none'> {
+    const row = this.executeQueryOne<{
+      total: number;
+      mine: number;
+      legacy: number;
+    }>(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS mine,
+         SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) AS legacy
+       FROM chat_messages
+       WHERE session_id = ? AND is_current = 1`,
+      [userId, sessionId]
+    );
+    if (!row || row.total === 0) return 'none';
+    if (row.mine > 0) return 'owned';
+    if (row.legacy === row.total) return 'legacy';
+    return 'other';
   }
 
   /**
@@ -115,6 +183,7 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
     const row: ChatMessageRow = {
       id: data.id ?? '',
       session_id: data.session_id ?? '',
+      user_id: data.user_id ?? null,
       type: data.type ?? 'assistant',
       content: data.content ?? '',
       created_at: data.created_at ?? new Date().toISOString(),

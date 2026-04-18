@@ -2909,7 +2909,14 @@
       "expand": "Expand sidebar",
       "degree1Label": "Level 1",
       "degree2Label": "Level 2",
-      "degree3Label": "Level 3"
+      "degree3Label": "Level 3",
+      "minConnectionsLabel": "Min Connections",
+      "minConn0Label": "All",
+      "minConn1Label": "1+",
+      "minConn2Label": "2+",
+      "minConn0Desc": "Show all seed nodes",
+      "minConn1Desc": "At least 1 connection",
+      "minConn2Desc": "At least 2 connections"
     },
     "legend": {
       "title": "Entity Types",

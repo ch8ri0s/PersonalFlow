@@ -24,6 +24,12 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
       };
       return translations[key] || key;
     },
+    tAccessibility: (key: string) => {
+      const translations: Record<string, string> = {
+        recentActivity: 'Recent activity',
+      };
+      return translations[key] || key;
+    },
   }),
 }));
 

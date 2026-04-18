@@ -108,6 +108,7 @@ export const RecentEntitiesList: React.FC<RecentEntitiesListProps> = ({
   'data-testid': testId = 'recent-entities-list',
 }) => {
   const navigate = useNavigate();
+  const { tAccessibility } = useTranslation();
 
   const handleEntityClick = (entity: RecentEntity) => {
     const path =
@@ -127,7 +128,7 @@ export const RecentEntitiesList: React.FC<RecentEntitiesListProps> = ({
       className="divide-y divide-border"
       data-testid={testId}
       role="list"
-      aria-label="Recent activity"
+      aria-label={tAccessibility('recentActivity')}
     >
       {entities.map((entity) => (
         <EntityListItem

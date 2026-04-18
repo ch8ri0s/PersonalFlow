@@ -170,7 +170,10 @@
     "nextDuplicateGroup": "Go to next duplicate group",
     "batchReviewSummary": "Batch review summary statistics",
     "finishBatchReview": "Finish batch review and return to list",
-    "importContactsFromCsv": "Import Contacts from CSV"
+    "importContactsFromCsv": "Import Contacts from CSV",
+    "duplicateGroupsList": "Duplicate groups list",
+    "duplicateListPagination": "Duplicate list pagination",
+    "recentActivity": "Recent activity"
   },
   "sidebar": {
     "dashboard": "Dashboard",
@@ -2045,6 +2048,9 @@
       "groupsFound_one": "{{count}} duplicate group found",
       "groupsFound_other": "{{count}} duplicate groups found",
       "showingRange": "Showing {{start}} to {{end}} of {{total}}"
+    },
+    "aria": {
+      "groupsList": "Duplicate groups list"
     },
     "comparison": {
       "title": "Compare Duplicates",

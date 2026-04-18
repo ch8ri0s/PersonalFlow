@@ -170,7 +170,10 @@
     "nextDuplicateGroup": "Aller au groupe de doublons suivant",
     "batchReviewSummary": "Statistiques récapitulatives de la révision par lot",
     "finishBatchReview": "Terminer la révision par lot et retourner à la liste",
-    "importContactsFromCsv": "Importer des contacts depuis CSV"
+    "importContactsFromCsv": "Importer des contacts depuis CSV",
+    "duplicateGroupsList": "Liste des groupes de doublons",
+    "duplicateListPagination": "Pagination de la liste des doublons",
+    "recentActivity": "Activité récente"
   },
   "sidebar": {
     "dashboard": "Tableau de bord",
@@ -2038,6 +2041,9 @@
       "groupsFound_one": "{{count}} groupe de doublons trouvé",
       "groupsFound_other": "{{count}} groupes de doublons trouvés",
       "showingRange": "Affichage de {{start}} à {{end}} sur {{total}}"
+    },
+    "aria": {
+      "groupsList": "Liste des groupes de doublons"
     },
     "comparison": {
       "title": "Comparer les Doublons",

@@ -348,6 +348,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   onNodeClick,
   onNodeDoubleClick: onNodeDoubleClickProp,
 }) => {
+  const { tAccessibility } = useTranslation();
   const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(
     null
   );
@@ -463,7 +464,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
       style={{ width: '100%', height: '100%' }}
       className="bg-background"
       role="region"
-      aria-label="Knowledge Graph Visualization"
+      aria-label={tAccessibility('knowledgeGraphVisualization')}
     >
       {containerReady && nodes.length > 0 && (
         <ReactFlow

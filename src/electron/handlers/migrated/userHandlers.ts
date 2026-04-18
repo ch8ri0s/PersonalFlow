@@ -48,7 +48,19 @@ export function registerUserHandlers(
         };
       }
 
-      return await services.kgUserService.updateUser(params.data);
+      const currentUser = await services.kgUserService.getCurrentUser();
+      if (!currentUser.success || !currentUser.data) {
+        return {
+          success: false,
+          error: 'No current user found',
+          code: 'NOT_FOUND' as const,
+        };
+      }
+
+      return await services.kgUserService.updateUser(
+        currentUser.data.id,
+        params.data
+      );
     },
   });
 

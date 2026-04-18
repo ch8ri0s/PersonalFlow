@@ -948,6 +948,10 @@
       "mcpServer": {
         "title": "AI Agent Access (MCP)",
         "description": "Allow AI agents to read and write contact data via MCP"
+      },
+      "aiProviders": {
+        "title": "AI Providers",
+        "description": "Configure cloud AI providers, API keys, Ollama, and local model"
       }
     },
     "integrationServices": {

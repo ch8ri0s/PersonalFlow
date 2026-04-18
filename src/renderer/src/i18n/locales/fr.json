@@ -647,6 +647,10 @@
       "mcpServer": {
         "title": "Accès Agent IA (MCP)",
         "description": "Permettre aux agents IA de lire et écrire les données de contact via MCP"
+      },
+      "aiProviders": {
+        "title": "Fournisseurs IA",
+        "description": "Configurer les fournisseurs IA cloud, clés API, Ollama et le modèle local"
       }
     },
     "integrationServices": {

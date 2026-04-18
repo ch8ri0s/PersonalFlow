@@ -18,6 +18,13 @@ import {
   buildBatchResultContent,
 } from './chatMessageBuilders';
 import { classifyIntent } from '../utils/intentClassifier';
+import { chatClient } from '../../../ipc/chatClient';
+import {
+  collectConfirmedEntitiesFromHistory,
+  extractReferencedEntityIds,
+  rehydrateStoredMessage,
+  toPersistableType,
+} from './chatMessagePersistence';
 
 // Re-export types so existing imports keep working
 export type {
@@ -52,33 +59,10 @@ interface HandlerContext {
   t: TFunction;
 }
 
-/**
- * Discriminated union literal that the backend schema + DB CHECK
- * constraint accept for persisted message type. The renderer has
- * extra meta-types (currently just `query-result`) that don't map to
- * a preview-card surface — those are persisted as plain assistant
- * responses so the enum stays narrow.
- */
-type PersistableMessageType =
-  | 'user'
-  | 'assistant'
-  | 'preview-card'
-  | 'batch-preview-card'
-  | 'enrichment-preview-card';
-
-function toPersistableType(type: string): PersistableMessageType {
-  if (
-    type === 'user' ||
-    type === 'assistant' ||
-    type === 'preview-card' ||
-    type === 'batch-preview-card' ||
-    type === 'enrichment-preview-card'
-  ) {
-    return type;
-  }
-  // query-result / unknown → show as plain assistant response on reload
-  return 'assistant';
-}
+// toPersistableType, extractReferencedEntityIds,
+// rehydrateStoredMessage, collectConfirmedEntitiesFromHistory have
+// moved to ./chatMessagePersistence.ts so they can be unit-tested in
+// isolation. See that module for docs.
 
 /** Persist a message to the session backend (fire-and-forget) */
 function persistMessage(sessionId: string, msg: ChatMessageData): void {
@@ -92,15 +76,24 @@ function persistMessage(sessionId: string, msg: ChatMessageData): void {
           msg.queryResultData ||
           ''
       );
-    window.kg.chat.session.saveMessage({
+    const promise = chatClient.session.saveMessage({
       session_id: sessionId,
       message: {
         id: msg.id,
         type: toPersistableType(msg.type),
         content: serializedContent,
         created_at: msg.timestamp.toISOString(),
+        confirmed_entity_ids: extractReferencedEntityIds(msg),
       },
     });
+    // P-49: swallow rejected promises — session persistence is
+    // best-effort and the user will retry by typing. An unhandled
+    // rejection here would leak into the app-level handler.
+    if (promise && typeof (promise as Promise<unknown>).catch === 'function') {
+      (promise as Promise<unknown>).catch(() => {
+        /* best-effort */
+      });
+    }
   } catch {
     // Fire-and-forget; session persistence is best-effort
   }
@@ -122,7 +115,7 @@ async function handleQueryFlow(options: {
   sessionId: string;
   t: TFunction;
 }): Promise<ChatMessageData> {
-  const result = await window.kg.chat.query({
+  const result = await chatClient.query({
     message: options.messageText,
     session_id: options.sessionId,
   });
@@ -161,7 +154,7 @@ async function handleEnrichmentFlow(options: {
   sessionId: string;
   t: TFunction;
 }): Promise<ChatMessageData> {
-  const enrichResult = await window.kg.chat.enrich({
+  const enrichResult = await chatClient.enrich({
     message: options.messageText,
     target_entity_id: options.targetEntityId,
     session_id: options.sessionId,
@@ -193,7 +186,7 @@ async function handleExtractionFlow(options: {
   messageText: string;
   t: TFunction;
 }): Promise<ChatMessageData> {
-  const result = await window.kg.chat.extract({
+  const result = await chatClient.extract({
     message: options.messageText,
   });
 
@@ -248,7 +241,7 @@ async function confirmSuggestion(
   ctx: HandlerContext
 ): Promise<void> {
   try {
-    const result = await window.kg.chat.confirmSuggestion({
+    const result = await chatClient.confirmSuggestion({
       suggestion_id: suggestionId,
       action: 'confirm',
     });
@@ -293,7 +286,7 @@ async function dismissSuggestion(
   ctx: HandlerContext
 ): Promise<void> {
   try {
-    await window.kg.chat.confirmSuggestion({
+    await chatClient.confirmSuggestion({
       suggestion_id: suggestionId,
       action: 'dismiss',
     });
@@ -316,7 +309,7 @@ async function confirmEnrichment(
   ctx: HandlerContext
 ): Promise<void> {
   try {
-    const result = await window.kg.chat.confirmEnrichment({
+    const result = await chatClient.confirmEnrichment({
       enrichment_id: enrichmentId,
       target_entity_id: targetEntityId,
       action: 'confirm',
@@ -353,7 +346,7 @@ async function dismissEnrichment(
   ctx: HandlerContext
 ): Promise<void> {
   try {
-    await window.kg.chat.confirmEnrichment({
+    await chatClient.confirmEnrichment({
       enrichment_id: enrichmentId,
       target_entity_id: targetEntityId,
       action: 'dismiss',
@@ -388,7 +381,7 @@ async function confirmBatch(
   ctx: HandlerContext
 ): Promise<void> {
   try {
-    const result = await window.kg.chat.confirmBatch(
+    const result = await chatClient.confirmBatch(
       buildBatchConfirmRequest(params)
     );
     if (result.success && result.data) {
@@ -428,12 +421,60 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
 
   const sessionId = React.useRef(globalThis.crypto.randomUUID());
   const confirmedEntities = React.useRef<ConfirmedEntity[]>([]);
+  // P-35: gate the welcome-message effect behind the session-restore
+  // attempt so restored messages aren't overwritten on first paint.
+  // A ref (not state) to avoid an extra render in the common first-
+  // mount path.
+  const restoreAttempted = React.useRef(false);
   const ctx: HandlerContext = React.useMemo(
     () => ({ sessionId, confirmedEntities, setMessages, t }),
     [sessionId, confirmedEntities, setMessages, t]
   );
 
+  // P-35 / P-36: on mount, try to restore the user's most recent
+  // session so closing and reopening the chat panel preserves
+  // conversation history. Preview cards are rehydrated from JSON
+  // `content`; plain text messages kept as-is. Runs exactly once per
+  // mount — the `cancelled` flag protects against stale writes if
+  // the component unmounts before the promises resolve.
   React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const latest = await chatClient.session.latest();
+        if (cancelled) return;
+        const priorSessionId =
+          latest.success && latest.data ? latest.data.session_id : null;
+        if (priorSessionId) {
+          const history = await chatClient.session.loadHistory({
+            session_id: priorSessionId,
+          });
+          if (cancelled) return;
+          if (history.success && history.data && history.data.length > 0) {
+            sessionId.current = priorSessionId;
+            const restored = history.data
+              .map(rehydrateStoredMessage)
+              .filter((m): m is ChatMessageData => m !== null);
+            confirmedEntities.current = collectConfirmedEntitiesFromHistory(
+              history.data
+            );
+            setMessages(restored);
+            restoreAttempted.current = true;
+            return;
+          }
+        }
+      } catch {
+        /* restore is best-effort — fall through to welcome message */
+      }
+      if (!cancelled) restoreAttempted.current = true;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!restoreAttempted.current) return;
     if (messages.length === 0) {
       const suggestedQueries = getSuggestedQueries(currentPage, selectedData);
       setMessages([

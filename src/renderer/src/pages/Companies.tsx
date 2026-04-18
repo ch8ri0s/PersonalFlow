@@ -24,7 +24,7 @@ import { CompanyModal } from '../components/CompanyModal';
 import { useUIStore } from '../stores/uiStore';
 
 const Companies: React.FC = () => {
-  const { tCompanies, tCommon } = useTranslation();
+  const { tCompanies, tCommon, tAccessibility } = useTranslation();
 
   // Modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -148,7 +148,10 @@ const Companies: React.FC = () => {
         open={isOrphanDialogOpen}
         onOpenChange={handleOrphanDialogChange}
       >
-        <AlertDialogContent data-testid="delete-orphans-dialog" className="max-w-md">
+        <AlertDialogContent
+          data-testid="delete-orphans-dialog"
+          className="max-w-md"
+        >
           <AlertDialogHeader>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
@@ -176,7 +179,10 @@ const Companies: React.FC = () => {
           {orphanScan &&
             orphanScan.companies &&
             orphanScan.companies.length > 0 && (
-              <div className="my-2 overflow-hidden" data-testid="delete-orphans-preview">
+              <div
+                className="my-2 overflow-hidden"
+                data-testid="delete-orphans-preview"
+              >
                 <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
                   <ul className="space-y-1 overflow-hidden">
                     {orphanScan.companies.map((company) => (
@@ -231,7 +237,7 @@ const Companies: React.FC = () => {
       <TableCard
         title=""
         elevation="sm"
-        aria-label="Companies table"
+        aria-label={tAccessibility('companiesTable')}
         contentId="companies-table"
         data-testid="page-companies-table-card"
       >

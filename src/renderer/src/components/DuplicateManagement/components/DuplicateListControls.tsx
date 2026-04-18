@@ -209,7 +209,7 @@ export const DuplicateListPagination: React.FC<
   return (
     <nav
       className="flex items-center justify-between border-t pt-4"
-      aria-label="Duplicate list pagination"
+      aria-label={tAccessibility('duplicateListPagination')}
       data-testid="duplicates-list-pagination"
     >
       <div

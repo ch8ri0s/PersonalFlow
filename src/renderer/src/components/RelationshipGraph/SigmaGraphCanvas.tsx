@@ -111,7 +111,7 @@ const GraphHintBar: React.FC<{
         type="button"
         onClick={onDismiss}
         className="text-xs text-primary hover:underline font-medium"
-        aria-label="Dismiss hint"
+        aria-label={tGraphMode('hint.dismiss')}
       >
         &times;
       </button>

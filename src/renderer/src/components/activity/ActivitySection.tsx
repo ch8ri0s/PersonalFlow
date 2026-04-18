@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * ActivitySection - Sidebar activity panel
- * Story 15.2 Task 4: Shows up to 3 activity cards with header badge.
+ * Story 15.2 Task 4: Shows the most recent activity card with header badge.
  *
  * Hidden entirely when no activities exist.
  * Includes aria-live region for screen reader updates.
@@ -23,7 +23,7 @@ export interface ActivitySectionProps {
   getStageTimestamps?: (activityId: string) => StageTimestamp[];
 }
 
-const MAX_VISIBLE = 3;
+const MAX_VISIBLE = 1;
 
 export const ActivitySection: React.FC<ActivitySectionProps> = ({
   activities,
@@ -41,7 +41,6 @@ export const ActivitySection: React.FC<ActivitySectionProps> = ({
   }
 
   const visibleActivities = activities.slice(0, MAX_VISIBLE);
-  const hasMore = activities.length > MAX_VISIBLE;
 
   return (
     <section aria-label={t('activity.title')} className="px-2 py-2">
@@ -76,16 +75,6 @@ export const ActivitySection: React.FC<ActivitySectionProps> = ({
           ))}
         </ul>
       </div>
-
-      {/* View all link */}
-      {hasMore && (
-        <button
-          onClick={() => onNavigate?.('/activity')}
-          className="w-full text-center text-xs text-muted-foreground hover:text-foreground mt-1.5 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded"
-        >
-          {t('activity.viewAll')}
-        </button>
-      )}
     </section>
   );
 };

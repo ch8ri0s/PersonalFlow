@@ -181,20 +181,29 @@ export class ContactSuggestionPipeline {
     this.activityRegistryService.completeActivity(activityId);
   }
 
-  /** Build dedup set from existing pending suggestions for this source. */
+  /** Build dedup set from existing pending and dismissed suggestions. */
   private async loadExistingPending(
     suggestionRepo: AISuggestionRepository,
     sourceContext: string
   ): Promise<Set<string>> {
     const existingPending = new Set<string>();
     try {
-      const pending = await suggestionRepo.findWithOptions({
-        status: 'pending',
-        suggestionType: 'contact',
-        sourceContext,
-        limit: 10000,
-      });
-      for (const s of pending) {
+      // Include pending (source-scoped) to avoid duplicating in-flight suggestions,
+      // and dismissed (all sources) to prevent re-surfacing user-dismissed contacts.
+      const [pending, dismissed] = await Promise.all([
+        suggestionRepo.findWithOptions({
+          status: 'pending',
+          suggestionType: 'contact',
+          sourceContext,
+          limit: 10000,
+        }),
+        suggestionRepo.findWithOptions({
+          status: 'dismissed',
+          suggestionType: 'contact',
+          limit: 10000,
+        }),
+      ]);
+      for (const s of [...pending, ...dismissed]) {
         const email = (s.payload as any)?.email;
         if (email && typeof email === 'string') {
           existingPending.add(email.toLowerCase());

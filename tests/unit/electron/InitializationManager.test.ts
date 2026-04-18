@@ -22,7 +22,7 @@ vi.mock('../../../src/utils/logger', () => ({
 
 // Mock appSetup paths
 vi.mock('../../../src/electron/appSetup', () => ({
-  paths: { dbPath: ':memory:', notesPath: '/tmp/notes' },
+  paths: { dbPath: ':memory:', notesPath: '/mock/test-notes' },
 }));
 
 // Mock MainDatabaseService

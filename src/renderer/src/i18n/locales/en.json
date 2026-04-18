@@ -2763,6 +2763,7 @@
   },
   "activity": {
     "title": "Activity",
+    "activeCount": "{{count}} active",
     "viewAll": "View all activity",
     "cancel": "Cancel",
     "retry": "Retry",

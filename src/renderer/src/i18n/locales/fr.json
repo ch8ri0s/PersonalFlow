@@ -2761,6 +2761,7 @@
   },
   "activity": {
     "title": "Activité",
+    "activeCount": "{{count}} en cours",
     "viewAll": "Voir toute l'activité",
     "cancel": "Annuler",
     "retry": "Réessayer",

@@ -28,6 +28,24 @@ vi.mock(
   })
 );
 
+// Mocked ChatSessionService lets us drive the P-19 ownership check's
+// return value from individual tests.
+const sessionOwnershipMock = vi.fn();
+const saveMessageMock = vi.fn();
+const loadSessionHistoryMock = vi.fn();
+vi.mock('../../../../src/services/kg/chat/ChatSessionService', () => ({
+  ChatSessionService: class MockChatSessionService {
+    sessionOwnership = sessionOwnershipMock;
+    saveMessage = saveMessageMock;
+    loadSessionHistory = loadSessionHistoryMock;
+    // stubs for other methods the service exposes but we don't drive here
+    recordConfirmation = vi.fn();
+    getConfirmedEntities = vi.fn(() => []);
+    resolveTarget = vi.fn();
+    pruneOldSessions = vi.fn();
+  },
+}));
+
 describe('chatHandlers', () => {
   let registeredHandlers: Map<
     string,
@@ -43,6 +61,12 @@ describe('chatHandlers', () => {
   let mockServices: Record<string, any>;
 
   beforeEach(() => {
+    sessionOwnershipMock.mockReset();
+    saveMessageMock.mockReset();
+    loadSessionHistoryMock.mockReset();
+    // Default: new session, accept both reads and writes.
+    sessionOwnershipMock.mockResolvedValue('none');
+    loadSessionHistoryMock.mockResolvedValue([]);
     registeredHandlers = new Map();
     mockFactory = {
       register: vi.fn().mockImplementation((config: any) => {
@@ -315,6 +339,54 @@ describe('chatHandlers', () => {
       const config = registeredHandlers.get('kg:chat:session:save-message');
       expect(config?.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
     });
+
+    // P-19 regression: handler rejects writes to a session owned by a
+    // different user_id. 'legacy' (pre-migration NULL user_id rows) and
+    // 'none' (new session) must still be accepted.
+    it('rejects save-message when session belongs to a different user', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('other');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:save-message'
+      )!.handler;
+      const result = await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          message: { id: 'msg-1', type: 'user', content: 'Hi' },
+        },
+        {},
+        { userId: 'user-b' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/current user/);
+      expect(saveMessageMock).not.toHaveBeenCalled();
+    });
+
+    it('accepts save-message for a pre-migration legacy session', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('legacy');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:save-message'
+      )!.handler;
+      const result = await handler(
+        {
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          message: { id: 'msg-1', type: 'user', content: 'Hi' },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(saveMessageMock).toHaveBeenCalledWith(
+        '550e8400-e29b-41d4-a716-446655440000',
+        expect.objectContaining({ id: 'msg-1' }),
+        'test-user'
+      );
+    });
   });
 
   describe('kg:chat:query handler', () => {
@@ -385,6 +457,45 @@ describe('chatHandlers', () => {
       registerChatHandlers(mockFactory as any, mockServices as any);
       const config = registeredHandlers.get('kg:chat:session:load-history');
       expect(config?.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
+    });
+
+    // P-19 regression: reads must be scoped to the calling user. Knowing
+    // a session UUID should NOT be enough to read another user's history.
+    it('rejects load-history when session belongs to a different user', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('other');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:load-history'
+      )!.handler;
+      const result = await handler(
+        { session_id: '550e8400-e29b-41d4-a716-446655440000' },
+        {},
+        { userId: 'user-b' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/current user/);
+      expect(loadSessionHistoryMock).not.toHaveBeenCalled();
+    });
+
+    it('passes userId to loadSessionHistory when ownership check passes', async () => {
+      sessionOwnershipMock.mockResolvedValueOnce('owned');
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get(
+        'kg:chat:session:load-history'
+      )!.handler;
+      await handler(
+        { session_id: '550e8400-e29b-41d4-a716-446655440000' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(loadSessionHistoryMock).toHaveBeenCalledWith(
+        '550e8400-e29b-41d4-a716-446655440000',
+        'test-user'
+      );
     });
   });
 });

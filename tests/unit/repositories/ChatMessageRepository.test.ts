@@ -12,10 +12,13 @@ import {
 
 function createTestDb() {
   const sqliteDb = new Database(':memory:');
-  sqliteDb.exec(`
+  // Schema matches migrations 20260416 (create) + 20260418 (add user_id) —
+  // tests run against the final post-migration shape.
+  const schemaSql = `
     CREATE TABLE chat_messages (
       id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL,
+      user_id TEXT,
       type TEXT NOT NULL CHECK(type IN ('user','assistant','preview-card','batch-preview-card','enrichment-preview-card')),
       content TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -23,7 +26,9 @@ function createTestDb() {
       is_current INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX idx_chat_messages_session ON chat_messages(session_id, created_at);
-  `);
+    CREATE INDEX idx_chat_messages_user_session ON chat_messages(user_id, session_id, created_at);
+  `;
+  sqliteDb.exec(schemaSql);
   const dbService = { db: sqliteDb } as any;
   return { sqliteDb, dbService };
 }
@@ -114,7 +119,7 @@ describe('ChatMessageRepository', () => {
         );
       }
 
-      const results = await repo.getSessionMessages('sess-c', 3);
+      const results = await repo.getSessionMessages('sess-c', null, 3);
       expect(results).toHaveLength(3);
     });
 

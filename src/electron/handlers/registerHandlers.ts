@@ -170,12 +170,6 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog(
-    'AI provider handlers',
-    factory,
-    registerAiProviderHandlers,
-    services
-  );
-  registerAndLog(
     'System handlers',
     factory,
     registerSystemHandlersFactory,

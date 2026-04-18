@@ -29,7 +29,7 @@ import { logger } from '../../utils/logger';
 interface EntityData {
   id: string;
   name: string;
-  entity_type: string;
+  entityType: string;
   properties?: Record<string, string>;
   observations?: Array<{
     id: string;
@@ -111,7 +111,7 @@ function getTagRows(entity: EntityData): InfoRow[] {
 
 /** Build info rows based on entity type */
 function getInfoRows(entity: EntityData): InfoRow[] {
-  const type = entity.entity_type?.toLowerCase();
+  const type = entity.entityType?.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
   if (type === 'company') return getCompanyRows(entity);
   if (type === 'tag') return getTagRows(entity);
@@ -148,7 +148,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
 
   const handleOpenInClassic = () => {
     switchToClassic();
-    const entityType = entity?.entity_type?.toLowerCase() || 'contacts';
+    const entityType = entity?.entityType?.toLowerCase() || 'contacts';
     const route =
       entityType === 'company'
         ? `/companies/${entityId}`
@@ -162,7 +162,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     }
   };
 
-  const entityType = entity?.entity_type || 'Contact';
+  const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
   const infoRows = entity ? getInfoRows(entity) : [];

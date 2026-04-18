@@ -485,9 +485,11 @@ export const VirtualizedContactTable: React.FC<
               actions.confirmDeleteContact(actions.deleteModalContact);
             }
           }}
-          title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
-          confirmText="Delete"
+          title={tContacts('deleteModalTitle')}
+          message={tContacts('deleteConfirmation', {
+            name: `${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}`,
+          })}
+          confirmText={t('common.delete')}
           variant="danger"
         />
       )}

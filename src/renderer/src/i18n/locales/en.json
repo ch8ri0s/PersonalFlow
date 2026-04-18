@@ -62,6 +62,11 @@
     "status": "Status",
     "done": "Done"
   },
+  "aiChat": {
+    "title": "AI Chat",
+    "chatWithRecords": "Chat with your records",
+    "askAnythingPlaceholder": "Ask anything..."
+  },
   "notes": {
     "editNote": "Edit note",
     "editNoteTitle": "Edit Note",

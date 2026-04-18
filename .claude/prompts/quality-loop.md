@@ -37,10 +37,10 @@ npm run test:coverage 2>&1 | tail -60
 cat coverage/coverage-summary.json 2>/dev/null | node -e "
 const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
 const tiers=['src/repositories','src/electron/oauth','src/services/kg/workflows','src/electron/handlers/migrated','src/services/kg'];
-Object.entries(d).forEach(([f,m])=>{
-  if(tiers.some(t=>f.includes(t)) && m.branches && m.branches.pct < 40)
-    console.log(m.branches.pct.toFixed(1)+'%\t'+f);
-}).sort();
+Object.entries(d)
+  .filter(([f,m])=>tiers.some(t=>f.includes(t)) && m.branches && m.branches.pct < 40)
+  .sort(([,a],[,b])=>a.branches.pct-b.branches.pct)
+  .forEach(([f,m])=>console.log(m.branches.pct.toFixed(1)+'%\t'+f));
 " 2>/dev/null | sort -n | head -5
 ```
 

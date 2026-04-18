@@ -284,11 +284,13 @@ async function dismissSuggestion(
 /** Handle confirm enrichment IPC call */
 async function confirmEnrichment(
   enrichmentId: string,
+  targetEntityId: string,
   ctx: HandlerContext
 ): Promise<void> {
   try {
     const result = await window.kg.chat.confirmEnrichment({
       enrichment_id: enrichmentId,
+      target_entity_id: targetEntityId,
       action: 'confirm',
     });
     const content = result.success
@@ -319,11 +321,13 @@ async function confirmEnrichment(
 /** Handle dismiss enrichment IPC call */
 async function dismissEnrichment(
   enrichmentId: string,
+  targetEntityId: string,
   ctx: HandlerContext
 ): Promise<void> {
   try {
     await window.kg.chat.confirmEnrichment({
       enrichment_id: enrichmentId,
+      target_entity_id: targetEntityId,
       action: 'dismiss',
     });
     ctx.setMessages((prev) => [
@@ -471,11 +475,13 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
       ]);
     }, [t]),
     handleConfirmEnrichment: React.useCallback(
-      (id: string) => confirmEnrichment(id, ctx),
+      (id: string, targetEntityId: string) =>
+        confirmEnrichment(id, targetEntityId, ctx),
       [ctx]
     ),
     handleDismissEnrichment: React.useCallback(
-      (id: string) => dismissEnrichment(id, ctx),
+      (id: string, targetEntityId: string) =>
+        dismissEnrichment(id, targetEntityId, ctx),
       [ctx]
     ),
   };

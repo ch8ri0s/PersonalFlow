@@ -403,7 +403,20 @@ export function registerChatHandlers(
       });
 
       if (params.action === 'dismiss') {
-        clearStagedEnrichment(params.enrichment_id);
+        // P-20: clearStagedEnrichment now requires the target entity id
+        // the caller intends to dismiss. If it does not match the staged
+        // enrichment's target, the call is rejected rather than silently
+        // succeeding on an unknown id.
+        const dismissed = clearStagedEnrichment(
+          params.enrichment_id,
+          params.target_entity_id
+        );
+        if (!dismissed) {
+          return {
+            success: false,
+            error: 'Enrichment not found, expired, or target mismatch',
+          };
+        }
         return { success: true };
       }
 
@@ -423,9 +436,13 @@ export function registerChatHandlers(
         };
       }
 
+      // P-3: pass the caller-supplied target, not the staged one. The
+      // service verifies they match and rejects mismatches — without this,
+      // a malformed/malicious renderer could apply staged updates to a
+      // different contact entirely.
       return await svc.applyEnrichment(
         params.enrichment_id,
-        staged.target_entity_id
+        params.target_entity_id
       );
     },
   });

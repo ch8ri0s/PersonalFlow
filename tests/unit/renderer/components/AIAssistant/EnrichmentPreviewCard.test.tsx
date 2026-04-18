@@ -54,7 +54,9 @@ describe('EnrichmentPreviewCard', () => {
     expect(screen.getByText(/works at/)).toBeInTheDocument();
   });
 
-  it('should call onConfirm with enrichment ID when confirm is clicked', () => {
+  // P-3 / P-20: onConfirm and onDismiss must forward BOTH the enrichment id
+  // and the staged target entity id so the IPC layer can verify ownership.
+  it('calls onConfirm with enrichment id and target entity id on confirm', () => {
     const onConfirm = vi.fn();
     render(
       <EnrichmentPreviewCard data={enrichmentData} onConfirm={onConfirm} />
@@ -63,10 +65,10 @@ describe('EnrichmentPreviewCard', () => {
     const confirmButton = screen.getByRole('button', { name: /confirm/i });
     fireEvent.click(confirmButton);
 
-    expect(onConfirm).toHaveBeenCalledWith('enrich-abc-123');
+    expect(onConfirm).toHaveBeenCalledWith('enrich-abc-123', 'ent-1');
   });
 
-  it('should call onDismiss with enrichment ID when dismiss is clicked', () => {
+  it('calls onDismiss with enrichment id and target entity id on dismiss', () => {
     const onDismiss = vi.fn();
     render(
       <EnrichmentPreviewCard data={enrichmentData} onDismiss={onDismiss} />
@@ -75,7 +77,29 @@ describe('EnrichmentPreviewCard', () => {
     const dismissButton = screen.getByRole('button', { name: /dismiss/i });
     fireEvent.click(dismissButton);
 
-    expect(onDismiss).toHaveBeenCalledWith('enrich-abc-123');
+    expect(onDismiss).toHaveBeenCalledWith('enrich-abc-123', 'ent-1');
+  });
+
+  // P-3 / P-20: without a staged targetEntityId the card must not call the
+  // handlers — otherwise the IPC layer would receive an empty string and
+  // the backend would reject it opaquely. Surface the guard at the UI
+  // boundary instead.
+  it('does not call onConfirm / onDismiss when targetEntityId is missing', () => {
+    const onConfirm = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <EnrichmentPreviewCard
+        data={{ ...enrichmentData, targetEntityId: '' }}
+        onConfirm={onConfirm}
+        onDismiss={onDismiss}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
   });
 
   it('should have accessible labels on action buttons', () => {

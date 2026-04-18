@@ -154,4 +154,86 @@ describe('ChatNoteService', () => {
       expect(result.error).toBeDefined();
     });
   });
+
+  // P-2 regression: untrusted event_date / event_title / relativePath were
+  // joined into the notes root without validation, allowing directory
+  // traversal. The service must reject these inputs before touching disk.
+  describe('P-2 path traversal defences', () => {
+    it('rejects non-ISO event_date', async () => {
+      const result = await service.createEventNote({
+        event_title: 'YC Dinner',
+        event_date: '../../../etc/passwd-foo',
+        contacts: [{ name: 'Sarah', entity_id: 'a' }],
+        tags: [],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/event_date/);
+
+      // Confirm nothing was written outside the notes root.
+      const escaped = join(testDir, '..', '..', '..', 'etc', 'passwd-foo');
+      await expect(fs.stat(escaped)).rejects.toBeDefined();
+    });
+
+    it('rejects event_date containing a null byte', async () => {
+      const result = await service.createEventNote({
+        event_title: 'YC Dinner',
+        event_date: '2026-04-17\0.md',
+        contacts: [{ name: 'Sarah', entity_id: 'a' }],
+        tags: [],
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('falls back to an "untitled" slug for pathological titles instead of writing an empty filename', async () => {
+      // All-punctuation title — generateSlug() returns 'untitled' rather
+      // than empty, so we get a real filename instead of "2026-04-17-.md"
+      // that would collide across events.
+      const result = await service.createEventNote({
+        event_title: '...',
+        event_date: '2026-04-17',
+        contacts: [{ name: 'Sarah', entity_id: 'a' }],
+        tags: [],
+      });
+      expect(result.success).toBe(true);
+      expect(result.data?.relative_path).toBe(
+        'chat-events/2026-04-17-untitled.md'
+      );
+    });
+
+    it('rejects appendContactToNote with a traversing relativePath', async () => {
+      const result = await service.appendContactToNote(
+        '../../../etc/passwd',
+        { name: 'Sarah', entity_id: 'a' }
+      );
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/escapes|not found/i);
+    });
+
+    it('rejects appendContactToNote with a relativePath containing null byte', async () => {
+      const result = await service.appendContactToNote(
+        'chat-events/foo\0.md',
+        { name: 'Sarah', entity_id: 'a' }
+      );
+      expect(result.success).toBe(false);
+    });
+
+    it('fails loudly when the Contacts line is missing from the note', async () => {
+      // Write a file that has no `**Contacts:**` line — append should
+      // surface the error instead of silently returning success (P-12).
+      const relPath = 'chat-events/manual-note.md';
+      await fs.mkdir(join(testDir, 'chat-events'), { recursive: true });
+      await fs.writeFile(
+        join(testDir, relPath),
+        '---\nid: manual\n---\n# Body only, no contacts line\n',
+        'utf-8'
+      );
+
+      const result = await service.appendContactToNote(relPath, {
+        name: 'Sarah',
+        entity_id: 'a',
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Contacts line/);
+    });
+  });
 });

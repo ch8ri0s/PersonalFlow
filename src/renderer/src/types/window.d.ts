@@ -951,6 +951,7 @@ interface ChatOperations {
   }) => Promise<ServiceResult<EnrichmentResultData>>;
   confirmEnrichment: (params: {
     enrichment_id: string;
+    target_entity_id: string;
     action: 'confirm' | 'dismiss';
   }) => Promise<ServiceResult>;
   session: ChatSessionOperations;

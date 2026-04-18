@@ -112,8 +112,22 @@ export function getStagedEnrichment(
   return stagedEnrichments.get(enrichmentId);
 }
 
-export function clearStagedEnrichment(enrichmentId: string): void {
+/**
+ * Clear a staged enrichment. P-20: the caller must prove ownership by
+ * supplying the target entity id that was staged — without this, any
+ * renderer context (or a leaked enrichmentId) can dismiss another user's
+ * pending enrichment. Returns true if the staged enrichment was removed,
+ * false if it was not found or the targetEntityId did not match.
+ */
+export function clearStagedEnrichment(
+  enrichmentId: string,
+  targetEntityId: string
+): boolean {
+  const staged = stagedEnrichments.get(enrichmentId);
+  if (!staged) return false;
+  if (staged.target_entity_id !== targetEntityId) return false;
   stagedEnrichments.delete(enrichmentId);
+  return true;
 }
 
 // -- Service --
@@ -258,6 +272,22 @@ export class ChatEnrichmentService {
       const enrichment = stagedEnrichments.get(enrichmentId);
       if (!enrichment) {
         return { success: false, error: 'Enrichment not found or expired' };
+      }
+
+      // P-3 confused-deputy guard. The caller supplies targetEntityId; it
+      // MUST match the entity that was staged. Without this check, a
+      // renderer bug (or malicious call) can apply enrichment updates —
+      // titles, emails, phones — to an arbitrary other contact.
+      if (enrichment.target_entity_id !== targetEntityId) {
+        logger.warn('ChatEnrichmentService: targetEntityId mismatch', {
+          enrichmentId,
+          staged: enrichment.target_entity_id,
+          supplied: targetEntityId,
+        });
+        return {
+          success: false,
+          error: 'targetEntityId does not match the staged enrichment',
+        };
       }
 
       // Apply field updates

@@ -36,9 +36,10 @@ vi.mock('../../pages/companies/useCompaniesLogic', () => ({
 }));
 
 // Mock hooks - use hoisted to ensure proper initialization order
-const { mockTCompanies, mockTCommon } = vi.hoisted(() => ({
+const { mockTCompanies, mockTCommon, mockTAccessibility } = vi.hoisted(() => ({
   mockTCompanies: vi.fn(),
   mockTCommon: vi.fn(),
+  mockTAccessibility: vi.fn(),
 }));
 
 vi.mock('../../hooks', async (importOriginal) => {
@@ -48,6 +49,7 @@ vi.mock('../../hooks', async (importOriginal) => {
     useTranslation: () => ({
       tCompanies: mockTCompanies,
       tCommon: mockTCommon,
+      tAccessibility: mockTAccessibility,
     }),
   };
 });
@@ -261,6 +263,14 @@ describe('Companies Page', () => {
     mockTCommon.mockImplementation(
       (key: string) => defaultCommonTranslations[key] || key
     );
+
+    // Setup accessibility translation mock
+    mockTAccessibility.mockImplementation((key: string) => {
+      const translations: Record<string, string> = {
+        companiesTable: 'Companies table',
+      };
+      return translations[key] || key;
+    });
 
     // Setup default useCompaniesLogic mock (must include all fields from UseCompaniesLogicReturn)
     mockUseCompaniesLogic.mockReturnValue({

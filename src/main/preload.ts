@@ -201,10 +201,11 @@ const relationAPI = {
       entity_id: entityId,
       ...options,
     }),
-  network: (entityId: string, degrees?: number) =>
+  network: (entityId: string, degrees?: number, relationTypes?: string[]) =>
     ipcRenderer.invoke('kg:relation:network', {
       entity_id: entityId,
       depth: degrees,
+      relation_types: relationTypes,
     }),
   query: (params: {
     from_entity_id?: string | string[];

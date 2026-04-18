@@ -7,9 +7,10 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
+import type { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 import { generateTagColor } from '../utils/tagUtils';
@@ -22,17 +23,20 @@ export class ContactRelationService extends BaseService {
   private entityService: any;
   private relationshipService: any;
   private searchService: any;
+  private transactionManager?: TransactionManager;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: any,
     relationshipService: any,
-    searchService: any
+    searchService: any,
+    transactionManager?: TransactionManager
   ) {
-    super('ContactRelationService', db);
+    super('ContactRelationService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;
+    this.transactionManager = transactionManager;
   }
 
   protected async initializeService(): Promise<void> {
@@ -625,6 +629,14 @@ export class ContactRelationService extends BaseService {
   }
 
   /**
+   * Normalize a company name for consistent matching.
+   * Trims whitespace and collapses internal whitespace runs.
+   */
+  private normalizeCompanyName(name: string): string {
+    return name.trim().replace(/\s+/g, ' ');
+  }
+
+  /**
    * Find existing company or create new one with confidence threshold
    */
   async findOrCreateCompany(
@@ -632,65 +644,71 @@ export class ContactRelationService extends BaseService {
     industry?: string,
     userId?: string
   ): Promise<Entity | null> {
-    // Use exact name matching for companies to prevent duplicates
-    // searchByName returns Entity[] without similarity scores, so we check for exact matches
-    const searchResult = await this.searchService.searchByName(
-      companyName,
-      'Company'
-    );
+    const normalized = this.normalizeCompanyName(companyName);
 
-    if (searchResult.data?.length > 0) {
-      // Find exact matches (case-insensitive)
-      const exactMatches = searchResult.data.filter(
-        (c: any) =>
-          c.name?.toLowerCase().trim() === companyName.toLowerCase().trim()
+    const findOrCreate = async (): Promise<Entity | null> => {
+      const searchResult = await this.searchService.searchByName(
+        normalized,
+        'Company'
       );
 
-      if (exactMatches.length === 1) {
-        logger.info('Found exact company match', {
-          companyName,
-          companyId: exactMatches[0].id,
+      if (searchResult.data?.length > 0) {
+        const exactMatches = searchResult.data.filter(
+          (c: any) =>
+            this.normalizeCompanyName(c.name || '').toLowerCase() ===
+            normalized.toLowerCase()
+        );
+
+        if (exactMatches.length >= 1) {
+          if (exactMatches.length > 1) {
+            logger.warn('Multiple exact company matches, using first', {
+              companyName: normalized,
+              matchCount: exactMatches.length,
+            });
+          } else {
+            logger.info('Found exact company match', {
+              companyName: normalized,
+              companyId: exactMatches[0].id,
+            });
+          }
+          return exactMatches[0];
+        }
+
+        logger.info('No exact company match found, creating new', {
+          companyName: normalized,
+          partialMatches: searchResult.data.length,
         });
-        return exactMatches[0];
       }
 
-      if (exactMatches.length > 1) {
-        logger.warn('Multiple exact company matches, using first', {
-          companyName,
-          matchCount: exactMatches.length,
+      const result = await this.entityService.createEntity({
+        type: 'Company',
+        data: {
+          name: normalized,
+          industry: industry || '',
+        },
+        userId,
+      });
+
+      if (result.data) {
+        logger.info('Created new company', {
+          companyName: normalized,
+          companyId: result.data.id,
         });
-        return exactMatches[0];
+        return result.data;
       }
 
-      logger.info('No exact company match found, creating new', {
-        companyName,
-        partialMatches: searchResult.data.length,
+      logger.error('Failed to create company', {
+        companyName: normalized,
+        error: result.error,
       });
+      return null;
+    };
+
+    // Wrap in transaction to prevent TOCTOU duplicate creation
+    if (this.transactionManager) {
+      return this.transactionManager.withTransaction(findOrCreate);
     }
-
-    // Create new company if no high-confidence match
-    const result = await this.entityService.createEntity({
-      type: 'Company',
-      data: {
-        name: companyName,
-        industry: industry || '',
-      },
-      userId,
-    });
-
-    if (result.data) {
-      logger.info('Created new company', {
-        companyName,
-        companyId: result.data.id,
-      });
-      return result.data;
-    }
-
-    logger.error('Failed to create company', {
-      companyName,
-      error: result.error,
-    });
-    return null;
+    return findOrCreate();
   }
 
   /**
@@ -722,45 +740,54 @@ export class ContactRelationService extends BaseService {
       isCurrentValue = false;
     }
 
-    // Step 1: Find and update existing current employment relationships
-    // Only close previous employment if this is a current position
-    if (isCurrentValue) {
-      await this.closePreviousEmployment(contact.id, userId);
-    }
+    const executeRelationChange = async (): Promise<Relation | null> => {
+      // Step 1: Find and update existing current employment relationships
+      // Only close previous employment if this is a current position
+      if (isCurrentValue) {
+        await this.closePreviousEmployment(contact.id, userId);
+      }
 
-    // Step 2: Create new relationship
-    const result = await this.relationshipService.createRelation({
-      from: contact.id,
-      to: company.id,
-      type: 'works_at',
-      properties: {
-        title: jobTitle || '',
-        start_date: startDate || new Date().toISOString(),
-        end_date: isCurrentValue ? undefined : endDate,
-        is_current: isCurrentValue,
-      },
-      userId,
-    });
-
-    if (result.data) {
-      logger.info('Created works_at relationship', {
-        contactId: contact.id,
-        companyId: company.id,
-        relationId: result.data.id,
-        jobTitle: jobTitle || 'N/A',
-        is_current: isCurrentValue,
-        start_date: startDate,
-        end_date: isCurrentValue ? undefined : endDate,
+      // Step 2: Create new relationship
+      const result = await this.relationshipService.createRelation({
+        from: contact.id,
+        to: company.id,
+        type: 'works_at',
+        properties: {
+          title: jobTitle || '',
+          start_date: startDate || new Date().toISOString(),
+          end_date: isCurrentValue ? undefined : endDate,
+          is_current: isCurrentValue,
+        },
+        userId,
       });
-      return result.data;
-    }
 
-    logger.error('Failed to create works_at relationship', {
-      contactId: contact.id,
-      companyId: company.id,
-      error: result.error,
-    });
-    return null;
+      if (result.data) {
+        logger.info('Created works_at relationship', {
+          contactId: contact.id,
+          companyId: company.id,
+          relationId: result.data.id,
+          jobTitle: jobTitle || 'N/A',
+          is_current: isCurrentValue,
+          start_date: startDate,
+          end_date: isCurrentValue ? undefined : endDate,
+        });
+        return result.data;
+      }
+
+      throw new Error(
+        `Failed to create works_at relationship: ${result.error}`
+      );
+    };
+
+    // Wrap in transaction so closePreviousEmployment is rolled back if createRelation fails.
+    // Errors are intentionally NOT caught — they must propagate so the outer createContact
+    // transaction can roll back the contact entity if works_at fails.
+    if (this.transactionManager) {
+      return await this.transactionManager.withTransaction(
+        executeRelationChange
+      );
+    }
+    return await executeRelationChange();
   }
 
   /**

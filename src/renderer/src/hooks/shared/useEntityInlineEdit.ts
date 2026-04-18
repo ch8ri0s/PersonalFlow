@@ -15,6 +15,7 @@
 import React, { useCallback, useRef } from 'react';
 import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
+import { entityDirectClient } from '../../ipc/clients';
 
 /**
  * Field change entry for undo stack
@@ -211,7 +212,7 @@ export function useEntityInlineEdit<T extends { id: string }>(
         const snakeCaseField = toSnakeCase(fieldName);
         const updates = { [snakeCaseField]: sanitizedValue };
 
-        const response = await window.kg.entity.update({
+        const response = await entityDirectClient.update({
           id: entity.id,
           updates,
         });
@@ -319,7 +320,7 @@ export function useEntityInlineEdit<T extends { id: string }>(
       const snakeCaseField = toSnakeCase(lastChange.fieldName);
       const updates = { [snakeCaseField]: lastChange.oldValue };
 
-      const response = await window.kg.entity.update({
+      const response = await entityDirectClient.update({
         id: lastChange.entityId,
         updates,
       });

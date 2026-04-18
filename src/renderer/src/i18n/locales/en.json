@@ -59,7 +59,13 @@
     "unknown": "Unknown",
     "notSet": "Not set",
     "source": "Source",
-    "status": "Status"
+    "status": "Status",
+    "done": "Done"
+  },
+  "aiChat": {
+    "title": "AI Chat",
+    "chatWithRecords": "Chat with your records",
+    "askAnythingPlaceholder": "Ask anything..."
   },
   "notes": {
     "editNote": "Edit note",
@@ -104,6 +110,9 @@
     "clearSearch": "Clear search",
     "searchPlaceholder": "Search contacts...",
     "searchContacts": "Search contacts",
+    "searchSettings": "Search settings",
+    "selectAllContacts": "Select all contacts",
+    "selectContact": "Select contact {{name}}",
     "companyFilterSelected": "Company filter: {{name}}",
     "noResultsFound": "No results found",
     "noResultsMatchSearch": "No results match your search",
@@ -166,7 +175,10 @@
     "nextDuplicateGroup": "Go to next duplicate group",
     "batchReviewSummary": "Batch review summary statistics",
     "finishBatchReview": "Finish batch review and return to list",
-    "importContactsFromCsv": "Import Contacts from CSV"
+    "importContactsFromCsv": "Import Contacts from CSV",
+    "duplicateGroupsList": "Duplicate groups list",
+    "duplicateListPagination": "Duplicate list pagination",
+    "recentActivity": "Recent activity"
   },
   "sidebar": {
     "dashboard": "Dashboard",
@@ -279,7 +291,7 @@
     "title": "Contacts",
     "name": "Name",
     "searchPlaceholder": "Search contacts...",
-    "description": "Description",
+    "description": "Every person record in your workspace in one place",
     "subtitle": "Every person record in your workspace in one place",
     "allContacts": "All Contacts",
     "importContacts": "Import Contacts",
@@ -322,6 +334,7 @@
     "notes": "Notes",
     "noNotes": "No notes yet",
     "loadingNotes": "Loading notes...",
+    "description": "Description",
     "tags": "Tags",
     "lastContacted": "Last Contacted",
     "addNote": "Add Note",
@@ -441,6 +454,7 @@
     "nextCheckDuplicates": "Next: Check for Duplicates",
     "nextDuplicateCheck": "Next: Duplicate Check",
     "nextCompanyEmployment": "Next: Company & Employment",
+    "createContact": "Create Contact",
     "validating": "Validating...",
     "areYouSureDeleteMultiple": "Are you sure you want to delete {{count}} contacts?",
     "contactMethods": "Contact Methods",
@@ -551,7 +565,7 @@
   "companies": {
     "title": "Company Tracking AI Agent",
     "tableTitle": "Companies",
-    "description": "Description",
+    "description": "Automatically extract and organize company information from your contact database using AI-powered analysis.",
     "tableDescription": "Browse and manage all tracked companies in your database.",
     "backToOverview": "Back to Overview",
     "statsOverview": "Stats Overview",
@@ -587,6 +601,7 @@
     "founded": "Founded",
     "linkedinUrl": "LinkedIn",
     "location": "Location",
+    "description": "Description",
     "specialties": "Specialties",
     "information": "Information",
     "contactsTab": "Contacts",
@@ -712,6 +727,7 @@
     "processingCurrentCompany": "Processing {{company}}...",
     "enrichmentCompletedSuccess": "Enrichment completed successfully!",
     "enrichmentFailed": "Enrichment failed",
+    "totalCompanies": "Total Companies",
     "analyzed": "Analyzed",
     "strongHealth": "Strong Health",
     "industries": "Industries",
@@ -778,6 +794,7 @@
     "configurationOptions": "Configuration",
     "autoSyncEnabled": "Auto-sync enabled",
     "configure": "Configure",
+    "viewDetails": "View Details",
     "disconnectTitle": "Disconnect {{name}}?",
     "disconnectDescription": "Are you sure you want to disconnect {{name}}? You can reconnect at any time.",
     "disconnect": "Disconnect",
@@ -927,6 +944,14 @@
       "deduplication": {
         "title": "Deduplication",
         "description": "Configure duplicate detection thresholds"
+      },
+      "mcpServer": {
+        "title": "AI Agent Access (MCP)",
+        "description": "Allow AI agents to read and write contact data via MCP"
+      },
+      "aiProviders": {
+        "title": "AI Providers",
+        "description": "Configure cloud AI providers, API keys, Ollama, and local model"
       }
     },
     "integrationServices": {
@@ -947,6 +972,112 @@
     "appearance": "Appearance",
     "sync": "Synchronization",
     "ai": "AI & Automation",
+    "integrations": "Integrations",
+    "privacy": "Privacy",
+    "about": "About",
+    "language": "Language",
+    "languageDescription": "Select your preferred display language",
+    "theme": "Theme",
+    "lightMode": "Light",
+    "darkMode": "Dark",
+    "systemMode": "System",
+    "themeDescription": "Choose how PersonalFlow appears",
+    "colorPalette": "Color Palette",
+    "colorPaletteDescription": "Choose a color scheme for the interface",
+    "paletteNavy": "Navy",
+    "paletteDefault": "Default",
+    "paletteOcean": "Ocean",
+    "paletteSlate": "Slate",
+    "displayDensity": "Display Density",
+    "displayDensityDescription": "Adjust spacing between interface elements",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "saveSettings": "Save Settings",
+    "settingsSaved": "Settings saved successfully",
+    "errorSavingSettings": "Error saving settings",
+    "enableCloudSync": "Enable Cloud Synchronization",
+    "syncDescription": "Sync your data across devices using cloud storage",
+    "syncFrequency": "Sync Frequency (minutes)",
+    "prompts": {
+      "resetSuccess": "Prompts reset to defaults successfully",
+      "resetError": "Failed to reset prompts"
+    },
+    "enableAI": "Enable AI Features",
+    "aiDescription": "Use AI to enhance your contact management",
+    "aiProvider": "AI Provider",
+    "localModel": "Local Model",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic Claude",
+    "useLocalModel": "Use Local Model",
+    "localModelDescription": "Run AI directly on your device with no data sharing",
+    "apiKey": "API Key",
+    "apiKeyDescription": "Your API key is stored locally and never shared",
+    "clearModelCache": "Clear Model Cache",
+    "availableModels": "Available Models",
+    "tabs": {
+      "general": "General",
+      "profile": "Profile",
+      "privacy": "Privacy",
+      "integrations": "Integrations",
+      "ai": "AI & Automation",
+      "aiProviders": "AI Providers",
+      "sync": "Synchronization",
+      "analytics": "Analytics"
+    },
+    "profile": {
+      "title": "User Profile",
+      "description": "Manage your profile information",
+      "name": "Display Name",
+      "namePlaceholder": "Enter your name",
+      "email": "Email",
+      "emailPlaceholder": "Enter your email",
+      "emailNote": "Your email is stored locally and never transmitted",
+      "defaultName": "User",
+      "noEmail": "No email set",
+      "changeAvatar": "Change avatar",
+      "saving": "Saving..."
+    },
+    "tablePagination": "Table Pagination",
+    "tablePaginationDescription": "Number of items per page in tables",
+    "applicationSettings": "Application Settings",
+    "customizePreferences": "Customize your application preferences",
+    "aiSettings": "AI & Automation Settings",
+    "modelSelection": "Model Selection",
+    "apiConfiguration": "API Configuration",
+    "modelCache": "Model Cache",
+    "clearCache": "Clear Cache",
+    "cacheCleared": "Cache cleared successfully",
+    "privacySettings": "Privacy Settings",
+    "dataCollection": "Data Collection",
+    "consentManagement": "Consent Management",
+    "consentManagementDescription": "Control which integrations can access your data. Each integration requires explicit consent.",
+    "consentGmailLabel": "Gmail Integration",
+    "consentGmailDescription": "Allow PersonalFlow to access your Gmail data for contact discovery and email intelligence.",
+    "consentMacContactsLabel": "Mac Contacts",
+    "consentMacContactsDescription": "Allow PersonalFlow to sync with your macOS Contacts app.",
+    "consentLinkedInLabel": "LinkedIn Integration",
+    "consentLinkedInDescription": "Allow PersonalFlow to access your LinkedIn connections for professional network enrichment.",
+    "consentGrantedAt": "Enabled on {{date}}",
+    "consentRevokeTitle": "Revoke Integration Consent",
+    "consentRevokeDescription": "Are you sure you want to revoke consent for {{integration}}? Features that depend on this integration will stop working.",
+    "consentRevokeConfirm": "Revoke Consent",
+    "consentRequiredTitle": "Integration Consent Required",
+    "consentRequiredMessage": "This feature requires {{integration}} integration. Would you like to enable it?",
+    "consentEnableNow": "Enable Now",
+    "syncSettings": "Synchronization Settings",
+    "cloudSync": "Cloud Sync",
+    "syncInterval": "Sync Interval",
+    "lastSync": "Last Sync",
+    "integrations": "Integrations",
+    "linkedInIntegration": "LinkedIn Integration",
+    "linkedinExtension": {
+      "openExtensionFolder": "Open Extension Folder",
+      "extensionDescription": "Capture LinkedIn profiles while browsing",
+      "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
+      "extensionConnected": "Extension Connected",
+      "sideloadingGuide": "Chrome extension sideloading guide"
+    },
+    "gmailHelp": "Gmail connection guide",
     "integrations": {
       "macContacts": {
         "title": "Apple Contacts",
@@ -1119,110 +1250,24 @@
             "bio": "Bio / Notes"
           }
         }
+      },
+      "mcp": {
+        "title": "AI Agent Access (MCP)",
+        "description": "Allow AI agents to read and write your contact data through the Model Context Protocol.",
+        "dataAccess": "AI agents can create, read, update, and search contacts, companies, relationships, and observations in your Knowledge Graph.",
+        "enableConfirmation": "AI agents can now read and write contact data via MCP. Start the MCP server to connect AI tools.",
+        "disableNote": "MCP access has been revoked. Any running MCP server process must be restarted for this to take effect.",
+        "configTitle": "MCP Configuration",
+        "binaryPath": "Server Binary",
+        "dbPath": "Database Path",
+        "mcpJsonTitle": "Claude Code Configuration",
+        "mcpJsonHint": "Add this to your Claude Code mcp.json or .mcp.json file:",
+        "copyButton": "Copy",
+        "copiedMessage": "Copied to clipboard",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "toggleLabel": "Enable AI agent access via MCP"
       }
-    },
-    "privacy": "Privacy",
-    "about": "About",
-    "language": "Language",
-    "languageDescription": "Select your preferred display language",
-    "theme": "Theme",
-    "lightMode": "Light",
-    "darkMode": "Dark",
-    "systemMode": "System",
-    "themeDescription": "Choose how PersonalFlow appears",
-    "colorPalette": "Color Palette",
-    "colorPaletteDescription": "Choose a color scheme for the interface",
-    "paletteNavy": "Navy",
-    "paletteDefault": "Default",
-    "paletteOcean": "Ocean",
-    "paletteSlate": "Slate",
-    "displayDensity": "Display Density",
-    "displayDensityDescription": "Adjust spacing between interface elements",
-    "comfortable": "Comfortable",
-    "compact": "Compact",
-    "saveSettings": "Save Settings",
-    "settingsSaved": "Settings saved successfully",
-    "errorSavingSettings": "Error saving settings",
-    "enableCloudSync": "Enable Cloud Synchronization",
-    "syncDescription": "Sync your data across devices using cloud storage",
-    "syncFrequency": "Sync Frequency (minutes)",
-    "prompts": {
-      "resetSuccess": "Prompts reset to defaults successfully",
-      "resetError": "Failed to reset prompts"
-    },
-    "enableAI": "Enable AI Features",
-    "aiDescription": "Use AI to enhance your contact management",
-    "aiProvider": "AI Provider",
-    "localModel": "Local Model",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic Claude",
-    "useLocalModel": "Use Local Model",
-    "localModelDescription": "Run AI directly on your device with no data sharing",
-    "apiKey": "API Key",
-    "apiKeyDescription": "Your API key is stored locally and never shared",
-    "clearModelCache": "Clear Model Cache",
-    "availableModels": "Available Models",
-    "tabs": {
-      "general": "General",
-      "profile": "Profile",
-      "privacy": "Privacy",
-      "integrations": "Integrations",
-      "ai": "AI & Automation",
-      "sync": "Synchronization",
-      "analytics": "Analytics"
-    },
-    "profile": {
-      "title": "User Profile",
-      "description": "Manage your profile information",
-      "name": "Display Name",
-      "namePlaceholder": "Enter your name",
-      "email": "Email",
-      "emailPlaceholder": "Enter your email",
-      "emailNote": "Your email is stored locally and never transmitted",
-      "defaultName": "User",
-      "noEmail": "No email set",
-      "changeAvatar": "Change avatar",
-      "saving": "Saving..."
-    },
-    "tablePagination": "Table Pagination",
-    "tablePaginationDescription": "Number of items per page in tables",
-    "applicationSettings": "Application Settings",
-    "customizePreferences": "Customize your application preferences",
-    "aiSettings": "AI & Automation Settings",
-    "modelSelection": "Model Selection",
-    "apiConfiguration": "API Configuration",
-    "modelCache": "Model Cache",
-    "clearCache": "Clear Cache",
-    "cacheCleared": "Cache cleared successfully",
-    "privacySettings": "Privacy Settings",
-    "dataCollection": "Data Collection",
-    "consentManagement": "Consent Management",
-    "consentManagementDescription": "Control which integrations can access your data. Each integration requires explicit consent.",
-    "consentGmailLabel": "Gmail Integration",
-    "consentGmailDescription": "Allow PersonalFlow to access your Gmail data for contact discovery and email intelligence.",
-    "consentMacContactsLabel": "Mac Contacts",
-    "consentMacContactsDescription": "Allow PersonalFlow to sync with your macOS Contacts app.",
-    "consentLinkedInLabel": "LinkedIn Integration",
-    "consentLinkedInDescription": "Allow PersonalFlow to access your LinkedIn connections for professional network enrichment.",
-    "consentGrantedAt": "Enabled on {{date}}",
-    "consentRevokeTitle": "Revoke Integration Consent",
-    "consentRevokeDescription": "Are you sure you want to revoke consent for {{integration}}? Features that depend on this integration will stop working.",
-    "consentRevokeConfirm": "Revoke Consent",
-    "consentRequiredTitle": "Integration Consent Required",
-    "consentRequiredMessage": "This feature requires {{integration}} integration. Would you like to enable it?",
-    "consentEnableNow": "Enable Now",
-    "syncSettings": "Synchronization Settings",
-    "cloudSync": "Cloud Sync",
-    "syncInterval": "Sync Interval",
-    "lastSync": "Last Sync",
-    "linkedInIntegration": "LinkedIn Integration",
-    "linkedinExtension": {
-      "openExtensionFolder": "Open Extension Folder",
-      "sideloadInstructions": "Load the extension in your browser via chrome://extensions → Load unpacked",
-      "extensionDescription": "Capture LinkedIn profiles while browsing",
-      "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
-      "extensionConnected": "Extension Connected",
-      "checkConnection": "Check Connection"
     },
     "connected": "Connected",
     "notConnected": "Not Connected",
@@ -1331,6 +1376,7 @@
     "copyPath": "Copy Path",
     "pathCopied": "Path copied to clipboard",
     "refresh": "Refresh",
+    "dismiss": "Dismiss",
     "databaseInfoError": "Failed to load database information",
     "notesPath": "Notes Storage Location",
     "notesPathDescription": "Where your markdown notes are stored on disk",
@@ -1439,6 +1485,7 @@
     "telemetry.description": "Control anonymous usage data collection",
     "telemetry.toggleLabel": "Share anonymous usage analytics",
     "telemetry.toggleDescription": "Help improve PersonalFLOW by sharing anonymous usage data. This is completely optional and disabled by default.",
+
     "telemetry.changeAnytime": "You can change this setting at any time.",
     "telemetry.whatIsCollected": "What data is collected",
     "telemetry.enableConfirmTitle": "Enable Usage Analytics",
@@ -1492,7 +1539,103 @@
     "savedDescription": "Your preferences have been updated successfully",
     "saveFailed": "Failed to save settings",
     "loadFailed": "Failed to load settings",
-    "unexpectedError": "An unexpected error occurred"
+    "unexpectedError": "An unexpected error occurred",
+    "aiProviders": {
+      "title": "AI Providers",
+      "description": "Configure AI providers and manage model access",
+      "tierStatus": {
+        "title": "AI Provider Status",
+        "inAppSlm": "In-App SLM",
+        "ollama": "Ollama (Local)",
+        "cloud": "Cloud Providers",
+        "alwaysOn": "Always on",
+        "detected": "Connected",
+        "notDetected": "Not detected",
+        "configured": "Configured",
+        "notConfigured": "Not configured"
+      },
+      "ollama": {
+        "title": "Ollama",
+        "description": "Local AI inference via Ollama",
+        "running": "Running",
+        "notRunning": "Not running",
+        "availableModels": "Available models",
+        "helpLink": "Install Ollama",
+        "checking": "Checking..."
+      },
+      "cloud": {
+        "title": "Cloud AI Providers",
+        "description": "Connect to cloud AI services for enhanced capabilities",
+        "anthropic": "Anthropic (Claude)",
+        "openai": "OpenAI",
+        "mistral": "Mistral AI",
+        "apiKeyPlaceholder": "Enter API key...",
+        "testConnection": "Test Connection",
+        "testing": "Testing...",
+        "connected": "Connected",
+        "connectionFailed": "Connection failed",
+        "modelName": "Model: {{model}}",
+        "saveKey": "Save Key",
+        "deleteKey": "Delete Key",
+        "keyConfigured": "API key configured",
+        "keyNotConfigured": "No API key",
+        "showKey": "Show API key",
+        "hideKey": "Hide API key",
+        "keySaved": "API key saved securely",
+        "keyDeleted": "API key removed",
+        "keySecureNote": "API keys are stored in your system keychain and never sent to the renderer."
+      },
+      "consent": {
+        "title": "Enable Cloud AI",
+        "description": "When Cloud AI is enabled, text generation prompts (not your contact data) may be sent to third-party AI providers. Contact data (names, emails, phones) is NEVER sent unless you explicitly configure it.",
+        "enableLabel": "Cloud AI",
+        "confirm": "I understand, enable Cloud AI",
+        "cancel": "Cancel",
+        "enabled": "Cloud AI enabled",
+        "disabled": "Cloud AI disabled",
+        "revokedMessage": "Cloud AI consent revoked. No data will be sent to cloud providers."
+      },
+      "usage": {
+        "title": "Token Usage",
+        "description": "Cumulative token usage per cloud provider",
+        "promptTokens": "Prompt tokens",
+        "completionTokens": "Completion tokens",
+        "totalTokens": "Total tokens",
+        "resetUsage": "Reset Usage",
+        "usageReset": "Usage counters reset",
+        "lastReset": "Last reset: {{date}}",
+        "noUsage": "No usage recorded"
+      },
+      "localModel": {
+        "title": "In-App SLM (Gemma-3-1b)",
+        "description": "Bundled local model for offline AI features",
+        "installed": "Installed",
+        "notInstalled": "Not installed (deleted)",
+        "modelId": "Model",
+        "diskSize": "Disk usage",
+        "deleteButton": "Delete local model",
+        "redownloadButton": "Re-download",
+        "deleteDisabledTooltip": "Configure Ollama or a cloud provider with consent before deleting the local model",
+        "deleteConfirmTitle": "Delete Local Model?",
+        "deleteConfirmDescription": "This will free {{size}} of disk space. The app will rely exclusively on {{fallback}} for AI features (entity extraction, deduplication, natural-language query). If {{fallback}} becomes unreachable, AI features will be disabled until you restore the provider or re-download the local model.",
+        "deleteConfirmButton": "Delete local model",
+        "deleting": "Deleting...",
+        "deleted": "Local model deleted — {{size}} reclaimed",
+        "deleteFailed": "Failed to delete local model",
+        "deleteBlockedNoFallback": "Cannot delete: no external provider available",
+        "downloading": "Downloading...",
+        "downloadProgress": "{{percent}}% ({{downloaded}} / {{total}})",
+        "downloadComplete": "Model re-downloaded successfully",
+        "downloadFailed": "Download failed"
+      },
+      "errors": {
+        "saveKeyFailed": "Failed to save API key",
+        "deleteKeyFailed": "Failed to delete API key",
+        "consentUpdateFailed": "Failed to update consent",
+        "consentSaveFailed": "Failed to save consent",
+        "resetUsageFailed": "Failed to reset usage"
+      }
+    }
   },
   "updates": {
     "availableTitle": "Update Available",
@@ -1541,7 +1684,8 @@
     "noContactsFound": "No contacts found",
     "confirmDelete": "Are you sure you want to delete this contact?",
     "operationCancelled": "Operation cancelled",
-    "viewAll": "View All"
+    "viewAll": "View All",
+    "noRecentActivity": "No recent activity"
   },
   "tooltips": {
     "dashboard": "Your high-level overview and quick stats",
@@ -1567,6 +1711,7 @@
     "colleagues": "Colleagues",
     "managerOf": "Manager of",
     "reportsTo": "Reports to",
+    "tags": "Tags",
     "interactedWith": "Interacted with",
     "degree": "degree",
     "degrees": "degrees",
@@ -1735,6 +1880,7 @@
     "contactsScannedCount": "{{count}} contacts scanned",
     "scanForDuplicates": "Scan",
     "scanningDuplicates": "Scanning...",
+    "loadingDuplicates": "Loading duplicates...",
     "contactsAnalyzedCount": "{{count}} contacts analyzed",
     "noDuplicateContactsFound": "No duplicate contacts found",
     "foundDuplicates": "Found {{count}} potential duplicate{{s}}",
@@ -1765,7 +1911,78 @@
     "smartMerge": "Smart Merge",
     "mergeWarning": "This action cannot be undone. The duplicate contact will be permanently removed.",
     "merging": "Merging...",
-    "confirmMerge": "Confirm Merge"
+    "confirmMerge": "Confirm Merge",
+    "recommendations": {
+      "title": "Smart Recommendations",
+      "errorTitle": "Recommendations Error",
+      "analyzing": "Analyzing your network for recommendations...",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "newConnections": "New Connections ({{count}})",
+      "followUps": "Follow Ups ({{count}})",
+      "noRecommendations": "No recommendations available",
+      "noRecommendationsDesc": "We'll analyze your network and suggest new connections soon.",
+      "atCompany": "at {{company}}",
+      "match": "match",
+      "whyConnect": "Why connect",
+      "mutualConnections": "Mutual connections",
+      "more": "more",
+      "howToConnect": "How to connect",
+      "effort": "effort",
+      "contacted": "Contacted",
+      "contact": "Contact",
+      "connected": "Connected",
+      "connect": "Connect",
+      "dismiss": "Dismiss"
+    },
+    "engagement": {
+      "allCaughtUp": "All caught up!",
+      "noSuggestions": "No follow-up suggestions at the moment.",
+      "urgency": "urgency",
+      "lastContact": "Last contact: {{days}} days ago"
+    },
+    "tagging": {
+      "smartTagging": "Smart Tagging",
+      "smartSuggestions": "Smart Tagging Suggestions",
+      "analyzing": "Analyzing content for tag suggestions...",
+      "error": "Tagging Error",
+      "retryAnalysis": "Retry Analysis",
+      "reanalyze": "Re-analyze",
+      "selectedCount": "Selected Tags ({{count}})",
+      "applyAll": "Apply All",
+      "moreCount": "+{{count}} more",
+      "searchPlaceholder": "Search tags...",
+      "createCustomPlaceholder": "Create custom tag...",
+      "allCategories": "All Categories",
+      "skills": "Skills",
+      "industry": "Industry",
+      "role": "Role",
+      "interest": "Interest",
+      "relationship": "Relationship",
+      "aiSuggestions": "AI Suggestions ({{count}})",
+      "clusters": "Clusters ({{count}})",
+      "popular": "Popular",
+      "noSuggestions": "No suggestions available",
+      "adjustFilters": "Try adjusting your search or category filter.",
+      "confidencePercent": "{{value}}% confidence",
+      "added": "Added",
+      "whySuggested": "Why suggested",
+      "evidence": "Evidence",
+      "context": "Context",
+      "usedByContacts": "Used by {{count}} contacts",
+      "trendingUp": "Trending up",
+      "declining": "Declining",
+      "alsoTagged": "Also tagged",
+      "moreContacts": "+{{count}} more",
+      "relatedPercent": "{{value}}% related",
+      "contactCount": "{{count}} contacts"
+    },
+    "nlQuery": {
+      "noProvider": "Natural language query requires a local LLM (Ollama) or cloud AI provider. Configure in Settings > AI Providers.",
+      "parseError": "I couldn't understand that query — try rephrasing.",
+      "processing": "Understanding your question...",
+      "modeLabel": "AI Query"
+    }
   },
   "duplicates": {
     "title": "Duplicates",
@@ -1841,6 +2058,9 @@
       "groupsFound_one": "{{count}} duplicate group found",
       "groupsFound_other": "{{count}} duplicate groups found",
       "showingRange": "Showing {{start}} to {{end}} of {{total}}"
+    },
+    "aria": {
+      "groupsList": "Duplicate groups list"
     },
     "comparison": {
       "title": "Compare Duplicates",
@@ -1993,7 +2213,8 @@
       "merge": "Merge",
       "allReviewed": "All Duplicates Reviewed",
       "summary": "{{merges}} merges, {{skipped}} skipped",
-      "empty": "(empty)"
+      "empty": "(empty)",
+      "moreFields": "+{{count}} more"
     },
     "mergeDialog": {
       "title": "Potential Duplicate Contact Detected",
@@ -2086,7 +2307,26 @@
     "updateExistingContacts": "Update Existing Contacts",
     "createAnyway": "Create Anyway (Not Recommended)",
     "createCompanies": "Create Companies:",
-    "loadingGmailSuggestions": "Loading Gmail suggestions..."
+    "loadingGmailSuggestions": "Loading Gmail suggestions...",
+    "pageTitle": "Import Contacts from CSV",
+    "pageDescription": "Upload a CSV file and map columns to import contacts",
+    "backToContacts": "Back to Contacts",
+    "viewHistory": "View History",
+    "stepUpload": "Upload CSV",
+    "stepMapping": "Map Columns",
+    "stepValidation": "Validate Data",
+    "stepConfigure": "Configure",
+    "stepImport": "Import",
+    "uploadCsvFile": "Upload CSV File",
+    "uploadFailed": "Upload failed: {{message}}",
+    "mappingFailed": "Failed to save mappings: {{message}}",
+    "validationFailed": "Validation failed: {{message}}",
+    "errorReportDownloaded": "Error report downloaded successfully!",
+    "errorReportFailed": "Failed to download error report: {{message}}",
+    "importOptions": "Import Options",
+    "importOptionsDescription": "Configure how your contacts should be imported",
+    "back": "Back",
+    "startImport": "Start Import"
   },
   "analytics": {
     "totalSyncs": "Total Syncs",
@@ -2506,6 +2746,10 @@
     "selectAll": "Select All",
     "deselectAll": "Deselect All",
     "fieldsSelected": "{{count}} of {{total}} fields selected",
+    "scopeLabel": "Contacts to Export",
+    "scopeAll": "All Contacts",
+    "scopeFiltered": "Current Filter",
+    "scopeSelected": "Selected Contacts",
     "exportButton": "Export {{count}} contact(s)",
     "exporting": "Exporting contacts...",
     "progressDetail": "{{current}} of {{total}} contacts",
@@ -2513,6 +2757,12 @@
     "successDetail": "Successfully exported {{count}} contact(s) as {{format}}.",
     "errorTitle": "Export Failed",
     "retry": "Retry",
+    "overLimitHint": "Reduce your selection to {{max}} contacts or fewer.",
+    "filterLimitationNote": "Note: only the text search is applied — the company filter is not included in the exported set.",
+    "error": {
+      "noContacts": "No contacts to export.",
+      "tooMany": "Cannot export {{count}} contacts. Maximum is {{max}} per export."
+    },
     "category": {
       "basic": "Basic Info",
       "contact": "Contact Details",
@@ -2529,6 +2779,7 @@
   },
   "activity": {
     "title": "Activity",
+    "activeCount": "{{count}} active",
     "viewAll": "View all activity",
     "cancel": "Cancel",
     "retry": "Retry",
@@ -2658,14 +2909,7 @@
       "expand": "Expand sidebar",
       "degree1Label": "Level 1",
       "degree2Label": "Level 2",
-      "degree3Label": "Level 3",
-      "minConnectionsLabel": "Min Connections",
-      "minConn0Label": "All",
-      "minConn1Label": "1+",
-      "minConn2Label": "2+",
-      "minConn0Desc": "Show all nodes, including isolated ones",
-      "minConn1Desc": "Show nodes with at least 1 connection",
-      "minConn2Desc": "Show nodes with 2 or more connections"
+      "degree3Label": "Level 3"
     },
     "legend": {
       "title": "Entity Types",
@@ -2675,9 +2919,24 @@
       "worksAtCurrent": "Works at (current)",
       "worksAtFormer": "Works at (former)",
       "taggedWith": "Tagged with",
-      "social": "Social / knows",
+      "social": "Knows / Social",
       "bridge": "Bridge contact",
-      "community": "Community"
+      "community": "Community halo"
+    },
+    "hint": {
+      "expandInstruction": "Click any contact to explore their connections",
+      "dismiss": "Dismiss hint"
+    },
+    "details": {
+      "close": "Close details"
+    },
+    "controls": {
+      "resetToSeed": "Reset to seed view",
+      "hideLabels": "Hide labels",
+      "showLabels": "Show labels"
+    },
+    "warning": {
+      "largeGraph": "Large graph — performance may vary"
     },
     "help": {
       "title": "Graph Help",
@@ -2708,24 +2967,7 @@
       "delete": "Delete"
     },
     "nodeDetails": {
-      "connections": "Connections ({{count}})",
-      "bridgeContact": "Bridge contact",
-      "connectsCommunities": "Connects {{count}} communities"
-    },
-    "hint": {
-      "expandInstruction": "Click any contact to explore their connections",
-      "dismiss": "Dismiss hint"
-    },
-    "details": {
-      "close": "Close details"
-    },
-    "controls": {
-      "resetToSeed": "Reset to seed view",
-      "hideLabels": "Hide labels",
-      "showLabels": "Show labels"
-    },
-    "warning": {
-      "largeGraph": "Large graph — performance may vary"
+      "connections": "Connections ({{count}})"
     }
   },
   "onboarding": {
@@ -2903,7 +3145,7 @@
     "nextPage": "Next page",
     "lastPage": "Last page",
     "goToPage": "Go to page",
-    "showingRange": "{{start}}–{{end}} of {{total}}",
+    "showingRange": "{{start}}\u2013{{end}} of {{total}}",
     "perPage": "{{count}} per page"
   },
   "contactIntelligence": {
@@ -2912,5 +3154,39 @@
       "noData": "No enhancement data",
       "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
+  },
+  "hardware": {
+    "settingsTitle": "AI Hardware",
+    "settingsDescription": "Hardware compatibility assessment for local AI inference",
+    "verdict": "Compatibility",
+    "verdictLocalCapable": "Local AI Ready",
+    "verdictOllamaRecommended": "Ollama Recommended",
+    "verdictAiLimited": "Limited",
+    "ram": "RAM",
+    "cpu": "CPU",
+    "gpu": "GPU",
+    "platform": "Platform",
+    "detected": "Detected",
+    "notDetected": "Not detected",
+    "loading": "Checking hardware...",
+    "noProfile": "Hardware assessment has not been run yet.",
+    "runCheck": "Run Hardware Check",
+    "rerunCheck": "Re-run Check",
+    "ollamaRecommendedTitle": "For best AI performance, install Ollama",
+    "ollamaExplanation": "Your hardware works best with Ollama for AI features. Ollama runs models more efficiently using your system's native GPU acceleration.",
+    "downloadOllama": "Download Ollama",
+    "learnMore": "Learn more",
+    "showLess": "Show less",
+    "dismissRecommendation": "Dismiss recommendation",
+    "ollamaStatus": "Ollama",
+    "ollamaRunning": "Running",
+    "ollamaNotDetected": "Not detected",
+    "rerunError": "Hardware check failed. Please try again.",
+    "errorServiceUnavailable": "Settings service is not ready yet. Please wait a moment and try again.",
+    "errorDetectionFailed": "Hardware detection failed. Your system configuration may not be supported.",
+    "errorPersistFailed": "Hardware was detected but the result could not be saved. Check database access.",
+    "errorRateLimited": "Too many requests. Please wait a minute before trying again.",
+    "canirunLink": "Check on CanIRun.ai",
+    "canirunTooltip": "See detailed hardware compatibility for our AI model"
   }
 }

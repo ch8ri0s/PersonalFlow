@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { entityDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface UseEntityNavigationProps {
@@ -44,7 +45,7 @@ export const useEntityNavigation = ({
 
       setIsLoading(true);
       try {
-        const response = await window.kg.entity.navigation({
+        const response = await entityDirectClient.navigation({
           currentId: currentEntityId,
           type: entityType,
         });

@@ -52,6 +52,7 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'navigation:',
   'export:',
   'activity:',
+  'metrics:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
@@ -76,14 +77,20 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'download-progress',
   'data-changed',
   'linkedin:profileCandidates',
+  'linkedin:progress',
+  'linkedin:debug',
+  'linkedin:contact-imported',
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',
-  'linkedin:contact-imported',
+  'ai:hardware-recommendation',
+  'company:bulkEnrichmentProgress',
 ]);
+
+const VALID_EVENT_CHANNEL_PREFIXES = ['datasource:'] as const;
 
 function isAllowedChannel(channel: string): boolean {
   if (!channel || typeof channel !== 'string') return false;
@@ -96,7 +103,11 @@ function isAllowedChannel(channel: string): boolean {
 
 function isValidEventChannel(channel: string): boolean {
   if (!channel || typeof channel !== 'string') return false;
-  return VALID_EVENT_CHANNELS.has(channel);
+  if (VALID_EVENT_CHANNELS.has(channel)) return true;
+  for (const prefix of VALID_EVENT_CHANNEL_PREFIXES) {
+    if (channel.startsWith(prefix)) return true;
+  }
+  return false;
 }
 
 /* eslint-disable no-console */
@@ -190,10 +201,11 @@ const relationAPI = {
       entity_id: entityId,
       ...options,
     }),
-  network: (entityId: string, degrees?: number) =>
+  network: (entityId: string, degrees?: number, relationTypes?: string[]) =>
     ipcRenderer.invoke('kg:relation:network', {
       entity_id: entityId,
       depth: degrees,
+      relation_types: relationTypes,
     }),
   query: (params: {
     from_entity_id?: string | string[];
@@ -224,9 +236,12 @@ const searchAPI = {
   byPhone: (phone: string) =>
     ipcRenderer.invoke('kg:search:byPhone', { phone }),
   duplicates: (entityId: string) =>
-    ipcRenderer.invoke('kg:search:duplicates', { entityId }),
+    ipcRenderer.invoke('kg:search:duplicates', { entity_id: entityId }),
   fullText: (query: string, entityTypes?: string[]) =>
-    ipcRenderer.invoke('kg:search:fullText', { query, entityTypes }),
+    ipcRenderer.invoke('kg:search:fullText', {
+      query,
+      entity_types: entityTypes,
+    }),
   companyDashboard: (params?: {
     search?: string;
     industry?: string;
@@ -234,13 +249,26 @@ const searchAPI = {
     offset?: number;
     orderBy?: string;
     orderDirection?: string;
-  }) => ipcRenderer.invoke('kg:search:companyDashboard', params || {}),
+  }) =>
+    ipcRenderer.invoke(
+      'kg:search:companyDashboard',
+      params
+        ? {
+            search: params.search,
+            industry: params.industry,
+            limit: params.limit,
+            offset: params.offset,
+            order_by: params.orderBy,
+            order_direction: params.orderDirection,
+          }
+        : {}
+    ),
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) =>
     ipcRenderer.invoke('kg:search:findPath', {
-      fromEntityId,
-      toEntityId,
-      maxDepth: maxDepth ?? 3,
+      from_entity_id: fromEntityId,
+      to_entity_id: toEntityId,
+      max_depth: maxDepth ?? 3,
     }),
   // Story 3-7: Find all paths between two entities (alternate paths)
   findAllPaths: (
@@ -250,14 +278,16 @@ const searchAPI = {
     maxPaths?: number
   ) =>
     ipcRenderer.invoke('kg:search:findAllPaths', {
-      fromEntityId,
-      toEntityId,
-      maxDepth: maxDepth ?? 6,
-      maxPaths: maxPaths ?? 5,
+      from_entity_id: fromEntityId,
+      to_entity_id: toEntityId,
+      max_depth: maxDepth ?? 6,
+      max_paths: maxPaths ?? 5,
     }),
   // Story 3-6: Get connection degree counts (1st, 2nd, 3rd degree)
   getConnectionDegrees: (entityId: string) =>
-    ipcRenderer.invoke('kg:search:getConnectionDegrees', { entityId }),
+    ipcRenderer.invoke('kg:search:getConnectionDegrees', {
+      entity_id: entityId,
+    }),
   // Story 3-6: Get connections at specific degree with via info
   getConnectionsByDegree: (
     entityId: string,
@@ -265,7 +295,7 @@ const searchAPI = {
     options?: { limit?: number; offset?: number }
   ) =>
     ipcRenderer.invoke('kg:search:getConnectionsByDegree', {
-      entityId,
+      entity_id: entityId,
       degree,
       limit: options?.limit ?? 20,
       offset: options?.offset ?? 0,
@@ -301,7 +331,18 @@ const workflowAPI = {
       type?: string;
     }>;
     user_id?: string;
-  }) => ipcRenderer.invoke('kg:workflow:updateContact', params),
+  }) =>
+    ipcRenderer.invoke('kg:workflow:updateContact', {
+      contact_id: params.contactId,
+      contact_data: params.contact_data,
+      add_emails: params.add_emails,
+      remove_emails: params.remove_emails,
+      update_emails: params.update_emails,
+      add_phones: params.add_phones,
+      remove_phones: params.remove_phones,
+      update_phones: params.update_phones,
+      user_id: params.user_id,
+    }),
   mergeEntities: (params: {
     primaryEntityId: string;
     duplicateEntityIds: string[];
@@ -319,7 +360,10 @@ const intelligenceAPI = {
   generateText: (prompt: string, options?: any) =>
     ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
   enrichEntity: (entityId: string, options?: any) =>
-    ipcRenderer.invoke('kg:intelligence:enrichEntity', { entityId, options }),
+    ipcRenderer.invoke('kg:intelligence:enrichEntity', {
+      entity_id: entityId,
+      options,
+    }),
   extractEntities: (text: string, options?: any) =>
     ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
   generateEmbedding: (text: string) =>
@@ -349,6 +393,8 @@ const intelligenceAPI = {
   embeddingResult: (params: { request_id: string }) =>
     ipcRenderer.invoke('kg:intelligence:embedding:result', params),
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
+  nlQuery: (query: string) =>
+    ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
 };
 
 const settingsAPI = {

@@ -102,7 +102,7 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({ onClose }) => {
       <div className="h-[52px] flex items-center justify-between px-4 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-purple-500" />
-          <span className="font-semibold text-sm">AI Chat</span>
+          <span className="font-semibold text-sm">{t('aiChat.title')}</span>
         </div>
         <button
           onClick={onClose}
@@ -116,8 +116,8 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({ onClose }) => {
       {/* Body — centered placeholder */}
       <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground px-6">
         <Sparkles className="h-10 w-10 text-purple-500/40" />
-        <p className="text-sm font-medium">Chat with your records</p>
-        <p className="text-xs">Coming soon</p>
+        <p className="text-sm font-medium">{t('aiChat.chatWithRecords')}</p>
+        <p className="text-xs">{t('common.comingSoon')}</p>
       </div>
 
       {/* Footer — visual-only input */}
@@ -126,7 +126,7 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({ onClose }) => {
           <input
             type="text"
             disabled
-            placeholder="Ask anything..."
+            placeholder={t('aiChat.askAnythingPlaceholder')}
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed"
           />
           <button

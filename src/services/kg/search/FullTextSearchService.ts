@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -21,8 +21,8 @@ export interface SearchResult<T = Entity> {
 export class FullTextSearchService extends BaseService {
   private stmtCache: Map<string, any> = new Map();
 
-  constructor(db: DatabaseService) {
-    super('FullTextSearchService', db);
+  constructor(db: IDatabaseAccess) {
+    super('FullTextSearchService', db as any);
   }
 
   protected async initializeService(): Promise<void> {
@@ -63,7 +63,56 @@ export class FullTextSearchService extends BaseService {
   }
 
   /**
-   * Full-text search using SQLite FTS5
+   * Sanitize a query string for FTS5 MATCH syntax.
+   * Wraps each token in double quotes to avoid FTS5 operator interpretation
+   * (e.g. `-`, `OR`, `AND`, `NOT`, `*`, parentheses).
+   */
+  private sanitizeFtsQuery(query: string): string {
+    const trimmed = query.trim();
+    if (!trimmed) return '';
+
+    // Split into tokens and quote each one so FTS5 treats them as literals.
+    // Escape any embedded double-quotes within each token.
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    return tokens.map((token) => `"${token.replace(/"/g, '""')}"`).join(' ');
+  }
+
+  /**
+   * LIKE-based fallback search when FTS is unavailable or fails.
+   * Searches entity name and properties with case-insensitive LIKE.
+   */
+  private likeFallbackSearch(
+    query: string,
+    entityTypes?: EntityType[]
+  ): SearchResult[] {
+    const pattern = `%${query}%`;
+
+    let sql = `
+      SELECT * FROM entities
+      WHERE is_current = 1
+        AND (name LIKE ? COLLATE NOCASE OR properties LIKE ? COLLATE NOCASE)
+    `;
+
+    const params: any[] = [pattern, pattern];
+
+    if (entityTypes && entityTypes.length > 0) {
+      sql += ` AND type IN (${entityTypes.map(() => '?').join(',')})`;
+      params.push(...entityTypes);
+    }
+
+    sql += ` ORDER BY name COLLATE NOCASE LIMIT 50`;
+
+    const stmt = this.prepare(sql);
+    const rows = stmt.all(...params) as any[];
+
+    return rows.map((row) => ({
+      entity: this.rowToEntity(row),
+      score: 0,
+    }));
+  }
+
+  /**
+   * Full-text search using SQLite FTS5 with LIKE fallback
    */
   async fullTextSearch(
     query: string,
@@ -71,7 +120,7 @@ export class FullTextSearchService extends BaseService {
   ): Promise<ServiceResult<SearchResult[]>> {
     return safeExecute(
       async () => {
-        // Check if FTS table exists and is populated
+        // Check if FTS table exists
         const ftsExists = this.db!.db.prepare(
           `
         SELECT name FROM sqlite_master
@@ -80,35 +129,50 @@ export class FullTextSearchService extends BaseService {
         ).get();
 
         if (!ftsExists) {
-          // Fall back to regular search if FTS not available
-          logger.warn('FTS table not available, returning empty results');
+          logger.warn('FTS table not available, falling back to LIKE search');
+          return this.likeFallbackSearch(query, entityTypes);
+        }
+
+        // Sanitize query for FTS5 MATCH syntax
+        const ftsQuery = this.sanitizeFtsQuery(query);
+        if (!ftsQuery) {
           return [];
         }
 
-        let sql = `
-        SELECT e.*, f.rank
-        FROM entities_fts f
-        JOIN entities e ON e.id = f.id
-        WHERE entities_fts MATCH ?
-          AND e.is_current = 1
-      `;
+        try {
+          let sql = `
+          SELECT e.*, f.rank
+          FROM entities_fts f
+          JOIN entities e ON e.id = f.id
+          WHERE entities_fts MATCH ?
+            AND e.is_current = 1
+        `;
 
-        const params: any[] = [query];
+          const params: any[] = [ftsQuery];
 
-        if (entityTypes && entityTypes.length > 0) {
-          sql += ` AND e.type IN (${entityTypes.map(() => '?').join(',')})`;
-          params.push(...entityTypes);
+          if (entityTypes && entityTypes.length > 0) {
+            sql += ` AND e.type IN (${entityTypes.map(() => '?').join(',')})`;
+            params.push(...entityTypes);
+          }
+
+          sql += ` ORDER BY f.rank`;
+
+          const stmt = this.prepare(sql);
+          const rows = stmt.all(...params) as any[];
+
+          return rows.map((row) => ({
+            entity: this.rowToEntity(row),
+            score: row.rank,
+          }));
+        } catch (ftsError) {
+          // FTS query failed (corrupt index, syntax issue) — fall back to LIKE
+          logger.warn('FTS query failed, falling back to LIKE search:', {
+            query,
+            error:
+              ftsError instanceof Error ? ftsError.message : String(ftsError),
+          });
+          return this.likeFallbackSearch(query, entityTypes);
         }
-
-        sql += ` ORDER BY f.rank`;
-
-        const stmt = this.prepare(sql);
-        const rows = stmt.all(...params) as any[];
-
-        return rows.map((row) => ({
-          entity: this.rowToEntity(row),
-          score: row.rank,
-        }));
       },
       {
         service: this.serviceName,
@@ -168,23 +232,41 @@ export class FullTextSearchService extends BaseService {
         END
       `);
 
-      // Populate FTS table if empty
-      // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = this.db!.db.prepare(
-        `SELECT COUNT(*) as count FROM entities_fts`
-      ).get() as { count: number } | undefined;
-
-      if (ftsCountResult && ftsCountResult.count === 0) {
-        // Only populate if entities table has rowid column
+      // Rebuild FTS index to ensure consistency with the entities table.
+      // This is cheap (runs once at startup) and fixes stale/corrupt indexes.
+      try {
+        this.db.db
+          .prepare(`INSERT INTO entities_fts(entities_fts) VALUES('rebuild')`)
+          .run();
+        logger.info('FTS5 index rebuilt successfully');
+      } catch (rebuildError) {
+        // Rebuild can fail if content table schema drifted — repopulate instead
+        logger.warn('FTS rebuild failed, repopulating from scratch:', {
+          error:
+            rebuildError instanceof Error
+              ? rebuildError.message
+              : String(rebuildError),
+        });
         try {
-          this.db.db.exec(`
+          this.db.db.prepare(`DELETE FROM entities_fts`).run();
+          this.db.db
+            .prepare(
+              `
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
-          `);
-        } catch (_populateError) {
-          // If rowid doesn't exist, FTS won't work - that's okay
+          `
+            )
+            .run();
+          logger.info('FTS5 repopulated from entities table');
+        } catch (populateError) {
           logger.warn(
-            'FTS population skipped: entities table may not have rowid column'
+            'FTS population failed: entities table may not have rowid column',
+            {
+              error:
+                populateError instanceof Error
+                  ? populateError.message
+                  : String(populateError),
+            }
           );
         }
       }

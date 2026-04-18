@@ -47,16 +47,17 @@ describe('Navigation IPC Handlers', () => {
 
     it('should register navigation:trackVisit handler', () => {
       expect(registeredHandlers.has('navigation:trackVisit')).toBe(true);
-      expect(
-        registeredHandlers.get('navigation:trackVisit').rateLimit
-      ).toEqual({ maxRequests: 500, windowMs: 60000 });
+      expect(registeredHandlers.get('navigation:trackVisit').rateLimit).toEqual(
+        { maxRequests: 500, windowMs: 60000 }
+      );
     });
 
     it('should register navigation:getRecent handler', () => {
       expect(registeredHandlers.has('navigation:getRecent')).toBe(true);
-      expect(
-        registeredHandlers.get('navigation:getRecent').rateLimit
-      ).toEqual({ maxRequests: 500, windowMs: 60000 });
+      expect(registeredHandlers.get('navigation:getRecent').rateLimit).toEqual({
+        maxRequests: 500,
+        windowMs: 60000,
+      });
     });
 
     it('should register navigation:getFrequent handler', () => {
@@ -90,9 +91,9 @@ describe('Navigation IPC Handlers', () => {
 
       const handler = registeredHandlers.get('navigation:trackVisit');
       const result = await handler.handler({
-        entityId: 'entity-123',
-        entityType: 'Contact',
-        entityName: 'John Doe',
+        entity_id: 'entity-123',
+        entity_type: 'Contact',
+        entity_name: 'John Doe',
       });
 
       expect(result).toEqual(mockResult);
@@ -113,13 +114,16 @@ describe('Navigation IPC Handlers', () => {
       registerNavigationHandlers(localFactory, noService);
 
       const handler = localHandlers.get('navigation:trackVisit');
-      await expect(
-        handler.handler({
-          entityId: 'e-1',
-          entityType: 'Contact',
-          entityName: 'John',
-        })
-      ).rejects.toThrow('Navigation tracking service not available');
+      const result = await handler.handler({
+        entity_id: 'e-1',
+        entity_type: 'Contact',
+        entity_name: 'John',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Navigation tracking service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -150,7 +154,7 @@ describe('Navigation IPC Handlers', () => {
         .mockResolvedValue({ success: true, data: [] });
 
       const handler = registeredHandlers.get('navigation:getRecent');
-      await handler.handler({ limit: 5, entityType: 'Contact' });
+      await handler.handler({ limit: 5, entity_type: 'Contact' });
 
       expect(
         (mockServices.navigationTrackingService as any).getRecent
@@ -180,7 +184,7 @@ describe('Navigation IPC Handlers', () => {
         .mockResolvedValue({ success: true, data: [] });
 
       const handler = registeredHandlers.get('navigation:getFrequent');
-      await handler.handler({ limit: 10, entityType: 'Company' });
+      await handler.handler({ limit: 10, entity_type: 'Company' });
 
       expect(
         (mockServices.navigationTrackingService as any).getFrequent
@@ -216,9 +220,12 @@ describe('Navigation IPC Handlers', () => {
       registerNavigationHandlers(localFactory, noService);
 
       const handler = localHandlers.get('navigation:clearHistory');
-      await expect(handler.handler()).rejects.toThrow(
-        'Navigation tracking service not available'
-      );
+      const result = await handler.handler();
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Navigation tracking service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -230,7 +237,7 @@ describe('Navigation IPC Handlers', () => {
         .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('navigation:removeEntry');
-      const result = await handler.handler({ entityId: 'entity-123' });
+      const result = await handler.handler({ entity_id: 'entity-123' });
 
       expect(result).toEqual(mockResult);
       expect(

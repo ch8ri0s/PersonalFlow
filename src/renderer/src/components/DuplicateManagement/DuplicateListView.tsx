@@ -74,7 +74,7 @@ export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
         className="h-[600px] overflow-auto"
         data-testid="virtualized-duplicate-list"
         role="list"
-        aria-label="Duplicate groups list"
+        aria-label={tDuplicates('aria.groupsList')}
       >
         <div
           style={{
@@ -115,7 +115,11 @@ export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
 
   // Render standard list for smaller datasets
   const renderStandardList = () => (
-    <div className="space-y-4" role="list" aria-label="Duplicate groups list">
+    <div
+      className="space-y-4"
+      role="list"
+      aria-label={tDuplicates('aria.groupsList')}
+    >
       {state.groups.map((group) => (
         <div key={group.id} role="listitem">
           <DuplicateGroupCard group={group} onSelect={handleSelectGroup} />

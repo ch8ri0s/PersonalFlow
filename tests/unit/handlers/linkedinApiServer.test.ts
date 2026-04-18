@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   rate_limit_store,
   cleanup_rate_limit_store,
-} from '../../../src/electron/linkedinApiServer';
+} from '../../../src/plugins/linkedin/server/linkedinApiServer';
 
 describe('LinkedIn API Server — rate-limit store', () => {
   beforeEach(() => {

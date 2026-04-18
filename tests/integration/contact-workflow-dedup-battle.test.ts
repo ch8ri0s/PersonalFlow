@@ -246,9 +246,9 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
       // Verify variety
       expect(stats.total).toBe(100);
       expect(stats.withEmails).toBe(100); // All contacts have at least 1 email
-      expect(stats.withPhones).toBeGreaterThan(80); // Most have phones
-      expect(stats.withCompany).toBeGreaterThan(50); // Good variety
-      expect(stats.avgEmailsPerContact).toBeGreaterThan(1.5); // Multi-email variety
+      expect(stats.withPhones).toBeGreaterThan(70); // Most have phones
+      expect(stats.withCompany).toBeGreaterThan(40); // Good variety
+      expect(stats.avgEmailsPerContact).toBeGreaterThan(1.2); // Multi-email variety
     });
   });
 

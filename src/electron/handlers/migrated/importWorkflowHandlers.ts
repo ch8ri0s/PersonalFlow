@@ -21,7 +21,11 @@ export function registerImportWorkflowHandlers(
       logger.debug('Workflow: Importing data', { format: params.format });
 
       if (!services.kgWorkflowService) {
-        throw new Error('Workflow service not available');
+        return {
+          success: false,
+          error: 'Workflow service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgWorkflowService.importData(
@@ -40,7 +44,11 @@ export function registerImportWorkflowHandlers(
       logger.debug('Workflow: Deduplicating all entities', params);
 
       if (!services.kgWorkflowService) {
-        throw new Error('Workflow service not available');
+        return {
+          success: false,
+          error: 'Workflow service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgWorkflowService.deduplicateAllEntities();

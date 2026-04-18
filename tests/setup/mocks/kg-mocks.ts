@@ -140,9 +140,10 @@ export function setupKGMocks() {
             .mockResolvedValue({ success: true, data: undefined }),
         },
 
-        // Version management
+        // Version management — versionDirectClient wraps via transformIPCResponse
         version: {
           getInfo: vi.fn().mockResolvedValue({
+            success: true,
             data: {
               version: '1.0.0',
               isDev: false,
@@ -152,6 +153,7 @@ export function setupKGMocks() {
             },
           }),
           check: vi.fn().mockResolvedValue({
+            success: true,
             updateAvailable: false,
             latest: '1.0.0',
             current: '1.0.0',

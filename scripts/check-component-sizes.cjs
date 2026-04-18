@@ -35,8 +35,9 @@ function findComponents(dir) {
       const filePath = path.join(currentDir, file);
       const stat = fs.statSync(filePath);
       
-      if (stat.isDirectory() && !file.startsWith('.') && file !== 'node_modules' && 
-          !file.includes('dist') && !file.includes('build') && !file.includes('coverage')) {
+      if (stat.isDirectory() && !file.startsWith('.') && file !== 'node_modules' &&
+          !file.includes('dist') && !file.includes('build') && !file.includes('coverage') &&
+          !file.includes('__stories__') && !file.includes('stories')) {
         walk(filePath);
       } else if (file.match(/\.(tsx|ts|jsx|js)$/) && 
                  !file.includes('.test.') && 

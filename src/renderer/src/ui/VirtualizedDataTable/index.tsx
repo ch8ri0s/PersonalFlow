@@ -13,7 +13,7 @@
  * - helpers.ts - Utility functions
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type {
   ColumnDef,
   RowSelectionState,
@@ -119,6 +119,10 @@ export const VirtualizedDataTable = <TData, TValue>({
     skipPageSizeSync: isServerSide,
   });
 
+  // Use ref for sorting so handleSortingChange stays stable across renders
+  const sortingRef = useRef(sorting);
+  sortingRef.current = sorting;
+
   // Wrap setSorting to propagate sort changes to server-side parent
   const handleSortingChange = useCallback(
     (updaterOrValue: SortingState | ((prev: SortingState) => SortingState)) => {
@@ -126,7 +130,7 @@ export const VirtualizedDataTable = <TData, TValue>({
       if (onSortChange) {
         const newSorting =
           typeof updaterOrValue === 'function'
-            ? updaterOrValue(sorting)
+            ? updaterOrValue(sortingRef.current)
             : updaterOrValue;
         if (newSorting.length > 0) {
           const s = newSorting[0];
@@ -136,7 +140,7 @@ export const VirtualizedDataTable = <TData, TValue>({
         }
       }
     },
-    [setSorting, onSortChange, sorting]
+    [setSorting, onSortChange]
   );
 
   // TanStack Table instance

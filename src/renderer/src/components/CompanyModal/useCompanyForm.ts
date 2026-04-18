@@ -29,6 +29,7 @@ function buildCompanyDataFromValues(values: CompanyFormData) {
     industry: values.industry || undefined,
     location: values.location || undefined,
     description: values.description || undefined,
+    notes: values.notes || undefined,
   };
 }
 

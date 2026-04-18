@@ -11,6 +11,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { searchClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 /**
@@ -172,7 +173,9 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
     try {
       logger.debug('Fetching connection degrees', { entityId });
 
-      const response = await window.kg.search.getConnectionDegrees(entityId);
+      const response = await searchClient.getConnectionDegrees({
+        entity_id: entityId,
+      });
 
       if (response.success && response.data) {
         setStats(response.data);
@@ -230,11 +233,12 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
           offset,
         });
 
-        const response = await window.kg.search.getConnectionsByDegree(
-          entityId,
+        const response = await searchClient.getConnectionsByDegree({
+          entity_id: entityId,
           degree,
-          { limit, offset }
-        );
+          limit,
+          offset,
+        });
 
         if (response.success && response.data) {
           const {

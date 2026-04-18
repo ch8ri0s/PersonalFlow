@@ -20,10 +20,10 @@ export const QuickMetricsSection: React.FC<QuickMetricsSectionProps> = ({
   <div className="space-y-3">
     <h3 className="text-sm font-medium text-foreground">Key Metrics</h3>
     <div className="grid grid-cols-1 gap-2">
-      {metrics.map((metric, index) => {
+      {metrics.map((metric) => {
         const Icon = metric.icon;
         return (
-          <Card key={index}>
+          <Card key={metric.label}>
             <CardContent className="p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">

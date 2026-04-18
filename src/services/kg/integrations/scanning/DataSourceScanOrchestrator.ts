@@ -16,8 +16,8 @@ import type {
   ScanProgress,
   ScanStatus,
   ScanOptions,
-  DiscoveredContact,
 } from '../GmailScanService.types';
+import type { DiscoveredContact } from './types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 
 /** Minimal skip-cache interface the orchestrator depends on.

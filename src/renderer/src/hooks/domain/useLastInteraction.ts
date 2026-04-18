@@ -9,6 +9,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { contactClient } from '../../ipc/clients';
 
 /**
  * Last interaction data structure
@@ -75,15 +76,16 @@ export const useLastInteraction = ({
     setError(null);
 
     try {
-      const response = await window.kg.contact.getDetail({
+      const response = await contactClient.getDetail({
         id: contactId,
         includeEmployment: false,
         includeNotes: false,
         includeLastInteraction: true,
       });
 
-      if (response.success && response.data?.lastInteraction) {
-        setLastInteraction(response.data.lastInteraction);
+      const responseData = response.data as any;
+      if (response.success && responseData?.lastInteraction) {
+        setLastInteraction(responseData.lastInteraction);
       } else {
         setLastInteraction({ date: null, type: null });
       }

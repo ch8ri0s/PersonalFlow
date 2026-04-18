@@ -105,7 +105,8 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
 
         // Map to DuplicateMatch with exact match detection
         const normalizedInput = trimmedName.toLowerCase();
-        const matches: DuplicateMatch[] = result.data.map((company) => ({
+        const companies = result.data.companies || [];
+        const matches: DuplicateMatch[] = companies.map((company) => ({
           company,
           isExactMatch: company.name.toLowerCase() === normalizedInput,
         }));

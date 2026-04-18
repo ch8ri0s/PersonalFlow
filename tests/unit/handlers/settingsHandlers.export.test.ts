@@ -5,24 +5,44 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Mock electron modules before imports
-vi.mock('electron', () => ({
-  shell: {
-    showItemInFolder: vi.fn(),
-  },
-  dialog: {
+// Hoist mock objects so they're shared between test and handler
+const { mockDialog, mockFs } = vi.hoisted(() => ({
+  mockDialog: {
     showSaveDialog: vi.fn(),
+    showOpenDialog: vi.fn(),
+  },
+  mockFs: {
+    copyFileSync: vi.fn(),
+    existsSync: vi.fn(),
+    mkdirSync: vi.fn(),
+    writeFileSync: vi.fn(),
+    readFileSync: vi.fn(),
+    chmodSync: vi.fn(),
+    unlinkSync: vi.fn(),
+    statSync: vi.fn(),
   },
 }));
 
-// Mock fs
-vi.mock('fs', () => ({
-  copyFileSync: vi.fn(),
-  existsSync: vi.fn(),
-  default: {
-    copyFileSync: vi.fn(),
-    existsSync: vi.fn(),
+// Mock electron modules before imports
+vi.mock('electron', () => ({
+  app: {
+    getPath: vi.fn().mockReturnValue('/mock/userData'),
+    getName: vi.fn().mockReturnValue('personalflow'),
+    getVersion: vi.fn().mockReturnValue('0.4.0'),
   },
+  shell: {
+    showItemInFolder: vi.fn(),
+  },
+  dialog: mockDialog,
+  safeStorage: {
+    isEncryptionAvailable: vi.fn().mockReturnValue(false),
+  },
+}));
+
+// Mock fs with hoisted references
+vi.mock('fs', () => ({
+  ...mockFs,
+  default: mockFs,
 }));
 
 vi.mock('../../../src/electron/appSetup', () => ({
@@ -32,7 +52,6 @@ vi.mock('../../../src/electron/appSetup', () => ({
   },
 }));
 
-import { dialog } from 'electron';
 import * as fs from 'fs';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
@@ -85,30 +104,30 @@ describe('Settings Export Database Handler (AC4)', () => {
     });
 
     it('should copy encrypted database file to user-selected location', async () => {
-      vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
         filePath: '/Users/test/Desktop/backup.db',
       });
-      vi.mocked(fs.existsSync).mockReturnValue(false); // No WAL file
-      vi.mocked(fs.copyFileSync).mockReturnValue(undefined);
+      mockFs.existsSync.mockReturnValue(false); // No WAL file
+      mockFs.copyFileSync.mockReturnValue(undefined);
 
       const handler = registeredHandlers.get('kg:settings:export-database');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);
       expect(result.data.path).toBe('/Users/test/Desktop/backup.db');
-      expect(fs.copyFileSync).toHaveBeenCalledWith(
+      expect(mockFs.copyFileSync).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
         '/Users/test/Desktop/backup.db'
       );
     });
 
     it('should checkpoint WAL before copying (no separate WAL copy needed)', async () => {
-      vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
         filePath: '/Users/test/Desktop/backup.db',
       });
-      vi.mocked(fs.copyFileSync).mockReturnValue(undefined);
+      mockFs.copyFileSync.mockReturnValue(undefined);
 
       const mockDb = { pragma: vi.fn() };
       mockServices.db = { getDb: () => mockDb } as any;
@@ -131,15 +150,15 @@ describe('Settings Export Database Handler (AC4)', () => {
       expect(result.success).toBe(true);
       // WAL checkpoint flushes WAL into the main DB, so only one copy is needed
       expect(mockDb.pragma).toHaveBeenCalledWith('wal_checkpoint(TRUNCATE)');
-      expect(fs.copyFileSync).toHaveBeenCalledTimes(1);
-      expect(fs.copyFileSync).toHaveBeenCalledWith(
+      expect(mockFs.copyFileSync).toHaveBeenCalledTimes(1);
+      expect(mockFs.copyFileSync).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
         '/Users/test/Desktop/backup.db'
       );
     });
 
     it('should return error when user cancels the save dialog', async () => {
-      vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      mockDialog.showSaveDialog.mockResolvedValue({
         canceled: true,
         filePath: undefined as any,
       });
@@ -152,11 +171,11 @@ describe('Settings Export Database Handler (AC4)', () => {
     });
 
     it('should handle file copy errors', async () => {
-      vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
         filePath: '/Users/test/Desktop/backup.db',
       });
-      vi.mocked(fs.copyFileSync).mockImplementation(() => {
+      mockFs.copyFileSync.mockImplementation(() => {
         throw new Error('Permission denied');
       });
 
@@ -168,19 +187,19 @@ describe('Settings Export Database Handler (AC4)', () => {
     });
 
     it('should preserve encryption by copying raw database file (not decrypting)', async () => {
-      vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
         filePath: '/Users/test/Desktop/backup.db',
       });
-      vi.mocked(fs.existsSync).mockReturnValue(false);
-      vi.mocked(fs.copyFileSync).mockReturnValue(undefined);
+      mockFs.existsSync.mockReturnValue(false);
+      mockFs.copyFileSync.mockReturnValue(undefined);
 
       const handler = registeredHandlers.get('kg:settings:export-database');
       await handler.handler();
 
       // The key assertion: we use copyFileSync which copies raw bytes
       // This means the encrypted database file is copied as-is, preserving encryption
-      expect(fs.copyFileSync).toHaveBeenCalledWith(
+      expect(mockFs.copyFileSync).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
         '/Users/test/Desktop/backup.db'
       );

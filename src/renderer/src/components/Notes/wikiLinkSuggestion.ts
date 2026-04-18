@@ -14,6 +14,7 @@ import {
   type WikiLinkSuggestionItem,
   type WikiLinkSuggestionListRef,
 } from './WikiLinkSuggestionList';
+import { searchClient } from '../../ipc/clients';
 
 export const wikiLinkSuggestion: Omit<
   SuggestionOptions<WikiLinkSuggestionItem>,
@@ -28,11 +29,10 @@ export const wikiLinkSuggestion: Omit<
     }
 
     try {
-      const response = await window.kg.search.fullText(query, [
-        'Contact',
-        'Company',
-        'Note',
-      ]);
+      const response = await searchClient.fullText({
+        query,
+        entityTypes: ['Contact', 'Company', 'Note'],
+      });
 
       if (!response.success || !response.data) {
         return [];

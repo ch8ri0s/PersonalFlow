@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { RequestContext } from '../../types/RequestContext';
 import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
 import type { RelationshipEventHandler } from './events/RelationshipEventEmitter';
@@ -36,8 +36,8 @@ export class RelationshipServiceFacade extends BaseService {
   private networkService: RelationshipNetworkService;
   private queryService: RelationshipQueryService;
 
-  constructor(db: DatabaseService) {
-    super('RelationshipService', db); // Keep original service name for compatibility
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipService', db as any); // Keep original service name for compatibility
 
     // Initialize specialized services
     this.crudService = new RelationshipCRUDService(db);

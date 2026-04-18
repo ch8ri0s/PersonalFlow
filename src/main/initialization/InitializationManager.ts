@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 /**
  * InitializationManager - Robust phased initialization system for PersonalFlow
  *
  * Phases:
  * 1. CRITICAL (blocking) - Database must initialize or app fails
- * 2. INTEGRATION (non-blocking) - OAuth/3rd party services, app continues if they fail
+ * 2. INTEGRATION (non-blocking) - Plugin services (Gmail, LinkedIn, Apple Contacts)
  * 3. OPTIONAL (non-blocking) - Nice-to-have services
  *
- * Note: max-lines disabled - File length increased due to helper method extraction
- * for complexity reduction. All methods now have complexity ≤ 6 (previously 14).
+ * Plugin health is registered after plugins load via `registerPluginHealth()`.
  */
 
 import { app, dialog } from 'electron';
@@ -17,7 +15,7 @@ import { MainDatabaseService } from '../db/MainDatabaseService';
 import { SecureConfigService } from '../../services/kg/SecureConfigService';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
-import keychain from '../../utils/keychain';
+import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
 
 export enum InitializationPhase {
   CRITICAL = 'CRITICAL',
@@ -52,15 +50,6 @@ export interface InitializationResult {
   warnings: string[];
 }
 
-export interface OAuthTokenStatus {
-  hasValidToken: boolean;
-  expiry?: Date;
-  userEmail?: string;
-  profileId?: string;
-  scopes?: string[];
-  error?: string;
-}
-
 export class InitializationManager {
   private static instance: InitializationManager;
   private serviceHealth: Map<string, ServiceHealth> = new Map();
@@ -77,7 +66,8 @@ export class InitializationManager {
   }
 
   /**
-   * Main initialization orchestrator
+   * Main initialization orchestrator (runs all phases sequentially).
+   * Kept for backward compatibility and tests.
    */
   public async initialize(): Promise<InitializationResult> {
     logger.info('🚀 Starting PersonalFLOW initialization sequence...');
@@ -90,21 +80,121 @@ export class InitializationManager {
       return this.buildInitializationResult();
     }
 
-    // Phase 2: Integration Services (NON-BLOCKING)
-    const integrationResult = await this.initializeIntegrationServices();
-    if (!integrationResult.success) {
-      logger.warn(
-        '⚠️  Some integration services failed to initialize. Running in degraded mode.'
-      );
-    }
-
-    // Phase 3: Optional Services (NON-BLOCKING)
-    await this.initializeOptionalServices();
-
-    // Log final status
-    this.logInitializationSummary();
+    // Phase 2+3: Deferred non-critical services
+    await this.initializeDeferredServices();
 
     return this.buildInitializationResult();
+  }
+
+  /**
+   * Initialize only critical services (DB + SecureConfig).
+   * Returns immediately so the caller can register early IPC handlers
+   * and start service initialization in parallel with deferred phases.
+   */
+  public async initializeCriticalOnly(): Promise<InitializationResult> {
+    logger.info('🚀 Starting critical-only initialization...');
+
+    const criticalResult = await this.initializeCriticalServices();
+    if (!criticalResult.success) {
+      await this.handleCriticalFailure(criticalResult);
+      return this.buildInitializationResult();
+    }
+
+    return this.buildInitializationResult();
+  }
+
+  /**
+   * Initialize non-critical services (optional only).
+   * Plugin health (Gmail, LinkedIn, Apple Contacts) is registered separately
+   * via `registerPluginHealth()` after plugins load in serviceManager.
+   */
+  public async initializeDeferredServices(): Promise<void> {
+    // Phase 3: Optional Services (NON-BLOCKING)
+    await this.initializeOptionalServices();
+  }
+
+  /**
+   * Register health status for all loaded plugins.
+   * Called after serviceManager completes plugin loading, so each plugin's
+   * `healthCheck()` reflects actual runtime state.
+   */
+  public async registerPluginHealth(
+    pluginRegistry: PluginRegistry | null
+  ): Promise<void> {
+    if (!pluginRegistry) {
+      logger.warn('No plugin registry available — skipping plugin health');
+      this.logInitializationSummary();
+      return;
+    }
+
+    const plugins = pluginRegistry.listPlugins();
+
+    const healthChecks = plugins.map(async ({ name, status }) => {
+      const health = this.createServiceHealth(
+        name,
+        InitializationPhase.INTEGRATION
+      );
+      health.startTime = Date.now();
+
+      if (status === 'disabled') {
+        this.updateServiceHealth(health, ServiceStatus.DEGRADED, {
+          pluginStatus: 'disabled',
+        });
+        this.serviceHealth.set(name, health);
+        return;
+      }
+
+      if (status === 'error') {
+        this.updateServiceHealth(
+          health,
+          ServiceStatus.FAILED,
+          { pluginStatus: 'error' },
+          new Error(`Plugin "${name}" failed to load`)
+        );
+        this.serviceHealth.set(name, health);
+        return;
+      }
+
+      if (status !== 'loaded') {
+        this.updateServiceHealth(health, ServiceStatus.FAILED, {
+          pluginStatus: status,
+        });
+        this.serviceHealth.set(name, health);
+        return;
+      }
+
+      // Plugin loaded — run its health check
+      try {
+        const entry = pluginRegistry.getPlugin(name);
+        const result = await entry!.plugin.healthCheck();
+
+        if (result.ok) {
+          this.updateServiceHealth(health, ServiceStatus.READY, {
+            pluginStatus: 'loaded',
+            message: result.message,
+          });
+        } else {
+          this.updateServiceHealth(health, ServiceStatus.DEGRADED, {
+            pluginStatus: 'loaded',
+            message: result.message,
+          });
+        }
+      } catch (error) {
+        this.updateServiceHealth(
+          health,
+          ServiceStatus.DEGRADED,
+          { pluginStatus: 'loaded' },
+          error as Error
+        );
+      }
+
+      this.serviceHealth.set(name, health);
+    });
+
+    await Promise.allSettled(healthChecks);
+
+    // Now that all health is registered, log the summary
+    this.logInitializationSummary();
   }
 
   /**
@@ -289,248 +379,11 @@ export class InitializationManager {
   }
 
   /**
-   * Phase 2: Integration Services - App continues even if they fail
-   */
-  private async initializeIntegrationServices(): Promise<{
-    success: boolean;
-    errors: Error[];
-  }> {
-    logger.info('🔌 Phase 2: Initializing INTEGRATION services...');
-    const errors: Error[] = [];
-
-    // Initialize all integration services in parallel
-    const integrationTasks = [this.initializeGmailService()];
-
-    const results = await Promise.allSettled(integrationTasks);
-
-    results.forEach((result) => {
-      if (result.status === 'rejected') {
-        errors.push(result.reason);
-      }
-    });
-
-    return { success: errors.length === 0, errors };
-  }
-
-  /**
-   * Initialize Gmail Service with token validation
-   */
-  private async initializeGmailService(): Promise<void> {
-    const health = this.createServiceHealth(
-      'GmailService',
-      InitializationPhase.INTEGRATION
-    );
-
-    try {
-      health.status = ServiceStatus.INITIALIZING;
-      health.startTime = Date.now();
-
-      if (!this.db || !this.secureConfig) {
-        throw new Error('Required dependencies not initialized');
-      }
-
-      // Note: GmailService initialization just checks for tokens
-      // Actual Gmail service instance creation is handled by serviceManager
-
-      // Check for existing OAuth tokens
-      const tokenStatus = await this.validateOAuthTokens('gmail');
-
-      if (tokenStatus.hasValidToken) {
-        health.status = ServiceStatus.READY;
-        health.metadata = {
-          tokenPresent: true,
-          tokenExpiry: tokenStatus.expiry?.toISOString(),
-          userEmail: tokenStatus.userEmail || 'unknown',
-          scopes: tokenStatus.scopes || [],
-        };
-        logger.info(
-          `✅ GmailService ready with valid token for ${tokenStatus.userEmail}`
-        );
-      } else {
-        health.status = ServiceStatus.DEGRADED;
-        health.metadata = {
-          tokenPresent: false,
-          requiresAuthentication: true,
-          lastError: tokenStatus.error,
-        };
-        logger.warn(
-          '⚠️  GmailService running in degraded mode - authentication required'
-        );
-      }
-
-      health.endTime = Date.now();
-      health.duration = health.endTime - health.startTime;
-    } catch (error) {
-      health.status = ServiceStatus.FAILED;
-      health.error = error as Error;
-      health.endTime = Date.now();
-      health.duration = health.endTime - (health.startTime || 0);
-      logger.error(`❌ GmailService initialization failed: ${error}`);
-      throw error;
-    } finally {
-      this.serviceHealth.set('GmailService', health);
-    }
-  }
-
-  /**
    * Phase 3: Optional Services
    */
   private async initializeOptionalServices(): Promise<void> {
     logger.info('🎨 Phase 3: Initializing OPTIONAL services...');
     // Add optional services here (analytics, telemetry, etc.)
-  }
-
-  /**
-   * Validate OAuth tokens and verify DB/keychain consistency
-   */
-  private async validateOAuthTokens(
-    service: string
-  ): Promise<OAuthTokenStatus> {
-    try {
-      if (!this.secureConfig || !this.db) {
-        return { hasValidToken: false, error: 'Dependencies not initialized' };
-      }
-
-      // Get active integration from database
-      const integration = await this.getActiveIntegration(service);
-      if (!integration) {
-        return {
-          hasValidToken: false,
-          error: 'No active integration in database',
-        };
-      }
-
-      // Get token from keychain
-      const tokenData = await this.getTokenFromKeychain(
-        service,
-        integration.id
-      );
-      if (!tokenData) {
-        return { hasValidToken: false, error: 'Token missing from keychain' };
-      }
-
-      // Validate token data and expiry
-      return this.validateTokenData(tokenData, integration, service);
-    } catch (error) {
-      logger.error(
-        `Error validating OAuth tokens for ${service}:`,
-        error as Error
-      );
-      return { hasValidToken: false, error: (error as Error).message };
-    }
-  }
-
-  /**
-   * Get active integration from database
-   */
-  private async getActiveIntegration(service: string): Promise<any> {
-    const query = `
-      SELECT
-        id,
-        json_extract(properties, '$.user_email') as user_email,
-        json_extract(properties, '$.user_id') as profile_id,
-        json_extract(properties, '$.provider') as provider,
-        json_extract(properties, '$.status') as status
-      FROM entities
-      WHERE type = 'Integration'
-        AND json_extract(properties, '$.provider') = ?
-        AND json_extract(properties, '$.status') = 'connected'
-        AND is_current = 1
-      ORDER BY created_at DESC
-      LIMIT 1
-    `;
-
-    return this.db!.db.prepare(query).get(service);
-  }
-
-  /**
-   * Get token from keychain and parse it
-   */
-  private async getTokenFromKeychain(
-    service: string,
-    integrationId: string
-  ): Promise<any> {
-    const keychainService = `personalflow-${service}-oauth`;
-    const keychainAccount = integrationId;
-    const tokenString = await keychain.getPassword(
-      keychainService,
-      keychainAccount
-    );
-
-    if (!tokenString) {
-      logger.warn(
-        `Token exists in database but not in keychain for ${service} (integration: ${integrationId.substring(0, 8)}...)`
-      );
-      return null;
-    }
-
-    try {
-      const tokenData = JSON.parse(tokenString);
-
-      if (!tokenData?.access_token) {
-        logger.warn(`Token in keychain is missing access_token for ${service}`);
-        return null;
-      }
-
-      return tokenData;
-    } catch (error) {
-      logger.error(
-        `Failed to parse token from keychain for ${service}:`,
-        error as Error
-      );
-      return null;
-    }
-  }
-
-  /**
-   * Validate token data and check expiry
-   */
-  private validateTokenData(
-    tokenData: any,
-    integration: any,
-    service: string
-  ): OAuthTokenStatus {
-    // Create token signature (hash) for logging - NEVER log actual tokens
-    const crypto = require('crypto');
-    const tokenSignature = crypto
-      .createHash('sha256')
-      .update(tokenData.access_token)
-      .digest('hex')
-      .substring(0, 12);
-
-    // Check token expiry
-    if (!tokenData.expires_at) {
-      logger.warn(
-        `Token has no expiry for ${service} (signature: ${tokenSignature})`
-      );
-      return { hasValidToken: false, error: 'Token has no expiry information' };
-    }
-
-    const expiry = new Date(tokenData.expires_at);
-    const isExpired = expiry < new Date();
-
-    if (isExpired) {
-      logger.info(
-        `Token expired for ${service} (signature: ${tokenSignature})`
-      );
-      return { hasValidToken: false, error: 'Token expired', expiry };
-    }
-
-    // Token is valid - log signature only
-    logger.info(`✓ Valid token found for ${service}`, {
-      signature: tokenSignature,
-      userEmail: integration.user_email,
-      expiresAt: expiry.toISOString(),
-      scopes: tokenData.scope?.split(' ').length || 0,
-    });
-
-    return {
-      hasValidToken: true,
-      expiry,
-      userEmail: integration.user_email,
-      profileId: integration.profile_id,
-      scopes: tokenData.scope?.split(' '),
-    };
   }
 
   /**
@@ -673,102 +526,82 @@ export class InitializationManager {
     app.exit(1);
   }
 
+  private static readonly SENSITIVE_KEYS = new Set([
+    'token',
+    'secret',
+    'password',
+  ]);
+
+  private static statusIcon(status: ServiceStatus): string {
+    if (status === ServiceStatus.READY) return '✅';
+    if (status === ServiceStatus.DEGRADED) return '⚠️';
+    return '❌';
+  }
+
+  private logServiceGroup(label: string, services: ServiceHealth[]): void {
+    if (services.length === 0) return;
+    logger.info(`\n${label} Services:`);
+    for (const s of services) {
+      logger.info(
+        `  ${InitializationManager.statusIcon(s.status)} ${s.name}: ${s.status} (${s.duration}ms)`
+      );
+      if (s.metadata) {
+        for (const [key, value] of Object.entries(s.metadata)) {
+          if (!InitializationManager.SENSITIVE_KEYS.has(key)) {
+            logger.info(`     - ${key}: ${JSON.stringify(value)}`);
+          }
+        }
+      }
+    }
+  }
+
   /**
    * Log initialization summary
    */
   private logInitializationSummary(): void {
-    logger.info('='.repeat(80));
+    const separator = '='.repeat(80);
+    logger.info(separator);
     logger.info('INITIALIZATION SUMMARY');
-    logger.info('='.repeat(80));
+    logger.info(separator);
 
-    const criticalServices: ServiceHealth[] = [];
-    const integrationServices: ServiceHealth[] = [];
-    const optionalServices: ServiceHealth[] = [];
-
-    this.serviceHealth.forEach((health) => {
-      switch (health.phase) {
-        case InitializationPhase.CRITICAL:
-          criticalServices.push(health);
-          break;
-        case InitializationPhase.INTEGRATION:
-          integrationServices.push(health);
-          break;
-        case InitializationPhase.OPTIONAL:
-          optionalServices.push(health);
-          break;
-      }
-    });
-
-    // Log Critical Services
-    logger.info('CRITICAL Services:');
-    criticalServices.forEach((s) => {
-      const icon = s.status === ServiceStatus.READY ? '✅' : '❌';
-      logger.info(`  ${icon} ${s.name}: ${s.status} (${s.duration}ms)`);
-      if (s.metadata) {
-        Object.entries(s.metadata).forEach(([key, value]) => {
-          // Don't log sensitive data
-          if (key !== 'token' && key !== 'secret' && key !== 'password') {
-            logger.info(`     - ${key}: ${JSON.stringify(value)}`);
-          }
-        });
-      }
-    });
-
-    // Log Integration Services
-    logger.info('\nINTEGRATION Services:');
-    integrationServices.forEach((s) => {
-      const icon =
-        s.status === ServiceStatus.READY
-          ? '✅'
-          : s.status === ServiceStatus.DEGRADED
-            ? '⚠️'
-            : '❌';
-      logger.info(`  ${icon} ${s.name}: ${s.status} (${s.duration}ms)`);
-      if (s.metadata) {
-        Object.entries(s.metadata).forEach(([key, value]) => {
-          // Don't log sensitive data
-          if (key !== 'token' && key !== 'secret' && key !== 'password') {
-            logger.info(`     - ${key}: ${JSON.stringify(value)}`);
-          }
-        });
-      }
-    });
-
-    // Log Optional Services
-    if (optionalServices.length > 0) {
-      logger.info('\nOPTIONAL Services:');
-      optionalServices.forEach((s) => {
-        const icon = s.status === ServiceStatus.READY ? '✅' : '⚠️';
-        logger.info(`  ${icon} ${s.name}: ${s.status} (${s.duration}ms)`);
-      });
+    const grouped = new Map<InitializationPhase, ServiceHealth[]>();
+    for (const phase of Object.values(InitializationPhase)) {
+      grouped.set(phase, []);
     }
+    this.serviceHealth.forEach((h) => grouped.get(h.phase)!.push(h));
 
-    // Overall status
-    const totalServices = this.serviceHealth.size;
-    const readyServices = Array.from(this.serviceHealth.values()).filter(
-      (s) => s.status === ServiceStatus.READY
-    ).length;
-    const degradedServices = Array.from(this.serviceHealth.values()).filter(
-      (s) => s.status === ServiceStatus.DEGRADED
-    ).length;
-    const failedServices = Array.from(this.serviceHealth.values()).filter(
-      (s) => s.status === ServiceStatus.FAILED
-    ).length;
-
-    logger.info('\n' + '='.repeat(80));
-    logger.info(`Total Services: ${totalServices}`);
-    logger.info(
-      `Ready: ${readyServices} | Degraded: ${degradedServices} | Failed: ${failedServices}`
+    this.logServiceGroup(
+      'CRITICAL',
+      grouped.get(InitializationPhase.CRITICAL)!
+    );
+    this.logServiceGroup(
+      'INTEGRATION',
+      grouped.get(InitializationPhase.INTEGRATION)!
+    );
+    this.logServiceGroup(
+      'OPTIONAL',
+      grouped.get(InitializationPhase.OPTIONAL)!
     );
 
-    if (failedServices === 0 && degradedServices === 0) {
+    const all = Array.from(this.serviceHealth.values());
+    const ready = all.filter((s) => s.status === ServiceStatus.READY).length;
+    const degraded = all.filter(
+      (s) => s.status === ServiceStatus.DEGRADED
+    ).length;
+    const failed = all.filter((s) => s.status === ServiceStatus.FAILED).length;
+
+    logger.info(`\n${separator}`);
+    logger.info(`Total Services: ${all.length}`);
+    logger.info(`Ready: ${ready} | Degraded: ${degraded} | Failed: ${failed}`);
+
+    if (failed === 0 && degraded === 0) {
       logger.info('🎉 All services initialized successfully!');
-    } else if (failedServices === 0) {
+    } else if (failed === 0) {
       logger.info('⚠️  Application running with degraded services');
     } else {
       logger.error('❌ Some services failed to initialize');
     }
-    logger.info('='.repeat(80));
+    logger.info(separator);
   }
 
   /**

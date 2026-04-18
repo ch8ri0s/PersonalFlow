@@ -75,9 +75,9 @@ describe('Intelligence IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 15 intelligence handlers', () => {
-      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill = 15
-      expect(factory.register).toHaveBeenCalledTimes(15);
+    it('should register all 16 intelligence handlers', () => {
+      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill + 1 NL query = 16
+      expect(factory.register).toHaveBeenCalledTimes(16);
     });
 
     it('should register kg:intelligence:generateText handler', () => {
@@ -160,7 +160,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Generated text response',
           confidence: 0.95,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 
@@ -187,7 +187,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Customized generated text',
           confidence: 0.92,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 
@@ -222,7 +222,7 @@ describe('Intelligence IPC Handlers', () => {
         data: {
           text: 'Response to long prompt',
           confidence: 0.85,
-          model: 'flan-t5-base',
+          model: 'gemma-3-1b-it-ONNX',
         },
       };
 
@@ -243,16 +243,19 @@ describe('Intelligence IPC Handlers', () => {
       ).toHaveBeenCalledWith(longPrompt, undefined);
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:generateText'
       );
 
-      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ prompt: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle service errors', async () => {
@@ -309,7 +312,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-123',
+        entity_id: 'entity-123',
       });
 
       expect(result).toEqual(mockResult);
@@ -338,7 +341,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-456',
+        entity_id: 'entity-456',
         options: {
           sources: ['linkedin'],
           fetch_profile: true,
@@ -367,7 +370,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'non-existent-id',
+        entity_id: 'non-existent-id',
       });
 
       expect(result.success).toBe(false);
@@ -388,23 +391,26 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity'
       );
       const result = await handlerConfig.handler({
-        entityId: 'entity-789',
+        entity_id: 'entity-789',
       });
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('External API unavailable');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:enrichEntity'
       );
 
-      await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
-      ).rejects.toThrow('Intelligence service not available');
+      const result = await handlerConfig.handler({ entity_id: 'entity-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should respect rate limit of 20 requests per minute', () => {
@@ -666,16 +672,19 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.error).toBe('LLM service unavailable');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:extractEntities'
       );
 
-      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should pass options object to service when options provided', async () => {
@@ -782,7 +791,9 @@ describe('Intelligence IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgIntelligenceService!.generateEmbedding
-      ).toHaveBeenCalledWith({ text: 'Software engineer with 5 years of experience' });
+      ).toHaveBeenCalledWith({
+        text: 'Software engineer with 5 years of experience',
+      });
     });
 
     it('should generate embedding for short text', async () => {
@@ -875,16 +886,19 @@ describe('Intelligence IPC Handlers', () => {
       expect(result.error).toContain('timeout');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:generateEmbedding'
       );
 
-      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should respect rate limit of 100 requests per minute (cheap operation)', () => {
@@ -976,7 +990,7 @@ describe('Intelligence IPC Handlers', () => {
       );
 
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).rejects.toThrow('External API connection failed');
     });
 
@@ -1036,9 +1050,12 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:generateText'
       );
 
-      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handlerConfig.handler({ prompt: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -1119,17 +1136,17 @@ describe('Intelligence IPC Handlers', () => {
       ).not.toThrow();
     });
 
-    it('should validate entityId is required for enrichEntity', () => {
+    it('should validate entity_id is required for enrichEntity', () => {
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:enrichEntity'
       );
       expect(handlerConfig.schema).toBeDefined();
 
-      // Schema should require entityId
+      // Schema should require entity_id
       expect(() => handlerConfig.schema.parse({})).toThrow();
-      expect(() => handlerConfig.schema.parse({ entityId: '' })).toThrow();
+      expect(() => handlerConfig.schema.parse({ entity_id: '' })).toThrow();
       expect(() =>
-        handlerConfig.schema.parse({ entityId: 'entity-123' })
+        handlerConfig.schema.parse({ entity_id: 'entity-123' })
       ).not.toThrow();
     });
 
@@ -1206,7 +1223,7 @@ describe('Intelligence IPC Handlers', () => {
 
       // Should not throw when logging
       await expect(
-        handlerConfig.handler({ entityId: 'entity-123' })
+        handlerConfig.handler({ entity_id: 'entity-123' })
       ).resolves.toEqual(mockResult);
     });
 

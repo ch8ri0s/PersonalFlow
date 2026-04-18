@@ -36,6 +36,18 @@ function assertPathWithinHome(file_path: string): string {
   return resolved;
 }
 
+/**
+ * Story 10.1 post-review W3: track in-flight bulk imports so the
+ * `bulk-import:cancel-import` handler can abort a running import by
+ * session_id. The AbortController is created when `bulk-import:execute`
+ * starts and removed in its finally block regardless of outcome.
+ *
+ * This is module-local state rather than a service singleton because
+ * cancellation only makes sense within a single Electron main-process
+ * lifetime — restarting the app naturally drops any pending imports.
+ */
+const inflightImports = new Map<string, AbortController>();
+
 export function registerBulkImportHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -59,17 +71,53 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate file path is within home directory (defence-in-depth)
       let safe_file_path: string | undefined;
       if (params.file_path) {
         safe_file_path = assertPathWithinHome(params.file_path);
+      }
+
+      // Story 10.1 post-review C3: enforce 10MB UI-level file size
+      // limit. `validateCSVFile` in csvUtils enforces a broader 50MB
+      // limit as a backend guard (also used by CsvScanAdapter and
+      // other consumers), but AC #1 on Story 10.1 specifies a 10MB
+      // limit for the UI-driven bulk import flow specifically. Check
+      // here before delegating to parser services so the error lands
+      // early with a user-friendly message rather than deep in the
+      // parse stack.
+      const BULK_IMPORT_MAX_SIZE = 10 * 1024 * 1024; // 10MB
+      let size_bytes: number | undefined;
+      if (params.file_content) {
+        // Base64 grows raw bytes by ~33%, so approximate the decoded
+        // size. The content is not guaranteed to be base64 but the
+        // string byte length is still a reasonable upper bound for
+        // the size gate.
+        size_bytes = Buffer.byteLength(params.file_content, 'utf8');
+      } else if (safe_file_path) {
+        const stat = await fs.stat(safe_file_path);
+        size_bytes = stat.size;
+      }
+      if (size_bytes !== undefined && size_bytes > BULK_IMPORT_MAX_SIZE) {
+        const mb = (size_bytes / 1024 / 1024).toFixed(2);
+        throw new Error(
+          `CSV file is ${mb}MB — bulk import is capped at 10MB. ` +
+            `Split the file into smaller chunks or use a streaming import pipeline.`
+        );
       }
 
       // 1. Parse CSV - either from file path or content
@@ -146,7 +194,11 @@ export function registerBulkImportHandlers(
       const safe_preview_path = assertPathWithinHome(params.file_path);
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.csvParserService.generatePreview(
@@ -182,7 +234,11 @@ export function registerBulkImportHandlers(
       );
 
       if (!services.columnMappingService) {
-        throw new Error('Column Mapping service not available');
+        return {
+          success: false,
+          error: 'Column Mapping service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.columnMappingService.autoDetectMappings(
@@ -211,11 +267,19 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.columnMappingService) {
-        throw new Error('Column Mapping service not available');
+        return {
+          success: false,
+          error: 'Column Mapping service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate mappings
@@ -273,19 +337,35 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.validationService) {
-        throw new Error('Validation service not available');
+        return {
+          success: false,
+          error: 'Validation service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // 1. Get session to retrieve CSV content
@@ -375,7 +455,11 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.validationService) {
-        throw new Error('Validation service not available');
+        return {
+          success: false,
+          error: 'Validation service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate output_path is within home directory (defence-in-depth)
@@ -414,15 +498,27 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // 1. Retrieve session entity to get stored CSV content
@@ -491,16 +587,29 @@ export function registerBulkImportHandlers(
         source: `csv_import_${params.session_id}`,
       }));
 
-      // 5. Execute bulk import
-      const result = await services.bulkImportService.bulkImport({
-        items,
-        batch_size: params.import_options.batch_size || 100,
-        auto_deduplicate:
-          params.import_options.duplicate_handling !== 'create_anyway',
-        create_relations: params.import_options.create_companies,
-        user_id: params.import_options.user_id,
-        source: `csv_import_${params.session_id}`,
-      });
+      // 5. Execute bulk import with cancellation wiring (W3).
+      //    Register an AbortController keyed by session_id so the
+      //    `bulk-import:cancel-import` handler can abort us between
+      //    batches. The finally-block guarantees cleanup whether the
+      //    import succeeds, fails, or is cancelled.
+      const abortController = new AbortController();
+      inflightImports.set(params.session_id, abortController);
+
+      let result;
+      try {
+        result = await services.bulkImportService.bulkImport({
+          items,
+          batch_size: params.import_options.batch_size || 100,
+          auto_deduplicate:
+            params.import_options.duplicate_handling !== 'create_anyway',
+          create_relations: params.import_options.create_companies,
+          user_id: params.import_options.user_id,
+          source: `csv_import_${params.session_id}`,
+          abort_signal: abortController.signal,
+        });
+      } finally {
+        inflightImports.delete(params.session_id);
+      }
 
       if (!result.success) {
         throw new Error(result.error || 'Import failed');
@@ -525,7 +634,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async (params) => {
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.entityService.getEntity(params.session_id);
@@ -547,6 +660,43 @@ export function registerBulkImportHandlers(
     },
   });
 
+  /**
+   * Story 10.1 post-review W3: cancel an in-flight bulk import.
+   *
+   * Looks up the AbortController registered by `bulk-import:execute`
+   * under the given session_id and fires `.abort()`. The import
+   * pipeline checks the signal between batches and stops gracefully
+   * — work already committed stays, the batch in flight completes
+   * its transaction, and no further batches start.
+   *
+   * Returns `{ cancelled: true }` if a matching controller existed,
+   * `{ cancelled: false }` if the session was not running (either
+   * already completed, never started, or completed between the
+   * lookup and the abort call). Either case is a successful IPC
+   * response — the caller should use the final import result as
+   * the source of truth for what actually happened.
+   */
+  factory.register({
+    channel: 'bulk-import:cancel-import',
+    schema: schemas.bulkImport.getProgress, // reuses session_id schema
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      const controller = inflightImports.get(params.session_id);
+      if (!controller) {
+        logger.info(
+          '[bulk-import:cancel-import] No in-flight import for session',
+          { session_id: params.session_id }
+        );
+        return { success: true, data: { cancelled: false } };
+      }
+      controller.abort();
+      logger.info('[bulk-import:cancel-import] Cancellation signalled', {
+        session_id: params.session_id,
+      });
+      return { success: true, data: { cancelled: true } };
+    },
+  });
+
   // ============================================================================
   // Import History (T141-T142)
   // ============================================================================
@@ -560,7 +710,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.bulkImportService.getImportHistory(params);
@@ -582,7 +736,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.entityService.getEntity(params.session_id);
@@ -612,7 +770,11 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.duplicateDetectionService) {
-        throw new Error('Duplicate Detection service not available');
+        return {
+          success: false,
+          error: 'Duplicate Detection service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result =

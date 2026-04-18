@@ -5,6 +5,9 @@
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
@@ -111,7 +114,7 @@ class LRUCache<K, V> {
   }
 }
 
-export class MainDatabaseService {
+export class MainDatabaseService implements IDatabaseAccess {
   private _db: BetterSqlite3.Database | null = null;
   private dbPath: string;
   private transactionDepth = 0;
@@ -245,12 +248,41 @@ export class MainDatabaseService {
 
       logger.info(`Found ${pending.length} pending migrations`);
 
+      // Create pre-migration backup
+      const backupPath = `${this.dbPath}.backup-${Date.now()}`;
+      fs.copyFileSync(this.dbPath, backupPath);
+      logger.info('Created pre-migration backup', { path: backupPath });
+
       // Run migrations
       const results = await migrator.up();
 
       logger.info(`Successfully ran ${results.length} migrations`, {
         migrations: results.map((m) => m.name),
       });
+
+      // Clean up backups older than 30 days (non-fatal)
+      try {
+        const dbDir = path.dirname(this.dbPath);
+        const dbBase = path.basename(this.dbPath);
+        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        const files = fs.readdirSync(dbDir);
+        for (const file of files) {
+          if (!file.startsWith(dbBase + '.backup-')) continue;
+          const timestampStr = file.split('.backup-')[1];
+          const timestamp = parseInt(timestampStr, 10);
+          if (!isNaN(timestamp) && timestamp < cutoff) {
+            // eslint-disable-next-line security/detect-non-literal-fs-filename
+            fs.unlinkSync(path.join(dbDir, file));
+            logger.info('Deleted old migration backup', { file });
+          }
+        }
+      } catch (cleanupError) {
+        logger.warn(
+          'Failed to clean up old migration backups',
+          cleanupError as Error
+        );
+      }
     } catch (error) {
       logger.error('Failed to run migrations', error as Error);
       throw error;
@@ -612,6 +644,15 @@ export class MainDatabaseService {
    */
   clearStatementCache(): void {
     this.statementCache.clear();
+  }
+
+  /**
+   * Set a SQLite pragma value.
+   * Exposed to avoid callers reaching into private db handle.
+   */
+  setPragma(pragma: string): void {
+    if (!this._db) throw new Error('Database not initialized');
+    this._db.pragma(pragma);
   }
 
   /**

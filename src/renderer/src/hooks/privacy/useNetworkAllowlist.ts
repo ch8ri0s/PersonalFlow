@@ -7,6 +7,7 @@
  * Backend uses snake_case; frontend uses camelCase.
  */
 import { useState, useEffect, useCallback } from 'react';
+import { privacyClient } from '../../ipc/clients';
 
 /** Frontend (camelCase) representation of an allowed domain */
 export interface AllowedDomainFrontend {
@@ -44,11 +45,9 @@ export function useNetworkAllowlist() {
       setLoading(true);
       setError(null);
 
-      if (!window.kg) return;
-
-      const result = await window.kg.invoke('kg:privacy:getNetworkAllowlist');
+      const result = await privacyClient.getNetworkAllowlist();
       if (result?.success && result.data) {
-        setDomains(result.data.map(transformDomain));
+        setDomains((result.data as any[]).map(transformDomain));
       }
     } catch (err) {
       setError(

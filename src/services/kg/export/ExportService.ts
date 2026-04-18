@@ -7,8 +7,9 @@
  * Uses chunked processing for large exports with progress callbacks.
  */
 import { promises as fsPromises } from 'fs';
-import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import { DatabaseService as DatabaseBaseService } from '../../BaseService';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
@@ -52,13 +53,23 @@ interface ContactExportData {
 /** Batch size for chunked processing */
 const BATCH_SIZE = 50;
 
-export class ExportService extends BaseService {
+/** Maximum contacts to fetch when exporting all */
+const MAX_EXPORT_ALL = 100000;
+
+/**
+ * UTF-8 Byte Order Mark.
+ * Prepended to CSV output so Excel correctly detects UTF-8 encoding.
+ * See Story 10.2 AC #7.
+ */
+const UTF8_BOM = '\uFEFF';
+
+export class ExportService extends DatabaseBaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade,
     private relationshipService: RelationshipServiceFacade
   ) {
-    super('ExportService', db);
+    super('ExportService', db as any);
   }
 
   protected async initializeService(): Promise<void> {
@@ -94,6 +105,12 @@ export class ExportService extends BaseService {
     return safeExecute(
       async () => {
         const contacts = await this.fetchContactData(contactIds, onProgress);
+
+        // Reject zero-contact exports so the UI shows a real error instead of
+        // a misleading "Exported 0 contact(s)" success. Story 10.2 P6.
+        if (contacts.length === 0) {
+          throw new Error('No contacts found to export');
+        }
 
         this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const vcardContent = contacts
@@ -136,6 +153,12 @@ export class ExportService extends BaseService {
 
         const contacts = await this.fetchContactData(contactIds, onProgress);
 
+        // Reject zero-contact exports so the UI shows a real error instead of
+        // writing a header-only file with count=0. Story 10.2 P6.
+        if (contacts.length === 0) {
+          throw new Error('No contacts found to export');
+        }
+
         this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const csvContent = this.buildCsvContent(contacts, fields);
 
@@ -166,11 +189,26 @@ export class ExportService extends BaseService {
     contactIds: string[],
     onProgress?: ExportProgressCallback
   ): Promise<ContactExportData[]> {
+    // Empty array means "export all contacts" — fetch IDs via entity service
+    let ids = contactIds;
+    if (ids.length === 0) {
+      const allResult = await this.entityService.queryEntities(
+        { type: 'Contact' },
+        { limit: MAX_EXPORT_ALL }
+      );
+      if (allResult.success && allResult.data) {
+        ids = allResult.data.entities.map((e: Entity) => e.id);
+      }
+      if (ids.length === 0) {
+        logger.warn('Export: no contacts found to export');
+      }
+    }
+
     const results: ContactExportData[] = [];
-    const total = contactIds.length;
+    const total = ids.length;
 
     for (let i = 0; i < total; i += BATCH_SIZE) {
-      const batchIds = contactIds.slice(i, i + BATCH_SIZE);
+      const batchIds = ids.slice(i, i + BATCH_SIZE);
       const batchResults = await this.fetchBatch(batchIds);
       results.push(...batchResults);
       this.reportProgress(
@@ -252,8 +290,19 @@ export class ExportService extends BaseService {
     const resolveEntities = (
       relationType: string
     ): Array<{ value: string; type: string }> => {
-      return relations
+      // Sort primary values first so they appear at the head of the
+      // semicolon-joined CSV field. Stable sort preserves DB order for ties.
+      // Story 10.2 W1.
+      const matching = relations
         .filter((r) => r.relation_type === relationType)
+        .slice()
+        .sort((a, b) => {
+          const aPrimary = a.properties?.is_primary === true ? 1 : 0;
+          const bPrimary = b.properties?.is_primary === true ? 1 : 0;
+          return bPrimary - aPrimary;
+        });
+
+      return matching
         .map((rel) => {
           const related = entityMap.get(rel.to_entity_id);
           if (!related) return null;
@@ -274,8 +323,17 @@ export class ExportService extends BaseService {
       job_title: string;
       is_current: boolean;
     }> => {
+      // Stable sort primaries first so multi-company contacts export the
+      // primary company consistently, matching email/phone/social ordering.
+      // Story 10.2 P8.
       return relations
         .filter((r) => r.relation_type === 'works_at')
+        .slice()
+        .sort((a, b) => {
+          const aPrimary = a.properties?.is_primary === true ? 1 : 0;
+          const bPrimary = b.properties?.is_primary === true ? 1 : 0;
+          return bPrimary - aPrimary;
+        })
         .map((rel) => {
           const related = entityMap.get(rel.to_entity_id);
           if (!related) return null;
@@ -406,7 +464,9 @@ export class ExportService extends BaseService {
       lines.push(row.map((v) => escapeCsvValue(v)).join(','));
     }
 
-    return lines.join('\n');
+    // Prepend UTF-8 BOM so Excel recognizes the file as UTF-8 encoded.
+    // Use \r\n line endings for broader spreadsheet compatibility.
+    return UTF8_BOM + lines.join('\r\n');
   }
 
   /**

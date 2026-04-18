@@ -6,13 +6,7 @@
  * Contains: FormView, CsvFieldSelector, ProgressView, SuccessView, ErrorView
  */
 import React, { useMemo } from 'react';
-import {
-  Download,
-  FileSpreadsheet,
-  FileText,
-  CheckCircle2,
-  AlertCircle,
-} from 'lucide-react';
+import { Download, FileSpreadsheet, FileText } from 'lucide-react';
 import {
   DialogFooter,
   Button,
@@ -20,15 +14,18 @@ import {
   RadioGroupItem,
   Label,
   Checkbox,
-  Progress,
 } from '../../ui';
 import { useTranslation } from '../../hooks';
-import { LoadingSpinner } from '../LoadingSpinner';
 import type {
   ExportFormat,
   ExportableField,
 } from '../../hooks/export/useExport';
 import { cn } from '../../utils/cn';
+import { ScopeSelector } from './ScopeSelector';
+import type { ExportScope } from './useExportScope';
+
+// Re-export for backward compatibility (tests and callers importing ExportScope from Views)
+export type { ExportScope };
 
 // ==================== FormView ====================
 
@@ -42,24 +39,109 @@ export interface FormViewProps {
   contactCount: number;
   onExport: () => void;
   onCancel: () => void;
+  // Story 10.2: scope selector props (all optional for backward compat)
+  scope?: ExportScope;
+  onScopeChange?: (s: ExportScope) => void;
+  scopeAvailability?: { all: boolean; filtered: boolean; selected: boolean };
+  scopeCounts?: { all: number; filtered: number; selected: number };
+  scopeError?: string | null;
+  isOverLimit?: boolean;
+  isEmpty?: boolean;
+  maxContacts?: number;
+  /** Inline hint shown under the "Current Filter" scope row. Story 10.2 P5. */
+  filteredScopeHint?: string | null;
 }
 
-export const FormView: React.FC<FormViewProps> = ({
-  format,
-  onFormatChange,
-  availableFields,
-  selectedFields,
-  onFieldToggle,
-  onSelectAllFields,
-  contactCount,
-  onExport,
-  onCancel,
+interface FormatOptionProps {
+  value: ExportFormat;
+  currentFormat: ExportFormat;
+  icon: React.ReactNode;
+  labelKey: string;
+  labelFallback: string;
+  descKey: string;
+  descFallback: string;
+}
+
+const FormatOption: React.FC<FormatOptionProps> = ({
+  value,
+  currentFormat,
+  icon,
+  labelKey,
+  labelFallback,
+  descKey,
+  descFallback,
 }) => {
   const { t } = useTranslation();
+  const id = `format-${value}`;
+  return (
+    <Label
+      htmlFor={id}
+      className={cn(
+        'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
+        currentFormat === value
+          ? 'border-primary bg-primary/5'
+          : 'border-border hover:border-primary/50'
+      )}
+    >
+      <RadioGroupItem value={value} id={id} />
+      {icon}
+      <div>
+        <span className="block font-medium">
+          {t(labelKey, { defaultValue: labelFallback })}
+        </span>
+        <p className="text-sm text-muted-foreground">
+          {t(descKey, { defaultValue: descFallback })}
+        </p>
+      </div>
+    </Label>
+  );
+};
+
+export const FormView: React.FC<FormViewProps> = (props) => {
+  const {
+    format,
+    onFormatChange,
+    availableFields,
+    selectedFields,
+    onFieldToggle,
+    onSelectAllFields,
+    contactCount,
+    onExport,
+    onCancel,
+    scope,
+    onScopeChange,
+    scopeAvailability,
+    scopeCounts,
+    scopeError,
+    isOverLimit,
+    isEmpty,
+    maxContacts,
+    filteredScopeHint,
+  } = props;
+  const { t } = useTranslation();
+  const showScopeSelector = scope !== undefined && onScopeChange !== undefined;
 
   return (
     <>
       <div className="space-y-4 py-2">
+        {showScopeSelector && scopeAvailability && scopeCounts && (
+          <ScopeSelector
+            scope={scope!}
+            onChange={onScopeChange!}
+            availability={scopeAvailability}
+            counts={scopeCounts}
+            filteredHint={filteredScopeHint}
+          />
+        )}
+        {scopeError && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive"
+            data-testid="export-scope-error"
+          >
+            {scopeError}
+          </div>
+        )}
         <div>
           <Label className="mb-2 block font-medium">
             {t('export.formatLabel', { defaultValue: 'Export Format' })}
@@ -70,58 +152,24 @@ export const FormView: React.FC<FormViewProps> = ({
             className="space-y-2"
             data-testid="export-format-selector"
           >
-            <div
-              className={cn(
-                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                format === 'vcard'
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border hover:border-primary/50'
-              )}
-              onClick={() => onFormatChange('vcard')}
-            >
-              <RadioGroupItem value="vcard" id="format-vcard" />
-              <FileText className="h-5 w-5" aria-hidden="true" />
-              <div>
-                <Label
-                  htmlFor="format-vcard"
-                  className="cursor-pointer font-medium"
-                >
-                  {t('export.vcard', { defaultValue: 'vCard (.vcf)' })}
-                </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t('export.vcardDesc', {
-                    defaultValue:
-                      'Compatible with Apple Contacts, Outlook, Google Contacts',
-                  })}
-                </p>
-              </div>
-            </div>
-            <div
-              className={cn(
-                'flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                format === 'csv'
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border hover:border-primary/50'
-              )}
-              onClick={() => onFormatChange('csv')}
-            >
-              <RadioGroupItem value="csv" id="format-csv" />
-              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
-              <div>
-                <Label
-                  htmlFor="format-csv"
-                  className="cursor-pointer font-medium"
-                >
-                  {t('export.csv', { defaultValue: 'CSV (.csv)' })}
-                </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t('export.csvDesc', {
-                    defaultValue:
-                      'Compatible with Excel, Google Sheets, and other tools',
-                  })}
-                </p>
-              </div>
-            </div>
+            <FormatOption
+              value="vcard"
+              currentFormat={format}
+              icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+              labelKey="export.vcard"
+              labelFallback="vCard (.vcf)"
+              descKey="export.vcardDesc"
+              descFallback="Compatible with Apple Contacts, Outlook, Google Contacts"
+            />
+            <FormatOption
+              value="csv"
+              currentFormat={format}
+              icon={<FileSpreadsheet className="h-5 w-5" aria-hidden="true" />}
+              labelKey="export.csv"
+              labelFallback="CSV (.csv)"
+              descKey="export.csvDesc"
+              descFallback="Compatible with Excel, Google Sheets, and other tools"
+            />
           </RadioGroup>
         </div>
 
@@ -145,7 +193,11 @@ export const FormView: React.FC<FormViewProps> = ({
         </Button>
         <Button
           onClick={onExport}
-          disabled={format === 'csv' && selectedFields.length === 0}
+          disabled={
+            (format === 'csv' && selectedFields.length === 0) ||
+            isEmpty === true ||
+            isOverLimit === true
+          }
           data-testid="export-confirm"
         >
           <Download className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -155,6 +207,14 @@ export const FormView: React.FC<FormViewProps> = ({
           })}
         </Button>
       </DialogFooter>
+      {isOverLimit === true && maxContacts !== undefined && (
+        <output className="text-xs text-muted-foreground mt-2 block">
+          {t('export.overLimitHint', {
+            max: maxContacts,
+            defaultValue: `Reduce your selection to ${maxContacts} contacts or fewer.`,
+          })}
+        </output>
+      )}
     </>
   );
 };
@@ -242,126 +302,12 @@ const CsvFieldSelector: React.FC<CsvFieldSelectorProps> = ({
   );
 };
 
-// ==================== ProgressView ====================
-
-export interface ProgressViewProps {
-  progress: {
-    current: number;
-    total: number;
-    percentage: number;
-    phase: string;
-  } | null;
-}
-
-export const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
-  const { t } = useTranslation();
-
-  return (
-    <div className="py-8 space-y-4" data-testid="export-progress">
-      <div className="flex items-center justify-center">
-        <LoadingSpinner size="md" centered={false} />
-      </div>
-      <div className="text-center">
-        <p className="font-medium">
-          {t('export.exporting', { defaultValue: 'Exporting contacts...' })}
-        </p>
-        {progress && (
-          <>
-            <p className="text-sm text-muted-foreground mt-1">
-              {t('export.progressDetail', {
-                current: progress.current,
-                total: progress.total,
-                defaultValue: `${progress.current} of ${progress.total} contacts`,
-              })}
-            </p>
-            <Progress value={progress.percentage} className="mt-3" />
-          </>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ==================== SuccessView ====================
-
-export interface SuccessViewProps {
-  count: number;
-  path: string;
-  format: ExportFormat;
-  onClose: () => void;
-}
-
-export const SuccessView: React.FC<SuccessViewProps> = ({
-  count,
-  path,
-  format,
-  onClose,
-}) => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <div className="py-6 space-y-3 text-center" data-testid="export-success">
-        <CheckCircle2
-          className="h-12 w-12 text-success-600 mx-auto"
-          aria-hidden="true"
-        />
-        <p className="font-medium text-lg">
-          {t('export.successTitle', { defaultValue: 'Export Complete' })}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {t('export.successDetail', {
-            count,
-            format: format.toUpperCase(),
-            defaultValue: `Successfully exported ${count} contact(s) as ${format.toUpperCase()}.`,
-          })}
-        </p>
-        <p className="text-xs text-muted-foreground break-all">{path}</p>
-      </div>
-      <DialogFooter>
-        <Button onClick={onClose} data-testid="export-done">
-          {t('common.done', { defaultValue: 'Done' })}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-};
-
-// ==================== ErrorView ====================
-
-export interface ErrorViewProps {
-  error: string;
-  onRetry: () => void;
-  onClose: () => void;
-}
-
-export const ErrorView: React.FC<ErrorViewProps> = ({
-  error,
-  onRetry,
-  onClose,
-}) => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <div className="py-6 space-y-3 text-center" data-testid="export-error">
-        <AlertCircle
-          className="h-12 w-12 text-destructive mx-auto"
-          aria-hidden="true"
-        />
-        <p className="font-medium text-lg">
-          {t('export.errorTitle', { defaultValue: 'Export Failed' })}
-        </p>
-        <p className="text-sm text-muted-foreground">{error}</p>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          {t('common.cancel', { defaultValue: 'Cancel' })}
-        </Button>
-        <Button onClick={onRetry}>
-          {t('export.retry', { defaultValue: 'Retry' })}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-};
+// Re-export status views from their dedicated file so existing imports keep working.
+export {
+  ProgressView,
+  SuccessView,
+  ErrorView,
+  type ProgressViewProps,
+  type SuccessViewProps,
+  type ErrorViewProps,
+} from './ExportStatusViews';

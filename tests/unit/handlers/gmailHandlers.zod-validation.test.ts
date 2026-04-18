@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
-import { registerGmailHandlers } from '../../../src/electron/handlers/migrated/gmailHandlers';
+import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
 import { schemas } from '../../../src/electron/validation/schemas';
 import type { IPCHandlerConfig } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
@@ -43,7 +43,9 @@ vi.mock('../../../src/electron/windowManager', () => ({
 
 vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
   const MockClass = vi.fn().mockImplementation(function (this: any) {
-    this.dismissSuggestion = vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } });
+    this.dismissSuggestion = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { dismissed: true } });
   });
   return { SuggestionApprovalService: MockClass };
 });
@@ -55,7 +57,13 @@ vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
 async function invokeWithValidation(
   config: IPCHandlerConfig<any, any>,
   params: unknown
-): Promise<{ success: boolean; error?: string; code?: string; data?: any; details?: string[] }> {
+): Promise<{
+  success: boolean;
+  error?: string;
+  code?: string;
+  data?: any;
+  details?: string[];
+}> {
   // Step 1: Zod validation (exactly as factory does)
   if (config.schema) {
     const validation = config.schema.safeParse(params);
@@ -99,7 +107,11 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
       gmailService: {
         startOAuthFlow: vi.fn().mockResolvedValue({
           success: true,
-          data: { auth_url: 'https://example.com', state: 'state-1', integration_id: 'int-1' },
+          data: {
+            auth_url: 'https://example.com',
+            state: 'state-1',
+            integration_id: 'int-1',
+          },
         }),
         handleCallback: vi.fn().mockResolvedValue({
           success: true,
@@ -117,12 +129,14 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
         queryEntities: vi.fn().mockResolvedValue({
           success: true,
           data: {
-            entities: [{
-              id: 'integration-1',
-              type: 'Integration',
-              properties: { provider: 'gmail', user_email: 'test@gmail.com' },
-              created_at: new Date().toISOString(),
-            }],
+            entities: [
+              {
+                id: 'integration-1',
+                type: 'Integration',
+                properties: { provider: 'gmail', user_email: 'test@gmail.com' },
+                created_at: new Date().toISOString(),
+              },
+            ],
           },
         }),
         createEntity: vi.fn(),
@@ -208,7 +222,10 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
 
     it('should REJECT empty code string', async () => {
       const config = registeredHandlers.get('gmail:completeOAuth')!;
-      const result = await invokeWithValidation(config, { code: '', state: 'valid-state' });
+      const result = await invokeWithValidation(config, {
+        code: '',
+        state: 'valid-state',
+      });
 
       expect(result.success).toBe(false);
       expect(result.code).toBe('VALIDATION_ERROR');
@@ -243,7 +260,10 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
 
     it('should ACCEPT valid limit and offset', async () => {
       const config = registeredHandlers.get('gmail:getContactSuggestions')!;
-      const result = await invokeWithValidation(config, { limit: 20, offset: 5 });
+      const result = await invokeWithValidation(config, {
+        limit: 20,
+        offset: 5,
+      });
 
       expect(result.success).toBe(true);
     });
@@ -377,7 +397,10 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
 
     it('gmail:completeOAuth should REJECT numeric code (expects string)', async () => {
       const config = registeredHandlers.get('gmail:completeOAuth')!;
-      const result = await invokeWithValidation(config, { code: 12345, state: 'valid-state' });
+      const result = await invokeWithValidation(config, {
+        code: 12345,
+        state: 'valid-state',
+      });
 
       expect(result.success).toBe(false);
       expect(result.code).toBe('VALIDATION_ERROR');
@@ -458,9 +481,15 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
 
     it('gmailCallbackSchema requires code and state', () => {
       expect(schemas.gmail.callback.safeParse({}).success).toBe(false);
-      expect(schemas.gmail.callback.safeParse({ code: 'x' }).success).toBe(false);
-      expect(schemas.gmail.callback.safeParse({ state: 'y' }).success).toBe(false);
-      expect(schemas.gmail.callback.safeParse({ code: 'x', state: 'y' }).success).toBe(true);
+      expect(schemas.gmail.callback.safeParse({ code: 'x' }).success).toBe(
+        false
+      );
+      expect(schemas.gmail.callback.safeParse({ state: 'y' }).success).toBe(
+        false
+      );
+      expect(
+        schemas.gmail.callback.safeParse({ code: 'x', state: 'y' }).success
+      ).toBe(true);
     });
 
     it('gmailGetContactSuggestionsSchema applies defaults', () => {
@@ -475,7 +504,9 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
     it('gmailRejectSuggestionSchema requires suggestionId', () => {
       expect(schemas.gmail.rejectSuggestion.safeParse({}).success).toBe(false);
       expect(
-        schemas.gmail.rejectSuggestion.safeParse({ suggestionId: '550e8400-e29b-41d4-a716-446655440000' }).success
+        schemas.gmail.rejectSuggestion.safeParse({
+          suggestionId: '550e8400-e29b-41d4-a716-446655440000',
+        }).success
       ).toBe(true);
     });
   });

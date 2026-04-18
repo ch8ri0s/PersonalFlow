@@ -21,12 +21,16 @@ export function registerMergeWorkflowHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     handler: async (params) => {
       logger.debug('Workflow: Merging entities', {
-        primaryId: params.primary_entity_id,
+        primary_entity_id: params.primary_entity_id,
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.mergeEntities(params);
@@ -40,12 +44,16 @@ export function registerMergeWorkflowHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (previews are cheap)
     handler: async (params) => {
       logger.debug('Workflow: Previewing merge', {
-        primaryId: params.primary_entity_id,
+        primary_entity_id: params.primary_entity_id,
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.previewMerge(params);
@@ -59,16 +67,20 @@ export function registerMergeWorkflowHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
     handler: async (params) => {
       logger.debug('Workflow: Finding merge candidates', {
-        entityId: params.entityId,
+        entity_id: params.entity_id,
         threshold: params.threshold,
       });
 
       if (!services.kgEntityMergeService) {
-        throw new Error('Entity merge service not available');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgEntityMergeService.findMergeCandidates(
-        params.entityId,
+        params.entity_id,
         params.threshold || 0.8
       );
     },
@@ -81,20 +93,24 @@ export function registerMergeWorkflowHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params) => {
       logger.debug('Legacy: Checking contact duplicates', {
-        firstName: params.firstName,
-        lastName: params.lastName,
+        first_name: params.first_name,
+        last_name: params.last_name,
         hasEmails: !!params.emails?.length,
         hasPhones: !!params.phones?.length,
       });
 
       if (!services.kgSearchService) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Transform input to SearchService format
       const properties: Record<string, any> = {
-        first_name: params.firstName,
-        last_name: params.lastName,
+        first_name: params.first_name,
+        last_name: params.last_name,
       };
 
       // Add optional fields
@@ -104,7 +120,7 @@ export function registerMergeWorkflowHandlers(
       if (params.phones && params.phones.length > 0) {
         properties.phones = params.phones;
       }
-      if (params.jobTitle) properties.job_title = params.jobTitle;
+      if (params.job_title) properties.job_title = params.job_title;
       if (params.company) properties.company = params.company;
 
       // Call SearchService to find duplicates

@@ -5,13 +5,13 @@
  */
 
 import type { Entity } from '../interfaces/IEntityRepository';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 
 /**
  * Update embedding status for an entity
  */
 export function updateEmbeddingStatus(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   id: string,
   status: 'none' | 'pending' | 'ready' | 'failed'
 ): boolean {
@@ -29,7 +29,7 @@ export function updateEmbeddingStatus(
  * Track embedding generation error
  */
 export function trackEmbeddingError(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   entityId: string,
   entityType: string,
   error: { message: string; stack?: string },
@@ -87,7 +87,7 @@ export function trackEmbeddingError(
 /**
  * Get embedding metrics for monitoring
  */
-export function getEmbeddingMetrics(db: DatabaseService): {
+export function getEmbeddingMetrics(db: IDatabaseAccess): {
   totalGenerated: number;
   totalFailed: number;
   failureRate: number;
@@ -139,7 +139,7 @@ export function getEmbeddingMetrics(db: DatabaseService): {
  * Get entities with failed embeddings for retry
  */
 export function getFailedEmbeddings(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   mapRowToEntity: (row: any) => Entity,
   limit: number = 100
 ): Entity[] {

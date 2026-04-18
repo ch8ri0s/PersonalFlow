@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Integration validation schemas: analytics, LinkedIn, Gmail, and Mac Contacts.
+ */
+import { z } from 'zod';
+import { uuidSchema } from './commonSchemas';
+
+// ===== ANALYTICS OPERATION SCHEMAS =====
+export const analyticsGetStatusSchema = z.object({});
+
+export const analyticsPageSchema = z.object({
+  page: z.string().min(1).max(256),
+  properties: z
+    .record(
+      z.string().max(64),
+      z.union([z.string().max(512), z.number(), z.boolean(), z.null()])
+    )
+    .optional(),
+});
+
+export const analyticsTrackSchema = z.object({
+  event: z.string().min(1).max(256),
+  properties: z
+    .record(
+      z.string().max(64),
+      z.union([z.string().max(512), z.number(), z.boolean(), z.null()])
+    )
+    .optional(),
+});
+
+export const analyticsFlushSchema = z.object({});
+
+// ===== LINKEDIN OPERATION SCHEMAS =====
+export const linkedInGetStatusSchema = z.object({});
+
+export const linkedInStartOAuthSchema = z.object({});
+
+export const linkedInCallbackSchema = z.object({
+  code: z.string().min(1),
+  state: z.string().min(1),
+});
+
+export const linkedInDisconnectSchema = z.object({});
+
+export const linkedInGetUserProfileSchema = z.object({});
+
+export const linkedInGetConnectionsSchema = z.object({
+  integration_id: uuidSchema.optional(),
+  limit: z.number().int().positive().max(100).optional().default(50),
+});
+
+export const linkedInRefreshConnectionSchema = z.object({});
+
+export const linkedInGetApiPortSchema = z.object({});
+export const linkedInHealthCheckSchema = z.object({});
+export const linkedInGetExtensionPathSchema = z.object({});
+export const linkedInOpenExtensionFolderSchema = z.object({});
+
+export const linkedInSearchWithManualSelectionSchema = z.object({
+  query: z.string().min(1).max(500),
+  options: z
+    .object({
+      debug: z.boolean().optional(),
+      visible: z.boolean().optional(),
+      autoSelectProfile: z.boolean().optional(),
+      confidenceThreshold: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+});
+
+// ===== GMAIL OPERATION SCHEMAS =====
+export const gmailGetStatusSchema = z.object({});
+
+export const gmailStartOAuthSchema = z.object({});
+
+export const gmailCallbackSchema = z.object({
+  code: z.string().min(1),
+  state: z.string().min(1),
+});
+
+export const gmailDisconnectSchema = z.object({});
+
+export const gmailGetUserProfileSchema = z.object({});
+
+export const gmailRefreshTokenSchema = z.object({});
+
+export const gmailForceReloadCredentialsSchema = z.object({});
+
+export const gmailSyncSchema = z.object({
+  integration_id: uuidSchema,
+  full_sync: z.boolean().optional().default(false),
+});
+
+export const gmailGetContactSuggestionsSchema = z.object({
+  limit: z.number().int().positive().max(100).optional().default(10),
+  offset: z.number().int().nonnegative().optional().default(0),
+});
+
+export const gmailRejectSuggestionSchema = z.object({
+  suggestionId: z.string().uuid(),
+  reason: z.string().optional(),
+});
+
+// Story 5.2: Gmail Scan schemas
+export const gmailScanStartSchema = z.object({
+  incremental: z.boolean().optional().default(false),
+  max_emails: z.number().int().positive().optional(),
+});
+
+export const gmailScanProgressSchema = z.object({});
+
+export const gmailScanCancelSchema = z.object({});
+
+export const gmailScanStatusSchema = z.object({});
+
+export const gmailScanCreateSuggestionsSchema = z.object({});
+
+// Story 5.6: Gmail refresh and scan history schemas
+export const gmailRefreshSchema = z.object({
+  max_emails: z.number().int().positive().optional(),
+  force: z.boolean().optional(),
+});
+
+export const gmailScanLastTimestampSchema = z.object({});
+
+// Story 5.8: Gmail preview (recent emails + upcoming events)
+export const gmailGetRecentEmailsSchema = z.object({
+  limit: z.number().int().positive().max(10).optional().default(5),
+});
+
+export const gmailGetUpcomingEventsSchema = z.object({
+  limit: z.number().int().positive().max(10).optional().default(5),
+});
+
+// ===== MAC CONTACTS OPERATION SCHEMAS =====
+
+// SECURITY: Strict validation for Apple identifiers to prevent injection
+const appleIdentifierSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^[a-zA-Z0-9:\-_]+$/, 'Invalid Apple identifier format');
+
+export const macContactsGetStatusSchema = z.object({});
+
+export const macContactsGetPermissionStatusSchema = z.object({});
+
+export const macContactsRequestPermissionSchema = z.object({});
+
+export const macContactsImportSchema = z
+  .object({
+    direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional(),
+    merge_duplicates: z.boolean().optional().default(true),
+    selected_contacts: z.array(appleIdentifierSchema).optional(),
+    batch_size: z.number().min(1).max(500).optional().default(50),
+    conflict_resolution: z
+      .enum(['prefer_local', 'prefer_apple', 'manual', 'newest'])
+      .optional(),
+    auto_deduplicate: z.boolean().optional().default(true),
+    create_missing: z.boolean().optional().default(true),
+  })
+  .strict();
+
+export const macContactsSyncSchema = z
+  .object({
+    direction: z
+      .enum(['to_apple', 'from_apple', 'bidirectional'])
+      .optional()
+      .default('bidirectional'),
+    conflict_resolution: z
+      .enum(['prefer_local', 'prefer_apple', 'manual', 'newest'])
+      .optional()
+      .default('manual'),
+    batch_size: z.number().min(1).max(500).optional().default(50),
+    auto_deduplicate: z.boolean().optional().default(true),
+    create_missing: z.boolean().optional().default(true),
+  })
+  .strict();
+
+export const macContactsSyncContactToAppleSchema = z
+  .object({
+    contactId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsGetSyncStatesSchema = z
+  .object({
+    status: z.enum(['pending', 'synced', 'conflict', 'error']).optional(),
+    direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional(),
+  })
+  .strict();
+
+export const macContactsDeleteSyncStateSchema = z
+  .object({
+    syncStateId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsResetAllImportsSchema = z.object({}).strict();
+
+// ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
+export const macContactsDetectChangesSchema = z.object({}).strict();
+
+export const macContactsGetDetectedChangesSchema = z.object({}).strict();
+
+export const macContactsAcceptChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsIgnoreChangeSchema = z
+  .object({
+    changeId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsAcceptAllChangesSchema = z
+  .object({
+    contactId: uuidSchema,
+  })
+  .strict();
+
+export const macContactsGetChangeStatsSchema = z.object({}).strict();
+
+// Write-back and conflict resolution schemas (Story 9-3)
+export const macContactsGetWriteBackStatusSchema = z.object({}).strict();
+
+export const macContactsProcessWriteBackQueueSchema = z
+  .object({
+    batch_size: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const macContactsGetConflictsSchema = z.object({}).strict();
+
+export const macContactsResolveConflictSchema = z
+  .object({
+    syncStateId: uuidSchema,
+    resolutionStrategy: z.enum([
+      'prefer_local',
+      'prefer_apple',
+      'newest',
+      'manual',
+    ]),
+    fieldName: z.string().optional(),
+    manualValue: z
+      .union([
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.array(z.string()),
+        z.null(),
+      ])
+      .optional(),
+  })
+  .strict();
+
+export const macContactsResolveAllConflictsSchema = z
+  .object({
+    syncStateId: uuidSchema,
+    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
+  })
+  .strict();
+
+export const macContactsRetryFailedWriteBacksSchema = z
+  .object({
+    maxRetries: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
+export const analyticsSchemas = {
+  getStatus: analyticsGetStatusSchema,
+  page: analyticsPageSchema,
+  track: analyticsTrackSchema,
+  flush: analyticsFlushSchema,
+};
+
+export const linkedInSchemas = {
+  getStatus: linkedInGetStatusSchema,
+  startOAuth: linkedInStartOAuthSchema,
+  callback: linkedInCallbackSchema,
+  disconnect: linkedInDisconnectSchema,
+  getUserProfile: linkedInGetUserProfileSchema,
+  getConnections: linkedInGetConnectionsSchema,
+  refreshConnection: linkedInRefreshConnectionSchema,
+  searchWithManualSelection: linkedInSearchWithManualSelectionSchema,
+  getApiPort: linkedInGetApiPortSchema,
+  healthCheck: linkedInHealthCheckSchema,
+  getExtensionPath: linkedInGetExtensionPathSchema,
+  openExtensionFolder: linkedInOpenExtensionFolderSchema,
+};
+
+export const gmailSchemas = {
+  getStatus: gmailGetStatusSchema,
+  startOAuth: gmailStartOAuthSchema,
+  callback: gmailCallbackSchema,
+  disconnect: gmailDisconnectSchema,
+  getUserProfile: gmailGetUserProfileSchema,
+  refreshToken: gmailRefreshTokenSchema,
+  forceReloadCredentials: gmailForceReloadCredentialsSchema,
+  sync: gmailSyncSchema,
+  getContactSuggestions: gmailGetContactSuggestionsSchema,
+  rejectSuggestion: gmailRejectSuggestionSchema,
+  scanStart: gmailScanStartSchema,
+  scanProgress: gmailScanProgressSchema,
+  scanCancel: gmailScanCancelSchema,
+  scanStatus: gmailScanStatusSchema,
+  scanCreateSuggestions: gmailScanCreateSuggestionsSchema,
+  refresh: gmailRefreshSchema,
+  scanLastTimestamp: gmailScanLastTimestampSchema,
+  getRecentEmails: gmailGetRecentEmailsSchema,
+  getUpcomingEvents: gmailGetUpcomingEventsSchema,
+};
+
+export const macContactsSchemas = {
+  getStatus: macContactsGetStatusSchema,
+  getPermissionStatus: macContactsGetPermissionStatusSchema,
+  requestPermission: macContactsRequestPermissionSchema,
+  import: macContactsImportSchema,
+  sync: macContactsSyncSchema,
+  syncContactToApple: macContactsSyncContactToAppleSchema,
+  getSyncStates: macContactsGetSyncStatesSchema,
+  deleteSyncState: macContactsDeleteSyncStateSchema,
+  resetAllImports: macContactsResetAllImportsSchema,
+  detectChanges: macContactsDetectChangesSchema,
+  getDetectedChanges: macContactsGetDetectedChangesSchema,
+  acceptChange: macContactsAcceptChangeSchema,
+  ignoreChange: macContactsIgnoreChangeSchema,
+  acceptAllChanges: macContactsAcceptAllChangesSchema,
+  getChangeStats: macContactsGetChangeStatsSchema,
+  getWriteBackStatus: macContactsGetWriteBackStatusSchema,
+  processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
+  getConflicts: macContactsGetConflictsSchema,
+  resolveConflict: macContactsResolveConflictSchema,
+  resolveAllConflicts: macContactsResolveAllConflictsSchema,
+  retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+  setAutoSync: z.object({ enabled: z.boolean() }),
+};

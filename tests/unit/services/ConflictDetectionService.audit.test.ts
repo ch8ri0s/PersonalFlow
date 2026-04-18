@@ -11,7 +11,7 @@
  * form the audit trail for conflict resolution events.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ConflictDetectionService } from '../../../src/services/kg/integrations/ConflictDetectionService';
+import { ConflictDetectionService } from '../../../src/plugins/apple-contacts/services/ConflictDetectionService';
 import type { SyncState } from '../../../src/types/sync';
 
 // ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ const mockBridge = {
   update: vi.fn(),
 };
 
-vi.mock('../../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: () => mockBridge,
   },

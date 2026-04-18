@@ -2,6 +2,7 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import type { CompanyInsight } from '../types';
+import { intelligenceDirectClient } from '../../../ipc/clients';
 
 interface UseCompanyInsightsParams {
   companyName: string;
@@ -36,7 +37,7 @@ export const useCompanyInsights = ({
     try {
       let aiInsights: CompanyInsight[] = [];
       try {
-        const aiResult = await window.kg.intelligence.generateText(
+        const aiResult = (await intelligenceDirectClient.generateText(
           `Analyze company insights for ${companyName} based on contacts and relationships`,
           {
             context: {
@@ -47,7 +48,7 @@ export const useCompanyInsights = ({
             },
             format: 'company_insights',
           }
-        );
+        )) as any;
 
         if (aiResult?.success && aiResult.data) {
           aiInsights = aiResult.data.insights || [];

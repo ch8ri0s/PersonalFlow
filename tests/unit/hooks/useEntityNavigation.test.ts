@@ -17,29 +17,21 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
+// Mock IPC clients
+const mockNavigation = vi.fn();
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  entityDirectClient: {
+    navigation: (...args: unknown[]) => mockNavigation(...args),
+  },
+}));
+
 import { useEntityNavigation } from '../../../src/renderer/src/hooks/domain/useEntityNavigation';
 import { logger } from '../../../src/renderer/src/utils/logger';
 
-// Type for the mock window.kg
-interface MockKgEntity {
-  navigation: ReturnType<typeof vi.fn>;
-}
-
 describe('useEntityNavigation', () => {
-  let mockNavigation: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // Setup window.kg mocks
-    mockNavigation = vi.fn();
-
-    if (!window.kg) {
-      (window as any).kg = {};
-    }
-    (window as any).kg.entity = {
-      navigation: mockNavigation,
-    } as MockKgEntity;
 
     // Default mock implementations — navigation now returns position info too
     mockNavigation.mockResolvedValue({

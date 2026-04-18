@@ -429,14 +429,14 @@ export function registerContactDetailHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: {
       id: string;
-      includeEmployment?: boolean;
-      includeNotes?: boolean;
-      includeLastInteraction?: boolean;
+      include_employment?: boolean;
+      include_notes?: boolean;
+      include_last_interaction?: boolean;
     }) => {
       logger.debug('Getting contact detail', {
-        contactId: params.id,
-        includeEmployment: params.includeEmployment,
-        includeNotes: params.includeNotes,
+        contact_id: params.id,
+        include_employment: params.include_employment,
+        include_notes: params.include_notes,
       });
 
       // Validate required services
@@ -486,7 +486,7 @@ export function registerContactDetailHandlers(
 
       // 3. Fetch employment relations if requested
       let employment: Employment[] = [];
-      if (params.includeEmployment !== false) {
+      if (params.include_employment !== false) {
         const relationsResult =
           await services.kgRelationshipService.queryRelations({
             from_entity_id: params.id,
@@ -530,7 +530,7 @@ export function registerContactDetailHandlers(
 
       // 4. Fetch notes if requested
       let notes: ContactNote[] | undefined;
-      if (params.includeNotes) {
+      if (params.include_notes) {
         const notesRelations =
           await services.kgRelationshipService.queryRelations({
             from_entity_id: params.id,
@@ -559,21 +559,21 @@ export function registerContactDetailHandlers(
 
       // 5. Fetch last interaction (Story 3-4)
       let lastInteraction: LastInteraction | undefined;
-      if (params.includeLastInteraction !== false) {
+      if (params.include_last_interaction !== false) {
         lastInteraction = await fetchLastInteraction(params.id, services);
       }
 
       const response: HydratedContactResponse = {
         contact,
         employment,
-        ...(params.includeNotes && notes ? { notes } : {}),
-        ...(params.includeLastInteraction !== false && lastInteraction
+        ...(params.include_notes && notes ? { notes } : {}),
+        ...(params.include_last_interaction !== false && lastInteraction
           ? { lastInteraction }
           : {}),
       };
 
       logger.debug('Contact detail fetched successfully', {
-        contactId: params.id,
+        contact_id: params.id,
         emailCount: contact.emails.length,
         phoneCount: contact.phones.length,
         employmentCount: employment.length,
@@ -595,16 +595,16 @@ export function registerContactDetailHandlers(
     schema: schemas.contactDetail.updateEmployment,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params: {
-      contactId: string;
-      relationId: string;
-      jobTitle?: string;
-      startDate?: string;
-      endDate?: string;
-      isCurrent?: boolean;
+      contact_id: string;
+      relation_id: string;
+      job_title?: string;
+      start_date?: string;
+      end_date?: string;
+      is_current?: boolean;
     }) => {
       logger.debug('Updating employment', {
-        contactId: params.contactId,
-        relationId: params.relationId,
+        contact_id: params.contact_id,
+        relation_id: params.relation_id,
       });
 
       // Validate required services
@@ -621,12 +621,12 @@ export function registerContactDetailHandlers(
       // SECURITY: Verify the relation belongs to the specified contact
       // This prevents unauthorized modification of other contacts' employment records
       const relationResult = await services.kgRelationshipService.getRelation(
-        params.relationId
+        params.relation_id
       );
       if (!relationResult.success || !relationResult.data) {
         logger.warn('Employment relation not found', {
-          contactId: params.contactId,
-          relationId: params.relationId,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
         });
         return {
           success: false,
@@ -635,11 +635,11 @@ export function registerContactDetailHandlers(
       }
 
       const relation = relationResult.data;
-      if (relation.from_entity_id !== params.contactId) {
+      if (relation.from_entity_id !== params.contact_id) {
         logger.warn('Attempted to update employment for wrong contact', {
-          contactId: params.contactId,
-          relationId: params.relationId,
-          actualFromEntityId: relation.from_entity_id,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
+          actual_from_entity_id: relation.from_entity_id,
         });
         return {
           success: false,
@@ -651,9 +651,9 @@ export function registerContactDetailHandlers(
         logger.warn(
           'Attempted to update non-employment relation as employment',
           {
-            contactId: params.contactId,
-            relationId: params.relationId,
-            actualRelationType: relation.relation_type,
+            contact_id: params.contact_id,
+            relation_id: params.relation_id,
+            actual_relation_type: relation.relation_type,
           }
         );
         return {
@@ -665,20 +665,20 @@ export function registerContactDetailHandlers(
       // Call the updateWorksAtRelation method
       const result =
         await services.kgContactRelationService.updateWorksAtRelation(
-          params.relationId,
+          params.relation_id,
           {
-            startDate: params.startDate,
-            endDate: params.endDate,
-            isCurrent: params.isCurrent,
-            jobTitle: params.jobTitle,
+            startDate: params.start_date,
+            endDate: params.end_date,
+            isCurrent: params.is_current,
+            jobTitle: params.job_title,
           },
-          params.contactId
+          params.contact_id
         );
 
       if (!result.success) {
         logger.error('Failed to update employment', {
-          contactId: params.contactId,
-          relationId: params.relationId,
+          contact_id: params.contact_id,
+          relation_id: params.relation_id,
           error: result.error,
         });
         return {
@@ -688,8 +688,8 @@ export function registerContactDetailHandlers(
       }
 
       logger.info('Employment updated successfully', {
-        contactId: params.contactId,
-        relationId: params.relationId,
+        contact_id: params.contact_id,
+        relation_id: params.relation_id,
       });
 
       return {
@@ -705,9 +705,9 @@ export function registerContactDetailHandlers(
     channel: 'contact:batchLastInteractions',
     schema: schemas.contactDetail.batchLastInteractions,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params: { contactIds: string[] }) => {
+    handler: async (params: { contact_ids: string[] }) => {
       logger.debug('Batch fetching last interactions', {
-        contactCount: params.contactIds.length,
+        contactCount: params.contact_ids.length,
       });
 
       // Validate required services
@@ -720,16 +720,16 @@ export function registerContactDetailHandlers(
 
       // Limit batch size to prevent memory issues
       const maxBatchSize = 200;
-      if (params.contactIds.length > maxBatchSize) {
+      if (params.contact_ids.length > maxBatchSize) {
         logger.warn('Batch size exceeds limit, truncating', {
-          requested: params.contactIds.length,
+          requested: params.contact_ids.length,
           limit: maxBatchSize,
         });
-        params.contactIds = params.contactIds.slice(0, maxBatchSize);
       }
+      const contactIds = params.contact_ids.slice(0, maxBatchSize);
 
       const interactionsMap = await fetchBatchLastInteractions(
-        params.contactIds,
+        contactIds,
         services
       );
 
@@ -740,7 +740,7 @@ export function registerContactDetailHandlers(
       }
 
       logger.debug('Batch last interactions fetched', {
-        contactCount: params.contactIds.length,
+        contactCount: contactIds.length,
         withInteractions: Object.values(interactionsObj).filter(
           (i) => i.date !== null
         ).length,

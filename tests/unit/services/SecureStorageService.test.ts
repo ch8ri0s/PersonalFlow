@@ -1,7 +1,7 @@
 /**
  * Tests for SecureStorageService
  * Validates encryption key generation, storage, and retrieval
- * Covers AC1 (database encryption key management) and AC3 (key retrieval from OS keychain)
+ * safeStorage is disabled — all keys use JSON file (AES-256-GCM + machine-derived key)
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -13,29 +13,25 @@ vi.unmock('../../../src/services/SecureStorageService');
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn().mockReturnValue('/tmp/test-personalflow'),
-    getName: vi.fn().mockReturnValue('PersonalFlow'),
+    getName: vi.fn().mockReturnValue('personalflow'),
     getVersion: vi.fn().mockReturnValue('1.0.0'),
   },
-  safeStorage: {
-    isEncryptionAvailable: vi.fn().mockReturnValue(true),
-    encryptString: vi.fn().mockImplementation((str: string) => {
-      return Buffer.from(`encrypted:${str}`);
-    }),
-    decryptString: vi.fn().mockImplementation((buf: Buffer) => {
-      const str = buf.toString();
-      if (str.startsWith('encrypted:')) {
-        return str.slice('encrypted:'.length);
-      }
-      throw new Error('Decryption failed');
-    }),
-  },
+}));
+
+// Mock child_process — getMachineId uses execFileSync to read IOPlatformUUID
+vi.mock('child_process', () => ({
+  execFileSync: vi
+    .fn()
+    .mockReturnValue(
+      '  "IOPlatformUUID" = "AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF"\n'
+    ),
 }));
 
 // Mock appSetup paths
 vi.mock('../../../src/electron/appSetup', () => ({
   paths: {
     encryptionKeyPath: '/tmp/test-personalflow/.encryption.key',
-    dbPath: '/tmp/test-personalflow/personalflow.db',
+    dbPath: '/tmp/test-personalflow/database.db',
     userDataPath: '/tmp/test-personalflow',
   },
 }));
@@ -46,13 +42,22 @@ const fsState = new Map<string, string | Buffer>();
 vi.mock('fs', () => {
   const impl = {
     existsSync: vi.fn().mockImplementation((path: string) => fsState.has(path)),
-    readFileSync: vi.fn().mockImplementation((path: string) => {
-      const content = fsState.get(path);
-      if (!content) throw new Error('File not found');
-      return content;
-    }),
+    readFileSync: vi
+      .fn()
+      .mockImplementation((path: string, encoding?: string) => {
+        const content = fsState.get(path);
+        if (!content) throw new Error('File not found');
+        // When encoding is specified, return string (matches real fs.readFileSync)
+        if (encoding) {
+          return Buffer.isBuffer(content)
+            ? content.toString(encoding as BufferEncoding)
+            : String(content);
+        }
+        // Otherwise return Buffer
+        return Buffer.isBuffer(content) ? content : Buffer.from(content);
+      }),
     writeFileSync: vi.fn().mockImplementation((path: string, data: any) => {
-      fsState.set(path, data);
+      fsState.set(path, typeof data === 'string' ? data : data);
     }),
     mkdirSync: vi.fn(),
     chmodSync: vi.fn(),
@@ -77,7 +82,6 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 import { SecureStorageService } from '../../../src/services/SecureStorageService';
-import { safeStorage } from 'electron';
 import * as fs from 'fs';
 
 describe('SecureStorageService', () => {
@@ -86,6 +90,14 @@ describe('SecureStorageService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fsState.clear();
+    // Pre-populate machine-id files for Linux CI environments where
+    // getMachineId() falls back to fs.readFileSync('/etc/machine-id').
+    // Test runs on macOS (Darwin) use execFileSync('ioreg') instead.
+    fsState.set('/etc/machine-id', 'test-machine-id-1234567890abcdef\n');
+    fsState.set(
+      '/var/lib/dbus/machine-id',
+      'test-machine-id-1234567890abcdef\n'
+    );
     // Reset singleton
     (SecureStorageService as any).instance = undefined;
     service = new SecureStorageService();
@@ -110,55 +122,49 @@ describe('SecureStorageService', () => {
       expect(key1.equals(key2)).toBe(false);
     });
 
-    it('should store the generated key via safeStorage when available', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
-
+    it('should store key in encrypted JSON file', async () => {
       await service.generateEncryptionKey();
 
-      expect(safeStorage.encryptString).toHaveBeenCalled();
-    });
-
-    it('should store key in encrypted file when safeStorage unavailable', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(false);
-
-      await service.generateEncryptionKey();
-
-      // Should write encrypted file (via storeKeyInFile fallback)
+      // Should write encrypted file via storeKeyInFile
       expect(fs.writeFileSync).toHaveBeenCalled();
+
+      // The key file should be JSON with iv, authTag, encrypted fields
+      const keyFilePath = '/tmp/test-personalflow/.encryption.key';
+      const stored = fsState.get(keyFilePath);
+      if (stored) {
+        const parsed = JSON.parse(stored.toString());
+        expect(parsed).toHaveProperty('iv');
+        expect(parsed).toHaveProperty('authTag');
+        expect(parsed).toHaveProperty('encrypted');
+      }
     });
   });
 
-  describe('getEncryptionKey (AC3 - key retrieval from OS keychain)', () => {
+  describe('getEncryptionKey (AC3 - key retrieval)', () => {
     it('should return null when no key exists', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
       const key = await service.getEncryptionKey();
 
       expect(key).toBeNull();
     });
 
-    it('should retrieve key from safeStorage when file exists', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
+    it('should retrieve key from JSON file after generation', async () => {
+      // Generate a key first (stores it in JSON file)
+      const originalKey = await service.generateEncryptionKey();
 
-      // Simulate a stored key: write an encrypted file
-      const keyHex = Buffer.alloc(32, 0xAB).toString('hex');
-      const encrypted = Buffer.from(`encrypted:${keyHex}`);
-      fsState.set('/tmp/test-personalflow/.encryption.key', encrypted);
+      // Read it back
+      const retrievedKey = await service.getEncryptionKey();
 
-      const key = await service.getEncryptionKey();
-
-      expect(safeStorage.decryptString).toHaveBeenCalled();
-      expect(key).toBeInstanceOf(Buffer);
-      expect(key!.length).toBe(32);
+      expect(retrievedKey).toBeInstanceOf(Buffer);
+      expect(retrievedKey!.length).toBe(32);
+      expect(retrievedKey!.equals(originalKey)).toBe(true);
     });
 
-    it('should handle gracefully when safeStorage decryption fails', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
-      vi.mocked(safeStorage.decryptString).mockImplementation(() => {
-        throw new Error('Decryption failed');
-      });
-
-      // Simulate a corrupted stored file
-      fsState.set('/tmp/test-personalflow/.encryption.key', Buffer.from('corrupted'));
+    it('should return null when key file is corrupted', async () => {
+      // Simulate a corrupted file
+      fsState.set(
+        '/tmp/test-personalflow/.encryption.key',
+        '{"iv":"bad","authTag":"bad","encrypted":"bad"}'
+      );
 
       const key = await service.getEncryptionKey();
 
@@ -168,13 +174,11 @@ describe('SecureStorageService', () => {
   });
 
   describe('updateEncryptionKey', () => {
-    it('should store the provided key', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
-
-      const newKey = Buffer.alloc(32, 0xAB);
+    it('should store the provided key in JSON file', async () => {
+      const newKey = Buffer.alloc(32, 0xab);
       await service.updateEncryptionKey(newKey);
 
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      expect(fs.writeFileSync).toHaveBeenCalled();
     });
   });
 
@@ -187,19 +191,14 @@ describe('SecureStorageService', () => {
     });
 
     it('should store the rotated key', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
-
       await service.rotateEncryptionKey();
 
-      // Key is stored either via safeStorage or file
       expect(fs.writeFileSync).toHaveBeenCalled();
     });
   });
 
   describe('deleteEncryptionKey', () => {
     it('should overwrite and delete key files', async () => {
-      // Generate a key first to create files
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
       await service.generateEncryptionKey();
 
       const result = await service.deleteEncryptionKey();
@@ -216,16 +215,10 @@ describe('SecureStorageService', () => {
 
   describe('exportKey / importKey', () => {
     it('should export key as base64 string when key exists', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
+      await service.generateEncryptionKey();
 
-      // Generate a key first (which stores it via safeStorage)
-      const originalKey = await service.generateEncryptionKey();
-
-      // The generated key was stored, now export should find it
       const exported = await service.exportKey();
 
-      // If the mock chain works, we get a base64 string; otherwise null is also valid
-      // The important thing is the method doesn't throw
       if (exported !== null) {
         expect(typeof exported).toBe('string');
         const decoded = Buffer.from(exported, 'base64');
@@ -243,12 +236,12 @@ describe('SecureStorageService', () => {
       const invalidKey = Buffer.alloc(16).toString('base64'); // 16 bytes, not 32
 
       await expect(service.importKey(invalidKey)).rejects.toThrow(
-        'Failed to import encryption key'
+        'Invalid key length. Expected 32 bytes.'
       );
     });
 
     it('should accept import of valid 32-byte key', async () => {
-      const validKey = Buffer.alloc(32, 0xAB).toString('base64');
+      const validKey = Buffer.alloc(32, 0xab).toString('base64');
 
       await expect(service.importKey(validKey)).resolves.not.toThrow();
     });
@@ -263,35 +256,23 @@ describe('SecureStorageService', () => {
     });
   });
 
-  describe('security properties (AC3 - no hardcoded keys)', () => {
-    it('should use safeStorage encryption when available', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
-
+  describe('security properties', () => {
+    it('should set secure file permissions (0o600) on key files', async () => {
       await service.generateEncryptionKey();
 
-      // Verify safeStorage was used for encryption
-      expect(safeStorage.encryptString).toHaveBeenCalled();
-
-      // The stored value should be the hex representation of the key
-      const encryptCalls = vi.mocked(safeStorage.encryptString).mock.calls;
-      expect(encryptCalls.length).toBeGreaterThan(0);
-      const storedValue = encryptCalls[0]?.[0];
-      if (storedValue) {
-        expect(typeof storedValue).toBe('string');
-        // Hex string of 32 bytes = 64 chars
-        expect(storedValue.length).toBe(64);
-      }
+      expect(fs.chmodSync).toHaveBeenCalledWith(expect.any(String), 0o600);
     });
 
-    it('should set secure file permissions (0o600) on key files', async () => {
-      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValue(true);
+    it('should derive machine ID from hardware UUID', () => {
+      const machineId = service.getMachineId();
+      expect(typeof machineId).toBe('string');
+      expect(machineId.length).toBe(64); // SHA-256 hex
+    });
 
-      await service.generateEncryptionKey();
-
-      expect(fs.chmodSync).toHaveBeenCalledWith(
-        expect.any(String),
-        0o600
-      );
+    it('should cache machine ID after first call', () => {
+      const id1 = service.getMachineId();
+      const id2 = service.getMachineId();
+      expect(id1).toBe(id2);
     });
   });
 });

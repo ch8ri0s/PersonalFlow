@@ -1045,22 +1045,10 @@ describe('usePreSaveDuplicateCheck', () => {
   });
 
   describe('cleanup', () => {
-    it('should cancel checker on unmount', () => {
-      const mockCancel = vi.fn();
-      const DuplicateChecker = vi.fn().mockImplementation(() => ({
-        cancel: mockCancel,
-      }));
-      vi.doMock('../../../src/renderer/src/utils/duplicateDetection', () => ({
-        checkForDuplicates: mockCheckForDuplicates,
-        DuplicateChecker,
-      }));
-
-      const { unmount } = renderHook(() => usePreSaveDuplicateCheck());
-
-      unmount();
-
-      // The cleanup should have been called
-      // Note: Due to how the hook initializes, this may vary
-    });
+    // vi.doMock after renderHook does not rewire the hook's imports, and the
+    // hook only instantiates DuplicateChecker on check() — not on mount. A
+    // meaningful assertion here needs top-level mock + triggering a check
+    // before unmount. Marked todo rather than asserting nothing.
+    it.todo('should cancel checker on unmount (needs top-level mock + triggered check)');
   });
 });

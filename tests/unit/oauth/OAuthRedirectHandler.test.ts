@@ -15,6 +15,16 @@ import { OAuthRedirectHandler } from '../../../src/electron/oauth/OAuthRedirectH
 import { app } from 'electron';
 import * as http from 'http';
 
+/**
+ * Yield to the microtask queue so that `.then()` chains already in flight
+ * can resolve before we assert.  One `Promise.resolve()` tick is enough
+ * because every callback invocation in OAuthRedirectHandler is a single
+ * `.then()` without further async hops.
+ */
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+}
+
 // Mock Electron modules
 vi.mock('electron', () => ({
   app: {
@@ -69,21 +79,28 @@ describe('OAuthRedirectHandler', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Fake timers so that setTimeout in OAuthRedirectHandler (auto-close, timeout)
+    // can be advanced instantly instead of waiting real wall-clock seconds.
+    // shouldAdvanceTime: false keeps the Node event loop unblocked for real
+    // I/O (HTTP server bind/close) while setTimeout is faked.
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+
     // Get singleton instance
     handler = OAuthRedirectHandler.getInstance();
 
     // Capture and suppress ERR_HTTP_HEADERS_SENT uncaught exceptions
     originalListeners.push(
-      ...process.listeners('uncaughtException').map(
-        (fn) => fn as (...args: unknown[]) => void
-      )
+      ...process
+        .listeners('uncaughtException')
+        .map((fn) => fn as (...args: unknown[]) => void)
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     // Cleanup
     handler.cleanup();
     originalListeners.length = 0;
+    vi.useRealTimers();
   });
 
   describe('Singleton Pattern', () => {
@@ -138,7 +155,7 @@ describe('OAuthRedirectHandler', () => {
       // Access private method for testing
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledWith({
         code: 'test-code',
@@ -157,7 +174,7 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?error=access_denied&error_description=User%20denied&state=${state}`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledWith({
         code: '',
@@ -173,7 +190,7 @@ describe('OAuthRedirectHandler', () => {
       const url = 'com.personalflow.app://oauth/callback?code=test-code';
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).not.toHaveBeenCalled();
     });
@@ -186,7 +203,7 @@ describe('OAuthRedirectHandler', () => {
         'com.personalflow.app://oauth/callback?code=test&state=unregistered-state';
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).not.toHaveBeenCalled();
     });
@@ -231,28 +248,29 @@ describe('OAuthRedirectHandler', () => {
       handler.stopLoopbackServer();
     });
 
-    it('should support IPv6 loopback interface', async () => {
+    it('should support IPv6 loopback interface', async (ctx) => {
       // [::1] may not be available in all CI/test environments.
-      // Attempt to bind and verify the URI format if it succeeds.
+      // If bind fails, skip the test properly instead of asserting a tautology.
+      let uri: string;
       try {
-        const uri = await handler.startLoopbackServer({
+        uri = await handler.startLoopbackServer({
           port: 0,
           host: '[::1]',
         });
-        expect(uri).toContain('[::1]');
-        handler.stopLoopbackServer();
       } catch {
-        // IPv6 loopback not available in this environment - skip gracefully
-        expect(true).toBe(true);
+        ctx.skip();
+        return;
       }
+      expect(uri).toContain('[::1]');
+      handler.stopLoopbackServer();
     });
 
     it('should throw error if server already running', async () => {
       await handler.startLoopbackServer({ port: 0 });
 
-      await expect(
-        handler.startLoopbackServer({ port: 0 })
-      ).rejects.toThrow('Loopback server already running');
+      await expect(handler.startLoopbackServer({ port: 0 })).rejects.toThrow(
+        'Loopback server already running'
+      );
 
       handler.stopLoopbackServer();
     });
@@ -291,90 +309,81 @@ describe('OAuthRedirectHandler', () => {
       expect(handler.getCurrentLoopbackRedirectUri()).toBeNull();
     });
 
-    it(
-      'should auto-shutdown server after timeout',
-      async () => {
-        await handler.startLoopbackServer({
-          port: 0,
-          timeout: 100, // 100ms timeout
-        });
+    it('should auto-shutdown server after timeout', async () => {
+      await handler.startLoopbackServer({
+        port: 0,
+        timeout: 100, // 100ms timeout
+      });
 
-        await new Promise((resolve) => setTimeout(resolve, 150));
+      // Advance fake timers past the 100ms auto-shutdown threshold
+      await vi.advanceTimersByTimeAsync(200);
 
-        const uri = handler.getCurrentLoopbackRedirectUri();
-        expect(uri).toBeNull();
-      },
-      200
-    );
+      const uri = handler.getCurrentLoopbackRedirectUri();
+      expect(uri).toBeNull();
+    });
   });
 
   describe('Loopback HTTP Callback Handling', () => {
-    it(
-      'should handle loopback callback with valid data',
-      async () => {
-        const mockCallback = vi.fn().mockResolvedValue(undefined);
-        const state = 'loopback-state-123';
+    it('should handle loopback callback with valid data', async () => {
+      const mockCallback = vi.fn().mockResolvedValue(undefined);
+      const state = 'loopback-state-123';
 
-        handler.registerCallback(state, mockCallback);
-        await handler.startLoopbackServer({ port: 0 });
+      handler.registerCallback(state, mockCallback);
+      await handler.startLoopbackServer({ port: 0 });
 
-        const uri = handler.getCurrentLoopbackRedirectUri()!;
-        const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
+      const uri = handler.getCurrentLoopbackRedirectUri()!;
+      const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
 
-        // Use httpGet with Connection: close to avoid keep-alive issues
-        const response = await httpGet(
-          `http://127.0.0.1:${port}/callback?code=test-code&state=${state}`
-        );
+      // Use httpGet with Connection: close to avoid keep-alive issues
+      const response = await httpGet(
+        `http://127.0.0.1:${port}/callback?code=test-code&state=${state}`
+      );
 
-        expect(response.status).toBe(200);
+      expect(response.status).toBe(200);
 
-        await new Promise((resolve) => setTimeout(resolve, 50));
+      // Flush microtasks so the handler's .then() chain resolves
+      await flushMicrotasks();
 
-        expect(mockCallback).toHaveBeenCalledWith({
-          code: 'test-code',
-          state,
-          error: undefined,
-          error_description: undefined,
-        });
+      expect(mockCallback).toHaveBeenCalledWith({
+        code: 'test-code',
+        state,
+        error: undefined,
+        error_description: undefined,
+      });
 
-        // Wait for auto-close timer to fire
-        await new Promise((resolve) => setTimeout(resolve, 1100));
-      },
-      3000
-    );
+      // Advance fake timers past the 1000ms auto-close setTimeout in source
+      await vi.advanceTimersByTimeAsync(1100);
+    });
 
-    it(
-      'should handle loopback callback with error',
-      async () => {
-        const mockCallback = vi.fn().mockResolvedValue(undefined);
-        const state = 'loopback-state-456';
+    it('should handle loopback callback with error', async () => {
+      const mockCallback = vi.fn().mockResolvedValue(undefined);
+      const state = 'loopback-state-456';
 
-        handler.registerCallback(state, mockCallback);
-        await handler.startLoopbackServer({ port: 0 });
+      handler.registerCallback(state, mockCallback);
+      await handler.startLoopbackServer({ port: 0 });
 
-        const uri = handler.getCurrentLoopbackRedirectUri()!;
-        const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
+      const uri = handler.getCurrentLoopbackRedirectUri()!;
+      const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
 
-        const response = await httpGet(
-          `http://127.0.0.1:${port}/callback?error=server_error&error_description=Internal%20error&state=${state}`
-        );
+      const response = await httpGet(
+        `http://127.0.0.1:${port}/callback?error=server_error&error_description=Internal%20error&state=${state}`
+      );
 
-        expect(response.status).toBe(200);
+      expect(response.status).toBe(200);
 
-        await new Promise((resolve) => setTimeout(resolve, 50));
+      // Flush microtasks so the handler's .then() chain resolves
+      await flushMicrotasks();
 
-        expect(mockCallback).toHaveBeenCalledWith({
-          code: '',
-          state,
-          error: 'server_error',
-          error_description: 'Internal error',
-        });
+      expect(mockCallback).toHaveBeenCalledWith({
+        code: '',
+        state,
+        error: 'server_error',
+        error_description: 'Internal error',
+      });
 
-        // Wait for auto-close timer to fire
-        await new Promise((resolve) => setTimeout(resolve, 1100));
-      },
-      3000
-    );
+      // Advance fake timers past the 1000ms auto-close setTimeout in source
+      await vi.advanceTimersByTimeAsync(1100);
+    });
 
     it('should return 404 for non-callback paths', async () => {
       await handler.startLoopbackServer({ port: 0 });
@@ -382,9 +391,7 @@ describe('OAuthRedirectHandler', () => {
       const uri = handler.getCurrentLoopbackRedirectUri()!;
       const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
 
-      const response = await httpGet(
-        `http://127.0.0.1:${port}/invalid-path`
-      );
+      const response = await httpGet(`http://127.0.0.1:${port}/invalid-path`);
 
       expect(response.status).toBe(404);
 
@@ -423,54 +430,46 @@ describe('OAuthRedirectHandler', () => {
       handler.stopLoopbackServer();
     });
 
-    it(
-      'should display success message in browser',
-      async () => {
-        const mockCallback = vi.fn().mockResolvedValue(undefined);
-        const state = 'success-state';
+    it('should display success message in browser', async () => {
+      const mockCallback = vi.fn().mockResolvedValue(undefined);
+      const state = 'success-state';
 
-        handler.registerCallback(state, mockCallback);
-        await handler.startLoopbackServer({ port: 0 });
+      handler.registerCallback(state, mockCallback);
+      await handler.startLoopbackServer({ port: 0 });
 
-        const uri = handler.getCurrentLoopbackRedirectUri()!;
-        const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
+      const uri = handler.getCurrentLoopbackRedirectUri()!;
+      const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
 
-        const response = await httpGet(
-          `http://127.0.0.1:${port}/callback?code=test&state=${state}`
-        );
+      const response = await httpGet(
+        `http://127.0.0.1:${port}/callback?code=test&state=${state}`
+      );
 
-        expect(response.body).toContain('Authorization Successful');
-        expect(response.body).toContain('You can close this window');
+      expect(response.body).toContain('Authorization Successful');
+      expect(response.body).toContain('You can close this window');
 
-        // Wait for auto-close timer to fire
-        await new Promise((resolve) => setTimeout(resolve, 1100));
-      },
-      3000
-    );
+      // Advance fake timers past the 1000ms auto-close setTimeout in source
+      await vi.advanceTimersByTimeAsync(1100);
+    });
 
-    it(
-      'should auto-close server after successful callback',
-      async () => {
-        const mockCallback = vi.fn().mockResolvedValue(undefined);
-        const state = 'autoclose-state';
+    it('should auto-close server after successful callback', async () => {
+      const mockCallback = vi.fn().mockResolvedValue(undefined);
+      const state = 'autoclose-state';
 
-        handler.registerCallback(state, mockCallback);
-        await handler.startLoopbackServer({ port: 0 });
+      handler.registerCallback(state, mockCallback);
+      await handler.startLoopbackServer({ port: 0 });
 
-        const uri = handler.getCurrentLoopbackRedirectUri()!;
-        const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
+      const uri = handler.getCurrentLoopbackRedirectUri()!;
+      const port = parseInt(uri.match(/:(\d+)/)?.[1] || '0');
 
-        await httpGet(
-          `http://127.0.0.1:${port}/callback?code=test&state=${state}`
-        );
+      await httpGet(
+        `http://127.0.0.1:${port}/callback?code=test&state=${state}`
+      );
 
-        // Wait for auto-close (1 second delay in source code + buffer)
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+      // Advance fake timers past the 1000ms auto-close setTimeout in source
+      await vi.advanceTimersByTimeAsync(1100);
 
-        expect(handler.getCurrentLoopbackRedirectUri()).toBeNull();
-      },
-      3000
-    );
+      expect(handler.getCurrentLoopbackRedirectUri()).toBeNull();
+    });
   });
 
   describe('Callback Registration and Management', () => {
@@ -497,7 +496,7 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?code=test&state=${state}`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).not.toHaveBeenCalled();
     });
@@ -511,15 +510,15 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?code=test&state=${state}`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      // Wait enough time for the async handler to resolve and unregister
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Flush microtasks so the .then() resolves and unregisterCallback fires
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledTimes(1);
 
       // Try again - should not be called because auto-unregistered
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledTimes(1);
     });
@@ -539,7 +538,7 @@ describe('OAuthRedirectHandler', () => {
       (handler as any).handleCustomSchemeCallback(url1);
       (handler as any).handleCustomSchemeCallback(url2);
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushMicrotasks();
 
       expect(callback1).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'code1', state: state1 })
@@ -583,7 +582,7 @@ describe('OAuthRedirectHandler', () => {
         'com.personalflow.app://oauth/callback?code=test&state=state1';
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback1).not.toHaveBeenCalled();
     });
@@ -607,7 +606,7 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?code=test%20code&state=${state}&extra=value%26more`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -626,7 +625,7 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?code=&state=${state}`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -645,7 +644,7 @@ describe('OAuthRedirectHandler', () => {
       const url = `com.personalflow.app://oauth/callback?code=test&state=${state}`;
       (handler as any).handleCustomSchemeCallback(url);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
 
       expect(mockCallback).toHaveBeenCalledWith(
         expect.objectContaining({ state })

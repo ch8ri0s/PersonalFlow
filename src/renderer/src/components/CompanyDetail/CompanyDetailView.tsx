@@ -227,7 +227,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         <Button
           onClick={handleBack}
           variant="outline"
-          aria-label="Go back to companies list"
+          aria-label={t('accessibility.goBackToCompanies')}
           data-testid="company-back-button"
         >
           <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -388,7 +388,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                 <Button
                   size="sm"
                   onClick={handleAddContact}
-                  aria-label="Add new contact"
+                  aria-label={t('accessibility.addNewContact')}
                   data-testid="company-add-contact-button"
                 >
                   <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -608,7 +608,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                 <Button
                   size="sm"
                   onClick={handleAddNote}
-                  aria-label="Add note"
+                  aria-label={t('accessibility.addNote')}
                   data-testid="company-add-note-header-button"
                 >
                   <FileText className="mr-2 h-4 w-4" aria-hidden="true" />

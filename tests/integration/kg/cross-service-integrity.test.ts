@@ -430,7 +430,7 @@ describe('Cross-Service Data Integrity', () => {
       expect(foundEntity!.properties.job_title).toBe(originalData.job_title);
     });
 
-    it.skip('should reflect relationship changes in network queries', async () => {
+    it('should reflect relationship changes in network queries', async () => {
       const contact = await env.entityService.createEntity({
         type: 'Contact',
         name: 'Network Test',
@@ -586,7 +586,7 @@ describe('Cross-Service Data Integrity', () => {
       expect(duration).toBeLessThan(1000);
     });
 
-    it.skip('should handle complex network traversal efficiently', async () => {
+    it('should handle complex network traversal efficiently', async () => {
       // Create complex network
       const entities = [];
 

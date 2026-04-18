@@ -12,10 +12,6 @@ import type {
   QueryRelationOptions,
   Relation,
 } from '../RelationshipService.types';
-import type {
-  DuplicateSearchOptions,
-  SearchResult,
-} from '../SearchService.types';
 
 type CreateEntityOptions = { userId?: string };
 
@@ -37,6 +33,7 @@ export interface EntityServiceLike {
     id: string,
     userId?: string
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
+  getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
 }
 
 /** Minimal interface for RelationshipService dependency */
@@ -56,13 +53,6 @@ export interface RelationshipServiceLike {
     properties?: Record<string, unknown>;
     userId?: string;
   }): Promise<ServiceResult<unknown>>;
-}
-
-/** Minimal interface for SearchService dependency */
-export interface SearchServiceLike {
-  findDuplicates(
-    options: DuplicateSearchOptions
-  ): Promise<ServiceResult<SearchResult[]>>;
 }
 
 /** Entity merge options */
@@ -89,8 +79,9 @@ export interface EntityMergeResult {
 export interface EntityMergeServiceDependencies {
   entityService: EntityServiceLike;
   relationshipService: RelationshipServiceLike;
-  searchService: SearchServiceLike;
   transactionManager: TransactionManager;
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
+  /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
+  deduplicationService: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
 }

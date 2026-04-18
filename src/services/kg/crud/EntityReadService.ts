@@ -9,17 +9,18 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity, EntityWithRelations, Relation } from '../../../types/kg';
 import type { EntityCacheService } from '../cache/EntityCacheService';
 
 export class EntityReadService extends BaseServiceDB {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private cacheService?: EntityCacheService
   ) {
-    super('EntityReadService', db);
+    super('EntityReadService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

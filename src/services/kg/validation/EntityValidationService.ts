@@ -10,13 +10,14 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { EntityType, ValidationResult } from '../../../types/kg';
 
 export class EntityValidationService extends BaseService {
-  constructor(db: DatabaseService) {
-    super('EntityValidationService', db);
+  constructor(db: IDatabaseAccess) {
+    super('EntityValidationService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

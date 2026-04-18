@@ -26,7 +26,7 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 ├── analyticsHandlers.ts # PostHog/Opik analytics
 ├── aiHandlers.ts       # AI/LLM operations
 ├── unifiedHandlers.ts  # Core KG operations
-└── simpleUpdateHandlers.ts # Version checking
+└── updateHandlers.ts # Version checking (factory pattern)
 ```
 
 ## Handler Categories
@@ -184,7 +184,7 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 
 ### 12. Version Checking
 
-**File:** `simpleUpdateHandlers.ts`
+**File:** `migrated/updateHandlers.ts`
 
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|

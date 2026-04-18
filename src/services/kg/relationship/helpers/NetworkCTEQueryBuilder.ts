@@ -41,7 +41,7 @@ export function buildNetworkCTEQuery(
  */
 function buildBaseCTE(): string {
   return `
-      WITH RECURSIVE network(entity_id, relation_id, from_id, to_id, type, props, depth) AS (
+      WITH RECURSIVE network(entity_id, relation_id, from_id, to_id, type, props, confidence, source, valid_from, valid_to, is_current, created_at, updated_at, created_by, depth) AS (
         -- Base case: starting entity (no relations yet)
         SELECT
           ? as entity_id,
@@ -50,6 +50,14 @@ function buildBaseCTE(): string {
           NULL as to_id,
           NULL as type,
           NULL as props,
+          NULL as confidence,
+          NULL as source,
+          NULL as valid_from,
+          NULL as valid_to,
+          NULL as is_current,
+          NULL as created_at,
+          NULL as updated_at,
+          NULL as created_by,
           0 as depth
 
         UNION ALL

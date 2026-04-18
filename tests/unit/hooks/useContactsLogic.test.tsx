@@ -253,33 +253,16 @@ describe('useContactsLogic', () => {
     expect(mockHandleDeleteContact).toHaveBeenCalledWith(mockContacts[0].id);
   });
 
-  it('should handle export functionality', async () => {
-    const mockInvoke = vi.fn().mockResolvedValue({ success: true });
-    global.window.kg.invoke = mockInvoke;
-
+  it('should open export dialog when handleExport is called', async () => {
     const { result } = renderHook(() => useContactsLogic(), { wrapper });
 
-    await act(async () => {
-      await result.current.handleExport();
+    expect(result.current.showExportDialog).toBe(false);
+
+    act(() => {
+      result.current.handleExport();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('contact:export', {});
-  });
-
-  it('should handle export error gracefully', async () => {
-    const mockInvoke = vi.fn().mockResolvedValue({
-      success: false,
-      error: 'Export failed',
-    });
-    global.window.kg.invoke = mockInvoke;
-
-    const { result } = renderHook(() => useContactsLogic(), { wrapper });
-
-    await act(async () => {
-      await result.current.handleExport();
-    });
-
-    expect(mockInvoke).toHaveBeenCalledWith('contact:export', {});
+    expect(result.current.showExportDialog).toBe(true);
   });
 
   it('should handle import functionality', async () => {

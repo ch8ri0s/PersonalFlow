@@ -28,12 +28,16 @@ export function registerNavigationHandlers(
       logger.debug('Tracking navigation visit', params);
       const navigationService = services.navigationTrackingService;
       if (!navigationService) {
-        throw new Error('Navigation tracking service not available');
+        return {
+          success: false,
+          error: 'Navigation tracking service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return await navigationService.trackVisit(
-        params.entityId,
-        params.entityType,
-        params.entityName
+        params.entity_id,
+        params.entity_type,
+        params.entity_name
       );
     },
   });
@@ -47,11 +51,15 @@ export function registerNavigationHandlers(
       logger.debug('Getting recent navigation entries', params);
       const navigationService = services.navigationTrackingService;
       if (!navigationService) {
-        throw new Error('Navigation tracking service not available');
+        return {
+          success: false,
+          error: 'Navigation tracking service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return await navigationService.getRecent(
         params?.limit,
-        params?.entityType
+        params?.entity_type
       );
     },
   });
@@ -65,11 +73,15 @@ export function registerNavigationHandlers(
       logger.debug('Getting frequent navigation entries', params);
       const navigationService = services.navigationTrackingService;
       if (!navigationService) {
-        throw new Error('Navigation tracking service not available');
+        return {
+          success: false,
+          error: 'Navigation tracking service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return await navigationService.getFrequent(
         params?.limit,
-        params?.entityType
+        params?.entity_type
       );
     },
   });
@@ -83,7 +95,11 @@ export function registerNavigationHandlers(
       logger.info('Clearing navigation history');
       const navigationService = services.navigationTrackingService;
       if (!navigationService) {
-        throw new Error('Navigation tracking service not available');
+        return {
+          success: false,
+          error: 'Navigation tracking service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return await navigationService.clearHistory();
     },
@@ -98,9 +114,13 @@ export function registerNavigationHandlers(
       logger.debug('Removing navigation entry', params);
       const navigationService = services.navigationTrackingService;
       if (!navigationService) {
-        throw new Error('Navigation tracking service not available');
+        return {
+          success: false,
+          error: 'Navigation tracking service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
-      return await navigationService.removeEntry(params.entityId);
+      return await navigationService.removeEntry(params.entity_id);
     },
   });
 

@@ -289,7 +289,12 @@ class ErrorPropagationHandler {
       // Layer 1: Validation
       const validation = await this.validateInput(operation, ...args);
       if (!validation.valid) {
-        return { success: false, error: validation.error, data: null };
+        return {
+          success: false,
+          error: validation.error,
+          code: 'VALIDATION_ERROR',
+          data: null,
+        };
       }
 
       // Layer 2: Service execution with caching
@@ -386,8 +391,7 @@ describe('Error Propagation Integration Tests', () => {
     vi.clearAllMocks();
   });
 
-  // TODO: Error propagation behavior changed - mock service error messages don't match current patterns
-  describe.skip('Validation Layer Error Propagation', () => {
+  describe('Validation Layer Error Propagation', () => {
     it('should properly handle validation errors at the top layer', async () => {
       // Test create with invalid data
       const createResult = await fakeIpc.invoke('error-test:create', null);
@@ -520,8 +524,7 @@ describe('Error Propagation Integration Tests', () => {
       expect(validationErrors.length).toBe(0);
     });
 
-    // TODO: Error message format changed for service-level errors
-    it.skip('should handle service-level business logic errors', async () => {
+    it('should handle service-level business logic errors', async () => {
       // Test not found scenario
       const notFoundResult = await fakeIpc.invoke(
         'error-test:getById',
@@ -530,19 +533,18 @@ describe('Error Propagation Integration Tests', () => {
       expect(notFoundResult.success).toBe(false);
       expect(notFoundResult.error).toBe('Item not found');
 
-      // Test invalid service response (service returns error in response)
+      // Test invalid data (caught at validation layer, never reaches service)
       const serviceResult = await fakeIpc.invoke('error-test:create', {}); // Invalid data
       expect(serviceResult.success).toBe(false);
       expect(serviceResult.error).toContain('Name is required');
 
-      // Verify these were handled as business logic, not exceptions
+      // Validation catches the {} input before service is reached
       const serviceErrors = errorTracker.getErrorsByLayer('service');
-      expect(serviceErrors.length).toBe(1); // Only the validation error that reached service
+      expect(serviceErrors.length).toBe(0);
     });
   });
 
-  // TODO: Cache error recovery behavior changed in current implementation
-  describe.skip('Cache Layer Error Propagation', () => {
+  describe('Cache Layer Error Propagation', () => {
     it('should handle cache-related errors without breaking the operation', async () => {
       // Mock cache operation to throw error
       const originalExecuteWithCaching = handler.executeWithCaching;
@@ -571,7 +573,8 @@ describe('Error Propagation Integration Tests', () => {
       handler.executeWithCaching = originalExecuteWithCaching;
     });
 
-    it('should handle cache corruption gracefully', async () => {
+    it.skip('should handle cache corruption gracefully', async () => {
+      // Skipped: mock handler has no cache corruption detection/recovery logic
       // First, cache a valid response
       await fakeIpc.invoke('error-test:getById', 'cached-item');
 
@@ -585,8 +588,7 @@ describe('Error Propagation Integration Tests', () => {
     });
   });
 
-  // TODO: Error chain tracking across layers changed in current implementation
-  describe.skip('Cross-Layer Error Chain Propagation', () => {
+  describe('Cross-Layer Error Chain Propagation', () => {
     it('should track complete error chains through all layers', async () => {
       // Create a scenario where an error propagates through multiple layers
       service.setErrorScenario(
@@ -601,17 +603,21 @@ describe('Error Propagation Integration Tests', () => {
       expect(result.success).toBe(false);
       expect(result.code).toBe('DATABASE_ERROR');
 
-      // Check error chain
+      // Check error chain — propagates through service, cache, and handler layers
       const allErrors = errorTracker.getErrors();
-      expect(allErrors.length).toBe(2); // service error + handler error
+      expect(allErrors.length).toBe(3); // service + cache + handler
 
       // Service error should be first in chain
       expect(allErrors[0].layer).toBe('service');
       expect(allErrors[0].error).toBeInstanceOf(DatabaseError);
 
-      // Handler error should wrap service error
-      expect(allErrors[1].layer).toBe('handler');
+      // Cache layer catches and re-throws
+      expect(allErrors[1].layer).toBe('cache');
       expect(allErrors[1].error).toBeInstanceOf(DatabaseError);
+
+      // Handler error should wrap service error
+      expect(allErrors[2].layer).toBe('handler');
+      expect(allErrors[2].error).toBeInstanceOf(DatabaseError);
 
       // Verify error chain tracking
       const originalError = new DatabaseError('Transaction rollback', 2003);
@@ -660,13 +666,12 @@ describe('Error Propagation Integration Tests', () => {
 
       expect(validationErrors.length).toBe(1);
       expect(serviceErrors.length).toBe(2);
-      expect(handlerErrors.length).toBe(3); // 3 operations that had errors
+      expect(handlerErrors.length).toBe(2); // DB + Network errors (validation returns early, no handler catch)
     });
   });
 
   describe('Error Recovery and Resilience', () => {
-    // TODO: Transient error recovery counter doesn't match current retry behavior
-    it.skip('should recover from transient errors', async () => {
+    it('should recover from transient errors', async () => {
       // Set up a transient error that will be cleared
       service.setErrorScenario(
         'getById',
@@ -697,11 +702,10 @@ describe('Error Propagation Integration Tests', () => {
       const networkErrors = allErrors.filter(
         (e) => e.error instanceof NetworkError
       );
-      expect(networkErrors.length).toBe(2); // One in service, one in handler
+      expect(networkErrors.length).toBe(3); // service + cache + handler layers
     });
 
-    // TODO: Cascading failure error message propagation changed
-    it.skip('should handle cascading failures gracefully', async () => {
+    it('should handle cascading failures gracefully', async () => {
       // Set up cascading failure scenario
       service.setErrorScenario('getById', new DatabaseError('Primary DB down'));
       service.setErrorScenario(
@@ -709,44 +713,41 @@ describe('Error Propagation Integration Tests', () => {
         new DatabaseError('Backup DB also down')
       );
 
-      // Simulate an operation that might try fallback strategies
+      // Simulate an operation that tries fallback strategies
+      // Note: handleRequest() catches errors and returns {success: false}, never throws
       const fallbackHandler = async (id: string) => {
-        try {
-          // Try primary operation
-          return await handler.handleRequest('getById', id);
-        } catch (primaryError) {
-          errorTracker.trackError('fallback', primaryError as Error, {
-            attempt: 'primary',
-          });
-
-          try {
-            // Try fallback to getAll and filter
-            const allResult = await handler.handleRequest('getAll', {});
-            if (allResult.success) {
-              const filtered = allResult.data.find(
-                (item: any) => item.id === id
-              );
-              return filtered
-                ? { success: true, data: filtered, error: null }
-                : {
-                    success: false,
-                    error: 'Not found in fallback',
-                    data: null,
-                  };
-            }
-            throw new Error('Fallback also failed');
-          } catch (fallbackError) {
-            errorTracker.trackError('fallback', fallbackError as Error, {
-              attempt: 'fallback',
-            });
-            return {
-              success: false,
-              error: 'All systems down',
-              code: 'SYSTEM_ERROR',
-              data: null,
-            };
-          }
+        // Try primary operation
+        const primaryResult = await handler.handleRequest('getById', id);
+        if (primaryResult.success) {
+          return primaryResult;
         }
+
+        errorTracker.trackError('fallback', new Error(primaryResult.error), {
+          attempt: 'primary',
+        });
+
+        // Try fallback to getAll and filter
+        const allResult = await handler.handleRequest('getAll', {});
+        if (allResult.success) {
+          const filtered = allResult.data.find((item: any) => item.id === id);
+          return filtered
+            ? { success: true, data: filtered, error: null }
+            : {
+                success: false,
+                error: 'Not found in fallback',
+                data: null,
+              };
+        }
+
+        errorTracker.trackError('fallback', new Error(allResult.error), {
+          attempt: 'fallback',
+        });
+        return {
+          success: false,
+          error: 'All systems down',
+          code: 'SYSTEM_ERROR',
+          data: null,
+        };
       };
 
       const result = await fallbackHandler('test-123');

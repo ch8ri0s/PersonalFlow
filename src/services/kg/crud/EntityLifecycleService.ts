@@ -9,7 +9,8 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
 import type { DeleteEntityResult } from '../../../types/kg';
@@ -22,11 +23,11 @@ export interface EntityLifecycleOptions {
 
 export class EntityLifecycleService extends BaseServiceDB {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private transactionManager: TransactionManager,
     private cacheService?: EntityCacheService
   ) {
-    super('EntityLifecycleService', db);
+    super('EntityLifecycleService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Intelligence NL Query Handler Tests (Story 29.3)
+ *
+ * Tests the IPC handler for kg:intelligence:nlQuery:
+ * - Input validation via Zod schema (trim, min, max)
+ * - NO_PROVIDER when llmRegistry is null
+ * - Privacy middleware: LLM never called without a provider
+ * - Rate limit configuration (30/60s)
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
+import { intelligenceNLQuerySchema } from '../../../src/electron/validation/intelligenceSchemas';
+import type { Services } from '../../../src/types/serviceManager';
+
+// ─── Schema Validation Tests ────────────────────────────────────────────────
+
+describe('intelligenceNLQuerySchema', () => {
+  describe('rejects invalid input', () => {
+    it('rejects empty string', () => {
+      const result = intelligenceNLQuerySchema.safeParse({ query: '' });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects whitespace-only string (.trim() makes it empty)', () => {
+      const result = intelligenceNLQuerySchema.safeParse({ query: '   ' });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects string longer than 500 chars', () => {
+      const result = intelligenceNLQuerySchema.safeParse({
+        query: 'a'.repeat(501),
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects tab-only string (.trim() makes it empty)', () => {
+      const result = intelligenceNLQuerySchema.safeParse({ query: '\t\t' });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects newline-only string', () => {
+      const result = intelligenceNLQuerySchema.safeParse({ query: '\n\n' });
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe('accepts valid input', () => {
+    it('accepts a single character query', () => {
+      const result = intelligenceNLQuerySchema.safeParse({ query: 'a' });
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts a query at exactly 500 chars', () => {
+      const result = intelligenceNLQuerySchema.safeParse({
+        query: 'a'.repeat(500),
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts a normal NL question', () => {
+      const result = intelligenceNLQuerySchema.safeParse({
+        query: 'who works at Google?',
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('trims whitespace and accepts the inner content', () => {
+      const result = intelligenceNLQuerySchema.safeParse({
+        query: '  find alice  ',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.query).toBe('find alice');
+      }
+    });
+  });
+});
+
+// ─── Handler Tests ──────────────────────────────────────────────────────────
+
+describe('kg:intelligence:nlQuery handler', () => {
+  let factory: any;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    registeredHandlers = new Map();
+
+    factory = {
+      register: vi.fn((config: any) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    };
+
+    mockServices = {
+      kgIntelligenceService: {
+        generateText: vi.fn(),
+        enrichEntity: vi.fn(),
+        extractEntities: vi.fn(),
+        generateEmbedding: vi.fn(),
+        storeEmbedding: vi.fn(),
+        extractEntitiesFromHTML: vi.fn(),
+        processLinkedInProfile: vi.fn(),
+        processCompanyWebsite: vi.fn(),
+        inferRelationships: vi.fn(),
+        findDuplicateGroups: vi.fn(),
+        findDuplicatesWithTransformers: vi.fn(),
+        generateInsights: vi.fn(),
+        storeInsight: vi.fn(),
+        getExtractionQueueStatus: vi.fn(),
+        enqueueExtraction: vi.fn(),
+        cancelExtraction: vi.fn(),
+        getExtractionResult: vi.fn(),
+        getEmbeddingQueueStatus: vi.fn(),
+        queueEntityEmbedding: vi.fn(),
+        cancelEmbeddingRequest: vi.fn(),
+        getEmbeddingResult: vi.fn(),
+        getAIStatus: vi.fn(),
+        getEmbeddingCoverage: vi.fn(),
+        backfillEmbeddings: vi.fn(),
+      },
+      kgEntityService: {
+        getEntity: vi.fn(),
+      },
+      kgSearchService: {
+        fullTextSearch: vi.fn(),
+        semanticSearch: vi.fn(),
+      },
+      kgRelationshipService: {
+        traverseRelations: vi.fn(),
+      },
+      // No llmRegistry — tests NO_PROVIDER path by default
+      llmRegistry: null,
+    } as any;
+
+    registerIntelligenceHandlers(factory, mockServices);
+  });
+
+  // ─── Registration ───────────────────────────────────────────────────
+
+  describe('registration', () => {
+    it('registers the kg:intelligence:nlQuery channel', () => {
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      expect(config).toBeDefined();
+      expect(config.channel).toBe('kg:intelligence:nlQuery');
+    });
+
+    it('uses rate limit of 30 requests per 60 seconds', () => {
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      expect(config.rateLimit).toEqual({
+        maxRequests: 30,
+        windowMs: 60000,
+      });
+    });
+
+    it('has a Zod schema with parse method', () => {
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      expect(config.schema).toBeDefined();
+      expect(config.schema).toHaveProperty('parse');
+    });
+  });
+
+  // ─── NO_PROVIDER when llmRegistry is null ──────────────────────────
+
+  describe('NO_PROVIDER error', () => {
+    it('returns NO_PROVIDER when llmRegistry is null', async () => {
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      const result = await config.handler({ query: 'find alice' });
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+    });
+
+    it('does not call NLQueryService when no provider is available', async () => {
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      await config.handler({ query: 'find alice' });
+
+      // No LLM interaction should happen
+      expect(
+        mockServices.kgSearchService!.fullTextSearch
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Privacy middleware ────────────────────────────────────────────
+
+  describe('privacy middleware', () => {
+    it('selectModel returning null means LLM is never called', async () => {
+      // Provide a registry that has no model
+      (mockServices as any).llmRegistry = {
+        selectModel: vi.fn().mockResolvedValue(null),
+        getModel: vi.fn(),
+      };
+
+      // Must re-register to pick up the new registry
+      registeredHandlers.clear();
+      registerIntelligenceHandlers(factory, mockServices);
+
+      const config = registeredHandlers.get('kg:intelligence:nlQuery');
+      const result = await config.handler({ query: 'find alice' });
+
+      expect(result.success).toBe(false);
+      expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
+      expect((mockServices as any).llmRegistry.getModel).not.toHaveBeenCalled();
+    });
+  });
+});

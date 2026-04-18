@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import { RowTransformers } from './helpers/RowTransformers';
+import { EntityRepository } from '../../../repositories/EntityRepository';
+import { RelationRepository } from '../../../repositories/RelationRepository';
 import {
   DegreeConnectionHelper,
   type ConnectionDegreeStats,
@@ -166,15 +167,20 @@ export interface EntityNetwork {
 export class NetworkSearchService extends BaseService {
   private degreeHelper: DegreeConnectionHelper | null = null;
   private pathCache: PathCache;
+  private entityRepo: EntityRepository | null = null;
+  private relationRepo: RelationRepository | null = null;
 
-  constructor(db: DatabaseService) {
-    super('NetworkSearchService', db);
+  constructor(db: IDatabaseAccess) {
+    super('NetworkSearchService', db as any);
     // Initialize LRU cache: max 100 entries, 60-second TTL
     this.pathCache = new PathCache(100, 60000);
   }
 
   protected async initializeService(): Promise<void> {
-    this.degreeHelper = new DegreeConnectionHelper(this.db!);
+    const db = this.db as any;
+    this.degreeHelper = new DegreeConnectionHelper(db);
+    this.entityRepo = new EntityRepository(db);
+    this.relationRepo = new RelationRepository(db);
   }
 
   /**
@@ -201,9 +207,23 @@ export class NetworkSearchService extends BaseService {
 
   private getDegreeHelper(): DegreeConnectionHelper {
     if (!this.degreeHelper) {
-      this.degreeHelper = new DegreeConnectionHelper(this.db!);
+      this.degreeHelper = new DegreeConnectionHelper(this.db as any);
     }
     return this.degreeHelper;
+  }
+
+  private getEntityRepo(): EntityRepository {
+    if (!this.entityRepo) {
+      this.entityRepo = new EntityRepository(this.db as any);
+    }
+    return this.entityRepo;
+  }
+
+  private getRelationRepo(): RelationRepository {
+    if (!this.relationRepo) {
+      this.relationRepo = new RelationRepository(this.db as any);
+    }
+    return this.relationRepo;
   }
 
   /**
@@ -218,18 +238,21 @@ export class NetworkSearchService extends BaseService {
   ): Promise<ServiceResult<EntityNetwork>> {
     return safeExecute(
       async () => {
-        const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = this.fetchCentralEntity(entityId, entitySql);
+        const centralEntity = await this.getEntityRepo().findById(entityId);
+
+        if (!centralEntity) {
+          throw new Error(`Entity ${entityId} not found`);
+        }
 
         const { connectedEntities, relations } = this.traverseNetwork(
           entityId,
           depth,
-          relationTypes,
-          entitySql
+          relationTypes
         );
 
         return {
-          central_entity: RowTransformers.rowToEntity(centralEntity),
+          // Cast repo Entity to service Entity — structurally compatible
+          central_entity: centralEntity as unknown as Entity,
           connected_entities: connectedEntities,
           relations,
           depth,
@@ -242,21 +265,10 @@ export class NetworkSearchService extends BaseService {
     );
   }
 
-  private fetchCentralEntity(entityId: string, entitySql: string): any {
-    const centralEntity = this.db!.db.prepare(entitySql).get(entityId) as any;
-
-    if (!centralEntity) {
-      throw new Error(`Entity ${entityId} not found`);
-    }
-
-    return centralEntity;
-  }
-
   private traverseNetwork(
     entityId: string,
     depth: number,
-    relationTypes: string[] | undefined,
-    entitySql: string
+    relationTypes: string[] | undefined
   ): { connectedEntities: Entity[]; relations: Relation[] } {
     const connectedEntities: Entity[] = [];
     const relations: Relation[] = [];
@@ -280,7 +292,6 @@ export class NetworkSearchService extends BaseService {
         queue,
         relations,
         connectedEntities,
-        entitySql,
       });
     }
 
@@ -290,31 +301,32 @@ export class NetworkSearchService extends BaseService {
   private fetchEntityRelations(
     entityId: string,
     relationTypes?: string[]
-  ): any[] {
-    let relationSql = `
-      SELECT * FROM relations
-      WHERE (from_entity_id = ? OR to_entity_id = ?)
-        AND is_current = 1
-    `;
-    const relationParams: any[] = [entityId, entityId];
+  ): Relation[] {
+    const repo = this.getRelationRepo();
 
     if (relationTypes && relationTypes.length > 0) {
-      relationSql += ` AND relation_type IN (${relationTypes.map(() => '?').join(',')})`;
-      relationParams.push(...relationTypes);
+      // Use queryRelations for filtered bidirectional search is not ideal
+      // since it only supports single from/to. Use findByEntityId instead.
+      const allRelations = repo.getEntityRelationsByDirection(entityId, 'both');
+      return allRelations.filter((r) =>
+        relationTypes.includes(r.relation_type)
+      ) as unknown as Relation[];
     }
 
-    return this.db!.db.prepare(relationSql).all(...relationParams) as any[];
+    return repo.getEntityRelationsByDirection(
+      entityId,
+      'both'
+    ) as unknown as Relation[];
   }
 
   private processRelations(params: {
-    entityRelations: any[];
+    entityRelations: Relation[];
     currentId: string;
     currentDepth: number;
     visited: Set<string>;
     queue: { id: string; currentDepth: number }[];
     relations: Relation[];
     connectedEntities: Entity[];
-    entitySql: string;
   }): void {
     const {
       entityRelations,
@@ -324,11 +336,12 @@ export class NetworkSearchService extends BaseService {
       queue,
       relations,
       connectedEntities,
-      entitySql,
     } = params;
 
-    for (const relationRow of entityRelations) {
-      const relation = RowTransformers.rowToRelation(relationRow);
+    // Collect new entity IDs to batch-fetch
+    const newEntityIds: string[] = [];
+
+    for (const relation of entityRelations) {
       relations.push(relation);
 
       const connectedId =
@@ -339,23 +352,24 @@ export class NetworkSearchService extends BaseService {
       if (!visited.has(connectedId)) {
         visited.add(connectedId);
         queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
-
-        const connectedEntityRow = this.db!.db.prepare(entitySql).get(
-          connectedId
-        ) as any;
-
-        if (connectedEntityRow) {
-          connectedEntities.push(
-            RowTransformers.rowToEntity(connectedEntityRow)
-          );
-        }
+        newEntityIds.push(connectedId);
       }
+    }
+
+    // Batch-fetch all new entities via EntityRepository
+    if (newEntityIds.length > 0) {
+      const entities = this.getEntityRepo().batchGetByIds(newEntityIds);
+      connectedEntities.push(...(entities as unknown as Entity[]));
     }
   }
 
   /**
    * Get network statistics for an entity
-   * This could delegate to RelationshipService.getRelationshipStats()
+   *
+   * TODO: Migrate raw DB queries to a dedicated NetworkRepository.
+   * - Degree stats query counts bidirectional relations grouped by type,
+   *   which differs from RelationRepository.getRelationshipStats() (outgoing-only by type).
+   * - Second-degree CTE is a complex self-join that has no existing repo method.
    */
   async getNetworkStats(entityId: string): Promise<
     ServiceResult<{
@@ -367,7 +381,8 @@ export class NetworkSearchService extends BaseService {
   > {
     return safeExecute(
       async () => {
-        // Get direct connections (depth 1)
+        // Get direct connections (depth 1) — bidirectional grouped by type
+        // Cannot use RelationRepository.getRelationshipStats() as it only counts outgoing by type
         const directRelationsSql = `
           SELECT relation_type, COUNT(*) as count
           FROM relations
@@ -388,7 +403,8 @@ export class NetworkSearchService extends BaseService {
           depth1Count += row.count;
         }
 
-        // Get second-degree connections (depth 2)
+        // Get second-degree connections (depth 2) — complex self-join CTE
+        // No existing repository method for this query
         const secondDegreeSql = `
           SELECT COUNT(DISTINCT CASE
             WHEN r2.from_entity_id = r1.to_entity_id THEN r2.to_entity_id
@@ -470,7 +486,7 @@ export class NetworkSearchService extends BaseService {
           queue.push({
             id: nextId,
             path: [...path, nextId],
-            relations: [...relations, RowTransformers.rowToRelation(conn)],
+            relations: [...relations, conn],
           });
         }
       }
@@ -533,21 +549,19 @@ export class NetworkSearchService extends BaseService {
   }
 
   /**
-   * Helper: Get connections for path finding using indexed query
+   * Helper: Get connections for path finding via RelationRepository
    */
-  private getConnectionsForPathFinding(entityId: string): any[] {
-    const connectionsSql = `
-      SELECT * FROM relations
-      WHERE (from_entity_id = ? OR to_entity_id = ?)
-        AND is_current = 1
-    `;
-    return this.db!.db.prepare(connectionsSql).all(entityId, entityId) as any[];
+  private getConnectionsForPathFinding(entityId: string): Relation[] {
+    return this.getRelationRepo().getEntityRelationsByDirection(
+      entityId,
+      'both'
+    ) as unknown as Relation[];
   }
 
   /**
    * Helper: Get next entity ID from connection
    */
-  private getNextEntityId(conn: any, currentId: string): string {
+  private getNextEntityId(conn: Relation, currentId: string): string {
     return conn.from_entity_id === currentId
       ? conn.to_entity_id
       : conn.from_entity_id;
@@ -630,7 +644,7 @@ export class NetworkSearchService extends BaseService {
               nextId,
               visited,
               [...currentPath, nextId],
-              [...currentRelations, RowTransformers.rowToRelation(conn)]
+              [...currentRelations, conn]
             );
             visited.delete(nextId);
           }

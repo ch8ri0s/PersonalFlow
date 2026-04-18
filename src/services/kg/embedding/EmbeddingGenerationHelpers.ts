@@ -93,23 +93,15 @@ export function handleEmbeddingError(
 export async function storeEmbeddingBuffer(
   entity: Entity,
   embeddingData: any,
-  db: any,
-  entityRepository?: {
+  entityRepository: {
     updateEmbedding: (id: string, buffer: Buffer) => Promise<boolean>;
   }
 ): Promise<void> {
   const buffer = Buffer.from(embeddingData.embedding.buffer);
-  if (entityRepository) {
-    const updated = await entityRepository.updateEmbedding(entity.id, buffer);
-    if (!updated)
-      logger.warn('Failed to update embedding in database', {
-        entityId: entity.id,
-      });
-  } else {
-    const stmt = db.db.prepare(
-      `UPDATE entities SET embedding = ?, updated_at = ? WHERE id = ?`
-    );
-    stmt.run(buffer, new Date().toISOString(), entity.id);
-  }
+  const updated = await entityRepository.updateEmbedding(entity.id, buffer);
+  if (!updated)
+    logger.warn('Failed to update embedding in database', {
+      entityId: entity.id,
+    });
   entity.embedding = buffer;
 }

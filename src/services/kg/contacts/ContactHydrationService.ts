@@ -26,7 +26,8 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../../../types/kg';
 import { logger } from '../../../utils/logger';
 
@@ -112,8 +113,8 @@ interface HydrationRow {
  * Batch hydration of contacts with their related emails and phones
  */
 export class ContactHydrationService extends BaseService {
-  constructor(db: DatabaseService) {
-    super('ContactHydrationService', db);
+  constructor(db: IDatabaseAccess) {
+    super('ContactHydrationService', db as any);
   }
 
   /**

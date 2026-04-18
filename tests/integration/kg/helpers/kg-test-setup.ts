@@ -18,6 +18,7 @@ import { TransactionManager } from '../../../../src/services/kg/TransactionManag
 import { ContactWorkflowService } from '../../../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../../../src/services/kg/workflows/ContactRelationService';
 import { EntityMergeService } from '../../../../src/services/kg/workflows/EntityMergeService';
+import { DeduplicationService } from '../../../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImportService';
 import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
 import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistoryRepository';
@@ -231,13 +232,16 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   const mergeHistoryRepo = new MergeHistoryRepository(dbService);
   const snapshotRepo = new ContactSnapshotRepository(dbService);
 
+  const deduplicationService = new DeduplicationService(dbService);
+  await deduplicationService.initialize();
+
   const entityMergeService = new EntityMergeService(dbService, {
     entityService,
     relationshipService,
-    searchService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    deduplicationService,
   });
   await entityMergeService.initialize();
 
@@ -303,15 +307,16 @@ export function cleanKGTables(db: Database.Database): void {
 /**
  * Get entity count by type
  */
-export function getEntityCount(
-  db: Database.Database,
-  type?: string
-): number {
+export function getEntityCount(db: Database.Database, type?: string): number {
   if (type) {
-    const result = db.prepare('SELECT COUNT(*) as count FROM entities WHERE type = ?').get(type) as any;
+    const result = db
+      .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ?')
+      .get(type) as any;
     return result?.count ?? 0;
   }
-  const result = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+  const result = db
+    .prepare('SELECT COUNT(*) as count FROM entities')
+    .get() as any;
   return result?.count ?? 0;
 }
 
@@ -324,11 +329,15 @@ export function getRelationCount(
 ): number {
   if (relationType) {
     const result = db
-      .prepare('SELECT COUNT(*) as count FROM relations WHERE relation_type = ? AND is_current = 1')
+      .prepare(
+        'SELECT COUNT(*) as count FROM relations WHERE relation_type = ? AND is_current = 1'
+      )
       .get(relationType) as any;
     return result?.count ?? 0;
   }
-  const result = db.prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1').get() as any;
+  const result = db
+    .prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1')
+    .get() as any;
   return result?.count ?? 0;
 }
 
@@ -374,13 +383,19 @@ export function getDatabaseStats(db: Database.Database): {
   entityTypes: Record<string, number>;
   relationTypes: Record<string, number>;
 } {
-  const entityCountResult = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+  const entityCountResult = db
+    .prepare('SELECT COUNT(*) as count FROM entities')
+    .get() as any;
   const entityCount = entityCountResult?.count ?? 0;
 
-  const relationCountResult = db.prepare('SELECT COUNT(*) as count FROM relations').get() as any;
+  const relationCountResult = db
+    .prepare('SELECT COUNT(*) as count FROM relations')
+    .get() as any;
   const relationCount = relationCountResult?.count ?? 0;
 
-  const observationCountResult = db.prepare('SELECT COUNT(*) as count FROM observations').get() as any;
+  const observationCountResult = db
+    .prepare('SELECT COUNT(*) as count FROM observations')
+    .get() as any;
   const observationCount = observationCountResult?.count ?? 0;
 
   // Get entity type distribution

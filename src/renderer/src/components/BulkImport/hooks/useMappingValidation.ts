@@ -5,8 +5,8 @@
  */
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
 }
 
 interface ValidationResult {
@@ -21,7 +21,7 @@ export const useMappingValidation = (
 
   // Check if at least one required field is mapped
   const hasFirstName = mappings.some(
-    (m) => m.mapped_to_field === 'firstName' && m.csv_column_name
+    (m) => m.mappedToField === 'firstName' && m.csvColumnName
   );
 
   if (!hasFirstName) {
@@ -31,10 +31,10 @@ export const useMappingValidation = (
   // Check for duplicate mappings (same field mapped twice)
   const fieldCounts = new Map<string, number>();
   mappings.forEach((m) => {
-    if (m.mapped_to_field) {
+    if (m.mappedToField) {
       fieldCounts.set(
-        m.mapped_to_field,
-        (fieldCounts.get(m.mapped_to_field) || 0) + 1
+        m.mappedToField,
+        (fieldCounts.get(m.mappedToField) || 0) + 1
       );
     }
   });

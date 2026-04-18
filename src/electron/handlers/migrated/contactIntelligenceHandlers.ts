@@ -20,16 +20,20 @@ export function registerContactIntelligenceHandlers(
 
     handler: async (params: any) => {
       logger.debug('Intelligence: Auto-tagging contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
       });
 
       if (!services.kgIntelligenceService || !services.kgEntityService) {
-        throw new Error('Intelligence or Entity service not available');
+        return {
+          success: false,
+          error: 'Intelligence or Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Get contact entity
       const contactResult = await services.kgEntityService.getEntity(
-        params.contactId
+        params.contact_id
       );
 
       if (!contactResult.success || !contactResult.data) {
@@ -72,7 +76,7 @@ export function registerContactIntelligenceHandlers(
       return {
         success: true,
         data: {
-          contact_id: params.contactId,
+          contact_id: params.contact_id,
           suggested_tags: suggestedTags || [],
           confidence: extractResult.data.confidence || 0.5,
         },
@@ -91,7 +95,11 @@ export function registerContactIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Map to enrichEntity

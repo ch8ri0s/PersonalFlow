@@ -36,8 +36,11 @@ export const ProgressLog: React.FC<ProgressLogProps> = ({
             Ready to start LinkedIn search...
           </div>
         ) : (
-          scrapingProgress.map((progress, index) => (
-            <div key={index} className="mb-1">
+          scrapingProgress.map((progress) => (
+            <div
+              key={`${progress.timestamp}-${progress.step}`}
+              className="mb-1"
+            >
               <span className="text-muted-foreground">
                 [{new Date(progress.timestamp).toLocaleTimeString()}]
               </span>

@@ -5,18 +5,32 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const intervalHandles: Array<ReturnType<typeof setInterval>> = [];
+const mockParentPortOn = vi.fn();
+
+Object.defineProperty(process, 'parentPort', {
+  configurable: true,
+  value: {
+    on: mockParentPortOn,
+  },
+});
+
 // Mock @huggingface/transformers before importing ai-worker
 const mockEmbeddingPipeline = vi.fn().mockResolvedValue({
   data: new Float32Array(384).fill(0.5),
 });
 
-const mockTextPipeline = vi.fn().mockResolvedValue([{ generated_text: '[]' }]);
+const mockTextPipeline = vi
+  .fn()
+  .mockResolvedValue([
+    { generated_text: [{ role: 'assistant', content: '[]' }] },
+  ]);
 
 vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn().mockImplementation(async (task: string) => {
     if (task === 'feature-extraction') {
       return mockEmbeddingPipeline;
-    } else if (task === 'text2text-generation') {
+    } else if (task === 'text-generation') {
       return mockTextPipeline;
     }
     return vi.fn();
@@ -42,7 +56,10 @@ describe('AI Worker Message Handlers', () => {
     mockEmbeddingPipeline.mockResolvedValue({
       data: new Float32Array(384).fill(0.5),
     });
-    mockTextPipeline.mockResolvedValue([{ generated_text: '[]' }]);
+    mockTextPipeline.mockResolvedValue([
+      { generated_text: [{ role: 'assistant', content: '[]' }] },
+    ]);
+    mockParentPortOn.mockClear();
 
     // Import handlers from ai-worker
     const aiWorkerModule =
@@ -55,6 +72,43 @@ describe('AI Worker Message Handlers', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    for (const handle of intervalHandles.splice(0)) {
+      clearInterval(handle);
+    }
+  });
+
+  describe('worker lifecycle', () => {
+    it('keeps the worker alive after the MessagePort is connected', async () => {
+      const realSetInterval = globalThis.setInterval;
+      const setIntervalSpy = vi
+        .spyOn(globalThis, 'setInterval')
+        .mockImplementation((callback: TimerHandler, delay?: number) => {
+          const handle = realSetInterval(callback as () => void, delay);
+          intervalHandles.push(handle);
+          return handle;
+        });
+
+      const port = {
+        on: vi.fn(),
+        postMessage: vi.fn(),
+        start: vi.fn(),
+        close: vi.fn(),
+      };
+
+      const parentPortHandler = mockParentPortOn.mock.calls[0]?.[1];
+
+      expect(parentPortHandler).toBeTypeOf('function');
+
+      parentPortHandler({
+        data: { type: 'init' },
+        ports: [port],
+      });
+
+      expect(port.start).toHaveBeenCalled();
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60_000);
+
+      setIntervalSpy.mockRestore();
+    });
   });
 
   describe('handleHealthCheck', () => {
@@ -154,7 +208,11 @@ describe('AI Worker Message Handlers', () => {
       ];
 
       mockTextPipeline.mockResolvedValueOnce([
-        { generated_text: JSON.stringify(extractedEntities) },
+        {
+          generated_text: [
+            { role: 'assistant', content: JSON.stringify(extractedEntities) },
+          ],
+        },
       ]);
 
       const request = {
@@ -184,7 +242,11 @@ describe('AI Worker Message Handlers', () => {
 
     it('should return empty array for malformed JSON response', async () => {
       mockTextPipeline.mockResolvedValueOnce([
-        { generated_text: 'This is not valid JSON {broken' },
+        {
+          generated_text: [
+            { role: 'assistant', content: 'This is not valid JSON {broken' },
+          ],
+        },
       ]);
 
       const request = {
@@ -201,7 +263,11 @@ describe('AI Worker Message Handlers', () => {
 
     it('should return empty array when no JSON found in response', async () => {
       mockTextPipeline.mockResolvedValueOnce([
-        { generated_text: 'No entities found in this text.' },
+        {
+          generated_text: [
+            { role: 'assistant', content: 'No entities found in this text.' },
+          ],
+        },
       ]);
 
       const request = {
@@ -240,7 +306,9 @@ describe('AI Worker Message Handlers', () => {
     });
 
     it('should route extraction requests correctly', async () => {
-      mockTextPipeline.mockResolvedValueOnce([{ generated_text: '[]' }]);
+      mockTextPipeline.mockResolvedValueOnce([
+        { generated_text: [{ role: 'assistant', content: '[]' }] },
+      ]);
 
       const request = {
         id: 'test-3',
@@ -255,7 +323,11 @@ describe('AI Worker Message Handlers', () => {
 
     it('should route inference requests correctly', async () => {
       mockTextPipeline.mockResolvedValueOnce([
-        { generated_text: 'Generated text response' },
+        {
+          generated_text: [
+            { role: 'assistant', content: 'Generated text response' },
+          ],
+        },
       ]);
 
       const request = {
@@ -287,7 +359,11 @@ describe('AI Worker Message Handlers', () => {
   describe('Inference Handling', () => {
     it('should generate text from prompt', async () => {
       mockTextPipeline.mockResolvedValueOnce([
-        { generated_text: 'Summary of the text' },
+        {
+          generated_text: [
+            { role: 'assistant', content: 'Summary of the text' },
+          ],
+        },
       ]);
 
       const request = {

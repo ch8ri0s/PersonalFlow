@@ -19,14 +19,14 @@ const BATCH_CONCURRENCY = 10;
  * Bulk delete request params
  */
 interface BulkDeleteParams {
-  contactIds: string[];
+  contact_ids: string[];
 }
 
 /**
  * Bulk update tags request params
  */
 interface BulkUpdateTagsParams {
-  contactIds: string[];
+  contact_ids: string[];
   tags: string[];
   operation: 'add' | 'remove' | 'set';
 }
@@ -35,15 +35,17 @@ interface BulkUpdateTagsParams {
  * Bulk export request params
  */
 interface BulkExportParams {
-  contactIds: string[];
+  contact_ids: string[];
   format?: 'csv' | 'json' | 'vcard';
 }
 
 /**
  * Bulk restore request params
+ * Each snapshot must include the deletedAt timestamp captured during deletion
+ * so that restoreEntity can match the soft-delete transaction exactly.
  */
 interface BulkRestoreParams {
-  snapshots: Array<{ id: string; data: Record<string, unknown> }>;
+  snapshots: Array<{ id: string; deletedAt: string }>;
 }
 
 /**
@@ -60,7 +62,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (params: BulkDeleteParams) => {
       logger.info('Bulk delete contacts', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
       });
 
       if (!services.kgEntityService) {
@@ -72,32 +74,19 @@ export function registerContactBulkOperationsHandlers(
 
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
-      const snapshots: Array<{ id: string; data: any }> = [];
+      const snapshots: Array<{ id: string; deletedAt: string }> = [];
 
-      // First, capture snapshots for potential undo
-      for (const contactId of params.contactIds) {
-        try {
-          const entityResult =
-            await services.kgEntityService.getEntity(contactId);
-          if (entityResult.success && entityResult.data) {
-            snapshots.push({
-              id: contactId,
-              data: entityResult.data,
-            });
-          }
-        } catch (error) {
-          logger.warn('Failed to capture snapshot for contact', {
-            contactId,
-            error,
-          });
-        }
-      }
-
-      // Perform deletions in parallel batches for better performance
+      // Perform deletions in parallel batches and capture deletedAt from result
       const deleteContact = async (contactId: string) => {
         try {
           const deleteResult =
             await services.kgEntityService!.deleteEntity(contactId);
+          if (deleteResult.success && deleteResult.data?.deletedAt) {
+            snapshots.push({
+              id: contactId,
+              deletedAt: deleteResult.data.deletedAt,
+            });
+          }
           return {
             id: contactId,
             success: deleteResult.success,
@@ -115,8 +104,8 @@ export function registerContactBulkOperationsHandlers(
       };
 
       // Process in parallel batches with concurrency limit
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(deleteContact));
         results.push(...batchResults);
       }
@@ -125,7 +114,7 @@ export function registerContactBulkOperationsHandlers(
       const failedCount = results.filter((r) => !r.success).length;
 
       logger.info('Bulk delete completed', {
-        total: params.contactIds.length,
+        total: params.contact_ids.length,
         successful: successCount,
         failed: failedCount,
       });
@@ -133,7 +122,7 @@ export function registerContactBulkOperationsHandlers(
       return {
         success: failedCount === 0,
         data: {
-          total: params.contactIds.length,
+          total: params.contact_ids.length,
           successful: successCount,
           failed: failedCount,
           results,
@@ -151,7 +140,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async (params: BulkUpdateTagsParams) => {
       logger.info('Bulk update tags', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
         operation: params.operation,
         tags: params.tags,
       });
@@ -267,8 +256,8 @@ export function registerContactBulkOperationsHandlers(
       // Process in parallel batches with concurrency limit
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(updateContactTags));
         results.push(...batchResults);
       }
@@ -277,7 +266,7 @@ export function registerContactBulkOperationsHandlers(
       const failedCount = results.filter((r) => !r.success).length;
 
       logger.info('Bulk update tags completed', {
-        total: params.contactIds.length,
+        total: params.contact_ids.length,
         successful: successCount,
         failed: failedCount,
       });
@@ -285,7 +274,7 @@ export function registerContactBulkOperationsHandlers(
       return {
         success: failedCount === 0,
         data: {
-          total: params.contactIds.length,
+          total: params.contact_ids.length,
           successful: successCount,
           failed: failedCount,
           results,
@@ -301,7 +290,7 @@ export function registerContactBulkOperationsHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (params: BulkExportParams) => {
       logger.info('Bulk export contacts', {
-        count: params.contactIds.length,
+        count: params.contact_ids.length,
         format: params.format || 'csv',
       });
 
@@ -332,8 +321,8 @@ export function registerContactBulkOperationsHandlers(
 
       // Fetch contacts in parallel batches
       const contacts: any[] = [];
-      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
-        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+      for (let i = 0; i < params.contact_ids.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contact_ids.slice(i, i + BATCH_CONCURRENCY);
         const batchResults = await Promise.all(batch.map(fetchContact));
         contacts.push(...batchResults.filter(Boolean));
       }
@@ -438,7 +427,7 @@ export function registerContactBulkOperationsHandlers(
         data: {
           ...exportData,
           exportedCount: contacts.length,
-          requestedCount: params.contactIds.length,
+          requestedCount: params.contact_ids.length,
         },
       };
     },
@@ -464,30 +453,20 @@ export function registerContactBulkOperationsHandlers(
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
 
-      // Restore entities from snapshots
+      // Restore soft-deleted entities using their recorded deletion timestamp.
+      // restoreEntity matches on (id, deletedAt) to un-set deleted_at/valid_to
+      // and restores all relations soft-deleted at the same timestamp.
       for (const snapshot of params.snapshots) {
         try {
-          // Extract entity data from snapshot
-          const entityData = snapshot.data as {
-            type?: string;
-            properties?: Record<string, unknown>;
-          };
-          const entityType = entityData.type || 'Contact';
-          const properties = entityData.properties || {};
-
-          // Re-create the entity with the same ID
-          const createResult = await services.kgEntityService.createEntity(
-            entityType,
-            {
-              ...properties,
-              id: snapshot.id, // Preserve original ID
-            }
+          const restoreResult = await services.kgEntityService.restoreEntity(
+            snapshot.id,
+            snapshot.deletedAt
           );
 
           results.push({
             id: snapshot.id,
-            success: createResult.success,
-            error: createResult.error,
+            success: restoreResult.success,
+            error: restoreResult.error,
           });
         } catch (error) {
           const errorMessage =

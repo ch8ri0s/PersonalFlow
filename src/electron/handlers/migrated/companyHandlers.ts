@@ -113,7 +113,11 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgSearchService) {
-        throw new Error('Search service is not available');
+        return {
+          success: false,
+          error: 'Search service is not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const { query, limit = 10 } = params;
@@ -180,8 +184,8 @@ export function registerCompanyHandlers(
 
     handler: async (params: any) => {
       logger.debug('Auto-tagging contacts for company', {
-        companyId: params.companyId,
-        tagName: params.tagName,
+        company_id: params.company_id,
+        tag_name: params.tag_name,
       });
 
       if (
@@ -189,10 +193,18 @@ export function registerCompanyHandlers(
         !services.kgEntityService ||
         !services.kgSearchService
       ) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
-      const { companyId, tagName, tagColor } = params;
+      const {
+        company_id: companyId,
+        tag_name: tagName,
+        tag_color: tagColor,
+      } = params;
 
       // Validate company exists
       const companyResult = await services.kgEntityService.getEntity(companyId);
@@ -363,15 +375,20 @@ export function registerCompanyHandlers(
 
     handler: async (params: any) => {
       logger.info('Starting bulk company enrichment', {
-        companyIds: params.companyIds?.length || 0,
-        selectedCompanyIds: params.selectedCompanyIds?.length || 0,
+        company_ids: params.company_ids?.length || 0,
+        selected_company_ids: params.selected_company_ids?.length || 0,
       });
 
       if (!services.kgEntityService || !services.kgIntelligenceService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
-      const companyIds = params.companyIds || params.selectedCompanyIds || [];
+      const companyIds =
+        params.company_ids || params.selected_company_ids || [];
       const MAX_BATCH_SIZE = 50;
 
       if (companyIds.length === 0) {
@@ -443,17 +460,25 @@ export function registerCompanyHandlers(
     channel: 'company:getContacts',
     schema: schemas.company.getContacts,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async (params: { companyId: string; includeFormer?: boolean }) => {
+    handler: async (params: {
+      company_id: string;
+      include_former?: boolean;
+    }) => {
       logger.debug('Getting contacts for company', {
-        companyId: params.companyId,
-        includeFormer: params.includeFormer,
+        company_id: params.company_id,
+        include_former: params.include_former,
       });
 
       if (!services.kgEntityService || !services.kgRelationshipService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
-      const { companyId, includeFormer = true } = params;
+      const { company_id: companyId, include_former: includeFormer = true } =
+        params;
 
       // Validate company exists
       const companyResult = await services.kgEntityService.getEntity(companyId);
@@ -577,13 +602,17 @@ export function registerCompanyHandlers(
     channel: 'company:deleteOrphans',
     schema: schemas.company.deleteOrphans,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async (params: { dryRun?: boolean }) => {
+    handler: async (params: { dry_run?: boolean }) => {
       logger.info('Delete orphan companies requested', {
-        dryRun: params.dryRun,
+        dry_run: params.dry_run,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Find orphaned Company entities (no active relationships)
@@ -599,7 +628,7 @@ export function registerCompanyHandlers(
 
       const orphans = orphansResult.data;
 
-      if (params.dryRun) {
+      if (params.dry_run) {
         return {
           success: true,
           data: {

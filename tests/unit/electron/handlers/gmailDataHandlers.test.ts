@@ -5,7 +5,7 @@
  *         gmail:getRecentEmails, gmail:getUpcomingEvents
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { registerGmailDataHandlers } from '../../../../src/electron/handlers/migrated/gmailDataHandlers';
+import { registerGmailDataHandlers } from '../../../../src/plugins/gmail/handlers/gmailDataHandlers';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../../src/types/serviceManager';
 
@@ -20,7 +20,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Mock gmailApiClient
-vi.mock('../../../../src/services/kg/integrations/gmailApiClient', () => ({
+vi.mock('../../../../src/plugins/gmail/services/gmailApiClient', () => ({
   fetchRecentEmails: vi.fn(),
   fetchUpcomingEvents: vi.fn(),
 }));
@@ -47,7 +47,7 @@ vi.mock(
 import {
   fetchRecentEmails,
   fetchUpcomingEvents,
-} from '../../../../src/services/kg/integrations/gmailApiClient';
+} from '../../../../src/plugins/gmail/services/gmailApiClient';
 
 describe('gmailDataHandlers', () => {
   let mockFactory: IPCHandlerFactory;

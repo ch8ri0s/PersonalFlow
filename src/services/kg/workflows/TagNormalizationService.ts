@@ -11,7 +11,8 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import { generateTagColor, sanitizeTagList } from '../utils/tagUtils';
 import { logger } from '../../../utils/logger';
@@ -76,11 +77,11 @@ export class TagNormalizationService extends BaseService {
   private tagCache: Map<string, Entity> | null = null;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: TagEntityServiceLike,
     relationshipService: TagRelationshipServiceLike
   ) {
-    super('TagNormalizationService', db);
+    super('TagNormalizationService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
   }
@@ -373,7 +374,7 @@ export class TagNormalizationService extends BaseService {
               relationId: relation.id,
               from: relation.from_entity_id,
               to: relation.to_entity_id,
-              error: (createResult as any).error,
+              error: createResult.error,
             }
           );
           continue; // Skip soft-delete — preserve original has_tag relation

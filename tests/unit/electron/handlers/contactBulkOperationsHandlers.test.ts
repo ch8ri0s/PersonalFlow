@@ -28,9 +28,9 @@ vi.mock('../../../../src/utils/logger', () => ({
 
 // Mock sanitizeTagList - use actual implementation for accurate behavior
 vi.mock('../../../../src/services/kg/utils/tagUtils', async () => {
-  const actual = await vi.importActual<typeof import('../../../../src/services/kg/utils/tagUtils')>(
-    '../../../../src/services/kg/utils/tagUtils'
-  );
+  const actual = await vi.importActual<
+    typeof import('../../../../src/services/kg/utils/tagUtils')
+  >('../../../../src/services/kg/utils/tagUtils');
   return {
     sanitizeTagList: vi.fn(actual.sanitizeTagList),
     generateTagColor: actual.generateTagColor,
@@ -39,14 +39,17 @@ vi.mock('../../../../src/services/kg/utils/tagUtils', async () => {
 
 // Mock TagNormalizationService
 const mockNormalizeEntityTags = vi.fn();
-vi.mock('../../../../src/services/kg/workflows/TagNormalizationService', () => ({
-  TagNormalizationService: class MockTagNormalizationService {
-    normalizeEntityTags = mockNormalizeEntityTags;
-    constructor() {
-      // no-op
-    }
-  },
-}));
+vi.mock(
+  '../../../../src/services/kg/workflows/TagNormalizationService',
+  () => ({
+    TagNormalizationService: class MockTagNormalizationService {
+      normalizeEntityTags = mockNormalizeEntityTags;
+      constructor() {
+        // no-op
+      }
+    },
+  })
+);
 
 import { sanitizeTagList } from '../../../../src/services/kg/utils/tagUtils';
 import { logger } from '../../../../src/utils/logger';
@@ -142,11 +145,14 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { ...contact, properties: { ...contact.properties, tags: ['existing', 'new-tag'] } },
+        data: {
+          ...contact,
+          properties: { ...contact.properties, tags: ['existing', 'new-tag'] },
+        },
       });
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['new-tag'],
         operation: 'add',
       });
@@ -174,7 +180,8 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         makeContact('c3', ['beta']),
       ];
 
-      mockServices.kgEntityService!.getEntity = vi.fn()
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
         .mockImplementation((id: string) => {
           const contact = contacts.find((c) => c.id === id);
           return Promise.resolve({ success: true, data: contact });
@@ -185,7 +192,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['c1', 'c2', 'c3'],
+        contact_ids: ['c1', 'c2', 'c3'],
         tags: ['new-tag'],
         operation: 'add',
       });
@@ -214,7 +221,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['remove-me'],
         operation: 'remove',
       });
@@ -246,7 +253,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['brand-new'],
         operation: 'set',
       });
@@ -275,7 +282,8 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         makeContact('c3', []),
       ];
 
-      mockServices.kgEntityService!.getEntity = vi.fn()
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
         .mockImplementation((id: string) => {
           const contact = contacts.find((c) => c.id === id);
           return Promise.resolve({ success: true, data: contact });
@@ -288,11 +296,11 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       // normalizeEntityTags fails only for c2
       mockNormalizeEntityTags
         .mockResolvedValueOnce({ tags_created: 0, relations_created: 1 }) // c1 OK
-        .mockRejectedValueOnce(new Error('DB constraint violation'))       // c2 FAIL
+        .mockRejectedValueOnce(new Error('DB constraint violation')) // c2 FAIL
         .mockResolvedValueOnce({ tags_created: 0, relations_created: 1 }); // c3 OK
 
       const result = await handler.handler({
-        contactIds: ['c1', 'c2', 'c3'],
+        contact_ids: ['c1', 'c2', 'c3'],
         tags: ['team-alpha'],
         operation: 'add',
       });
@@ -303,7 +311,9 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       expect(result.data.failed).toBe(0);
 
       // All three had updateEntity called
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(3);
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(
+        3
+      );
 
       // normalizeEntityTags was attempted for all three
       expect(mockNormalizeEntityTags).toHaveBeenCalledTimes(3);
@@ -322,10 +332,12 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         data: {},
       });
 
-      mockNormalizeEntityTags.mockRejectedValueOnce(new Error('Tag entity creation failed'));
+      mockNormalizeEntityTags.mockRejectedValueOnce(
+        new Error('Tag entity creation failed')
+      );
 
       await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['vip'],
         operation: 'add',
       });
@@ -343,9 +355,10 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
       // c1 exists, c2 not found, c3 exists
-      mockServices.kgEntityService!.getEntity = vi.fn()
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
         .mockResolvedValueOnce({ success: true, data: makeContact('c1', []) })
-        .mockResolvedValueOnce({ success: true, data: null })  // c2 not found
+        .mockResolvedValueOnce({ success: true, data: null }) // c2 not found
         .mockResolvedValueOnce({ success: true, data: makeContact('c3', []) });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
@@ -354,7 +367,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['c1', 'c2', 'c3'],
+        contact_ids: ['c1', 'c2', 'c3'],
         tags: ['urgent'],
         operation: 'add',
       });
@@ -387,10 +400,12 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       // Dual-write fails
-      mockNormalizeEntityTags.mockRejectedValueOnce(new Error('Relation write timeout'));
+      mockNormalizeEntityTags.mockRejectedValueOnce(
+        new Error('Relation write timeout')
+      );
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['new'],
         operation: 'add',
       });
@@ -417,7 +432,10 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         db: mockServices.db,
       };
 
-      registerContactBulkOperationsHandlers(factory, servicesWithoutRelations as Services);
+      registerContactBulkOperationsHandlers(
+        factory,
+        servicesWithoutRelations as Services
+      );
       const newHandler = registeredHandlers.get('contact:bulkUpdateTags');
 
       const contact = makeContact('c1', []);
@@ -431,7 +449,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await newHandler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['solo'],
         operation: 'add',
       });
@@ -453,7 +471,10 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         db: null,
       };
 
-      registerContactBulkOperationsHandlers(factory, servicesWithoutDb as Services);
+      registerContactBulkOperationsHandlers(
+        factory,
+        servicesWithoutDb as Services
+      );
       const newHandler = registeredHandlers.get('contact:bulkUpdateTags');
 
       const contact = makeContact('c1', []);
@@ -467,7 +488,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await newHandler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['solo'],
         operation: 'add',
       });
@@ -484,7 +505,8 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
 
       const contacts = [makeContact('c1', []), makeContact('c2', [])];
 
-      mockServices.kgEntityService!.getEntity = vi.fn()
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
         .mockImplementation((id: string) => {
           const contact = contacts.find((c) => c.id === id);
           return Promise.resolve({ success: true, data: contact });
@@ -495,10 +517,12 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       // Dual-write fails for ALL contacts
-      mockNormalizeEntityTags.mockRejectedValue(new Error('Service unavailable'));
+      mockNormalizeEntityTags.mockRejectedValue(
+        new Error('Service unavailable')
+      );
 
       const result = await handler.handler({
-        contactIds: ['c1', 'c2'],
+        contact_ids: ['c1', 'c2'],
         tags: ['tag-x'],
         operation: 'set',
       });
@@ -527,7 +551,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['  VIP  ', '', '  ', 'vip', 'Client'],
         operation: 'add',
       });
@@ -536,7 +560,8 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       expect(sanitizeTagList).toHaveBeenCalled();
 
       // updateEntity should receive sanitized tags (trimmed, deduped, no empties)
-      const updateCall = mockServices.kgEntityService!.updateEntity.mock.calls[0];
+      const updateCall =
+        mockServices.kgEntityService!.updateEntity.mock.calls[0];
       const appliedTags: string[] = updateCall[1].tags;
 
       // Should not contain empty strings
@@ -561,12 +586,13 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['  trimmed  '],
         operation: 'add',
       });
 
-      const updateCall = mockServices.kgEntityService!.updateEntity.mock.calls[0];
+      const updateCall =
+        mockServices.kgEntityService!.updateEntity.mock.calls[0];
       const appliedTags: string[] = updateCall[1].tags;
 
       // The trimmed tag should appear without leading/trailing spaces
@@ -588,12 +614,13 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['IMPORTANT', 'vip'],
         operation: 'remove',
       });
 
-      const updateCall = mockServices.kgEntityService!.updateEntity.mock.calls[0];
+      const updateCall =
+        mockServices.kgEntityService!.updateEntity.mock.calls[0];
       const appliedTags: string[] = updateCall[1].tags;
 
       // Only 'client' should remain
@@ -618,7 +645,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['company-1'],
+        contact_ids: ['company-1'],
         tags: ['partner'],
         operation: 'add',
       });
@@ -644,7 +671,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['tag'],
         operation: 'add',
       });
@@ -662,7 +689,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['tag'],
         operation: 'add',
       });
@@ -675,7 +702,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
       const result = await handler.handler({
-        contactIds: [],
+        contact_ids: [],
         tags: ['tag'],
         operation: 'add',
       });
@@ -690,11 +717,12 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
     it('should handle getEntity throwing an unexpected error', async () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
-      mockServices.kgEntityService!.getEntity = vi.fn()
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
         .mockRejectedValueOnce(new Error('Connection lost'));
 
       const result = await handler.handler({
-        contactIds: ['c1'],
+        contact_ids: ['c1'],
         tags: ['tag'],
         operation: 'add',
       });

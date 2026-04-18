@@ -244,11 +244,12 @@ describe('ActivityRegistryService', () => {
       prepareSpy.mockRestore();
     });
 
-    it('should ignore updates for non-existent activity', () => {
-      // Should not throw
-      service.updateActivity('non-existent-id', {
-        progress_percent: 50,
-      });
+    it('should ignore updates for non-existent activity without throwing', () => {
+      expect(() =>
+        service.updateActivity('non-existent-id', {
+          progress_percent: 50,
+        })
+      ).not.toThrow();
     });
 
     it('should update context field', () => {
@@ -302,9 +303,8 @@ describe('ActivityRegistryService', () => {
       expect(recent[0].status).toBe('completed');
     });
 
-    it('should ignore non-existent activity', () => {
-      // Should not throw
-      service.completeActivity('non-existent-id');
+    it('should ignore non-existent activity without throwing', () => {
+      expect(() => service.completeActivity('non-existent-id')).not.toThrow();
     });
   });
 

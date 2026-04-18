@@ -7,7 +7,7 @@
 import { app } from 'electron';
 import path from 'path';
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
@@ -19,18 +19,24 @@ import { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { AIProcessManager } from '../../services/ai/AIProcessManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
+import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
+import type { SecureConfigService } from '../../services/kg/SecureConfigService';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 
 /**
  * Initialize AI and intelligence services
  */
 export async function initializeIntelligenceServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   dependencies: {
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
     kgSearchService: SearchService;
     htmlParserService: HTMLParserService;
     structuredOutputValidator: StructuredOutputValidator;
+    kgSettingsService: import('../../services/kg/SettingsService').SettingsService;
+    secureConfigService: SecureConfigService;
+    consentService: ConsentService;
   }
 ): Promise<{
   transformersService: TransformersService;
@@ -39,6 +45,7 @@ export async function initializeIntelligenceServices(
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
   repositoryManager: RepositoryManager;
+  llmRegistry: LLMProviderRegistry | null;
 }> {
   const {
     kgEntityService,
@@ -48,20 +55,18 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
   } = dependencies;
 
-  const transformersService = new TransformersService(db as any, {
+  const transformersService = new TransformersService(db, {
     useLocalModels: true,
     embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'Xenova/flan-t5-base',
+    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheModels: true,
     modelsPath: path.join(app.getPath('userData'), 'models'),
   });
   await transformersService.initialize();
-  logger.info(
-    'TransformersService initialized with upgraded Flan-T5-base model'
-  );
+  logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
   // Initialize AIProviderManager for provider abstraction
-  const aiProviderManager = new AIProviderManager(db as any, {
+  const aiProviderManager = new AIProviderManager(db, {
     preferredProvider: 'auto',
     enableFallback: true,
   });
@@ -70,6 +75,32 @@ export async function initializeIntelligenceServices(
     '✓ AIProviderManager initialized (auto: Ollama → Transformers fallback)'
   );
   logger.info(`✓ Active AI provider: ${aiProviderManager.getActiveProvider()}`);
+
+  // Initialize LLMProviderRegistry (ADDITIVE — does not affect AIProviderManager)
+  // Created after AIProviderManager per story 29-1 Task 5.2
+  // Wrapped in try-catch: failure degrades gracefully (no cloud LLM, app still works)
+  let llmRegistry: LLMProviderRegistry | null = null;
+  try {
+    llmRegistry = new LLMProviderRegistry(
+      dependencies.secureConfigService,
+      dependencies.consentService,
+      dependencies.kgSettingsService
+    );
+    await llmRegistry.initialize();
+    const availableTiers = await llmRegistry.getAvailableTiers();
+    logger.info('✓ LLMProviderRegistry initialized', {
+      tiers: availableTiers,
+      hasTiers: availableTiers.length > 0,
+    });
+  } catch (error) {
+    logger.warn(
+      'LLMProviderRegistry initialization failed — cloud LLM providers unavailable',
+      {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      }
+    );
+    llmRegistry = null;
+  }
 
   // Initialize AIProcessManager for isolated AI operations
   const aiProcessManager = new AIProcessManager({
@@ -100,7 +131,7 @@ export async function initializeIntelligenceServices(
   logger.info('✓ AIProcessManager initialized (worker spawning in background)');
 
   // Initialize RepositoryManager
-  const repositoryManager = new RepositoryManager(db as any);
+  const repositoryManager = new RepositoryManager(db);
   await repositoryManager.initialize();
   logger.info('RepositoryManager initialized');
 
@@ -109,7 +140,7 @@ export async function initializeIntelligenceServices(
 
   // Initialize EntityEmbeddingService
   const entityEmbeddingService = new EntityEmbeddingService(
-    db as any,
+    db,
     transformersService,
     vectorRepository || undefined,
     entityRepository
@@ -122,13 +153,20 @@ export async function initializeIntelligenceServices(
 
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(
-    db as any,
+    db,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
     aiProviderManager,
     htmlParserService,
-    structuredOutputValidator
+    structuredOutputValidator,
+    undefined, // suggestionService
+    undefined, // auditLogService
+    entityRepository,
+    {
+      llmRegistry: llmRegistry ?? undefined,
+      settingsService: dependencies.kgSettingsService,
+    }
   );
   await kgIntelligenceService.initialize();
   logger.info('✓ IntelligenceServiceFacade initialized with AIProviderManager');
@@ -146,5 +184,6 @@ export async function initializeIntelligenceServices(
     entityEmbeddingService,
     kgIntelligenceService,
     repositoryManager,
+    llmRegistry,
   };
 }

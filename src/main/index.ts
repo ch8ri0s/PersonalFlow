@@ -6,9 +6,16 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import dotenv from 'dotenv';
 
-// Load environment variables from .env files
+// Load environment variables from .env files (dev only — .env.local doesn't exist in packaged apps).
+// Note: GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI are injected at build time via Vite `define`
+// in electron.vite.config.js, so this runtime loading is only needed for other env vars.
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
+
+// Test hook: allow E2E tests to simulate an older app version
+if (process.env.TESTING === 'true' && process.env.FORCE_APP_VERSION) {
+  app.getVersion = () => process.env.FORCE_APP_VERSION!;
+}
 
 // Suppress verbose ONNX runtime warnings
 process.env.ORT_LOGGING_LEVEL = '3'; // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
@@ -30,18 +37,26 @@ import {
   registerHandlersWithFactory,
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
+import {
+  registerEarlyOnboardingHandler,
+  registerEarlyStubHandlers,
+} from '../electron/handlers/earlyHandlers';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 import {
   startOAuthCallbackServer,
   stopOAuthCallbackServer,
-  setLinkedinServices,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
+import * as path from 'path';
+import * as semver from 'semver';
+import { rmSync } from 'fs';
 
 const isDev =
-  process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+  !app.isPackaged ||
+  process.env.NODE_ENV === 'development' ||
+  process.env.ELECTRON_DEV === 'true';
 
 // Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
 // Must be called before app.whenReady().
@@ -70,32 +85,29 @@ function formatServiceHealthStatus([_, status]: [string, any]) {
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error: Error) => {
   try {
-    if (logger && typeof logger.error === 'function') {
-      logger.error('Uncaught Exception:', { error: error.message });
-    } else {
-      logger.error('Uncaught Exception:', { error: error.message });
-    }
-    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
-  } catch (handlerError) {
-    // Fallback to console if error handler itself fails
     logger.error('Uncaught Exception:', { error: error.message });
-    logger.error('Error handler failed:', { error: handlerError });
+    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  } catch {
+    // Fallback to stderr if logger itself fails
+    // eslint-disable-next-line no-console
+    console.error('Uncaught Exception (logger unavailable):', error.message);
   }
 });
 
-process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
-  try {
-    if (logger && typeof logger.error === 'function') {
+process.on(
+  'unhandledRejection',
+  (reason: unknown, _promise: Promise<unknown>) => {
+    try {
       logger.error('Unhandled Promise Rejection:', { reason });
-    } else {
-      logger.error('Unhandled Promise Rejection:', { reason });
+    } catch {
+      // eslint-disable-next-line no-console
+      console.error(
+        'Unhandled Promise Rejection (logger unavailable):',
+        reason
+      );
     }
-  } catch (handlerError) {
-    // Fallback to console if error handler itself fails
-    logger.error('Unhandled Promise Rejection:', { reason });
-    logger.error('Error handler failed:', { error: handlerError });
   }
-});
+);
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
@@ -127,7 +139,6 @@ async function initializeEmbeddings(): Promise<void> {
  */
 function setupDevelopmentDockIcon(): void {
   if (process.platform === 'darwin' && isDev) {
-    const path = require('path');
     const fs = require('fs');
     const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
     if (fs.existsSync(iconPath)) {
@@ -140,12 +151,16 @@ function setupDevelopmentDockIcon(): void {
 }
 
 /**
- * Handle InitializationManager phased initialization
+ * Handle InitializationManager critical-only phase (DB + SecureConfig).
+ * Deferred phases (Gmail token check, optional services) run concurrently
+ * with serviceManager initialization for faster startup.
  */
-async function handleInitializationManager(): Promise<boolean> {
-  logger.info('🔐 Running phased initialization with InitializationManager...');
+async function handleCriticalInitialization(): Promise<boolean> {
+  logger.info(
+    '🔐 Running critical initialization with InitializationManager...'
+  );
   const initManager = InitializationManager.getInstance();
-  const initResult = await initManager.initialize();
+  const initResult = await initManager.initializeCriticalOnly();
 
   if (!initResult.success) {
     logger.error(
@@ -229,13 +244,29 @@ async function initializeServicesAndHandlers(
   mainWindow: BrowserWindow
 ): Promise<boolean> {
   try {
-    // Phase 1: InitializationManager
-    const initManagerSuccess = await handleInitializationManager();
+    // Phase 1: Critical initialization only (DB + SecureConfig)
+    const initManagerSuccess = await handleCriticalInitialization();
     if (!initManagerSuccess) {
       return false;
     }
 
-    // Phase 2: Legacy service manager (backward compatibility)
+    // Phase 1.5: Register critical handlers early so the renderer
+    // can poll without IPC errors while full service init completes
+    registerEarlyOnboardingHandler();
+    registerEarlyStubHandlers();
+
+    // Phase 2: Run deferred init (optional services) concurrently
+    // with service manager — neither depends on the other
+    const initManager = InitializationManager.getInstance();
+    const deferredInitPromise = initManager
+      .initializeDeferredServices()
+      .catch((error) => {
+        logger.warn('Deferred initialization failed (non-critical):', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+    // Phase 3: Legacy service manager
     const servicesInitialized = await initializeServices();
     if (!servicesInitialized) {
       logger.warn('initializeServices returned false.');
@@ -255,40 +286,9 @@ async function initializeServicesAndHandlers(
     );
     logger.info('Services are now available to IPC handlers');
 
-    // Wire LinkedIn services for Chrome extension API
-    try {
-      setLinkedinServices({
-        createContact: (options) =>
-          services!.kgContactWorkflowService.createContact(options),
-        searchByLinkedinUrl: async (url: string) => {
-          const result = await services!.kgSearchService.findByProperty(
-            'Contact',
-            'linkedin_url',
-            url
-          );
-          if (result.success && result.data && result.data.length > 0) {
-            return result.data[0];
-          }
-          return null;
-        },
-        searchByName: async (firstName: string, lastName: string) => {
-          const result = await services!.kgSearchService.searchByExactName(
-            firstName,
-            lastName,
-            'Contact'
-          );
-          return result.data || [];
-        },
-        updateContact: (contactId: string, options: any) =>
-          services!.kgContactWorkflowService.updateContact(contactId, options),
-      });
-    } catch (error) {
-      logger.warn('Failed to wire LinkedIn services (non-critical)', {
-        error: (error as Error).message,
-      });
-    }
+    // LinkedIn services are now registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 
-    // Start OAuth/LinkedIn API server for Chrome extension connectivity
+    // Start OAuth callback server for Chrome extension connectivity
     try {
       await startOAuthCallbackServer(mainWindow);
       logger.info('OAuth callback server started for LinkedIn extension');
@@ -305,8 +305,7 @@ async function initializeServicesAndHandlers(
           await import('../electron/connectorInit');
         await initializeConnectors(
           services!.kgEntityService,
-          services!.kgSettingsService,
-          services!.appleSyncService // Pass Apple Sync Service for macOS
+          services!.kgSettingsService
         );
         logger.info('✅ Data connectors initialized successfully');
       } catch (error) {
@@ -317,6 +316,12 @@ async function initializeServicesAndHandlers(
 
     // Phase 5: Log platform-specific status (non-blocking — don't delay handler registration)
     void logAppleContactsStatus(services!);
+
+    // Ensure deferred initialization completes before we finish
+    await deferredInitPromise;
+
+    // Phase 5.5: Register plugin health (non-blocking — don't delay handler registration)
+    void initManager.registerPluginHealth(services!.pluginRegistry);
 
     // Phase 6: Notify renderer — deferred to after handler registration
     // (moved to registerServiceHandlers to avoid race condition where
@@ -382,6 +387,50 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 }
 
 /**
+ * Configure autoUpdater for E2E testing mode.
+ * - Sets forceDevUpdateConfig so electron-updater runs outside a packaged app.
+ * - Clears any stale updater cache so each test starts fresh.
+ * - Resets currentVersion when FORCE_APP_VERSION is active.
+ * - Sets autoDownload=false last so it always wins over wireAutoUpdateSetting.
+ */
+function configureAutoUpdaterForTesting(autoUpdater: any): void {
+  // forceDevUpdateConfig lets electron-updater run outside a packaged app.
+  // Also set updateConfigPath explicitly — electron-updater resolves
+  // dev-app-update.yml from app.getAppPath() which is dist-electron/main/
+  // after electron-vite build, but the file lives at the project root.
+  autoUpdater.forceDevUpdateConfig = true;
+  autoUpdater.updateConfigPath = path.join(process.cwd(), 'dev-app-update.yml');
+
+  // Clear any previously cached update so each test run starts fresh.
+  // Without this, a cached update.zip causes electron-updater to emit
+  // update-downloaded immediately, skipping the progress phase entirely.
+  try {
+    // 'cache' is valid at runtime but not in Electron's TS typings
+    const cacheDir = (app.getPath as (name: string) => string)('cache');
+    const updaterCache = path.join(cacheDir, 'personalflow-updater');
+    rmSync(updaterCache, { recursive: true, force: true });
+    logger.info('E2E: cleared updater cache for a clean test run');
+  } catch {
+    // best-effort
+  }
+
+  if (process.env.FORCE_APP_VERSION) {
+    // autoUpdater.currentVersion is cached at singleton creation time, before
+    // the app.getVersion() patch runs.  Reset it so version comparison is correct.
+    const overrideVersion = semver.parse(process.env.FORCE_APP_VERSION);
+    if (overrideVersion) {
+      autoUpdater.currentVersion = overrideVersion;
+      logger.info(
+        `FORCE_APP_VERSION: reset autoUpdater.currentVersion to ${process.env.FORCE_APP_VERSION}`
+      );
+    }
+  }
+
+  // Set autoDownload=false last so it always wins over wireAutoUpdateSetting
+  autoUpdater.autoDownload = false;
+}
+
+/**
  * Perform a silent update check on startup (AC1)
  * Non-blocking - failures are logged but never prevent app usage (NFR-R2)
  *
@@ -411,6 +460,16 @@ function performSilentUpdateCheck(
       // configured by configureAutoUpdater() in updateHandlers.ts will
       // forward update-available / update-error events to the renderer.
       const { autoUpdater } = (await import('electron-updater')).default;
+      // In E2E testing the app is not packaged, so electron-updater skips the
+      // check unless forceDevUpdateConfig is set. The dev-app-update.yml at
+      // the project root provides the feed URL for this mode.
+      //
+      // Additionally, autoUpdater.currentVersion is cached at singleton creation
+      // time (before our app.getVersion patch runs), so we must reset it here
+      // when FORCE_APP_VERSION is active.
+      if (process.env.TESTING === 'true' && !app.isPackaged) {
+        configureAutoUpdaterForTesting(autoUpdater);
+      }
       logger.info('Starting silent update check via autoUpdater');
       await autoUpdater.checkForUpdates();
     } catch (error) {
@@ -484,9 +543,6 @@ app.whenReady().then(async () => {
         'Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)'
       );
     }
-
-    // Version checking handled by SimpleVersionCheckService through IPC handlers
-    // See src/electron/handlers/simpleUpdateHandlers.ts
 
     // System info handler
     ipcMain.handle('system:getAppInfo', () => {

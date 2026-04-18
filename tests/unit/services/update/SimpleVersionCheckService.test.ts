@@ -57,10 +57,8 @@ describe('SimpleVersionCheckService', () => {
       await service.initialize();
 
       expect(mockAutoUpdater.setFeedURL).toHaveBeenCalledWith({
-        provider: 'github',
-        owner: 'ch8ri0s',
-        repo: 'PersonalFlow',
-        private: false,
+        provider: 'generic',
+        url: 'https://www.personalflow.ai/update',
       });
 
       expect(mockAutoUpdater.autoDownload).toBe(false);

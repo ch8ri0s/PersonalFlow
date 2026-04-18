@@ -12,25 +12,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
+import {
+  contactClient,
+  entityDirectClient,
+  workflowContactClient,
+} from '../../ipc/clients';
 import type {
   Contact,
   Employment,
   ContactNote,
 } from '../../types/domain/contact';
 import { logger } from '../../utils/logger';
-
-/**
- * Contact detail response from IPC
- */
-interface ContactDetailResponse {
-  success: boolean;
-  data?: {
-    contact: Contact;
-    employment: Employment[];
-    notes?: ContactNote[];
-  };
-  error?: string;
-}
 
 /**
  * Hook options
@@ -124,30 +116,39 @@ export function useContactDetail(
     setError(null);
 
     try {
-      const result = (await window.kg.contact.getDetail({
+      const result = await contactClient.getDetail({
         id: contactId,
         includeEmployment,
         includeNotes,
-      })) as ContactDetailResponse;
+      });
 
       if (!result.success || !result.data) {
-        throw new Error(result.error || 'Failed to fetch contact detail');
+        const errorObj = new Error(
+          result.error || 'Failed to fetch contact detail'
+        );
+        logger.error('Failed to load contact detail', {
+          contactId,
+          error: errorObj.message,
+        });
+        setError(errorObj);
+        toast.error(errorObj.message);
+        return;
       }
 
-      setContact(result.data.contact);
-      setEmployment(result.data.employment || []);
+      setContact(result.data.contact as Contact);
+      setEmployment((result.data.employment as Employment[]) || []);
       if (result.data.notes) {
-        setNotes(result.data.notes);
+        setNotes(result.data.notes as ContactNote[]);
       }
 
       logger.debug('Contact detail loaded', {
         contactId,
-        hasEmployment: result.data.employment?.length > 0,
+        hasEmployment: (result.data.employment?.length ?? 0) > 0,
         hasNotes: (result.data.notes?.length ?? 0) > 0,
       });
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
-      logger.error('Failed to load contact detail', {
+      logger.error('Unexpected error loading contact detail', {
         contactId,
         error: errorObj.message,
       });
@@ -169,24 +170,29 @@ export function useContactDetail(
     setIsLoadingNotes(true);
 
     try {
-      const result = (await window.kg.contact.getDetail({
+      const result = await contactClient.getDetail({
         id: contactId,
         includeEmployment: false,
         includeNotes: true,
-      })) as ContactDetailResponse;
+      });
 
       if (!result.success || !result.data?.notes) {
-        throw new Error(result.error || 'Failed to fetch notes');
+        logger.error('Failed to load notes', {
+          contactId,
+          error: result.error || 'No notes in response',
+        });
+        // Non-critical - don't show toast for notes
+        return;
       }
 
-      setNotes(result.data.notes);
+      setNotes(result.data.notes as ContactNote[]);
       logger.debug('Contact notes loaded', {
         contactId,
         noteCount: result.data.notes.length,
       });
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
-      logger.error('Failed to load notes', {
+      logger.error('Unexpected error loading notes', {
         contactId,
         error: errorObj.message,
       });
@@ -230,13 +236,21 @@ export function useContactDetail(
         if (updates.notes !== undefined) backendUpdates.notes = updates.notes;
         if (updates.tags !== undefined) backendUpdates.tags = updates.tags;
 
-        const result = await window.kg.workflow.updateContact({
+        const result = await workflowContactClient.updateContact({
           contactId,
-          contact_data: backendUpdates,
+          contactData: backendUpdates,
         });
 
         if (!result.success) {
-          throw new Error(result.error || 'Failed to update contact');
+          const errorMsg =
+            result.error ||
+            t('contacts.updateError', 'Failed to update contact');
+          logger.error('Failed to update contact', {
+            contactId,
+            error: errorMsg,
+          });
+          toast.error(errorMsg);
+          throw new Error(errorMsg);
         }
 
         // Refetch to get updated data
@@ -278,10 +292,17 @@ export function useContactDetail(
     setIsDeleting(true);
 
     try {
-      const result = await window.kg.entity.delete({ id: contactId });
+      const result = await entityDirectClient.delete({ id: contactId });
 
       if (!result.success) {
-        throw new Error(result.error || 'Failed to delete contact');
+        const errorMsg =
+          result.error || t('contacts.deleteError', 'Failed to delete contact');
+        logger.error('Failed to delete contact', {
+          contactId,
+          error: errorMsg,
+        });
+        toast.error(errorMsg);
+        throw new Error(errorMsg);
       }
 
       toast.success(

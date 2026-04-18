@@ -171,10 +171,15 @@ describe('NetworkStatusService', () => {
 
     it('should not start multiple intervals if start() called twice', () => {
       service = new NetworkStatusService({ poll_ms: 500 });
+      const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
       service.start();
+      const firstCallCount = setIntervalSpy.mock.calls.length;
       service.start(); // Second call should be a no-op
 
+      expect(setIntervalSpy.mock.calls.length).toBe(firstCallCount);
+
       service.stop();
+      setIntervalSpy.mockRestore();
     });
   });
 });

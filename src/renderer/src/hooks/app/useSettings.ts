@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
+import { settingsClient } from '../../ipc/clients';
 
 export interface Settings {
   // General Settings
@@ -21,6 +22,9 @@ export interface Settings {
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
+
+  // AI Provider Settings (Story 29.4)
+  aiCloudConsented: boolean;
 
   // Privacy Settings
   debugTraces: boolean;
@@ -51,6 +55,7 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   aiModel: 'ai.model',
   openaiApiKey: 'ai.openaiApiKey',
   customPrompts: 'ai.customPrompts',
+  aiCloudConsented: 'ai.cloudConsented',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
   sigmaGraph: 'experimental.sigmaGraph',
@@ -91,6 +96,7 @@ export const useSettings = (
     showColumnStats: true,
     autoUpdate: true,
     aiModel: 'embedded',
+    aiCloudConsented: false,
     debugTraces: false,
     opikEnabled: false,
     sigmaGraph: false,
@@ -176,15 +182,23 @@ export const useSettings = (
   const loadSettings = useCallback(async () => {
     try {
       setIsLoading(true);
-      const result = await window.kg.invoke('kg:settings:get-all');
+      const result = await settingsClient['get-all']();
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);
         logger.debug('Settings loaded:', mappedSettings);
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
+      } else if (!result.success) {
+        logger.error('Failed to load settings:', { error: result.error });
+        showMessage(
+          'error',
+          t('settings.loadFailed', 'Failed to load settings')
+        );
       }
     } catch (error) {
-      logger.error('Failed to load settings:', error as any);
+      logger.error('Failed to load settings:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
     } finally {
       setIsLoading(false);
@@ -210,7 +224,7 @@ export const useSettings = (
           plainSettings[key] = value;
         }
 
-        const result = await window.kg.settings.update(plainSettings);
+        const result = await settingsClient.update(plainSettings);
 
         const isSuccess =
           result &&
@@ -240,7 +254,9 @@ export const useSettings = (
           throw new Error(errorMessage);
         }
       } catch (error) {
-        logger.error('Failed to save settings:', error as any);
+        logger.error('Failed to save settings:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
 
         if (showToast) {
           toast.error(t('settings.saveFailed', 'Failed to save settings'), {
@@ -300,6 +316,39 @@ export const useSettings = (
     [saveSettings]
   );
 
+  /**
+   * Update multiple settings in a single save (one IPC call, one toast)
+   */
+  const updateSettings = useCallback(
+    (changes: Partial<Settings>) => {
+      setSettings((prev) => {
+        // Capture previous values for rollback
+        const previousValues: Partial<Settings> = {};
+        for (const key of Object.keys(changes) as (keyof Settings)[]) {
+          (previousValues as any)[key] = prev[key];
+        }
+        // Optimistically update, then save
+        saveSettings(changes).catch(() => {
+          // Rollback on failure
+          setSettings((current) => ({ ...current, ...previousValues }));
+        });
+        return { ...prev, ...changes };
+      });
+
+      // Broadcast pagination changes so tables stay in sync
+      for (const [key, value] of Object.entries(changes)) {
+        if (key === 'contactsPerPage' || key === 'companiesPerPage') {
+          window.dispatchEvent(
+            new CustomEvent('personalflow:page-size-changed', {
+              detail: { key, value },
+            })
+          );
+        }
+      }
+    },
+    [saveSettings]
+  );
+
   // Load settings on mount
   useEffect(() => {
     loadSettings();
@@ -322,6 +371,7 @@ export const useSettings = (
     isSaving,
     saveMessage,
     updateSetting,
+    updateSettings,
     saveSettings,
     saveSettingsImmediate,
     showMessage,

@@ -13,9 +13,27 @@ function configureElectronLog(): void {
   const isDev =
     process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
 
+  // Set app name before any transport is initialized. In Electron this is
+  // resolved from app.name automatically; outside Electron (MCP, tests) it
+  // must be set explicitly to avoid "can't determine app name" errors that
+  // electron-log writes to stderr (and potentially stdout, corrupting JSON-RPC).
+  try {
+    log.transports.file.setAppName('personalflow');
+  } catch {
+    // Ignore — some electron-log versions may not support this
+  }
+
+  // Disable console transport in MCP mode — stdout is reserved for JSON-RPC
+  const isMcp = process.env.PERSONALFLOW_MCP === '1';
+  if (isMcp) {
+    log.transports.console.level = false;
+  }
+
   // Set log level based on environment
   log.transports.file.level = 'debug';
-  log.transports.console.level = isDev ? 'debug' : 'info';
+  if (!isMcp) {
+    log.transports.console.level = isDev ? 'debug' : 'info';
+  }
 
   // Configure file transport
   if (isDev) {

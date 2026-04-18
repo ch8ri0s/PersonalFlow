@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useRef } from 'react';
+import { linkedinEvents } from '../../ipc/clients';
 
 export interface LinkedInImportedContact {
   name: string;
@@ -44,13 +45,11 @@ export function useLinkedInFirstImport(): UseLinkedInFirstImportReturn {
       hasImportedRef.current = true;
     };
 
-    const unsubscribe = window.kg.on('linkedin:contact-imported', handleImport);
+    const unsubscribe = linkedinEvents.on('contact-imported', handleImport);
 
     return () => {
       mountedRef.current = false;
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      unsubscribe();
     };
   }, []);
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { mergeDirectClient } from '../../ipc/clients';
 import { extractErrorMessage, handleApiResponse } from './utils';
 import type {
   MergePreview,
@@ -35,14 +36,14 @@ export const useMergePreview = (): UseMergePreviewReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.preview({
+        const response = await mergeDirectClient.preview({
           primaryEntityId: params.primaryEntityId,
           duplicateEntityIds: params.duplicateEntityIds,
           fieldSelections: params.fieldSelections,
         });
 
         const { data, error: responseError } = handleApiResponse<MergePreview>(
-          response,
+          response as any,
           'Failed to generate merge preview'
         );
 
@@ -79,7 +80,7 @@ export const useMergePreview = (): UseMergePreviewReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.merge.validate({
+        const response = await mergeDirectClient.validate({
           primaryEntityId: params.primaryEntityId,
           duplicateEntityIds: params.duplicateEntityIds,
           fieldSelections: params.fieldSelections,
@@ -87,7 +88,7 @@ export const useMergePreview = (): UseMergePreviewReturn => {
 
         const { data, error: responseError } =
           handleApiResponse<ValidationResult>(
-            response,
+            response as any,
             'Failed to validate merge'
           );
 

@@ -14,7 +14,7 @@ import Database from 'better-sqlite3';
 import {
   AppleSyncStateRepository,
   type SyncState,
-} from '../../../src/repositories/AppleSyncStateRepository';
+} from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../../src/types/services';
 import { randomUUID } from 'crypto';
 

@@ -180,11 +180,11 @@ describe('Contact Notes Handlers - Story 17.1', () => {
     it('should delegate to kgContactWorkflowService.addNote', async () => {
       const handler = registeredHandlers.get('contact:addNote');
       const result = await handler.handler({
-        contactId: 'contact-1',
+        contact_id: 'contact-1',
         content: 'My markdown note',
         title: 'Meeting Notes',
         format: 'markdown',
-        userId: 'user-1',
+        user_id: 'user-1',
       });
 
       expect(result.success).toBe(true);
@@ -202,7 +202,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
     it('should pass through undefined optional params', async () => {
       const handler = registeredHandlers.get('contact:addNote');
       await handler.handler({
-        contactId: 'contact-1',
+        contact_id: 'contact-1',
         content: 'A note',
       });
 
@@ -226,7 +226,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
 
       const handler = registeredHandlers.get('contact:addNote');
       const result = await handler.handler({
-        contactId: 'contact-1',
+        contact_id: 'contact-1',
         content: 'A note',
       });
 
@@ -246,7 +246,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
 
       const handler = registeredHandlers.get('contact:addNote');
       const result = await handler.handler({
-        contactId: 'contact-1',
+        contact_id: 'contact-1',
         content: 'A note',
       });
 
@@ -263,11 +263,11 @@ describe('Contact Notes Handlers - Story 17.1', () => {
     it('should delegate to kgContactWorkflowService.updateNote', async () => {
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'New content',
         title: 'New Title',
         format: 'markdown',
-        userId: 'user-1',
+        user_id: 'user-1',
       });
 
       expect(result.success).toBe(true);
@@ -290,7 +290,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'note-123',
+        note_id: 'note-123',
         content: 'New content',
       });
 
@@ -310,7 +310,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
 
       const handler = registeredHandlers.get('entity:updateNote');
       const result = await handler.handler({
-        noteId: 'non-existent',
+        note_id: 'non-existent',
         content: 'New content',
       });
 
@@ -358,7 +358,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       });
 
       const handler = registeredHandlers.get('contact:getNotes');
-      const result = await handler.handler({ contactId: 'contact-1' });
+      const result = await handler.handler({ contact_id: 'contact-1' });
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
@@ -378,7 +378,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       });
 
       const handler = registeredHandlers.get('contact:getNotes');
-      const result = await handler.handler({ contactId: 'contact-1' });
+      const result = await handler.handler({ contact_id: 'contact-1' });
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
@@ -392,7 +392,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       registerContactNotesHandlers(factory, emptyServices);
 
       const handler = registeredHandlers.get('contact:getNotes');
-      const result = await handler.handler({ contactId: 'contact-1' });
+      const result = await handler.handler({ contact_id: 'contact-1' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Required services not available');
@@ -429,7 +429,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       registerContactNotesHandlers(factory, servicesWithFile);
 
       const handler = registeredHandlers.get('contact:deleteNote');
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(true);
       // DB delete should have been called
@@ -467,7 +467,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       registerContactNotesHandlers(factory, servicesWithFile);
 
       const handler = registeredHandlers.get('contact:deleteNote');
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(false);
       // File should NOT have been deleted since DB failed
@@ -480,7 +480,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       ).mockResolvedValue({ success: true });
 
       const handler = registeredHandlers.get('contact:deleteNote');
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(true);
       expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
@@ -495,7 +495,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
       registerContactNotesHandlers(factory, servicesWithoutEntity);
 
       const handler = registeredHandlers.get('contact:deleteNote');
-      const result = await handler.handler({ noteId: 'note-123' });
+      const result = await handler.handler({ note_id: 'note-123' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');

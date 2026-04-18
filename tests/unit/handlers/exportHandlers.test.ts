@@ -4,24 +4,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock electron modules
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn(),
-    removeHandler: vi.fn(),
-  },
-  dialog: {
-    showSaveDialog: vi.fn().mockResolvedValue({
-      canceled: false,
-      filePath: '/tmp/test-export.vcf',
-    }),
-  },
-  BrowserWindow: {
-    getAllWindows: vi.fn().mockReturnValue([{
-      webContents: { send: vi.fn() },
-    }]),
-  },
-}));
+// Use the global electron mock from vitest.setup.base.ts
+// (local vi.mock('electron') creates a separate instance that the factory doesn't see)
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
@@ -78,9 +62,11 @@ describe('Export Handlers', () => {
     registeredHandlers = new Map();
 
     // Capture handlers registered via factory
-    vi.mocked(ipcMain.handle).mockImplementation((channel: string, handler: any) => {
-      registeredHandlers.set(channel, handler);
-    });
+    vi.mocked(ipcMain.handle).mockImplementation(
+      (channel: string, handler: any) => {
+        registeredHandlers.set(channel, handler);
+      }
+    );
 
     factory = new IPCHandlerFactory(userSessionManager as any);
 
@@ -109,7 +95,9 @@ describe('Export Handlers', () => {
         countEntities: vi.fn().mockResolvedValue({ success: true, data: 0 }),
       } as any,
       kgRelationshipService: {
-        getEntityRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        getEntityRelations: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
       } as any,
     } as any;
 
@@ -133,5 +121,34 @@ describe('Export Handlers', () => {
       c.startsWith('export:')
     );
     expect(exportChannels).toHaveLength(3);
+  });
+
+  // Story 10.2 AC #4 / W5: default filename must carry the personalflow- prefix.
+  // Bypass the factory wrapper (which adds whitelist + rate-limit checks) and
+  // invoke the raw handler config directly so we can assert the dialog options.
+  it('should use "personalflow-contacts-YYYY-MM-DD.csv" as default export filename', async () => {
+    const { dialog } = await import('electron');
+    const showSaveDialog = vi.mocked(dialog.showSaveDialog);
+    showSaveDialog.mockResolvedValue({
+      canceled: true,
+      filePath: undefined,
+    } as any);
+
+    // Access the internal handler map to bypass the IPC whitelist/validation
+    // wrapper — this is intentional for unit-level testing of handler bodies.
+    const handlerConfig = (factory as any).handlers.get('export:toCsv');
+    expect(handlerConfig).toBeDefined();
+    expect(typeof handlerConfig.handler).toBe('function');
+
+    await handlerConfig.handler({
+      contact_ids: ['11111111-1111-1111-1111-111111111111'],
+      selected_fields: ['first_name'],
+    });
+
+    expect(showSaveDialog).toHaveBeenCalledTimes(1);
+    const dialogArgs = showSaveDialog.mock.calls[0][0] as any;
+    expect(dialogArgs.defaultPath).toMatch(
+      /personalflow-contacts-\d{4}-\d{2}-\d{2}\.csv$/
+    );
   });
 });

@@ -78,6 +78,11 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     // Update channels
     'update:*',
     'version:*',
+
+    // Activity, metrics, and tag channels
+    'activity:*',
+    'metrics:*',
+    'tag:*',
   ],
 
   // Trusted renderer origins (for Electron main window)

@@ -4,7 +4,7 @@ import symbolSvg from '../../assets/symbol.svg';
 import {
   Users,
   Building2,
-  Network,
+  // Network,
   Settings,
   Copy,
   Lightbulb,
@@ -85,7 +85,7 @@ export const ENTITY_ACCENT_COLORS: Record<NavEntityType, string> = {
 export function buildNavItems(
   tNavigation: (key: string) => string,
   badges?: { duplicates?: number },
-  actions?: { onNetworkClick?: () => void }
+  _actions?: { onNetworkClick?: () => void }
 ): NavItem[] {
   return [
     {
@@ -102,14 +102,15 @@ export function buildNavItems(
       entityType: 'company',
       section: 'views',
     },
-    {
-      path: '/network',
-      label: tNavigation('network'),
-      icon: <Network size={16} />,
-      entityType: 'contact',
-      section: 'views',
-      onClick: actions?.onNetworkClick,
-    },
+    // Network nav item hidden until feature is ready
+    // {
+    //   path: '/network',
+    //   label: tNavigation('network'),
+    //   icon: <Network size={16} />,
+    //   entityType: 'contact',
+    //   section: 'views',
+    //   onClick: actions?.onNetworkClick,
+    // },
     {
       path: '/duplicates',
       label: tNavigation('duplicates'),
@@ -200,11 +201,25 @@ export const BrandLockup: React.FC = () => (
         style={{ filter: 'brightness(0) invert(1)' }}
       />
     </div>
-    <div className="ml-2 flex flex-col leading-none" aria-label="PersonalFLOW">
-      <span className="text-[0.68rem] font-normal text-foreground/50">
+    <div
+      className="ml-2 flex flex-col leading-none"
+      role="img"
+      aria-label="PersonalFLOW"
+    >
+      {/* Decorative text — the parent <div role="img" aria-label="PersonalFLOW">
+          provides the accessible name. The two <span>s render the brand
+          wordmark visually but are aria-hidden so axe-core does not flag
+          their (intentionally low-contrast) decorative styling. */}
+      <span
+        aria-hidden="true"
+        className="text-[0.68rem] font-normal text-foreground/50"
+      >
         Personal
       </span>
-      <span className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight">
+      <span
+        aria-hidden="true"
+        className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight"
+      >
         FLOW
       </span>
     </div>

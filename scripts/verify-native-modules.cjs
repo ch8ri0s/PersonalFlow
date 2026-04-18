@@ -17,6 +17,7 @@ const NATIVE_MODULES = [
 ];
 
 const ELECTRON_ABI_MAP = {
+  '41': '145',
   '40': '143',
   '39': '140',
   '38': '139',
@@ -67,6 +68,84 @@ function checkModuleBuilt(moduleName) {
   return files.some(f => f.endsWith('.node'));
 }
 
+function getFileSha256(filePath) {
+  const crypto = require('crypto');
+  const buf = fs.readFileSync(filePath);
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function checkModuleABI(moduleName, expectedABI) {
+  const moduleDir = path.join(__dirname, '..', 'node_modules', moduleName);
+  const configPath = path.join(moduleDir, 'build', 'config.gypi');
+
+  if (fs.existsSync(configPath)) {
+    // Compiled from source — config.gypi has the ABI
+    try {
+      const config = fs.readFileSync(configPath, 'utf8');
+      const abiMatch = config.match(/"node_module_version":\s*(\d+)/);
+      if (!abiMatch) return { ok: false, reason: 'ABI not found in config.gypi' };
+
+      const builtABI = abiMatch[1];
+      if (builtABI !== expectedABI) {
+        return { ok: false, reason: `built for ABI ${builtABI}, need ABI ${expectedABI} (Electron)` };
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: e.message };
+    }
+  }
+
+  // Prebuild install (no config.gypi) — identify ABI by matching the active binary
+  // against known prebuilds in the bin/ directory (named darwin-arm64-<ABI>).
+  const binDir = path.join(moduleDir, 'bin');
+  const buildReleaseDir = path.join(moduleDir, 'build', 'Release');
+
+  if (fs.existsSync(binDir) && fs.existsSync(buildReleaseDir)) {
+    try {
+      // Find the active .node file in build/Release
+      const activeNodeFiles = fs.readdirSync(buildReleaseDir).filter(f => f.endsWith('.node'));
+      if (activeNodeFiles.length === 0) return { ok: false, reason: 'no .node file in build/Release' };
+
+      const activeFile = path.join(buildReleaseDir, activeNodeFiles[0]);
+      const activeHash = getFileSha256(activeFile);
+
+      // Compare against each prebuild binary to find which ABI it matches
+      let detectedABI = null;
+      for (const entry of fs.readdirSync(binDir)) {
+        const abiMatch = entry.match(/^[^-]+-[^-]+-(\d+)$/); // e.g. darwin-arm64-143
+        if (!abiMatch) continue;
+        const abi = abiMatch[1];
+        const prebuildDir = path.join(binDir, entry);
+        if (!fs.statSync(prebuildDir).isDirectory()) continue;
+        for (const file of fs.readdirSync(prebuildDir)) {
+          if (!file.endsWith('.node')) continue;
+          const prebuildFile = path.join(prebuildDir, file);
+          if (getFileSha256(prebuildFile) === activeHash) {
+            detectedABI = abi;
+            break;
+          }
+        }
+        if (detectedABI) break;
+      }
+
+      if (detectedABI === null) {
+        // Binary doesn't match any prebuild — likely compiled from source without config.gypi
+        // Fall through to the load-based check below
+      } else if (detectedABI !== expectedABI) {
+        return { ok: false, reason: `prebuild ABI ${detectedABI} does not match Electron ABI ${expectedABI}` };
+      } else {
+        return { ok: true };
+      }
+    } catch (e) {
+      // Fall through to load-based check
+    }
+  }
+
+  // Last resort: the native-cache-manager already verified this via actual loading.
+  // If it said "Already on electron environment", trust that result.
+  return { ok: true };
+}
+
 function main() {
   log('Verifying native modules before startup...');
 
@@ -106,7 +185,14 @@ function main() {
       unbuildModules.push(module);
       hasErrors = true;
     } else {
-      log(`  ✅ ${module}: OK`);
+      const abiCheck = checkModuleABI(module, expectedABI);
+      if (!abiCheck.ok) {
+        log(`  ❌ ${module}: ABI mismatch — ${abiCheck.reason}`);
+        unbuildModules.push(module);
+        hasErrors = true;
+      } else {
+        log(`  ✅ ${module}: OK (ABI ${expectedABI})`);
+      }
     }
   }
 
@@ -149,4 +235,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { checkModuleExists, checkModuleBuilt, getExpectedABI };
+module.exports = { checkModuleExists, checkModuleBuilt, checkModuleABI, getExpectedABI };

@@ -9,21 +9,32 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AppleContactsSyncPanel } from '../../../../../src/renderer/src/components/settings/panels/AppleContactsSyncPanel';
 
+const { mockDuplicateDirectClient } = vi.hoisted(() => ({
+  mockDuplicateDirectClient: {
+    findAll: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { total_groups: 2 } }),
+  },
+}));
+
+vi.mock(
+  '../../../../../src/renderer/src/ipc/clients',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+      ...actual,
+      duplicateDirectClient: mockDuplicateDirectClient,
+    };
+  }
+);
+
 describe('AppleContactsSyncPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Ensure window.kg.duplicate exists for post-import dedup detection
-    if (typeof window !== 'undefined' && window.kg) {
-      (window.kg as any).duplicate = {
-        findAll: vi
-          .fn()
-          .mockResolvedValue({ success: true, data: { total_groups: 2 } }),
-        getGroups: vi.fn().mockResolvedValue({
-          success: true,
-          data: { groups: [], total_count: 0 },
-        }),
-      };
-    }
+    mockDuplicateDirectClient.findAll.mockResolvedValue({
+      success: true,
+      data: { total_groups: 2 },
+    });
   });
 
   function mockInvokeWith(responses: Record<string, any>) {

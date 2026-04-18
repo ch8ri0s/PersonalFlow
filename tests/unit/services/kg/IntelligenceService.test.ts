@@ -317,8 +317,8 @@ describe('IntelligenceService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      // Should still attempt to parse
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalled();
+      // Should still attempt to parse the raw HTML the caller provided.
+      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(malformedHTML);
     });
 
     it('should return validated entities with confidence scores', async () => {
@@ -337,10 +337,10 @@ describe('IntelligenceService', () => {
       });
 
       // Should have used LLM extraction (only if text > 50 chars)
-      expect(mockAIProvider.extractEntities).toHaveBeenCalled();
+      expect(mockAIProvider.extractEntities).toHaveBeenCalledTimes(1);
 
       // Should have validated entities
-      expect(mockValidatorService.validateEntities).toHaveBeenCalled();
+      expect(mockValidatorService.validateEntities).toHaveBeenCalledTimes(1);
     });
 
     it('should mock HTMLParserService for HTML cleaning', async () => {
@@ -599,7 +599,11 @@ describe('IntelligenceService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockAIProvider.generateEmbedding).toHaveBeenCalled();
+      // Embedding generation happens for each entity (either singly or in batch);
+      // assert at least one path was exercised.
+      const singleCalls = (mockAIProvider.generateEmbedding as ReturnType<typeof vi.fn>).mock.calls.length;
+      const batchCalls = (mockAIProvider.generateBatchEmbeddings as ReturnType<typeof vi.fn>).mock.calls.length;
+      expect(singleCalls + batchCalls).toBeGreaterThan(0);
     });
 
     it('should calculate similarity scores', async () => {

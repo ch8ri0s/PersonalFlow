@@ -422,21 +422,17 @@ describe('Workflow Integrations — Story 15.3', () => {
 
       expect(activityId).toBeNull();
 
-      // Update with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.updateActivity(activityId, { progress_percent: 50 });
-      }
-      // Complete with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.completeActivity(activityId);
-      }
-      // Fail with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.failActivity(activityId, 'Error');
-      }
+      // Optional-chained calls on a null registry must be no-ops that return
+      // undefined without throwing — this is the contract the callers rely on.
+      expect(() => {
+        nullRegistry?.updateActivity('id-does-not-exist', { progress_percent: 50 });
+        nullRegistry?.completeActivity('id-does-not-exist');
+        nullRegistry?.failActivity('id-does-not-exist', 'Error');
+      }).not.toThrow();
 
-      // All no-ops — no errors thrown
-      expect(true).toBe(true);
+      expect(nullRegistry?.updateActivity('x', { progress_percent: 0 })).toBeUndefined();
+      expect(nullRegistry?.completeActivity('x')).toBeUndefined();
+      expect(nullRegistry?.failActivity('x', 'err')).toBeUndefined();
     });
 
     it('setActivityRegistry pattern should accept and store registry', () => {

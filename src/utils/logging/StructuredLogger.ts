@@ -275,7 +275,7 @@ export class StructuredLogger {
         name: options.error.name,
         message: options.error.message,
         stack: options.error.stack,
-        code: (options.error as any).code,
+        code: (options.error as Error & { code?: string }).code,
       },
       service: options.service,
       operation: options.operation,

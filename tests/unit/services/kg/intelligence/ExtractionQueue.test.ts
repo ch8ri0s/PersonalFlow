@@ -225,22 +225,16 @@ describe('ExtractionQueue', () => {
       );
     });
 
-    it('should remove progress listener', () => {
+    it('should remove progress listener', async () => {
       const listener = vi.fn();
       queue.addProgressListener(listener);
       queue.removeProgressListener(listener);
 
-      // Emit an internal event (by processing)
-      queue.enqueue({ text: 'Test' });
+      await queue.enqueue({ text: 'Test' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Wait a bit
-      return new Promise<void>((resolve) => {
-        setTimeout(() => {
-          // Listener should not have been called after removal
-          // (It might have been called before removal during enqueue)
-          resolve();
-        }, 50);
-      });
+      // Listener must not fire after removal. Any call here is a regression.
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 

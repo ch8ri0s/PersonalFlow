@@ -100,8 +100,7 @@ describe('Performance Monitoring Tests', () => {
       expect(metrics[0].count).toBe(2);
     });
 
-    // TODO: SQL normalization doesn't collapse different literal values into same pattern
-    it.skip('should normalize string and number literals', () => {
+    it('should normalize string and number literals', () => {
       monitor.recordQuery('SELECT * FROM entities WHERE name = "John"', 10);
       monitor.recordQuery('SELECT * FROM entities WHERE name = "Jane"', 15);
       monitor.recordQuery('SELECT * FROM entities WHERE confidence = 0.95', 20);

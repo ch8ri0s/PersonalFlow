@@ -91,13 +91,14 @@ export class TransactionManager {
    * @private
    */
   private async handleTransactionError(
-    error: any,
+    error: unknown,
     attempts: number,
     maxRetries: number
   ): Promise<boolean> {
-    const sqliteError = error as any;
-    const isRetryable =
-      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+    const sqliteError = error as { code?: string; message?: string };
+    const isRetryable = !!(
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code)
+    );
 
     if (attempts < maxRetries && isRetryable) {
       // Wait with exponential backoff before retrying the entire transaction
@@ -142,13 +143,14 @@ export class TransactionManager {
    * @private
    */
   private handleSyncTransactionError(
-    error: any,
+    error: unknown,
     attempts: number,
     maxRetries: number
   ): { shouldRetry: boolean; isRetryable: boolean } {
-    const sqliteError = error as any;
-    const isRetryable =
-      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+    const sqliteError = error as { code?: string; message?: string };
+    const isRetryable = !!(
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code)
+    );
 
     if (attempts < maxRetries && isRetryable) {
       logger.warn(
@@ -207,12 +209,13 @@ export class TransactionManager {
         }
 
         if (attempts >= maxRetries && isRetryable) {
+          const sqliteErr = error as { code?: string; message?: string };
           throw new DatabaseError(
             `Sync transaction failed after ${maxRetries} attempts due to database lock/busy`,
             {
-              code: (error as any).code,
+              code: sqliteErr.code,
               attempts,
-              originalError: (error as any).message,
+              originalError: sqliteErr.message,
             }
           );
         }
@@ -260,9 +263,10 @@ export class TransactionManager {
         attempts++;
 
         // Check if it's a retryable SQLite error by examining the error code
-        const sqliteError = error as any;
-        const isRetryable =
-          sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+        const sqliteError = error as { code?: string; message?: string };
+        const isRetryable = !!(
+          sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code)
+        );
 
         if (attempts < maxRetries && isRetryable) {
           // Wait with exponential backoff

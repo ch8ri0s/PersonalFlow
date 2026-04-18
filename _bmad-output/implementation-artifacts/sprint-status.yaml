@@ -34,6 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
+last_updated: 2026-04-16 # updated: merging Stories 23-5, 29-3, 29-4, 29-5; epic-38 stories ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -146,14 +147,14 @@ development_status:
   9-3-bidirectional-sync-with-conflict-resolution: done
   9-4-apple-contacts-import-deduplication: done
   9-5-apple-contacts-connection-ux: done
-  9-6-intra-contact-method-deduplication: review
-  9-7-full-sync-capability: review
+  9-6-intra-contact-method-deduplication: done
+  9-7-full-sync-capability: done
   epic-9-retrospective: optional
 
   # Epic 10: CSV Import/Export - Growth (2 stories)
-  epic-10: in-progress
-  10-1-import-contacts-from-csv: ready-for-dev
-  10-2-export-contacts-to-csv: ready-for-dev
+  epic-10: done
+  10-1-import-contacts-from-csv: done
+  10-2-export-contacts-to-csv: done
   epic-10-retrospective: optional
 
   # Epic 11: Relationship Intelligence - Growth (5 stories)
@@ -203,8 +204,8 @@ development_status:
   epic-16-retrospective: optional
 
   # Epic 17: Rich Notes & Backlinks (1 story)
-  epic-17: in-progress
-  17-1-rich-notes-with-markdown-and-backlinks: ready-for-dev
+  epic-17: done
+  17-1-rich-notes-with-markdown-and-backlinks: done
   epic-17-retrospective: optional
 
   # Epic 18: Email Content Extraction (1 story)
@@ -212,56 +213,184 @@ development_status:
   18-1-email-content-extraction-pipeline: ready-for-dev
   epic-18-retrospective: optional
 
-  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (5 stories, gate story + 4 feature stories)
-  epic-23: in-progress
-  23-0-hardware-compatibility-gate: ready-for-dev
-  23-1-swap-model-references-and-pipeline-type: ready-for-dev
-  23-2-optimize-prompts-for-gemma-chat-format: ready-for-dev
-  23-3-update-model-cache-for-dev-and-production: ready-for-dev
-  23-4-update-tests-and-verify-end-to-end: ready-for-dev
+  # Epic 23: Upgrade Local LLM — Gemma 3 1B IT (6 stories, gate story + 5 feature stories)
+  epic-23: done
+  23-0-hardware-compatibility-gate: done
+  23-1-swap-model-references-and-pipeline-type: done
+  23-2-optimize-prompts-for-gemma-chat-format: done
+  23-3-update-model-cache-for-dev-and-production: done
+  23-4-update-tests-and-verify-end-to-end: done
+  23-5-add-canirun-link-to-hardware-profile: done
   epic-23-retrospective: optional
 
   # Epic 24: Premium Feature Licensing (5 stories)
-  epic-24: backlog
-  24-1-license-types-verification-service-and-ipc-handlers: backlog
-  24-2-license-settings-panel: backlog
-  24-3-premiumgate-component-and-feature-gating-hook: backlog
+  epic-24: in-progress
+  24-1-license-types-verification-service-and-ipc-handlers: ready-for-dev
+  24-2-license-settings-panel: ready-for-dev
+  24-3-premiumgate-component-and-feature-gating-hook: ready-for-dev
   24-4-gate-existing-premium-features: backlog
   24-5-data-aware-premium-previews: backlog
   epic-24-retrospective: optional
 
   # Epic 28: PostHog Telemetry Integration (5 stories)
-  epic-28: in-progress
+  epic-28: done
   28-1-strip-posthog-service-to-dumb-pipe: done
   28-2-wire-telemetry-service-as-consent-authority: done
   28-3-fix-analytics-ipc-bridge-and-preload: done
-  28-4-privacy-settings-provider-status-indicator: review
-  28-5-verification-zero-network-calls-when-disabled: review
+  28-4-privacy-settings-provider-status-indicator: done
+  28-5-verification-zero-network-calls-when-disabled: done
   epic-28-retrospective: optional
 
   # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
-  epic-29: in-progress
-  29-1-llm-provider-registry-foundation: ready-for-dev
-  29-2-privacy-middleware-and-audit-logging: ready-for-dev
-  29-3-natural-language-knowledge-graph-query: ready-for-dev
-  29-4-cloud-ai-provider-settings-ui: ready-for-dev
-  29-5-entity-extraction-and-dedup-quality-upgrade: ready-for-dev
+  epic-29: done
+  29-1-llm-provider-registry-foundation: done
+  29-2-privacy-middleware-and-audit-logging: done
+  29-3-natural-language-knowledge-graph-query: done
+  29-4-cloud-ai-provider-settings-ui: done
+  29-5-entity-extraction-and-dedup-quality-upgrade: done
   epic-29-retrospective: optional
 
-  # Epic 30: Sigma.js Interactive Graph (5 stories)
+  # Epic 32: MCP Server — AI Agent Access to PersonalFLOW (6 stories)
+  epic-32: done
+  32-1-mcp-server-foundation-headless-boot-and-plugin-loader: done
+  32-2-contacts-plugin-core-contact-management-tools: done
+  32-3-relationships-plugin-link-contacts-and-explore-network: done
+  32-4-maintenance-plugin-duplicates-merge-and-crm-summary: done
+  32-5-mcp-prompts-ai-agent-workflow-playbooks: done
+  32-6-settings-and-consent-mcp-integration-control: done
+  epic-32-retrospective: optional
+
+  # Epic 19: Network Identity & Registration (6 stories)
+  epic-19: in-progress
+  19-1-convex-project-setup-and-clerk-authentication: ready-for-dev
+  19-2-e2e-encryption-service-and-key-management: ready-for-dev
+  19-3-join-the-personalflow-network: ready-for-dev
+  19-4-leave-the-personalflow-network: ready-for-dev
+  19-5-configure-shared-contact-card: ready-for-dev
+  19-6-network-privacy-controls: ready-for-dev
+  epic-19-retrospective: optional
+
+  # Epic 20: Contact Discovery (4 stories)
+  epic-20: in-progress
+  20-1-bloom-filter-server-side-generation: ready-for-dev
+  20-2-download-bloom-filter-and-local-contact-check: ready-for-dev
+  20-3-phase-2-hash-confirmation: ready-for-dev
+  20-4-discovery-results-display: ready-for-dev
+  epic-20-retrospective: optional
+
+  # Epic 21: N+2 Introductions & Permissions (7 stories)
+  epic-21: in-progress
+  21-1-request-n2-introduction: ready-for-dev
+  21-2-intermediary-permission-request-notification: ready-for-dev
+  21-3-grant-permission-and-encrypted-card-delivery: ready-for-dev
+  21-4-deny-permission-with-cooldown: ready-for-dev
+  21-5-receive-and-decrypt-introduction-card: ready-for-dev
+  21-6-permission-request-expiry: ready-for-dev
+  21-7-auto-accept-from-trusted-contacts: ready-for-dev
+  epic-21-retrospective: optional
+
+  # Epic 22: Introduction Inbox & Network Management (1 story)
+  epic-22: in-progress
+  22-1-introduction-inbox-ui: ready-for-dev
+  epic-22-retrospective: optional
+
+  # Epic 25: Expressive Graph Queries (5 stories)
+  epic-25: in-progress
+  25-1-performance-baseline-and-benchmark-suite: ready-for-dev
+  25-2-ctebuilder-recursive-cte-building-blocks: ready-for-dev
+  25-3-graphquery-fluent-graph-traversal-api: ready-for-dev
+  25-4-graphrecipes-drop-in-replacements: ready-for-dev
+  25-5-query-instrumentation-and-slow-query-detection: ready-for-dev
+  epic-25-retrospective: optional
+
+  # Epic 26: Instant Graph Navigation (4 stories)
+  epic-26: in-progress
+  26-1-in-memory-adjacency-list-build-and-populate: ready-for-dev
+  26-2-multi-hop-traversal-on-in-memory-index: ready-for-dev
+  26-3-incremental-index-updates: ready-for-dev
+  26-4-integration-with-graphrecipes: ready-for-dev
+  epic-26-retrospective: optional
+
+  # Epic 30: Interactive Knowledge Graph (Sigma.js Migration) (5 stories) — on branch feature/epic30-interactive-graph
   epic-30: in-progress
-  30-1-sigma-foundation-feature-flag-poc: review
-  30-2-expand-collapse-stable-layout: review
-  30-3-node-ux-polish-integration-audit: review
-  30-4-real-sigma-webgl-canvas: review
-  30-5-filter-lens-connected-seed: review
+  30-1-sigma-foundation-feature-flag-poc: ready-for-dev
+  30-2-expand-collapse-stable-layout: ready-for-dev
+  30-3-node-ux-polish-integration-audit: ready-for-dev
+  30-4-real-sigma-webgl-canvas: review # per git log: "chore(sprint): mark 30-4 as review"
+  30-5-filter-lens-connected-seed: ready-for-dev
   epic-30-retrospective: optional
 
-  # Epic 31: Graph Intelligence Layer (5 stories)
-  epic-31: backlog
-  31-1-edge-visual-encoding: review
-  31-2-mode-aware-layout: review
-  31-3-community-halos: review
-  31-4-bridge-highlighting-degree-sizing: review
-  31-5-legend-and-tests: review
-  epic-31-retrospective: optional
+  # Epic 27: Smart Graph Visualization (4 stories)
+  epic-27: in-progress
+  27-1-frontend-performance-baseline: ready-for-dev
+  27-2-backend-graph-query-endpoint: ready-for-dev
+  27-3-knowledgegraphview-migration-to-backend-query: ready-for-dev
+  27-4-entity-centered-graph-optimization: ready-for-dev
+  epic-27-retrospective: optional
+
+  # Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction (4 stories)
+  epic-34: done
+  34-1-plugin-core-infrastructure: done
+  34-2-gmail-plugin-extraction: done
+  34-3-end-to-end-validation: done
+  34-4-iplugincontext-validation-against-linkedin-requirements: done
+  epic-34-retrospective: optional
+
+  # Epic 35: LinkedIn Plugin Extraction (2 stories)
+  epic-35: done
+  35-1-linkedin-plugin-extraction: done
+  35-2-linkedin-plugin-end-to-end-validation: done
+  epic-35-retrospective: optional
+
+  # Epic 36: Apple Contacts Plugin Extraction (2 stories)
+  epic-36: done
+  36-1-apple-contacts-plugin-extraction: done
+  36-2-apple-contacts-plugin-end-to-end-validation: done
+  epic-36-retrospective: optional
+
+  # Epic 37: Outlook 365 Integration Plugin (2 stories)
+  epic-37: backlog
+  37-1-microsoft-oauth-validation: backlog
+  37-2-outlook-architecture-spike-people-api-vs-mail-api: backlog
+  epic-37-retrospective: optional
+
+  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
+  epic-38: in-progress
+  38-1-extraction-engine-and-fast-confirmation: in-progress
+  38-2-event-notes-and-tags-and-batch-extraction: ready-for-dev
+  38-3-multi-turn-conversation-and-enrichment: ready-for-dev
+  38-4-enhanced-llm-modes-and-nl-queries: ready-for-dev
+  epic-38-retrospective: optional
+
+  # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice
+  epic-39: backlog
+  39-1-persist-field-provenance-from-merge: backlog
+  39-2-show-source-badge-in-merge-field-comparison-ui: backlog
+  39-3-honest-empty-state-for-pre-audit-entities: backlog
+  epic-39-retrospective: optional
+
+  # Epic 40: Universal Audit Log for Contact Changes (4 stories)
+  epic-40: backlog
+  40-1-call-site-inventory-and-latency-baseline-for-entity-writes: backlog
+  40-2-emit-observations-on-entity-property-writes: backlog
+  40-3-observability-for-entity-write-latency: backlog
+  40-4-observation-storage-growth-guard: backlog
+  epic-40-retrospective: optional
+
+  # Epic 41: Field-Strategy Registry Refactor (4 stories)
+  epic-41: backlog
+  41-1-define-field-strategy-registry-and-three-built-in-strategies: backlog
+  41-2-refactor-goldenrecordbuilder-to-dispatch-through-registry: backlog
+  41-3-lock-down-strategy-behavior-with-golden-master-tests: backlog
+  41-4-manual-resolve-ui-for-conflicting-fields: backlog
+  epic-41-retrospective: optional
+
+  # Epic 42: Offline Rebuild & Forensics Tool (2 stories)
+  epic-42: backlog
+  42-1-build-entityrebuildservice-with-divergence-report: backlog
+  42-2-expose-rebuild-and-diff-via-admin-ipc-handler: backlog
+  epic-42-retrospective: optional
+
+  # Epic 43: (Deferred) Replay-Based Merge Undo (no stories — deferred placeholder)
+  epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
+  epic-43-retrospective: optional

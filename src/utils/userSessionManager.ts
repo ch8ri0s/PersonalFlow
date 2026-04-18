@@ -158,11 +158,20 @@ export class UserSessionManager {
       },
     });
 
-    if (!createResult.success || !createResult.data) {
-      throw new Error('Failed to create default user');
+    if (createResult.success && createResult.data) {
+      return createResult.data;
     }
 
-    return createResult.data;
+    // User may already exist (e.g. restored database) — try to find by username
+    const existingResult = await userService.findUserByUsername(osUsername);
+    if (existingResult.success && existingResult.data) {
+      logger.info('Found existing user after create conflict', {
+        username: existingResult.data.properties.username,
+      });
+      return existingResult.data;
+    }
+
+    throw new Error('Failed to create or find default user');
   }
 
   /**
@@ -188,25 +197,16 @@ export class UserSessionManager {
   }
 
   /**
-   * Load stored userId from electron-store or similar
-   * For now, returns undefined (can be enhanced later)
+   * Load stored userId — single-user app, no persistent storage needed.
    */
   private async loadStoredUserId(): Promise<string | undefined> {
-    // TODO: Implement persistent storage using electron-store
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // return store.get('userId');
     return undefined;
   }
 
   /**
-   * Store userId for future sessions
+   * Store userId for future sessions (no-op for single-user app).
    */
   private async storeUserId(userId: string): Promise<void> {
-    // TODO: Implement persistent storage using electron-store
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // store.set('userId', userId);
     logger.debug('UserId stored for future sessions', { userId });
   }
 
@@ -217,12 +217,6 @@ export class UserSessionManager {
     this.currentUserId = undefined;
     this.currentUsername = undefined;
     this.initialized = false;
-
-    // TODO: Clear stored userId
-    // const Store = require('electron-store');
-    // const store = new Store();
-    // store.delete('userId');
-
     logger.info('User session cleared');
   }
 

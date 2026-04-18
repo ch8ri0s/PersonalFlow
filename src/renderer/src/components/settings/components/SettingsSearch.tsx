@@ -58,8 +58,10 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
         value={value}
         onChange={handleChange}
         placeholder={effectivePlaceholder}
+        aria-label={tAccessibility('searchSettings')}
         className="pl-10 pr-10"
         autoComplete="off"
+        data-testid="settings-search-input"
       />
       {showClearButton && (
         <Button

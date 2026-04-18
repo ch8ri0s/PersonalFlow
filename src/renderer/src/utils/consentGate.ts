@@ -7,6 +7,7 @@
  * a way to prompt users to enable consent when not granted.
  */
 import type { IntegrationType } from '../hooks/useConsent';
+import { privacyClient } from '../ipc/clients';
 
 export interface ConsentCheckResult {
   granted: boolean;
@@ -21,8 +22,8 @@ export async function checkConsent(
   integrationType: IntegrationType
 ): Promise<ConsentCheckResult> {
   try {
-    const result = await window.kg.invoke('kg:privacy:hasConsent', {
-      integration_type: integrationType,
+    const result = await privacyClient.hasConsent({
+      integrationType,
     });
 
     return {
@@ -68,8 +69,8 @@ export async function enableConsentFromContext(
   scopes?: string[]
 ): Promise<boolean> {
   try {
-    const result = await window.kg.invoke('kg:privacy:grantConsent', {
-      integration_type: integrationType,
+    const result = await privacyClient.grantConsent({
+      integrationType,
       scopes,
     });
     return result?.success === true;

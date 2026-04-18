@@ -7,8 +7,10 @@
  * Implements human-in-the-loop pattern for AI actions.
  */
 
+import { randomUUID } from 'crypto';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import {
@@ -20,7 +22,6 @@ import {
 } from '../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
-import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Dependencies for SuggestionApprovalService
@@ -83,8 +84,8 @@ export class SuggestionApprovalService extends BaseService {
   private readonly entityService: ServiceDependencies['entityService'];
   private readonly relationshipService?: ServiceDependencies['relationshipService'];
 
-  constructor(db: DatabaseService, dependencies: ServiceDependencies) {
-    super('SuggestionApprovalService', db);
+  constructor(db: IDatabaseAccess, dependencies: ServiceDependencies) {
+    super('SuggestionApprovalService', db as any);
     this.suggestionRepo = new AISuggestionRepository(db);
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
@@ -335,7 +336,12 @@ export class SuggestionApprovalService extends BaseService {
             suggestionBefore.suggestionType
           );
           if (email) {
-            await this.addToBlocklist(email, userId, suggestionId);
+            await this.addToBlocklist(
+              email,
+              'user_dismissed',
+              userId,
+              suggestionId
+            );
           }
         }
 
@@ -430,10 +436,29 @@ export class SuggestionApprovalService extends BaseService {
   ): Promise<ServiceResult<BulkOperationResult>> {
     return safeExecute(
       async () => {
+        // Fetch emails before dismissing so we can blocklist them
+        const emailsToBlock: string[] = [];
+        for (const suggestionId of suggestionIds) {
+          const suggestion =
+            await this.suggestionRepo.findByIdAsEntity(suggestionId);
+          if (suggestion) {
+            const email = this.extractEmailFromPayload(
+              suggestion.payload,
+              suggestion.suggestionType
+            );
+            if (email) emailsToBlock.push(email);
+          }
+        }
+
         const count = await this.suggestionRepo.bulkDismiss(
           suggestionIds,
           userId
         );
+
+        // Add all emails to blocklist after dismissal
+        for (const email of emailsToBlock) {
+          await this.addToBlocklist(email, 'user_dismissed', userId);
+        }
 
         return {
           processed: suggestionIds.length,
@@ -593,6 +618,7 @@ export class SuggestionApprovalService extends BaseService {
    */
   async addToBlocklist(
     email: string,
+    reason?: string,
     userId?: string,
     suggestionId?: string
   ): Promise<void> {
@@ -602,17 +628,21 @@ export class SuggestionApprovalService extends BaseService {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const id = uuidv4();
-    const now = new Date().toISOString();
 
     try {
       this.db.db
         .prepare(
           `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (id, email, dismissed_at, dismissed_by, suggestion_id)
+         (id, email, reason, dismissed_by, suggestion_id)
          VALUES (?, ?, ?, ?, ?)`
         )
-        .run(id, normalizedEmail, now, userId || null, suggestionId || null);
+        .run(
+          randomUUID(),
+          normalizedEmail,
+          reason || 'user_dismissed',
+          userId || 'system',
+          suggestionId || null
+        );
     } catch (error) {
       // Table may not exist yet if migration hasn't run
       logger.warn('Failed to add email to blocklist', {

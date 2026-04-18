@@ -196,18 +196,16 @@ export function registerSystemHandlers(
                 : row.properties || {},
           }));
 
-          const { transformEntityToCompany } =
-            await import('../../../services/transformers/entityToCompany.js');
-
-          const transformedEntities = await Promise.all(
-            entities.map(async (entity: any) => {
-              return await transformEntityToCompany(
-                entity,
-                services.db! as any,
-                entity._contact_count ?? 0
-              );
-            })
-          );
+          const transformedEntities = services.entityProjectionService
+            ? await Promise.all(
+                entities.map(async (entity: any) =>
+                  services.entityProjectionService!.projectCompany(
+                    entity,
+                    entity._contact_count ?? 0
+                  )
+                )
+              )
+            : entities;
 
           return {
             success: true,
@@ -233,83 +231,38 @@ export function registerSystemHandlers(
           }
         );
 
-        // Transform Contact and Company entities to include camelCase properties
+        // Transform Contact and Company entities to frontend-ready shapes
         // Skip hydration/transformation when lightweight=true (used by graph view)
         if (
           result.success &&
           result.data?.entities &&
-          services.db &&
+          services.entityProjectionService &&
           !params.lightweight
         ) {
+          let transformedEntities: any[];
           if (params.type === 'Contact') {
-            // Auto-hydrate contacts with emails/phones using batch hydration
-            let entitiesToTransform = result.data.entities;
-            if (services.contactHydrationService) {
-              const hydrationResult =
-                await services.contactHydrationService.hydrateContacts(
-                  result.data.entities,
-                  { gracefulFallback: true }
-                );
-              if (hydrationResult.success && hydrationResult.data) {
-                entitiesToTransform = hydrationResult.data;
-              }
-            }
-
-            const { transformEntityToContact } =
-              await import('../../../services/transformers/entityToContact.js');
-
-            const transformedEntities = await Promise.all(
-              entitiesToTransform.map(async (entity: any) => {
-                return await transformEntityToContact(
-                  entity,
-                  services.db! as any
-                );
-              })
-            );
-
-            return {
-              success: true,
-              data: {
-                entities: transformedEntities,
-                total: result.data.total,
-                limit: result.data.limit,
-                offset: result.data.offset,
-              },
-            };
-          } else if (params.type === 'Company') {
-            const { transformEntityToCompany } =
-              await import('../../../services/transformers/entityToCompany.js');
-            const { RelationRepository } =
-              await import('../../../repositories/RelationRepository.js');
-
-            // Batch-fetch company contact counts to avoid N+1
-            const relationRepo = new RelationRepository(services.db!);
-            const companyCountsMap =
-              await relationRepo.batchCountRelatedEntities(
-                result.data.entities.map((e: any) => e.id),
-                'Contact'
+            transformedEntities =
+              await services.entityProjectionService.projectContacts(
+                result.data.entities
               );
-
-            const transformedEntities = await Promise.all(
-              result.data.entities.map(async (entity: any) => {
-                return await transformEntityToCompany(
-                  entity,
-                  services.db! as any,
-                  companyCountsMap.get(entity.id) ?? 0
-                );
-              })
-            );
-
-            return {
-              success: true,
-              data: {
-                entities: transformedEntities,
-                total: result.data.total,
-                limit: result.data.limit,
-                offset: result.data.offset,
-              },
-            };
+          } else if (params.type === 'Company') {
+            transformedEntities =
+              await services.entityProjectionService.projectCompanies(
+                result.data.entities
+              );
+          } else {
+            transformedEntities = result.data.entities;
           }
+
+          return {
+            success: true,
+            data: {
+              entities: transformedEntities,
+              total: result.data.total,
+              limit: result.data.limit,
+              offset: result.data.offset,
+            },
+          };
         }
 
         return result;

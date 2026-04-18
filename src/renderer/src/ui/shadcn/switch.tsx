@@ -15,13 +15,13 @@ const Switch = React.forwardRef<
   <SwitchPrimitives.Root
     className={cn(
       // Track
-      'peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input bg-input-background p-0.5 transition-colors',
+      'peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input p-0.5 transition-colors',
+      // Unchecked / checked track colors
+      'data-[state=unchecked]:bg-muted data-[state=checked]:bg-action-primary/90',
       // Focus ring
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       // Disabled
       'disabled:cursor-not-allowed disabled:opacity-50',
-      // Checked state
-      'data-[state=checked]:bg-action-primary/90',
       className
     )}
     {...props}
@@ -29,7 +29,7 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        'pointer-events-none block size-5 rounded-full bg-background shadow transition-transform',
+        'pointer-events-none block size-5 rounded-full bg-white shadow transition-transform',
         'data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0'
       )}
     />

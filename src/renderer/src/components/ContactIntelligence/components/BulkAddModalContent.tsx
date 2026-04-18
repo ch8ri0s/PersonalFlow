@@ -37,8 +37,8 @@ export const BulkAddModalContent: React.FC<BulkAddModalContentProps> = ({
           className="error-message"
           data-testid="modal-bulk-add-error-message"
         >
-          {error.split('\n').map((line, index) => (
-            <div key={index}>{line}</div>
+          {error.split('\n').map((line) => (
+            <div key={line}>{line}</div>
           ))}
         </div>
       )}

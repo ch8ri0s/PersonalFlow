@@ -616,6 +616,78 @@ func handleGetChanges(_ req: Request) {
     }
 }
 
+func intParam(_ val: AnyCodableValue?) -> Int? {
+    guard let v = val else { return nil }
+    if case .int(let n) = v { return n }
+    if case .double(let d) = v, d.isFinite { return Int(d) }
+    return nil
+}
+
+func handleBulkImport(_ req: Request) {
+    let store = CNContactStore()
+    let rawLimit = intParam(req.params?["limit"])
+    let rawOffset = intParam(req.params?["offset"]) ?? 0
+
+    // Clamp to non-negative values to prevent range crashes
+    let offset = max(rawOffset, 0)
+    let limit: Int? = rawLimit.map { max($0, 1) } // treat <= 0 as 1
+
+    // groupId filtering not yet supported — fetches all contacts
+    // TODO: skip cnToRecord() for contacts before offset to reduce memory
+    let request = CNContactFetchRequest(keysToFetch: allContactKeys)
+    var all: [ContactRecord] = []
+    do {
+        try store.enumerateContacts(with: request) { contact, _ in
+            all.append(cnToRecord(contact))
+        }
+    } catch {
+        let response = Response<[ContactRecord]>(id: req.id, success: false, data: nil, error: error.localizedDescription)
+        writeJSON(response)
+        return
+    }
+    let total = all.count
+    let sliced: [ContactRecord]
+    if let lim = limit {
+        let end = min(offset + lim, total)
+        sliced = offset < total ? Array(all[offset..<end]) : []
+    } else {
+        sliced = offset < total ? Array(all[offset...]) : all
+    }
+    struct BulkResult: Codable {
+        let contacts: [ContactRecord]
+        let total: Int
+        let hasMore: Bool
+    }
+    let hasMore = (limit != nil) && (offset + (limit ?? 0) < total)
+    let result = BulkResult(contacts: sliced, total: total, hasMore: hasMore)
+    let response = Response(id: req.id, success: true, data: result, error: nil)
+    writeJSON(response)
+}
+
+func handleGetGroups(_ req: Request) {
+    let store = CNContactStore()
+    struct GroupRecord: Codable {
+        let id: String
+        let name: String
+        let count: Int
+    }
+    do {
+        let groups = try store.groups(matching: nil)
+        // Count members per group using a predicate fetch
+        var records: [GroupRecord] = []
+        for group in groups {
+            let predicate = CNContact.predicateForContactsInGroup(withIdentifier: group.identifier)
+            let members = (try? store.unifiedContacts(matching: predicate, keysToFetch: [CNContactIdentifierKey as CNKeyDescriptor])) ?? []
+            records.append(GroupRecord(id: group.identifier, name: group.name, count: members.count))
+        }
+        let response = Response(id: req.id, success: true, data: records, error: nil)
+        writeJSON(response)
+    } catch {
+        let response = Response<[GroupRecord]>(id: req.id, success: false, data: nil, error: error.localizedDescription)
+        writeJSON(response)
+    }
+}
+
 // MARK: - Main Loop
 
 while let line = readLineFromStdIn() {
@@ -632,6 +704,8 @@ while let line = readLineFromStdIn() {
     case "update": handleUpdate(req)
     case "delete": handleDelete(req)
     case "getChanges": handleGetChanges(req)
+    case "bulkImport": handleBulkImport(req)
+    case "getGroups": handleGetGroups(req)
     default:
         let response = Response<String>(id: req.id, success: false, data: nil, error: "Unknown method")
         writeJSON(response)

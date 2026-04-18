@@ -2,19 +2,22 @@ name: Legacy markers check
 
 on:
   pull_request:
-    branches: [ "**" ]
+    branches: ['**']
   push:
-    branches: [ main ]
+    branches: [main]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   legacy-check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: 'npm'
@@ -31,5 +34,3 @@ jobs:
             exit 0
           }
           echo "✅ No new legacy markers introduced"
-
-

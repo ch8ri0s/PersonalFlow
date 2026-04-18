@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { intelligenceDirectClient } from '../../ipc/clients';
 
 /**
  * Queue status from the extraction service
@@ -77,7 +78,8 @@ export function useExtractionStatus(): UseExtractionStatusReturn {
    */
   const fetchStatus = useCallback(async () => {
     try {
-      const result = await window.kg.intelligence.extractionQueueStatus();
+      const result =
+        (await intelligenceDirectClient.extractionQueueStatus()) as any;
 
       if (result.success && result.data) {
         setStatus(result.data);
@@ -97,12 +99,12 @@ export function useExtractionStatus(): UseExtractionStatusReturn {
    */
   const enqueue = useCallback(
     async (text: string, options?: EnqueueOptions): Promise<string> => {
-      const result = await window.kg.intelligence.extractionEnqueue({
+      const result = (await intelligenceDirectClient.extractionEnqueue({
         text,
         entity_types: options?.entityTypes,
         context: options?.context,
         priority: options?.priority ?? 0,
-      });
+      })) as any;
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to enqueue extraction');
@@ -121,9 +123,9 @@ export function useExtractionStatus(): UseExtractionStatusReturn {
    */
   const cancel = useCallback(
     async (requestId: string): Promise<boolean> => {
-      const result = await window.kg.intelligence.extractionCancel({
+      const result = (await intelligenceDirectClient.extractionCancel({
         request_id: requestId,
-      });
+      })) as any;
 
       if (!result.success || result.data === undefined) {
         throw new Error(result.error || 'Failed to cancel extraction');
@@ -142,9 +144,9 @@ export function useExtractionStatus(): UseExtractionStatusReturn {
    */
   const getResult = useCallback(
     async (requestId: string): Promise<ExtractionResult[]> => {
-      const result = await window.kg.intelligence.extractionResult({
+      const result = (await intelligenceDirectClient.extractionResult({
         request_id: requestId,
-      });
+      })) as any;
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to get extraction result');

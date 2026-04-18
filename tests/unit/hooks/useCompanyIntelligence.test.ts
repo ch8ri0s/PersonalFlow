@@ -2,6 +2,33 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useCompanyIntelligence } from '../../../src/renderer/src/hooks/domain/useCompanyIntelligence';
 
+// Mock IPC clients (production code imports entityDirectClient, duplicateDirectClient, companyClient)
+const { mockEntityDirectClient, mockDuplicateApi, mockCompanyClient } =
+  vi.hoisted(() => ({
+    mockEntityDirectClient: {
+      getByType: vi.fn(),
+    },
+    mockDuplicateApi: {
+      findAll: vi.fn(),
+      getGroups: vi.fn(),
+      markReviewed: vi.fn(),
+      dismiss: vi.fn(),
+    },
+    mockCompanyClient: {
+      getJobProgress: vi.fn(),
+      enqueueBulkEnrichment: vi.fn(),
+      enqueueDeduplicationScan: vi.fn(),
+      enqueueCompanyExtraction: vi.fn(),
+      enhanceWithAI: vi.fn(),
+    },
+  }));
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  entityDirectClient: mockEntityDirectClient,
+  duplicateDirectClient: mockDuplicateApi,
+  companyClient: mockCompanyClient,
+}));
+
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: {
@@ -12,34 +39,9 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock window.kg API (not window.api - the hook uses window.kg)
-const mockDuplicateApi = {
-  findAll: vi.fn(),
-  getGroups: vi.fn(),
-  markReviewed: vi.fn(),
-  dismiss: vi.fn(),
-};
-
-const mockKgApi = {
-  entity: {
-    getByType: vi.fn(),
-  },
-  invoke: vi.fn(),
-  on: vi.fn(),
-  duplicate: mockDuplicateApi,
-};
-
 describe('useCompanyIntelligence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset mock functions
-    mockKgApi.entity.getByType.mockClear();
-    mockKgApi.invoke.mockClear();
-    mockKgApi.on.mockClear();
-    mockDuplicateApi.findAll.mockClear();
-    mockDuplicateApi.getGroups.mockClear();
-    mockDuplicateApi.markReviewed.mockClear();
-    mockDuplicateApi.dismiss.mockClear();
 
     // Default: getGroups returns empty for company duplicates
     mockDuplicateApi.getGroups.mockResolvedValue({
@@ -47,24 +49,24 @@ describe('useCompanyIntelligence', () => {
       data: { groups: [], total_count: 0, has_more: false },
     });
 
-    // Mock window.kg (this is what the hook actually uses)
-    Object.defineProperty(window, 'kg', {
-      value: mockKgApi,
-      writable: true,
-      configurable: true,
-    });
+    // Provide window.kg for the on() listener in monitorJobProgress
+    (window as any).kg = {
+      on: vi.fn(),
+    };
   });
 
   afterEach(() => {
     vi.clearAllTimers();
     vi.clearAllMocks();
-    // Clean up window.kg
     delete (window as any).kg;
   });
 
   it('initializes with default state', async () => {
     // Mock the API calls to resolve immediately
-    mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+    mockEntityDirectClient.getByType.mockResolvedValue({
+      success: true,
+      data: [],
+    });
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -87,7 +89,7 @@ describe('useCompanyIntelligence', () => {
       { id: 'comp-2', name: 'Tech Inc' },
     ];
 
-    mockKgApi.entity.getByType.mockResolvedValueOnce({
+    mockEntityDirectClient.getByType.mockResolvedValueOnce({
       success: true,
       data: mockCompanies,
     });
@@ -99,7 +101,7 @@ describe('useCompanyIntelligence', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    expect(mockKgApi.entity.getByType).toHaveBeenCalledWith({
+    expect(mockEntityDirectClient.getByType).toHaveBeenCalledWith({
       type: 'Company',
     });
   });
@@ -107,7 +109,7 @@ describe('useCompanyIntelligence', () => {
   it('handles nested data structure when loading companies', async () => {
     const mockCompanies = [{ id: 'comp-1', name: 'Acme Corp' }];
 
-    mockKgApi.entity.getByType.mockResolvedValueOnce({
+    mockEntityDirectClient.getByType.mockResolvedValueOnce({
       success: true,
       data: { data: mockCompanies },
     });
@@ -120,7 +122,9 @@ describe('useCompanyIntelligence', () => {
   });
 
   it('handles company loading errors', async () => {
-    mockKgApi.entity.getByType.mockRejectedValueOnce(new Error('API Error'));
+    mockEntityDirectClient.getByType.mockRejectedValueOnce(
+      new Error('API Error')
+    );
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -140,28 +144,33 @@ describe('useCompanyIntelligence', () => {
     // Mock responses in order:
     // 1. Initial load from useEffect (companies)
     // 2. updateCompanies internal load (companies)
-    mockKgApi.entity.getByType
+    mockEntityDirectClient.getByType
       .mockResolvedValueOnce({ success: true, data: mockCompanies }) // Initial useEffect load
       .mockResolvedValueOnce({ success: true, data: mockCompanies }); // updateCompanies internal load
 
     // 3. Bulk enrichment job
+    mockCompanyClient.enqueueBulkEnrichment.mockResolvedValue({
+      success: true,
+      data: mockJobId,
+    });
+
     // 4. Job progress polling (immediate completion)
-    mockKgApi.invoke
-      .mockResolvedValueOnce({ success: true, data: mockJobId }) // Bulk enrichment job
-      .mockResolvedValue({
-        success: true,
-        data: { status: 'completed', percentage: 100 },
-      }); // Job progress
+    mockCompanyClient.getJobProgress.mockResolvedValue({
+      success: true,
+      data: { status: 'completed', percentage: 100 },
+    });
 
     // Mock the progress event listener to return immediately
     const mockCleanup = vi.fn();
-    mockKgApi.on.mockImplementation((_channel: string, handler: Function) => {
-      // Immediately trigger completion for faster test
-      setTimeout(() => {
-        handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
-      }, 10);
-      return mockCleanup;
-    });
+    (window as any).kg.on = vi
+      .fn()
+      .mockImplementation((_channel: string, handler: Function) => {
+        // Immediately trigger completion for faster test
+        setTimeout(() => {
+          handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
+        }, 10);
+        return mockCleanup;
+      });
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -175,22 +184,20 @@ describe('useCompanyIntelligence', () => {
     });
 
     // Verify the bulk enrichment call
-    expect(mockKgApi.invoke).toHaveBeenCalledWith(
-      'company:enqueueBulkEnrichment',
-      {
-        companyIds: ['comp-1', 'comp-2'],
-        options: {
-          priority: 3,
-          batchSize: 5,
-          includeDeduplication: true,
-          callbackChannel: 'company-intelligence-progress',
-        },
-      }
-    );
+    expect(mockCompanyClient.enqueueBulkEnrichment).toHaveBeenCalledWith({
+      companyIds: ['comp-1', 'comp-2'],
+      options: {
+        priority: 3,
+        batchSize: 5,
+        includeDeduplication: true,
+        callbackChannel: 'company-intelligence-progress',
+      },
+    });
   }, 10000); // Increase timeout to 10 seconds
 
   it('handles updateCompanies when no companies exist', async () => {
-    mockKgApi.entity.getByType.mockResolvedValueOnce({
+    // Initial useEffect load + updateCompanies internal load both return empty
+    mockEntityDirectClient.getByType.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -217,28 +224,32 @@ describe('useCompanyIntelligence', () => {
     const mockJobId = 'dedup-job-123';
 
     // Mock initial loading call (from useEffect)
-    mockKgApi.entity.getByType.mockResolvedValueOnce({
+    mockEntityDirectClient.getByType.mockResolvedValueOnce({
       success: true,
       data: [],
     }); // Initial companies load
 
-    // Mock invoke calls
-    mockKgApi.invoke
-      .mockResolvedValueOnce({ success: true, data: mockJobId }) // Deduplication job
-      .mockResolvedValue({
-        success: true,
-        data: { status: 'completed', percentage: 100 },
-      }); // Job progress
+    // Mock companyClient calls
+    mockCompanyClient.enqueueDeduplicationScan.mockResolvedValue({
+      success: true,
+      data: mockJobId,
+    });
+    mockCompanyClient.getJobProgress.mockResolvedValue({
+      success: true,
+      data: { status: 'completed', percentage: 100 },
+    });
 
     // Mock progress handler with immediate callback
     const mockCleanup = vi.fn();
-    mockKgApi.on.mockImplementation((_channel: string, handler: Function) => {
-      // Immediately trigger completion for faster test
-      setTimeout(() => {
-        handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
-      }, 10);
-      return mockCleanup;
-    });
+    (window as any).kg.on = vi
+      .fn()
+      .mockImplementation((_channel: string, handler: Function) => {
+        // Immediately trigger completion for faster test
+        setTimeout(() => {
+          handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
+        }, 10);
+        return mockCleanup;
+      });
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -252,16 +263,13 @@ describe('useCompanyIntelligence', () => {
       await result.current.triggerDeduplicationScan();
     });
 
-    expect(mockKgApi.invoke).toHaveBeenCalledWith(
-      'company:enqueueDeduplicationScan',
-      {
-        options: {
-          priority: 4,
-          confidenceThreshold: 0.8,
-          callbackChannel: 'company-intelligence-progress',
-        },
-      }
-    );
+    expect(mockCompanyClient.enqueueDeduplicationScan).toHaveBeenCalledWith({
+      options: {
+        priority: 4,
+        confidenceThreshold: 0.8,
+        callbackChannel: 'company-intelligence-progress',
+      },
+    });
   }, 10000); // Increase timeout
 
   it('extracts companies from contacts', async () => {
@@ -269,26 +277,30 @@ describe('useCompanyIntelligence', () => {
     const mockJobId = 'extract-job-123';
 
     // Mock initial loading call (from useEffect)
-    mockKgApi.entity.getByType
+    mockEntityDirectClient.getByType
       .mockResolvedValueOnce({ success: true, data: [] }) // Initial companies load
       .mockResolvedValueOnce({ success: true, data: mockContacts }); // Contacts fetch
 
-    // Mock invoke calls
-    mockKgApi.invoke
-      .mockResolvedValueOnce({ success: true, data: mockJobId }) // Company extraction job
-      .mockResolvedValue({
-        success: true,
-        data: { status: 'completed', percentage: 100 },
-      }); // Job progress
+    // Mock companyClient calls
+    mockCompanyClient.enqueueCompanyExtraction.mockResolvedValue({
+      success: true,
+      data: mockJobId,
+    });
+    mockCompanyClient.getJobProgress.mockResolvedValue({
+      success: true,
+      data: { status: 'completed', percentage: 100 },
+    });
 
     const mockCleanup = vi.fn();
-    mockKgApi.on.mockImplementation((_channel: string, handler: Function) => {
-      // Immediately trigger completion for faster test
-      setTimeout(() => {
-        handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
-      }, 10);
-      return mockCleanup;
-    });
+    (window as any).kg.on = vi
+      .fn()
+      .mockImplementation((_channel: string, handler: Function) => {
+        // Immediately trigger completion for faster test
+        setTimeout(() => {
+          handler({ jobId: mockJobId, status: 'completed', percentage: 100 });
+        }, 10);
+        return mockCleanup;
+      });
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -302,33 +314,30 @@ describe('useCompanyIntelligence', () => {
       await result.current.extractCompaniesFromContacts();
     });
 
-    expect(mockKgApi.invoke).toHaveBeenCalledWith(
-      'company:enqueueCompanyExtraction',
-      {
-        contactIds: ['contact-1', 'contact-2'],
-        options: {
-          priority: 2,
-          batchSize: 10,
-          callbackChannel: 'company-intelligence-progress',
-        },
-      }
-    );
+    expect(mockCompanyClient.enqueueCompanyExtraction).toHaveBeenCalledWith({
+      contactIds: ['contact-1', 'contact-2'],
+      options: {
+        priority: 2,
+        batchSize: 10,
+        callbackChannel: 'company-intelligence-progress',
+      },
+    });
   }, 10000); // Increase timeout
 
   it('analyzes specific company', async () => {
     const mockCompany = { id: 'comp-1', name: 'Test Corp' };
 
     // Mock initial loading call (from useEffect)
-    mockKgApi.entity.getByType.mockResolvedValue({
+    mockEntityDirectClient.getByType.mockResolvedValue({
       success: true,
       data: [],
     }); // Initial and subsequent companies load
 
-    // Mock invoke calls
-    mockKgApi.invoke.mockResolvedValueOnce({
+    // Mock enhanceWithAI call
+    mockCompanyClient.enhanceWithAI.mockResolvedValueOnce({
       success: true,
       data: { enhanced: true },
-    }); // enhanceWithAI call
+    });
 
     const { result } = renderHook(() => useCompanyIntelligence());
 
@@ -342,10 +351,7 @@ describe('useCompanyIntelligence', () => {
       await result.current.analyzeSpecificCompany(mockCompany);
     });
 
-    expect(mockKgApi.invoke).toHaveBeenCalledWith(
-      'company:enhanceWithAI',
-      'comp-1'
-    );
+    expect(mockCompanyClient.enhanceWithAI).toHaveBeenCalledWith('comp-1');
   }, 10000); // Increase timeout
 
   it('handles API unavailable scenario', async () => {
@@ -385,7 +391,10 @@ describe('useCompanyIntelligence', () => {
         },
       ];
 
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups: mockGroups, total_count: 1, has_more: false },
@@ -405,7 +414,10 @@ describe('useCompanyIntelligence', () => {
     });
 
     it('handles loadDuplicates error gracefully', async () => {
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.getGroups.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() => useCompanyIntelligence());
@@ -433,7 +445,10 @@ describe('useCompanyIntelligence', () => {
         },
       ];
 
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       // Initial load returns empty
       mockDuplicateApi.getGroups.mockResolvedValueOnce({
@@ -473,7 +488,10 @@ describe('useCompanyIntelligence', () => {
     });
 
     it('handles scan error', async () => {
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.findAll.mockRejectedValue(new Error('Scan failed'));
 
       const { result } = renderHook(() => useCompanyIntelligence());
@@ -517,7 +535,10 @@ describe('useCompanyIntelligence', () => {
         },
       ];
 
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups: mockGroups, total_count: 2, has_more: false },
@@ -535,13 +556,19 @@ describe('useCompanyIntelligence', () => {
         await result.current.markDuplicateReviewed('group-1', 'merge');
       });
 
-      expect(mockDuplicateApi.markReviewed).toHaveBeenCalledWith('group-1', 'merge');
+      expect(mockDuplicateApi.markReviewed).toHaveBeenCalledWith(
+        'group-1',
+        'merge'
+      );
       expect(result.current.duplicates).toHaveLength(1);
       expect(result.current.duplicates[0].id).toBe('group-2');
     });
 
     it('maps skip decision to keep-separate action', async () => {
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.markReviewed.mockResolvedValue({ success: true });
 
       const { result } = renderHook(() => useCompanyIntelligence());
@@ -577,7 +604,10 @@ describe('useCompanyIntelligence', () => {
         },
       ];
 
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups: mockGroups, total_count: 1, has_more: false },
@@ -600,7 +630,10 @@ describe('useCompanyIntelligence', () => {
     });
 
     it('handles dismiss error', async () => {
-      mockKgApi.entity.getByType.mockResolvedValue({ success: true, data: [] });
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockDuplicateApi.dismiss.mockResolvedValue({
         success: false,
         error: 'Group not found',

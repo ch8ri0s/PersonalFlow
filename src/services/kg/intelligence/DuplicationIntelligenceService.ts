@@ -14,23 +14,42 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
+import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { SettingsService } from '../SettingsService';
 import type {
   DeduplicationOptions,
   DuplicationGroup,
 } from '../IntelligenceService.types';
+import type { DuplicationAnalysis } from '../../ai/types';
+import {
+  readDedupFlags,
+  analyzeDuplicationViaLLM,
+} from './helpers/LLMExtractionHelpers';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { logger } from '../../../utils/logger';
+
+interface DuplicationLLMDependencies {
+  llmRegistry?: LLMProviderRegistry;
+  settingsService?: SettingsService;
+}
 
 export class DuplicationIntelligenceService extends BaseService {
+  private readonly llmRegistry?: LLMProviderRegistry;
+  private readonly settingsService?: SettingsService;
+
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager // AI provider abstraction
+    private aiProvider?: AIProviderManager, // AI provider abstraction
+    llmDeps?: DuplicationLLMDependencies
   ) {
-    super('DuplicationIntelligenceService', db);
+    super('DuplicationIntelligenceService', db as any);
+    this.llmRegistry = llmDeps?.llmRegistry;
+    this.settingsService = llmDeps?.settingsService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -75,6 +94,66 @@ export class DuplicationIntelligenceService extends BaseService {
       entitiesToAnalyze,
       similarity_threshold
     );
+  }
+
+  /**
+   * Analyze two entity texts for duplication using LLM via registry (Story 29.5)
+   * Feature-flag gated: uses LLMProviderRegistry when ai.useRegistryForDedup is true.
+   * Falls back to existing AIProviderManager path otherwise.
+   */
+  async analyzeDuplication(
+    text1: string,
+    text2: string
+  ): Promise<DuplicationAnalysis> {
+    const { useRegistry, forceRegistry } = await readDedupFlags(
+      this.settingsService
+    );
+
+    if ((useRegistry || forceRegistry) && this.llmRegistry) {
+      const modelId = await this.llmRegistry.selectModel('dedup');
+      if (modelId) {
+        try {
+          const result = await analyzeDuplicationViaLLM(
+            text1,
+            text2,
+            this.llmRegistry
+          );
+          logger.info('Dedup analysis via LLM registry', {
+            provider: modelId.split(':')[0],
+            isDuplicate: result.isDuplicate,
+          });
+          return result; // Mutually exclusive — do NOT also call SLM (AC #6)
+        } catch (err) {
+          logger.warn('LLM registry dedup failed, falling back', { err });
+          if (forceRegistry) {
+            return {
+              isDuplicate: false,
+              confidence: 0,
+              reasoning: 'AI provider unavailable',
+              method: 'error',
+            };
+          }
+        }
+      } else if (forceRegistry) {
+        return {
+          isDuplicate: false,
+          confidence: 0,
+          reasoning: 'AI provider unavailable',
+          method: 'error',
+        };
+      }
+    }
+
+    if (!this.aiProvider) {
+      return {
+        isDuplicate: false,
+        confidence: 0,
+        reasoning: 'No AI provider available',
+        method: 'none',
+      };
+    }
+
+    return this.aiProvider.analyzeForDuplication(text1, text2);
   }
 
   /**

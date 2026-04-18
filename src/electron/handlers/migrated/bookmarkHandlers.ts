@@ -22,15 +22,15 @@ let pathBookmarkService: PathBookmarkService | null = null;
 /**
  * Get or create PathBookmarkService instance
  */
-function getPathBookmarkService(services: Services): PathBookmarkService {
+function getPathBookmarkService(
+  services: Services
+): PathBookmarkService | null {
   if (!pathBookmarkService) {
     const entityService = services.kgEntityService;
     const relationshipService = services.kgRelationshipService;
 
     if (!entityService || !relationshipService) {
-      throw new Error(
-        'Required services not available for PathBookmarkService'
-      );
+      return null;
     }
 
     pathBookmarkService = new PathBookmarkService(
@@ -40,6 +40,12 @@ function getPathBookmarkService(services: Services): PathBookmarkService {
   }
   return pathBookmarkService;
 }
+
+const BOOKMARK_SERVICE_UNAVAILABLE = {
+  success: false,
+  error: 'Required services not available for PathBookmarkService',
+  code: 'SERVICE_UNAVAILABLE' as const,
+};
 
 export function registerBookmarkHandlers(
   factory: IPCHandlerFactory,
@@ -55,6 +61,7 @@ export function registerBookmarkHandlers(
         pathLength: params.path.length,
       });
       const service = getPathBookmarkService(services);
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
       return await service.savePath(params.path, params.name, params.notes);
     },
   });
@@ -67,6 +74,7 @@ export function registerBookmarkHandlers(
     handler: async () => {
       logger.debug('Getting saved paths');
       const service = getPathBookmarkService(services);
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
       return await service.getSavedPaths();
     },
   });
@@ -77,9 +85,10 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.getPath,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Getting saved path', { pathId: params.pathId });
+      logger.debug('Getting saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.getSavedPath(params.pathId);
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
+      return await service.getSavedPath(params.path_id);
     },
   });
 
@@ -89,9 +98,10 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.deletePath,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Deleting saved path', { pathId: params.pathId });
+      logger.debug('Deleting saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.deleteSavedPath(params.pathId);
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
+      return await service.deleteSavedPath(params.path_id);
     },
   });
 
@@ -101,9 +111,10 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.validatePath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Validating saved path', { pathId: params.pathId });
+      logger.debug('Validating saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.validatePath(params.pathId);
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
+      return await service.validatePath(params.path_id);
     },
   });
 
@@ -113,9 +124,10 @@ export function registerBookmarkHandlers(
     schema: schemas.bookmark.updatePath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Updating saved path', { pathId: params.pathId });
+      logger.debug('Updating saved path', { path_id: params.path_id });
       const service = getPathBookmarkService(services);
-      return await service.updateSavedPath(params.pathId, {
+      if (!service) return BOOKMARK_SERVICE_UNAVAILABLE;
+      return await service.updateSavedPath(params.path_id, {
         name: params.name,
         notes: params.notes,
       });

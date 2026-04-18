@@ -202,13 +202,16 @@ describe('Relation IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:relation:create');
 
-      await expect(
-        handler.handler({
-          from_entity_id: 'entity-1',
-          to_entity_id: 'entity-2',
-          type: 'has_email',
-        })
-      ).rejects.toThrow('Relationship service not available');
+      const result = await handler.handler({
+        from_entity_id: 'entity-1',
+        to_entity_id: 'entity-2',
+        type: 'has_email',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Relationship service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle relation creation with empty properties', async () => {
@@ -493,7 +496,7 @@ describe('Relation IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgRelationshipService!.getEntityNetwork
-      ).toHaveBeenCalledWith('entity-1', 1);
+      ).toHaveBeenCalledWith('entity-1', 1, undefined);
     });
 
     it('should get network with default depth', async () => {
@@ -518,7 +521,7 @@ describe('Relation IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgRelationshipService!.getEntityNetwork
-      ).toHaveBeenCalledWith('entity-1', undefined);
+      ).toHaveBeenCalledWith('entity-1', undefined, undefined);
     });
 
     it('should get deep network', async () => {
@@ -564,7 +567,27 @@ describe('Relation IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(
         mockServices.kgRelationshipService!.getEntityNetwork
-      ).toHaveBeenCalledWith('entity-1', 3);
+      ).toHaveBeenCalledWith('entity-1', 3, undefined);
+    });
+
+    it('should pass relation_types filter to getEntityNetwork', async () => {
+      const mockResult = { success: true, data: { nodes: [], edges: [] } };
+      mockServices.kgRelationshipService!.getEntityNetwork = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:network');
+      await handler.handler({
+        entity_id: 'entity-1',
+        depth: 2,
+        relation_types: ['works_at', 'tagged_with'],
+      });
+
+      expect(
+        mockServices.kgRelationshipService!.getEntityNetwork
+      ).toHaveBeenCalledWith('entity-1', 2, {
+        relationTypes: ['works_at', 'tagged_with'],
+      });
     });
   });
 

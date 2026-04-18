@@ -5,24 +5,24 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useConnectionDegrees } from '../../../src/renderer/src/hooks/domain/useConnectionDegrees';
 
-// Mock window.kg
+// Mock IPC clients
 const mockGetConnectionDegrees = vi.fn();
 const mockGetConnectionsByDegree = vi.fn();
 
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  searchClient: {
+    getConnectionDegrees: (...args: unknown[]) =>
+      mockGetConnectionDegrees(...args),
+    getConnectionsByDegree: (...args: unknown[]) =>
+      mockGetConnectionsByDegree(...args),
+  },
+}));
+
+import { useConnectionDegrees } from '../../../src/renderer/src/hooks/domain/useConnectionDegrees';
+
 beforeEach(() => {
   vi.clearAllMocks();
-
-  // Setup window.kg mock
-  (global as any).window = {
-    kg: {
-      search: {
-        getConnectionDegrees: mockGetConnectionDegrees,
-        getConnectionsByDegree: mockGetConnectionsByDegree,
-      },
-    },
-  };
 });
 
 describe('useConnectionDegrees', () => {
@@ -43,7 +43,9 @@ describe('useConnectionDegrees', () => {
         await result.current.fetchStats('contact-1');
       });
 
-      expect(mockGetConnectionDegrees).toHaveBeenCalledWith('contact-1');
+      expect(mockGetConnectionDegrees).toHaveBeenCalledWith({
+        entity_id: 'contact-1',
+      });
       expect(result.current.stats).toEqual(mockStats);
       expect(result.current.isLoadingStats).toBe(false);
       expect(result.current.statsError).toBeNull();
@@ -81,7 +83,10 @@ describe('useConnectionDegrees', () => {
       expect(result.current.isLoadingStats).toBe(true);
 
       await act(async () => {
-        resolvePromise!({ success: true, data: { degree1: 1, degree2: 2, degree3: 3 } });
+        resolvePromise!({
+          success: true,
+          data: { degree1: 1, degree2: 2, degree3: 3 },
+        });
       });
 
       expect(result.current.isLoadingStats).toBe(false);
@@ -124,14 +129,20 @@ describe('useConnectionDegrees', () => {
         await result.current.fetchConnections('contact-1', 2);
       });
 
-      expect(mockGetConnectionsByDegree).toHaveBeenCalledWith('contact-1', 2, {
+      expect(mockGetConnectionsByDegree).toHaveBeenCalledWith({
+        entity_id: 'contact-1',
+        degree: 2,
         limit: 20,
         offset: 0,
       });
 
       expect(result.current.connections).toHaveLength(1);
-      expect(result.current.connections[0].entity.displayName).toBe('Jane Smith');
-      expect(result.current.connections[0].viaEntities[0].displayName).toBe('Acme Corp');
+      expect(result.current.connections[0].entity.displayName).toBe(
+        'Jane Smith'
+      );
+      expect(result.current.connections[0].viaEntities[0].displayName).toBe(
+        'Acme Corp'
+      );
       expect(result.current.currentDegree).toBe(2);
       expect(result.current.totalConnections).toBe(1);
       expect(result.current.hasMore).toBe(false);
@@ -178,7 +189,10 @@ describe('useConnectionDegrees', () => {
       });
 
       expect(result.current.connections[0].viaEntities).toHaveLength(2);
-      expect(result.current.connections[0].viaRelations).toEqual(['works_at', 'knows']);
+      expect(result.current.connections[0].viaRelations).toEqual([
+        'works_at',
+        'knows',
+      ]);
       expect(result.current.currentDegree).toBe(3);
     });
 
@@ -226,7 +240,9 @@ describe('useConnectionDegrees', () => {
       });
 
       expect(result.current.connections).toHaveLength(0);
-      expect(result.current.connectionsError).toBe('Failed to fetch connections');
+      expect(result.current.connectionsError).toBe(
+        'Failed to fetch connections'
+      );
     });
   });
 
@@ -238,7 +254,11 @@ describe('useConnectionDegrees', () => {
         data: {
           connections: [
             {
-              entity: { id: 'c-1', entity_type: 'Contact', properties: { first_name: 'A', last_name: 'B' } },
+              entity: {
+                id: 'c-1',
+                entity_type: 'Contact',
+                properties: { first_name: 'A', last_name: 'B' },
+              },
               degree: 2,
               viaEntities: [],
               viaRelations: [],
@@ -263,7 +283,11 @@ describe('useConnectionDegrees', () => {
         data: {
           connections: [
             {
-              entity: { id: 'c-2', entity_type: 'Contact', properties: { first_name: 'C', last_name: 'D' } },
+              entity: {
+                id: 'c-2',
+                entity_type: 'Contact',
+                properties: { first_name: 'C', last_name: 'D' },
+              },
               degree: 2,
               viaEntities: [],
               viaRelations: [],
@@ -279,7 +303,9 @@ describe('useConnectionDegrees', () => {
       });
 
       // Should have called with offset 20
-      expect(mockGetConnectionsByDegree).toHaveBeenLastCalledWith('contact-1', 2, {
+      expect(mockGetConnectionsByDegree).toHaveBeenLastCalledWith({
+        entity_id: 'contact-1',
+        degree: 2,
         limit: 20,
         offset: 20,
       });
@@ -322,7 +348,11 @@ describe('useConnectionDegrees', () => {
         data: {
           connections: [
             {
-              entity: { id: 'c-1', entity_type: 'Contact', properties: { first_name: 'A', last_name: 'B' } },
+              entity: {
+                id: 'c-1',
+                entity_type: 'Contact',
+                properties: { first_name: 'A', last_name: 'B' },
+              },
               degree: 2,
               viaEntities: [],
               viaRelations: [],
@@ -410,7 +440,9 @@ describe('useConnectionDegrees', () => {
         await result.current.fetchConnections('contact-1', 2);
       });
 
-      expect(result.current.connections[0].entity.displayName).toBe('Acme Corporation');
+      expect(result.current.connections[0].entity.displayName).toBe(
+        'Acme Corporation'
+      );
     });
 
     it('should handle missing name properties gracefully', async () => {
@@ -440,7 +472,9 @@ describe('useConnectionDegrees', () => {
         await result.current.fetchConnections('contact-1', 2);
       });
 
-      expect(result.current.connections[0].entity.displayName).toBe('Unknown Contact');
+      expect(result.current.connections[0].entity.displayName).toBe(
+        'Unknown Contact'
+      );
     });
   });
 });

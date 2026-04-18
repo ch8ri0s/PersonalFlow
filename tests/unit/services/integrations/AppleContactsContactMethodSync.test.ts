@@ -18,8 +18,8 @@ vi.mock('../../../../src/utils/logger', () => ({
 import {
   syncContactMethods,
   type ContactMethodSyncDeps,
-} from '../../../../src/services/kg/integrations/AppleContactsContactMethodSync';
-import type { AppleContact } from '../../../../src/services/kg/integrations/AppleContactsSyncService.types';
+} from '../../../../src/plugins/apple-contacts/services/AppleContactsContactMethodSync';
+import type { AppleContact } from '../../../../src/plugins/apple-contacts/types/AppleContactsSyncService.types';
 
 function createMockDeps(): ContactMethodSyncDeps & {
   createdEntities: Array<{ type: string; data: any }>;

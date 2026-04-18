@@ -21,6 +21,12 @@ interface SettingsSelectProps {
   placeholder?: string;
   className?: string;
   'data-testid'?: string;
+  /** Required accessible name for the select trigger.
+   *  shadcn renders the trigger as <button role="combobox">, which
+   *  axe will flag with `button-name` if there is no aria-label or
+   *  aria-labelledby. The visible value text inside SelectValue is
+   *  NOT counted by axe as the accessible name for combobox role. */
+  'aria-label': string;
 }
 
 /**
@@ -34,6 +40,7 @@ export const SettingsSelect: React.FC<SettingsSelectProps> = ({
   placeholder,
   className = 'w-32',
   'data-testid': dataTestId,
+  'aria-label': ariaLabel,
 }) => {
   // If the provided value doesn't match any option, use empty string to show placeholder
   const validValue = options.some((option) => option.value === value)
@@ -48,6 +55,7 @@ export const SettingsSelect: React.FC<SettingsSelectProps> = ({
           className
         )}
         data-testid={dataTestId}
+        aria-label={ariaLabel}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

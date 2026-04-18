@@ -1,6 +1,12 @@
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'path';
+import { resolve, join } from 'path';
+import { writeFileSync } from 'fs';
+import { config as dotenvConfig } from 'dotenv';
+
+// Load .env and .env.local so build-time defines pick up Google OAuth credentials
+dotenvConfig({ path: resolve(__dirname, '.env') });
+dotenvConfig({ path: resolve(__dirname, '.env.local'), override: true });
 
 /**
  * Custom plugin to inject CJS shims at the very start of files.
@@ -69,7 +75,7 @@ export default defineConfig({
           'ollama',
         ],
         output: {
-          format: 'es',
+          format: 'cjs',
           // Allow code splitting for ai-worker to be separate
           inlineDynamicImports: false,
           entryFileNames: '[name].js',
@@ -77,7 +83,27 @@ export default defineConfig({
         },
       },
     },
-    plugins: [fixCjsShimPlugin()],
+    plugins: [
+      fixCjsShimPlugin(),
+      // Emit a package.json into dist-electron/main/ that declares CommonJS,
+      // overriding the root "type": "module" for the built main-process code.
+      {
+        name: 'emit-cjs-package-json',
+        writeBundle({ dir }) {
+          if (dir) {
+            writeFileSync(
+              join(dir, 'package.json'),
+              '{ "type": "commonjs" }\n'
+            );
+          }
+        },
+      },
+    ],
+    define: {
+      'process.env.GOOGLE_CLIENT_ID': JSON.stringify(process.env.GOOGLE_CLIENT_ID || ''),
+      'process.env.GOOGLE_CLIENT_SECRET': JSON.stringify(process.env.GOOGLE_CLIENT_SECRET || ''),
+      'process.env.GOOGLE_REDIRECT_URI': JSON.stringify(process.env.GOOGLE_REDIRECT_URI || ''),
+    },
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src'),

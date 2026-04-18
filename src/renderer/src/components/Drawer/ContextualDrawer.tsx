@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { logger } from '../../utils/logger';
+import { entityDirectClient } from '../../ipc/clients';
 
 export interface ContextualDrawerProps {
   entityId: string | null;
@@ -33,7 +34,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
         let result;
 
         // Fetch data based on entity type using current IPC API
-        result = await window.kg.entity.get({ id: entityId });
+        result = await entityDirectClient.get({ id: entityId });
 
         if (result.success) {
           setEntity(result.data);
@@ -127,7 +128,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
           className="text-lg font-medium"
         >
           {entityType === 'contact'
-            ? `${entity?.first_name || ''} ${entity?.last_name || ''}`
+            ? `${entity?.firstName || ''} ${entity?.lastName || ''}`
             : entity?.name || 'Details'}
         </h3>
         <button
@@ -578,7 +579,7 @@ const EntityAI: React.FC<{
           className="mt-2 text-sm"
         >
           {entityType === 'contact'
-            ? `${entity.first_name} hasn't been contacted in 14 days. Consider sending a follow-up email.`
+            ? `${entity.firstName} hasn't been contacted in 14 days. Consider sending a follow-up email.`
             : `No recent activity with ${entity.name}. Consider scheduling a check-in.`}
         </p>
       </div>

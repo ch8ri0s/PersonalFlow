@@ -83,9 +83,9 @@ describe('useEntityNotes', () => {
         await result.current.refreshNotes();
       });
 
-      // Verify invoke was called with correct channel and params
+      // contactClient transforms params to snake_case
       expect(mockInvoke).toHaveBeenCalledWith('contact:getNotes', {
-        contactId: mockEntityId,
+        contact_id: mockEntityId,
       });
 
       // Verify notes were loaded
@@ -718,9 +718,9 @@ describe('useEntityNotes', () => {
         await result.current.handleConvertToRichText('note-1');
       });
 
-      // Should have called entity:updateNote with format: 'markdown'
+      // entityInvokeClient transforms params to snake_case
       expect(mockInvoke).toHaveBeenCalledWith('entity:updateNote', {
-        noteId: 'note-1',
+        note_id: 'note-1',
         format: 'markdown',
       });
 

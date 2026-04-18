@@ -96,7 +96,7 @@ export const useContactTableColumns = ({
   onTagClick,
   highlightMap,
 }: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
-  const { tContacts } = useTranslation();
+  const { tContacts, tAccessibility } = useTranslation();
   return useMemo<ColumnDef<Contact>[]>(
     () => [
       {
@@ -105,20 +105,32 @@ export const useContactTableColumns = ({
           <input
             data-testid="virtualized-contact-table-select-all"
             type="checkbox"
+            aria-label={tAccessibility('selectAllContacts')}
             className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
             checked={table.getIsAllPageRowsSelected()}
             onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
           />
         ),
-        cell: ({ row }) => (
-          <input
-            data-testid={`virtualized-contact-table-select-${row.original.id}`}
-            type="checkbox"
-            className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
-            checked={row.getIsSelected()}
-            onChange={(e) => row.toggleSelected(e.target.checked)}
-          />
-        ),
+        cell: ({ row }) => {
+          const contact = row.original;
+          const fullName =
+            [contact.firstName, contact.lastName]
+              .filter(Boolean)
+              .join(' ')
+              .trim() ||
+            contact.email ||
+            contact.id;
+          return (
+            <input
+              data-testid={`virtualized-contact-table-select-${contact.id}`}
+              type="checkbox"
+              aria-label={tAccessibility('selectContact', { name: fullName })}
+              className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
+              checked={row.getIsSelected()}
+              onChange={(e) => row.toggleSelected(e.target.checked)}
+            />
+          );
+        },
         enableSorting: false,
         enableHiding: false,
         size: 50,
@@ -446,6 +458,7 @@ export const useContactTableColumns = ({
       onTagClick,
       highlightMap,
       tContacts,
+      tAccessibility,
     ]
   );
 };

@@ -1,12 +1,15 @@
 /**
  * LinkedInConnector Unit Tests
  * Tests LinkedIn connector wrapper implementation
+ *
+ * Updated for Story 35.1: constructor now takes ElectronConnectorContext
+ * instead of (entityService, settingsService). LinkedInService mock path
+ * updated to src/plugins/linkedin/services/LinkedInService.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { LinkedInConnector } from '../../../src/services/kg/integrations/connectors/LinkedInConnector';
-import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import type { SettingsService } from '../../../src/services/kg/SettingsService';
+import { LinkedInConnector } from '../../../src/plugins/linkedin/LinkedInConnector';
+import type { ElectronConnectorContext } from '../../../src/plugins/core/ElectronConnectorContext';
 
 // Use vi.hoisted so mock fns are available in hoisted vi.mock factories
 const {
@@ -23,23 +26,8 @@ const {
   mockDisconnect: vi.fn(),
 }));
 
-// Mock services
-const mockEntityService = {
-  createEntity: vi.fn(),
-  getEntity: vi.fn(),
-  queryEntities: vi.fn(),
-  updateEntity: vi.fn(),
-} as unknown as EntityService;
-
-const mockSettingsService = {
-  getSetting: vi.fn(),
-  updateSetting: vi.fn(),
-  setSetting: vi.fn(),
-  deleteSetting: vi.fn(),
-} as unknown as SettingsService;
-
 // Mock LinkedInService as a class constructor
-vi.mock('../../../src/services/kg/integrations/LinkedInService', () => {
+vi.mock('../../../src/plugins/linkedin/services/LinkedInService', () => {
   return {
     LinkedInService: class MockLinkedInService {
       initialize = mockInitialize;
@@ -54,39 +42,6 @@ vi.mock('../../../src/services/kg/integrations/LinkedInService', () => {
   };
 });
 
-// Mock SecureConfigService
-vi.mock('../../../src/services/SecureConfigService', () => ({
-  SecureConfigService: class MockSecureConfigService {
-    getOAuthCredential = vi.fn();
-  },
-}));
-
-// Mock OAuthRedirectHandler
-vi.mock('../../../src/electron/oauth/OAuthRedirectHandler', () => ({
-  OAuthRedirectHandler: {
-    getInstance: vi.fn(() => ({
-      startLoopbackServer: vi.fn(),
-      registerCallback: vi.fn(),
-    })),
-  },
-}));
-
-// Mock electron
-vi.mock('electron', () => ({
-  shell: {
-    openExternal: vi.fn(),
-  },
-}));
-
-// Mock keychain
-vi.mock('../../../src/utils/keychain', () => ({
-  default: {
-    setPassword: vi.fn(),
-    getPassword: vi.fn(),
-    deletePassword: vi.fn(),
-  },
-}));
-
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
   logger: {
@@ -97,12 +52,50 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
+const mockCtx: Partial<ElectronConnectorContext> = {
+  entityService: {
+    queryEntities: vi.fn(),
+    createEntity: vi.fn(),
+    updateEntity: vi.fn(),
+    deleteEntity: vi.fn(),
+  } as any,
+  settingsService: {
+    getSetting: vi.fn(),
+    updateSetting: vi.fn(),
+  } as any,
+  secureStorage: {
+    setPassword: vi.fn(),
+    getPassword: vi.fn(),
+    deletePassword: vi.fn(),
+  } as any,
+  oauth: {
+    startLoopbackServer: vi.fn(),
+    registerCallback: vi.fn(),
+    unregisterCallback: vi.fn(),
+    registerDeepLinkHandler: vi.fn(),
+  } as any,
+  electron: {
+    openExternalUrl: vi.fn().mockResolvedValue(undefined),
+    openPath: vi.fn().mockResolvedValue(''),
+    getResourcePath: vi.fn().mockReturnValue('/mock/path'),
+    sendToRenderer: vi.fn(),
+  } as any,
+  secureConfig: {
+    getOAuthCredential: vi.fn(),
+  } as any,
+  httpServer: {
+    getPort: vi.fn().mockReturnValue(0),
+    registerRoutes: vi.fn(),
+    unregisterRoutes: vi.fn(),
+  } as any,
+};
+
 describe('LinkedInConnector', () => {
   let connector: LinkedInConnector;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    connector = new LinkedInConnector(mockEntityService, mockSettingsService);
+    connector = new LinkedInConnector(mockCtx as ElectronConnectorContext);
   });
 
   describe('metadata', () => {
@@ -199,7 +192,6 @@ describe('LinkedInConnector', () => {
         state: 'random-state-token',
         integration_id: 'integration-123',
       });
-      expect(mockInitialize).toHaveBeenCalled();
       expect(mockStartOAuthFlow).toHaveBeenCalled();
     });
 
@@ -225,12 +217,12 @@ describe('LinkedInConnector', () => {
         client_id: 'test-client-id',
       };
 
-      mockInitialize.mockRejectedValue(new Error('Init failed'));
+      mockStartOAuthFlow.mockRejectedValue(new Error('OAuth error'));
 
       const result = await connector.authenticate(credentials);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Init failed');
+      expect(result.error).toBe('OAuth error');
     });
 
     it('should handle startOAuthFlow returning no data', async () => {
@@ -476,8 +468,7 @@ describe('LinkedInConnector', () => {
       ];
 
       // LinkedIn API v2 doesn't provide interaction history without special permissions
-      const interactions =
-        await connector.extractInteractions(connectionData);
+      const interactions = await connector.extractInteractions(connectionData);
 
       expect(interactions).toHaveLength(0);
     });

@@ -172,7 +172,7 @@ export function getSqliteModuleName():
 export function logEnvironmentInfo(): void {
   const info = getEnvironmentInfo();
   // eslint-disable-next-line no-console
-  console.log('[Environment Detection]', {
+  console.error('[Environment Detection]', {
     runtime: getRuntimeDescription(),
     environment: info.isProduction
       ? 'production'

@@ -4,10 +4,12 @@
  *
  * Main page for CSV bulk import workflow
  * Feature: 001-csv-bulk-import (T033-T036)
+ * Story: 10.1 - Import Contacts from CSV
  */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from '../hooks';
 import { useToast } from '../hooks/app/useToast';
 import {
   ArrowLeft,
@@ -30,6 +32,7 @@ import {
 } from '../components/BulkImport/ImportOptionsPanel';
 import { ImportExecution } from '../components/BulkImport/ImportExecution';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
+import { bulkImportClient } from '../ipc/clients';
 
 type ImportStep =
   | 'upload'
@@ -49,10 +52,10 @@ interface ImportSession {
 }
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
   confidence: number;
-  sample_values: string[];
+  sampleValues: string[];
 }
 
 interface ValidationError {
@@ -87,6 +90,7 @@ interface ImportResult {
 const ImportContacts: React.FC = () => {
   const navigate = useNavigate();
   const toast = useToast();
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<ImportSession | null>(null);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
@@ -109,26 +113,28 @@ const ImportContacts: React.FC = () => {
       const fileContent = await file.text();
 
       // Call IPC handler to upload and parse CSV
-      const result = await window.kg.invoke('bulk-import:upload-csv', {
-        file_content: fileContent,
-        file_name: file.name,
-        max_preview_rows: 5,
+      const result = await bulkImportClient['upload-csv']({
+        fileContent,
+        fileName: file.name,
+        maxPreviewRows: 5,
       });
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to upload CSV');
       }
 
-      // Extract CSV columns from preview
-      const previewRows = result.data.parse_result.preview_rows;
+      const data = result.data as any;
+      // bulkImportClient transforms response keys to camelCase
+      const parseResult = data.parseResult || data.parse_result;
+      const previewRows = parseResult.previewRows || parseResult.preview_rows;
       const csvColumns =
         previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
 
       // Set session data
       setSession({
-        sessionId: result.data.session_id,
-        filename: result.data.parse_result.filename,
-        totalRows: result.data.parse_result.total_rows,
+        sessionId: data.sessionId || data.session_id,
+        filename: parseResult.filename,
+        totalRows: parseResult.totalRows ?? parseResult.total_rows,
         csvColumns,
         previewRows,
         filePath: file.name, // Store filename for display
@@ -139,7 +145,9 @@ const ImportContacts: React.FC = () => {
     } catch (error) {
       logger.error('CSV upload failed', error as Record<string, any>);
       setUploadError((error as Error).message);
-      toast.error(`Upload failed: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.uploadFailed', { message: (error as Error).message })
+      );
     } finally {
       setIsUploading(false);
     }
@@ -153,8 +161,8 @@ const ImportContacts: React.FC = () => {
 
     // Save to backend
     try {
-      const result = await window.kg.invoke('bulk-import:configure-mapping', {
-        session_id: session?.sessionId,
+      const result = await bulkImportClient['configure-mapping']({
+        sessionId: session?.sessionId ?? '',
         mappings: configuredMappings,
       });
 
@@ -169,7 +177,9 @@ const ImportContacts: React.FC = () => {
         'Mapping configuration failed',
         error as Record<string, any>
       );
-      toast.error(`Failed to save mappings: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.mappingFailed', { message: (error as Error).message })
+      );
     }
   };
 
@@ -190,20 +200,22 @@ const ImportContacts: React.FC = () => {
 
     try {
       // Let backend handle full CSV validation with mappings
-      const result = await window.kg.invoke('bulk-import:validate', {
-        session_id: session.sessionId,
+      const result = await bulkImportClient.validate({
+        sessionId: session.sessionId,
         mappings: mappings,
-        check_duplicates: true,
+        checkDuplicates: true,
       });
 
       if (!result.success) {
         throw new Error(result.error || 'Validation failed');
       }
 
-      setValidationResult(result.data);
+      setValidationResult(result.data as ValidationResult);
     } catch (error) {
       logger.error('Validation failed', error as Record<string, any>);
-      toast.error(`Validation failed: ${(error as Error).message}`);
+      toast.error(
+        t('bulkImport.validationFailed', { message: (error as Error).message })
+      );
     } finally {
       setIsValidating(false);
     }
@@ -213,19 +225,21 @@ const ImportContacts: React.FC = () => {
     if (!validationResult) return;
 
     try {
-      await window.kg.invoke('bulk-import:generate-error-report', {
-        validation_result: validationResult,
-        output_path: `validation-errors-${session?.sessionId}.csv`,
+      await bulkImportClient['generate-error-report']({
+        validationResult: validationResult,
+        outputPath: `validation-errors-${session?.sessionId}.csv`,
       });
 
-      toast.success('Error report downloaded successfully!');
+      toast.success(t('bulkImport.errorReportDownloaded'));
     } catch (error) {
       logger.error(
         'Error report download failed',
         error as Record<string, any>
       );
       toast.error(
-        `Failed to download error report: ${(error as Error).message}`
+        t('bulkImport.errorReportFailed', {
+          message: (error as Error).message,
+        })
       );
     }
   };
@@ -253,11 +267,15 @@ const ImportContacts: React.FC = () => {
   };
 
   const steps = [
-    { key: 'upload', label: 'Upload CSV', icon: Upload },
-    { key: 'mapping', label: 'Map Columns', icon: Settings },
-    { key: 'validation', label: 'Validate Data', icon: CheckCircle },
-    { key: 'options', label: 'Configure', icon: Sliders },
-    { key: 'execution', label: 'Import', icon: FileText },
+    { key: 'upload', label: t('bulkImport.stepUpload'), icon: Upload },
+    { key: 'mapping', label: t('bulkImport.stepMapping'), icon: Settings },
+    {
+      key: 'validation',
+      label: t('bulkImport.stepValidation'),
+      icon: CheckCircle,
+    },
+    { key: 'options', label: t('bulkImport.stepConfigure'), icon: Sliders },
+    { key: 'execution', label: t('bulkImport.stepImport'), icon: FileText },
   ];
 
   const currentStepIndex = steps.findIndex((s) => s.key === currentStep);
@@ -274,8 +292,8 @@ const ImportContacts: React.FC = () => {
     >
       {/* Header */}
       <PageHeader
-        title="Import Contacts from CSV"
-        description="Upload a CSV file and map columns to import contacts"
+        title={t('bulkImport.pageTitle')}
+        description={t('bulkImport.pageDescription')}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -285,7 +303,7 @@ const ImportContacts: React.FC = () => {
               data-testid="page-import-contacts-back-button"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Contacts
+              {t('bulkImport.backToContacts')}
             </Button>
             <Button
               variant="outline"
@@ -294,7 +312,7 @@ const ImportContacts: React.FC = () => {
               data-testid="page-import-contacts-history-button"
             >
               <History className="w-4 h-4 mr-2" />
-              View History
+              {t('bulkImport.viewHistory')}
             </Button>
           </div>
         }
@@ -368,7 +386,7 @@ const ImportContacts: React.FC = () => {
           {currentStep === 'upload' && (
             <div>
               <h2 className="text-lg font-semibold text-foreground mb-6">
-                Upload CSV File
+                {t('bulkImport.uploadCsvFile')}
               </h2>
               <CSVUploadZone
                 onFileSelected={handleFileSelected}

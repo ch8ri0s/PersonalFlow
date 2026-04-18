@@ -178,7 +178,7 @@ export function registerContactQueryHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: any) => {
       logger.debug('Getting relationships for contact', {
-        contactId: params.contactId,
+        contact_id: params.contact_id,
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
@@ -190,7 +190,7 @@ export function registerContactQueryHandlers(
 
       // Get all relations for this contact using queryRelations
       const relations = await services.kgRelationshipService.queryRelations({
-        from_entity_id: params.contactId,
+        from_entity_id: params.contact_id,
       });
 
       if (!relations.success || !relations.data) {
@@ -239,7 +239,7 @@ export function registerContactQueryHandlers(
 
       // Basic validation logic
       const errors: string[] = [];
-      const data = params.contactData || params;
+      const data = params.contact_data || params;
 
       // Require at least one identifier
       if (!data.first_name && !data.last_name && !data.email && !data.phone) {
@@ -281,55 +281,60 @@ export function registerContactQueryHandlers(
       if (!services.kgSearchService) {
         return {
           success: false,
-          error: 'Search service is not available',
+          error: 'SERVICE_UNAVAILABLE' as const,
         };
       }
 
-      const data = params.contactData || params;
-      const duplicates: any[] = [];
+      const data = params.contact_data || params;
+      const allDuplicates: any[] = [];
+      let highestConfidence = 0;
 
-      // Search by email if provided
-      if (data.email) {
-        const emailResult = await services.kgSearchService.findByEmail(
-          data.email
-        );
-        if (emailResult.success && emailResult.data) {
-          duplicates.push(...emailResult.data);
+      // Search by email using shared helper
+      const emailDupes = await findDuplicatesByEmail(
+        services.kgSearchService,
+        data.email ? [data.email] : []
+      );
+      allDuplicates.push(...emailDupes);
+      highestConfidence = Math.max(
+        highestConfidence,
+        ...emailDupes.map((d) => d.confidence)
+      );
+
+      // Search by phone using shared helper (deduplicating by id)
+      const phoneDupes = await findDuplicatesByPhone(
+        services.kgSearchService,
+        data.phone ? [data.phone] : [],
+        highestConfidence
+      );
+      for (const dup of phoneDupes) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
+          allDuplicates.push(dup);
+          highestConfidence = Math.max(highestConfidence, dup.confidence);
         }
       }
 
-      // Search by phone if provided
-      if (data.phone && duplicates.length === 0) {
-        const phoneResult = await services.kgSearchService.findByPhone(
-          data.phone
-        );
-        if (phoneResult.success && phoneResult.data) {
-          duplicates.push(...phoneResult.data);
+      // Search by name using shared helper (deduplicating by id)
+      const nameDupes = await findDuplicatesByName(
+        services.kgSearchService,
+        data.first_name || '',
+        data.last_name || '',
+        highestConfidence
+      );
+      for (const dup of nameDupes) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
+          allDuplicates.push(dup);
         }
       }
 
-      // Search by name if no duplicates found yet
-      if ((data.first_name || data.last_name) && duplicates.length === 0) {
-        const nameQuery =
-          `${data.first_name || ''} ${data.last_name || ''}`.trim();
-        if (nameQuery) {
-          const nameResult =
-            await services.kgSearchService.searchByName(nameQuery);
-          if (nameResult.success && nameResult.data) {
-            // Filter to high-confidence matches only
-            duplicates.push(
-              ...nameResult.data.filter((c: any) => c.score && c.score > 0.8)
-            );
-          }
-        }
-      }
+      // Sort by confidence descending
+      allDuplicates.sort((a, b) => b.confidence - a.confidence);
 
       return {
         success: true,
         data: {
-          has_duplicates: duplicates.length > 0,
-          duplicates: duplicates.slice(0, 5), // Return max 5 duplicates
-          count: duplicates.length,
+          has_duplicates: allDuplicates.length > 0,
+          duplicates: allDuplicates.slice(0, 5),
+          count: allDuplicates.length,
         },
       };
     },
@@ -342,9 +347,9 @@ export function registerContactQueryHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: any) => {
       logger.debug('Check duplicates with decision', {
-        hasFormData: !!params.formData,
-        skipDuplicateCheck: params.skipDuplicateCheck,
-        backgroundMode: params.backgroundMode,
+        hasFormData: !!params.form_data,
+        skipDuplicateCheck: params.skip_duplicate_check,
+        backgroundMode: params.background_mode,
       });
 
       if (!services.kgSearchService) {
@@ -355,7 +360,7 @@ export function registerContactQueryHandlers(
       }
 
       // If skip duplicate check is enabled, return immediately
-      if (params.skipDuplicateCheck) {
+      if (params.skip_duplicate_check) {
         return {
           success: true,
           data: {
@@ -367,7 +372,7 @@ export function registerContactQueryHandlers(
         };
       }
 
-      const formData = params.formData;
+      const formData = params.form_data;
       const allDuplicates: any[] = [];
       let highestConfidence = 0;
 
@@ -399,8 +404,8 @@ export function registerContactQueryHandlers(
       // Search by name using helper
       const nameDupes = await findDuplicatesByName(
         services.kgSearchService,
-        formData.firstName,
-        formData.lastName,
+        formData.first_name,
+        formData.last_name,
         highestConfidence
       );
       // Avoid adding same duplicate twice
@@ -417,7 +422,7 @@ export function registerContactQueryHandlers(
       // Determine recommended action using helper
       const decision = determineRecommendedAction(
         highestConfidence,
-        params.backgroundMode
+        params.background_mode
       );
 
       return {

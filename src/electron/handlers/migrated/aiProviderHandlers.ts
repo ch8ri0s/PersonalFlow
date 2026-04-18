@@ -1,0 +1,642 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * AI Provider IPC Handlers using Factory Pattern
+ * Handles API key storage, connection testing, and local model management
+ * for the multi-tier LLM provider system (Story 29.4)
+ */
+import { app } from 'electron';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { z } from 'zod';
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import type { Services } from '../../../types/serviceManager';
+import { logger } from '../../../utils/logger';
+import { SecureConfigService } from '../../../services/kg/SecureConfigService';
+import { getSharedAuditLogService } from './privacyHandlers';
+
+const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
+type AIProviderName = (typeof VALID_PROVIDERS)[number];
+
+// ── Zod Schemas ──
+
+const providerSchema = z.enum(VALID_PROVIDERS);
+
+/** API key: non-empty, capped at 512 chars, no control characters (prevents CRLF header injection). */
+const apiKeySchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^[\x20-\x7E]+$/, 'API key contains invalid characters');
+
+const saveApiKeySchema = z.object({
+  provider: providerSchema,
+  api_key: apiKeySchema,
+});
+
+const providerParamSchema = z.object({
+  provider: providerSchema,
+});
+
+const testConnectionSchema = z.object({
+  provider: providerSchema,
+  api_key: apiKeySchema,
+});
+
+const noParamsSchema = z.object({});
+
+// ── Helpers ──
+
+function integrationId(provider: AIProviderName): string {
+  return `ai_${provider}`;
+}
+
+function maskApiKey(key: string): string {
+  if (key.length <= 8) return '••••••••';
+  return `${key.slice(0, 4)}...${key.slice(-4)}`;
+}
+
+async function testAnthropicConnection(
+  apiKey: string
+): Promise<{ model_name: string }> {
+  const response = await globalThis.fetch(
+    'https://api.anthropic.com/v1/messages',
+    {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1,
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+      signal: AbortSignal.timeout(10_000),
+    }
+  );
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(
+      `Anthropic API error ${response.status}: ${body || response.statusText}`
+    );
+  }
+
+  const data = (await response.json()) as { model?: string };
+  return { model_name: data.model || 'claude-sonnet-4-20250514' };
+}
+
+async function testOpenAIConnection(
+  apiKey: string
+): Promise<{ model_name: string }> {
+  const response = await globalThis.fetch('https://api.openai.com/v1/models', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(
+      `OpenAI API error ${response.status}: ${body || response.statusText}`
+    );
+  }
+
+  const data = (await response.json()) as {
+    data?: Array<{ id: string }>;
+  };
+  const firstModel = data.data?.[0]?.id || 'gpt-4o';
+  return { model_name: firstModel };
+}
+
+async function testMistralConnection(
+  apiKey: string
+): Promise<{ model_name: string }> {
+  const response = await globalThis.fetch('https://api.mistral.ai/v1/models', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(
+      `Mistral API error ${response.status}: ${body || response.statusText}`
+    );
+  }
+
+  const data = (await response.json()) as {
+    data?: Array<{ id: string }>;
+  };
+  const firstModel = data.data?.[0]?.id || 'mistral-large-latest';
+  return { model_name: firstModel };
+}
+
+// ── Local Model Helpers ──
+
+function getTransformersCachePath(): string {
+  return path.join(app.getPath('userData'), 'transformers-cache');
+}
+
+function getTextModelPath(): string {
+  return path.join(
+    getTransformersCachePath(),
+    'onnx-community',
+    'gemma-3-1b-it-ONNX'
+  );
+}
+
+async function getDirectorySize(dirPath: string): Promise<number> {
+  let totalSize = 0;
+  try {
+    const entries = await fs.readdir(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        totalSize += await getDirectorySize(fullPath);
+      } else {
+        const stat = await fs.stat(fullPath);
+        totalSize += stat.size;
+      }
+    }
+  } catch {
+    // Directory may not exist
+  }
+  return totalSize;
+}
+
+function getSecureConfigService(
+  services: Services
+): SecureConfigService | null {
+  if (!services.db) {
+    return null;
+  }
+  return new SecureConfigService(services.db);
+}
+
+async function hasExternalFallback(
+  services: Services
+): Promise<{ available: boolean; fallback_provider?: string }> {
+  // Check Ollama first
+  try {
+    const response = await globalThis.fetch('http://localhost:11434/api/tags', {
+      method: 'GET',
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (response.ok) {
+      return { available: true, fallback_provider: 'Ollama' };
+    }
+  } catch {
+    // Ollama not available
+  }
+
+  // Check cloud providers (key + global consent)
+  try {
+    const secureConfig = getSecureConfigService(services);
+    if (!secureConfig) return { available: false };
+    for (const provider of VALID_PROVIDERS) {
+      const creds = await secureConfig.getIntegrationCredentials(
+        integrationId(provider)
+      );
+      if (creds?.access_token) {
+        // Check global consent
+        if (services.kgSettingsService) {
+          const consentResult =
+            await services.kgSettingsService.getSetting('ai.cloudConsented');
+          if (
+            consentResult.success &&
+            (consentResult.data === true || consentResult.data === 'true')
+          ) {
+            return {
+              available: true,
+              fallback_provider:
+                provider.charAt(0).toUpperCase() + provider.slice(1),
+            };
+          }
+        }
+      }
+    }
+  } catch {
+    // SecureConfigService not available
+  }
+
+  return { available: false };
+}
+
+// ── Handler Registration ──
+
+export function registerAiProviderHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // AI Provider: Save API Key
+  factory.register({
+    channel: 'ai:saveApiKey',
+    schema: saveApiKeySchema,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      await secureConfig.storeIntegrationCredentials(
+        integrationId(params.provider),
+        { access_token: params.api_key }
+      );
+
+      // Persist configured flag in settings
+      if (!services.kgSettingsService) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      await services.kgSettingsService.setSetting({
+        key: `ai.${params.provider}.configured`,
+        value: 'true',
+        category: 'ai',
+        description: `${params.provider} API key configured`,
+      });
+
+      logger.info('AI API key saved', { provider: params.provider });
+      return { success: true, data: null };
+    },
+  });
+
+  // AI Provider: Check which providers have API keys
+  factory.register({
+    channel: 'ai:hasApiKey',
+    schema: noParamsSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      const result: Record<string, boolean> = {};
+      for (const provider of VALID_PROVIDERS) {
+        const creds = await secureConfig.getIntegrationCredentials(
+          integrationId(provider)
+        );
+        result[provider] = !!creds?.access_token;
+      }
+      return { success: true, data: result };
+    },
+  });
+
+  // AI Provider: Delete API Key
+  factory.register({
+    channel: 'ai:deleteApiKey',
+    schema: providerParamSchema,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      await secureConfig.deleteIntegrationCredentials(
+        integrationId(params.provider)
+      );
+
+      // Clear configured flag
+      if (!services.kgSettingsService) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      await services.kgSettingsService.setSetting({
+        key: `ai.${params.provider}.configured`,
+        value: 'false',
+        category: 'ai',
+        description: `${params.provider} API key removed`,
+      });
+
+      logger.info('AI API key deleted', { provider: params.provider });
+      return { success: true, data: null };
+    },
+  });
+
+  // AI Provider: Get Masked API Key
+  factory.register({
+    channel: 'ai:getMaskedApiKey',
+    schema: providerParamSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      const secureConfig = getSecureConfigService(services);
+      if (!secureConfig) {
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      const creds = await secureConfig.getIntegrationCredentials(
+        integrationId(params.provider)
+      );
+      const maskedKey = creds?.access_token
+        ? maskApiKey(creds.access_token)
+        : null;
+      return { success: true, data: { maskedKey } };
+    },
+  });
+
+  // AI Provider: Test Connection
+  factory.register({
+    channel: 'ai:testConnection',
+    schema: testConnectionSchema,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      interface TestConnectionResult {
+        connected: boolean;
+        model_name?: string;
+        error?: string;
+      }
+
+      try {
+        let result: { model_name: string };
+
+        switch (params.provider) {
+          case 'anthropic':
+            result = await testAnthropicConnection(params.api_key);
+            break;
+          case 'openai':
+            result = await testOpenAIConnection(params.api_key);
+            break;
+          case 'mistral':
+            result = await testMistralConnection(params.api_key);
+            break;
+        }
+
+        const data: TestConnectionResult = {
+          connected: true,
+          model_name: result.model_name,
+        };
+        return { success: true, data };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Connection test failed';
+        logger.warn('AI provider connection test failed', {
+          provider: params.provider,
+          error: message,
+        });
+        const data: TestConnectionResult = {
+          connected: false,
+          error: message,
+        };
+        return { success: true, data };
+      }
+    },
+  });
+
+  // AI Provider: Get local model info (enhanced)
+  factory.register({
+    channel: 'ai:getLocalModelInfoV2',
+    schema: noParamsSchema,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async () => {
+      const modelPath = getTextModelPath();
+      let installed = false;
+      let sizeBytes = 0;
+
+      try {
+        await fs.access(modelPath);
+        installed = true;
+        sizeBytes = await getDirectorySize(modelPath);
+      } catch {
+        // Not installed
+      }
+
+      // Check persisted deletion flag
+      let deletedFlag = false;
+      if (services.kgSettingsService) {
+        const result = await services.kgSettingsService.getSetting(
+          'ai.localModelDeleted'
+        );
+        if (
+          result.success &&
+          (result.data === true || result.data === 'true')
+        ) {
+          deletedFlag = true;
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          installed: installed && !deletedFlag,
+          sizeBytes,
+          cachePath: modelPath,
+          modelId: 'onnx-community/gemma-3-1b-it-ONNX',
+        },
+      };
+    },
+  });
+
+  // AI Provider: Delete local model
+  factory.register({
+    channel: 'ai:deleteLocalModel',
+    schema: noParamsSchema,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => {
+      // Guard: must have external fallback
+      const fallback = await hasExternalFallback(services);
+      if (!fallback.available) {
+        return {
+          success: false,
+          error: 'LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK',
+        };
+      }
+
+      const modelPath = getTextModelPath();
+
+      // Measure size before delete
+      let sizeBytes = 0;
+      try {
+        sizeBytes = await getDirectorySize(modelPath);
+      } catch {
+        // Ignore
+      }
+
+      // Note: TransformersProvider.cleanup() is not called here because it is
+      // internal to AIProviderManager (no public accessor). fs.rm with force:true
+      // handles open file handles on all platforms. The deletion flag prevents
+      // the provider from reloading the model on next use.
+
+      // Delete model directory only (NOT the parent cache or embeddings)
+      try {
+        await fs.rm(modelPath, { recursive: true, force: true });
+      } catch (error) {
+        logger.error('Failed to delete local model', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          success: false,
+          error: 'Failed to delete model files',
+        };
+      }
+
+      // Verify deletion
+      try {
+        await fs.access(modelPath);
+        return {
+          success: false,
+          error: 'Model directory still exists after deletion',
+        };
+      } catch {
+        // Expected: directory no longer exists
+      }
+
+      // Persist deletion flag
+      if (!services.kgSettingsService) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      await services.kgSettingsService.setSetting({
+        key: 'ai.localModelDeleted',
+        value: 'true',
+        category: 'ai',
+        description: 'Local text model deleted by user',
+      });
+
+      // Emit audit log entry
+      try {
+        const getAuditLogService = getSharedAuditLogService();
+        const auditLogService = getAuditLogService();
+        await auditLogService.logEvent(
+          'ai_processing',
+          `Local AI model deleted (${(sizeBytes / 1024 / 1024).toFixed(0)} MB freed)`,
+          {
+            processed_locally: true,
+            metadata_json: JSON.stringify({
+              event_type: 'ai_local_model_deleted',
+              size_bytes_freed: sizeBytes,
+              fallback_provider: fallback.fallback_provider,
+              user_confirmed: true,
+            }),
+          }
+        );
+      } catch (auditError) {
+        // Don't fail deletion if audit logging fails
+        logger.warn('Failed to emit audit log for model deletion', {
+          error:
+            auditError instanceof Error
+              ? auditError.message
+              : String(auditError),
+        });
+      }
+
+      logger.info('Local model deleted', {
+        size_bytes_freed: sizeBytes,
+        fallback_provider: fallback.fallback_provider,
+      });
+
+      return {
+        success: true,
+        data: {
+          sizeBytesFreed: sizeBytes,
+          fallbackProvider: fallback.fallback_provider,
+        },
+      };
+    },
+  });
+
+  // AI Provider: Re-download local model
+  factory.register({
+    channel: 'ai:redownloadLocalModel',
+    schema: noParamsSchema,
+    rateLimit: { maxRequests: 3, windowMs: 60000 },
+    handler: async () => {
+      if (!services.kgSettingsService) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      // Clear deletion flag
+      await services.kgSettingsService.setSetting({
+        key: 'ai.localModelDeleted',
+        value: 'false',
+        category: 'ai',
+        description: 'Local text model re-download initiated',
+      });
+
+      // The actual download is triggered by TransformersProvider on next use.
+      // We just clear the flag so the provider will attempt to load.
+      logger.info('Local model re-download initiated');
+
+      return {
+        success: true,
+        data: {
+          message:
+            'Re-download initiated. Model will be downloaded on next AI operation.',
+        },
+      };
+    },
+  });
+
+  // AI Provider: Reset token usage
+  factory.register({
+    channel: 'ai:resetUsage',
+    schema: noParamsSchema,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      if (!services.kgSettingsService) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      const usageKeys = [
+        'ai.usage.anthropic.promptTokens',
+        'ai.usage.anthropic.completionTokens',
+        'ai.usage.openai.promptTokens',
+        'ai.usage.openai.completionTokens',
+        'ai.usage.mistral.promptTokens',
+        'ai.usage.mistral.completionTokens',
+      ];
+
+      for (const key of usageKeys) {
+        await services.kgSettingsService.setSetting({
+          key,
+          value: '0',
+          category: 'ai',
+          description: 'Token usage counter (reset)',
+        });
+      }
+
+      await services.kgSettingsService.setSetting({
+        key: 'ai.usage.resetDate',
+        value: new Date().toISOString(),
+        category: 'ai',
+        description: 'Token usage last reset date',
+      });
+
+      return { success: true, data: null };
+    },
+  });
+
+  logger.info('AI provider handlers registered with factory');
+}

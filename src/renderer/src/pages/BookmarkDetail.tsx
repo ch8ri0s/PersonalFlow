@@ -23,6 +23,11 @@ import {
   AlertTriangle,
   Loader2,
 } from 'lucide-react';
+import {
+  bookmarkDirectClient,
+  entityDirectClient,
+  relationDirectClient,
+} from '../ipc/clients';
 import { useToast } from '../hooks/app/useToast';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Button } from '../ui/shadcn/button';
@@ -89,7 +94,7 @@ const BookmarkDetail: React.FC = () => {
     setError(null);
 
     try {
-      const result = await window.kg.bookmark.getPath({ pathId });
+      const result = await bookmarkDirectClient.getPath({ pathId });
 
       if (!result.success || !result.data) {
         setError(result.error || t('savedPaths.errors.fetchFailed'));
@@ -111,7 +116,7 @@ const BookmarkDetail: React.FC = () => {
   const loadPathVisualization = async (pathIds: string[]): Promise<void> => {
     try {
       // Batch fetch all entities in the path
-      const batchResult = await window.kg.entity.getBatch({ ids: pathIds });
+      const batchResult = await entityDirectClient.getBatch({ ids: pathIds });
       const entities: PathEntity[] = [];
 
       if (batchResult.success && batchResult.data) {
@@ -139,7 +144,7 @@ const BookmarkDetail: React.FC = () => {
         const toId = pathIds[i + 1];
 
         relationPromises.push(
-          window.kg.relation
+          relationDirectClient
             .query({
               from_entity_id: [fromId, toId],
               to_entity_id: [fromId, toId],
@@ -191,7 +196,7 @@ const BookmarkDetail: React.FC = () => {
 
     setIsValidating(true);
     try {
-      const result = await window.kg.bookmark.validatePath({ pathId });
+      const result = await bookmarkDirectClient.validatePath({ pathId });
 
       if (result.success && result.data) {
         if (result.data.isValid) {
@@ -215,7 +220,7 @@ const BookmarkDetail: React.FC = () => {
 
     setIsDeleting(true);
     try {
-      const result = await window.kg.bookmark.deletePath({ pathId });
+      const result = await bookmarkDirectClient.deletePath({ pathId });
 
       if (result.success) {
         toast.success(t('savedPaths.deleted'));

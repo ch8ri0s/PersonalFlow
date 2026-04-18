@@ -7,7 +7,7 @@ export interface ServiceResult<T> {
   data?: T;
   message?: string;
   error?: string;
-  code?: number;
+  code?: number | string;
   metadata?: Record<string, any>;
 }
 

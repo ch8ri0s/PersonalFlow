@@ -15,7 +15,8 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { DatabaseService, ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { RelationType } from '../RelationshipService.types';
 
@@ -66,8 +67,8 @@ export class RelationshipValidator extends BaseService {
   private cardinalityRules: Map<string, CardinalityRule> = new Map();
   private customValidators: Map<string, ValidationRule[]> = new Map();
 
-  constructor(db: DatabaseService) {
-    super('RelationshipValidator', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipValidator', db as any);
   }
 
   protected async initializeService(): Promise<void> {

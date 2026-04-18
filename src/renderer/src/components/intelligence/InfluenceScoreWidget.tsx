@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
 
 /**
  * Influence metrics from backend intelligence service
@@ -117,10 +118,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       logger.info('Fetching influence metrics', { contactId });
 
       // Get influence metrics (this would be a new IPC handler)
-      const influenceResult = await window.kg.invoke(
-        'relationship:getInfluenceMetrics',
+      const influenceResult = (await relationshipClient.getInfluenceMetrics(
         contactId
-      );
+      )) as any;
 
       if (influenceResult.success) {
         setInfluenceData(influenceResult.data);
@@ -132,10 +132,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
 
       // Get benchmark data if requested
       if (showComparison) {
-        const benchmarkResult = await window.kg.invoke(
-          'relationship:getInfluenceBenchmark',
+        const benchmarkResult = (await relationshipClient.getInfluenceBenchmark(
           contactId
-        );
+        )) as any;
 
         if (benchmarkResult.success) {
           setBenchmarkData(benchmarkResult.data);
@@ -457,32 +456,33 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
               <div>
                 <h4 className="font-medium mb-3">Key Factors</h4>
                 <div className="space-y-2">
-                  {influenceData.influence_factors
-                    .slice(0, 3)
-                    .map((factor, index) => (
-                      <div key={index} className="flex items-center gap-3">
-                        <div
-                          className={`w-2 h-2 rounded-full ${
-                            factor.impact === 'positive'
-                              ? 'bg-success-600'
-                              : factor.impact === 'negative'
-                                ? 'bg-error-500'
-                                : 'bg-gray-400'
-                          }`}
-                        />
-                        <div className="flex-1">
-                          <div className="text-sm font-medium">
-                            {factor.factor}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {factor.description}
-                          </div>
-                        </div>
+                  {influenceData.influence_factors.slice(0, 3).map((factor) => (
+                    <div
+                      key={factor.factor}
+                      className="flex items-center gap-3"
+                    >
+                      <div
+                        className={`w-2 h-2 rounded-full ${
+                          factor.impact === 'positive'
+                            ? 'bg-success-600'
+                            : factor.impact === 'negative'
+                              ? 'bg-error-500'
+                              : 'bg-gray-400'
+                        }`}
+                      />
+                      <div className="flex-1">
                         <div className="text-sm font-medium">
-                          {(factor.weight * 100).toFixed(0)}%
+                          {factor.factor}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {factor.description}
                         </div>
                       </div>
-                    ))}
+                      <div className="text-sm font-medium">
+                        {(factor.weight * 100).toFixed(0)}%
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

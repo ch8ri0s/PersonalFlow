@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, AlertCircle, UserPlus } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { workflowContactClient } from '../../ipc/clients';
 
 type FormState = 'form' | 'success' | 'error';
 
@@ -70,13 +71,13 @@ export const ManualOnboarding: React.FC = () => {
   const submitContact = useCallback(async () => {
     setSaving(true);
     try {
-      const result = await window.kg.workflow.createContact({
+      const result = await workflowContactClient.createContact({
         data: {
-          first_name: formData.firstName.trim(),
-          last_name: formData.lastName.trim() || undefined,
+          firstName: formData.firstName.trim(),
+          lastName: formData.lastName.trim() || undefined,
           email: formData.email.trim() || undefined,
           company: formData.company.trim() || undefined,
-          job_title: formData.jobTitle.trim() || undefined,
+          jobTitle: formData.jobTitle.trim() || undefined,
         },
       });
 

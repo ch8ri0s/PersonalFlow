@@ -220,15 +220,18 @@ describe('Search IPC Handlers', () => {
       );
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       const servicesWithoutSearch = {} as Services;
       registerSearchHandlers(factory, servicesWithoutSearch);
 
       const handler = registeredHandlers.get('kg:search:by-name');
 
-      await expect(handler.handler({ name: 'John' })).rejects.toThrow(
-        'Search service not available'
-      );
+      const result = await handler.handler({ name: 'John' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -483,7 +486,7 @@ describe('Search IPC Handlers', () => {
       const handler = registeredHandlers.get('kg:search:fullText');
       const result = await handler.handler({
         query: 'John Doe',
-        entityTypes: ['Contact'],
+        entity_types: ['Contact'],
       });
 
       expect(result).toEqual(mockResult);
@@ -676,9 +679,9 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findPath');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 3,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 3,
       });
 
       expect(result).toEqual(mockResult);
@@ -689,7 +692,7 @@ describe('Search IPC Handlers', () => {
       );
     });
 
-    it('should pass maxDepth to service (validation default handled by Zod)', async () => {
+    it('should pass max_depth to service (validation default handled by Zod)', async () => {
       const mockResult = {
         success: true,
         data: { found: false, path: [], relations: [] },
@@ -703,9 +706,9 @@ describe('Search IPC Handlers', () => {
       // Note: In production, Zod validation adds default(3) before handler
       // In unit tests, we call handler directly, so we pass the value
       await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 3, // Simulate Zod default
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 3, // Simulate Zod default
       });
 
       expect(mockServices.kgSearchService!.findPath).toHaveBeenCalledWith(
@@ -727,9 +730,9 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findPath');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 3,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 3,
       });
 
       expect(result).toEqual(mockResult);
@@ -743,9 +746,9 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findPath');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 3,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 3,
       });
 
       expect(result.success).toBe(false);
@@ -811,10 +814,10 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 6,
-        maxPaths: 5,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 6,
+        max_paths: 5,
       });
 
       expect(result).toEqual(mockResult);
@@ -826,7 +829,7 @@ describe('Search IPC Handlers', () => {
       );
     });
 
-    it('should use default maxDepth and maxPaths (Zod defaults)', async () => {
+    it('should use default max_depth and max_paths (Zod defaults)', async () => {
       const mockResult = {
         success: true,
         data: { found: false, paths: [], totalPathsFound: 0 },
@@ -839,10 +842,10 @@ describe('Search IPC Handlers', () => {
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       // In production, Zod validation adds defaults before handler
       await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 6, // Simulating Zod default
-        maxPaths: 5, // Simulating Zod default
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 6, // Simulating Zod default
+        max_paths: 5, // Simulating Zod default
       });
 
       expect(mockServices.kgSearchService!.findAllPaths).toHaveBeenCalledWith(
@@ -865,10 +868,10 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 6,
-        maxPaths: 5,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 6,
+        max_paths: 5,
       });
 
       expect(result).toEqual(mockResult);
@@ -882,10 +885,10 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       const result = await handler.handler({
-        fromEntityId: 'contact-1',
-        toEntityId: 'contact-2',
-        maxDepth: 6,
-        maxPaths: 5,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 6,
+        max_paths: 5,
       });
 
       expect(result.success).toBe(false);
@@ -917,7 +920,7 @@ describe('Search IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:search:getConnectionDegrees');
       const result = await handler.handler({
-        entityId: 'contact-1',
+        entity_id: 'contact-1',
       });
 
       expect(result).toEqual(mockResult);
@@ -931,7 +934,7 @@ describe('Search IPC Handlers', () => {
       registerSearchHandlers(factory, servicesWithoutSearch);
 
       const handler = registeredHandlers.get('kg:search:getConnectionDegrees');
-      const result = await handler.handler({ entityId: 'contact-1' });
+      const result = await handler.handler({ entity_id: 'contact-1' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Search service not available');
@@ -987,7 +990,7 @@ describe('Search IPC Handlers', () => {
         'kg:search:getConnectionsByDegree'
       );
       const result = await handler.handler({
-        entityId: 'contact-1',
+        entity_id: 'contact-1',
         degree: 2,
         limit: 20,
         offset: 0,
@@ -1039,7 +1042,7 @@ describe('Search IPC Handlers', () => {
         'kg:search:getConnectionsByDegree'
       );
       const result = await handler.handler({
-        entityId: 'contact-1',
+        entity_id: 'contact-1',
         degree: 3,
         limit: 10,
         offset: 0,
@@ -1065,7 +1068,7 @@ describe('Search IPC Handlers', () => {
         'kg:search:getConnectionsByDegree'
       );
       await handler.handler({
-        entityId: 'contact-1',
+        entity_id: 'contact-1',
         degree: 2,
         limit: 20,
         offset: 40,
@@ -1084,7 +1087,7 @@ describe('Search IPC Handlers', () => {
         'kg:search:getConnectionsByDegree'
       );
       const result = await handler.handler({
-        entityId: 'contact-1',
+        entity_id: 'contact-1',
         degree: 2,
         limit: 20,
         offset: 0,

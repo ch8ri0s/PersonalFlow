@@ -10,6 +10,7 @@
  * - Validation state
  */
 import { useState, useCallback, useEffect, useMemo } from 'react';
+import { mergeDirectClient } from '../../../ipc/clients';
 import type {
   MergeCandidate,
   FieldOption,
@@ -120,7 +121,7 @@ export function useMergeFieldSelection({
 
     try {
       const response: GetMergeCandidatesResponse =
-        await window.kg.merge.getCandidates(duplicateGroupId);
+        (await mergeDirectClient.getCandidates(duplicateGroupId)) as any;
 
       if (!response.success || !response.data) {
         setError(response.error || 'Failed to fetch merge candidates');
@@ -181,9 +182,9 @@ export function useMergeFieldSelection({
 
       setIsPreviewLoading(true);
       try {
-        const response = await window.kg.merge.previewWithSelections({
-          duplicate_group_id: duplicateGroupId,
-          field_selections: selections,
+        const response: any = await mergeDirectClient.previewWithSelections({
+          duplicateGroupId,
+          fieldSelections: selections,
         });
 
         if (response.success && response.data) {

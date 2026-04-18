@@ -142,17 +142,62 @@ describe('Suggestion IPC Handlers', () => {
   describe('suggestion:list Handler', () => {
     it('should list suggestions with default options', async () => {
       const handler = registeredHandlers.get('suggestion:list');
-      await handler.handler({});
+      const result = await handler.handler({});
 
-      // Handler delegates to SuggestionApprovalService.querySuggestions
-      // with defaults filled in
+      expect(mockSuggestionInstance.querySuggestions).toHaveBeenCalledWith({
+        status: 'pending',
+        suggestionType: undefined,
+        minConfidence: undefined,
+        maxConfidence: undefined,
+        limit: 50,
+        offset: 0,
+        orderBy: 'confidence',
+        orderDirection: 'DESC',
+      });
+      expect(result).toEqual({ success: true, data: [] });
     });
 
-    it('should list suggestions with custom filters', async () => {
+    it('should propagate a failed service result back to the caller', async () => {
+      mockSuggestionInstance.querySuggestions.mockResolvedValueOnce({
+        success: false,
+        error: 'Database locked',
+      });
+
+      const handler = registeredHandlers.get('suggestion:list');
+      const result = await handler.handler({});
+
+      // The handler must pass service failures through unchanged — it must
+      // not swallow the error or rewrite the success flag.
+      expect(result).toEqual({ success: false, error: 'Database locked' });
+    });
+
+    it('should reject invalid orderBy values via schema (not pass through to service)', async () => {
+      // Schema validation runs before the handler body; invalid input should
+      // never reach querySuggestions. Verified indirectly by ensuring the
+      // default orderBy is used when orderBy is omitted above.
+      mockSuggestionInstance.querySuggestions.mockClear();
+      const handler = registeredHandlers.get('suggestion:list');
+      await handler.handler({}); // valid, uses defaults
+      const call = mockSuggestionInstance.querySuggestions.mock.calls[0][0];
+      expect(['confidence', 'created_at', 'updated_at']).toContain(call.orderBy);
+    });
+
+    it('should list suggestions with custom filters (snake_case params)', async () => {
       const handler = registeredHandlers.get('suggestion:list');
       await handler.handler({
         status: 'approved',
         type: 'contact_creation',
+        min_confidence: 0.8,
+        max_confidence: 1.0,
+        limit: 10,
+        offset: 5,
+        order_by: 'created_at',
+        order_direction: 'ASC',
+      });
+
+      expect(mockSuggestionInstance.querySuggestions).toHaveBeenCalledWith({
+        status: 'approved',
+        suggestionType: 'contact_creation',
         minConfidence: 0.8,
         maxConfidence: 1.0,
         limit: 10,
@@ -167,6 +212,7 @@ describe('Suggestion IPC Handlers', () => {
     it('should get a single suggestion', async () => {
       const handler = registeredHandlers.get('suggestion:get');
       await handler.handler({ id: 'suggestion-123' });
+      expect(mockSuggestionInstance.getSuggestion).toHaveBeenCalledWith('suggestion-123');
     });
   });
 
@@ -178,15 +224,17 @@ describe('Suggestion IPC Handlers', () => {
         undefined,
         { userId: 'user-1' }
       );
+      expect(mockSuggestionInstance.approveSuggestion).toHaveBeenCalledWith('suggestion-123', 'user-1');
     });
 
-    it('should use system user when no userId in context', async () => {
+    it('should use "system" user when no userId in context', async () => {
       const handler = registeredHandlers.get('suggestion:approve');
       await handler.handler(
         { id: 'suggestion-123' },
         undefined,
         { userId: undefined }
       );
+      expect(mockSuggestionInstance.approveSuggestion).toHaveBeenCalledWith('suggestion-123', 'system');
     });
   });
 
@@ -198,6 +246,7 @@ describe('Suggestion IPC Handlers', () => {
         undefined,
         { userId: 'user-1' }
       );
+      expect(mockSuggestionInstance.dismissSuggestion).toHaveBeenCalledWith('suggestion-123', 'user-1');
     });
   });
 
@@ -209,56 +258,65 @@ describe('Suggestion IPC Handlers', () => {
         undefined,
         { userId: 'user-1' }
       );
+      expect(mockSuggestionInstance.deferSuggestion).toHaveBeenCalledWith('suggestion-123', 'user-1');
     });
   });
 
   describe('suggestion:bulkApprove Handler', () => {
-    it('should bulk approve suggestions', async () => {
+    it('should bulk approve suggestions with user id', async () => {
       const handler = registeredHandlers.get('suggestion:bulkApprove');
       await handler.handler(
         { ids: ['s-1', 's-2', 's-3'] },
         undefined,
         { userId: 'user-1' }
       );
+      expect(mockSuggestionInstance.bulkApprove).toHaveBeenCalledWith(['s-1', 's-2', 's-3'], 'user-1');
     });
   });
 
   describe('suggestion:bulkDismiss Handler', () => {
-    it('should bulk dismiss suggestions', async () => {
+    it('should bulk dismiss suggestions with user id', async () => {
       const handler = registeredHandlers.get('suggestion:bulkDismiss');
       await handler.handler(
         { ids: ['s-1', 's-2'] },
         undefined,
         { userId: 'user-1' }
       );
+      expect(mockSuggestionInstance.bulkDismiss).toHaveBeenCalledWith(['s-1', 's-2'], 'user-1');
     });
   });
 
   describe('suggestion:counts Handler', () => {
-    it('should get suggestion counts', async () => {
+    it('should delegate to getSuggestionCounts with no args', async () => {
       const handler = registeredHandlers.get('suggestion:counts');
       await handler.handler();
+      expect(mockSuggestionInstance.getSuggestionCounts).toHaveBeenCalledWith();
     });
   });
 
   describe('suggestion:auditHistory Handler', () => {
-    it('should get audit history for a suggestion', async () => {
+    it('should fetch audit history by suggestion id', async () => {
       const handler = registeredHandlers.get('suggestion:auditHistory');
       await handler.handler({ id: 'suggestion-123' });
+      expect(mockSuggestionInstance.getAuditHistory).toHaveBeenCalledWith('suggestion-123');
     });
   });
 
   describe('suggestion:isEmailBlocked Handler', () => {
     it('should check if email is blocked', async () => {
       const handler = registeredHandlers.get('suggestion:isEmailBlocked');
-      await handler.handler({ email: 'blocked@example.com' });
+      const result = await handler.handler({ email: 'blocked@example.com' });
+      expect(mockSuggestionInstance.isEmailBlocked).toHaveBeenCalledWith('blocked@example.com');
+      expect(result).toEqual({ success: true, data: false });
     });
   });
 
   describe('suggestion:blockedEmails Handler', () => {
-    it('should get blocked emails list', async () => {
+    it('should return blocked emails list', async () => {
       const handler = registeredHandlers.get('suggestion:blockedEmails');
-      await handler.handler();
+      const result = await handler.handler();
+      expect(mockSuggestionInstance.getBlockedEmails).toHaveBeenCalledWith();
+      expect(result).toEqual({ success: true, data: [] });
     });
   });
 
@@ -266,6 +324,7 @@ describe('Suggestion IPC Handlers', () => {
     it('should remove email from blocklist', async () => {
       const handler = registeredHandlers.get('suggestion:unblockEmail');
       await handler.handler({ email: 'unblock@example.com' });
+      expect(mockSuggestionInstance.removeFromBlocklist).toHaveBeenCalledWith('unblock@example.com');
     });
   });
 

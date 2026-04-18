@@ -7,7 +7,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { TransactionManager } from '../TransactionManager';
@@ -186,7 +186,7 @@ export class ContactWorkflowService extends BaseService {
   private noteFileService: NoteFileService | null = null;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: EntityServiceDep,
     relationshipService: RelationshipServiceDep,
     searchService: SearchServiceDep,
@@ -197,7 +197,7 @@ export class ContactWorkflowService extends BaseService {
     dedupeKeyService?: DedupeKeyService,
     duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection
   ) {
-    super('ContactWorkflowService', db);
+    super('ContactWorkflowService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;
@@ -775,10 +775,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(emailId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: emailId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(emailId, options.user_id);
                 updateResult.entities_removed.push(emailId);
               }
             }
@@ -843,10 +840,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(phoneId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: phoneId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(phoneId, options.user_id);
                 updateResult.entities_removed.push(phoneId);
               }
             }
@@ -911,10 +905,7 @@ export class ContactWorkflowService extends BaseService {
               const isOrphaned =
                 await this.contactRelationService.isEntityOrphaned(videoId);
               if (isOrphaned) {
-                await this.entityService.deleteEntity({
-                  id: videoId,
-                  userId: options.user_id,
-                });
+                await this.entityService.deleteEntity(videoId, options.user_id);
                 updateResult.entities_removed.push(videoId);
               }
             }

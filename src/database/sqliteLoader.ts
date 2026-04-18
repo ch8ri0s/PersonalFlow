@@ -56,24 +56,18 @@ export function getSqliteModule(): typeof BetterSqlite3 {
   const inElectron = isElectron();
   const inTest = isTestEnvironment();
 
-  // Decision logic
-  let moduleName: string;
-  let useMultipleCiphers: boolean;
+  const moduleName =
+    inTest && !inElectron
+      ? 'better-sqlite3'
+      : 'better-sqlite3-multiple-ciphers';
 
-  if (inTest && !inElectron) {
-    // Pure Node.js test environment
-    moduleName = 'better-sqlite3';
-    useMultipleCiphers = false;
-  } else {
-    // Electron or Electron-as-Node (migrations, scripts)
-    moduleName = 'better-sqlite3-multiple-ciphers';
-    useMultipleCiphers = true;
-  }
-
-  // Log the decision (only in development)
-  if (process.env.NODE_ENV !== 'production') {
+  // Log the decision (only in development, not in MCP mode)
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.PERSONALFLOW_MCP !== '1'
+  ) {
     // eslint-disable-next-line no-console
-    console.log(`[SQLite Loader] Environment detection:`, {
+    console.error(`[SQLite Loader] Environment detection:`, {
       inElectron,
       inTest,
       nodeEnv: process.env.NODE_ENV,
@@ -84,30 +78,16 @@ export function getSqliteModule(): typeof BetterSqlite3 {
   }
 
   try {
-    // Dynamic import based on environment
-    if (useMultipleCiphers) {
-      return require('better-sqlite3-multiple-ciphers');
-    } else {
-      return require('better-sqlite3');
-    }
+    return require(moduleName);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error(`[SQLite Loader] Failed to load ${moduleName}:`, error);
 
-    // Provide helpful error message
-    if (useMultipleCiphers) {
-      throw new Error(
-        `Failed to load better-sqlite3-multiple-ciphers. ` +
-          `This is required for Electron. ` +
-          `Run: npm run rebuild:electron`
-      );
-    } else {
-      throw new Error(
-        `Failed to load better-sqlite3. ` +
-          `This is required for tests. ` +
-          `Run: npm run rebuild:node`
-      );
-    }
+    const hint =
+      moduleName === 'better-sqlite3'
+        ? 'Run: npm run rebuild:node'
+        : 'Run: npm run rebuild:electron';
+    throw new Error(`Failed to load ${moduleName}. ${hint}`);
   }
 }
 

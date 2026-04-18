@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Playwright Configuration for PersonalFlow CRM E2E Testing
@@ -76,11 +76,22 @@ export default defineConfig({
   projects: [
     {
       name: 'electron',
+      testDir: './tests/e2e',
       use: {
         // Electron-specific configuration
         // electronApplication.launch() configuration is in test files
       },
-      testMatch: /.*\.electron\.(spec|test)\.ts/,
+      testMatch: /.*\.(spec|smoke)\.ts/,
+      testIgnore: ['**/_legacy/**'],
+    },
+    {
+      name: 'chrome-extension',
+      testDir: './tests/e2e-extension',
+      timeout: 30 * 1000,
+      use: {
+        ...devices['Desktop Chrome'],
+      },
+      testMatch: /.*\.spec\.ts/,
     },
 
     // Uncomment to add web browser testing
@@ -111,8 +122,13 @@ export default defineConfig({
   // globalTeardown: './tests/e2e/global-teardown.ts',
 
   /* Test match patterns */
-  testMatch: ['**/*.electron.spec.ts', '**/*.electron.test.ts'],
+  testMatch: ['**/*.spec.ts', '**/*.smoke.ts'],
 
   /* Test ignore patterns */
-  testIgnore: ['**/node_modules/**', '**/dist/**', '**/dist-electron/**'],
+  testIgnore: [
+    '**/node_modules/**',
+    '**/dist/**',
+    '**/dist-electron/**',
+    '**/_legacy/**',
+  ],
 });

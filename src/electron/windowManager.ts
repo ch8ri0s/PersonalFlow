@@ -3,7 +3,7 @@
  * Window management module
  * Handles window creation, management, and UI-related functionality
  */
-import { BrowserWindow, dialog, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { logger } from '../utils/logger';
@@ -13,7 +13,14 @@ import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const isDev = process.env.NODE_ENV !== 'production';
+// E2E tests launch the unpackaged dist-electron build directly. They must
+// load the built dist/index.html from disk, not the Vite dev server, so
+// treat TESTING=true as "not dev" regardless of packaging status.
+const isDev =
+  process.env.TESTING !== 'true' &&
+  (!app.isPackaged ||
+    process.env.NODE_ENV === 'development' ||
+    process.env.ELECTRON_DEV === 'true');
 const VITE_DEV_SERVER_URL =
   process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
@@ -58,7 +65,7 @@ function setupCSP(): void {
     : [
         "default-src 'self'",
         "script-src 'self'", // No unsafe-inline/eval in production
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // CSS-in-JS + external fonts
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me",
         "img-src 'self' data: blob:",
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
         `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
@@ -99,11 +106,13 @@ function resolvePreloadPath(): string {
     logger.warn(`Dev preload path not found at ${devPath}`);
   }
 
-  // Production environment paths
-  const prodPath = join(
-    process.resourcesPath,
-    'dist-electron/preload/preload.cjs'
-  );
+  // Production: preload is inside the asar archive when packaged.
+  // For E2E tests (TESTING=true), the unpackaged dist lives at the
+  // project root, so app.getAppPath() points the wrong place — fall
+  // back to process.cwd() in that case.
+  const appRoot =
+    process.env.TESTING === 'true' ? process.cwd() : app.getAppPath();
+  const prodPath = join(appRoot, 'dist-electron', 'preload', 'preload.cjs');
   if (fs.existsSync(prodPath)) {
     return prodPath;
   }
@@ -111,8 +120,7 @@ function resolvePreloadPath(): string {
 
   // Fallback paths
   const fallbackPaths = [
-    join(projectRoot, 'dist-electron', 'preload', 'preload.cjs'),
-    join(projectRoot, 'dist-electron', 'preload.cjs'),
+    join(process.resourcesPath, 'dist-electron', 'preload', 'preload.cjs'),
     join(__dirname, '..', 'preload', 'preload.cjs'),
     join(__dirname, 'preload.cjs'),
   ];
@@ -165,37 +173,15 @@ export function createWindow(): BrowserWindow {
       mainWindow.loadURL(VITE_DEV_SERVER_URL);
       mainWindow.webContents.openDevTools();
     } else {
-      // Try different paths for production HTML file
-      const possiblePaths = [
-        // Packaged app path
-        join(process.resourcesPath, 'dist/index.html'),
-        // Local production testing path
-        join(process.cwd(), 'dist/index.html'),
-        // Fallback paths
-        join(__dirname, '..', '..', 'dist', 'index.html'),
-        join(__dirname, 'dist', 'index.html'),
-      ];
-
-      let htmlPath: string | null = null;
-      for (const path of possiblePaths) {
-        if (fs.existsSync(path)) {
-          htmlPath = path;
-          break;
-        }
-      }
-
-      if (htmlPath) {
-        logger.info(`Loading production HTML from: ${htmlPath}`);
-        mainWindow.loadFile(htmlPath);
-      } else {
-        logger.error('Could not find production HTML file', {
-          possiblePaths,
-          resourcesPath: process.resourcesPath,
-          cwd: process.cwd(),
-          __dirname,
-        });
-        throw new Error('Could not find production HTML file');
-      }
+      // app.getAppPath() resolves inside the asar archive correctly
+      // when packaged, but for the unpackaged dist used in E2E tests it
+      // points at dist-electron/main, so dist/ is not a sibling there.
+      // Fall back to process.cwd() (project root) when running tests.
+      const appRoot =
+        process.env.TESTING === 'true' ? process.cwd() : app.getAppPath();
+      const htmlPath = join(appRoot, 'dist', 'index.html');
+      logger.info(`Loading production HTML from: ${htmlPath}`);
+      mainWindow.loadFile(htmlPath);
     }
 
     // SECURITY: Prevent navigation to external URLs
@@ -286,7 +272,7 @@ export async function loadMainWindowContent(
     if (isDev) {
       await window.loadURL(VITE_DEV_SERVER_URL);
     } else {
-      await window.loadFile(join(process.resourcesPath, 'dist/index.html'));
+      await window.loadFile(join(app.getAppPath(), 'dist', 'index.html'));
     }
     logger.info('Main window content loaded successfully');
   } catch (error) {

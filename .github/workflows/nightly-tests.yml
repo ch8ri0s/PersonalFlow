@@ -1,0 +1,59 @@
+name: Nightly Tests
+
+on:
+  schedule:
+    - cron: '0 3 * * 1-5' # weekday 3am UTC
+  workflow_dispatch: {}
+
+concurrency:
+  group: nightly-tests
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+  NODE_OPTIONS: '--max-old-space-size=8192'
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+
+jobs:
+  full-tests:
+    name: Full Test Suite + Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --prefer-offline --ignore-scripts
+      - run: npm run rebuild:node
+      - name: Run all tests with coverage
+        run: npm run test:ci:full
+        env:
+          CI: true
+          NODE_ENV: test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: coverage/
+          retention-days: 7
+
+  performance:
+    name: Performance Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --prefer-offline --ignore-scripts
+      - run: npm run rebuild:node
+      - name: Run performance tests
+        run: npm run test:perf
+        env:
+          CI: true
+          NODE_ENV: test

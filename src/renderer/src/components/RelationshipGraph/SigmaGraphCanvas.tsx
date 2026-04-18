@@ -512,12 +512,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
           res.color = '#10b981'; // teal for current employment
           res.size = 2.5;
-        } else if (relationType === 'tagged_with') {
-          res.color = '#ec4899';
-          res.size = 2.0;
-        } else if (relationType === 'knows') {
-          res.color = '#94a3b8';
-          res.size = 1.5;
+        } else if (relationType === 'tagged_with' || relationType === 'knows') {
+          // Hide from WebGL — drawn as dashed/dotted lines on canvas overlay
+          res.hidden = true;
+          return res;
         } else {
           res.color = '#64748b';
           res.size = 1.0;

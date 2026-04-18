@@ -576,7 +576,7 @@ export function markBridges(graph: MultiGraph): void {
 
 /**
  * Set node `size` based on visible edge degree (single-pass O(E+N)).
- * - Contact: clamp(10 + degree × 1.5, 10, 22)
+ * - Contact: clamp(8 + degree × 1.5, 8, 22)
  * - Company: clamp(14 + degree × 0.8, 14, 28)
  * - Tag: fixed size (unchanged)
  * Base values match `sigmaNodeSize()` so zero-degree nodes keep their seed size.
@@ -593,7 +593,7 @@ export function applyDegreeSizing(graph: MultiGraph): void {
     if (attrs.entityType === 'Tag') return;
     const degree = visibleDegree.get(id) ?? 0;
     const isCompany = attrs.entityType === 'Company';
-    const base = isCompany ? 14 : 10;
+    const base = isCompany ? 14 : 8;
     const multiplier = isCompany ? 0.8 : 1.5;
     const max = isCompany ? 28 : 22;
     graph.setNodeAttribute(

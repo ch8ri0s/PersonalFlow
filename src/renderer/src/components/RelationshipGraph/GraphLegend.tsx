@@ -53,13 +53,13 @@ const EDGE_TYPES = [
   {
     key: 'taggedWith',
     color: '#ec4899',
-    dashArray: undefined,
+    dashArray: '6,4',
     i18nKey: 'legend.taggedWith',
   },
   {
     key: 'social',
     color: '#94a3b8',
-    dashArray: undefined,
+    dashArray: '2,3',
     i18nKey: 'legend.social',
   },
 ] as const;

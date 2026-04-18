@@ -57,9 +57,16 @@ export const chatEnrichSchema = z.object({
   session_id: z.string().uuid(),
 });
 
-/** Schema for kg:chat:confirm-enrichment — confirm or dismiss enrichment */
+/**
+ * Schema for kg:chat:confirm-enrichment — confirm or dismiss enrichment.
+ *
+ * target_entity_id is required for both confirm and dismiss so the handler
+ * can verify the caller is acting on the entity that was staged (P-3/P-20
+ * ownership guards).
+ */
 export const chatConfirmEnrichmentSchema = z.object({
   enrichment_id: z.string().uuid(),
+  target_entity_id: z.string().min(1),
   action: z.enum(['confirm', 'dismiss']),
 });
 

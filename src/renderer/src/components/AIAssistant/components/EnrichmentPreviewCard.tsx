@@ -6,8 +6,10 @@ import type { EnrichmentPreviewData } from '../hooks/useChatMessages';
 
 interface EnrichmentPreviewCardProps {
   data: EnrichmentPreviewData;
-  onConfirm?: (enrichmentId: string) => void;
-  onDismiss?: (enrichmentId: string) => void;
+  // Pass both enrichmentId and the staged targetEntityId so the IPC layer
+  // can verify ownership on both confirm and dismiss (P-3 / P-20).
+  onConfirm?: (enrichmentId: string, targetEntityId: string) => void;
+  onDismiss?: (enrichmentId: string, targetEntityId: string) => void;
 }
 
 export const EnrichmentPreviewCard: React.FC<EnrichmentPreviewCardProps> = ({
@@ -16,19 +18,20 @@ export const EnrichmentPreviewCard: React.FC<EnrichmentPreviewCardProps> = ({
   onDismiss,
 }) => {
   const { t } = useTranslation();
-  const { enrichmentId, targetEntityName, updates, relations } = data;
+  const { enrichmentId, targetEntityId, targetEntityName, updates, relations } =
+    data;
 
   const handleConfirm = React.useCallback(() => {
-    if (enrichmentId && onConfirm) {
-      onConfirm(enrichmentId);
+    if (enrichmentId && targetEntityId && onConfirm) {
+      onConfirm(enrichmentId, targetEntityId);
     }
-  }, [enrichmentId, onConfirm]);
+  }, [enrichmentId, targetEntityId, onConfirm]);
 
   const handleDismiss = React.useCallback(() => {
-    if (enrichmentId && onDismiss) {
-      onDismiss(enrichmentId);
+    if (enrichmentId && targetEntityId && onDismiss) {
+      onDismiss(enrichmentId, targetEntityId);
     }
-  }, [enrichmentId, onDismiss]);
+  }, [enrichmentId, targetEntityId, onDismiss]);
 
   return (
     <div className="rounded-lg border border-border bg-card p-3 max-w-xs lg:max-w-md shadow-sm">

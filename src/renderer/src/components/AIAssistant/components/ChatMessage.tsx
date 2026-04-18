@@ -23,8 +23,8 @@ interface ChatMessageProps {
     eventTitle?: string;
   }) => void;
   onDismissBatch?: () => void;
-  onConfirmEnrichment?: (enrichmentId: string) => void;
-  onDismissEnrichment?: (enrichmentId: string) => void;
+  onConfirmEnrichment?: (enrichmentId: string, targetEntityId: string) => void;
+  onDismissEnrichment?: (enrichmentId: string, targetEntityId: string) => void;
 }
 
 /** Shared bot avatar used by all assistant-side card messages */

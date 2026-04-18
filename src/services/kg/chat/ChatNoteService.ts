@@ -10,11 +10,35 @@
 
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
-import { join, dirname } from 'path';
+import { dirname, resolve, sep } from 'path';
 import yaml from 'js-yaml';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { generateSlug } from '../NoteFileService';
+
+/** ISO-8601 calendar date in YYYY-MM-DD form. */
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Ensure `candidate` does not escape the root `notesPath`. Blocks classic
+ * path-traversal (`../`, absolute paths, null bytes) by resolving both
+ * paths and asserting the candidate stays under the root. Returns the
+ * resolved absolute path on success, null on violation.
+ *
+ * This is the last line of defense before any disk I/O against caller-
+ * controlled path fragments (event_date, event_title slug, relativePath).
+ */
+function resolveWithinNotes(notesPath: string, candidate: string): string | null {
+  // Null bytes terminate paths on many filesystems — reject early.
+  if (candidate.includes('\0')) return null;
+  const rootAbs = resolve(notesPath);
+  const candidateAbs = resolve(rootAbs, candidate);
+  const rootWithSep = rootAbs.endsWith(sep) ? rootAbs : rootAbs + sep;
+  if (candidateAbs !== rootAbs && !candidateAbs.startsWith(rootWithSep)) {
+    return null;
+  }
+  return candidateAbs;
+}
 
 /** Parameters for creating a chat event note */
 export interface EventNoteParams {
@@ -55,11 +79,37 @@ export class ChatNoteService {
     params: EventNoteParams
   ): Promise<ServiceResult<EventNoteResult>> {
     try {
+      // Validate event_date. The IPC layer also guards this, but validating
+      // at the service boundary defends against callers that skip the schema
+      // (tests, future service-to-service use, script tooling).
+      if (!ISO_DATE_RE.test(params.event_date)) {
+        return {
+          success: false,
+          error: 'event_date must match YYYY-MM-DD',
+        };
+      }
+
       const noteId = randomUUID();
+      // Generate the slug from the (untrusted) title. generateSlug is
+      // implemented to strip path separators and non-path-safe characters,
+      // and falls back to 'untitled' for pathological inputs (all-
+      // punctuation, empty string). The containment check below is still
+      // the load-bearing defence against traversal.
       const slug = generateSlug(params.event_title);
       const filename = `${params.event_date}-${slug}.md`;
       const relativePath = `chat-events/${filename}`;
-      const absolutePath = join(this.notesPath, relativePath);
+
+      // Containment check: resolve both sides and assert the target stays
+      // under notesPath. Blocks `event_date = '../../../etc/passwd-x'`,
+      // null-byte injection, and any pathological slug the sanitizer may
+      // have missed.
+      const absolutePath = resolveWithinNotes(this.notesPath, relativePath);
+      if (!absolutePath) {
+        return {
+          success: false,
+          error: 'event path escapes notes directory',
+        };
+      }
 
       // Ensure directory exists
       await fs.mkdir(dirname(absolutePath), { recursive: true });
@@ -129,20 +179,38 @@ export class ChatNoteService {
     contact: { name: string; entity_id: string }
   ): Promise<ServiceResult<void>> {
     try {
-      const absolutePath = join(this.notesPath, relativePath);
+      // Untrusted relativePath may come from caller state; enforce
+      // containment to block path traversal via a forged session.
+      const absolutePath = resolveWithinNotes(this.notesPath, relativePath);
+      if (!absolutePath) {
+        return {
+          success: false,
+          error: 'note path escapes notes directory',
+        };
+      }
+
       const existing = await fs.readFile(absolutePath, 'utf-8');
 
       // Find the Contacts line and append the new wikilink
       const contactsLinePattern = /(\*\*Contacts:\*\* .+)/;
-      const match = contactsLinePattern.exec(existing);
+      const matchedLine = contactsLinePattern.exec(existing);
 
-      if (match) {
-        const updated = existing.replace(
-          match[1],
-          `${match[1]}, [[${contact.name}]]`
-        );
-        await fs.writeFile(absolutePath, updated, 'utf-8');
+      if (!matchedLine) {
+        // P-12: fail loudly when the target line is missing. Previously
+        // the handler silently returned success, leading to lost follow-up
+        // contacts when a user edited the note format.
+        return {
+          success: false,
+          error:
+            'Contacts line not found in note — note format may have been edited',
+        };
       }
+
+      const updated = existing.replace(
+        matchedLine[1],
+        `${matchedLine[1]}, [[${contact.name}]]`
+      );
+      await fs.writeFile(absolutePath, updated, 'utf-8');
 
       logger.debug('ChatNoteService: contact appended to note', {
         relativePath,

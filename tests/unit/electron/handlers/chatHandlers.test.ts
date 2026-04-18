@@ -239,7 +239,12 @@ describe('chatHandlers', () => {
       expect(config?.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
     });
 
-    it('should return success for dismiss action', async () => {
+    // P-20 regression: before the fix, `dismiss` returned `success: true`
+    // unconditionally on any UUID — letting a leaked enrichment id be
+    // cleared by any caller. The handler now requires the caller to prove
+    // ownership by supplying the staged `target_entity_id`; a mismatch
+    // (or unknown id) is rejected.
+    it('rejects dismiss when staged enrichment is not found', async () => {
       registerChatHandlers(mockFactory as any, mockServices as any);
 
       const handler = registeredHandlers.get(
@@ -248,13 +253,15 @@ describe('chatHandlers', () => {
       const result = await handler(
         {
           enrichment_id: '550e8400-e29b-41d4-a716-446655440000',
+          target_entity_id: 'ent-1',
           action: 'dismiss',
         },
         {},
         { userId: 'test-user' }
       );
 
-      expect(result.success).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found|target mismatch/);
     });
 
     it('should return error when enrichment not found on confirm', async () => {
@@ -266,6 +273,7 @@ describe('chatHandlers', () => {
       const result = await handler(
         {
           enrichment_id: '550e8400-e29b-41d4-a716-446655440099',
+          target_entity_id: 'ent-1',
           action: 'confirm',
         },
         {},

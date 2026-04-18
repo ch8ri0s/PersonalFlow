@@ -73,6 +73,29 @@ async function fetchSeedRelations(
   return mergedMap;
 }
 
+/** Compute hiddenNeighborCount for each seed node and set it as a graph attribute. */
+function updateHiddenNeighborCounts(
+  graph: import('graphology').MultiGraph,
+  seedIdSet: Set<string>,
+  mergedMap: Record<string, RelationRow[]>
+): void {
+  for (const seedId of seedIdSet) {
+    if (!graph.hasNode(seedId)) continue;
+    const rels = mergedMap[seedId];
+    if (!rels) continue;
+    const allNeighborIds = new Set<string>();
+    for (const rel of rels) {
+      const otherId =
+        rel.from_entity_id === seedId ? rel.to_entity_id : rel.from_entity_id;
+      if (otherId !== seedId) allNeighborIds.add(otherId);
+    }
+    const totalNeighbors = allNeighborIds.size;
+    const visibleNeighbors = graph.degree(seedId);
+    const hiddenCount = Math.max(0, totalNeighbors - visibleNeighbors);
+    graph.setNodeAttribute(seedId, 'hiddenNeighborCount', hiddenCount);
+  }
+}
+
 /** Merge seed-to-seed edges from a batch result map into the graph. */
 function mergeSeedEdges(
   graph: import('graphology').MultiGraph,
@@ -83,6 +106,7 @@ function mergeSeedEdges(
     for (const rel of relations) {
       const from = rel.from_entity_id;
       const to = rel.to_entity_id;
+      if (from === to) continue; // skip self-referential edges
       if (!seedIdSet.has(from) || !seedIdSet.has(to)) continue;
       if (!graph.hasNode(from) || !graph.hasNode(to)) continue;
       try {
@@ -323,14 +347,12 @@ export function useExpandCollapseGraph({
 
       if (seedNodeIds.length === 0) return;
 
+      let mergedMap: Record<string, RelationRow[]> = {};
       try {
         // Filter to valid IDs (standard UUID or legacy 32-char hex)
         const validSeedIds = seedNodeIds.filter((id) => UUID_RE.test(id));
 
-        const mergedMap = await fetchSeedRelations(
-          validSeedIds,
-          () => cancelled
-        );
+        mergedMap = await fetchSeedRelations(validSeedIds, () => cancelled);
         if (cancelled) return;
 
         mergeSeedEdges(graph, mergedMap, seedIdSet);
@@ -383,6 +405,11 @@ export function useExpandCollapseGraph({
         detectCommunities(graph);
         markBridges(graph);
         applyDegreeSizing(graph);
+
+        // Compute hiddenNeighborCount for each seed node so the nodeReducer
+        // can display +N badges.
+        updateHiddenNeighborCounts(graph, seedIdSet, mergedMap);
+
         // Mark edges loaded via ref BEFORE calling syncMirror so the re-apply
         // effect that triggers on the resulting mirrorState.seedEdgesLoaded
         // sees seedEdgesLoadedRef.current = true immediately.
@@ -535,6 +562,16 @@ export function useExpandCollapseGraph({
 
   // ── Expand ─────────────────────────────────────────────────────────────────
 
+  // Mutex ref — prevents concurrent expand clicks from creating stale pin sets
+  const expandingRef = useRef(false);
+  // Unmount ref — used to bail out of async expand after component unmount
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const expandNode = useCallback(
     async (nodeId: string) => {
       if (!graph.hasNode(nodeId)) return;
@@ -542,12 +579,17 @@ export function useExpandCollapseGraph({
       // Already loading? Skip.
       if (graph.getNodeAttribute(nodeId, 'loadingNeighbors')) return;
 
+      // Mutex — skip if another expand is already in progress
+      if (expandingRef.current) return;
+      expandingRef.current = true;
+
       // Mark loading
       graph.setNodeAttribute(nodeId, 'loadingNeighbors', true);
       syncMirror();
 
       try {
         const result = await window.kg.relation.network(nodeId, 1);
+        if (!mountedRef.current) return;
 
         if (!result.success || !result.data) {
           logger.error('useExpandCollapseGraph: network fetch failed', {
@@ -667,6 +709,7 @@ export function useExpandCollapseGraph({
 
         // Add filtered edges
         for (const edge of filtered.edges) {
+          if (edge.source === edge.target) continue; // skip self-referential edges
           const edgeKey = `${edge.source}--${edge.target}--${edge.type}`;
           if (!graph.hasNode(edge.source) || !graph.hasNode(edge.target)) {
             continue;
@@ -712,6 +755,8 @@ export function useExpandCollapseGraph({
           graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
         }
         syncMirror();
+      } finally {
+        expandingRef.current = false;
       }
     },
     [graph, filterOptions, syncMirror, runPartialLayout]

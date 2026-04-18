@@ -111,10 +111,18 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
       {onToggleLabels && (
         <button
           type="button"
-          aria-label={showLabels ? 'Hide labels' : 'Show labels'}
+          aria-label={
+            showLabels
+              ? tGraphMode('controls.hideLabels')
+              : tGraphMode('controls.showLabels')
+          }
           className={btn}
           onClick={onToggleLabels}
-          title={showLabels ? 'Hide labels' : 'Show labels'}
+          title={
+            showLabels
+              ? tGraphMode('controls.hideLabels')
+              : tGraphMode('controls.showLabels')
+          }
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"

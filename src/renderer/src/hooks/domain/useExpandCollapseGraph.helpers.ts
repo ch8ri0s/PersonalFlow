@@ -488,10 +488,13 @@ export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
 
 /** Last topology fingerprint for which community detection ran — guards against redundant Louvain passes. */
 let _lastCommunityFingerprint = '';
+/** Monotonic generation counter — ensures fingerprint changes even when order/size are identical. */
+let _communityGeneration = 0;
 
 /** Reset the community fingerprint — call when a new graph instance is created to avoid stale cache. */
 export function resetCommunityFingerprint(): void {
   _lastCommunityFingerprint = '';
+  _communityGeneration++;
 }
 
 /**
@@ -502,7 +505,7 @@ export function resetCommunityFingerprint(): void {
  * No-ops when graph topology (order + size) is unchanged since last call.
  */
 export function detectCommunities(graph: MultiGraph): void {
-  const fingerprint = `${graph.order}:${graph.size}`;
+  const fingerprint = `${_communityGeneration}:${graph.order}:${graph.size}`;
   if (fingerprint === _lastCommunityFingerprint) return;
   _lastCommunityFingerprint = fingerprint;
 
@@ -530,10 +533,13 @@ export function detectCommunities(graph: MultiGraph): void {
 
 /** Last topology fingerprint for which bridge detection ran — guards against redundant passes. */
 let _lastBridgeFingerprint = '';
+/** Monotonic generation counter — ensures fingerprint changes even when order/size are identical. */
+let _bridgeGeneration = 0;
 
 /** Reset the bridge fingerprint — call when a new graph instance is created to avoid stale cache. */
 export function resetBridgeFingerprint(): void {
   _lastBridgeFingerprint = '';
+  _bridgeGeneration++;
 }
 
 /**
@@ -543,7 +549,7 @@ export function resetBridgeFingerprint(): void {
  * "almost every node is highlighted" problem of fixed cutoffs.
  */
 export function markBridges(graph: MultiGraph): void {
-  const fingerprint = `${graph.order}:${graph.size}`;
+  const fingerprint = `${_bridgeGeneration}:${graph.order}:${graph.size}`;
   if (fingerprint === _lastBridgeFingerprint) return;
   _lastBridgeFingerprint = fingerprint;
   if (graph.order < 3) {
@@ -585,7 +591,7 @@ export function applyDegreeSizing(graph: MultiGraph): void {
   // Single pass over edges to build visible-degree counts
   const visibleDegree = new Map<string, number>();
   graph.forEachEdge((_e, eAttrs, src, tgt) => {
-    if (eAttrs.hidden) return;
+    if (eAttrs.hidden || src === tgt) return; // skip self-loops
     visibleDegree.set(src, (visibleDegree.get(src) ?? 0) + 1);
     visibleDegree.set(tgt, (visibleDegree.get(tgt) ?? 0) + 1);
   });

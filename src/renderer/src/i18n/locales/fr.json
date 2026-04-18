@@ -2720,7 +2720,9 @@
       "close": "Fermer les détails"
     },
     "controls": {
-      "resetToSeed": "Revenir à la vue initiale"
+      "resetToSeed": "Revenir à la vue initiale",
+      "hideLabels": "Masquer les libellés",
+      "showLabels": "Afficher les libellés"
     },
     "warning": {
       "largeGraph": "Graphe large — les performances peuvent varier"

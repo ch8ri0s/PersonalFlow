@@ -63,7 +63,16 @@ export async function fetchShowAllGraphData(
   const relationsData = relationsResult.success
     ? relationsResult.data || []
     : [];
-  const allRelationsRaw = Array.isArray(relationsData) ? relationsData : [];
+  // IPC client transforms keys to camelCase; normalize to snake_case for this file
+  const allRelationsRaw = (
+    Array.isArray(relationsData) ? relationsData : []
+  ).map((r: any) => ({
+    ...r,
+    from_entity_id: r.from_entity_id || r.fromEntityId,
+    to_entity_id: r.to_entity_id || r.toEntityId,
+    relation_type: r.relation_type || r.relationType,
+    is_current: r.is_current ?? r.isCurrent,
+  }));
 
   // Build entity lookup so we can match relation endpoints
   const entityMap = new Map<string, any>();

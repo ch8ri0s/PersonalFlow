@@ -3,16 +3,36 @@ import { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
 import { bulkImportClient } from '../../../ipc/clients';
 
-interface ImportSession {
+export interface ImportSession {
   id: string;
   filename: string;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  total_rows: number;
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  created_at: string;
-  completed_at?: string;
+  totalRows: number;
+  processedRows: number;
+  successfulRows: number;
+  failedRows: number;
+  createdAt: string;
+  completedAt?: string;
+}
+
+/**
+ * Map a raw Entity (from IPC get-history response) to camelCase ImportSession.
+ * The backend returns Entity objects whose custom data lives in `.properties`
+ * (snake_case) while the top-level `created_at` is also snake_case.
+ */
+function toImportSession(raw: any): ImportSession {
+  const props = raw.properties ?? raw;
+  return {
+    id: raw.id ?? props.id,
+    filename: props.filename ?? '',
+    status: props.status ?? 'pending',
+    totalRows: props.total_rows ?? 0,
+    processedRows: props.processed_rows ?? 0,
+    successfulRows: props.successful_rows ?? 0,
+    failedRows: props.failed_rows ?? 0,
+    createdAt: raw.created_at ?? props.created_at ?? new Date().toISOString(),
+    completedAt: props.completed_at ?? undefined,
+  };
 }
 
 export const useImportHistory = () => {
@@ -29,7 +49,8 @@ export const useImportHistory = () => {
       });
 
       if (result.success && result.data) {
-        setSessions((result.data as any).sessions || []);
+        const rawSessions: any[] = (result.data as any).sessions || [];
+        setSessions(rawSessions.map(toImportSession));
       }
     } catch (error) {
       logger.error(

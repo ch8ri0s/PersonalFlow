@@ -188,7 +188,7 @@ describe('Relationship Networks Integration', () => {
     });
   });
 
-  describe.skip('Network Graph Traversal', () => {
+  describe('Network Graph Traversal', () => {
     it('should get network graph with depth 1', async () => {
       // Create central contact with relations
       const central = await env.entityService.createEntity({
@@ -641,7 +641,7 @@ describe('Relationship Networks Integration', () => {
       expect(duration).toBeLessThan(1000); // Should be fast
     });
 
-    it.skip('should efficiently traverse deep networks', async () => {
+    it('should efficiently traverse deep networks', async () => {
       // Create chain: A -> B -> C -> D -> E
       const entities = [];
       for (let i = 0; i < 5; i++) {

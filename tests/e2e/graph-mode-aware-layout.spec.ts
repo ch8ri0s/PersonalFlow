@@ -38,9 +38,12 @@ async function enableSigmaFlag(page: Page): Promise<void> {
   await page.evaluate(async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const kg = (window as any).kg;
-    // Use settings.update (kg:settings:update IPC channel)
     await kg.settings.update({ 'experimental.sigmaGraph': true });
   });
+  // Reload so the useSettings hook picks up the new flag value
+  await page.reload();
+  await page.waitForLoadState('domcontentloaded');
+  await page.locator('#root:not(:empty)').waitFor({ timeout: 20000 });
 }
 
 async function createTestEntity(
@@ -106,47 +109,9 @@ async function navigateToGraphMode(page: Page): Promise<void> {
  */
 async function getNodePositions(page: Page): Promise<NodePosition[]> {
   return page.evaluate(() => {
-    // Access the graphology graph via React fiber tree.
-    // Strategy: find the sigma container element, walk up the React fiber,
-    // and locate the MultiGraph instance in the hook chain.
-    const sigmaContainer = document.querySelector('.sigma-container');
-    if (!sigmaContainer) return [];
-
-    const fiberKey = Object.keys(sigmaContainer).find((k) =>
-      k.startsWith('__reactFiber$')
-    );
-    if (!fiberKey) return [];
-
+    // Access the graphology graph exposed by SigmaGraphCanvas in test mode
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let fiber = (sigmaContainer as any)[fiberKey];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let graph: any = null;
-
-    // Walk up the fiber tree looking for graphology graph in hook state
-    for (let i = 0; i < 50 && fiber; i++) {
-      // Check hooks chain for graphology MultiGraph (has forEachNode + order)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let hook = fiber.memoizedState as any;
-      while (hook) {
-        // useMemo result: [MultiGraph]
-        if (
-          hook.memoizedState?.[0]?.forEachNode &&
-          hook.memoizedState?.[0]?.order !== undefined
-        ) {
-          graph = hook.memoizedState[0];
-          break;
-        }
-        // Direct ref: { current: MultiGraph }
-        if (hook.memoizedState?.current?.forEachNode) {
-          graph = hook.memoizedState.current;
-          break;
-        }
-        hook = hook.next;
-      }
-      if (graph) break;
-      fiber = fiber.return;
-    }
-
+    const graph = (window as any).__pfGraph;
     if (!graph || !graph.forEachNode) return [];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

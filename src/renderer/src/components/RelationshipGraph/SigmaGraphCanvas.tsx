@@ -200,6 +200,14 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     }
   }, [resetToSeedRef, expandCollapse.resetToSeedView]);
 
+  // Expose graphology graph for E2E testing and debugging
+  useEffect(() => {
+    (window as any).__pfGraph = expandCollapse.graph;
+    return () => {
+      delete (window as any).__pfGraph;
+    };
+  }, [expandCollapse.graph]);
+
   // Expose graphology graph to parent via ref (for bridge/community attribute reads)
   useEffect(() => {
     if (graphRef) {

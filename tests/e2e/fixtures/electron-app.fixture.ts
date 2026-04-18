@@ -119,7 +119,7 @@ async function waitForAppReady(window: Page, timeout = 20_000): Promise<void> {
 async function waitForMainShell(window: Page, timeout = 20_000): Promise<void> {
   await window
     .locator(
-      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
+      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"], [data-testid="graph-sidebar-collapsed"], [data-testid="graph-sidebar-expanded"]'
     )
     .first()
     .waitFor({ timeout });

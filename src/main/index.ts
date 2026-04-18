@@ -389,7 +389,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
  */
 function configureAutoUpdaterForTesting(autoUpdater: any): void {
   // forceDevUpdateConfig lets electron-updater run outside a packaged app.
+  // Also set updateConfigPath explicitly — electron-updater resolves
+  // dev-app-update.yml from app.getAppPath() which is dist-electron/main/
+  // after electron-vite build, but the file lives at the project root.
   autoUpdater.forceDevUpdateConfig = true;
+  autoUpdater.updateConfigPath = path.join(process.cwd(), 'dev-app-update.yml');
 
   // Clear any previously cached update so each test run starts fresh.
   // Without this, a cached update.zip causes electron-updater to emit

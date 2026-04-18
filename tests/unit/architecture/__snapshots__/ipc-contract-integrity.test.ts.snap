@@ -141,6 +141,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:chat:enrich",
   "kg:chat:extract",
   "kg:chat:query",
+  "kg:chat:session:latest",
   "kg:chat:session:load-history",
   "kg:chat:session:save-message",
   "kg:entity:create",

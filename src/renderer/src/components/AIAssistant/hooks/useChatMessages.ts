@@ -52,6 +52,34 @@ interface HandlerContext {
   t: TFunction;
 }
 
+/**
+ * Discriminated union literal that the backend schema + DB CHECK
+ * constraint accept for persisted message type. The renderer has
+ * extra meta-types (currently just `query-result`) that don't map to
+ * a preview-card surface — those are persisted as plain assistant
+ * responses so the enum stays narrow.
+ */
+type PersistableMessageType =
+  | 'user'
+  | 'assistant'
+  | 'preview-card'
+  | 'batch-preview-card'
+  | 'enrichment-preview-card';
+
+function toPersistableType(type: string): PersistableMessageType {
+  if (
+    type === 'user' ||
+    type === 'assistant' ||
+    type === 'preview-card' ||
+    type === 'batch-preview-card' ||
+    type === 'enrichment-preview-card'
+  ) {
+    return type;
+  }
+  // query-result / unknown → show as plain assistant response on reload
+  return 'assistant';
+}
+
 /** Persist a message to the session backend (fire-and-forget) */
 function persistMessage(sessionId: string, msg: ChatMessageData): void {
   try {
@@ -68,7 +96,7 @@ function persistMessage(sessionId: string, msg: ChatMessageData): void {
       session_id: sessionId,
       message: {
         id: msg.id,
-        type: msg.type,
+        type: toPersistableType(msg.type),
         content: serializedContent,
         created_at: msg.timestamp.toISOString(),
       },

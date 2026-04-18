@@ -894,11 +894,28 @@ interface ChatSessionMessage {
 interface ChatSessionOperations {
   saveMessage: (params: {
     session_id: string;
-    message: { id: string; type: string; content: string; created_at?: string };
+    message: {
+      id: string;
+      type:
+        | 'user'
+        | 'assistant'
+        | 'preview-card'
+        | 'batch-preview-card'
+        | 'enrichment-preview-card';
+      content: string;
+      created_at?: string;
+      // P-21: entity ids referenced by the message (preview/batch/
+      // enrichment). Persisted so session restore can rebuild pronoun
+      // resolution context.
+      confirmed_entity_ids?: string[];
+    };
   }) => Promise<ServiceResult>;
   loadHistory: (params: {
     session_id: string;
   }) => Promise<ServiceResult<ChatSessionMessage[]>>;
+  // P-35: most recent session id for the current user, or null for
+  // first-run installs.
+  latest: () => Promise<ServiceResult<{ session_id: string | null }>>;
 }
 
 // NL query result types (Story 38-4)

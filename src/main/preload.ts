@@ -891,13 +891,25 @@ const chatAPI = {
       session_id: string;
       message: {
         id: string;
-        type: string;
+        type:
+          | 'user'
+          | 'assistant'
+          | 'preview-card'
+          | 'batch-preview-card'
+          | 'enrichment-preview-card';
         content: string;
         created_at?: string;
+        // P-21: persist entity ids referenced by preview/batch/enrichment
+        // cards so the renderer can rebuild pronoun-resolution context
+        // on session restore.
+        confirmed_entity_ids?: string[];
       };
     }) => ipcRenderer.invoke('kg:chat:session:save-message', params),
     loadHistory: (params: { session_id: string }) =>
       ipcRenderer.invoke('kg:chat:session:load-history', params),
+    // P-35: most recent session id for the current user, or null if
+    // this is a first-run / fresh-install scenario.
+    latest: () => ipcRenderer.invoke('kg:chat:session:latest', {}),
   },
 };
 

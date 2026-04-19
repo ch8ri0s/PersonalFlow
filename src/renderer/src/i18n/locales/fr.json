@@ -1331,7 +1331,45 @@
         "deleteKeyFailed": "Échec de la suppression de la clé API",
         "consentUpdateFailed": "Échec de la mise à jour du consentement",
         "consentSaveFailed": "Échec de l'enregistrement du consentement",
-        "resetUsageFailed": "Échec de la réinitialisation de l'utilisation"
+        "resetUsageFailed": "Échec de la réinitialisation de l'utilisation",
+        "modeUpdateFailed": "Échec du changement de mode IA",
+        "modeProviderUnavailable": "Le mode IA sélectionné n'est pas disponible pour le moment",
+        "slmNotInstalled": "Le SLM local n'est pas installé — re-téléchargez-le pour utiliser le mode Local"
+      },
+      "mode": {
+        "title": "Mode IA",
+        "description": "Choisissez un seul endroit où vos requêtes de chat et résumés sont traités. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours sur votre appareil — vos données de contact ne quittent jamais votre Mac.",
+        "local": {
+          "label": "SLM local",
+          "summary": "Modèle Gemma-3-1B intégré",
+          "description": "Toute l'IA s'exécute dans PersonalFLOW avec le petit modèle de langage intégré. Entièrement hors ligne.",
+          "slmMissingWarning": "Le SLM local a été supprimé. Re-téléchargez-le avant d'utiliser le mode Local, ou passez à Cloud / Ollama."
+        },
+        "cloud": {
+          "label": "Cloud",
+          "summary": "Un fournisseur LLM cloud de votre choix",
+          "description": "Les chats et résumés sont envoyés au fournisseur cloud que vous sélectionnez. L'extraction, la déduplication et les embeddings restent sur l'appareil.",
+          "providerLabel": "Fournisseur cloud actif",
+          "scopeNotice": "Le mode Cloud ne route que les chats et résumés. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours localement, même en mode Cloud."
+        },
+        "ollama": {
+          "label": "Ollama",
+          "summary": "Runtime Ollama local",
+          "description": "Les chats et résumés sont routés vers une instance Ollama locale. Ollama doit être installé et en cours d'exécution."
+        },
+        "readOnlyBadge": "Lecture seule",
+        "switchToEdit": "Activez ce mode pour modifier les réglages.",
+        "cloudConfirm": {
+          "title": "Activer l'IA Cloud ?",
+          "body": "En mode Cloud, vos requêtes de chat et résumés seront envoyés au fournisseur cloud sélectionné. Les champs de contact (noms, e-mails, téléphones) ne sont jamais envoyés. Les embeddings et l'extraction restent sur l'appareil. Vous pouvez revenir en arrière à tout moment.",
+          "confirm": "Activer l'IA Cloud",
+          "cancel": "Annuler"
+        },
+        "migrationBanner": {
+          "title": "Vous avez des clés API cloud enregistrées",
+          "body": "Passez en mode Cloud pour les utiliser pour les chats et résumés. Le mode Local reste la valeur par défaut jusqu'à votre choix.",
+          "dismiss": "Ignorer"
+        }
       }
     }
   },

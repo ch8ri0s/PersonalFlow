@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * AIProvidersPanel - Cloud AI provider configuration, consent, usage tracking,
- * and local model management (Story 29.4)
+ * AIProvidersPanel — single-mode AI configuration.
+ *
+ * The user picks exactly one mode (Local SLM / Cloud / Ollama). The inactive
+ * sections collapse into a one-line summary; clicking them expands read-only
+ * so users can inspect state without switching. Cloud allows exactly one
+ * active provider at a time (Anthropic / OpenAI / Mistral).
+ *
+ * Embeddings, entity extraction, and duplicate detection always run on the
+ * local Transformers.js SLM regardless of mode — this is a hard invariant
+ * enforced server-side (AIProviderManager).
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Loader2,
-  Download,
-  Cpu,
-  Cloud,
-  Server,
-  CheckCircle2,
-  XCircle,
-} from 'lucide-react';
+import { Cpu, Cloud, Server, ChevronDown, ChevronRight } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -23,9 +23,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Label,
-  Separator,
-  Switch,
+  RadioGroup,
+  RadioGroupItem,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -36,8 +35,9 @@ import {
   AlertDialogTitle,
 } from '../../../ui';
 import { aiClient, settingsClient } from '../../../ipc/clients';
-import DeleteLocalModelDialog from './DeleteLocalModelDialog';
+import { useLocalModelDownload } from './useLocalModelDownload';
 import type {
+  AIMode,
   ProviderName,
   ProviderState,
   TokenUsage,
@@ -49,13 +49,53 @@ import {
   createInitialProviderState,
   formatBytes,
 } from './AIProvidersPanel.types';
-import { ProviderCard } from './ProviderCard';
 import { UsageCard } from './UsageCard';
+import {
+  LocalContent,
+  CloudContent,
+  OllamaContent,
+} from './AIProvidersPanel.sections';
 
 export type { AIProvidersPanelProps } from './AIProvidersPanel.types';
 export { formatBytes } from './AIProvidersPanel.types';
 
-// ── Main Panel ──
+const MODE_OPTIONS: ReadonlyArray<{
+  value: AIMode;
+  labelKey: string;
+  summaryKey: string;
+  descriptionKey: string;
+  icon: typeof Cpu;
+}> = [
+  {
+    value: 'local',
+    labelKey: 'settings.aiProviders.mode.local.label',
+    summaryKey: 'settings.aiProviders.mode.local.summary',
+    descriptionKey: 'settings.aiProviders.mode.local.description',
+    icon: Cpu,
+  },
+  {
+    value: 'cloud',
+    labelKey: 'settings.aiProviders.mode.cloud.label',
+    summaryKey: 'settings.aiProviders.mode.cloud.summary',
+    descriptionKey: 'settings.aiProviders.mode.cloud.description',
+    icon: Cloud,
+  },
+  {
+    value: 'ollama',
+    labelKey: 'settings.aiProviders.mode.ollama.label',
+    summaryKey: 'settings.aiProviders.mode.ollama.summary',
+    descriptionKey: 'settings.aiProviders.mode.ollama.description',
+    icon: Server,
+  },
+];
+
+function isAIMode(value: unknown): value is AIMode {
+  return value === 'local' || value === 'cloud' || value === 'ollama';
+}
+
+function isProviderName(value: unknown): value is ProviderName {
+  return value === 'anthropic' || value === 'openai' || value === 'mistral';
+}
 
 const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
   showMessage,
@@ -64,7 +104,15 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
   const { t } = useTranslation();
   const testIdBase = dataTestId || 'ai-providers-panel';
 
-  // ── State ──
+  const [mode, setMode] = useState<AIMode>('local');
+  const [cloudProvider, setCloudProvider] = useState<ProviderName>('anthropic');
+  const [pendingMode, setPendingMode] = useState<AIMode | null>(null);
+  const [cloudConfirmOpen, setCloudConfirmOpen] = useState(false);
+  const [modeBannerDismissed, setModeBannerDismissed] = useState(false);
+  const [expandedInactive, setExpandedInactive] = useState<Set<AIMode>>(
+    new Set()
+  );
+
   const [providers, setProviders] = useState<
     Record<ProviderName, ProviderState>
   >({
@@ -75,12 +123,11 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
   const [ollamaRunning, setOllamaRunning] = useState(false);
   const [ollamaChecking, setOllamaChecking] = useState(false);
   const [cloudConsented, setCloudConsented] = useState(false);
-  const [consentDialogOpen, setConsentDialogOpen] = useState(false);
   const [localModelInstalled, setLocalModelInstalled] = useState(true);
   const [localModelSize, setLocalModelSize] = useState(0);
+  const [localModelDeletedByUser, setLocalModelDeletedByUser] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [redownloading, setRedownloading] = useState(false);
   const [usage, setUsage] = useState<TokenUsage>({
     anthropic: { prompt: 0, completion: 0 },
     openai: { prompt: 0, completion: 0 },
@@ -88,7 +135,6 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
     resetDate: null,
   });
 
-  // ── Data Loading ──
   const loadProviderStatus = useCallback(async () => {
     try {
       const result = (await aiClient.hasApiKey()) as any;
@@ -148,8 +194,20 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
       const result = (await settingsClient['get-all']()) as any;
       if (!result?.success || !result.data) return;
       const d = result.data;
+      if (isAIMode(d['ai.mode'])) setMode(d['ai.mode']);
+      if (isProviderName(d['ai.cloudProvider'])) {
+        setCloudProvider(d['ai.cloudProvider']);
+      }
+      setModeBannerDismissed(
+        d['ai.modeBannerDismissed'] === true ||
+          d['ai.modeBannerDismissed'] === 'true'
+      );
       setCloudConsented(
         d['ai.cloudConsented'] === true || d['ai.cloudConsented'] === 'true'
+      );
+      setLocalModelDeletedByUser(
+        d['ai.localModelDeleted'] === true ||
+          d['ai.localModelDeleted'] === 'true'
       );
       setUsage({
         anthropic: {
@@ -178,7 +236,106 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
     loadSettings();
   }, [loadProviderStatus, loadOllamaStatus, loadLocalModelInfo, loadSettings]);
 
-  // ── Provider Handlers ──
+  const { download, handleRedownload } = useLocalModelDownload({
+    mode,
+    localModelInstalled,
+    localModelDeletedByUser,
+    setLocalModelDeletedByUser,
+    loadLocalModelInfo,
+    showMessage,
+    t,
+  });
+
+  const hasAnyCloudKey =
+    providers.anthropic.hasKey ||
+    providers.openai.hasKey ||
+    providers.mistral.hasKey;
+  const canDeleteLocalModel =
+    localModelInstalled &&
+    (ollamaRunning || (cloudConsented && hasAnyCloudKey));
+  const fallbackProvider = useMemo(() => {
+    if (ollamaRunning) return 'Ollama';
+    if (providers.anthropic.hasKey) return t(PROVIDER_LABELS.anthropic);
+    if (providers.openai.hasKey) return t(PROVIDER_LABELS.openai);
+    if (providers.mistral.hasKey) return t(PROVIDER_LABELS.mistral);
+    return '';
+  }, [ollamaRunning, providers, t]);
+
+  const persistMode = useCallback(
+    async (nextMode: AIMode, nextCloudProvider: ProviderName) => {
+      try {
+        await settingsClient.update({
+          'ai.mode': nextMode,
+          'ai.cloudProvider': nextCloudProvider,
+        });
+        setMode(nextMode);
+        setCloudProvider(nextCloudProvider);
+        setExpandedInactive(new Set());
+      } catch {
+        showMessage('error', t('settings.aiProviders.errors.modeUpdateFailed'));
+      }
+    },
+    [showMessage, t]
+  );
+
+  const handleModeChange = useCallback(
+    (value: string) => {
+      if (!isAIMode(value) || value === mode) return;
+      if (value === 'cloud' && !cloudConsented) {
+        setPendingMode(value);
+        setCloudConfirmOpen(true);
+        return;
+      }
+      void persistMode(value, cloudProvider);
+    },
+    [mode, cloudConsented, cloudProvider, persistMode]
+  );
+
+  const handleCloudConfirm = useCallback(async () => {
+    try {
+      await settingsClient.update({ 'ai.cloudConsented': true });
+      setCloudConsented(true);
+      setCloudConfirmOpen(false);
+      if (pendingMode) {
+        await persistMode(pendingMode, cloudProvider);
+        setPendingMode(null);
+      }
+    } catch {
+      showMessage('error', t('settings.aiProviders.errors.consentSaveFailed'));
+    }
+  }, [pendingMode, cloudProvider, persistMode, showMessage, t]);
+
+  const handleCloudConfirmCancel = useCallback(() => {
+    setCloudConfirmOpen(false);
+    setPendingMode(null);
+  }, []);
+
+  const handleCloudProviderChange = useCallback(
+    (value: string) => {
+      if (!isProviderName(value)) return;
+      void persistMode(mode, value);
+    },
+    [mode, persistMode]
+  );
+
+  const toggleInactive = useCallback((value: AIMode) => {
+    setExpandedInactive((prev) => {
+      const next = new Set(prev);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      return next;
+    });
+  }, []);
+
+  const handleDismissBanner = useCallback(async () => {
+    try {
+      await settingsClient.update({ 'ai.modeBannerDismissed': true });
+      setModeBannerDismissed(true);
+    } catch {
+      /* non-critical */
+    }
+  }, []);
+
   const updateProvider = useCallback(
     (provider: ProviderName, patch: Partial<ProviderState>) => {
       setProviders((prev) => ({
@@ -273,39 +430,6 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
     [updateProvider, showMessage, t]
   );
 
-  // ── Consent Handlers ──
-  const handleConsentToggle = useCallback(
-    async (checked: boolean) => {
-      if (checked) {
-        setConsentDialogOpen(true);
-        return;
-      }
-      try {
-        await settingsClient.update({ 'ai.cloudConsented': false });
-        setCloudConsented(false);
-        showMessage('info', t('settings.aiProviders.consent.revokedMessage'));
-      } catch {
-        showMessage(
-          'error',
-          t('settings.aiProviders.errors.consentUpdateFailed')
-        );
-      }
-    },
-    [showMessage, t]
-  );
-
-  const handleConsentConfirm = useCallback(async () => {
-    try {
-      await settingsClient.update({ 'ai.cloudConsented': true });
-      setCloudConsented(true);
-      setConsentDialogOpen(false);
-      showMessage('success', t('settings.aiProviders.consent.enabled'));
-    } catch {
-      showMessage('error', t('settings.aiProviders.errors.consentSaveFailed'));
-    }
-  }, [showMessage, t]);
-
-  // ── Local Model Handlers ──
   const handleDeleteLocalModel = useCallback(async () => {
     setDeleting(true);
     try {
@@ -317,6 +441,7 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
             size: formatBytes(result.data?.sizeBytesFreed || 0),
           })
         );
+        setLocalModelDeletedByUser(true);
         await loadLocalModelInfo();
       } else if (result?.error === 'LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK') {
         showMessage(
@@ -331,29 +456,6 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
     } finally {
       setDeleting(false);
       setDeleteDialogOpen(false);
-    }
-  }, [showMessage, t, loadLocalModelInfo]);
-
-  const handleRedownload = useCallback(async () => {
-    setRedownloading(true);
-    try {
-      const result = (await aiClient.redownloadLocalModel()) as any;
-      if (result?.success) {
-        showMessage(
-          'success',
-          t('settings.aiProviders.localModel.downloadComplete')
-        );
-        await loadLocalModelInfo();
-      } else {
-        showMessage(
-          'error',
-          t('settings.aiProviders.localModel.downloadFailed')
-        );
-      }
-    } catch {
-      showMessage('error', t('settings.aiProviders.localModel.downloadFailed'));
-    } finally {
-      setRedownloading(false);
     }
   }, [showMessage, t, loadLocalModelInfo]);
 
@@ -372,331 +474,236 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
     }
   }, [showMessage, t]);
 
-  const hasAnyCloudKey =
-    providers.anthropic.hasKey ||
-    providers.openai.hasKey ||
-    providers.mistral.hasKey;
-  const canDeleteLocalModel =
-    localModelInstalled &&
-    (ollamaRunning || (cloudConsented && hasAnyCloudKey));
-  const fallbackProvider = ollamaRunning
-    ? 'Ollama'
-    : providers.anthropic.hasKey
-      ? t(PROVIDER_LABELS.anthropic)
-      : providers.openai.hasKey
-        ? t(PROVIDER_LABELS.openai)
-        : providers.mistral.hasKey
-          ? t(PROVIDER_LABELS.mistral)
-          : '';
+  const renderSection = (value: AIMode) => {
+    const opt = MODE_OPTIONS.find((o) => o.value === value)!;
+    const Icon = opt.icon;
+    const isActive = mode === value;
+    const isExpanded = isActive || expandedInactive.has(value);
+    const testId = `${testIdBase}-section-${value}`;
+
+    const body = () => {
+      if (value === 'local') {
+        return (
+          <LocalContent
+            readOnly={!isActive}
+            testIdBase={testIdBase}
+            t={t}
+            localModelInstalled={localModelInstalled}
+            localModelSize={localModelSize}
+            localModelDeletedByUser={localModelDeletedByUser}
+            deleteDialogOpen={deleteDialogOpen}
+            setDeleteDialogOpen={setDeleteDialogOpen}
+            onDeleteLocalModel={handleDeleteLocalModel}
+            canDeleteLocalModel={!!canDeleteLocalModel}
+            deleting={deleting}
+            fallbackProvider={fallbackProvider}
+            onRedownload={handleRedownload}
+            download={download}
+          />
+        );
+      }
+      if (value === 'cloud') {
+        return (
+          <CloudContent
+            readOnly={!isActive}
+            testIdBase={testIdBase}
+            t={t}
+            cloudProvider={cloudProvider}
+            providers={providers}
+            onCloudProviderChange={handleCloudProviderChange}
+            onKeyChange={handleKeyChange}
+            onToggleShow={handleToggleShow}
+            onTestConnection={handleTestConnection}
+            onSaveKey={handleSaveKey}
+            onDeleteKey={handleDeleteKey}
+          />
+        );
+      }
+      return (
+        <OllamaContent
+          readOnly={!isActive}
+          testIdBase={testIdBase}
+          t={t}
+          ollamaRunning={ollamaRunning}
+          ollamaChecking={ollamaChecking}
+          onRefresh={loadOllamaStatus}
+        />
+      );
+    };
+
+    return (
+      <Card
+        data-testid={testId}
+        data-mode-section={value}
+        data-active={isActive}
+      >
+        <CardHeader
+          className={isActive ? '' : 'cursor-pointer'}
+          onClick={isActive ? undefined : () => toggleInactive(value)}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              {!isActive &&
+                (isExpanded ? (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                ))}
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              <CardTitle className="text-sm font-medium">
+                {t(opt.labelKey)}
+              </CardTitle>
+            </div>
+            {!isActive && (
+              <Badge variant="secondary" className="text-xs">
+                {t('settings.aiProviders.mode.readOnlyBadge')}
+              </Badge>
+            )}
+          </div>
+          <CardDescription className="text-xs">
+            {isActive ? t(opt.descriptionKey) : t(opt.summaryKey)}
+          </CardDescription>
+        </CardHeader>
+        {isExpanded && (
+          <CardContent>
+            {!isActive && (
+              <p className="text-xs text-muted-foreground italic mb-3">
+                {t('settings.aiProviders.mode.switchToEdit')}
+              </p>
+            )}
+            {body()}
+          </CardContent>
+        )}
+      </Card>
+    );
+  };
+
+  const showMigrationBanner =
+    !modeBannerDismissed && mode === 'local' && hasAnyCloudKey;
 
   return (
     <div className="space-y-6" data-testid={testIdBase}>
-      {/* ── 3-Tier Status Overview ── */}
-      <Card data-testid={`${testIdBase}-tier-status`}>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Cpu className="h-5 w-5" aria-hidden="true" />
-            {t('settings.aiProviders.tierStatus.title')}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {t('settings.aiProviders.description')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-3 gap-4">
-            <div
-              className="flex flex-col items-center gap-2 p-3 rounded-lg bg-muted/50"
-              data-testid={`${testIdBase}-tier-slm`}
-            >
-              <Cpu className="h-6 w-6" aria-hidden="true" />
-              <span className="text-sm font-medium">
-                {t('settings.aiProviders.tierStatus.inAppSlm')}
-              </span>
-              <Badge variant={localModelInstalled ? 'default' : 'secondary'}>
-                {localModelInstalled
-                  ? t('settings.aiProviders.tierStatus.alwaysOn')
-                  : t('settings.aiProviders.localModel.notInstalled')}
-              </Badge>
-            </div>
-            <div
-              className="flex flex-col items-center gap-2 p-3 rounded-lg bg-muted/50"
-              data-testid={`${testIdBase}-tier-ollama`}
-            >
-              <Server className="h-6 w-6" aria-hidden="true" />
-              <span className="text-sm font-medium">
-                {t('settings.aiProviders.tierStatus.ollama')}
-              </span>
-              {ollamaChecking ? (
-                <Badge variant="outline">
-                  <Loader2
-                    className="h-3 w-3 animate-spin mr-1"
-                    aria-hidden="true"
-                  />
-                  {t('settings.aiProviders.ollama.checking')}
-                </Badge>
-              ) : (
-                <Badge variant={ollamaRunning ? 'default' : 'secondary'}>
-                  {ollamaRunning
-                    ? t('settings.aiProviders.tierStatus.detected')
-                    : t('settings.aiProviders.tierStatus.notDetected')}
-                </Badge>
-              )}
-            </div>
-            <div
-              className="flex flex-col items-center gap-2 p-3 rounded-lg bg-muted/50"
-              data-testid={`${testIdBase}-tier-cloud`}
-            >
-              <Cloud className="h-6 w-6" aria-hidden="true" />
-              <span className="text-sm font-medium">
-                {t('settings.aiProviders.tierStatus.cloud')}
-              </span>
-              <Badge
-                variant={
-                  providers.anthropic.hasKey ||
-                  providers.openai.hasKey ||
-                  providers.mistral.hasKey
-                    ? 'default'
-                    : 'secondary'
-                }
-              >
-                {providers.anthropic.hasKey ||
-                providers.openai.hasKey ||
-                providers.mistral.hasKey
-                  ? t('settings.aiProviders.tierStatus.configured')
-                  : t('settings.aiProviders.tierStatus.notConfigured')}
-              </Badge>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Local Model ── */}
-      <Card data-testid={`${testIdBase}-local-model`}>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Cpu className="h-5 w-5" aria-hidden="true" />
-            {t('settings.aiProviders.localModel.title')}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {t('settings.aiProviders.localModel.description')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1 text-sm">
-              <div>
-                <span className="text-muted-foreground">
-                  {t('settings.aiProviders.localModel.modelId')}:
-                </span>{' '}
-                <span className="font-medium">
-                  onnx-community/gemma-3-1b-it-ONNX
-                </span>
+      {showMigrationBanner && (
+        <Card
+          className="border-blue-500/40 bg-blue-500/5"
+          data-testid={`${testIdBase}-migration-banner`}
+        >
+          <CardContent className="pt-4 flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="font-medium text-sm">
+                {t('settings.aiProviders.mode.migrationBanner.title')}
               </div>
-              {localModelSize > 0 && (
-                <div>
-                  <span className="text-muted-foreground">
-                    {t('settings.aiProviders.localModel.diskSize')}:
-                  </span>{' '}
-                  <span className="font-medium">
-                    {formatBytes(localModelSize)}
-                  </span>
-                </div>
-              )}
-            </div>
-            <Badge variant={localModelInstalled ? 'default' : 'secondary'}>
-              {localModelInstalled
-                ? t('settings.aiProviders.localModel.installed')
-                : t('settings.aiProviders.localModel.notInstalled')}
-            </Badge>
-          </div>
-          <div className="flex gap-2">
-            {localModelInstalled ? (
-              <DeleteLocalModelDialog
-                open={deleteDialogOpen}
-                onOpenChange={setDeleteDialogOpen}
-                onConfirm={handleDeleteLocalModel}
-                canDelete={!!canDeleteLocalModel}
-                deleting={deleting}
-                sizeBytes={localModelSize}
-                fallbackProvider={fallbackProvider}
-                testIdBase={testIdBase}
-              />
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={redownloading}
-                onClick={handleRedownload}
-                data-testid={`${testIdBase}-redownload-btn`}
-              >
-                {redownloading ? (
-                  <>
-                    <Loader2
-                      className="h-4 w-4 animate-spin mr-1"
-                      aria-hidden="true"
-                    />
-                    {t('settings.aiProviders.localModel.downloading')}
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4 mr-1" aria-hidden="true" />
-                    {t('settings.aiProviders.localModel.redownloadButton')}
-                  </>
-                )}
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Ollama ── */}
-      <Card data-testid={`${testIdBase}-ollama`}>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Server className="h-5 w-5" aria-hidden="true" />
-            {t('settings.aiProviders.ollama.title')}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {t('settings.aiProviders.ollama.description')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {ollamaRunning ? (
-                <CheckCircle2
-                  className="h-5 w-5 text-green-600"
-                  aria-hidden="true"
-                />
-              ) : (
-                <XCircle
-                  className="h-5 w-5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              )}
-              <span className="text-sm">
-                {ollamaRunning
-                  ? t('settings.aiProviders.ollama.running')
-                  : t('settings.aiProviders.ollama.notRunning')}
-              </span>
+              <p className="text-xs text-muted-foreground">
+                {t('settings.aiProviders.mode.migrationBanner.body')}
+              </p>
             </div>
             <Button
               variant="ghost"
               size="sm"
-              onClick={loadOllamaStatus}
-              disabled={ollamaChecking}
-              data-testid={`${testIdBase}-ollama-refresh`}
+              onClick={handleDismissBanner}
+              data-testid={`${testIdBase}-migration-banner-dismiss`}
             >
-              {ollamaChecking ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                t('common.refresh')
-              )}
+              {t('settings.aiProviders.mode.migrationBanner.dismiss')}
             </Button>
-          </div>
-          {!ollamaRunning && (
-            <p className="text-xs text-muted-foreground">
-              <a
-                href="https://ollama.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-                data-testid={`${testIdBase}-ollama-help-link`}
-              >
-                {t('settings.aiProviders.ollama.helpLink')}
-              </a>
-            </p>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
-      {/* ── Cloud AI Consent ── */}
-      <Card data-testid={`${testIdBase}-consent`}>
+      <Card data-testid={`${testIdBase}-mode-selector`}>
         <CardHeader>
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Cloud className="h-5 w-5" aria-hidden="true" />
-            {t('settings.aiProviders.consent.title')}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="cloud-ai-consent" className="flex-1">
-              {t('settings.aiProviders.consent.enableLabel')}
-            </Label>
-            <Switch
-              id="cloud-ai-consent"
-              checked={cloudConsented}
-              onCheckedChange={handleConsentToggle}
-              data-testid={`${testIdBase}-consent-toggle`}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t('settings.aiProviders.consent.description')}
-          </p>
-          <AlertDialog
-            open={consentDialogOpen}
-            onOpenChange={setConsentDialogOpen}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {t('settings.aiProviders.consent.title')}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {t('settings.aiProviders.consent.description')}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>
-                  {t('settings.aiProviders.consent.cancel')}
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleConsentConfirm}
-                  data-testid={`${testIdBase}-consent-confirm`}
-                >
-                  {t('settings.aiProviders.consent.confirm')}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </CardContent>
-      </Card>
-
-      {/* ── Cloud Provider API Keys ── */}
-      <Card data-testid={`${testIdBase}-cloud-providers`}>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Cloud className="h-5 w-5" aria-hidden="true" />
-            {t('settings.aiProviders.cloud.title')}
+          <CardTitle className="text-sm font-medium">
+            {t('settings.aiProviders.mode.title')}
           </CardTitle>
           <CardDescription className="text-xs">
-            {t('settings.aiProviders.cloud.description')}
+            {t('settings.aiProviders.mode.description')}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          {ALL_PROVIDERS.map((provider, idx) => (
-            <React.Fragment key={provider}>
-              {idx > 0 && <Separator />}
-              <ProviderCard
-                provider={provider}
-                state={providers[provider]}
-                onKeyChange={handleKeyChange}
-                onToggleShow={handleToggleShow}
-                onTestConnection={handleTestConnection}
-                onSaveKey={handleSaveKey}
-                onDeleteKey={handleDeleteKey}
-              />
-            </React.Fragment>
-          ))}
+        <CardContent>
+          <RadioGroup
+            value={mode}
+            onValueChange={handleModeChange}
+            className="grid grid-cols-1 md:grid-cols-3 gap-3"
+            aria-label={t('settings.aiProviders.mode.title')}
+          >
+            {MODE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = mode === opt.value;
+              return (
+                <div
+                  key={opt.value}
+                  // `value` is used by RadioGroup's cloneElement to wire
+                  // onValueChange — the outer RadioGroup overwrites onClick
+                  // via cloneElement, so we rely on that instead of a local
+                  // handler here.
+                  {...{ value: opt.value }}
+                  className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'border-primary bg-primary/5'
+                      : 'border-input hover:bg-muted/50'
+                  }`}
+                  data-testid={`${testIdBase}-mode-option-${opt.value}`}
+                >
+                  <RadioGroupItem
+                    id={`${testIdBase}-mode-${opt.value}`}
+                    value={opt.value}
+                    data-testid={`${testIdBase}-mode-radio-${opt.value}`}
+                  />
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center gap-2 font-medium text-sm">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {t(opt.labelKey)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t(opt.summaryKey)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </RadioGroup>
         </CardContent>
       </Card>
 
-      {/* ── Token Usage ── */}
-      <UsageCard
-        usage={usage}
-        onReset={handleResetUsage}
-        testIdBase={testIdBase}
-      />
+      {MODE_OPTIONS.map((opt) => (
+        <React.Fragment key={opt.value}>
+          {renderSection(opt.value)}
+        </React.Fragment>
+      ))}
+
+      <AlertDialog open={cloudConfirmOpen} onOpenChange={setCloudConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('settings.aiProviders.mode.cloudConfirm.title')}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('settings.aiProviders.mode.cloudConfirm.body')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={handleCloudConfirmCancel}
+              data-testid={`${testIdBase}-cloud-confirm-cancel`}
+            >
+              {t('settings.aiProviders.mode.cloudConfirm.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleCloudConfirm}
+              data-testid={`${testIdBase}-cloud-confirm-confirm`}
+            >
+              {t('settings.aiProviders.mode.cloudConfirm.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {mode === 'cloud' && (
+        <UsageCard
+          usage={usage}
+          onReset={handleResetUsage}
+          testIdBase={testIdBase}
+        />
+      )}
     </div>
   );
 };

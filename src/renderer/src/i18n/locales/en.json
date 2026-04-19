@@ -1633,7 +1633,45 @@
         "deleteKeyFailed": "Failed to delete API key",
         "consentUpdateFailed": "Failed to update consent",
         "consentSaveFailed": "Failed to save consent",
-        "resetUsageFailed": "Failed to reset usage"
+        "resetUsageFailed": "Failed to reset usage",
+        "modeUpdateFailed": "Failed to change AI mode",
+        "modeProviderUnavailable": "The selected AI mode cannot be used right now",
+        "slmNotInstalled": "The local SLM is not installed — re-download it to use Local mode"
+      },
+      "mode": {
+        "title": "AI Mode",
+        "description": "Choose exactly one place where your chat prompts and summaries are processed. Entity extraction, duplicate detection, and embeddings always run on-device regardless of this setting — your contact data never leaves your device.",
+        "local": {
+          "label": "Local SLM",
+          "summary": "On-device Gemma-3-1B model",
+          "description": "All AI runs inside PersonalFLOW using the bundled small language model. Fully offline, nothing leaves your Mac.",
+          "slmMissingWarning": "The local SLM has been deleted. Re-download it below before using Local mode, or switch to Cloud / Ollama."
+        },
+        "cloud": {
+          "label": "Cloud",
+          "summary": "One cloud LLM provider of your choice",
+          "description": "Chat and summaries are sent to the cloud provider you pick below. Entity extraction, deduplication, and embeddings still stay on-device.",
+          "providerLabel": "Active cloud provider",
+          "scopeNotice": "Cloud mode only routes chat and summaries. Entity extraction, duplicate detection, and embeddings always run locally on the in-app SLM, even in Cloud mode."
+        },
+        "ollama": {
+          "label": "Ollama",
+          "summary": "Local Ollama runtime",
+          "description": "Chat and summaries are routed to a local Ollama instance. Requires Ollama to be installed and running on this machine."
+        },
+        "readOnlyBadge": "Read-only",
+        "switchToEdit": "Switch to this mode to edit settings.",
+        "cloudConfirm": {
+          "title": "Enable Cloud AI?",
+          "body": "In Cloud mode, your chat prompts and summaries will be sent to the selected cloud provider. Contact fields (names, emails, phones) are never sent. Embeddings and extraction still run on-device. You can switch back at any time.",
+          "confirm": "Enable Cloud AI",
+          "cancel": "Cancel"
+        },
+        "migrationBanner": {
+          "title": "You have saved cloud API keys",
+          "body": "Switch to Cloud mode to use them for chat and summaries. Your local mode stays the default until you choose.",
+          "dismiss": "Dismiss"
+        }
       }
     }
   },

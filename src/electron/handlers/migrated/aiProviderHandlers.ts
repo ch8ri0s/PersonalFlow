@@ -4,7 +4,7 @@
  * Handles API key storage, connection testing, and local model management
  * for the multi-tier LLM provider system (Story 29.4)
  */
-import { app } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { z } from 'zod';
@@ -559,7 +559,7 @@ export function registerAiProviderHandlers(
     },
   });
 
-  // AI Provider: Re-download local model
+  // AI Provider: Re-download local model (actually downloads + streams progress)
   factory.register({
     channel: 'ai:redownloadLocalModel',
     schema: noParamsSchema,
@@ -572,8 +572,16 @@ export function registerAiProviderHandlers(
           code: 'SERVICE_UNAVAILABLE' as const,
         };
       }
+      if (!services.aiProviderManager) {
+        return {
+          success: false,
+          error: 'AI provider manager not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
 
-      // Clear deletion flag
+      // Clear deletion flag up-front so concurrent reads see the expected state.
+      // If the download fails later we restore it.
       await services.kgSettingsService.setSetting({
         key: 'ai.localModelDeleted',
         value: 'false',
@@ -581,17 +589,40 @@ export function registerAiProviderHandlers(
         description: 'Local text model re-download initiated',
       });
 
-      // The actual download is triggered by TransformersProvider on next use.
-      // We just clear the flag so the provider will attempt to load.
-      logger.info('Local model re-download initiated');
-
-      return {
-        success: true,
-        data: {
-          message:
-            'Re-download initiated. Model will be downloaded on next AI operation.',
-        },
+      const broadcast = (data: unknown): void => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('ai:localModelDownloadProgress', data);
+        }
       };
+
+      try {
+        logger.info('Local model download started');
+        broadcast({ status: 'initiate' });
+        const result = await services.aiProviderManager.downloadLocalTextModel(
+          (event: unknown) => broadcast(event)
+        );
+        broadcast({ status: 'ready', modelId: result.modelId });
+        logger.info('Local model download complete', result);
+        return {
+          success: true,
+          data: { message: 'Download complete', modelId: result.modelId },
+        };
+      } catch (error) {
+        // Restore deletion flag on failure so the UI reflects reality
+        await services.kgSettingsService.setSetting({
+          key: 'ai.localModelDeleted',
+          value: 'true',
+          category: 'ai',
+          description: 'Restored after failed download',
+        });
+        const message =
+          error instanceof Error ? error.message : 'Download failed';
+        broadcast({ status: 'error', error: message });
+        logger.error('Local model download failed', {
+          error: message,
+        });
+        return { success: false, error: message };
+      }
     },
   });
 

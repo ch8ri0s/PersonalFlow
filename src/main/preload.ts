@@ -87,6 +87,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'app:networkStatusChanged',
   'activity:progress',
   'ai:hardware-recommendation',
+  'ai:localModelDownloadProgress',
   'company:bulkEnrichmentProgress',
 ]);
 

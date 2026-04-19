@@ -13,10 +13,20 @@ import {
   TooltipTrigger,
   Progress,
 } from '../ui';
-import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
+import {
+  Users,
+  Network,
+  Zap,
+  Eye,
+  Settings,
+  RefreshCw,
+  ExternalLink,
+} from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { relationshipClient } from '../../ipc/clients';
+import { useUIStore } from '../../stores/uiStore';
 
 /**
  * Network graph data from backend intelligence service
@@ -107,6 +117,8 @@ export const RelationshipMapComponent: React.FC<
   const [metrics, setMetrics] = useState<NetworkMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const location = useLocation();
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
   const [_selectedNodeId, setSelectedNodeId] = useState<string | null>(
     contactId || null
   );
@@ -332,12 +344,28 @@ export const RelationshipMapComponent: React.FC<
 
         <CardContent className="p-0">
           <div
-            className="relative flex items-center justify-center text-muted-foreground"
+            className="relative flex flex-col items-center justify-center gap-4 text-muted-foreground"
             style={{ height: `${height}px`, width: `${width}px` }}
           >
-            <p className="text-sm">
-              Network visualization is available on the Graph page.
-            </p>
+            <Network className="h-12 w-12 text-muted-foreground/40" />
+            <div className="text-center space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Interactive Network Graph
+              </p>
+              <p className="text-xs max-w-xs mx-auto">
+                Explore your full contact network with interactive expand/
+                collapse, community detection, and bridge highlighting.
+              </p>
+            </div>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => switchToGraph(location.pathname)}
+              data-testid="open-graph-view"
+            >
+              <ExternalLink className="h-4 w-4 mr-2" />
+              Open in Graph Mode
+            </Button>
           </div>
         </CardContent>
       </Card>

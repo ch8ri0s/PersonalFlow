@@ -32,6 +32,7 @@ export interface SuggestionOperations {
   list: (params?: {
     status?: string;
     source?: string;
+    source_context?: string;
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<unknown>>;

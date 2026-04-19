@@ -8,6 +8,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { suggestionClient } from '../../ipc/clients';
 
 export interface UseDataSourceSuggestionsReturn {
   suggestions: any[];
@@ -33,8 +34,7 @@ export function useDataSourceSuggestions(
       setLoading(true);
       setError(null);
       try {
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-        const result = await window.kg.invoke('suggestion:list', {
+        const result = await suggestionClient.list({
           source_context: `${sourceId}_scan`,
           status: 'pending',
           limit: options?.limit ?? 50,
@@ -44,9 +44,12 @@ export function useDataSourceSuggestions(
         if (result?.success && result.data) {
           const data = Array.isArray(result.data)
             ? result.data
-            : (result.data.suggestions ?? []);
-          setSuggestions(data);
-          setTotalCount(result.data.total ?? data.length);
+            : ((result.data as { suggestions?: unknown[] }).suggestions ?? []);
+          setSuggestions(data as unknown[]);
+          setTotalCount(
+            (result.data as { total?: number }).total ??
+              (Array.isArray(data) ? data.length : 0)
+          );
         } else {
           setError(result?.error || 'Failed to fetch suggestions');
         }

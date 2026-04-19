@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
+import { linkedinClient } from '../../../ipc/clients';
 
 export interface ProfileCandidate {
   name: string;
@@ -63,35 +64,41 @@ export function useLinkedInSearch() {
         },
       ]);
 
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke(
-        'linkedin:searchWithManualSelection',
-        {
-          query: searchQuery,
-          options: {
-            debug: true,
-            visible: true,
-            autoSelectProfile: false,
-            confidenceThreshold: 0.9,
-          },
-        }
-      );
+      const result = (await linkedinClient.searchWithManualSelection({
+        query: searchQuery,
+        options: {
+          debug: true,
+          visible: true,
+          autoSelectProfile: false,
+          confidenceThreshold: 0.9,
+        },
+      })) as unknown as {
+        success: boolean;
+        candidates?: ProfileCandidate[];
+        error?: string;
+        debugInfo?: ScrapingDebugInfo;
+      };
 
       logger.info('📊 LinkedIn search result:', result);
 
-      if (result?.success && result.candidates?.length > 0) {
-        setProfileCandidates(result.candidates);
+      const candidates = result?.candidates ?? [];
+      if (result?.success && candidates.length > 0) {
+        setProfileCandidates(candidates);
         setScrapingProgress((prev) => [
           ...prev,
           {
             step: 'search_complete',
-            message: `Found ${result.candidates.length} profile candidates`,
+            message: `Found ${candidates.length} profile candidates`,
             progress: 50,
             timestamp: Date.now(),
           },
         ]);
       } else {
-        throw new Error(result?.message || 'No LinkedIn profiles found');
+        throw new Error(
+          (result as { message?: string } | undefined)?.message ||
+            result?.error ||
+            'No LinkedIn profiles found'
+        );
       }
     } catch (error) {
       logger.error('❌ LinkedIn search error:', { error });
@@ -135,8 +142,9 @@ export function useLinkedInSearch() {
           },
         ]);
 
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-        await window.kg.invoke('linkedin:profileSelected', profile);
+        await linkedinClient.profileSelected(
+          profile as unknown as Record<string, unknown>
+        );
       } catch (error) {
         logger.error('❌ Profile confirmation error:', { error });
         setScrapingProgress((prev) => [

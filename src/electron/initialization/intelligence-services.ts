@@ -68,11 +68,14 @@ export async function initializeIntelligenceServices(
   // Initialize AIProviderManager for provider abstraction.
   // Mode is read from `ai.mode` settings during initialize(); preferredProvider
   // is only used as a legacy fallback if the setting is missing.
+  // modelsPath must match the directory IPC handlers probe for "installed"
+  // status (see getTextModelPath in aiProviderHandlers.ts).
   const aiProviderManager = new AIProviderManager(
     db,
     {
       preferredProvider: 'auto',
       enableFallback: true,
+      modelsPath: path.join(app.getPath('userData'), 'models'),
     },
     dependencies.kgSettingsService
   );

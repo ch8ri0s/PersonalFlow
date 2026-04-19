@@ -163,6 +163,12 @@ export interface AIProviderManagerConfig {
    * Active cloud provider when `mode='cloud'`. Meaningless otherwise.
    */
   cloudProvider?: AICloudProvider;
+  /**
+   * Directory where Transformers.js caches downloaded model files. Forwarded
+   * to the internal TransformersProvider so it downloads to the same place
+   * the IPC handlers probe for "installed" status.
+   */
+  modelsPath?: string;
 }
 
 /**

@@ -91,8 +91,9 @@ export interface UseConnectionDegreesReturn {
 }
 
 /**
- * Transform IPC entity to frontend format
- * IPC client applies camelCase transformation, so fields are already camelCase.
+ * Transform backend entity to the display-ready ConnectionEntity shape.
+ * The typed IPC client already deep-camelCases response keys, so this
+ * function receives camelCase input and only augments with displayName.
  */
 function transformEntity(entity: {
   id: string;
@@ -103,19 +104,19 @@ function transformEntity(entity: {
   let displayName = '';
 
   // Generate display name based on entity type
-  if (entity.entityType === 'Contact') {
+  if (backendEntity.entityType === 'Contact') {
     const firstName = (properties.first_name as string) || '';
     const lastName = (properties.last_name as string) || '';
     displayName = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
-  } else if (entity.entityType === 'Company') {
+  } else if (backendEntity.entityType === 'Company') {
     displayName = (properties.name as string) || 'Unknown Company';
   } else {
-    displayName = (properties.name as string) || entity.entityType;
+    displayName = (properties.name as string) || backendEntity.entityType;
   }
 
   return {
-    id: entity.id,
-    entityType: entity.entityType,
+    id: backendEntity.id,
+    entityType: backendEntity.entityType,
     properties,
     displayName,
   };

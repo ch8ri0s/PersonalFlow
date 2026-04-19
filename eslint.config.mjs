@@ -152,6 +152,14 @@ export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
         selector: 'MemberExpression[property.name="last_contacted"]',
         message: 'Frontend code must use camelCase property "lastContacted" instead of "last_contacted". Backend uses snake_case, frontend uses camelCase.',
       },
+      // IPC boundary enforcement — renderer code must use typed IPC clients
+      // from @/ipc/clients instead of direct window.kg.* access. Exemptions
+      // (clients.ts, window.d.ts, api.ts wrapper, ServiceStatusDebug, tests)
+      // are handled by placing eslint-disable comments in those files.
+      {
+        selector: "MemberExpression[object.name='window'][property.name='kg']",
+        message: "Use typed IPC clients from '@/ipc/clients' instead of window.kg.* — see src/renderer/src/ipc/clients.ts",
+      },
     ],
   },
   settings: {
@@ -176,7 +184,8 @@ export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
       },
     ],
   },
-}, {
+},
+ {
   ignores: [
     '.worktrees/**',
     'dist*/**',

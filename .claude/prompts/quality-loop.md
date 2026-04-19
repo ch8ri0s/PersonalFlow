@@ -122,9 +122,11 @@ If a hard stop matches → skip, pick the next item.
 
 ```bash
 BRANCH="quality/loop-$(date +%Y%m%d-%H%M)"
-WORKTREE="/tmp/pf-loop-$(date +%Y%m%d-%H%M)"
+WORKTREE=".worktrees/pf-loop-$(date +%Y%m%d-%H%M)"
 git worktree add "$WORKTREE" -b "$BRANCH" dev
 ```
+
+Use `.worktrees/` inside the repo, NOT `/tmp/` — `/tmp/*` paths are sandbox-blocked for Read/Edit in the loop's session. `.worktrees/` is git-ignored.
 
 Do all subsequent work inside `$WORKTREE`.
 

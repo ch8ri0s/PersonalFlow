@@ -9,6 +9,18 @@
 import type { ServiceResult } from '../createIPCClient';
 
 /**
+ * Shape of a relation row returned by kg:relation:query.
+ * Fields mirror the SQL columns (snake_case) — this is the transport layer.
+ */
+export interface RelationQueryRow {
+  id?: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+  properties?: Record<string, unknown>;
+}
+
+/**
  * Relation operations available through IPC.
  * Channel pattern: kg:relation:${methodName}
  */
@@ -23,4 +35,15 @@ export interface RelationOperations {
     relation_type?: string;
     direction?: 'incoming' | 'outgoing' | 'both';
   }) => Promise<ServiceResult<unknown[]>>;
+
+  /**
+   * Query relations by filter (from_entity_id, to_entity_id, relation_type).
+   * Channel: kg:relation:query
+   */
+  query: (params: {
+    from_entity_id?: string;
+    to_entity_id?: string;
+    relation_type?: string;
+    limit?: number;
+  }) => Promise<ServiceResult<RelationQueryRow[]>>;
 }

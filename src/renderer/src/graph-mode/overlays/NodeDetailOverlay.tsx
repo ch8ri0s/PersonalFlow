@@ -24,7 +24,11 @@ import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
-import { entityDirectClient } from '../../ipc/clients';
+import {
+  entityDirectClient,
+  kgRelationClient,
+  kgEntityClient,
+} from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface EntityData {
@@ -120,8 +124,26 @@ interface ContactSummary {
   id: string;
   firstName?: string;
   lastName?: string;
-  first_name?: string;
-  last_name?: string;
+}
+
+/**
+ * Shape of an entity row returned by kg:entity:getBatch. Backend uses
+ * snake_case on the wire — we normalize to camelCase at this boundary.
+ */
+interface EntityBatchRow {
+  id: string;
+  properties?: {
+    first_name?: string;
+    last_name?: string;
+  };
+}
+
+function toContactSummary(row: EntityBatchRow): ContactSummary {
+  return {
+    id: row.id,
+    firstName: row.properties?.first_name,
+    lastName: row.properties?.last_name,
+  };
 }
 
 /** Build info rows for a company entity */
@@ -142,8 +164,8 @@ function getCompanyRows(
 
   if (contacts.length > 0) {
     const preview = contacts.slice(0, 3).map((c) => {
-      const first = c.firstName || c.first_name || '';
-      const last = c.lastName || c.last_name || '';
+      const first = c.firstName ?? '';
+      const last = c.lastName ?? '';
       return `${first} ${last}`.trim() || 'Unknown';
     });
     const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
@@ -263,7 +285,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
 
     const loadCompanyContacts = async (companyId: string) => {
       try {
-        const relsResult = await window.kg.relation.query({
+        const relsResult = await kgRelationClient.query({
           to_entity_id: companyId,
           relation_type: 'works_at',
           limit: 50,
@@ -275,13 +297,12 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         )
           return;
         const contactIds: string[] = relsResult.data.map(
-          (r: { from_entity_id: string }) => r.from_entity_id
+          (r) => r.from_entity_id
         );
-        const batchResult = await window.kg.entity.getBatch({
-          ids: contactIds,
-        });
+        const batchResult = await kgEntityClient.getBatch({ ids: contactIds });
         if (batchResult?.success && Array.isArray(batchResult.data)) {
-          setCompanyContacts(batchResult.data as ContactSummary[]);
+          const rows = batchResult.data as EntityBatchRow[];
+          setCompanyContacts(rows.map(toContactSummary));
         }
       } catch (relError) {
         logger.warn('Failed to fetch company contacts', { relError });

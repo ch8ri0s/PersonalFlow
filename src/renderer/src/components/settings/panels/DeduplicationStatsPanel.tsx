@@ -145,7 +145,7 @@ const DeduplicationStatsPanel: FC<DeduplicationStatsPanelProps> = ({
                 {t('aiSettings.nameAlgorithm')}
               </span>
               <Badge variant="secondary" className="text-xs">
-                {similarity.nameAlgorithm.replace(/_/g, '-')}
+                {similarity.nameAlgorithm.replaceAll('_', '-')}
               </Badge>
             </div>
             <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">

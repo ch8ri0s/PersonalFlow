@@ -4,8 +4,27 @@
       "Bash(npm run test *)",
       "Bash(npm run build *)",
       "Bash(git commit *)",
-      "Bash(npx vitest *)"
+      "Bash(npx vitest *)",
+      "Bash(git worktree:*)",
+      "Edit(.worktrees/**)",
+      "Write(.worktrees/**)",
+      "Bash(cd .worktrees/*:*)"
     ]
   },
-  "env": { "ENABLE_LSP_TOOL": "1" }
+  "env": { "ENABLE_LSP_TOOL": "1" },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create*)",
+            "command": "bash /Users/olivier/Projects/PersonalFlow/.claude/hooks/lessons-learned.sh",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
 }

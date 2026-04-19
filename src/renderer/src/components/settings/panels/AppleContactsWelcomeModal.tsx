@@ -59,7 +59,7 @@ export const AppleContactsWelcomeModal: React.FC<
 
   const handleDismiss = useCallback(async () => {
     try {
-      await settingsClient.update( {
+      await settingsClient.update({
         key: 'macContacts.importDismissed',
         value: true,
       });
@@ -75,6 +75,7 @@ export const AppleContactsWelcomeModal: React.FC<
   const handleImport = useCallback(async () => {
     setModalState('importing');
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:import', {
         direction: 'from_apple',
         auto_deduplicate: true,
@@ -92,11 +93,11 @@ export const AppleContactsWelcomeModal: React.FC<
         // Save import timestamp and stats
         const now = new Date().toISOString();
         await Promise.all([
-          settingsClient.update( {
+          settingsClient.update({
             key: 'macContacts.lastImportAt',
             value: now,
           }),
-          settingsClient.update( {
+          settingsClient.update({
             key: 'macContacts.lastImportStats',
             value: JSON.stringify(stats),
           }),

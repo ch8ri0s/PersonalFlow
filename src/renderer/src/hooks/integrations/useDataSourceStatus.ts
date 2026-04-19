@@ -45,6 +45,7 @@ export function useDataSourceStatus(
     setLoading(true);
     setError(null);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         `datasource:${sourceId}:scan:status`,
         {}

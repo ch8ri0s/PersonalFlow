@@ -228,6 +228,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   const handleInstallUpdate = async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('install-update');
     } catch (error) {
       logger.error('Failed to install update:', {

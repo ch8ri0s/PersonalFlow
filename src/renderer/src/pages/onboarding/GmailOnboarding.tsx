@@ -84,6 +84,7 @@ export const GmailOnboarding: React.FC = () => {
     setStep('connecting');
 
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const authResult = await window.kg.invoke('gmail:startOAuth', {});
 
       if (!mountedRef.current) return;
@@ -105,6 +106,7 @@ export const GmailOnboarding: React.FC = () => {
         }
 
         try {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           const statusResult = await window.kg.invoke('gmail:getStatus', {});
           if (statusResult?.success && statusResult.data?.connected) {
             // OAuth completed — stop polling and start discovery

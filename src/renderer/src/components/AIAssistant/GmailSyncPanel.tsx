@@ -48,6 +48,7 @@ const GmailSyncPanel: React.FC = () => {
   const checkConnectionStatus = React.useCallback(async () => {
     try {
       setIsLoading(true);
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const response = await window.kg.invoke('gmail:getStatus', {});
 
       if (response.success && response.data) {
@@ -75,6 +76,7 @@ const GmailSyncPanel: React.FC = () => {
     setEmailsLoading(true);
     setEmailsError(null);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:getRecentEmails', {
         limit: PREVIEW_LIMIT,
       });
@@ -96,6 +98,7 @@ const GmailSyncPanel: React.FC = () => {
     setEventsLoading(true);
     setEventsError(null);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:getUpcomingEvents', {
         limit: PREVIEW_LIMIT,
       });
@@ -139,6 +142,7 @@ const GmailSyncPanel: React.FC = () => {
   const handleConnect = async () => {
     try {
       setIsConnecting(true);
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const response = await window.kg.invoke('gmail:startOAuth', {});
       if (response.success) {
         connectTimerRef.current = setTimeout(
@@ -165,6 +169,7 @@ const GmailSyncPanel: React.FC = () => {
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('gmail:forceReloadCredentials', {});
       await checkConnectionStatus();
       await Promise.all([loadRecentEmails(), loadUpcomingEvents()]);

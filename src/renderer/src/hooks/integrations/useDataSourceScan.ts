@@ -103,6 +103,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         startedAt: new Date().toISOString(),
       });
 
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         `datasource:${sourceId}:scan:start`,
         {
@@ -124,6 +125,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
   );
 
   const cancelScan = useCallback(async () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const result = await window.kg.invoke(
       `datasource:${sourceId}:scan:cancel`,
       {}
@@ -143,6 +145,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
       });
 
       try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.invoke(
           `datasource:${sourceId}:refresh`,
           {

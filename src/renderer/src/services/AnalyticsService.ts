@@ -29,6 +29,7 @@ class AnalyticsService implements IAnalyticsService {
     properties?: Record<string, any>
   ): Promise<void> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg?.invoke('analytics:track', { event, properties });
     } catch (error) {
       logger.debug('Failed to track event:', { error });
@@ -40,6 +41,7 @@ class AnalyticsService implements IAnalyticsService {
     properties?: Record<string, any>
   ): Promise<void> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg?.invoke('analytics:page', { page: url, properties });
     } catch (error) {
       logger.debug('Failed to track page view:', { error });
@@ -48,6 +50,7 @@ class AnalyticsService implements IAnalyticsService {
 
   async flush(): Promise<void> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg?.invoke('analytics:flush', {});
     } catch (error) {
       logger.debug('Failed to flush analytics:', { error });
@@ -100,6 +103,7 @@ class AnalyticsService implements IAnalyticsService {
     providerConfigured: boolean;
   }> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg?.invoke('analytics:getStatus', {});
       return result?.data ?? { enabled: false, providerConfigured: false };
     } catch {

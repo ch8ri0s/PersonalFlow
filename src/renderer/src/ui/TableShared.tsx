@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 import React from 'react';
 import {
   Search,
@@ -11,7 +10,6 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Plus,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -24,148 +22,42 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './shadcn/dropdown-menu';
+import type {
+  TableColumn,
+  TableProps,
+  TableHeaderProps,
+  TableSearchBarProps,
+  TablePaginationProps,
+  TableLoadingStateProps,
+  TableErrorStateProps,
+  TableEmptyStateProps,
+  TableFooterProps,
+  CalculationOption,
+  FilterTagProps,
+} from './TableShared.types';
+import {
+  calculationOptions,
+  getCalculationValue,
+} from './TableShared.calculations';
 
-// Shared interfaces
-export interface TableColumn {
-  id: string;
-  label: string;
-  sortable?: boolean;
-  width?: string;
-}
-
-export interface TableProps {
-  className?: string;
-  children: React.ReactNode;
-}
-
-export interface TableHeaderProps {
-  columns: TableColumn[];
-  sortField?: string;
-  sortDirection?: 'asc' | 'desc';
-  onSort?: (field: string) => void;
-  showCheckbox?: boolean;
-  allSelected?: boolean;
-  onSelectAll?: () => void;
-}
-
-export interface TableSearchBarProps {
-  searchValue: string;
-  onSearchChange: (value: string) => void;
-  placeholder?: string;
-  filters?: React.ReactNode;
-  resultCount?: number;
-  resultLabel?: string;
-  className?: string;
-}
-
-export interface TablePaginationProps {
-  currentPage: number;
-  totalPages: number;
-  itemsPerPage: number;
-  totalItems: number;
-  startIndex: number;
-  endIndex: number;
-  onPageChange: (page: number) => void;
-  onItemsPerPageChange?: (itemsPerPage: number) => void;
-  showItemsPerPageSelector?: boolean;
-}
-
-export interface TableLoadingStateProps {
-  message?: string;
-}
-
-export interface TableErrorStateProps {
-  error: string;
-  onRetry?: () => void;
-}
-
-export interface TableEmptyStateProps {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description?: string;
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
-}
-
-export interface TableFooterProps {
-  columns: TableColumn[];
-  data: any[];
-  columnCalculations: { [key: string]: string };
-  onCalculationChange: (columnId: string, calculationType: string) => void;
-  totalCount: number;
-  showCheckbox?: boolean;
-}
-
-export interface CalculationOption {
-  id: string;
-  label: string;
-  calculate: (data: any[], field: string) => string;
-}
-
-// Calculation functions
-export const calculationOptions: CalculationOption[] = [
-  {
-    id: 'none',
-    label: 'None',
-    calculate: () => '',
-  },
-  {
-    id: 'countEmpty',
-    label: 'Count empty',
-    calculate: (data: any[], field: string) => {
-      const emptyCount = data.filter(
-        (item) => !item[field] || item[field].toString().trim() === ''
-      ).length;
-      return `${emptyCount} empty`;
-    },
-  },
-  {
-    id: 'countFilled',
-    label: 'Count filled',
-    calculate: (data: any[], field: string) => {
-      const filledCount = data.filter(
-        (item) => item[field] && item[field].toString().trim() !== ''
-      ).length;
-      return `${filledCount} filled`;
-    },
-  },
-  {
-    id: 'percentEmpty',
-    label: 'Percent empty',
-    calculate: (data: any[], field: string) => {
-      const emptyCount = data.filter(
-        (item) => !item[field] || item[field].toString().trim() === ''
-      ).length;
-      const percentage =
-        data.length > 0 ? Math.round((emptyCount / data.length) * 100) : 0;
-      return `${percentage}% empty`;
-    },
-  },
-  {
-    id: 'percentFilled',
-    label: 'Percent filled',
-    calculate: (data: any[], field: string) => {
-      const filledCount = data.filter(
-        (item) => item[field] && item[field].toString().trim() !== ''
-      ).length;
-      const percentage =
-        data.length > 0 ? Math.round((filledCount / data.length) * 100) : 0;
-      return `${percentage}% filled`;
-    },
-  },
-];
-
-export const getCalculationValue = (
-  columnId: string,
-  calculationType: string,
-  data: any[]
-): string => {
-  const option = calculationOptions.find((opt) => opt.id === calculationType);
-  if (!option || calculationType === 'none') return '';
-  return option.calculate(data, columnId);
+// Re-export types, helpers and the TableFooter component so existing
+// imports (`import { ..., TableColumn, calculationOptions, TableFooter }
+// from './TableShared'`) continue to work without code changes.
+export type {
+  TableColumn,
+  TableProps,
+  TableHeaderProps,
+  TableSearchBarProps,
+  TablePaginationProps,
+  TableLoadingStateProps,
+  TableErrorStateProps,
+  TableEmptyStateProps,
+  TableFooterProps,
+  CalculationOption,
+  FilterTagProps,
 };
+export { calculationOptions, getCalculationValue };
+export { TableFooter } from './TableShared.footer';
 
 // Shared Table Container
 export const TableContainer: React.FC<TableProps> = ({
@@ -452,11 +344,6 @@ export const TableEmptyState: React.FC<TableEmptyStateProps> = ({
 );
 
 // Filter Tag Component
-export interface FilterTagProps {
-  label: string;
-  onRemove: () => void;
-}
-
 export const FilterTag: React.FC<FilterTagProps> = ({ label, onRemove }) => (
   <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-muted text-muted-foreground rounded-md">
     {label}
@@ -468,77 +355,3 @@ export const FilterTag: React.FC<FilterTagProps> = ({ label, onRemove }) => (
     </button>
   </span>
 );
-
-// Shared Table Footer
-export const TableFooter: React.FC<TableFooterProps> = ({
-  columns,
-  data,
-  columnCalculations,
-  onCalculationChange,
-  totalCount,
-  showCheckbox = false,
-}) => {
-  return (
-    <tfoot className="bg-muted/50 dark:bg-muted border-t border-border">
-      <tr>
-        {showCheckbox && <td className="py-3 px-4"></td>}
-        <td className="py-3 px-4">
-          <span className="text-xs font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
-            {totalCount} total
-          </span>
-        </td>
-        {columns.slice(showCheckbox ? 1 : 0).map((column, index) => {
-          // Skip the first column if we already showed the total count there
-          if (index === 0 && !showCheckbox) return null;
-
-          return (
-            <td key={column.id} className="py-3 px-4">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                  >
-                    {getCalculationValue(
-                      column.id,
-                      columnCalculations[column.id] || 'none',
-                      data
-                    ) ? (
-                      <span>
-                        {getCalculationValue(
-                          column.id,
-                          columnCalculations[column.id] || 'none',
-                          data
-                        )}
-                      </span>
-                    ) : (
-                      <>
-                        <Plus className="h-3 w-3 mr-1" aria-hidden="true" />
-                        <span>Add calculation</span>
-                      </>
-                    )}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-40">
-                  {calculationOptions.map((option) => (
-                    <DropdownMenuItem
-                      key={option.id}
-                      onClick={() => onCalculationChange(column.id, option.id)}
-                      className="text-xs"
-                    >
-                      {columnCalculations[column.id] === option.id && (
-                        <Check className="h-3 w-3 mr-1" aria-hidden="true" />
-                      )}
-                      {option.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </td>
-          );
-        })}
-      </tr>
-    </tfoot>
-  );
-};

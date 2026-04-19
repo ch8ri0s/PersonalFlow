@@ -135,13 +135,18 @@ async function testMistralConnection(
 
 // ── Local Model Helpers ──
 
-function getTransformersCachePath(): string {
-  return path.join(app.getPath('userData'), 'transformers-cache');
+/**
+ * Directory where Transformers.js caches downloaded model files. MUST match
+ * the `modelsPath` passed to AIProviderManager in intelligence-services.ts
+ * so "installed" status checks see what the downloader wrote.
+ */
+function getModelsCachePath(): string {
+  return path.join(app.getPath('userData'), 'models');
 }
 
 function getTextModelPath(): string {
   return path.join(
-    getTransformersCachePath(),
+    getModelsCachePath(),
     'onnx-community',
     'gemma-3-1b-it-ONNX'
   );

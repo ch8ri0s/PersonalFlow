@@ -86,15 +86,14 @@ export const useEntityNotes = ({
         return;
       }
 
-      // Transform entities to Note format (snake_case → camelCase at IPC boundary)
+      // contactClient applies deepTransformKeysToCamel — entities arrive in camelCase.
       const fetchedNotes: Note[] = result.data.map((entity: any) => ({
         id: entity.id,
         content: entity.data?.content || entity.properties?.content || '',
         title: entity.data?.title || entity.properties?.title || undefined,
         format: entity.data?.format || entity.properties?.format || 'plain',
-        createdAt:
-          entity.created_at || entity.createdAt || new Date().toISOString(),
-        updatedAt: entity.updated_at || entity.updatedAt,
+        createdAt: entity.createdAt || new Date().toISOString(),
+        updatedAt: entity.updatedAt,
       }));
 
       // Sort by updatedAt descending (most recent first) - AC #12

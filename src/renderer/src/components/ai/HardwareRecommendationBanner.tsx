@@ -42,6 +42,7 @@ export const HardwareRecommendationBanner: React.FC<
   }
 
   const handleDownloadOllama = () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     void window.kg
       .invoke('system:openExternal', {
         url: 'https://ollama.com/download',
@@ -99,6 +100,7 @@ export const HardwareRecommendationBanner: React.FC<
           <button
             type="button"
             onClick={() => {
+              // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
               void window.kg
                 .invoke('system:openExternal', {
                   url: 'https://www.canirun.ai/model/gemma3-1b',

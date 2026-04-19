@@ -507,6 +507,7 @@ class UnifiedDataService {
 
     try {
       // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('kg:subscribe', {
         entityType,
         subscriberId: this.subscriberId,
@@ -539,6 +540,7 @@ class UnifiedDataService {
 
     try {
       // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('kg:unsubscribe', {
         entityType,
         subscriberId: this.subscriberId,

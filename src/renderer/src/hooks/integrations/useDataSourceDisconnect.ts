@@ -39,6 +39,7 @@ export function useDataSourceDisconnect(
   const openDialog = useCallback(async () => {
     try {
       // Fetch pending suggestions count for this source
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const suggestionsResult = await window.kg.invoke('suggestion:list', {
         source_context: `${sourceId}_scan`,
         status: 'pending',
@@ -57,6 +58,7 @@ export function useDataSourceDisconnect(
       }
 
       // Check if a scan is in progress
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const scanResult = await window.kg.invoke(
         `datasource:${sourceId}:scan:status`,
         {}
@@ -85,6 +87,7 @@ export function useDataSourceDisconnect(
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         `datasource:${sourceId}:disconnect`,
         {}

@@ -170,10 +170,11 @@ export default [
 
   // Renderer IPC gate — renderer code must go through typed clients in
   // `src/renderer/src/ipc/*` instead of touching the preload-injected
-  // `window.kg` API directly. The raw `window.kg.invoke(channel, ...)`
-  // escape hatch remains allowed for channels that don't yet have a typed
-  // client. The `src/renderer/src/ipc/**` infrastructure is exempt so it
-  // can keep wiring the typed clients onto `window.kg`.
+  // `window.kg` API directly. Every call site (including the raw
+  // `window.kg.invoke(channel, ...)` escape hatch) has to live inside the
+  // typed-client layer so the channel name and shape stay in one place.
+  // The `src/renderer/src/ipc/**` infrastructure is exempt so it can keep
+  // wiring the typed clients onto `window.kg`.
   {
     files: ['src/renderer/src/**/*.{ts,tsx}'],
     ignores: [
@@ -186,9 +187,9 @@ export default [
         'error',
         {
           selector:
-            "MemberExpression[object.type='MemberExpression'][object.object.name='window'][object.property.name='kg']:not([property.name='invoke'])",
+            "MemberExpression[object.type='MemberExpression'][object.object.name='window'][object.property.name='kg']",
           message:
-            'Do not access window.kg.* directly from the renderer. Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or fall back to window.kg.invoke(channel, params) for channels that do not yet have a typed client. See MEMORY.md → "Typed IPC client required for all renderer calls".',
+            'Do not access window.kg.* directly from the renderer (including window.kg.invoke). Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or add a new one if the channel is not yet covered. See MEMORY.md → "Typed IPC client required for all renderer calls".',
         },
       ],
     },

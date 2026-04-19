@@ -36,6 +36,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const loadGmailStatus = useCallback(async () => {
     try {
       logger.debug('Loading Gmail status');
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:getStatus', {});
 
       if (result.success) {
@@ -67,6 +68,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const loadLinkedinStatus = useCallback(async () => {
     try {
       logger.debug('Loading LinkedIn status');
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('linkedin:getStatus', {});
 
       if (result.success) {
@@ -91,6 +93,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const loadMacContactsStatus = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
         // Load import stats from settings
@@ -163,20 +166,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         if (serviceId === 'gmail') {
           logger.debug('Starting Gmail OAuth flow');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('gmail:startOAuth', {});
           if (!result.success) {
             logger.error('Gmail OAuth failed:', result);
           }
         } else if (serviceId === 'linkedin') {
           logger.debug('Starting LinkedIn OAuth flow');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('linkedin:startOAuth', {});
           if (!result.success) {
             logger.error('LinkedIn OAuth failed:', result);
           }
         } else if (serviceId === 'macContacts') {
           logger.debug('Requesting Apple Contacts permission');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('macContacts:requestPermission', {});
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:connect`, {});
         }
 
@@ -224,12 +231,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         if (serviceId === 'macContacts') {
           // Mac Contacts uses TCC permissions — no OAuth to revoke.
           // Clear all sync states to reset the integration.
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           const syncStates = await window.kg.invoke(
             'macContacts:getSyncStates',
             {}
           );
           if (syncStates.success && syncStates.data?.length) {
             for (const state of syncStates.data) {
+              // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
               await window.kg.invoke('macContacts:deleteSyncState', {
                 syncStateId: state.id,
               });
@@ -252,6 +261,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           ]);
           result = { success: true };
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:disconnect`, {});
         }
 
@@ -298,11 +308,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         if (serviceId === 'gmail') {
           logger.debug('Forcing Gmail credential reload');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('gmail:forceReloadCredentials', {});
         } else if (serviceId === 'macContacts') {
           logger.debug('Refreshing Mac Contacts status');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('macContacts:getStatus', {});
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:refresh`);
         }
 
@@ -330,6 +343,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           toast.info(t('companies.gmailReauthRequired'), {
             description: t('companies.gmailReauthDescription'),
           });
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           const oauthResult = await window.kg.invoke('gmail:startOAuth', {});
           if (oauthResult.success) {
             await loadGmailStatus();

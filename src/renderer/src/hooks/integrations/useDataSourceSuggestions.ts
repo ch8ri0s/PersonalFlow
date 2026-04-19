@@ -33,6 +33,7 @@ export function useDataSourceSuggestions(
       setLoading(true);
       setError(null);
       try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.invoke('suggestion:list', {
           source_context: `${sourceId}_scan`,
           status: 'pending',

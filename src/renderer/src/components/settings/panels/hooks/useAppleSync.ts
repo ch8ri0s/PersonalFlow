@@ -144,6 +144,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadStatus = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
         setStatus(result.data);
@@ -159,6 +160,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadSyncStates = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:getSyncStates', {});
       if (result.success) {
         const states = (result.data || []).map(
@@ -182,6 +184,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadWriteBackStatus = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         'macContacts:getWriteBackStatus',
         {}
@@ -255,6 +258,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const requestPermission = async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         'macContacts:requestPermission',
         {}
@@ -273,6 +277,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   };
 
   const openSystemSettings = () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     window.kg.invoke('system:openExternal', {
       url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
     });
@@ -297,6 +302,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     setImportSummary(null);
 
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:import', {
         direction: 'from_apple',
         auto_deduplicate: true,
@@ -362,6 +368,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     setImportSummary(null);
 
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:sync', {
         direction: 'from_apple',
         auto_deduplicate: true,
@@ -407,6 +414,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const handleAutoSyncToggle = async () => {
     const newValue = !autoSyncEnabled;
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('macContacts:setAutoSync', {
         enabled: newValue,
       });
@@ -454,6 +462,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const processQueue = async () => {
     setProcessingQueue(true);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         'macContacts:processWriteBackQueue',
         {}
@@ -476,6 +485,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const retryFailed = async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('macContacts:retryFailedWriteBacks', {});
       await loadWriteBackStatus();
       toast.success(

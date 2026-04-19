@@ -44,6 +44,7 @@ const LinkedInExtensionCard: FC<{
 
   const handleOpenExtensionFolder = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('linkedin:openExtensionFolder', {});
     } catch {
       // Best-effort — user can navigate manually
@@ -360,6 +361,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 
   const handleMacContactsImport = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
         setWelcomeModalData({
@@ -403,6 +405,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 
           if (!hasImported && !wasDismissed) {
             // Load status for sample names and count
+            // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
             const statusResult = await window.kg.invoke(
               'macContacts:getStatus',
               {}
@@ -482,6 +485,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const handleResetConfirm = async () => {
     setResetting(true);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:resetAllImports', {});
       if (result.success) {
         onShowMessage(
